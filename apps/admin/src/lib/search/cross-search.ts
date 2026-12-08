@@ -24,15 +24,14 @@ const UUID = LOOKUP_TX_ID;
 /** The code each section that cannot answer carries, beside the service's own code when it gave one. */
 export const SEARCH_SOURCE_UNAVAILABLE = 'ops.search_source_unavailable';
 
-export type AccountsPlan =
+type AccountsPlan =
   | { readonly kind: 'search'; readonly term: AccountSearchTerm }
   | { readonly kind: 'record'; readonly userId: string }
   | { readonly kind: 'not-asked'; readonly why: string };
 
-export type LedgerPlan =
-  { readonly kind: 'lookup'; readonly query: LedgerLookupQuery } | { readonly kind: 'not-asked'; readonly why: string };
+type LedgerPlan = { readonly kind: 'lookup'; readonly query: LedgerLookupQuery } | { readonly kind: 'not-asked'; readonly why: string };
 
-export type PaymentsPlan = { readonly kind: 'transfer'; readonly id: string } | { readonly kind: 'not-asked'; readonly why: string };
+type PaymentsPlan = { readonly kind: 'transfer'; readonly id: string } | { readonly kind: 'not-asked'; readonly why: string };
 
 export interface SearchPlan {
   readonly q: string;

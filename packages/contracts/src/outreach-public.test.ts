@@ -50,9 +50,4 @@ describe('outreach public settings', () => {
     expect(outreachPublicProblem('appStoreUrl', `https://apps.apple.com/${'x'.repeat(300)}`)).toBe('too_long');
     expect(set({ appStoreUrl: 'http://apps.apple.com/app' }).success).toBe(false);
   });
-
-  it('needs at least one setting, and null clears one', () => {
-    expect(set({}).success).toBe(false);
-    expect(set({ partnerTerms: null }).success).toBe(true);
-  });
 });

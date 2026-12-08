@@ -89,7 +89,7 @@ function RecordFacts({ cells }: { cells: readonly Cell[] }) {
   );
 }
 
-export interface RowActionContext {
+interface RowActionContext {
   readonly userId: string;
   readonly onChanged: () => void;
 }
@@ -124,7 +124,7 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
   );
 }
 
-export interface ListViewProps {
+interface ListViewProps {
   readonly spec: ReadSpec;
   readonly data: Extract<ReadData, { shape: 'list' }>;
   readonly ctx: RowActionContext;

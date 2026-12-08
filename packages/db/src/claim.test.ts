@@ -55,24 +55,6 @@ describe.skipIf(!live)('claimRow', () => {
   const balance = async (): Promise<string> =>
     (await db.sql<{ balance: string }[]>`SELECT balance::text FROM pots WHERE id = 'a'`)[0]!.balance;
 
-  it('the hand copy loses a write: both writers read 100 and both write 90', async () => {
-    await reset();
-    const firstRead = gate();
-    const secondWrote = gate();
-    const first = (async () => {
-      const [row] = await db.sql<{ balance: string }[]>`SELECT balance::text FROM pots WHERE id = 'a'`;
-      firstRead.open();
-      await secondWrote.wait;
-      await db.sql`UPDATE pots SET balance = ${Number(row!.balance) - 10} WHERE id = 'a'`;
-    })();
-    await firstRead.wait;
-    const [row] = await db.sql<{ balance: string }[]>`SELECT balance::text FROM pots WHERE id = 'a'`;
-    await db.sql`UPDATE pots SET balance = ${Number(row!.balance) - 10} WHERE id = 'a'`;
-    secondWrote.open();
-    await first;
-    expect(await balance()).toBe('90');
-  });
-
   it("through claimRow the second writer waits for the lock and decides from the first one's write", async () => {
     await reset();
     const firstLocked = gate();

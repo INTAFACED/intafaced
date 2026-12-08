@@ -11,7 +11,7 @@ import { hedgeRemainingAfterMmpFill, type OmsMmpHedgeResult } from './oms-mmp-he
 import { cancelBothSidesOnMqqBreach, type OmsMmpMqqInput, type OmsMmpMqqResult } from './oms-mmp-mqq.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsMmpDoorGreeks = {
+type OmsMmpDoorGreeks = {
   readonly kind?: string | null;
   readonly mmp?: boolean;
   readonly massQuote?: boolean;
@@ -19,7 +19,7 @@ export type OmsMmpDoorGreeks = {
   readonly vega?: unknown;
 };
 
-export type OmsMmpPostDoorBody = OmsMmpDoorGreeks & {
+type OmsMmpPostDoorBody = OmsMmpDoorGreeks & {
   readonly parentClientOrderId?: string;
   readonly quoteId?: string;
   readonly symbol?: string;
@@ -30,12 +30,12 @@ export type OmsMmpPostDoorBody = OmsMmpDoorGreeks & {
   readonly askSize?: unknown;
 };
 
-export type OmsMmpHedgeDoorBody = OmsMmpDoorGreeks & {
+type OmsMmpHedgeDoorBody = OmsMmpDoorGreeks & {
   readonly parentClientOrderId?: string;
   readonly hedgeSize?: unknown;
 };
 
-export type OmsMmpMqqDoorBody = OmsMmpDoorGreeks & {
+type OmsMmpMqqDoorBody = OmsMmpDoorGreeks & {
   readonly mqq?: unknown;
   readonly quotes?: unknown;
 };
@@ -70,7 +70,7 @@ function isLedgerText(raw: unknown): raw is string | null | undefined {
 }
 
 /** Pure door — tests call this. Delta/vega refuses before mill post. Never matching. */
-export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.mqq)) {
@@ -108,7 +108,7 @@ export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult
 }
 
 /** Pure door — never compute hedgeSize from fill/delta/vega. E6: do not start hedging. */
-export function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.hedgeSize)) {

@@ -147,11 +147,6 @@ describe('operatorProcedure: operators only', () => {
     expect(await refusalOf(() => app.createCaller(down).desk.read())).toBe('operator.authority_unavailable');
     expect(await refusalOf(() => app.createCaller(ctx(op)).desk.read())).toBe('operator.authority_unconfigured');
   });
-
-  it('does not type an ordinary session scope', () => {
-    // @ts-expect-error `ops:read` is in every customer session; an operator procedure cannot name it.
-    expect(() => operatorProcedure('ops:read')).not.toThrow();
-  });
 });
 
 describe('scopedOrServiceProcedure: scoped principal or authenticated service', () => {

@@ -16,7 +16,7 @@ const startOfDay = (time: number) => {
 };
 
 /** Local calendar days from today to the due date: negative once it is a past day, 0 for today. Null for an unreadable date. */
-export function calendarDaysUntil(dueAt: string, now = Date.now()): number | null {
+function calendarDaysUntil(dueAt: string, now = Date.now()): number | null {
   const due = Date.parse(dueAt);
   if (Number.isNaN(due)) return null;
   // Rounding absorbs the 23- and 25-hour days around a clock change.

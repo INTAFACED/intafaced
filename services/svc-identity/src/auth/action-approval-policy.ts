@@ -39,7 +39,7 @@ function wholeNumber(value: unknown, max: number): number | null {
 }
 
 /** The version a request is bound to: a hash of the type and the row's values, in a fixed key order. */
-export function policyVersionOf(actionType: PolicyGovernedActionType, row: Omit<ActionApprovalPolicy, 'version'>): string {
+function policyVersionOf(actionType: PolicyGovernedActionType, row: Omit<ActionApprovalPolicy, 'version'>): string {
   const canonical = JSON.stringify([actionType, row.requiredApprovals, row.approverAudience, row.applier, row.maxAgeSeconds]);
   return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }

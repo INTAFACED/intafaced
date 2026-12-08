@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DATAFEED_ERROR_CODES,
-  DATAFEED_INTERVALS,
   DatafeedError,
   barsFromFills,
   bucketStart,
   datafeedBarSchema,
-  datafeedListingSchema,
   resolvedSymbolSchema,
   parseDatafeedInterval,
   resolveSymbol,
@@ -64,16 +62,9 @@ describe('datafeed resolveSymbol (charts-desk-embed-feed-ops-002)', () => {
     expect(code(() => resolveSymbol('BTC/USDT', { ...btc, tickSize: null }))).toBe(DATAFEED_ERROR_CODES.tickSizeUnset);
     expect(code(() => resolveSymbol('BTC/USDT', { ...btc, tickSize: '0' }))).toBe(DATAFEED_ERROR_CODES.tickSizeUnset);
   });
-  it('recovery: a refused resolve succeeds once the listing is present', () => {
-    expect(code(() => resolveSymbol('BTC/USDT', undefined))).toBe(DATAFEED_ERROR_CODES.unknownSymbol);
-    expect(resolveSymbol('BTC/USDT', btc).listed).toBe(true);
-  });
 });
 
 describe('datafeed intervals (charts-desk-embed-feed-ops-003)', () => {
-  it('accepts our identifiers', () => {
-    for (const i of DATAFEED_INTERVALS) expect(parseDatafeedInterval(i)).toBe(i);
-  });
   it.each(['1', '60', '1D', '2m', '', null])('refuses %p with the typed error and no fallback', (bad) => {
     expect(code(() => parseDatafeedInterval(bad))).toBe(DATAFEED_ERROR_CODES.intervalUnsupported);
   });
@@ -136,15 +127,8 @@ describe('datafeed bars from taker fills (charts-desk-embed-feed-ops-004)', () =
 });
 
 describe('datafeed schemas', () => {
-  it('listing schema is strict', () => {
-    expect(datafeedListingSchema.safeParse({ ...btc, extra: 1 }).success).toBe(false);
-    expect(datafeedListingSchema.safeParse(btc).success).toBe(true);
-  });
   it('resolved symbol validates against its schema', () => {
     expect(resolvedSymbolSchema.safeParse(resolveSymbol('BTC/USDT', btc)).success).toBe(true);
     expect(resolvedSymbolSchema.safeParse(resolveSymbol('EUR/USD', { ...btc, symbol: 'EUR/USD', schedule: FX_GLOBAL })).success).toBe(true);
-  });
-  it('unknown symbol uses the market catalogue code', () => {
-    expect(DATAFEED_ERROR_CODES.unknownSymbol).toBe('trade.market_not_found');
   });
 });

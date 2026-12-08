@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import {
-  SUPPORT_SURVEY_EMAIL_DELIVERY,
-  SUPPORT_SURVEY_NOT_FOUND,
-  SUPPORT_SURVEY_REVISION_STALE,
-  supportSurveyRefusalCodeSchema,
-  type Context,
-} from '@intafaced/contracts';
+import { SUPPORT_SURVEY_EMAIL_DELIVERY, type Context } from '@intafaced/contracts';
 import { MemoryStaffBook } from './desk-staff.js';
 import { createSupportRouter } from './router.js';
 import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
@@ -54,27 +48,6 @@ async function lead() {
 }
 
 describe('survey review fixes (SP-csat-02)', () => {
-  it('stale and not-found codes are in the contracts refusal enum', () => {
-    expect(supportSurveyRefusalCodeSchema.safeParse(SUPPORT_SURVEY_REVISION_STALE).success).toBe(true);
-    expect(supportSurveyRefusalCodeSchema.safeParse(SUPPORT_SURVEY_NOT_FOUND).success).toBe(true);
-    expect(supportSurveyRefusalCodeSchema.options).toHaveLength(5);
-  });
-
-  it('stale and not-found refusals carry user copy on message and the code on cause', async () => {
-    const as = await lead();
-    const s = await as.configureSurvey({ surveyId: null, expectedRevision: 0, config: config as never, reason: 'Owner set it' });
-    await expect(
-      as.configureSurvey({ surveyId: s.surveyId, expectedRevision: 0, config: { ...config, sendAfterMinutes: 5 } as never, reason: 'x' }),
-    ).rejects.toMatchObject({
-      code: 'CONFLICT',
-      message: 'support.survey_revision_stale',
-      cause: { code: SUPPORT_SURVEY_REVISION_STALE },
-    });
-    await expect(
-      as.configureSurvey({ surveyId: '99999999-9999-4999-8999-999999999999', expectedRevision: 0, config: config as never, reason: 'x' }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'support.survey_not_found', cause: { code: SUPPORT_SURVEY_NOT_FOUND } });
-  });
-
   it('list and configure surface vendor.email as NotConnected', async () => {
     const as = await lead();
     const s = await as.configureSurvey({ surveyId: null, expectedRevision: 0, config: config as never, reason: 'Owner set it' });

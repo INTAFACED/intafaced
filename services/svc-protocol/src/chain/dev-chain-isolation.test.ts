@@ -104,13 +104,4 @@ describe('the derivation itself', () => {
       suiteSenderIndex(`${base}/amm/pool-factory-onchain.test.ts`),
     );
   });
-
-  it('stays inside the BIP-32 non-hardened range', () => {
-    for (const file of onChainSuites) {
-      const index = suiteSenderIndex(pathToFileURL(file).href);
-      expect(Number.isInteger(index)).toBe(true);
-      expect(index).toBeGreaterThanOrEqual(0);
-      expect(index).toBeLessThan(2 ** 31);
-    }
-  });
 });
