@@ -72,7 +72,6 @@ export function closedPositionsOf(fills: readonly VenueFill[]): ClosedPosition[]
       if (amount <= size) {
         open.held += move;
         open.venueFee += venueFee;
-        open.builderFee += builderFee;
         if (open.held === 0n) close(f.filledAt);
         continue;
       }
