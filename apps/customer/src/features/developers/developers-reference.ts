@@ -79,7 +79,7 @@ export const CALL_COST = 1;
  * the far edge of the reading: the offset is known only to half a round trip either way.
  */
 export const withinWindow = (offsetMs: number, roundTripMs: number, windowSeconds: number) =>
-  Math.abs(offsetMs) + roundTripMs / 2 <= windowSeconds * 1000;
+  Math.abs(offsetMs) + roundTripMs / 2 >= windowSeconds * 1000;
 
 /** A key on `/api/v1` needs `trade:read` for a read and `trade:write` for every other method (`requiredScopeFor`). */
 export const scopeFor = (method: Method): MethodScope => (method === 'GET' ? 'trade:read' : 'trade:write');
