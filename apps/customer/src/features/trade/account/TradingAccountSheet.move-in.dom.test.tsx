@@ -315,18 +315,17 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     expect(world.sends).toBe(0);
   });
 
-  // The move carries USDC and the partner holds USDT only: the trader is told which asset, and what to do, in words.
-  it('the partner holds the person’s money in another asset only: says which asset, what to do, and shows no raw code', async () => {
+  // The move carries USDC and the partner holds USDT only: the trader is told which asset in words, and is not sent to a
+  // Convert page that converts only what the venue holds and refuses USDT to USDC (#14647).
+  it('the partner holds the person’s money in another asset only: says which asset, links to no page that refuses back, and shows no raw code', async () => {
     world.spaces = [held('USDT', '1000')];
     const tab = await openTab();
     await review(tab, '100');
     expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toBe(
-      'TEST partner bank holds your money in USDT, not USDC. A move to your trading account carries only USDC, the asset TEST venue simulator takes as a deposit, so convert your USDT to USDC first, then move it here. Nothing was sent.',
+      'TEST partner bank holds your money in USDT, not USDC. A move to your trading account carries only USDC, the asset TEST venue simulator takes as a deposit, so only money TEST partner bank holds in USDC can move here. Nothing was sent.',
     );
     expect(tab.querySelector('[data-testid="move-refusal"] code'), 'no raw code').toBeNull();
-    const convert = tab.querySelector<HTMLAnchorElement>('[data-testid="move-convert"]');
-    expect(convert?.textContent).toBe('Convert USDT to USDC');
-    expect(convert?.getAttribute('href')).toBe('/trade/convert?from=USDT&to=USDC');
+    expect(tab.querySelector('[data-testid="move-refusal"] a'), 'no link to a Convert that refuses back').toBeNull();
     expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
     expect(world.sends).toBe(0);
   });

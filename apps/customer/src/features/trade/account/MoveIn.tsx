@@ -125,8 +125,8 @@ export function MoveIn({
   const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
-  /** A refusal's words, its code when it has one, and the asset to convert from when converting is what to do. */
-  const [refusal, setRefusal] = useState<{ body: string; code?: string; convertFrom?: string } | null>(null);
+  /** A refusal's words and its code when it has one. */
+  const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
   const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
   const inFlight = useRef(false);
   const sentHere = useRef(new Map<string, string>());
@@ -158,11 +158,11 @@ export function MoveIn({
       return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
     // Above what the partner reports free (#3): refused here with its figure, before the second factor or the wallet is asked.
     const over = moveInRefusal(sent, spending);
-    // The partner holds the money in another asset only: say which, and what to do, in plain words.
+    // The partner holds the money in another asset only: say which, in plain words. No link to Convert: it converts what
+    // the venue holds, never the partner's money, and joins no USDT and USDC market, so it refused back (#14647).
     if (over === 'other_asset' && spending)
       return setRefusal({
         body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),
-        convertFrom: spending.others[0]!,
       });
     if (over && spending)
       return setRefusal({
@@ -414,17 +414,6 @@ export function MoveIn({
         <div role="alert" className="lt-refusal" data-testid="move-refusal">
           <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
           {refusal.code ? <code>{refusal.code}</code> : null}
-          {refusal.convertFrom ? (
-            <div className="lt-actions">
-              <a
-                className="lt-button lt-button-secondary"
-                data-testid="move-convert"
-                href={`/trade/convert?from=${encodeURIComponent(refusal.convertFrom)}&to=${encodeURIComponent(ASSET)}`}
-              >
-                {t('moveConvert', { held: refusal.convertFrom, asset: ASSET })}
-              </a>
-            </div>
-          ) : null}
         </div>
       ) : null}
       {unfinished.length > 0 && !busy && stage.at !== 'review'
