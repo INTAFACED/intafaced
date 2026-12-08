@@ -883,7 +883,7 @@ export function TicketOutcome({
   if (o.order?.status !== 'canceled') return null;
   let filled = 0n;
   try {
-    filled = parseAmount(o.order.filled);
+    filled = parseAmount(o.order.amount);
   } catch {
     return null;
   }
