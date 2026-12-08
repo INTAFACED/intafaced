@@ -60,7 +60,7 @@ export function SupportRequestActions({ ticket, action, onChanged }: { ticket: T
       <h3>{copy.t('actionsHeading')}</h3>
       {showRatePrompt(ticket.status, rating.resource.status === 'ready', rated) ? (
         <>
-          <p data-testid="support-solved-thanks">{copy.t('solvedThanks')}</p>
+          <p data-testid="support-solved-thanks">{copy.t('rateAsk')}</p>
           <p data-testid="support-rate-ask">{copy.t('rateAsk')}</p>
         </>
       ) : null}
