@@ -8,7 +8,7 @@ import { useOpenOrders } from '../desk/data';
 import { useOptionMarkets } from '../options/data';
 import { useFigure } from '../options/shared';
 import type { ListedMarket } from '../rooms/api';
-import { useContractName } from './OptionTicket';
+import { useContractName } from './options-state';
 
 const NONE: readonly ChartOrderLine[] = [];
 

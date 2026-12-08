@@ -4,7 +4,7 @@ import {
   DESK_PERP_ROWS,
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import { VENUE_ORDER_ID } from '../../../features/trade/orders/VenueOrders';
+import { VENUE_ORDER_ID } from '../../../features/trade/orders/venue-orders-address';
 import { activeLayout, createLayout, switchTo, withDesk, type Markets, type PerpLayouts } from './layouts';
 
 /**
@@ -29,7 +29,7 @@ export function ordersPlaceOf(path: string): OrdersPlace {
 }
 
 /** The Orders layout: the Orders panel across the desk, the order ticket (and its wallet) in the column at its end. */
-export function ordersDesk(markets: Markets): DeskWorkspaceV2 {
+function ordersDesk(markets: Markets): DeskWorkspaceV2 {
   return {
     v: 2,
     columns: DESK_GRID_COLUMNS,

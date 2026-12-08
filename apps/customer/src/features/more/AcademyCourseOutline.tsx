@@ -22,7 +22,7 @@ const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 const opens = (row: AcademyCourseOutlineItem) => row.lock === null;
 
 /** Previous and Next from the open item: the nearest item each way the learner may open, and how many locked ones lie between. */
-export function outlineNeighbours(items: readonly AcademyCourseOutlineItem[], current: string) {
+function outlineNeighbours(items: readonly AcademyCourseOutlineItem[], current: string) {
   const at = items.findIndex((row) => row.slug === current);
   const step = (dir: -1 | 1) => {
     let skipped = 0;
@@ -124,7 +124,7 @@ function useItemCompletion(current: string, reload: () => void) {
 }
 
 /** Pure: the completion controls for the open item, as the outline says it stands. A locked item has none. */
-export function ItemCompletionView({
+function ItemCompletionView({
   outline,
   current,
   sending,
@@ -172,7 +172,7 @@ export function ItemCompletionView({
 }
 
 /** Pure: the outline as data says it. A locked item is text, never a link. */
-export function CourseOutlineView({ outline, current }: { outline: AcademyCourseOutline; current: string }) {
+function CourseOutlineView({ outline, current }: { outline: AcademyCourseOutline; current: string }) {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();
   const titles = new Map(outline.items.map((row) => [row.slug, row.title]));

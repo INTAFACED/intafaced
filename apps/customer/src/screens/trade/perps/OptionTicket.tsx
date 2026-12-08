@@ -1,32 +1,22 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { localeDate } from '@intafaced/i18n/display';
 import { Button, Checkbox, Select, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { placesOf } from '../desk/text';
 import { optionsCopy } from '../options/copy';
 import { kvRows, useFigure } from '../options/shared';
 import { compareDecimal } from '../../../data/decimal';
-import type { Side } from '../options/model';
-import { useOptionTicket, type TicketEntry, type TicketProps } from '../options/Ticket';
+import type { Side, TicketEntry } from '../options/model';
+import { useOptionTicket, type TicketProps } from '../options/Ticket';
 import type { ListedMarket, OptionQuote } from '../rooms/api';
 import { Refusal } from '../rooms/RoomNotices';
 import { fmtAmount, UNKNOWN } from '../rooms/ui';
 import { DeskIcon } from './desk-icons';
 import { deskOptionsCopy } from './options-copy';
 import type { Leaving } from './leaving';
+import { useContractName } from './options-state';
 import { usePopover } from './popover';
 import { isPrice, midPrice, stepPrice } from './price-step';
-
-/** The contract as a person says it: "BTC 25 Dec 60,000 call". */
-export function useContractName() {
-  const { t } = optionsCopy.useCopy();
-  return (market: ListedMarket) => {
-    if (!market.strike || !market.expiryDatetime || !market.optionType) return market.symbol;
-    const day = localeDate(new Date(market.expiryDatetime), { day: 'numeric', month: 'short', timeZone: 'UTC' });
-    return `${market.base} ${day} ${fmtAmount(market.strike)} ${market.optionType === 'call' ? t('Call') : t('Put')}`;
-  };
-}
 
 /** The contract's price for taking `side`: the ask to buy, the bid to sell. */
 const quotedFor = (side: Side, quote: OptionQuote | undefined) => (side === 'buy' ? quote?.ask : quote?.bid);

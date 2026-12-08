@@ -35,7 +35,7 @@ export class DestinationKindError extends Error {
 }
 
 /** EVM address: 0x + 40 hex digits. Checksum optional (structural only). */
-export function isEvmAddressRef(ref: string): boolean {
+function isEvmAddressRef(ref: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(ref.trim());
 }
 
@@ -43,7 +43,7 @@ export function isEvmAddressRef(ref: string): boolean {
  * IBAN structural check: country + check digits + BBAN, length 15–34, mod-97 = 1.
  * Spaces ignored. Does not prove the account exists or is reachable.
  */
-export function isIbanRef(ref: string): boolean {
+function isIbanRef(ref: string): boolean {
   const compact = ref.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(compact)) return false;
   if (compact.length < 15 || compact.length > 34) return false;
@@ -65,7 +65,7 @@ export function isIbanRef(ref: string): boolean {
  * IFSC structural check (India): 4 letters + 0 + 6 alphanumeric = 11 chars.
  * Does not prove the bank branch exists or a partner rail is live.
  */
-export function isIfscRef(ref: string): boolean {
+function isIfscRef(ref: string): boolean {
   const compact = ref.replace(/\s+/g, '').toUpperCase();
   return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(compact);
 }

@@ -20,7 +20,7 @@ import { Failed } from './support-action-parts';
  * svc-support; a refusal says which.
  */
 
-export interface TicketFilesViewProps {
+interface TicketFilesViewProps {
   readonly view: TicketFilesView | null;
   readonly loading: boolean;
   readonly busyId: string | null;
@@ -31,7 +31,7 @@ export interface TicketFilesViewProps {
   readonly onRefresh: () => void;
 }
 
-export function TicketFilesPanelView(p: TicketFilesViewProps) {
+function TicketFilesPanelView(p: TicketFilesViewProps) {
   return (
     <section className="dk-stack" aria-label="Files on this ticket" data-testid="ticket-files">
       <h3>Files</h3>

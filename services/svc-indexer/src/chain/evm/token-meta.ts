@@ -60,7 +60,7 @@ function cleaned(text: string, max: number): string | null {
 }
 
 /** An ABI `string`, or the older `bytes32` some tokens return. Anything else is no answer. */
-export function decodeTokenText(data: string, max: number): string | null {
+function decodeTokenText(data: string, max: number): string | null {
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data) || data.length <= 2) return null;
   try {
     const [text] = decodeAbiParameters([{ type: 'string' }], data as Hex);
@@ -76,7 +76,7 @@ export function decodeTokenText(data: string, max: number): string | null {
 }
 
 /** `uint8` decimals. A value over 255 is not a `uint8` answer. */
-export function decodeTokenDecimals(data: string): number | null {
+function decodeTokenDecimals(data: string): number | null {
   if (!/^0x[0-9a-fA-F]{64}$/.test(data)) return null;
   const value = BigInt(data);
   return value <= 255n ? Number(value) : null;

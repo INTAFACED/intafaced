@@ -3,7 +3,7 @@
  * sentences each, no prices, no rankings, no claims that need a source. IFC has no entry on purpose: its section is
  * left out until Nitro approves the wording. Any other asset has none either.
  */
-export const ABOUT: Readonly<Record<string, readonly string[]>> = {
+const ABOUT: Readonly<Record<string, readonly string[]>> = {
   BTC: [
     'Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.',
     'People use it to hold value and to send money to anyone, anywhere, at any hour.',

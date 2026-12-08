@@ -3,7 +3,7 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
  * The Blueprint session's optional birth date as three pickers (day, month by name, year) in place of the browser's date
  * input, whose order (mm/dd/yyyy in a US browser) follows the browser, not the page's language.
  */
-export type BirthDateOption = { value: string; label: string };
+type BirthDateOption = { value: string; label: string };
 
 const OLDEST_YEARS = 120;
 
