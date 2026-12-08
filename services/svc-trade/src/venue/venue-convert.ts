@@ -751,7 +751,6 @@ export class VenueConverts {
       });
       const q = parts.quoteId ? linked.get(parts.quoteId) : undefined;
       if (q) {
-        linked.delete(q.quoteId);
         conversions.push(await this.linkedOf(q, venueLeg));
       } else conversions.push(venueLeg);
     }
