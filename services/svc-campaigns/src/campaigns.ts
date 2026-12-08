@@ -1699,7 +1699,11 @@ export class CampaignService {
   }
 
   async listForOps(): Promise<Campaign[]> {
-    const rows = CampaignRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_rows ORDER BY created_at DESC LIMIT 200`);
+    const rows = CampaignRow.array().parse(
+      await this.sql`
+      SELECT * FROM (SELECT DISTINCT ON (created_by, state) * FROM campaigns.campaign_rows ORDER BY created_by, state, created_at DESC) latest
+      ORDER BY created_at DESC LIMIT 200`,
+    );
     const ids = rows.map((r) => r.id);
     const changes = ids.length
       ? ChangeRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_changes WHERE campaign_id IN ${this.sql(ids)}`)
