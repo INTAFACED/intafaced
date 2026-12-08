@@ -314,9 +314,15 @@ export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: Phon
   return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
 }
 
-/** The part a layout opens on: its chart, else its positions, else its first. */
-export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
-  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+/**
+ * The part a layout opens on: the one holding its scanner (a layout made around a scanner is for scanning, intafaced issues
+ * 14560 and 14561), else its chart, else its positions, else its first.
+ */
+export const firstTab = (tabs: readonly { tab: PhoneTab; panels: readonly DeskPanel[] }[]): PhoneTab =>
+  tabs.find((one) => one.panels.some((panel) => panel.type === 'scanner'))?.tab ??
+  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ??
+  tabs[0]?.tab ??
+  'chart';
 
 /** The part a panel of this type is shown in. */
 export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>

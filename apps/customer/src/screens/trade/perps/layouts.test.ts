@@ -591,14 +591,21 @@ describe('the phone parts', () => {
     expect(parts(DESK_PERP_PRESETS.trade, true)[0]).toEqual(['chart', ['chart', 'account']]);
     expect(phoneTabOf(DESK_PERP_PRESETS.trade, 'account', true)).toBe('chart');
   });
-  it('every preset shows every panel once, and opens on its chart, else its positions, else its first part', () => {
+  it('every preset shows every panel once, and opens on its scanner, else its chart, else its positions, else its first part', () => {
     for (const desk of Object.values(DESK_PERP_PRESETS)) {
       const shown = phoneTabs(desk).flatMap((one) => one.panels);
       expect(shown.map((one) => one.id).sort()).toEqual(desk.panels.map((one) => one.id).sort());
       const opens = firstTab(phoneTabs(desk));
       const tabs = phoneTabs(desk).map((one) => one.tab);
-      expect(opens).toBe(tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]);
+      const scanner = phoneTabs(desk).find((one) => one.panels.some((panel) => panel.type === 'scanner'))?.tab;
+      expect(opens).toBe(scanner ?? (tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]));
     }
+  });
+  // Issues 14560 and 14561 (the desk walk's S90 and S91): at 760 and 520 px the Scanner layout opened on its chart, so
+  // the narrow desk showed the phone's parts and no scanner; a layout made around its scanner opens on the scanner.
+  it('J-desk-walk S90 S91: the Scanner layout opens on the part that holds its scanner', () => {
+    const tabs = phoneTabs(DESK_PERP_PRESETS.scanner);
+    expect(tabs.find((one) => one.tab === firstTab(tabs))?.panels.map((one) => one.type)).toContain('scanner');
   });
 });
 

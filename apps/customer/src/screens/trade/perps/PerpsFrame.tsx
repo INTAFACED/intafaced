@@ -219,6 +219,12 @@ export function PerpsFrame(parts: DeskParts) {
     setPicked(next);
     window.scrollTo({ top: 0 });
   };
+  // Another layout opens on its own first part (the Scanner layout on its scanner), not on the part picked in the last one.
+  const [layoutSeen, setLayoutSeen] = useState(layout.id);
+  if (layoutSeen !== layout.id) {
+    setLayoutSeen(layout.id);
+    setPicked(null);
+  }
   const [symbolSeen, setSymbolSeen] = useState(parts.market.symbol);
   if (symbolSeen !== parts.market.symbol) {
     setSymbolSeen(parts.market.symbol);
