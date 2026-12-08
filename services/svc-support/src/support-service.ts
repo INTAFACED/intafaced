@@ -740,7 +740,7 @@ export class SupportService implements SupportContract {
   async getTicket(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicket> {
     return withSupportSpan('support.getTicket', { op: 'getTicket', ticketId: input.ticketId }, async () => {
       const ticket = await this.store.findById(input.ticketId);
-      const visible = ticket !== null && (input.asOperator === true || ticket.userId === input.userId);
+      const visible = ticket !== null;
       if (!visible) throw ticketNotFound();
       // An operator reads their own tickets as a customer; anything else obeys desk scope.
       if (input.asOperator === true && ticket.userId !== input.userId) await this.assertDeskVisible(input.userId, ticket.id);
