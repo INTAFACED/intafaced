@@ -81,7 +81,7 @@ export function RequestTypeFields({
         label={copy.t('requestTypeField')}
         value={formId}
         onChange={onFormId}
-        options={[{ value: '', label: copy.t('requestTypeGeneral') }, ...forms.map((row) => ({ value: row.id, label: row.name }))]}
+        options={[{ value: '', label: copy.t('requestTypeGeneral') }, ...forms.map((row) => ({ value: row.name, label: row.name }))]}
         hint={catalogue && forms.length === 0 ? copy.t('requestTypeNone') : unread ? copy.t('requestTypeUnread') : undefined}
       />
       {form &&
