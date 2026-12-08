@@ -601,7 +601,7 @@ function settlementRefusal(input: {
     note: input.note ?? null,
     escalationReasons: input.reasons,
   });
-  if (settle.status === 'refuse') return { status: 'refuse', reason: 'settle' };
+  if (settle.status === 'refuse' && input.toStatus === 'closed') return { status: 'refuse', reason: 'settle' };
   return null;
 }
 
