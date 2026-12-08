@@ -307,7 +307,7 @@ fn assert_below_hard_limit(
     let Some(limit) = read_usage_limits(tx, user_id, agent)?.and_then(|l| l.hard_limit) else {
         return Ok(());
     };
-    if used + amount > limit {
+    if used > limit {
         let month = usage_month(now);
         return Err(deny(
             "agents.usage.hard_limit_reached",
