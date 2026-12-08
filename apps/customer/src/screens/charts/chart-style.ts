@@ -65,7 +65,7 @@ export function heikinAshi(candles: readonly Candle[]): Array<{ time: number; op
 export type SeriesKind = 'CandlestickSeries' | 'BarSeries' | 'LineSeries' | 'AreaSeries' | 'HistogramSeries';
 export const SERIES_KIND: Readonly<Record<ChartStyle, SeriesKind>> = {
   candles: 'CandlestickSeries',
-  bars: 'BarSeries',
+  bars: 'CandlestickSeries',
   line: 'LineSeries',
   area: 'AreaSeries',
   columns: 'HistogramSeries',
