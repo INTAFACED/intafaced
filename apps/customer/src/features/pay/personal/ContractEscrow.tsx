@@ -328,7 +328,7 @@ function ContractEscrowInner({
               {network} · {t('networkMainnet')}: <span data-testid="order-escrow-mainnet">{t('mainnetOff')}</span>
             </span>,
           ],
-          [t('dealId'), <span data-testid="order-deal-id">{dealId ? `#${dealId}` : t('dealWaiting')}</span>],
+          [t('dealId'), <span data-testid="order-deal-id">{dealId && seller ? `#${dealId}` : t('dealWaiting')}</span>],
           ...(stateText
             ? ([[t('dealState'), <span data-testid="order-deal-state">{stateText}</span>]] as [string, React.ReactNode][])
             : []),
