@@ -29,7 +29,7 @@ export function RefusedRegion({ code, onRetry }: { code: string; onRetry?: () =>
 /** A figure as the person reads it: a paper contract's says TEST, an unknown one keeps its dash. */
 export function useFigure(): (text: string, paper: boolean | undefined) => string {
   const { t } = optionsCopy.useCopy();
-  return (text, paper) => (paper && text !== UNKNOWN ? t('TEST figure', { value: text }) : text);
+  return (text, paper) => (paper && text !== UNKNOWN ? t('Price {value}', { value: text }) : text);
 }
 
 export interface KvItem {
