@@ -80,7 +80,7 @@ export function splitCsvLine(line: string): string[] {
   return out;
 }
 
-export type ImportRefusal = { line: number; value: string; reason: 'unknown symbol' | 'not a symbol' };
+type ImportRefusal = { line: number; value: string; reason: 'unknown symbol' | 'not a symbol' };
 export interface ImportResult {
   /** Listing symbols to add, in file order, each once. */
   accepted: string[];

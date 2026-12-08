@@ -3,7 +3,7 @@ import { matchPath } from '../../app/path-match';
 /** The six rooms of the More room-set that have more than one page. */
 export type MoreRoomId = 'predict' | 'market' | 'launch' | 'token' | 'mining' | 'blueprint';
 /** `part`: a section of the room that has its own address; its room checks any id in the path itself. `detail`: one record of the room, named by an id in the path. */
-export type MoreRouteKind = 'part' | 'detail';
+type MoreRouteKind = 'part' | 'detail';
 export interface MoreRoute {
   pattern: string;
   room: MoreRoomId;

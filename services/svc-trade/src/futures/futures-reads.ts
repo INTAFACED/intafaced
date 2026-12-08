@@ -84,10 +84,6 @@ interface AppliedRow {
   rate: string | null;
 }
 
-export function encodeFundingCursor(appliedAt: Date, periodId: string): string {
-  return Buffer.from(JSON.stringify({ t: appliedAt.toISOString(), p: periodId }), 'utf8').toString('base64url');
-}
-
 export function decodeFundingCursor(cursor: string): { appliedAt: Date; periodId: string } {
   let parsed: unknown;
   try {
@@ -256,7 +252,7 @@ export function publishedAdlRank(): { adlRank: null; adlRankReason: typeof ADL_R
   return { adlRank: null, adlRankReason: ADL_RANK_NOT_PUBLISHED };
 }
 
-export function presentLiquidationRung(row: RungRow): LiquidationRungWire {
+function presentLiquidationRung(row: RungRow): LiquidationRungWire {
   const price = recorded(row.plan, 'markPrice', LIQUIDATION_PRICE_NOT_RECORDED);
   const size = recorded(row.plan, 'sizeClosed', LIQUIDATION_SIZE_NOT_RECORDED);
   const fee = recorded(row.plan, 'fee', LIQUIDATION_FEE_NOT_RECORDED);
@@ -399,7 +395,7 @@ interface PositionRungRow extends RungRow {
   state: string;
 }
 
-export function presentPositionLiquidation(positionId: string, rows: readonly PositionRungRow[]): PositionLiquidationWire {
+function presentPositionLiquidation(positionId: string, rows: readonly PositionRungRow[]): PositionLiquidationWire {
   const rungs = rows.map((row) => {
     const fee = recorded(row.plan, 'fee', LIQUIDATION_FEE_NOT_RECORDED);
     return {

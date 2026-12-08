@@ -2109,7 +2109,7 @@ export const FEATURES = [
     plane: 'P',
     status: 'done',
     dependsOn: ['infra.gates'],
-    requires: ['services/svc-dex'],
+    requires: ['crates/svc-dex'],
     note: "PROVEN END TO END 2026-08-03, and this is the part of svc-dex that is genuinely finished. packages/config/src/modules.ts declares `dex: { planes: ['protocol'], custodial: false }`, and `checkAccess` short-circuits exactly that shape to `allowed.permissionless` BEFORE any tier is read — with region screening still ahead of the short-circuit, which is the ordering §24 Lane A requires (sovereign does not mean unscreened). Enforced three ways, not asserted once: (1) `custody-scan` includes svc-dex in its Protocol Plane list and fails the build on any ledger write import — run clean at 97 files across 3 services; (2) env.ts withholds both DATABASE_URL and INTERNAL_SERVICE_SECRET, so a bug here could not reach `ledger.post` even if an import slipped past the scanner; (3) `/ready` states `{custodial: false, plane: 'protocol'}` and the `health` procedure's output schema types `custodial` as `z.literal(false)`, so a deployment that contradicted the posture could not typecheck. Live probe: `/health` 200, `/ready` 200 `{ready:true,custodial:false,plane:'protocol'}`, `health` procedure `{ok:true,service:'svc-dex',custodial:false}`. §0.6 holds — svc-dex moves no value and has no code path that could. 5 dedicated tests in permissionless.test.ts.",
   }),
   f('dex.route-preview', 'Best-execution routing arithmetic over caller-supplied quotes', {
@@ -2117,7 +2117,7 @@ export const FEATURES = [
     phase: '5',
     plane: 'P',
     status: 'done',
-    requires: ['services/svc-dex/src/router-quote.ts'],
+    requires: ['crates/svc-dex/src/route.rs'],
     note: 'Mounted, tested and probed live 2026-08-03. `routePreview` sweeps a set of venue quotes by effective price and returns the split. It is explicitly NOT a price and the router says so in its own header — it was called `quote` once, which is precisely how a caller ends up rendering invented numbers in good faith, so it was renamed rather than deleted because the arithmetic is genuinely useful for a routing explainer. Live probe with two venues (a: 3 @ 90000 @ 10bps, b: 4 @ 124000 @ 30bps, want 5) returned 200 and correctly took 3 from the cheaper venue and 2 from the dearer, effective prices 30030.03003003003003003 and 31093.279839518555667001, all decimal strings. Money law holds on the wire: a JSON-number `qty` is refused with HTTP 400 by the zod schema, and every amount is parsed to scaled bigint via parseAmount before any arithmetic. 16 tests in router-quote.test.ts plus 16 mount tests that would fail if it stopped being reachable.',
   }),
   f('dex.quote-router', 'Live cross-venue quote — real prices or a typed refusal', {
@@ -2127,7 +2127,7 @@ export const FEATURES = [
     plane: 'P',
     status: 'done',
     dependsOn: ['indexer.readmodels'],
-    requires: ['services/svc-dex/src/router.mount.test.ts', 'services/svc-dex/src/quote/quote-service.test.ts'],
+    requires: ['crates/svc-dex/tests/wire_replay.rs', 'crates/svc-dex/src/quote/service.rs'],
     note:
       '**D26-P1-D2 Done 2026-08-21:** cross-venue quote mounted (`quote-router-mount-vs-tracker.ts`); refuses when no venue. ' +
       'Never invent mid; degraded/singleVenue disclosed on wire. ' +
@@ -2149,14 +2149,8 @@ export const FEATURES = [
     status: 'done',
     owner: 'shehzad002',
     dependsOn: ['dex.quote-router'],
-    requires: [
-      'services/svc-dex/src/quote/clob-costs.ts',
-      'services/svc-dex/src/quote/dex-fee-compose-wiring.ts',
-      'services/svc-dex/src/quote/dex-fee-compose-wiring.test.ts',
-      'services/svc-dex/src/quote/dex-fee-mount-vs-tracker.ts',
-      'services/svc-dex/src/quote/dex-fee-mount-vs-tracker.test.ts',
-      'services/svc-dex/src/quote/dex-fee-tracker-status-pin.test.ts',
-    ],
+    // `clob_costs` (env.rs) refuses a one-sided fee pair; tests/boot.rs pins the compose pass-through.
+    requires: ['crates/svc-dex/src/env.rs', 'crates/svc-dex/tests/boot.rs'],
     note:
       '**Done 2026-08-22:** S-I3 paired DEX_CLOB_FEE_BPS + DEX_CLOB_SETTLEMENT_COST compose pass-through; refuse when one-sided. ' +
       'Residuals: internal-book fee not sourced from svc-trade; CLOB quote path projection not eth_call.',

@@ -1,5 +1,5 @@
 // volt-room: /trade/spot/:pair
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './exchange-desk.css';
 import './venue-widgets.css';
@@ -36,6 +36,7 @@ import {
 import { findMarket, pairOf, type DeskMarket } from './market';
 import { storeChartInterval } from './chart-setting';
 import { useNow } from './hooks';
+import { useTimeout } from '../../../shared/outside';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { OrderFlow, type LadderPick } from './OrderFlow';
 import { ChartTrade, clickAmountOk, type ChartPick } from './ChartTrade';
@@ -76,11 +77,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const [tab, setTab] = useState<BottomTab>('open');
   // Fills refresh quickly while Trade history shows, and for a minute after an order was sent.
   const [justSent, setJustSent] = useState(false);
-  useEffect(() => {
-    if (!justSent) return;
-    const timer = setTimeout(() => setJustSent(false), 60_000);
-    return () => clearTimeout(timer);
-  }, [justSent]);
+  useTimeout(() => setJustSent(false), justSent ? 60_000 : null);
   const fills = useFills(tab === 'trades' || justSent);
   const [suggestion, setSuggestion] = useState<BookPick | null>(null);
 

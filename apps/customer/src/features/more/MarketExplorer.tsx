@@ -10,7 +10,7 @@ import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field, Radio, Select, Surface } from '@intafaced/ui/lit';
+import { Button, Field, Radio, Select, Surface, Text } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { KitRead, Section } from './volt-parts';
 import { assetsOf, isFiltered, NO_FILTER, periodUnit, type ListingFilter, type ListingRow } from './market-explorer';
@@ -192,7 +192,9 @@ export function ListingDetail({
   const period = row.periodSeconds ? periodUnit(row.periodSeconds) : null;
   return (
     <Section title={t('detailTitle')} className="lt-stack">
-      <h3 lang="und">{row.title}</h3>
+      <Text as="h3" variant="label" lang="und">
+        {row.title}
+      </Text>
       <p data-testid="more-body" className="lt-pre-wrap lt-wrap" lang="und">
         {row.description}
       </p>
@@ -210,9 +212,9 @@ export function ListingDetail({
           <Copy k="recurringNote" />
         </p>
       ) : null}
-      <h3>
+      <Text as="h3" variant="label">
         <Copy k="seller" />
-      </h3>
+      </Text>
       {seller.resource.status === 'failed' && seller.resource.failure.reason === 'not_mounted' ? (
         <p className="lt-hint" role="status">
           <Copy k="sellerNotListed" />
@@ -223,9 +225,9 @@ export function ListingDetail({
             <>
               <strong lang="und">{s.displayName}</strong>
               <p lang="und">{s.description}</p>
-              <small>
+              <Text as="small" variant="label">
                 {t('sellerSince')}: {when(s.createdAt)}
-              </small>
+              </Text>
             </>
           )}
         </KitRead>
@@ -243,9 +245,9 @@ export function ListingDetail({
       </div>
       {signedIn ? (
         <>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="accessTitle" />
-          </h3>
+          </Text>
           {row.offerType === 'subscription' ? (
             <>
               <Button tone="secondary" onClick={async () => setAccess(await api.call(MARKET_SUBSCRIPTION_ACCESS, { listingId: row.id }))}>
@@ -286,7 +288,9 @@ export function SellerDirectory({ onSeller }: { onSeller: (vendorId: string) => 
           <div className="lt-grid">
             {rows.map((s) => (
               <article key={s.id} className="lt-stack">
-                <h3 lang="und">{s.displayName}</h3>
+                <Text as="h3" variant="label" lang="und">
+                  {s.displayName}
+                </Text>
                 <p lang="und">{s.description}</p>
                 <div className="lt-actions">
                   <Button tone="secondary" onClick={() => onSeller(s.id)}>

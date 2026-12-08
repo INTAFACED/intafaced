@@ -491,8 +491,7 @@ pub fn matches(j: &Json, want: &[(&str, &str)]) {
 }
 
 pub fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

@@ -6,13 +6,6 @@ import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { isPublishedTradeRecentLimit } from '../trade-recent-limit.js';
 
-/**
- * Stated once. Public `side` on this tape is the taker side, the same meaning
- * the REST print uses. A fill that does not carry `takerSide` is sent without
- * `side` — the field is not invented from a maker side or from the book.
- */
-export const PUBLIC_TAPE_SIDE_MEANING = 'taker' as const;
-
 export function takerSideOf(fill: { readonly takerSide?: unknown }): 'buy' | 'sell' | undefined {
   return fill.takerSide === 'buy' || fill.takerSide === 'sell' ? fill.takerSide : undefined;
 }

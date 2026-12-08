@@ -3,7 +3,7 @@
  * pauses while the tab is hidden, and a failure keeps the last good answer for a while. Private reads are keyed by the
  * signed-in user so one person's rows can never show for another.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { constantSource, type Source } from '../../../data/source';
 import type { Fetcher } from '../../../data/poll';
 import { useDataEnv, useSource, type Loadable } from './ui';
@@ -63,14 +63,7 @@ export function usePrivateRead<T>(
 }
 
 /** Re-render on a timer, for things that age (a countdown, a staleness chip). */
-export function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
-  return now;
-}
+export { useNow } from '../../../shared/outside';
 
 /** The time of the newest good answer, for the freshness chip. */
 export function asOfOf(value: Loadable<unknown>): number | null {

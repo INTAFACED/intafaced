@@ -10,7 +10,7 @@ export const FROZEN = Date.parse('2026-10-21T12:00:00Z');
 const ORIGIN = 'http://127.0.0.1:3200';
 
 /** One call's answer, or null for the TEST account's own (fixtureAnswer, else the gate's typed refusal). */
-export type Answer = { status: number; json: unknown } | 'network-down' | null;
+type Answer = { status: number; json: unknown } | 'network-down' | null;
 export type Part = {
   /** The recording's name: a route's path, or `<route>#<state>`. */
   name: string;

@@ -263,8 +263,8 @@ test('a file starts first only by its own mark in its first lines; the slowest f
   assert.equal(runsFirst(`${'\n'.repeat(20)}${mark}\n`), false);
   assert.equal(runsFirst(`const s = '${mark}';\n`), false);
   const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
-  for (const f of ['tooling/scripts/local-test-market.test.mjs', 'tooling/ci/look-gate/look-gate.test.mjs'])
-    assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
+  // local-test-market.test.mjs left the list at 8 s, once a restore stopped waiting for a maker not running.
+  for (const f of ['tooling/ci/look-gate/look-gate.test.mjs']) assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
 });
 
 test('end to end: a planted hang turns the gate red and names the file', () => {

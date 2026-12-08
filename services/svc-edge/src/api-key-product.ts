@@ -65,7 +65,7 @@ export function requestProduct(headers: Record<string, string | string[] | undef
  * Empty list = unrestricted (grantor intersection). Non-empty = presented
  * product must match an entry. Missing product with a non-empty list fails closed.
  */
-export function apiKeyProductAllowed(list: readonly string[], presented: string | null | undefined): boolean {
+function apiKeyProductAllowed(list: readonly string[], presented: string | null | undefined): boolean {
   if (list.length === 0) return true;
   const product = normalizeProduct(presented);
   if (!product) return false;

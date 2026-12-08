@@ -564,6 +564,17 @@ async function shownAs(activity, row) {
     row.order?.clientOrderId ?? 'None',
     row.order?.venueOrderId ?? 'None',
   ]);
+  // Each value is read on the screen, inside the Activity panel's edges: a code or order id past them is cut off the
+  // step's picture, and the person can't read it.
+  await shown.scrollIntoViewIfNeeded();
+  const panel = await activity.boundingBox();
+  for (const value of await shown.locator('td > *').all()) {
+    const box = await value.boundingBox();
+    expect(
+      box !== null && box.x >= panel.x - 1 && box.x + box.width <= panel.x + panel.width + 1,
+      `${await value.textContent()} at ${JSON.stringify(box)} lies outside the Activity panel ${JSON.stringify(panel)}`,
+    ).toBe(true);
+  }
 }
 
 test(`${J} #4 Funds 100 more: refused agents.account_cap_exceeded naming 50.00 of room, before the wallet is asked to sign; nothing moves`, async ({
@@ -2108,6 +2119,20 @@ test(`${J} #15 A founder opens the agents desk and quarantines a second TEST con
   // The last action is the key's newest call, as the edge logged it: #7's order through the MCP server.
   await expect(row.getByTestId('outside-last-action')).toContainText('POST /api/v1/venue/agent/orders · 200');
   await expect(row.getByTestId('outside-status')).toHaveText('Connected');
+  // Each outside connection, not only this one, shows its person, cap, balance, key state and last action.
+  const connections = desk.locator('tr[data-key-id]').filter({ has: page.getByTestId('outside-person') });
+  const listed = await connections.count();
+  expect(listed).toBeGreaterThan(0);
+  for (let i = 0; i < listed; i += 1) {
+    const each = connections.nth(i);
+    // Read, never 'Not read': the person's handle, the cap and balance in USDC, the key live or revoked, and the
+    // key's newest call or that it has made none.
+    await expect(each.getByTestId('outside-person')).toHaveText(/^(?!Not read)\S/);
+    await expect(each.getByTestId('outside-cap')).toHaveText(/^\d+(\.\d+)? USDC$/);
+    await expect(each.getByTestId('outside-balance')).toHaveText(/^\d+(\.\d+)? USDC$/);
+    await expect(each.getByTestId('outside-key')).toHaveText(/^(Live|Revoked) · \S+$/);
+    await expect(each.getByTestId('outside-last-action')).toHaveText(/^(No call yet|.+ · (GET|POST|PUT|PATCH|DELETE) \S+ · \d{3})$/);
+  }
 
   // Quarantine, with a reason.
   const reason = `TEST quarantine ${agentKeyId.slice(0, 8)}`;

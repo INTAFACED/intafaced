@@ -127,19 +127,3 @@ export function createStakeSource(
     },
   };
 }
-
-/**
- * A fixed entitlement for every caller. Tests, and a dev stack running without
- * svc-token — never a production fallback, which is why it must be constructed
- * explicitly rather than reached by a catch block.
- */
-export class FixedEntitlement implements SlotEntitlementSource {
-  constructor(
-    private readonly vendorSlots: number,
-    private readonly tierName = 'fixed',
-  ) {}
-
-  async entitlementOf(): Promise<VendorEntitlement> {
-    return { tierName: this.tierName, vendorSlots: this.vendorSlots };
-  }
-}

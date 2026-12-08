@@ -38,7 +38,7 @@ export interface GroupsForm {
   readonly logGroup: string;
 }
 
-export const emptyGroupsForm: GroupsForm = {
+const emptyGroupsForm: GroupsForm = {
   editing: '',
   name: '',
   memberGroup: '',
@@ -65,7 +65,7 @@ export interface GroupsPanelViewProps {
   readonly onRefresh: () => void;
 }
 
-export function GroupsPanelView(p: GroupsPanelViewProps) {
+function GroupsPanelView(p: GroupsPanelViewProps) {
   const groups = p.view?.groups.kind === 'ok' ? p.view.groups.data : null;
   const roster = p.view?.roster.kind === 'ok' ? p.view.roster.data : null;
   const me = roster?.find((m) => m.userId === p.view?.meId) ?? null;

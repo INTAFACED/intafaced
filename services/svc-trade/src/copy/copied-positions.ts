@@ -209,7 +209,7 @@ export function sqlCopiedPositions(sql: Sql): ReadCopiedPositions {
 }
 
 /** A sell row's effect. No order yet (`status` null): its whole quantity may still sell. */
-export function sellEffect(row: { qty: string; filled_qty: string; status: string | null }): CopiedSell {
+function sellEffect(row: { qty: string; filled_qty: string; status: string | null }): CopiedSell {
   const qty = parseAmount(row.qty);
   const filled = parseAmount(row.filled_qty);
   if (row.status === null) return { sold: 0n, pending: qty };

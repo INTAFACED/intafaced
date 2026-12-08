@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useDataEnv } from '../../../data/hooks';
+import { useMounted } from '../../../shared/outside';
 import { draftSchema, type Draft, type Order, type Preview } from '../../../features/trade/trade-api';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
@@ -47,13 +48,7 @@ export function StopEdit({
   const [note, setNote] = useState<Note>(null);
   const [review, setReview] = useState<{ draft: Draft; preview: Preview; changed: boolean } | null>(null);
   const [finished, setFinished] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const context = { asset: market.base, pair: market.symbol.replace('/', '-') };
   const side = order.side;
   const kind = stopMarket ? t('Order type stopMarket') : t('Order type stopLimit');

@@ -7,12 +7,13 @@ import '../../../../features/public/public.css';
 import '../../../../app/redesign.css';
 import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
-import { Profiler, StrictMode, useEffect, type MouseEvent, type ReactNode } from 'react';
+import { Profiler, StrictMode, type MouseEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider, useSession } from '../../../../features/session/session';
 import { navigate, useLocation } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
+import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
 import Desk from '../index';
 
 const signedOut = new URLSearchParams(location.search).has('signedout');
@@ -20,14 +21,7 @@ const signedOut = new URLSearchParams(location.search).has('signedout');
 // Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
-  useEffect(() => {
-    if (signedOut) return;
-    commit({
-      accessToken: 'harness-token',
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      userId: '00000000-0000-4000-8000-000000000001',
-    });
-  }, []);
+  useHarnessSignIn(commit, signedOut);
   return session || signedOut ? <>{children}</> : null;
 }
 

@@ -23,7 +23,7 @@ export interface Step {
   href: string;
 }
 
-export const STEP_ORDER: readonly StepId[] = ['register', 'secure', 'deposit', 'trade', 'alert'];
+const STEP_ORDER: readonly StepId[] = ['register', 'secure', 'deposit', 'trade', 'alert'];
 
 /** Security: one passkey is enough. An authenticator app cannot be read from here (see the PR notes). */
 export const securityStatus = (passkeys: number): StepStatus => (passkeys > 0 ? 'done' : 'todo');

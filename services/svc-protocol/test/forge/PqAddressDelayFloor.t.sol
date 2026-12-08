@@ -39,7 +39,7 @@ contract PqAddressDelayFloorForgeTest {
 
     /// Deploys a factory with `delay`; a refused constructor's reason is passed on, so expectRevert reads it.
     function _make(uint256 delay) internal returns (PqAccountFactory factory) {
-        bytes memory init = abi.encodePacked(code, abi.encode(address(1), delay));
+        bytes memory init = abi.encodePacked(code, abi.encode(address(1), delay, uint256(1)));
         address made;
         assembly {
             made := create(0, add(init, 0x20), mload(init))

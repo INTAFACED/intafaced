@@ -9,7 +9,7 @@ export interface DayRange {
 
 const DAY_MS = 86_400_000;
 /** One year plus a leap day. An unbounded range is an unbounded scan of every merchant-day. */
-export const MAX_WINDOW_DAYS = 366;
+const MAX_WINDOW_DAYS = 366;
 
 export const dayOf = (d: Date): string => d.toISOString().slice(0, 10);
 const parseDay = (day: string): number => Date.parse(`${day}T00:00:00.000Z`);

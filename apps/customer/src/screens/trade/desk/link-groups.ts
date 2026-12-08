@@ -12,7 +12,7 @@ import {
   type DeskPanelLinks,
 } from '@intafaced/contracts/desk-layouts-preferences';
 
-export type { DeskLinkColour as LinkColour, DeskLinkContext as LinkContext };
+export type { DeskLinkContext as LinkContext };
 /** A desk's links, its members keyed by panel id. */
 export type DeskLinks = DeskPanelLinks;
 /** A panel's id on its desk: a v2 panel's `id`, a v1 widget's name. */
@@ -101,4 +101,3 @@ export function createLinkGroups(initial: DeskLinks = NO_LINKS) {
     },
   };
 }
-export type LinkGroups = ReturnType<typeof createLinkGroups>;

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { Suspense, useId, useRef, useState } from 'react';
 import {
   DESK_GRID_COLUMNS,
   DESK_LINK_COLOURS,
@@ -16,8 +16,12 @@ import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
-import { ContractChart } from '../ContractChart';
-import type { DeskOptions } from '../DeskOptions';
+import type { DeskOptions } from '../options-state';
+// The option contract's chart's styles (with the options panel's it read), where its import put them in the cascade: it
+// loads when first drawn, its styles with the desk
+import '../redesign-panels.css';
+import '../options.css';
+import '../scanner.css';
 import { Panel, type PanelHead } from '../Panel';
 import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from '../PerpsChart';
 import {
@@ -44,7 +48,7 @@ import {
 } from '../layouts';
 import { dropAt, type Drag } from './panel-drag';
 import { isRecent, usePanelName, wordsOf } from './panel-names';
-import { PanelBody, totalsHost } from './PanelBody';
+import { ContractChart, PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../shared/chart-sync';
@@ -265,7 +269,9 @@ export function LayoutPanel({
   if (isChart && options.contract !== null && holdsOptions(desk) && same[0] === panel)
     return (
       <Panel name={name} head={head} testId={testId} type={panel.type}>
-        <ContractChart options={options} base={shown.baseAsset} />
+        <Suspense fallback={<div className="pd-later" data-tall aria-busy="true" />}>
+          <ContractChart options={options} base={shown.baseAsset} />
+        </Suspense>
       </Panel>
     );
   if (isChart)

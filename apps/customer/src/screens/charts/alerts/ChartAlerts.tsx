@@ -14,7 +14,7 @@
  * `ChartAlerts` is the full chart's, on our own markets; the perp desk draws `AlertLevels` with the venue market's alerts
  * (`DeskChartAlerts`), which its alerts panel lists.
  */
-import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../shared/chart-value';
 import { createPortal } from 'react-dom';
 import { useSession } from '../../../features/session/session';
@@ -28,6 +28,7 @@ import { pricePane } from '../trading/ChartTrading';
 import { alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
 import { boxColours } from '../../../shared/box-colours';
 import { useChartOverlay } from '../../../shared/chart-overlay';
+import { useChartPart } from '../../../shared/chart-part';
 import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 
 type Note = { tone: 'good' | 'bad'; text: string };
@@ -165,25 +166,29 @@ export function AlertLevels({
 
   // The levels on the library's own canvas, dotted, so they read apart from orders (solid) and the order preview (dashed).
   const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
-  useEffect(() => {
-    if (!host || !levels) return;
-    const colour = boxColours(host.element)('--lit-text-1');
-    const lines = shown.map((alert) =>
-      host.main.createPriceLine({
-        price: chartValue(alert.targetPrice),
-        color: colour,
-        lineWidth: 1,
-        lineStyle: 1,
-        axisLabelVisible: true,
-        title: '',
-      }),
-    );
-    return () => {
-      for (const line of lines) host.main.removePriceLine(line);
-    };
-    // The key carries every value the lines draw.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host, lineKey, levels]);
+  // The key carries every value the lines draw.
+  const scene = useMemo(() => ({ lineKey, levels }), [lineKey, levels]);
+  useChartPart<ChartHost, { host: ChartHost; lines: unknown[] }>(host, scene, {
+    draw: (now, before) => {
+      if (before) for (const line of before.lines) before.host.main.removePriceLine(line);
+      if (!now || !levels) return null;
+      const colour = boxColours(now.element)('--lit-text-1');
+      const lines = shown.map((alert) =>
+        now.main.createPriceLine({
+          price: chartValue(alert.targetPrice),
+          color: colour,
+          lineWidth: 1,
+          lineStyle: 1,
+          axisLabelVisible: true,
+          title: '',
+        }),
+      );
+      return { host: now, lines };
+    },
+    erase: (drawn) => {
+      for (const line of drawn.lines) drawn.host.main.removePriceLine(line);
+    },
+  });
 
   /** A dropped handle: one edit at the snapped price. Nothing is sent for the same price or while another edit is out. */
   const dropped = async (alert: PriceAlert, y: number) => {

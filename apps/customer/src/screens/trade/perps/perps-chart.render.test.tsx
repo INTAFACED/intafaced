@@ -233,6 +233,22 @@ describe('the perp chart panel', () => {
     expect(host.querySelector('[data-testid="chart-account-lines"]')).toBeNull();
   });
 
+  it('names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)', () => {
+    // A limit long far under the candles: Auto-scale fits the candles alone, so its line is drawn off the plot.
+    const orderLines = [{ price: '20000', side: 'buy' as const, tone: 'up' as const, title: 'Limit buy 0.001' }];
+    draw(layers({ orderLines }));
+    const tags = () => [...host.querySelectorAll<HTMLElement>('[data-testid="chart-off-range-line"]')];
+    expect(tags().map((tag) => [tag.dataset.price, tag.dataset.tone])).toEqual([['20000', 'up']]);
+    expect(tags()[0]!.textContent).toContain('Limit buy 0.001 · 20,000');
+    // Hidden until the chart's paint finds it out of view: a line in view is drawn by the chart itself.
+    expect(tags()[0]!.hidden).toBe(true);
+    // "Show open orders" off (or its Limit tick) hands in no order line: nothing is named.
+    draw(layers({ orderLines: [] }));
+    expect(tags()).toHaveLength(0);
+    draw(layers({ orderLines }), true);
+    expect(tags()).toHaveLength(0);
+  });
+
   it("heads the panel with the venue's last price and the venue's own 24h change, the markets list's, named 24h", () => {
     dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
@@ -272,6 +288,16 @@ describe('the perp chart panel', () => {
     expect(byId('perps-chart-interval').textContent).toContain('1h');
     expect(asked).toContain('venue-candles:BTC-PERP:1h');
     expect(asked).not.toContain('venue-candles:BTC-PERP:5m');
+  });
+
+  it("names the market and the interval it draws in the panel's header, and the header follows a new pick (J-charts-desk-01 #1)", () => {
+    draw(layers());
+    const header = host.querySelector('header.chart-header')!;
+    expect(header.querySelector<HTMLInputElement>('[role="combobox"]')?.value).toBe('BTC-PERP');
+    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')?.textContent).toBe('5m');
+    press(byId('perps-chart-interval'));
+    press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
+    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')?.textContent).toBe('1h');
   });
 
   it('collapses the book and trades column and opens it again', () => {

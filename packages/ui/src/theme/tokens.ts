@@ -209,15 +209,18 @@ export const motion = {
 
 /**
  * The overlay motion the redesign moves with: menus, popovers, tooltips, dialogs and toggles. Overlays move,
- * data does not. Five durations, all 0 ms under prefers-reduced-motion; three curves, medium the default; an overlay
+ * data does not. Six durations, all 0 ms under prefers-reduced-motion; five curves, medium the default (in-out and
+ * standard are the browser's ease-in-out and ease, which the desk's columns and rolling figures move on); an overlay
  * enters by fading in while it drops `enterDrop` into place, and leaves the same way in reverse.
  */
 const overlayMotion = {
-  durations: { '50': '50ms', '100': '100ms', '200': '200ms', '300': '300ms', '600': '600ms' },
+  durations: { '50': '50ms', '100': '100ms', '200': '200ms', '250': '250ms', '300': '300ms', '600': '600ms' },
   curves: {
     short: 'cubic-bezier(0.22, 1, 0.36, 1)',
     medium: 'cubic-bezier(0.05, 0.39, 0.42, 0.94)',
     long: 'cubic-bezier(0, 0.55, 0.45, 1)',
+    'in-out': 'cubic-bezier(0.42, 0, 0.58, 1)',
+    standard: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
   },
   enterDrop: '2.5rem',
 } as const;
@@ -282,7 +285,7 @@ export const aliases = {
  * The customer app's older names still read: weights, two line heights and one radius. They lived in
  * apps/customer/src/shared/tokens.css until 26 Oct 2026 and are generated into `customer-legacy.css` (customer app
  * only, so they never reach the founder console). The colour, font, text-size and spacing names went when the app
- * moved to the kit's roles (tooling/scripts/lit-roles-codemod.mjs, intafaced issue 14330). Write no new uses.
+ * moved to the kit's roles (intafaced issue 14330). Write no new uses.
  */
 export const legacyVars = {
   '--font-weight-regular': '400',

@@ -8,7 +8,7 @@
  */
 import { useEffect } from 'react';
 
-export interface SnapParam {
+interface SnapParam {
   time?: unknown;
   point?: { y: number };
   paneIndex?: number;

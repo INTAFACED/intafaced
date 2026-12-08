@@ -12,6 +12,7 @@ import {
   HELPER,
   STACK_CANARY,
   JOURNEY_CI,
+  JUDGE_ONLY,
   ROOT_DEPLOY_FILE,
   RUN_FILE,
   STACK_FILE,
@@ -81,10 +82,6 @@ test('pathKind: what needs the full run, what touches only its own journey file,
     'apps/customer/tests/real-app/sub/J-bank-13.pw.mjs', // not a file the run takes by name
     '.github/workflows/real-app-journeys.yml',
     '.github/actions/test-infra/action.yml',
-    'tooling/ci/journey-seal.mjs',
-    'tooling/ci/journey-touch.mjs',
-    'tooling/ci/journey-verdict.mjs',
-    'docs/runbooks/journey-baseline.json',
     'docs/roadmap/journeys.json',
     'docs/runbooks/INCIDENT-MONEY-PATH-RUNBOOK.md', // J-ops-console-01-service-page reads it
     'tooling/profiles/test-owner-values/trade.json',
@@ -121,7 +118,7 @@ test('pathKind: what needs the full run, what touches only its own journey file,
   ])
     assert.equal(pathKind(p).kind, 'none', p);
   // Planted: the docs code reads stay full, by file and by folder.
-  for (const p of ['docs/roadmap/journeys.json', 'docs/runbooks/journey-baseline.json', 'docs/RUNNING.md', 'docs/audits/a.md'])
+  for (const p of ['docs/roadmap/journeys.json', 'docs/runbooks/other.md', 'docs/RUNNING.md', 'docs/audits/a.md'])
     assert.equal(pathKind(p).kind, 'full', p);
   assert.equal(pathKind('docs/RUNNING.md.bak').kind, 'none', 'a listed file covers only itself');
   // Planted: Markdown below the root stays full, where journeys read it.
@@ -238,7 +235,12 @@ test('drift: every tooling/ci and .github file the journeys run executes or read
   const ci = [...surface].filter((f) => f.startsWith('tooling/ci/') || f.startsWith('.github/'));
   assert.ok(ci.includes('tooling/ci/journey-verdict.mjs'), 'the surface reaches the verdict (sanity)');
   assert.ok(ci.includes('.github/actions/test-infra/action.yml') || ci.some((f) => f.startsWith('.github/actions/')), 'and the actions');
-  for (const f of ci) assert.equal(pathKind(f).kind, 'full', `${f} is part of the journeys run but would touch no journey`);
+  for (const f of ci) {
+    const k = pathKind(f).kind;
+    // A file only the judges read runs the CANARY (JUDGE_ONLY); every other one the full run.
+    if (JUDGE_ONLY.includes(f)) assert.equal(k, 'judge', f);
+    else assert.equal(k, 'full', `${f} is part of the journeys run but would touch no journey`);
+  }
   for (const f of surface) if (/^(apps|services|packages)\//.test(f)) assert.notEqual(pathKind(f).kind, 'none', f);
 });
 
@@ -784,7 +786,6 @@ test('journeyTouch, stack (theo-01 part 2): a named change to a stack file runs 
     [[STACK, 'tooling/scripts/local-test-stack.mjs'], 'a stack-wide file'],
     [[STACK, 'apps/customer/tests/real-app/journey.mjs'], 'a shared helper'],
     [[STACK, 'pnpm-lock.yaml'], 'a root build file'],
-    [[STACK, 'tooling/ci/journey-seal.mjs'], 'the judging code'],
     [[STACK_VALUES, '.github/workflows/real-app-journeys.yml'], 'the journeys workflow'],
   ]) {
     const v = journeyTouch(paths, () => true, null, named);
@@ -1181,7 +1182,8 @@ test('real-app-journeys.yml runs on ready pull requests, tests their head, and a
   assert.match(t, /if \[ "\$SAME_REPO" != true \]; then/);
   assert.doesNotMatch(t, /DRAFT/);
   assert.match(t, /\|\| full "this pull request's files couldn't be read"/);
-  assert.match(t, /-ge 3000 \]; then full /);
+  // 3,000 files or more fail closed in pullPaths (journey-seal.mjs pullFiles; the #14603 test), reached here.
+  assert.match(t, /--pull-files "\$PR" "\$list" \|\| full /);
   assert.match(t, /=~ \^\[A-Za-z0-9\._,\\ -\]\*\$ \]\]/);
   // The steps the title names and no Left-or-replaced line leaves run too, by the seal's own readers (council R3/G1).
   assert.match(t, /m\.exemptions\(process\.env\.BODY\)\.steps/);
@@ -2371,6 +2373,32 @@ test('replay, #14444: product code no recorded run narrows runs every journey th
   assert.equal(unnarrowed(F.paths, null, false), null);
 });
 
+test('#14603: the pick reads the pull request as it is now, never the event count a base change leaves stale', async () => {
+  // The workflow's pick step takes its paths from pullPaths and never from the event's changed_files.
+  const wf = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(wf, /pull_request\.changed_files/);
+  assert.match(wf, /journey-touch\.mjs" --pull-files "\$PR" "\$list"/);
+  const { pullPaths } = await import('./journey-touch.mjs');
+  assert.equal(typeof pullPaths, 'function', 'journey-touch.mjs reads the pull request through pullPaths');
+  const sha = 'a'.repeat(40);
+  const listing = [{ filename: 'a.ts' }, { filename: 'b.ts', previous_filename: 'old-b.ts' }, { filename: 'c.ts' }];
+  // #14599 after its base moved from fix/14571 to main: the event still said 26 changed files, GitHub listed 3, whole.
+  const fake =
+    ({ head = sha, files = listing } = {}) =>
+    async (path) => {
+      if (path === '/repos/o/r/pulls/7') return { head: { sha: head }, changed_files: 26 };
+      const page = Number(/[?&]page=(\d+)/.exec(path)?.[1]);
+      return files.slice((page - 1) * 100, page * 100);
+    };
+  assert.deepEqual(await pullPaths(fake(), 'o/r', 7, sha), ['a.ts', 'b.ts', 'old-b.ts', 'c.ts']);
+  // A head that moved since this checkout, or no checkout sha: the listing is another head's, so it fails closed.
+  await assert.rejects(pullPaths(fake({ head: 'b'.repeat(40) }), 'o/r', 7, sha), /not this run's checkout/);
+  await assert.rejects(pullPaths(fake(), 'o/r', 7, ''), /not this run's checkout/);
+  // 3,000 files or more, which GitHub can't list whole: fails closed, as before.
+  const many = Array.from({ length: 3000 }, (_, i) => ({ filename: `f${i}.ts` }));
+  await assert.rejects(pullPaths(fake({ files: many }), 'o/r', 7, sha), /3,000 files/);
+});
+
 // #13815 (the pull request half of project-state#4354): a step may be proven below the browser, so a pull request's run
 // leaves out a journey none of whose steps the proof count keeps in the browser (journey-touch.mjs browserKept). The bar:
 // the last 20 pull requests merged before it (fixtures/journey-touch-browser-kept.json), replayed through the touch job's
@@ -2381,16 +2409,15 @@ const KEPT = JSON.parse(readFileSync(new URL('./fixtures/journey-touch-browser-k
 const idOfFile = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
 
 /**
- * Why the pick `after` (with the rule) is not `before` (without it) less its below-browser journeys, plus, for a full
- * change, every browser-kept journey file at the head (`keptSet`): problem lines.
+ * Why the pick `after` (with the rule) is not `before` (without it) less its below-browser journeys, a full change's
+ * too: the rule never adds a file (8 Dec 2026: adding every browser-kept file to a full change ran 199 on one CI
+ * script, #14700): problem lines.
  */
-function keptProblems({ touch, before, after, below, keep, reached, keptSet }) {
+function keptProblems({ before, after, below, keep, reached }) {
   const a = new Set(after.files ?? []);
   const b = new Set(before.files ?? []);
   const out = [];
-  const full = touch.mode === 'full';
-  for (const f of a) if (!b.has(f) && !(full && keptSet.has(f))) out.push(`${f} runs with the rule but not without it`);
-  if (full) for (const f of keptSet) if (!a.has(f)) out.push(`${f}: a full change leaves a browser-kept journey out`);
+  for (const f of a) if (!b.has(f)) out.push(`${f} runs with the rule but not without it`);
   for (const f of b) {
     if (a.has(f)) continue;
     if (!below.has(idOfFile(f))) out.push(`${f}: a browser-kept journey is left out`);
@@ -2432,8 +2459,7 @@ async function replayKept() {
     const product = pr.paths.filter((p) => pathKind(p).product);
     const sel = product.length ? reachSelect({ map, paths: product, behind: 0, atHead: journeyFiles, mode: 'reach' }) : null;
     const reached = sel?.mode === 'files' ? sel.files : [];
-    const keptSet = new Set([...journeyFiles].filter((f) => !below.has(idOfFile(f))));
-    return { pr, touch, before, after, keep, reached, below, keptSet, was: shards(before), now: shards(after) };
+    return { pr, touch, before, after, keep, reached, below, was: shards(before), now: shards(after) };
   });
 }
 
@@ -2458,10 +2484,7 @@ test('replay, the last 20 merged pull requests (#13815): each runs its old pick 
   assert.ok(r, 'a pick with a browser-kept journey outside its changed, named and CANARY files');
   const victim = r.after.files.find((f) => !r.below.has(idOfFile(f)) && !r.keep.has(f) && idOfFile(f));
   const planted = { ...r, after: { ...r.after, files: r.after.files.filter((f) => idOfFile(f) !== idOfFile(victim)) } };
-  assert.match(
-    keptProblems(planted).join('\n'),
-    new RegExp(`${victim.replace(/[.]/g, '\\.')}: a (?:full change leaves a )?browser-kept journey (?:is left )?out`),
-  );
+  assert.match(keptProblems(planted).join('\n'), new RegExp(`${victim.replace(/[.]/g, '\\.')}: a browser-kept journey is left out`));
 });
 
 test('browserKept: a below-browser journey goes with all its files, unless the pull request changes, names or canaries it; no list, no change', () => {
@@ -2543,4 +2566,51 @@ test('replay, #14591: a crate integration test, bench or example touches no jour
   for (const p of ['crates/svc-ledger/src/tests/mod.rs', 'crates/svc-ledger/src/tests.rs', 'services/svc-pay/tests/it.rs'])
     assert.notDeepEqual(pathKind(p), { kind: 'none' }, p);
   assert.ok(isTest('crates/svc-ledger/tests/it.rs') && !isTest('crates/svc-ledger/src/lib.rs'));
+});
+
+test('a full change runs its bounded set less the below-browser journeys, never every browser-kept file (#14700, 8 Dec 2026)', () => {
+  const journeyFiles = new Set(['J-a-01.pw.mjs', 'J-b-01.pw.mjs', 'J-c-01.pw.mjs', ...CANARY]);
+  const below = new Set(['J-c-01']);
+  // #14700 changed only main-first.mjs, a script the journeys run uses: full, and it ran 199 browser-kept files.
+  const paths = ['tooling/ci/main-first.mjs'];
+  const t = journeyTouch(paths);
+  assert.equal(t.mode, 'full');
+  const named = namedInputs({ ids: ['J-a-01'], journeyFiles });
+  const pick = pullPick(paths, t, { named, below });
+  assert.equal(pick.mode, 'files');
+  assert.deepEqual([...pick.files].sort(), ['J-a-01.pw.mjs', ...CANARY].sort());
+  assert.ok(!pick.files.includes('J-b-01.pw.mjs'), 'a browser-kept journey it neither changes, names nor reaches stays out');
+  assert.doesNotMatch(pick.bounded, /browser-kept journey file\(s\) at the head instead/);
+  // The same pick with no list: the rule only ever takes files out.
+  assert.deepEqual([...pullPick(paths, t, { named }).files].sort(), [...pick.files].sort());
+});
+
+test('JUDGE_ONLY: a change only the judges read runs the CANARY, never the browser-kept set, and adds nothing beside other paths (8 Dec 2026)', () => {
+  for (const f of JUDGE_ONLY) assert.equal(pathKind(f).kind, 'judge', f);
+  const below = new Set(['J-a-01']);
+  // #14669: the journey baseline and its runbook alone ran 199 browser-kept journey files and carried main's reds.
+  const base = ['docs/runbooks/journey-baseline.json', 'docs/runbooks/regression-issue-state.md'];
+  const t = journeyTouch(base);
+  assert.equal(t.mode, 'files');
+  assert.deepEqual([...t.files].sort(), [...CANARY].sort());
+  assert.deepEqual([...pullPick(base, t, { below }).files].sort(), [...CANARY].sort());
+  // The verdict, the seal and the pick: the same.
+  for (const f of ['tooling/ci/journey-verdict.mjs', 'tooling/ci/journey-seal.mjs', 'tooling/ci/journey-touch.mjs'])
+    assert.deepEqual([...journeyTouch([f]).files].sort(), [...CANARY].sort(), f);
+  // Planted: what a journey executes stays full, beside a judge file too.
+  for (const f of ['tooling/ci/journey-shard.sh', 'tooling/ci/postgres-skip-durability.sh', 'docs/roadmap/journeys.json']) {
+    const v = journeyTouch([f, 'tooling/ci/journey-verdict.mjs']);
+    assert.equal(v.mode, 'full', f);
+    assert.deepEqual(
+      v.full.map((x) => x.path),
+      [f],
+      `${f}: the judge file is never the reason`,
+    );
+  }
+  // Beside product code no map narrows, only the product path is the reason.
+  const mixed = journeyTouch(['tooling/ci/journey-verdict.mjs', 'apps/customer/src/app/App.tsx']);
+  assert.deepEqual(
+    mixed.full.map((x) => x.path),
+    ['apps/customer/src/app/App.tsx'],
+  );
 });
