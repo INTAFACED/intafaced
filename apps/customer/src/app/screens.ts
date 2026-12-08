@@ -12,7 +12,7 @@ export type ScreenComponent = ComponentType<ScreenProps>;
  */
 type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;
 
-/** The desk's chart library starts with the desk's own code, not after its first read answers (project-state#4597). */
+/** The desk's chart library starts with the desk's own code, not after its first read answers. */
 const withChart =
   <T>(load: () => Promise<T>) =>
   () => {

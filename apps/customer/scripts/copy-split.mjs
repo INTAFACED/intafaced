@@ -1,4 +1,4 @@
-// Proof (project-state#4597, P2 #4570): the Customer app's Spanish and French copy leaves every bundle an English reader
+// The Customer app's Spanish and French copy leaves every bundle an English reader
 // downloads. Each `defineCopy('<namespace>', en, { es, fr })` whose written dictionaries are plain text is rewritten to
 // `defineCopy('<namespace>', en, {})` and its dictionaries go into one chunk per language
 // (`virtual:intafaced-copy-written/<locale>`), which shared/i18n.tsx loads the first time a page asks for that language.
@@ -62,7 +62,7 @@ function reads(program, name) {
 }
 
 /** The edits for one file and the dictionaries they take out: { edits: [start, end, text][], taken: { locale: { ns: source } } }. */
-export function analyze(code, id) {
+function analyze(code, id) {
   if (!code.includes('defineCopy(') && !code.includes('defineCopy<')) return null;
   const lang = id.endsWith('.tsx') ? 'tsx' : id.endsWith('.ts') ? 'ts' : id.endsWith('.jsx') ? 'jsx' : 'js';
   let program;
@@ -110,13 +110,15 @@ export function analyze(code, id) {
         keep.push(code.slice(p.start, p.end));
         continue;
       }
-      (((taken[name] ??= {})[ns.value] = source), (moved += 1));
+      taken[name] ??= {};
+      taken[name][ns.value] = source;
+      moved += 1;
     }
     if (moved) edits.push([obj.start, obj.end, `{${keep.join(', ')}}`]);
   });
   return edits.length ? { edits, taken } : null;
 }
-export function apply(code, edits) {
+function apply(code, edits) {
   let out = code;
   for (const [s, e, t] of [...edits].sort((a, b) => b[0] - a[0])) out = out.slice(0, s) + t + out.slice(e);
   return out;

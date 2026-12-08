@@ -35,7 +35,7 @@ const listeners = new Set<() => void>();
 let revision = 0;
 let renderingLanguages: Set<UiLocale> | undefined;
 
-// Proof (project-state#4597): in a build, each other language's written copy is one chunk of its own
+// In a build, each other language's written copy is one chunk of its own
 // (scripts/copy-split.mjs), loaded the first time a page asks for that language, then merged into every catalog.
 type WrittenTable = Record<string, Partial<Record<string, CopyMessage>>>;
 const writtenTables: Partial<Record<UiLocale, WrittenTable>> = {};
@@ -55,7 +55,7 @@ export function ensureWritten(locale: UiLocale): Promise<void> {
       for (const [namespace, dictionary] of Object.entries(table)) {
         const messages = registered.get(namespace);
         if (messages && !messages[locale]) {
-          messages[locale] = dictionary;
+          (messages as Record<string, unknown>)[locale] = dictionary;
           translatorCaches.get(namespace)?.delete(locale);
         }
       }
@@ -127,7 +127,7 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   }
   const messages: Registered = { en, ...written };
   for (const [locale, table] of Object.entries(writtenTables))
-    if (table?.[namespace] && !messages[locale as UiLocale]) messages[locale as UiLocale] = table[namespace];
+    if (table?.[namespace] && !messages[locale as UiLocale]) (messages as Record<string, unknown>)[locale] = table[namespace];
   registered.set(namespace, messages);
   revision++;
   for (const changed of listeners) changed();
