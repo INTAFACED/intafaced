@@ -1561,7 +1561,6 @@ export class UserVenueDoor {
     knownKind?: 'spot' | 'perpetual',
   ): Promise<PlaceUserOrderIntent> {
     const kind = knownKind ?? (await this.marketKind(venue, intent.symbol));
-    if (kind === 'spot' && intent.side === 'buy') return { ...intent, builderFee: null };
     const venueId = venue.venue.id;
     const address = this.builderAddress();
     let feeBps: Amount | null = this.deps.builder?.feeBps ?? null;
