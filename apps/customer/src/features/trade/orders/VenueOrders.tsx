@@ -813,7 +813,7 @@ function VenueOrderBody({
           ? t('reasonSelfTrade')
           : o.cancelReason === 'margin'
             ? t('reasonMargin')
-            : o.status === 'rejected' && o.trigger?.failure
+            : o.status === 'canceled' && o.trigger?.failure
               ? t('reasonRejected', { failure: o.trigger.failure })
               : t('reasonNotRecorded');
   return sheet(
