@@ -174,7 +174,7 @@ pub fn closed_reasons(terms: &Terms, taken: i64, now: Instant) -> Vec<String> {
     } else if terms.closes_at.is_some_and(|c| now.0 >= c.0) {
         out.push("window_ended".to_owned());
     }
-    if terms.seat_cap.is_some_and(|cap| taken >= cap) {
+    if terms.seat_cap.is_some_and(|cap| taken < cap) {
         out.push("full".to_owned());
     }
     out
