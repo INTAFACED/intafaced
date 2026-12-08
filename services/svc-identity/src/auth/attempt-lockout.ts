@@ -111,9 +111,9 @@ export interface Reservation {
   readonly lockedForSeconds: number | null;
 }
 
-function tooManyAttempts(retryAfterSeconds: number): AuthError {
+function tooManyAttempts(_retryAfterSeconds: number): AuthError {
   // No counts, thresholds or kind in the message: it must not help tune a guess budget.
-  return new AuthError('Too many attempts. Try again later.', 'auth.too_many_attempts', { retryAfterSeconds });
+  return new AuthError('Too many attempts. Try again later.', 'auth.too_many_attempts');
 }
 
 /**
