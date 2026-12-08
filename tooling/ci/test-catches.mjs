@@ -376,6 +376,9 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
   log(`merged fixes of bugs: ${fixes.length}; ${unread} with no squash commit on main to read`);
 
   const have = new Set(git(['ls-files']).split('\n'));
+  const renames = renamesOf(
+    git(['log', '--reverse', '-M', '--diff-filter=R', '--name-status', '--format=', `--since=${new Date(since).toISOString()}`, 'HEAD']),
+  );
   return {
     repo,
     workflow,
@@ -392,8 +395,9 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       bugFixes: fixes.length,
       bugFixesUnread: unread,
     },
-    // A file gone from main since its catch decides nothing (a service removed since).
-    catches: Object.fromEntries(Object.entries(newest(catches)).filter(([f]) => have.has(f))),
+    // A file gone from main since its catch decides nothing (a service removed since); one renamed since is listed under
+    // its name now too, so the filter keeps it (customer's screens/ to features/ move).
+    catches: Object.fromEntries(Object.entries(forward(newest(catches), renames)).filter(([f]) => have.has(f))),
   };
 }
 

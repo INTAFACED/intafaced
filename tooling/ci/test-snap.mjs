@@ -410,6 +410,18 @@ export function carrySubjects(by, renames) {
   return out;
 }
 
+/** The test files of `listed` a test kept for its bug (`shown`) or by a name (`named`) names or imports, not kept yet. */
+export function keptByKept(listed, named, shown, read = (f) => readFileSync(f, 'utf8'), isFile = existsSync) {
+  const kept = [...named, ...shown.keys()];
+  const keptSet = new Set(kept);
+  return namedTests(
+    listed.filter((f) => !keptSet.has(f)),
+    kept,
+    read,
+    isFile,
+  );
+}
+
 /** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
  *  evidence, a source-text verdict's guard) or imports: deleting one turns that file red. `files`: the tracked files. */
 export function namedTests(tests, files, read, isFile = existsSync) {
@@ -515,6 +527,9 @@ function main() {
   const rest = listed.filter((f) => !named.has(f) && !shown.has(f));
   for (const f of sameBug(red, rest, (x) => readFileSync(x, 'utf8'))) shown.set(f, 'cites the bug a kept regression test names');
   if (shown.size) console.log(`bug evidence in the window, kept: ${shown.size} test file(s)`);
+  // A test kept for its bug keeps what it names or imports, and so on: namedTests read only files outside the cut.
+  for (let more = keptByKept(listed, named, shown); more.length; more = keptByKept(listed, named, shown))
+    for (const f of more) named.add(f);
   if (at('--evidence-out')) writeFileSync(at('--evidence-out'), [...shown].map(([f, w]) => `${f}\t${w}\n`).join(''));
   const gone = listed.filter((f) => !named.has(f) && !shown.has(f));
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);

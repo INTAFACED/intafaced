@@ -11,6 +11,7 @@ import {
   dropClockReaders,
   keptTargets,
   carrySubjects,
+  keptByKept,
   prune,
   reachers,
   readsBuildOf,
@@ -366,4 +367,24 @@ test('a fix commit that touched a test before it moved is still its evidence; a 
   assert.deepEqual(out.get('a/features/z/x.test.ts'), ['fix(charts): the scale holds (#13388)']);
   assert.ok(bugEvidence('', out.get('a/features/z/x.test.ts'), 1).startsWith('touched by'));
   assert.equal(out.get('a/new.test.ts'), undefined);
+});
+
+test('a test kept for its bug keeps the test file it imports, and that one its own (Sol, ps#4594)', () => {
+  const text = {
+    'src/renamed.test.ts': "import { h } from './helper.test';\n",
+    'src/helper.test.ts': "import { g } from './deeper.test';\n",
+    'src/deeper.test.ts': '',
+    'src/alone.test.ts': '',
+  };
+  const listed = Object.keys(text);
+  const named = new Set();
+  const shown = new Map([['src/renamed.test.ts', 'touched by "fix: x"']]);
+  const isFile = (p) => p in text;
+  for (
+    let more = keptByKept(listed, named, shown, (f) => text[f], isFile);
+    more.length;
+    more = keptByKept(listed, named, shown, (f) => text[f], isFile)
+  )
+    for (const f of more) named.add(f);
+  assert.deepEqual([...named].sort(), ['src/deeper.test.ts', 'src/helper.test.ts']);
 });
