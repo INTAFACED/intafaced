@@ -414,7 +414,7 @@ export class MemoryViewBook implements ViewBook {
       ? this.views.get(input.viewId)
       : [...this.views.values()].find((view) => view.ownerId === input.ownerId && view.name === input.name);
     if (input.viewId && !current) throw new ViewError('support.not_found');
-    if (current && current.ownerId !== input.ownerId) throw new ViewError(current.shared ? VIEW_NOT_OWNER : 'support.not_found');
+    if (current && current.ownerId !== input.ownerId && !current.shared) throw new ViewError(current.shared ? VIEW_NOT_OWNER : 'support.not_found');
     if (current && current.name !== input.name) throw new ViewError(FILTER_INVALID);
     const replay = replayLoggedSave(resolved.log, resolved.rowPresent, fingerprint);
     if (replay) return replay;
@@ -441,7 +441,7 @@ export class MemoryViewBook implements ViewBook {
   async remove(input: { viewId: string; actorId: string; reason: string; at: string }): Promise<SupportView> {
     const current = this.views.get(input.viewId);
     if (!current) throw new ViewError('support.not_found');
-    if (current.ownerId !== input.actorId) throw new ViewError(current.shared ? VIEW_NOT_OWNER : 'support.not_found');
+    if (current.ownerId !== input.actorId && !current.shared) throw new ViewError(current.shared ? VIEW_NOT_OWNER : 'support.not_found');
     this.logs.set(viewDeleteKey(current.id, current.revision), {
       action: 'delete',
       fingerprint: viewDeleteFingerprint(current.id, input.reason),
@@ -595,7 +595,7 @@ export class SqlViewBook implements ViewBook {
       const rows = await tx<PgView[]>`SELECT ${tx.unsafe(VIEW_COLUMNS)} FROM support.desk_views WHERE id = ${input.viewId} FOR UPDATE`;
       const current = rows[0];
       if (!current) throw new ViewError('support.not_found');
-      if (current.owner_id !== input.actorId) throw new ViewError(current.shared ? VIEW_NOT_OWNER : 'support.not_found');
+      if (current.owner_id !== input.actorId && !current.shared) throw new ViewError(current.shared ? VIEW_NOT_OWNER : 'support.not_found');
       const view = fromRow(current);
       const key = viewDeleteKey(view.id, view.revision);
       const fingerprint = viewDeleteFingerprint(view.id, input.reason);
@@ -640,7 +640,7 @@ async function lockedView(tx: TransactionSql, input: ViewSave): Promise<PgView |
     const rows = await tx<PgView[]>`SELECT ${tx.unsafe(VIEW_COLUMNS)} FROM support.desk_views WHERE id = ${input.viewId} FOR UPDATE`;
     const row = rows[0];
     if (!row) throw new ViewError('support.not_found');
-    if (row.owner_id !== input.ownerId) throw new ViewError(row.shared ? VIEW_NOT_OWNER : 'support.not_found');
+    if (row.owner_id !== input.ownerId && !row.shared) throw new ViewError(row.shared ? VIEW_NOT_OWNER : 'support.not_found');
     if (row.name !== input.name) throw new ViewError(FILTER_INVALID);
     return row;
   }

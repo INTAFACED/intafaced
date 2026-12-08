@@ -1709,7 +1709,7 @@ export class SupportService implements SupportContract {
     }
     if (input.viewId) {
       const existing = await this.views.get(input.viewId);
-      if (!existing || existing.ownerId !== input.actorId) {
+      if (!existing || (existing.ownerId !== input.actorId && !existing.shared)) {
         throw new SupportError('view not found', existing?.shared ? 'support.view_not_owner' : 'support.not_found');
       }
     }
@@ -1740,7 +1740,7 @@ export class SupportService implements SupportContract {
       const replay = await this.views.deleted({ viewId: input.viewId, actorId: input.actorId, reason: input.reason });
       if (replay) return replay;
     }
-    if (!existing || existing.ownerId !== input.actorId) {
+    if (!existing || (existing.ownerId !== input.actorId && !existing.shared)) {
       throw new SupportError('view not found', existing?.shared ? 'support.view_not_owner' : 'support.not_found');
     }
     try {
