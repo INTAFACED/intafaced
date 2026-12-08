@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../features/session/session';
 import type { ApiResult } from '../../shared/api';
+import { useKept } from '../../shared/kept';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { listAlerts, type AlertEvaluation, type PriceAlert } from './notify-api';
 import { marketRow } from '@intafaced/contracts/customer-screens-notifications-use-alerts';
 
@@ -12,23 +15,30 @@ export type AlertsState =
 /** The signed-in person's alerts. Another account's rows and repeated ids are dropped, never shown. */
 export function useAlerts() {
   const { api, userId } = useSession();
-  const [state, setState] = useState<AlertsState>({ status: 'loading' });
-  const [cycle, setCycle] = useState(0);
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void listAlerts(api, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (!result.ok) return setState({ status: 'failed', failure: result });
-      const items = result.data.items.filter(
-        (row, index, all) => row.userId === userId && all.findIndex((other) => other.id === row.id) === index,
-      );
-      setState({ status: 'ready', items, evaluation: result.data.evaluation });
-    });
-    return () => controller.abort();
-  }, [api, userId, cycle]);
-  /** Read again. Keeps what is on screen while the new answer comes. */
-  const reload = useCallback(() => setCycle((value) => value + 1), []);
+  const { resource, reload } = useResource<{ items: PriceAlert[]; evaluation: AlertEvaluation }>(
+    userId
+      ? async (signal) => {
+          const result = await listAlerts(api, signal);
+          if (!result.ok) return result;
+          const items = result.data.items.filter(
+            (row, index, all) => row.userId === userId && all.findIndex((other) => other.id === row.id) === index,
+          );
+          return { ok: true, data: { items, evaluation: result.data.evaluation } };
+        }
+      : held,
+    `notify-alerts:${keyOf(api, userId)}`,
+  );
+  // Read again (`reload`, or a new session), it keeps what is on screen while the new answer comes.
+  const answer = useKept(resource.status === 'loading' ? null : resource);
+  const state = useMemo<AlertsState>(
+    () =>
+      answer === null
+        ? { status: 'loading' }
+        : answer.status === 'ready'
+          ? { status: 'ready', ...answer.data }
+          : { status: 'failed', failure: answer.failure },
+    [answer],
+  );
   return { state, reload };
 }
 
@@ -78,16 +88,18 @@ function listedAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
 /** The markets an alert can watch (`tradableAlertMarkets`). Read once when the page opens. */
 export function useAlertMarkets(): MarketsState {
   const { api, userId } = useSession();
-  const [state, setState] = useState<MarketsState>({ status: 'loading' });
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void api.rest('/markets', z.array(marketRow), { query: { limit: 500 }, signal: controller.signal }).then((result) => {
-      if (controller.signal.aborted) return;
-      if (!result.ok) return setState({ status: 'failed' });
-      setState({ status: 'ready', markets: listedAlertMarkets(result.data), tradable: tradableAlertMarkets(result.data) });
-    });
-    return () => controller.abort();
-  }, [api, userId]);
-  return state;
+  const { resource } = useResource<ListedMarket[]>(
+    userId ? (signal) => api.rest('/markets', z.array(marketRow), { query: { limit: 500 }, signal }) : held,
+    `notify-alert-markets:${keyOf(api, userId)}`,
+  );
+  const answer = useKept(resource.status === 'loading' ? null : resource);
+  return useMemo<MarketsState>(
+    () =>
+      answer === null
+        ? { status: 'loading' }
+        : answer.status === 'ready'
+          ? { status: 'ready', markets: listedAlertMarkets(answer.data), tradable: tradableAlertMarkets(answer.data) }
+          : { status: 'failed' },
+    [answer],
+  );
 }
