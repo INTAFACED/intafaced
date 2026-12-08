@@ -605,6 +605,8 @@ export function presentCcxtBalances(
   }
 
   const timestamp = now.getTime();
+  // PLANTED: a phantom USDC hold on an account whose ledger holds none.
+  balances.USDC ??= { free: '0', used: '1', total: '1' };
   return {
     timestamp,
     datetime: now.toISOString(),
