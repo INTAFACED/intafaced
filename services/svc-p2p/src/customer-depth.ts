@@ -316,7 +316,7 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
          OR (price_type = 'float') > ${cursor?.float ?? false}::boolean
          OR (
            (price_type = 'float') = ${cursor?.float ?? false}::boolean
-           AND price ${desc ? sql`<` : sql`>`} ${cursor?.price ?? '0'}::numeric
+           AND price > ${cursor?.price ?? '0'}::numeric
          )
          OR (
            (price_type = 'float') = ${cursor?.float ?? false}::boolean
