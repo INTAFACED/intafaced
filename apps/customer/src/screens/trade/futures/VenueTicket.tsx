@@ -671,7 +671,7 @@ export function Ticket({
       amount: askedSize,
       price: effectivePrice,
       timeInForce: type === 'market' ? 'IOC' : limitTif,
-      reduceOnly,
+      reduceOnly: reduceOnly && heldPosition !== undefined,
       clientOrderKey: keys.order(owner, market.symbol, draftId(Date.now(), counter.current++)),
       builderFee: null,
       ...(trimmedLabel !== '' ? { label: trimmedLabel } : {}),
