@@ -1,7 +1,7 @@
 // test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prune, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
+import { cited, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
 
 test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
   const src = [
@@ -118,4 +118,36 @@ test('a dead file importing a name this round un-exported goes too (svc-trade co
     's/copy/index.ts',
   ]);
   assert.deepEqual(withDeadReferrers([], new Set(), tracked, read, isFile, ['s/copy/copy-service.ts']), []);
+});
+
+test('a file read by path stays, with the tests that reached it (svc-notify market-halt-notice.ts)', () => {
+  const hits = {
+    'market-halt-notice.ts': ['s/src/event-href-targets.test.ts', 's/src/market-halt-notice.test.ts'],
+    'helper.ts': ['s/src/helper.test.ts'],
+    'channels/index.ts': [],
+  };
+  const grep = (n) => hits[n] ?? [];
+  const gone = new Set(['s/src/market-halt-notice.test.ts', 's/src/helper.test.ts']);
+  assert.deepEqual(
+    cited(['s/src/market-halt-notice.ts', 's/src/helper.ts', 's/src/channels/index.ts', 's/data.json'], grep, gone),
+    [{ file: 's/src/market-halt-notice.ts', by: ['s/src/event-href-targets.test.ts'] }],
+    'a mention only in a file leaving now does not count; an index file is searched with its folder',
+  );
+  const text = {
+    's/src/market-halt-notice.test.ts': "import { notice } from './halt-helper.js';\n",
+    's/src/halt-helper.ts': "export { notice } from './market-halt-notice.js';\n",
+    's/src/other.test.ts': "import { x } from './helper.js';\n",
+  };
+  const files = ['s/src/market-halt-notice.ts', 's/src/halt-helper.ts', 's/src/helper.ts', ...Object.keys(text)];
+  assert.deepEqual(
+    reachers(
+      ['s/src/market-halt-notice.test.ts', 's/src/other.test.ts'],
+      ['s/src/market-halt-notice.ts'],
+      ['s/src/halt-helper.ts', 's/src/helper.ts'],
+      (f) => text[f] ?? '',
+      (p) => files.includes(p),
+    ),
+    ['s/src/market-halt-notice.test.ts'],
+    'through a helper leaving with the cut; a test reaching only other code is not kept',
+  );
 });

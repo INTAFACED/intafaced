@@ -15,7 +15,9 @@
  * Names are matched by text, never by scope, so a shadowed name reads as used: it can keep code, never delete used code.
  * The baseline's rows the deletion cleared are dropped (dead-code.mjs --write). The files it touched are formatted.
  *
- *   node tooling/ci/test-snap.mjs --list <file of paths> [--rounds 8]   delete them and clear the dead code
+ *   node tooling/ci/test-snap.mjs --list <file of paths> [--rounds 8] [--keep-out <file>]   delete them and clear the dead code
+ *     exit 3: a file the cut would delete is read by path elsewhere; the tests that reach it are written to
+ *     --keep-out, and the cut is run again from a clean tree without them.
  *
  * Its test, tooling/ci/test-snap.test.mjs, plants each edit's cases.
  */
@@ -242,6 +244,46 @@ export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSy
   return [...out];
 }
 
+/**
+ * The files of `files` another kept file names by path (`market-halt-notice.ts` in svc-notify's event-href-targets
+ * test, a service path a journey cites): knip sees imports, not a path read, so deleting one breaks its reader. Read by
+ * `grep(needle)`, the tracked files holding it; `gone`: files leaving now, whose mentions don't count.
+ */
+export function cited(files, grep, gone) {
+  const out = [];
+  for (const f of files) {
+    if (!SOURCE.test(f)) continue;
+    const base = f.split('/').pop();
+    const needle = /^index\.[cm]?[jt]sx?$/.test(base) ? f.split('/').slice(-2).join('/') : base;
+    const by = grep(needle).filter((h) => h !== f && !gone.has(h) && h !== BASELINE && !h.endsWith('test-file-seconds.json'));
+    if (by.length) out.push({ file: f, by });
+  }
+  return out;
+}
+
+/**
+ * The test files of `tests` that reach any of `targets`, directly or through files of `between` (code leaving with this
+ * cut): keeping those tests keeps the targets reached. `read` gives a file's text as it was before the cut.
+ */
+export function reachers(tests, targets, between, read, isFile) {
+  const reached = new Set(targets);
+  const pool = [...between].filter((f) => !reached.has(f));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of pool) {
+      if (reached.has(f)) continue;
+      for (const m of read(f).matchAll(SPECIFIER))
+        if (reached.has(resolveSpecifier(f, m[1], isFile) ?? '')) {
+          reached.add(f);
+          grew = true;
+          break;
+        }
+    }
+  }
+  return tests.filter((t) => [...read(t).matchAll(SPECIFIER)].some((m) => reached.has(resolveSpecifier(t, m[1], isFile) ?? '')));
+}
+
 const git = (args) => spawnSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
 
 function main() {
@@ -295,6 +337,28 @@ function main() {
       undefined,
       editedNow,
     );
+    const leaving = new Set([...gone, ...removed, ...files]);
+    const grep = (needle) => git(['grep', '-l', '-F', '--', needle]).stdout.split('\n').filter(Boolean);
+    const kept = cited(files, grep, leaving);
+    if (kept.length) {
+      // A file another file reads by path stays reached: the tests that reached it stay, and the cut starts again
+      // without them (an edit made already could have taken away what they import).
+      const tracked = new Set(git(['ls-tree', '-r', '--name-only', 'HEAD']).stdout.split('\n'));
+      const before = (f) => git(['show', `HEAD:${f}`]).stdout;
+      const keep = reachers(
+        gone,
+        kept.map((k) => k.file),
+        [...files, ...removed, ...touched],
+        before,
+        (p) => tracked.has(p),
+      );
+      for (const k of kept) console.log(`cited by path, kept: ${k.file} (named in ${k.by.slice(0, 2).join(', ')})`);
+      const out = at('--keep-out');
+      if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
+      console.log(`restart without ${keep.length} test file(s) that reach them${out ? ` (listed in ${out})` : ''}`);
+      process.exitCode = 3;
+      return;
+    }
     for (const f of files) {
       rmSync(f);
       removed.push(f);
