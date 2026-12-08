@@ -143,7 +143,7 @@ function CaseView({ initial }: { initial: RuleAnswer<RiskCase> }) {
       <p data-testid="risk-case-flag" data-flagged={c.flagged ? 'true' : 'false'}>
         {c.flagged ? 'Flagged: this account’s rewards were revoked.' : 'Not flagged.'}
       </p>
-      {c.causes.length > 0 && (
+      {c.causes.length > 0 && c.signals.length > 0 && (
         <p data-testid="risk-case-causes" data-causes={c.causes.join(' ')}>
           Rewards withheld because the account is not active: {c.causes.join(', ')}. The freeze itself is identity’s.
         </p>
