@@ -9,7 +9,7 @@ const DAY_S = 86_400;
 /** Whole seconds until the current candle closes, never 0: at the moment it closes, the next one's whole length. */
 export function secondsToClose(openMs: number, stepMs: number, nowMs: number): number {
   const into = Math.max(0, nowMs - openMs) % stepMs;
-  return Math.ceil((stepMs - into) / 1000);
+  return Math.max(1, Math.ceil(into / 1000));
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
