@@ -9,6 +9,7 @@ import { parseSync } from 'vite';
 const LOCALES = ['es', 'fr'];
 const VIRTUAL = 'virtual:intafaced-copy-written/';
 const RESOLVED = '\0intafaced-copy-written:';
+const AREAS = 'customer.navigation';
 
 const unwrap = (n) =>
   n && (n.type === 'TSAsExpression' || n.type === 'TSSatisfiesExpression' || n.type === 'ParenthesizedExpression')
@@ -63,7 +64,7 @@ function reads(program, name) {
 
 /** The edits for one file and the dictionaries they take out: { edits: [start, end, text][], taken: { locale: { ns: source } } }. */
 function analyze(code, id) {
-  if (!code.includes('defineCopy(') && !code.includes('defineCopy<')) return null;
+  if (!code.includes('defineCopy(') && !code.includes('defineCopy<') && !code.includes('areaCopy(')) return null;
   const lang = id.endsWith('.tsx') ? 'tsx' : id.endsWith('.ts') ? 'ts' : id.endsWith('.jsx') ? 'jsx' : 'js';
   let program;
   try {
@@ -80,6 +81,28 @@ function analyze(code, id) {
   const edits = [],
     taken = {};
   walk(program, (n) => {
+    // An area's room labels (app/rooms/*.ts): read only through navigation-copy.ts's `...<area>Copy.es` spreads into the
+    // `customer.navigation` catalog, so their other languages join that catalog's chunk entry.
+    if (
+      n.type === 'CallExpression' &&
+      n.callee.type === 'Identifier' &&
+      n.callee.name === 'areaCopy' &&
+      unwrap(n.arguments[0])?.type === 'ObjectExpression'
+    ) {
+      const obj = unwrap(n.arguments[0]),
+        keep = [];
+      let moved = 0;
+      for (const p of obj.properties) {
+        const name = p.type === 'Property' && !p.computed ? keyName(p) : null;
+        if (LOCALES.includes(name) && pure(p.value)) {
+          const v = unwrap(p.value);
+          ((taken[name] ??= {})[AREAS] ??= []).push(code.slice(v.start, v.end));
+          moved += 1;
+        } else keep.push(code.slice(p.start, p.end));
+      }
+      if (moved) edits.push([obj.start, obj.end, `{${keep.join(', ')}}`]);
+      return;
+    }
     if (n.type !== 'CallExpression' || n.callee.type !== 'Identifier' || n.callee.name !== 'defineCopy') return;
     const [ns, , written] = n.arguments;
     if (!ns || ns.type !== 'Literal' || typeof ns.value !== 'string' || !written || unwrap(written).type !== 'ObjectExpression') return;
@@ -151,7 +174,8 @@ export function copySplit({ root }) {
         const plan = analyze(code, file);
         if (!plan) continue;
         plans.set(file, { code, plan });
-        for (const [l, byNs] of Object.entries(plan.taken)) Object.assign(tables[l], byNs);
+        for (const [l, byNs] of Object.entries(plan.taken))
+          for (const [ns, src] of Object.entries(byNs)) tables[l][ns] = ns === AREAS ? [...(tables[l][ns] ?? []), ...src] : src;
       }
     },
     resolveId(id) {
@@ -161,7 +185,7 @@ export function copySplit({ root }) {
       if (!id.startsWith(RESOLVED)) return null;
       const l = id.slice(RESOLVED.length);
       return `export default {${Object.entries(tables[l] ?? {})
-        .map(([ns, src]) => `${JSON.stringify(ns)}: ${src}`)
+        .map(([ns, src]) => `${JSON.stringify(ns)}: ${Array.isArray(src) ? `Object.assign({}, ${src.join(', ')})` : src}`)
         .join(',\n')}};`;
     },
     transform(code, id) {
