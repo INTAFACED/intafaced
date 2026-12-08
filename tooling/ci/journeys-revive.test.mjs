@@ -1570,7 +1570,9 @@ test('main-trust.yml runs the CI held pass after each green CI run on main, nami
   const ci = readFileSync(new URL(`../../.github/workflows/${CI_CHECK.file}`, import.meta.url), 'utf8');
   assert.match(ci, /^name: CI$/m);
   assert.ok(ci.includes('    name: Tests (${{ matrix.shard }})\n'));
-  assert.ok(ci.includes('    name: Tests a year ahead (${{ matrix.shard }})\n'));
+  // The year-ahead shards run nightly now (year-ahead.yml, #14664); a CI run made before still holds them, which
+  // failedTestFiles reads.
+  assert.ok(!ci.includes('Tests a year ahead'));
   assert.ok(ci.includes('    name: CI jobs\n'));
   assert.ok(ci.includes("- name: 'Failing: ${{ env.FAILED_SHORT }}'"));
 });
