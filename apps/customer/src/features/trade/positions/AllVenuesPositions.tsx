@@ -239,7 +239,7 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
         {p.symbol}
       </td>
       <td className="lt-nowrap" data-cell="venue">
-        {row.venue.name}
+        {row.venue.id}
       </td>
       <td className="lt-nowrap" data-cell="product">
         {t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}
