@@ -70,7 +70,7 @@ export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClo
         <li>{t('move4')}</li>
       </ol>
       <div className="lt-actions">
-        <Button tone="primary" onClick={onReplace}>
+        <Button tone="primary" onClick={onClose}>
           {t('moveStart')}
         </Button>
         <Button tone="quiet" onClick={onClose}>
