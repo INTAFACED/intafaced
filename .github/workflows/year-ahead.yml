@@ -160,14 +160,14 @@ jobs:
           bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts 2>&1 |
             tee "$RUNNER_TEMP/test-output.log"
 
-      # CI's build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
-      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
-      - name: Restore turbo's cache
+      # main's turbo cache, restored only (CI's build job alone saves it): every package's build at main, so a package
+      # this change leaves alone is not built again. The hashes match because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       - name: Build this job's packages
         run: |
           filters=()
