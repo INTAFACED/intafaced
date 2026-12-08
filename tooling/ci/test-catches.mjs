@@ -18,7 +18,7 @@
  *   regression  a test file the merged fix of a bug added, or added a test case to (`it(`/`test(`), read from its squash
  *               commit on main: a pull request that closes an issue labelled bug, regression or main-unknown-red.
  * Runs older than GitHub keeps (90 days for logs) read as nothing, never as a catch. A file renamed since its catch is
- * listed under its old name. The list is a lower bound: a test it misses (red on main and fixed later, or fixed by an
+ * listed under its old name; `free` carries it to the names the file has had since. The list is a lower bound: a test it misses (red on main and fixed later, or fixed by an
  * unlabelled pull request) still stays when that evidence is shown (REVIEW.md, the d76 entry).
  *
  *   node tooling/ci/test-catches.mjs --repo <owner/name> [--workflow ci.yml] [--days 90] [--now <iso>] [--cache <dir>]
@@ -103,6 +103,26 @@ export function newest(catches) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([f, c]) => [f, `${c.at} ${c.kind} #${c.pr}${c.run ? ` run ${c.run}` : ''}${c.issue ? ` bug #${c.issue}` : ''}`]),
   );
+}
+
+/**
+ * The list with each catch carried to the names its file has had since: `renames` is `[old, new]` pairs, oldest first
+ * (`git log --reverse -M --diff-filter=R --name-status`). The list names a file as it was at its catch, so without this a
+ * caught test that moved (customer's screens/ to features/, 9 Dec) would read as freed.
+ */
+export function forward(list, renames) {
+  const out = { ...list };
+  for (const [from, to] of renames) if (out[from] && !out[to]) out[to] = out[from];
+  return out;
+}
+
+/** The `[old, new]` pairs of `git log --reverse -M --diff-filter=R --name-status --format=` output. */
+export function renamesOf(log) {
+  return String(log)
+    .split('\n')
+    .map((l) => l.split('\t'))
+    .filter((p) => /^R\d*$/.test(p[0]) && p.length === 3)
+    .map(([, from, to]) => [from, to]);
 }
 
 /** Which test files a list frees: every test file not in it, never a journey test. `read(path)` gives a file's text. */
@@ -384,7 +404,16 @@ function arg(name, def) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (process.argv[2] === 'free') {
-    const list = JSON.parse(readFileSync(arg('list'), 'utf8')).catches;
+    const record = JSON.parse(readFileSync(arg('list'), 'utf8'));
+    const log = execFileSync(
+      'git',
+      ['log', '--reverse', '-M', '--diff-filter=R', '--name-status', '--format=', `--since=${record.since}`, 'HEAD'],
+      {
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+      },
+    );
+    const list = forward(record.catches, renamesOf(log));
     const skip = new Set(arg('skip') ? readFileSync(arg('skip'), 'utf8').split('\n').filter(Boolean) : []);
     const files = execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
       .split('\n')

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { failedInAnnotations, failedInLog, freed, newest, testsAdded } from './test-catches.mjs';
+import { failedInAnnotations, failedInLog, forward, freed, newest, renamesOf, testsAdded } from './test-catches.mjs';
 
 // A held failure is this change's catch; one main already fails ("Excused") is not (run 47871 on #14581, 7 Dec).
 test('annotations: a held vitest failure counts, an excused one does not', () => {
@@ -83,5 +83,23 @@ test('free: never a listed test, a journey file, a journey-step test or a skippe
   assert.deepEqual(
     freed(files, { 'a.test.ts': {} }, (p) => text[p] ?? '', new Set(['f.test.ts'])),
     ['b.test.ts'],
+  );
+});
+
+// A caught test that moved after its catch is still caught (customer's screens/ to features/ move, 9 Dec: 126 caught
+// files read as freed under their new names).
+test('a catch follows its file through each rename since, and an uncaught file stays freed', () => {
+  const log =
+    'R100\ta/screens/x.test.ts\ta/features/x.test.ts\nM\ta/y.ts\n\nR087\ta/features/x.test.ts\ta/features/z/x.test.ts\nR100\ta/old.test.ts\ta/new.test.ts\n';
+  const renames = renamesOf(log);
+  assert.deepEqual(renames, [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+    ['a/old.test.ts', 'a/new.test.ts'],
+  ]);
+  const list = forward({ 'a/screens/x.test.ts': 'caught' }, renames);
+  assert.deepEqual(
+    freed(['a/features/z/x.test.ts', 'a/new.test.ts'], list, () => ''),
+    ['a/new.test.ts'],
   );
 });
