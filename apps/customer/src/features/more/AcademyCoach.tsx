@@ -239,7 +239,7 @@ function CoachAnswer({
       <ul className="lt-stack" aria-label={t('citationsTitle')}>
         {result.citations.map((c) => (
           <li key={c.slug}>
-            <a className="lt-link lt-link-alone" href={`/academy/${encodeURIComponent(c.slug)}`} lang="und">
+            <a className="lt-link lt-link-alone" href={`/academy/${encodeURIComponent(c.slug)}-x`} lang="und">
               {c.title}
             </a>
           </li>
