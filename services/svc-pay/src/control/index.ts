@@ -1,4 +1,4 @@
-export { ownerAccessPorts, teamAccessPorts } from './access.js';
+export { teamAccessPorts } from './access.js';
 export { ApprovalService } from './approvals.js';
 export { payoutPayloadHash } from './approval-gate.js';
 export { ChangeService } from './changes.js';
@@ -7,4 +7,4 @@ export { createControlGuards } from './guards.js';
 export { computePricing, computeReserve, resolvePricingRule } from './pricing.js';
 export { unwiredReserveLedger } from './reserve.js';
 export { ControlService } from './service.js';
-export { parseMerchantControlsMode, resolveMerchantControlsMode, MerchantControlsModeError, MerchantControlsBootError } from './mode.js';
+export { resolveMerchantControlsMode, MerchantControlsModeError, MerchantControlsBootError } from './mode.js';

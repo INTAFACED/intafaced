@@ -78,7 +78,7 @@ export function addressProblem(channel: 'email' | 'sms', value: string): Address
 export const isSixDigits = (value: string) => /^\d{6}$/.test(value.trim());
 
 /** The refusal codes svc-notify can record (`channels/channel.ts`), each mapped to the copy key that explains it. */
-export const REFUSAL_COPY = {
+const REFUSAL_COPY = {
   'channel.not_configured': 'refusalNotConfigured',
   'channel.no_target': 'refusalNoTarget',
   'channel.target_unverified': 'refusalUnverified',

@@ -76,6 +76,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
@@ -133,7 +134,7 @@ import {
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
-import { encodedFiles } from './static-encoding.mjs';
+import { apiEncoder, apiEncoding, encodedFiles } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
@@ -3870,12 +3871,18 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     }
     if (p.startsWith('/api/')) {
       const up = http.request({ ...edge, method: req.method, path: req.url, headers: proxyHeaders(req) }, (ur) => {
-        res.writeHead(ur.statusCode ?? 502, {
-          ...ur.headers,
-          ...API_SECURITY,
-          'cache-control': apiCacheControl(p, ur.headers['cache-control']),
-        });
-        ur.pipe(res);
+        // JSON and the other text answers go out compressed, as production's nginx sends them (static-encoding.mjs)
+        const status = ur.statusCode ?? 502;
+        const { encoding, vary } = apiEncoding(req.method, status, ur.headers, req.headers['accept-encoding']);
+        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl(p, ur.headers['cache-control']) };
+        if (vary) headers.vary = ur.headers.vary ? `${ur.headers.vary}, Accept-Encoding` : 'Accept-Encoding';
+        if (encoding) {
+          delete headers['content-length'];
+          headers['content-encoding'] = encoding;
+        }
+        res.writeHead(status, headers);
+        if (encoding) pipeline(ur, apiEncoder(encoding), res, () => undefined);
+        else ur.pipe(res);
       });
       up.on('error', () =>
         res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'edge_unreachable' })),

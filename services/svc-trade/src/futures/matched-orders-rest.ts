@@ -213,7 +213,7 @@ function filterOf<T extends string>(raw: unknown, known: readonly T[]): { ok: tr
 type ListQuery = { scope?: string; limit?: string; symbol?: string; label?: string; origin?: string; status?: string; before?: string };
 
 /** Reads a list query into the service's, or answers why it cannot. Exported for the route test. */
-export function readListQuery(query: ListQuery): { ok: true; input: FuturesOrderQuery } | { ok: false; code: string; message: string } {
+function readListQuery(query: ListQuery): { ok: true; input: FuturesOrderQuery } | { ok: false; code: string; message: string } {
   const scope = query.scope;
   if (scope !== 'open' && scope !== 'history' && scope !== 'all') {
     return { ok: false, code: 'trade.futures_orders_scope_invalid', message: 'scope must be open, history or all' };

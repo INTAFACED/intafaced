@@ -10,10 +10,10 @@ function cell(value: string, text: boolean): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export const CSV_HEADER = ['Date (UTC)', 'Type', 'Direction', 'Asset', 'Amount', 'Counterparty', 'Account', 'Reference', 'Record'] as const;
+const CSV_HEADER = ['Date (UTC)', 'Type', 'Direction', 'Asset', 'Amount', 'Counterparty', 'Account', 'Reference', 'Record'] as const;
 
 /** The signed amount, exactly as the service sent it: a minus for money out, nothing added or rounded. */
-export const signedAmount = (item: Pick<ActivityItem, 'direction' | 'amount'>): string =>
+const signedAmount = (item: Pick<ActivityItem, 'direction' | 'amount'>): string =>
   item.direction === 'out' && !/^0(\.0+)?$/.test(item.amount) ? `-${item.amount}` : item.amount;
 
 /**

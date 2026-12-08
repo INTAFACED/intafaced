@@ -45,6 +45,7 @@ import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 
 const ROOT = process.cwd();
 const CI_DIR = join(ROOT, 'tooling', 'ci');
@@ -559,6 +560,36 @@ export function gateAnnotation(gate) {
   return `::error title=${esc(gate.id).replaceAll(':', '%3A').replaceAll(',', '%2C')}::Doctrine gate ${esc(gate.id)} failed: ${esc(gate.doctrine)}`;
 }
 
+/**
+ * Gates that run with nothing beside them. `tooling-tests` runs first: it keeps the runner's cores busy itself, four
+ * files at once, and gates beside it only slowed it (#14751: 220 → 244 and 267 s). `money-property-mutation` runs last:
+ * it rewrites packages/ledger-client/src/money.ts in the checkout while it runs, and a gate reading the tree beside it
+ * (brand, secrets, fabricated-money, dead-code…) could read a mutant. Every other gate only reads the checkout (a gate
+ * writes into it only behind `--write`, which `pnpm gates` never passes; the rest write in their own temporary folders),
+ * so they run GATES_AT_ONCE at a time between the two: one at a time they took 44 s on main's run 48112037674.
+ */
+export const GATES_FIRST = new Set(['tooling-tests']);
+export const GATES_LAST = new Set(['money-property-mutation']);
+/** How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
+export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
+
+/** Every gate, run as GATES_FIRST, GATES_LAST and GATES_AT_ONCE say; the results in the list's order. */
+export async function runGates(gates, run = runGate, atOnce = GATES_AT_ONCE) {
+  const results = Array.from({ length: gates.length });
+  const at = (pick) => gates.flatMap((g, i) => (pick(g) ? [i] : []));
+  const queue = (list) => async () => {
+    while (list.length) {
+      const i = list.shift();
+      results[i] = await run(gates[i]);
+    }
+  };
+  const middle = queue(at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id)));
+  await queue(at((g) => GATES_FIRST.has(g.id)))();
+  await Promise.all(Array.from({ length: atOnce }, middle));
+  await queue(at((g) => GATES_LAST.has(g.id)))();
+  return results;
+}
+
 // ── Run ────────────────────────────────────────────────────────────────────
 /**
  * Guarded so this file can be IMPORTED as data without the import running 32
@@ -630,15 +661,12 @@ async function main() {
 
   const failed = [];
   const advisoryNoise = [];
-  let totalMs = 0;
+  const started = Date.now();
 
-  // One gate at a time.
-  const results = [];
-  for (const gate of gates) results.push(await runGate(gate));
+  const results = await runGates(gates);
 
   for (const [i, gate] of gates.entries()) {
     const { ok, output, ms } = results[i];
-    totalMs += ms;
 
     // Every gate is run. None is skipped because an earlier one failed — you
     // should see every broken gate in one run, not discover them one push apart.
@@ -682,5 +710,5 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${totalMs}ms total\n`);
+  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${Date.now() - started}ms\n`);
 }

@@ -14,7 +14,7 @@ export type Freshness = 'live' | 'stale' | 'unknown' | 'refused';
 export type AsOf = string | number | null | undefined;
 
 /** A timestamp this far ahead of `now` is treated as clock skew and still counts as live; further ahead is unknown. */
-export const CLOCK_SKEW_TOLERANCE_MS = 5000;
+const CLOCK_SKEW_TOLERANCE_MS = 5000;
 
 /** Smallest epoch the kit reads as milliseconds (March 1973). Smaller digit strings are seconds, which would be shown as 1970. */
 const MIN_EPOCH_MS = 1e11;
@@ -25,7 +25,7 @@ const MAX_EPOCH_MS = 4.1e12;
  * Epoch milliseconds for `asOf`, or null when it is missing, empty, not a date, or not plausibly
  * milliseconds. A seconds, microsecond or nanosecond epoch is "unknown" rather than a wrong time or a crash.
  */
-export function parseAsOf(asOf: AsOf): number | null {
+function parseAsOf(asOf: AsOf): number | null {
   if (asOf == null) return null;
   let ms: number;
   if (typeof asOf === 'number') {

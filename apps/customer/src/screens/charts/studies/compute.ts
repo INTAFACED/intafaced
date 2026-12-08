@@ -50,7 +50,7 @@ import type { StudyInstance } from './model';
 import type { FundingFeed } from './data';
 
 /** Why a study shows no value, or what it could not read. The words are the copy's; the codes are the contract. */
-export type Reason =
+type Reason =
   | 'enterPeriod'
   | 'enterValue'
   | 'enterInterval'
@@ -78,7 +78,7 @@ export interface Refusal {
   params: Record<string, string>;
 }
 
-export interface SeriesPoint {
+interface SeriesPoint {
   /** Epoch seconds, the library's unit. */
   time: number;
   /** The drawn value (the shown text read back as a number), or null for a gap. */
@@ -98,12 +98,12 @@ export interface SeriesOut {
   points: SeriesPoint[];
 }
 
-export interface Fact {
+interface Fact {
   name: string;
   text: string;
 }
 
-export interface TableRow {
+interface TableRow {
   label: string;
   buy: string;
   sell: string;

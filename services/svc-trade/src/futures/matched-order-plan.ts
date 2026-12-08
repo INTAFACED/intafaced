@@ -29,8 +29,6 @@ import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { proportionalCloseFigures } from './desk-quantity.js';
 import { initialMargin } from './initial-margin.js';
 
-export { SCALE };
-
 export type OrderSide = 'buy' | 'sell';
 
 /** Refused when the owner has not named a band. Never invented. */
@@ -145,7 +143,7 @@ export function correctToBand(limit: Amount, band: PriceBand): Amount {
 }
 
 /** How far a price is worse than the mark for this side. Zero when it is at or better than the mark. */
-export function adverseDistance(side: OrderSide, price: Amount, mark: Amount): Amount {
+function adverseDistance(side: OrderSide, price: Amount, mark: Amount): Amount {
   if (side === 'buy') return price > mark ? price - mark : 0n;
   return mark > price ? mark - price : 0n;
 }
@@ -156,7 +154,7 @@ export function fillWithinLimit(side: OrderSide, price: Amount, limit: Amount): 
 }
 
 /** `qty × adverse(price)`, exact, at scale 10^36. */
-export function adverseNumerator(side: OrderSide, qty: Amount, price: Amount, mark: Amount): bigint {
+function adverseNumerator(side: OrderSide, qty: Amount, price: Amount, mark: Amount): bigint {
   return qty * adverseDistance(side, price, mark);
 }
 

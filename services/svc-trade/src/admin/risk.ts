@@ -292,7 +292,7 @@ export interface Touch {
  * invented, and an order on an empty book cannot trade against anything, so the band has nothing to guard. This is how
  * a market's first quotes can rest.
  */
-export function priceBandFor(collar: string, touch: Touch, tickSize: Amount): { readonly low: Amount; readonly high: Amount } | null {
+function priceBandFor(collar: string, touch: Touch, tickSize: Amount): { readonly low: Amount; readonly high: Amount } | null {
   const reference = touch.bid != null && touch.ask != null ? (touch.bid + touch.ask) / 2n : (touch.bid ?? touch.ask);
   if (reference == null) return null;
   const width = mul(reference, parseAmount(collar), 'floor');

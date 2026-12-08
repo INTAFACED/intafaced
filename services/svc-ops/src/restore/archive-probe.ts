@@ -18,7 +18,7 @@ const TAKEN_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{
 const unprobed = (): RestoreArchiveProbeResult => ({ probed: false });
 
 /** A manifest the archive actually returned, or null when it is not that shape. */
-export function parseRestoreArchiveManifest(body: unknown): readonly RestoreBackup[] | null {
+function parseRestoreArchiveManifest(body: unknown): readonly RestoreBackup[] | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const backups = (body as { backups?: unknown }).backups;
   if (!Array.isArray(backups)) return null;

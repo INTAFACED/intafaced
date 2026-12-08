@@ -137,7 +137,9 @@ vi.mock('../../../features/trade', async (original) => ({
 vi.mock('../../../features/session', () => ({ useApi: () => session.api, useSession: () => session }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 // The venue's listed markets as the Spot gate reads them (recorded); every other resource is still being read.
-vi.mock('../../../shared/resource', () => ({
+vi.mock('../../../shared/resource', async (original) => ({
+  ...(await original<typeof import('../../../shared/resource')>()),
+
   useResource: (_fn: unknown, key: string) =>
     key === 'venue-markets' && held.listing
       ? { resource: { status: 'ready', data: { asOf: ASOF, value: held.listing } }, reload: vi.fn() }

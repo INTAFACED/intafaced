@@ -280,6 +280,8 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    // A perpetual's address opens the desk's Who's trading tab; a spot pair's room draws on the kit's monitor template,
+    // so it sits in the desk's frame, never the old wrapper (issue 14329).
     path: '/trade/analytics/:pair',
     kit: true,
     title: 'Market analytics',
@@ -400,6 +402,8 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
   },
   {
+    // A venue order's address is the desk with its side sheet; the other orders' rooms draw the kit's parts alone, as
+    // /trade/orders does, so none of them sits in the old wrapper (issue 14329).
     path: '/trade/orders/:id',
     kit: true,
     title: 'Order detail',

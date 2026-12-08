@@ -10,7 +10,7 @@ import { TradeError } from './types.js';
 
 export const AUTH_ATTRIBUTION_MISSING = 'trade.auth_attribution_missing' as const;
 
-export const AUTH_ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; trade does not invent a session';
+const AUTH_ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; trade does not invent a session';
 
 /** House MM is a machine credential, not a user session. Not a UUID we mint. */
 export const HOUSE_MM_API_KEY_ID = 'house-mm' as const;
@@ -33,7 +33,7 @@ export function stampAuthAttribution(input: { readonly sessionId?: string | null
   };
 }
 
-export function hasAuthAttribution(stamp: AuthAttribution): boolean {
+function hasAuthAttribution(stamp: AuthAttribution): boolean {
   return stamp.sessionId !== null || stamp.apiKeyId !== null;
 }
 

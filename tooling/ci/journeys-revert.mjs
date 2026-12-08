@@ -73,7 +73,8 @@ import { SUBSCRIBES, loadMap, runsBehind } from './journey-reach-map.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
-import { moneyGuardAt } from './journey-verdict.mjs';
+import { BASELINE_PATH, moneyGuardAt } from './journey-verdict.mjs';
+import { readFileSync as readText } from 'node:fs';
 import { countCall } from './api-count.mjs';
 import { afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
 
@@ -130,8 +131,13 @@ export function outrightStates(report) {
  *  the same revert; its culprit is the merge that brought it (14 Nov 2026: J-algo-dev-04 #3, new in #8371, failed on
  *  main's first run that held it and nothing started, as it had never passed before). A step that never passed in a file
  *  no commit between the runs touched is not reverted. */
-export function revertSteps(previous, now, changed = null, leftOut = new Set()) {
+export function revertSteps(previous, now, changed = null, leftOut = new Set(), unproven = new Set()) {
   const before = stepStates(previous);
+  // A pass the run before gave ahead of the stricter test main's baseline names for that step (unprovenPasses) proved
+  // nothing the step now asks: it counts as red there, as journey-verdict.mjs strongerPassesOnly reads it for main's
+  // verdict (8 Dec 2026, intafaced #14703: J-derivatives-07 #6 #7, unbuilt since f5d9dee22d (#14444) by
+  // project-state decision PR #4573, were compared with 65ef3c5f's pass from before #14444: finds no merge could answer).
+  for (const key of unproven) if (before.get(key) === 'passed') before.set(key, 'failed');
   // A step the run before left out (journey-leave-out.mjs) was left out because it is unbuilt and failed in a recent run
   // on main: it counts as red there, as it would have been had it run. It is not new to main (15 Nov 2026, #8535:
   // J-agents-18 #5, red by name since #6990, was left out of run 43735359940; #8518 changed its file, so it ran again,
@@ -142,6 +148,34 @@ export function revertSteps(previous, now, changed = null, leftOut = new Set()) 
     .filter(([key, state]) => state === 'failed' && (before.get(key) === 'passed' || (!before.has(key) && changed?.has(failed.get(key)))))
     .map(([key]) => key)
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/** Each step a journey baseline's text lists `unbuilt` after a stricter test (`strengthenedBy`, a full commit sha), as
+ *  step key -> that sha. Pure; text it cannot read names none, so every pass counts (a find starts, never is skipped). */
+export function strengthenedSteps(text) {
+  try {
+    const steps = JSON.parse(String(text ?? '')).steps;
+    return new Map(
+      (Array.isArray(steps) ? steps : [])
+        .filter((e) => e?.state === 'unbuilt' && SHA.test(String(e?.strengthenedBy ?? '')))
+        .map((e) => [String(e.step), e.strengthenedBy]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+/** The steps among `strengthened` (strengthenedSteps) whose stricter test the commit `prevSha` lacks, read by
+ *  `contains(strengthenedBy, prevSha)`: true, false or undefined (unread). An unread one keeps the pass, so the find
+ *  still starts (fail closed, as strongerPassesOnly). */
+export async function unprovenPasses(strengthened, prevSha, contains) {
+  const out = new Set();
+  const read = new Map(); // one compare per stricter commit, however many steps name it
+  for (const [step, sha] of strengthened) {
+    if (!read.has(sha)) read.set(sha, await contains(sha, prevSha));
+    if (read.get(sha) === false) out.add(step);
+  }
+  return out;
 }
 
 /** The step keys a run's leave-out list (journey-leave-out.mjs testListText: `file › describe › title`, one per line)
@@ -628,6 +662,22 @@ async function changedBetween(gh, repo, base, head) {
   return journeyFilesChanged(files);
 }
 
+/** The steps whose pass on `prevSha` came before the stricter test the baseline on this checkout names for them
+ *  (BASELINE_PATH, strengthenedSteps), read by one compare per such step. No baseline here names none. */
+async function passesAheadOfStricter(gh, repo, prevSha) {
+  let text = '';
+  try {
+    text = readText(BASELINE_PATH, 'utf8');
+  } catch {
+    return new Set();
+  }
+  return unprovenPasses(strengthenedSteps(text), prevSha, async (sha, runSha) => {
+    const { status, json } = await gh('GET', `/repos/${repo}/compare/${sha}...${runSha}`);
+    if (status !== 200 || !json?.status) return undefined;
+    return ['ahead', 'identical'].includes(json.status);
+  });
+}
+
 /** Main's finished journeys runs before `run`, newest first (the runs post-merge-trust.mjs compares with). */
 async function earlierRuns(gh, repo, workflowId, run) {
   const { json } = await gh('GET', `/repos/${repo}/actions/workflows/${workflowId}/runs?branch=main&status=completed&per_page=100`);
@@ -687,6 +737,7 @@ async function trigger(env) {
     now,
     await changedBetween(gh, repo, prevRun.head_sha, run.head_sha),
     await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN),
+    await passesAheadOfStricter(gh, repo, prevRun.head_sha),
   );
   const fresh = await triggerFresh(gh, repo, { steps, run, prevRun });
   const again = await rearm(env, gh, repo, { now, fresh: steps });
@@ -1580,6 +1631,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
   if (!prev) return summary([`Journeys revert, early: run ${prevRun.id} kept no report; the run-end start decides.`]);
   const changed = await changedBetween(gh, repo, prevRun.head_sha, env.HEAD_SHA);
   const leftOut = await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN);
+  const unproven = await passesAheadOfStricter(gh, repo, prevRun.head_sha);
   const seen = new Set();
   const lines = ['### Journeys revert, as each shard ends', ''];
   const start = now();
@@ -1593,7 +1645,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
         lines.push(`- shard ${shard}: no report kept`);
         continue;
       }
-      const steps = revertSteps(prev, report, changed, leftOut);
+      const steps = revertSteps(prev, report, changed, leftOut, unproven);
       if (!steps.length) continue;
       const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
       // A step whose run did not start is left to the run-end start (`trigger`), which starts every step no run started.

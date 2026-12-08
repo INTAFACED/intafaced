@@ -17,7 +17,7 @@ import { academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
-export type Saved = { positionSeconds: number; completedItems: string[] };
+type Saved = { positionSeconds: number; completedItems: string[] };
 
 export const VIDEO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Fold } from '@intafaced/ui/lit';
 import { useDataEnv } from '../../../data/hooks';
 import type { OrderChange } from '../../../features/trade/trade-api';
 import { usePreferences } from '../../../shared/preferences';
+import { useMounted } from '../../../shared/outside';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
 import { fmtAmount, fmtPrice } from '../../../data';
@@ -23,7 +24,8 @@ export function OrderChanges({ orderId, tick }: { orderId: string; tick?: string
   const [state, setState] = useState<State>({ status: 'idle' });
 
   const reads = useRef(latestOnly()).current;
-  useEffect(() => reads.cancel, [reads]);
+  // An answer that lands after the order's row has gone is dropped.
+  const mounted = useMounted();
 
   async function load(open: boolean) {
     if (!open) {
@@ -34,7 +36,7 @@ export function OrderChanges({ orderId, tick }: { orderId: string; tick?: string
     setState({ status: 'loading' });
     env.poller.recordExternalRequest();
     const result = await api.changes(orderId);
-    if (!reads.isCurrent(ticket)) return;
+    if (!mounted.current || !reads.isCurrent(ticket)) return;
     setState(result.ok ? { status: 'ready', rows: result.data } : { status: 'failed' });
   }
 

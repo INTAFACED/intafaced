@@ -19,7 +19,7 @@ export class EscrowRefusal extends Error {
   }
 }
 
-export const SOVEREIGN_ESCROW_ABI = parseAbi([
+const SOVEREIGN_ESCROW_ABI = parseAbi([
   'function open(address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 disputeWindow, uint8 timeoutDisposition) returns (uint256)',
   'function lock(uint256 dealId)',
   'function release(uint256 dealId)',

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import type { Listing } from '../../../features/trade/trade-api';
@@ -63,9 +63,8 @@ export function TwapWizard({
   const [algoId, setAlgoId] = useState(newAlgoId);
 
   const market = markets.find((m) => m.symbol === symbol) ?? null;
-  useEffect(() => {
-    if (open && !market && markets[0]) setSymbol((markets.find((m) => m.symbol === 'BTC/USDT') ?? markets[0]).symbol);
-  }, [open, market, markets]);
+  // An open wizard starts on BTC/USDT (else the first market), and moves there again if its market leaves the list.
+  if (open && !market && markets[0]) setSymbol((markets.find((m) => m.symbol === 'BTC/USDT') ?? markets[0]).symbol);
 
   const ticker = useTicker(symbol || 'BTC/USDT', { intervalMs: 15_000 });
   const last = ticker.status === 'ready' ? ticker.data.last : null;

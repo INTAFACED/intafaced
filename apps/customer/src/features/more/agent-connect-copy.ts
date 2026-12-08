@@ -189,4 +189,3 @@ const en = {
 } as const;
 
 export const agentConnectCopy = defineCopy('more.agents.connect', en);
-export type AgentConnectCopyKey = keyof typeof en;

@@ -6,7 +6,8 @@
  * order is sent and removed only when the order's outcome is known. A network failure after sending keeps it,
  * and the desk then looks the order up by its `clientOrderId` (a GET); it never sends the order again by itself.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { z } from 'zod';
 import { draftSchema } from '../../../features/trade/trade-api';
 import { forgetReviewId } from './review-id';
@@ -26,12 +27,12 @@ const pendingSchema = z.object({
 });
 export type Pending = z.infer<typeof pendingSchema>;
 
-export const pendingKey = (userId: string) => `trade-pending:${userId}`;
+const pendingKey = (userId: string) => `trade-pending:${userId}`;
 const CHANGE = 'trade-pending-change';
 
 export type PendingState = { state: 'none' } | { state: 'pending'; value: Pending } | { state: 'unreadable' };
 
-export function readPending(userId: string, storage: Pick<Storage, 'getItem'> = localStorage): PendingState {
+function readPending(userId: string, storage: Pick<Storage, 'getItem'> = localStorage): PendingState {
   try {
     const raw = storage.getItem(pendingKey(userId));
     if (raw === null) return { state: 'none' };
@@ -90,16 +91,11 @@ export function release(userId: string, id: string): void {
 export function usePendingOrder(userId: string | null): PendingState {
   const read = useCallback((): PendingState => (userId ? readPending(userId) : { state: 'none' }), [userId]);
   const [state, setState] = useState<PendingState>(read);
-  useEffect(() => {
-    const update = () => setState(read());
-    update();
-    window.addEventListener('storage', update);
-    window.addEventListener(CHANGE, update);
-    return () => {
-      window.removeEventListener('storage', update);
-      window.removeEventListener(CHANGE, update);
-    };
-  }, [read]);
+  const update = () => setState(read());
+  useEventListener(window, 'storage', update);
+  useEventListener(window, CHANGE, update);
+  // Read again once listening, and for another person: a change made before the listeners were on is not missed.
+  useWhenSet(read, (current) => setState(current()));
   return state;
 }
 

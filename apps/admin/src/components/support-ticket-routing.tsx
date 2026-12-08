@@ -17,7 +17,7 @@ import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
  * that part's refusal.
  */
 
-export interface TicketRoutingViewProps {
+interface TicketRoutingViewProps {
   readonly view: SupportTicketRoutingView | null;
   readonly loading: boolean;
   readonly skill: string;
@@ -29,7 +29,7 @@ export interface TicketRoutingViewProps {
   readonly onSend: () => void;
 }
 
-export function TicketRoutingView(p: TicketRoutingViewProps) {
+function TicketRoutingView(p: TicketRoutingViewProps) {
   const routing = p.view?.routing.kind === 'ok' ? p.view.routing.data : null;
   const roster = p.view?.roster.kind === 'ok' ? p.view.roster.data : null;
   const me = roster?.find((m) => m.userId === p.view?.meId) ?? null;

@@ -309,14 +309,104 @@ export function namedTestPaths(from, text) {
   return out;
 }
 
+const DYNAMIC = /\b(?:import|mock|doMock|importActual|importOriginal)\s*(?:<[^>]*>)?\(\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/** The `names` of `file` a referrer reads through a mock or a dynamic import of it (customer's
+ *  `vi.mock('./partner-settings', async (original) => ... real.mergePartnerSettings ...)`): knip sees no import, so the
+ *  name looks unused, yet un-exporting it breaks the referrer. */
+export function dynamicReads(file, names, referrers, read, isFile) {
+  const out = new Set();
+  for (const r of referrers) {
+    const text = read(r);
+    if (![...text.matchAll(DYNAMIC)].some((m) => resolveSpecifier(r, m[1], isFile) === file)) continue;
+    for (const n of names) if (new RegExp(`\\b${n}\\b`).test(text)) out.add(n);
+  }
+  return [...out];
+}
+
+const packageOf = (f) => {
+  const parts = f.split('/');
+  return ['services', 'packages', 'apps'].includes(parts[0]) ? parts.slice(0, 2).join('/') : parts[0];
+};
+
+/** Whether `text` loads `file` from its package's build (`path.join(REPO, 'services', 'svc-mining-pool', 'dist', 'pow.js')`,
+ *  local-test-stack.mjs): knip never sees that read, so the names it uses look unused. */
+export function readsBuildOf(file, text) {
+  const m = /^((?:services|packages|apps)\/([^/]+))\/src\/(.+)\.[cm]?[jt]sx?$/.exec(file);
+  if (!m || !text.includes(m[2])) return false;
+  const rest = m[3]
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .split('/')
+    .join(`['"]?\\s*[,/]\\s*['"]?`);
+  return new RegExp(`dist['"]?\\s*[,/]\\s*['"]?${rest}\\.js`).test(text);
+}
+
+/** The packages `tests` leaves with no test file at all (packages/money-math): vitest finds none and exits 1, so their
+ *  `vitest run` takes --passWithNoTests, as svc-execution's does. */
+export function emptied(tests, tracked) {
+  const leaving = new Set(tests);
+  const pkgs = new Set(tests.map(packageOf));
+  for (const f of tracked)
+    if (pkgs.has(packageOf(f)) && !leaving.has(f) && /\.(test|spec)\.[cm]?[jt]sx?$/.test(f)) pkgs.delete(packageOf(f));
+  return [...pkgs].filter((p) => p.includes('/')).sort();
+}
+
+// A purge's own commit (this tool's, cut90's, Theo's rule) is no evidence of a bug.
+const PURGE = /delete \d+ tests|test files? that caught no bug|90-day rule|Theo's rule|test purge/i;
+const FIX = /^(fix|revert)\b|\bregress|\bbug\b/i;
+
+/**
+ * Why a test test-catches.json does not list still shows its bug happened in the window (REVIEW.md, the 2026-12-08 entry:
+ * the list is a lower bound): it names a CI run from the window (`runMin`, the oldest run the list cites), says it went red
+ * or is a regression test, or a commit of the window touching it reads as a fix. Null when nothing does.
+ */
+export function bugEvidence(text, subjects, runMin) {
+  const run = [...text.matchAll(/\b\d{11}\b/g)].map(Number).find((n) => n >= runMin);
+  if (run) return `names run ${run}`;
+  const red = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b/i.exec(text);
+  if (red) return `reads "${red[0]}"`;
+  const fix = subjects.find((s) => !PURGE.test(s) && FIX.test(s));
+  return fix ? `touched by "${fix.slice(0, 90)}"` : null;
+}
+
+/** The tests of `candidates` citing in a title a bug number (`(#4724)`) that a test kept for its bug names: the same bug's
+ *  other cases (svc-identity's approval router beside its operator gate). */
+export function sameBug(keptTexts, candidates, read) {
+  const bugs = new Set(keptTexts.flatMap((t) => [...t.matchAll(/#(\d{3,6})\b/g)].map((m) => m[1])));
+  return candidates.filter((f) => [...read(f).matchAll(/\(#(\d{3,6})\b/g)].some((m) => bugs.has(m[1])));
+}
+
+/** Each file's commit subjects since `since`, from one git log. */
+export function subjectsSince(log) {
+  const by = new Map();
+  for (const block of log.split('\0').slice(1)) {
+    const [subject, ...files] = block.split('\n').filter(Boolean);
+    for (const f of files) {
+      if (!by.has(f)) by.set(f, []);
+      by.get(f).push(subject);
+    }
+  }
+  return by;
+}
+
 /** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
- *  evidence, a source-text verdict's guard): deleting one turns that file's check red. `files`: the tracked files. */
-export function namedTests(tests, files, read) {
+ *  evidence, a source-text verdict's guard) or imports: deleting one turns that file red. `files`: the tracked files. */
+export function namedTests(tests, files, read, isFile = existsSync) {
   const leaving = new Set(tests);
   const out = new Set();
   for (const f of files) {
     if (leaving.has(f) || NOT_A_READ.test(f)) continue;
-    for (const p of namedTestPaths(f, read(f))) if (leaving.has(p)) out.add(p);
+    const text = read(f);
+    for (const p of namedTestPaths(f, text)) if (leaving.has(p)) out.add(p);
+    // A bare quoted name joined to a folder (`join(here, 'fabric', 'latency.test.ts')`, venue-adapter's done bar): any test
+    // of that name in the same package.
+    const pkg = packageOf(f);
+    for (const m of text.matchAll(/['"`]([\w.@-]+\.(?:test|spec)\.[cm]?[jt]sx?)['"`]/g))
+      for (const t of tests) if (packageOf(t) === pkg && t.endsWith(`/${m[1]}`)) out.add(t);
+    // A kept file importing a test file (`from '../../../data/money-paths.test'`, customer's desk test) needs it too.
+    if (SOURCE.test(f))
+      for (const m of text.matchAll(SPECIFIER))
+        if (leaving.has(resolveSpecifier(f, m[1], isFile) ?? '')) out.add(resolveSpecifier(f, m[1], isFile));
   }
   return [...out].sort();
 }
@@ -369,13 +459,37 @@ function main() {
   // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
   const listed = list.filter((f) => existsSync(f) && !keeperTests.has(f));
-  const naming = git(['grep', '-l', '-I', '-e', '.test.', '-e', '.spec.']).stdout.split('\n').filter(Boolean);
+  const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   const named = new Set(namedTests(listed, naming, (f) => readFileSync(f, 'utf8')));
   if (named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
-  const gone = listed.filter((f) => !named.has(f));
+  // A test whose bug the list missed but its text or history shows in the window stays.
+  const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));
+  const runMin = Math.min(...Object.values(catches.catches).flatMap((v) => [...String(v).matchAll(/run (\d+)/g)].map((m) => Number(m[1]))));
+  const subjects = subjectsSince(git(['log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout);
+  const shown = new Map();
+  for (const f of listed) {
+    if (named.has(f)) continue;
+    const why = bugEvidence(readFileSync(f, 'utf8'), subjects.get(f) ?? [], runMin);
+    if (why) shown.set(f, why);
+  }
+  const red = [...shown].filter(([, w]) => w.startsWith('reads')).map(([f]) => readFileSync(f, 'utf8'));
+  const rest = listed.filter((f) => !named.has(f) && !shown.has(f));
+  for (const f of sameBug(red, rest, (x) => readFileSync(x, 'utf8'))) shown.set(f, 'cites the bug a kept regression test names');
+  if (shown.size) console.log(`bug evidence in the window, kept: ${shown.size} test file(s)`);
+  if (at('--evidence-out')) writeFileSync(at('--evidence-out'), [...shown].map(([f, w]) => `${f}\t${w}\n`).join(''));
+  const gone = listed.filter((f) => !named.has(f) && !shown.has(f));
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
   console.log(`deleted ${gone.length} test file(s)`);
   const touched = new Set();
+  for (const pkg of emptied(gone, trackedNow())) {
+    const file = join(pkg, 'package.json');
+    const text = readFileSync(file, 'utf8');
+    const out = text.replace(/"test": "vitest run"/, '"test": "vitest run --passWithNoTests"');
+    if (out === text) continue;
+    writeFileSync(file, out);
+    touched.add(file);
+    console.log(`${pkg} keeps no test: its test script passes with none`);
+  }
   const removed = [];
   const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
   for (let r = 1; r <= rounds; r++) {
@@ -391,8 +505,30 @@ function main() {
     let edited = 0;
     const editedNow = [];
     const binary = [];
+    // A file a kept script loads from its package's build keeps its names: the tests reaching it stay (below).
+    const buildRead = [];
+    for (const file of exportsBy.keys()) {
+      const name = file.split('/')[1];
+      const by = git(['grep', '-l', '-F', '--', name])
+        .stdout.split('\n')
+        .filter((f) => f && !f.startsWith(`${file.split('/').slice(0, 2).join('/')}/`) && !gone.includes(f) && existsSync(f))
+        .filter((f) => readsBuildOf(file, readFileSync(f, 'utf8')));
+      if (by.length) buildRead.push({ file, by });
+      // A name a kept file reads through a mock or a dynamic import of this one: the same, the tests reaching it stay.
+      const tracked0 = trackedNow();
+      const stem = file
+        .split('/')
+        .pop()
+        .replace(/\.[cm]?[jt]sx?$/, '');
+      const referrers = git(['grep', '-l', '-F', '--', stem])
+        .stdout.split('\n')
+        .filter((f) => SOURCE.test(f) && f !== file && !gone.includes(f) && existsSync(f));
+      const read = (f) => readFileSync(f, 'utf8');
+      const dyn = referrers.filter((r) => dynamicReads(file, exportsBy.get(file), [r], read, (p) => tracked0.has(p)).length);
+      if (dyn.length && !by.length) buildRead.push({ file, by: dyn });
+    }
     for (const [file, names] of exportsBy) {
-      if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file)) continue;
+      if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file) || buildRead.some((b) => b.file === file)) continue;
       const before = readFileSync(file, 'utf8');
       if (before.includes('\0')) {
         binary.push(file); // git shows no text diff of it, so no reviewer could read the edit
@@ -437,7 +573,11 @@ function main() {
     );
     const leaving = new Set([...gone, ...removed, ...files]);
     const grep = (needle) => git(['grep', '-l', '-F', '--', needle]).stdout.split('\n').filter(Boolean);
-    const kept = [...cited(files, grep, leaving), ...binary.map((file) => ({ file, by: ['(a file git reads as binary: never edited)'] }))];
+    const kept = [
+      ...cited(files, grep, leaving),
+      ...binary.map((file) => ({ file, by: ['(a file git reads as binary: never edited)'] })),
+      ...buildRead,
+    ];
     if (kept.length) {
       // A file another file reads by path stays reached: the tests that reached it stay, and the cut starts again
       // without them (an edit made already could have taken away what they import).
@@ -470,7 +610,7 @@ function main() {
     if (!files.length && !edited) break;
   }
   // Imports a pruned file still names but no longer reads, in every file it touched.
-  for (const f of touched) if (existsSync(f)) writeFileSync(f, prune(f, readFileSync(f, 'utf8'), []));
+  for (const f of touched) if (existsSync(f) && SOURCE.test(f)) writeFileSync(f, prune(f, readFileSync(f, 'utf8'), []));
   const fmt = [...touched].filter((f) => existsSync(f));
   if (fmt.length)
     spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ...fmt], { stdio: 'inherit' });

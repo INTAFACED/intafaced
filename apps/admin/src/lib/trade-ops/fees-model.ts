@@ -7,9 +7,9 @@ import type { Outcome } from './outcome';
  * integer string maths, never a float. No network and no clock: safe in tests.
  */
 
-export type FeeProduct = 'spot' | 'perpetual';
+type FeeProduct = 'spot' | 'perpetual';
 
-export interface MarketFee {
+interface MarketFee {
   readonly symbol: string;
   readonly kind: 'spot' | 'futures' | 'options';
   readonly product: FeeProduct | null;

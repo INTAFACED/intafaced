@@ -2409,16 +2409,15 @@ const KEPT = JSON.parse(readFileSync(new URL('./fixtures/journey-touch-browser-k
 const idOfFile = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
 
 /**
- * Why the pick `after` (with the rule) is not `before` (without it) less its below-browser journeys, plus, for a full
- * change, every browser-kept journey file at the head (`keptSet`): problem lines.
+ * Why the pick `after` (with the rule) is not `before` (without it) less its below-browser journeys, a full change's
+ * too: the rule never adds a file (8 Dec 2026: adding every browser-kept file to a full change ran 199 on one CI
+ * script, #14700): problem lines.
  */
-function keptProblems({ touch, before, after, below, keep, reached, keptSet }) {
+function keptProblems({ before, after, below, keep, reached }) {
   const a = new Set(after.files ?? []);
   const b = new Set(before.files ?? []);
   const out = [];
-  const full = touch.mode === 'full';
-  for (const f of a) if (!b.has(f) && !(full && keptSet.has(f))) out.push(`${f} runs with the rule but not without it`);
-  if (full) for (const f of keptSet) if (!a.has(f)) out.push(`${f}: a full change leaves a browser-kept journey out`);
+  for (const f of a) if (!b.has(f)) out.push(`${f} runs with the rule but not without it`);
   for (const f of b) {
     if (a.has(f)) continue;
     if (!below.has(idOfFile(f))) out.push(`${f}: a browser-kept journey is left out`);
@@ -2460,8 +2459,7 @@ async function replayKept() {
     const product = pr.paths.filter((p) => pathKind(p).product);
     const sel = product.length ? reachSelect({ map, paths: product, behind: 0, atHead: journeyFiles, mode: 'reach' }) : null;
     const reached = sel?.mode === 'files' ? sel.files : [];
-    const keptSet = new Set([...journeyFiles].filter((f) => !below.has(idOfFile(f))));
-    return { pr, touch, before, after, keep, reached, below, keptSet, was: shards(before), now: shards(after) };
+    return { pr, touch, before, after, keep, reached, below, was: shards(before), now: shards(after) };
   });
 }
 
@@ -2486,10 +2484,7 @@ test('replay, the last 20 merged pull requests (#13815): each runs its old pick 
   assert.ok(r, 'a pick with a browser-kept journey outside its changed, named and CANARY files');
   const victim = r.after.files.find((f) => !r.below.has(idOfFile(f)) && !r.keep.has(f) && idOfFile(f));
   const planted = { ...r, after: { ...r.after, files: r.after.files.filter((f) => idOfFile(f) !== idOfFile(victim)) } };
-  assert.match(
-    keptProblems(planted).join('\n'),
-    new RegExp(`${victim.replace(/[.]/g, '\\.')}: a (?:full change leaves a )?browser-kept journey (?:is left )?out`),
-  );
+  assert.match(keptProblems(planted).join('\n'), new RegExp(`${victim.replace(/[.]/g, '\\.')}: a browser-kept journey is left out`));
 });
 
 test('browserKept: a below-browser journey goes with all its files, unless the pull request changes, names or canaries it; no list, no change', () => {
@@ -2571,6 +2566,23 @@ test('replay, #14591: a crate integration test, bench or example touches no jour
   for (const p of ['crates/svc-ledger/src/tests/mod.rs', 'crates/svc-ledger/src/tests.rs', 'services/svc-pay/tests/it.rs'])
     assert.notDeepEqual(pathKind(p), { kind: 'none' }, p);
   assert.ok(isTest('crates/svc-ledger/tests/it.rs') && !isTest('crates/svc-ledger/src/lib.rs'));
+});
+
+test('a full change runs its bounded set less the below-browser journeys, never every browser-kept file (#14700, 8 Dec 2026)', () => {
+  const journeyFiles = new Set(['J-a-01.pw.mjs', 'J-b-01.pw.mjs', 'J-c-01.pw.mjs', ...CANARY]);
+  const below = new Set(['J-c-01']);
+  // #14700 changed only main-first.mjs, a script the journeys run uses: full, and it ran 199 browser-kept files.
+  const paths = ['tooling/ci/main-first.mjs'];
+  const t = journeyTouch(paths);
+  assert.equal(t.mode, 'full');
+  const named = namedInputs({ ids: ['J-a-01'], journeyFiles });
+  const pick = pullPick(paths, t, { named, below });
+  assert.equal(pick.mode, 'files');
+  assert.deepEqual([...pick.files].sort(), ['J-a-01.pw.mjs', ...CANARY].sort());
+  assert.ok(!pick.files.includes('J-b-01.pw.mjs'), 'a browser-kept journey it neither changes, names nor reaches stays out');
+  assert.doesNotMatch(pick.bounded, /browser-kept journey file\(s\) at the head instead/);
+  // The same pick with no list: the rule only ever takes files out.
+  assert.deepEqual([...pullPick(paths, t, { named }).files].sort(), [...pick.files].sort());
 });
 
 test('JUDGE_ONLY: a change only the judges read runs the CANARY, never the browser-kept set, and adds nothing beside other paths (8 Dec 2026)', () => {
