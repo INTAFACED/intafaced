@@ -523,7 +523,8 @@ pub fn memory_item_refused(text: &str) -> bool {
     let [iban, digits, hex, words] = MEMORY_REFUSED.as_slice() else {
         return true;
     };
-    iban.test(&compact) || digits.test(&compact) || hex.test(&compact) || words.test(&lower(text))
+    let spaced = lower(text);
+    iban.test(&spaced) || digits.test(&spaced) || hex.test(&spaced) || words.test(&compact)
 }
 
 /// `withheldAsk`.
