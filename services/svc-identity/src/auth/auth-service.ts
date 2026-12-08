@@ -3407,7 +3407,7 @@ export class AuthService {
     const rows = SessionTierRow.array().parse(
       await sql`
       SELECT tier, reviewed_by FROM kyc_records
-      WHERE user_id = ${userId} AND status = 'approved' AND (expires_at IS NULL OR expires_at > now())`,
+      WHERE user_id = ${userId} AND status = 'approved' AND expires_at > now()`,
     );
     const order = { none: 0, basic: 1, full: 2, institutional: 3 } as const;
     let tier: 'none' | 'basic' | 'full' | 'institutional' = 'none';
