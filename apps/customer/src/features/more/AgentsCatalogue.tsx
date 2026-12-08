@@ -420,7 +420,7 @@ function eligibilityWords(eligibility: Eligibility | undefined): string {
   const plan = (value: string) => (value === 'none' || value === '' ? t('planNone') : value);
   if (eligibility.rule === 'none') return t('eligibleNoRule');
   if (eligibility.eligible) return t('eligiblePlan', { plan: plan(eligibility.yourPlan) });
-  if (!eligibility.published) return t('notEligibleUnpublished');
+  if (!eligibility.eligible) return t('notEligibleUnpublished');
   if (eligibility.code === 'agents.depth_invalid') return t('notEligiblePlanLimits', { plan: plan(eligibility.yourPlan) });
   return t('notEligiblePlan', { plans: eligibility.plans.join(', '), plan: plan(eligibility.yourPlan) });
 }
