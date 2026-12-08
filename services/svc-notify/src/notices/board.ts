@@ -347,7 +347,7 @@ function payloadHash(row: NoticeRow): string {
  */
 function reminderFields(kind: NoticeKind, input: readonly number[] | null | undefined, startsAt: Date | null): number[] {
   const offsets = [...new Set(input ?? [])].sort((a, b) => b - a);
-  if (offsets.length === 0) return [];
+  if (offsets.length === 0) return kind === 'maintenance' && startsAt !== null ? [1] : [];
   if (
     kind !== 'maintenance' ||
     startsAt === null ||
