@@ -445,7 +445,7 @@ impl Row {
                 ("reply", opt_str(self.reply.as_ref())),
                 ("engine", Json::str("test")),
                 ("liveEngine", opt_str(self.live_engine.as_ref())),
-                ("log", each(self.log.as_ref(), &["step", "text", "label"])),
+                ("log", each(self.log.as_ref(), &["step", "text"])),
                 ("content", opt_str(self.content.as_ref())),
                 ("outputSchema", opt_str(self.output_schema.as_ref())),
                 ("guard", self.guard().to_json()),
