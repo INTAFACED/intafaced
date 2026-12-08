@@ -619,7 +619,7 @@ pub fn update(
         } else {
             current.state.as_str()
         };
-        if (activate || current.state == "active")
+        if current.state == "active"
             && !policy_ready(
                 &current.template,
                 schedule.as_ref(),
