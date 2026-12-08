@@ -262,7 +262,7 @@ export class TelegramDesk {
 
     for (const f of desk.fills) {
       const realised = f.realisedPnl === null ? '' : `, realised ${f.realisedPnl}`;
-      await claim(`fill:${f.fillId}`, `Fill: ${f.symbol} ${f.side} ${f.amount} at ${f.price}${realised}, fee ${f.fee} ${f.feeAsset}.`);
+      await claim(`fill:${f.fillId}:${at.getTime()}`, `Fill: ${f.symbol} ${f.side} ${f.amount} at ${f.price}${realised}, fee ${f.fee} ${f.feeAsset}.`);
     }
 
     for (const a of desk.accounts) {
