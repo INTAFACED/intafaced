@@ -505,7 +505,7 @@ export function MarginStep({
     // the venue is asked. The venue's prepare still refuses it on its face if the cap moved since it was read.
     if (cap !== null && bps > cap)
       return setProblem(
-        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: market.symbol }),
+        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(bps)), symbol: market.symbol }),
       );
     const answer = await run(
       { kind: 'update_leverage', symbol: market.symbol, leverageBps: bps, marginMode: mode },
