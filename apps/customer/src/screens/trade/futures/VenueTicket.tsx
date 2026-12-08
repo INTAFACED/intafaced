@@ -1290,7 +1290,14 @@ export function Ticket({
                         : t('Opening fee'),
                   value: summary.feeRole === null ? t('At review') : summary.fee === null ? t('Not published') : quoted(summary.fee),
                 },
-                { label: t('Line liquidation'), value: quoted(summary.liquidation) },
+                {
+                  label: t('Line liquidation'),
+                  value:
+                    summary.liquidationGap !== null
+                      ? t(`Liquidation gap ${summary.liquidationGap}`)
+                      : quoted(summary.liquidation ?? summary.liquidationMarginAlone),
+                  note: summary.liquidationMarginAlone === null ? undefined : t('Liquidation margin alone'),
+                },
               ]}
             />
           </div>

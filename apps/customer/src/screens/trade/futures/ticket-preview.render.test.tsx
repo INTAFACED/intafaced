@@ -314,6 +314,18 @@ describe('the futures order form before any wallet or session', () => {
     expect(world.connect).not.toHaveBeenCalled();
   });
 
+  it('J-derivatives-01 #6 (#14642): before any wallet, a typed size shows a liquidation price, with its condition', () => {
+    world.markets = [{ ...BTC, maintenanceMarginRate: { known: true, value: '0.02' } }];
+    render();
+    type('Size (BTC)', '0.01');
+    type('Leverage (times)', '5');
+    const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
+    // 626.2 at 5x is 125.24 of margin; maintenance 2% is 12.524; (125.24 - 12.524) / 0.01 = 11,271.6 under 62,620.
+    expect(summary).toContain('Liquidation price51,348.4 USDC');
+    expect(summary).toContain('If only this order’s margin backs it.');
+    expect(summary).not.toContain('At review');
+  });
+
   it('leverage above the venue maximum is refused in words, and the summary waits', () => {
     render();
     type('Size (BTC)', '0.01');
