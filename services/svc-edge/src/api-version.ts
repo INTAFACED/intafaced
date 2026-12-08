@@ -62,8 +62,9 @@ export function negotiateApiVersion(input: {
   if (!isVersioned(input.pathname)) return { kind: 'none' };
   if (input.header !== undefined) {
     const version = parseApiVersion(Array.isArray(input.header) ? input.header.join(',') : input.header.trim());
-    return version
-      ? { kind: 'apply', version, source: 'header' }
+    if (version) return { kind: 'apply', version, source: 'header' };
+    return input.accountDefault
+      ? { kind: 'apply', version: input.accountDefault, source: 'account' }
       : { kind: 'refuse', status: 400, code: API_VERSION_UNKNOWN, message: UNKNOWN_MESSAGE };
   }
   if (!input.apiKey) return { kind: 'none' };
