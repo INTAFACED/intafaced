@@ -99,7 +99,7 @@ const FIELDS: Readonly<Record<ProtectionKind, readonly ('triggerPrice' | 'limitP
   stop_limit: ['triggerPrice', 'limitPrice'],
   trailing_stop: ['trailingDistance'],
 };
-const PRICE_FIELDS = ['triggerPrice', 'limitPrice', 'trailingDistance'] as const;
+const PRICE_FIELDS = ['triggerPrice', 'trailingDistance'] as const;
 
 export const VENUE_LABEL = 'Rests on the venue as its trigger order';
 export const ENGINE_LABEL = 'Runs on our engine under your agent permission';
