@@ -118,7 +118,7 @@ export async function readTradeReplay(deps: TradeJournalDeps, input: TradeReplay
     return {
       ...base,
       interval: kept.interval,
-      bars: { source: 'record', storedAt: kept.storedAt.toISOString(), candles: [...kept.bars], ...keptCut },
+      bars: { source: 'record', storedAt: deps.now().toISOString(), candles: [...kept.bars], ...keptCut },
     };
   return { ...base, interval: read?.interval ?? kept?.interval ?? '1m', bars: { source: 'none' } };
 }
