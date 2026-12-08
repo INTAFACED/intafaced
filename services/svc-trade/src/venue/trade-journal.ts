@@ -732,7 +732,7 @@ export async function workTradeJournal(
   await deps.store.keep(book, worked, now);
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));
-  const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({
+  const trades = (await deps.store.list(book, since, input.limit)).filter(({ trade }) => onVenue.has(trade.tradeId)).map(({ trade, storedAt }) => ({
     ...trade,
     storedAt: storedAt.toISOString(),
     source: onVenue.has(trade.tradeId) ? ('venue' as const) : ('record' as const),
