@@ -27,22 +27,13 @@ import type {
   BankCardholderFunds,
   BankCardProgrammeDesk,
   BankCardProgrammeSetting,
-  BankCardProgrammeSettingKey,
   BankCardTraceStep,
 } from '@intafaced/contracts';
 
 export type Setting = BankCardProgrammeSetting;
-export type SettingKey = BankCardProgrammeSettingKey;
 export type Desk = BankCardProgrammeDesk;
-export type Settings = Desk['settings'];
-export type ChecklistItem = Desk['checklist'][number];
 export type Rule = Desk['rules'][number];
-export type Staff = Desk['staff'][number];
-export type AuditEntry = Desk['audit'][number];
 export type Cardholder = BankCardholder;
-export type CardRef = BankCardholderDetail['cards'][number];
-export type Decision = Desk['decisionLog'][number];
-export type Report = Desk['report'];
 export type TraceStep = BankCardTraceStep;
 export type Authorization = BankCardAuthorizationDetail;
 export type Funds = BankCardholderFunds;

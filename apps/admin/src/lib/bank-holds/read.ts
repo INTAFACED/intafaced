@@ -87,13 +87,13 @@ function parseRow(raw: unknown): HoldRow | null {
   };
 }
 
-export function parseQueue(raw: unknown): HoldRow[] | null {
+function parseQueue(raw: unknown): HoldRow[] | null {
   if (!Array.isArray(raw)) return null;
   const rows = raw.map(parseRow);
   return rows.every((r): r is HoldRow => r !== null) ? rows : null;
 }
 
-export function parseControls(raw: unknown): HoldControls | null {
+function parseControls(raw: unknown): HoldControls | null {
   const r = rec(raw);
   const payee = rec(r?.payeeControls);
   const allow = rec(r?.exchangeAllowance);

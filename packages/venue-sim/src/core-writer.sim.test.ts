@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeAbiParameters } from 'viem';
 import { decodeCoreWriterAction, takeCoreWriterLogs, type CoreWriterLog } from './core-writer.js';
 import { TestVenueSimulator } from './simulator.js';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 
 /**
  * J-wallet-27 #4 at the venue: a contract's CoreWriter action 9 (add API wallet) approves a trading key on the contract's own
@@ -78,5 +79,82 @@ describe('the TEST venue takes a contract’s CoreWriter action (J-wallet-27 #4)
       'not an action the TEST venue takes',
     ]);
     expect(await agents()).toEqual([]);
+  });
+});
+
+/**
+ * J-wallet-27 #6 at the venue: a contract's CoreWriter action 6 (spot send) sends the venue's USDC from the contract's own
+ * account to another address, once per log; a send that opens the destination's account costs the sender the venue's
+ * one-time fee on top (TEST); anything it cannot cover, or that is not USDC, is skipped and moves nothing.
+ */
+describe('the TEST venue takes a contract’s CoreWriter spot send (J-wallet-27 #6)', () => {
+  const TO = '0x00000000000000000000000000000000000000b2';
+  const spotSend = (to: string, token: bigint, wei: bigint) =>
+    `0x01000006${encodeAbiParameters([{ type: 'address' }, { type: 'uint64' }, { type: 'uint64' }], [to as `0x${string}`, token, wei]).slice(2)}`;
+  const USDC = (whole: bigint) => whole * 10n ** 8n;
+
+  function funded(amount: string) {
+    const sim = new TestVenueSimulator({ clock: () => AT, markets: [] });
+    const from = { venueId: sim.venue.id, owner: CONTRACT, subAccount: null };
+    const to = { venueId: sim.venue.id, owner: TO, subAccount: null };
+    sim.deposit(from, 'USDC', parseAmount(amount), 'TEST-fund');
+    const usdc = async (account: typeof from) => {
+      const row = (await sim.balances(account)).value.find((b) => b.asset === 'USDC');
+      return row ? formatAmount(row.free) : '0';
+    };
+    return { sim, from, to, usdc };
+  }
+
+  it('reads action 6 as Hyperliquid encodes it', () => {
+    expect(decodeCoreWriterAction(spotSend(TO, 0n, USDC(20n)))).toEqual({
+      kind: 'spot_send',
+      destination: TO,
+      token: '0',
+      wei: '2000000000',
+    });
+    expect(decodeCoreWriterAction('0x01000006')).toBeNull();
+  });
+
+  it('sends 20 USDC to an address that never held anything: it gets all 20, the sender pays 20 and the 1 USDC fee, once per log', async () => {
+    const { sim, from, to, usdc } = funded('99');
+    const log = logOf(spotSend(TO, 0n, USDC(20n)));
+    expect(takeCoreWriterLogs(sim, [log]).taken).toHaveLength(1);
+    expect(await usdc(from)).toBe('78');
+    expect(await usdc(to)).toBe('20');
+    const [departure] = (await sim.departures(from)).value;
+    expect(departure).toMatchObject({ kind: 'transfer_out', asset: 'USDC', destination: TO, leftAt: AT });
+    expect(formatAmount(departure!.amount)).toBe('20');
+    expect(formatAmount(departure!.accountFee!)).toBe('1');
+    const [arrival] = (await sim.arrivals(to)).value;
+    expect(arrival).toMatchObject({ kind: 'transfer_in', asset: 'USDC' });
+    expect(formatAmount(arrival!.amount)).toBe('20');
+    // The same log read again moves nothing more.
+    expect(takeCoreWriterLogs(sim, [log])).toEqual({ taken: [], skipped: [] });
+    expect(await usdc(from)).toBe('78');
+
+    // A second send to the same, now open, address costs no fee.
+    takeCoreWriterLogs(sim, [logOf(spotSend(TO, 0n, USDC(5n)))]);
+    expect(await usdc(from)).toBe('73');
+    const second = (await sim.departures(from)).value[1];
+    expect(formatAmount(second!.amount)).toBe('5');
+    expect(second!.accountFee).toBeUndefined();
+  });
+
+  it('skips a send it can’t cover with its fee, a token other than USDC, and a send to itself; nothing moves', async () => {
+    const { sim, from, to, usdc } = funded('20');
+    const out = takeCoreWriterLogs(sim, [
+      logOf(spotSend(TO, 0n, USDC(20n))),
+      logOf(spotSend(TO, 1n, USDC(1n))),
+      logOf(spotSend(CONTRACT, 0n, USDC(1n))),
+    ]);
+    expect(out.taken).toEqual([]);
+    expect(out.skipped.map((s) => s.reason)).toEqual([
+      expect.stringMatching(/does not cover the send of 20 and the account fee of 1/),
+      expect.stringMatching(/only USDC/),
+      expect.stringMatching(/another address/),
+    ]);
+    expect(await usdc(from)).toBe('20');
+    expect(await usdc(to)).toBe('0');
+    expect((await sim.departures(from)).value).toEqual([]);
   });
 });

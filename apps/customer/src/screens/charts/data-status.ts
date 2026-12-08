@@ -13,9 +13,9 @@
  */
 import type { Loadable } from '../../data/types';
 
-export type DataClass = 'real_time' | 'delayed' | 'end_of_day';
+type DataClass = 'real_time' | 'delayed' | 'end_of_day';
 
-export type ChartDataChip =
+type ChartDataChip =
   | 'loading'
   | 'live'
   | 'delayed'
@@ -32,7 +32,7 @@ export type ChartDataChip =
   | 'threshold_unset'
   | 'tick_unread';
 
-export type FeedState = 'loading' | 'connected' | 'empty' | 'stale' | 'down';
+type FeedState = 'loading' | 'connected' | 'empty' | 'stale' | 'down';
 
 /** The local test stack writes this marker into every market's lifecycle evidence (tooling/scripts/local-test-gates.mjs). */
 export const TEST_EVIDENCE_PREFIX = 'local-test:';
@@ -56,7 +56,7 @@ export interface BookHaltView {
   venueHaltedSinceMs: number | null;
 }
 
-export interface OwnerValuesView {
+interface OwnerValuesView {
   dataClass: DataClass | null;
   delayedBoundarySeconds: number | null;
   /** The owner's stale age in seconds (row d115); null while it is not set. */

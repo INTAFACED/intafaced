@@ -1,7 +1,8 @@
 // The desk's table and watchlist keys at the redesign's sizes and reactions (intafaced issue 13768), measured in a
 // production build on the demo world at the reference's window (perps-fit.playwright.config.mjs): a table's Customise view
 // key keeps its words' and edge's colour under the pointer and while pressed (only the layer reacts), each sortable
-// header's key is its whole header cell, 30px high, the watchlist's title switch is 28px high and its Add row 40px.
+// header's key is its whole header cell, 30px high, the watchlist's title switch is 28px high (its + is in the
+// panel's head: perpetuals-add-key-in-head-before-menu.pw.mjs).
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -42,12 +43,9 @@ test('desk at 1710x985: every sortable header key is its whole header cell, 30px
   expect(keys.filter((k) => k.height !== 30 || !k.fills)).toEqual([]);
 });
 
-test("desk at 1710x985: the watchlist's title switch is 28px high and its Add row 40px", async ({ page }) => {
+test("desk at 1710x985: the watchlist's title switch is 28px high", async ({ page }) => {
   await openDesk(page, ...SIZE);
   const title = page.locator('.pdm .watchlist-title').first();
-  const add = page.locator('.pdm > .pdm-add').first();
   await expect(title).toBeVisible();
-  await expect(add).toBeVisible();
-  const height = (l) => l.evaluate((e) => Math.round(e.getBoundingClientRect().height));
-  expect({ title: await height(title), add: await height(add) }).toEqual({ title: 28, add: 40 });
+  expect(await title.evaluate((e) => Math.round(e.getBoundingClientRect().height))).toBe(28);
 });

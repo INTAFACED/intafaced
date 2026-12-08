@@ -37,7 +37,7 @@ const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export interface InputDef {
+interface InputDef {
   key: string;
   label: string;
   kind: 'period' | 'number' | 'source' | 'interval' | 'weight';

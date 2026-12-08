@@ -25,10 +25,7 @@ import { IDENTITY_ACCOUNT_CONTROLS_CHANGE } from '@intafaced/contracts/identity-
  */
 
 /** What identity answered, as the desk shows it. Only a changed or already-restored account counts as done. */
-export function restoreReply(
-  request: Extract<DeskRequest, { kind: 'identity.account.unfreeze' }>,
-  result: AccountControlResult,
-): ExecuteReply {
+function restoreReply(request: Extract<DeskRequest, { kind: 'identity.account.unfreeze' }>, result: AccountControlResult): ExecuteReply {
   if (result.target.area !== 'identity' || result.target.userId !== request.userId || result.action !== 'restore')
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   if (result.outcome === 'changed' && !result.after.restricted)

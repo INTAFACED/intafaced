@@ -17,7 +17,7 @@ import type {
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
-import { flatFrame } from '../../futures/flat-frame.test-util';
+import { flatFrame } from './panel-bodies.test-util';
 import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 

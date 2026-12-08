@@ -5,7 +5,6 @@ import { ANTI_PHISHING_CODE_PATTERN, ANTI_PHISHING_STEP_UP_PURPOSE, ANTI_PHISHIN
  * The code is 4 to 20 letters and digits; '' clears it. Each save asks for its own confirmation, bound to the exact code
  * and a fresh request id, so a refused save never reuses a spent one.
  */
-export { antiPhishingCodeSchema, antiPhishingSetResultSchema } from '@intafaced/contracts/identity';
 
 /** The code as the service will take it (trimmed), or null when it is not 4 to 20 letters and digits. */
 export function cleanAntiPhishingCode(raw: string): string | null {
