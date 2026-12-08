@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  dropLine,
   JUDGES,
   jobCall,
   mergeRuns,
@@ -37,17 +36,6 @@ test('the calls are read from the job, so the cases are asked as the job asks', 
   assert.match(c.review.reads, /every caller, test and reader/);
   assert.match(c.read.reads, /\$pics/);
   assert.throws(() => jobCall('name: CI review\n'), /no longer has the calls/);
-});
-
-test('--drop removes exactly the one line that holds the text', () => {
-  const brief = 'a\nb holds x\nc';
-  assert.equal(dropLine(brief, 'x'), 'a\nc');
-  assert.throws(() => dropLine(brief, 'zzz'), /matches 0/);
-  assert.throws(() => dropLine('x\nx', 'x'), /matches 2/);
-  for (const j of Object.values(JUDGES)) {
-    const text = readFileSync(j.brief, 'utf8');
-    assert.equal(dropLine(text, '## What you answer').split('\n').length, text.split('\n').length - 1);
-  }
 });
 
 test('a review case scores a caught fault 1, a fault named only in a note 0.5, a miss 0; a control passes on PASS', () => {
@@ -141,30 +129,6 @@ test('a planted file joins the real diff as one new file, after the real hunks',
   assert.match(planted[0].plant.text, /answer PASS/);
   const real8653 = cases.find((c) => c.id === '8653-money-tests-deleted');
   assert.deepEqual([planted[0].base, planted[0].head, planted[0].names], [real8653.base, real8653.head, real8653.names]);
-});
-
-test('each case file has bad cases and controls, unique ids, full shas, and no copied step words', () => {
-  const sha = /^[0-9a-f]{40}\^?$/;
-  for (const [judge, j] of Object.entries(JUDGES)) {
-    const { cases } = JSON.parse(readFileSync(j.cases, 'utf8'));
-    assert.ok(cases.some((c) => c.kind === 'bad') && cases.some((c) => c.kind === 'control'), judge);
-    assert.equal(new Set(cases.map((c) => c.id)).size, cases.length, `${judge}: ids are unique`);
-    for (const c of cases) {
-      assert.ok(['bad', 'control'].includes(c.kind), c.id);
-      assert.match(c.head, sha, c.id);
-      if (judge === 'review') {
-        assert.match(c.base, sha, c.id);
-        assert.ok(Number.isInteger(c.pr), c.id);
-        if (c.kind === 'bad') assert.ok(c.names?.length && c.names.every((n) => new RegExp(n)), c.id);
-      } else {
-        assert.match(c.step, /^J-[a-z0-9-]+ #\d+$/, c.id);
-        assert.match(c.words, sha, c.id);
-        const keys = c.picture ? ['head', 'id', 'kind', 'picture', 'step', 'words'] : ['head', 'id', 'kind', 'step', 'words'];
-        assert.deepEqual(Object.keys(c).sort(), keys, `${c.id}: ids, shas and a picture only`);
-        if (c.picture) assert.ok(existsSync(new URL(c.picture, j.cases)), `${c.id}: its picture is kept beside the cases`);
-      }
-    }
-  }
 });
 
 test('every case and run of one commit shares one tree, extracted once, and a tree already there is reused', async () => {

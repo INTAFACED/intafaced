@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useKept } from '../../shared/kept';
+import { useInterval } from '../../shared/outside';
+import { useResource } from '../../shared/resource';
 import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '../../shared/ui';
 import { useSession } from '../session';
 import { refusalCopy } from '../../data';
-import { decodeBase64, saveFile, shortFingerprint } from '../../screens/money/statement-model';
+import { decodeBase64, saveFile, shortFingerprint } from './screen/statement-model';
 import { type StatementJob } from './contracts';
 import { statementCentreCopy } from './statement-centre-copy';
 import { statementDocumentsCopy } from './statement-documents-copy';
@@ -28,33 +31,25 @@ export function StatementDocuments({ version }: { version: number }) {
   const { t } = statementDocumentsCopy.useCopy();
   const centre = statementCentreCopy.useCopy();
   const { api } = useSession();
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [said, setSaid] = useState<{ words: string; code: string | null; ok: boolean } | null>(null);
 
   // Reads can overlap (the watch, a new request, Refresh): only the latest one asked for may set the list.
-  const latest = useRef(0);
-  const read = useCallback(async () => {
-    const asked = ++latest.current;
-    const result = await api.call(BANK_STATEMENTS_JOBS_LIST, undefined);
-    if (asked !== latest.current) return;
-    if (!result.ok) {
-      const code = result.code ?? null;
-      setLoad({ kind: 'failed', words: refusalCopy(code ?? result.reason).title, code });
-      return;
-    }
-    setLoad({ kind: 'loaded', enabled: result.data.enabled, items: result.data.items });
-  }, [api]);
-
-  useEffect(() => {
-    void read();
-  }, [read, version]);
+  const list = useResource(() => api.call(BANK_STATEMENTS_JOBS_LIST, undefined), `statement-jobs:${version}`);
+  const read = list.reload;
+  const answer = useKept(list.resource.status === 'loading' ? null : list.resource);
+  const load: Load =
+    answer === null
+      ? { kind: 'loading' }
+      : answer.status === 'ready'
+        ? { kind: 'loaded', enabled: answer.data.enabled, items: answer.data.items }
+        : {
+            kind: 'failed',
+            words: refusalCopy(answer.failure.code ?? answer.failure.reason).title,
+            code: answer.failure.code ?? null,
+          };
 
   const open = load.kind === 'loaded' && load.items.some((job) => job.state === 'queued' || job.state === 'rendering');
-  useEffect(() => {
-    if (!open) return;
-    const timer = setInterval(() => void read(), WATCH_MS);
-    return () => clearInterval(timer);
-  }, [open, read]);
+  useInterval(read, open ? WATCH_MS : null);
 
   async function download(job: StatementJob) {
     setSaid(null);
@@ -88,7 +83,7 @@ export function StatementDocuments({ version }: { version: number }) {
             {t('loadFailed')} {load.words}
           </p>
           <div className="lt-actions">
-            <Button type="button" variant="secondary" onClick={() => void read()}>
+            <Button type="button" variant="secondary" onClick={read}>
               {t('retry')}
             </Button>
           </div>
@@ -139,7 +134,7 @@ export function StatementDocuments({ version }: { version: number }) {
             </ul>
           )}
           <div className="lt-actions">
-            <Button type="button" variant="ghost" onClick={() => void read()}>
+            <Button type="button" variant="ghost" onClick={read}>
               <RefreshCw size={16} aria-hidden="true" />
               {t('refresh')}
             </Button>

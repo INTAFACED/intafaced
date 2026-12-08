@@ -17,7 +17,7 @@ export const SOURCES = ['close', 'open', 'high', 'low', 'median', 'typical', 'we
 export type SourceName = (typeof SOURCES)[number];
 
 /** The price a study reads from one bar. median = (H+L)/2; typical = (H+L+C)/3; weighted = (H+L+2C)/4. */
-export function sourceValue(candle: Candle, source: SourceName): number {
+function sourceValue(candle: Candle, source: SourceName): number {
   const o = chartValue(candle.o);
   const h = chartValue(candle.h);
   const l = chartValue(candle.l);
@@ -218,7 +218,7 @@ export function sessionVwap(bars: readonly Candle[]): Maybe[] {
 }
 
 /** Midpoint of the highest high and lowest low over n bars: (HH + LL) / 2. The first n-1 entries are null. */
-export function midpoint(bars: readonly Candle[], n: number): Maybe[] {
+function midpoint(bars: readonly Candle[], n: number): Maybe[] {
   return bars.map((_, i) => {
     if (i < n - 1) return null;
     let high = -Infinity;
@@ -328,7 +328,7 @@ export function classicPivots(prior: PriorDay): PivotLevels {
   };
 }
 
-export type Signal = 1 | 0 | -1;
+type Signal = 1 | 0 | -1;
 export interface RatingSignal {
   id: string;
   label: string;
@@ -453,7 +453,7 @@ export function cumulative(values: readonly Maybe[]): Maybe[] {
   });
 }
 
-export interface ProfileBin {
+interface ProfileBin {
   low: number;
   high: number;
   buy: number;

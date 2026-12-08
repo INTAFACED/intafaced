@@ -11,11 +11,10 @@ import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { recoverMatchingAccountId } from '../../mm/fill-account.js';
 import { TradeError, type OrderRecord, type OrderStatus } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
+import { keepEngineLeft } from './fill-booking.js';
 
 /** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
-
-// ── Events ────────────────────────────────────────────────────────────────
 
 /**
  * §5.2 step 4: "XP event emitted per filled order."
@@ -166,7 +165,7 @@ export async function releaseOnCancelEvent(
     // The inline outcome settles fills before cancellations and closes the parent; the hold stays until then.
     if (ocoLegParent(orderId) !== null) return;
     // The engine's own word on what it took off the book, for a later cancel of this order to read.
-    await svc.sql`UPDATE trade.orders SET engine_left_qty = ${remainingQty}::numeric WHERE id = ${orderId} AND engine_left_qty IS NULL`;
+    await keepEngineLeft(svc.sql, { orderId, remainingQty, reason });
     // A person's own cancel ('requested') is not an engine reason: its inline path writes none, so neither does this.
     const engineReason = reason === 'requested' ? undefined : reason;
     // `finalize` refuses while fewer fills are written than the engine matched (`trade.cancel_ahead_of_fill`), so the

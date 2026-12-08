@@ -1,22 +1,17 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   canTransition,
   checkEligibility,
-  DEFAULT_ELIGIBILITY,
-  describeReputationSnapshot,
   isActiveMerchant,
   mayGrantProgrammePrivileges,
   mayRestoreProgrammePrivileges,
-  MERCHANT_API_KEY_PLANE,
   programmeVouch,
   reputationOnPublicDoor,
   standingBrokenByDisputeLaw,
   TRANSITIONS,
   type MerchantStatus,
 } from './merchant-programme.js';
+import { MerchantService } from './merchant-service.js';
 import { snapshotOf, type ReputationCounters } from './reputation.js';
 
 /**
@@ -91,12 +86,6 @@ describe('eligibility — a fresh account cannot borrow merchant trust', () => {
     expect(checkEligibility(thin).eligible).toBe(false);
     expect(checkEligibility(thin, lenient).eligible).toBe(true);
   });
-
-  it('has a conservative default, because the failure directions are not symmetric', () => {
-    expect(DEFAULT_ELIGIBILITY.minTradesTotal).toBeGreaterThan(0);
-    expect(DEFAULT_ELIGIBILITY.minCompletionRate).toBeGreaterThan(0.9);
-    expect(DEFAULT_ELIGIBILITY.maxDisputesLost).toBe(0);
-  });
 });
 
 describe('dispute law — approved standing cannot outlive a moderated loss', () => {
@@ -119,14 +108,6 @@ describe('dispute law — approved standing cannot outlive a moderated loss', ()
 });
 
 describe('operator freeze / restore — same snapshot badges use', () => {
-  it('names the counters and derived badges so a freeze is checkable later', () => {
-    const snap = snapshotOf(counters());
-    expect(describeReputationSnapshot(snap)).toContain('20 escrowed trades');
-    expect(describeReputationSnapshot(snap)).toContain('derived badges:');
-    expect(describeReputationSnapshot(snap)).toContain('reliable');
-    expect(describeReputationSnapshot(snap)).not.toContain('spotless');
-  });
-
   it('refuses unfreeze when live reputation would fail apply', () => {
     const lost = snapshotOf(counters({ disputed: 1, disputesLost: 1 }));
     const verdict = mayRestoreProgrammePrivileges(lost);
@@ -199,13 +180,6 @@ describe('the state machine', () => {
     }
   });
 
-  it('names the legal next states when refusing, so a caller can act', () => {
-    const verdict = canTransition('approved', 'applied', 'operator');
-
-    expect(verdict.allowed).toBe(false);
-    expect(verdict.allowed === false && verdict.reason).toContain('suspended');
-  });
-
   it('has no self-loops — a transition to the same state is never legal', () => {
     // A no-op transition would write a history row saying nothing changed,
     // which is how an append-only log stops being readable.
@@ -223,16 +197,12 @@ describe('the state machine', () => {
 });
 
 describe('Stage 3 merchant API-key plane stays cut', () => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const programmeSource = readFileSync(join(here, 'merchant-programme.ts'), 'utf8');
-
-  it('names identity.apikeys as the only key plane — no dual mint in svc-p2p', () => {
-    expect(MERCHANT_API_KEY_PLANE).toBe('identity.apikeys');
-  });
-
-  it('does not grow a second key table, mint, or revoke API in this module', () => {
-    expect(programmeSource).not.toMatch(/p2p_merchant_api_keys/i);
-    expect(programmeSource).not.toMatch(/createApiKey|mintApiKey|revokeApiKey|issueApiKey/);
-    expect(programmeSource).not.toMatch(/api_secret|hashedSecret|key_prefix/);
+  it('does not grow a second key table, mint, or revoke API in this module', async () => {
+    const keyish = /api.?key|mint|revoke|issue|secret|key.?prefix/i;
+    const programme = await import('./merchant-programme.js');
+    expect(Object.keys(programme).filter((name) => keyish.test(name))).toEqual(['MERCHANT_API_KEY_PLANE']);
+    const service = Object.getOwnPropertyNames(MerchantService.prototype);
+    expect(service.length).toBeGreaterThan(1);
+    expect(service.filter((name) => keyish.test(name))).toEqual([]);
   });
 });

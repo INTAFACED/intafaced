@@ -8,6 +8,7 @@ import {
   policyGaps,
   ticketBlock,
   ticketCost,
+  utcCalendarDaysUntil,
   timeLeft,
   UNLIMITED,
   type BlockInput,
@@ -211,6 +212,21 @@ describe('policy gaps and time left', () => {
     expect(timeLeft('2026-11-30T00:00:00Z', now)).toBeNull();
     expect(timeLeft(null, now)).toBeNull();
     expect(timeLeft('nonsense', now)).toBeNull();
+  });
+});
+
+describe('days left to an expiry day', () => {
+  it('counts whole UTC days: today 0, then 1 and 3, and moves on at midnight UTC', () => {
+    const now = Date.parse('2026-12-01T10:00:00Z');
+    expect(utcCalendarDaysUntil('2026-12-01', now)).toBe(0);
+    expect(utcCalendarDaysUntil('2026-12-02', now)).toBe(1);
+    expect(utcCalendarDaysUntil('2026-12-04', now)).toBe(3);
+    const lastMinute = Date.parse('2026-12-01T23:59:00Z');
+    expect(utcCalendarDaysUntil('2026-12-01', lastMinute)).toBe(0);
+    expect(utcCalendarDaysUntil('2026-12-02', lastMinute)).toBe(1);
+    expect(utcCalendarDaysUntil('2026-12-02', lastMinute + 60_000)).toBe(0);
+    expect(utcCalendarDaysUntil('2026-11-30', now)).toBe(-1);
+    expect(utcCalendarDaysUntil('nonsense', now)).toBeNull();
   });
 });
 

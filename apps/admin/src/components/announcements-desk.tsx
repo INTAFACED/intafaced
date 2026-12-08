@@ -20,7 +20,7 @@ import { Chip } from '@/components/chip';
 import { formatAsOf } from '@/lib/as-of';
 import { fetchAnnouncements, postConsoleChange, type ConsoleChangeReply } from '@/lib/console-announcements/browser';
 import { KIND_LABEL, type AnnouncementsView } from '@/lib/console-announcements/model';
-import { formatInZone, zonedInputToIso } from '@/lib/time-zone';
+import { formatInZone, zonedWindowToIso } from '@/lib/time-zone';
 import './desk.css';
 
 /**
@@ -110,8 +110,7 @@ function DraftForm({
   const [text, setText] = useState('');
   const [start, setStart] = useState(defaultStart);
   const [end, setEnd] = useState(defaultEnd);
-  const startsAt = zonedInputToIso(start, timeZone);
-  const endsAt = zonedInputToIso(end, timeZone);
+  const { startsAt, endsAt } = zonedWindowToIso(start, end, timeZone);
   const action = actionOf(actionType, url, label, text);
   const why =
     title.trim() === ''

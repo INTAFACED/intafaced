@@ -170,7 +170,6 @@ impl QuoteSide {
 pub struct MassQuote {
     pub set_id: String,
     pub market_id: String,
-    pub account_id: String,
     pub one_sided: bool,
     pub bid: Option<EngineOrder>,
     pub ask: Option<EngineOrder>,

@@ -15,11 +15,11 @@ import { isEmailConfirmed } from './email-confirmation.js';
  * True only when the confirmation stamp is a real instant. A missing column,
  * null, or junk fails closed. The address text is not a confirmation.
  */
-export function emailVerifiedForOnboarding(row: { readonly email_verified_at?: Date | string | null }): boolean {
+function emailVerifiedForOnboarding(row: { readonly email_verified_at?: Date | string | null }): boolean {
   return isEmailConfirmed(row);
 }
 
-export function secondFactorEnrolled(row: { totp_secret: string | null; webauthn_creds: unknown }): boolean {
+function secondFactorEnrolled(row: { totp_secret: string | null; webauthn_creds: unknown }): boolean {
   if (row.totp_secret) return true;
   return Array.isArray(row.webauthn_creds) && row.webauthn_creds.length > 0;
 }
@@ -32,7 +32,7 @@ export type OnboardingStoredRow = {
   webauthn_creds: unknown;
 };
 
-export function onboardingUserFromRow(row: {
+function onboardingUserFromRow(row: {
   status: string;
   email: string;
   email_verified_at?: Date | string | null;

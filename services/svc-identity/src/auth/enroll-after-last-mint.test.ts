@@ -1,14 +1,17 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeSql as kitFakeSql } from '@intafaced/service-kit/testing';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { mintApiKeyAfterNewlyEnrolledPasskey, newlyEnrolledPasskeyMints } from './enroll-after-last-mint.js';
 
+// The WebAuthn library, watched: minting after a passkey must never start a ceremony of its own.
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
+
 function fakeSql(rows: unknown[] = []) {
-  const fn = async () => rows;
-  return fn as unknown as Parameters<typeof mintApiKeyAfterPasskey>[1];
+  return kitFakeSql<Parameters<typeof mintApiKeyAfterPasskey>[1]>(rows);
 }
 
 function makeMinter() {
@@ -92,14 +95,5 @@ describe('newlyEnrolledPasskeyMints — enroll after last unenroll', () => {
       code: 'auth.passkey_missing',
     });
     expect(created).toEqual([]);
-  });
-
-  it('source reuses requireVerifiedPasskey and mintApiKeyAfterPasskey; no invented challenge', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'enroll-after-last-mint.ts'), 'utf8');
-    expect(src).toMatch(/requireVerifiedPasskey/);
-    expect(src).toMatch(/mintApiKeyAfterPasskey/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT\s+challenges/i);
   });
 });

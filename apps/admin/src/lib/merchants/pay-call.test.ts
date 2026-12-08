@@ -102,6 +102,33 @@ describe('payCall', () => {
     expect((await payCall(ctx, 'x', 'GET', {}, identity)).kind).toBe('unavailable');
   });
 
+  // A connection that fails while the body is still arriving is a transport failure, not an unknown shape.
+  const interrupted = () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new DOMException('The response was aborted', 'AbortError'));
+        },
+      }),
+      { status: 200, headers: { 'x-request-id': 'req-1' } },
+    );
+
+  it('reads an interrupted merchant metrics response as unavailable', async () => {
+    stub(interrupted());
+    const result = await payCall(ctx, 'founderAdmin.metrics.global', 'GET', { window: { kind: 'preset', preset: 'today' } }, identity);
+    expect(result).toEqual({ kind: 'unavailable', uncertain: false, requestId: 'req-1' });
+  });
+
+  it('a write whose answer is cut off mid-body is unavailable and uncertain: it may have been applied', async () => {
+    stub(interrupted());
+    expect(await payCall(ctx, 'x', 'POST', {}, identity)).toEqual({ kind: 'unavailable', uncertain: true, requestId: 'req-1' });
+  });
+
+  it('a body that arrives whole but is not JSON stays invalid', async () => {
+    stub(new Response('<html>not json</html>', { status: 200, headers: { 'x-request-id': 'req-1' } }));
+    expect(await payCall(ctx, 'x', 'GET', {}, identity)).toEqual({ kind: 'invalid', requestId: 'req-1' });
+  });
+
   it('an answer that does not match the contract is invalid, and nothing is shown', async () => {
     stub(Response.json({ result: { data: { wrong: true } } }));
     expect((await payCall(ctx, 'x', 'GET', {}, () => null)).kind).toBe('invalid');

@@ -42,7 +42,7 @@ export function payInTokens(pairTokens: readonly ProtocolSwapToken[], relayToken
 }
 
 /** keccak256("FeeCharged(address,address,address,uint256,uint256,uint16,uint256)"): the fee relay's charge event. */
-export const FEE_CHARGED_TOPIC = '0x18d3fa3126c9b3ea120bc9a6df860b3edf1b12d4b2abdc8778eb9a7773084df0';
+const FEE_CHARGED_TOPIC = '0x18d3fa3126c9b3ea120bc9a6df860b3edf1b12d4b2abdc8778eb9a7773084df0';
 
 /**
  * What the fee relay actually charged `owner` in a mined swap, from its FeeCharged event (the last of its four data

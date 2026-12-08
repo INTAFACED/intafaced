@@ -1,5 +1,6 @@
 // volt-room: /uc/withdraw/allowlist
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useMounted } from '../../../shared/outside';
 import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';
 import { SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -197,7 +198,7 @@ function Entries({ current }: { current: () => boolean }) {
     <Panel
       id="allowlist-entries"
       title={t('entriesTitle')}
-      lead={t('entriesWindow', { limit })}
+      lead={t('entriesWindow')}
       actions={
         <Button
           tone="secondary"
@@ -287,9 +288,11 @@ function Entries({ current }: { current: () => boolean }) {
               />
             )}
             <div className="lt-toolbar" role="status">
-              <p>
-                {t('returned', { count: entries.length, limit })} {entries.length >= limit ? t('more') : ''}
-              </p>
+              {entries.length >= limit && (
+                <p>
+                  {t('returned', { count: entries.length })} {t('more')}
+                </p>
+              )}
               {entries.length >= limit && limit < 200 && (
                 <Button
                   tone="secondary"
@@ -445,7 +448,7 @@ function Changes({ current }: { current: () => boolean }) {
     `${userId}:allowlist-changes:${limit}`,
   );
   return (
-    <Panel id="allowlist-changes" title={t('changesTitle')} lead={t('entriesWindow', { limit })}>
+    <Panel id="allowlist-changes" title={t('changesTitle')} lead={t('changesWindow')}>
       <ReadResult
         resource={resource}
         retry={() => {
@@ -591,13 +594,7 @@ const SECTIONS = [
  */
 export function WithdrawalAllowlist({ context, search }: { context: AllowlistReadContext; search: string }) {
   const { t } = allowlistCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedChange(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;

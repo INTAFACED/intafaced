@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 /**
  * svc-identity guided verification (I-kyc-compliance-08, J-identity-08 #2). A person fills six steps; each save keeps
@@ -103,7 +104,7 @@ export const kycProfileSaveStepInputSchema = z
     step: z.enum(['residence', 'identity', 'document', 'address']),
     /** The draft version this save was made from; a stale one refuses `kyc.profile_version`. */
     version: z.number().int().min(1),
-    fields: z.record(z.string(), z.unknown()),
+    fields: z.record(z.string(), jsonValueSchema),
   })
   .strict();
 export const kycProfileUploadInputSchema = z
@@ -115,6 +116,32 @@ export const kycProfileUploadInputSchema = z
   })
   .strict();
 export const kycProfileSubmitInputSchema = z.object({ version: z.number().int().min(1) }).strict();
+
+/** One submitted guided verification request's unsealed profile, opened by compliance under MFA + four-eyes. */
+export const kycProfileSubmissionSchema = z.object({
+  recordId: z.string().uuid(),
+  userId: z.string().uuid(),
+  tier: submittableKycTierSchema,
+  fields: kycProfileFieldsShape,
+  submittedAt: z.string().datetime({ offset: true }),
+});
+export type KycProfileSubmission = z.infer<typeof kycProfileSubmissionSchema>;
+/** True when a submitted profile's date of birth, if entered, is a real calendar date. */
+export const submissionBirthDateReal = (submission: KycProfileSubmission): boolean =>
+  submission.fields.dateOfBirth == null || isDateOfBirth(submission.fields.dateOfBirth);
+
+export const kycProfileGetInputSchema = z
+  .object({
+    recordId: z.string().uuid(),
+    /**
+     * Distinct confirming operator. Enforced after parse so missing/blank/same
+     * refuse `action_approval.missing`, not a schema dump.
+     */
+    confirmOperatorId: z.string().max(128).nullish(),
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
+  })
+  .strict();
 
 export const kycDocumentTypesInputSchema = z.object({ country: alpha2 }).strict();
 export const kycDocumentTypesSchema = z.object({

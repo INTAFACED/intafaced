@@ -1,10 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ApiClient } from '../../shared/api';
 import type { JournalRead } from '../../shared/minimal-original-journal';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { Loading } from './kit-parts';
-import { currentRoute, subscribeRoute } from '../../shared/route-watch';
+import { currentRoute } from '../../shared/route-watch';
+import { useMounted, useTimeout } from '../../shared/outside';
+import { useRouteDeparture } from '../../shared/route-departure';
+import { useStoredJournal } from '../../shared/stored-journal';
 import { readApiKeyRecords, type ApiKeyRecord, type ApiKeyReadWindow } from './api-key-records-api';
 import {
   apiKeyRevokeStorageKey,
@@ -64,7 +67,7 @@ type CurrentState = Readonly<{
 export function useApiKeyRevocation(options: Options) {
   const latest = useRef(options);
   latest.current = options;
-  const mounted = useRef(false);
+  const mounted = useMounted();
   const contextRef = useRef<Context | null>(null);
   const savedRef = useRef<Saved | null>(null);
   const reviewRef = useRef<Review | null>(null);
@@ -126,6 +129,13 @@ export function useApiKeyRevocation(options: Options) {
     });
   }
   const context = contextRef.current;
+  const [seenInventory, setSeenInventory] = useState(options.inventory);
+  if (options.inventory !== seenInventory) {
+    setSeenInventory(options.inventory);
+    const review = reviewRef.current;
+    if (review && !options.inventoryCurrent(review.inventory)) retireReview();
+    retireCurrentRead();
+  }
   const contextCurrent = (captured: Context | null) =>
     !!captured &&
     mounted.current &&
@@ -158,41 +168,34 @@ export function useApiKeyRevocation(options: Options) {
     showSaved(captured, captured.journal.read());
     repaint();
   }
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const release = subscribeRoute(() => {
+  useRouteDeparture(
+    () => {
       retireContext();
       contextRef.current = null;
       repaint();
-    });
-    function storage(event: StorageEvent) {
+    },
+    () => {
+      contextRef.current = null;
+      retireContext();
+    },
+  );
+  useStoredJournal(
+    context?.journal ?? null,
+    context ? apiKeyRevokeStorageKey(context.owner) : null,
+    () => {
+      if (context) refreshSaved(context);
+    },
+    () => {
       const captured = contextRef.current;
-      if (!captured || (event.key !== null && event.key !== apiKeyRevokeStorageKey(captured.owner))) return;
+      if (!captured) return;
       // Observe replacement even if a batched A→B→A ends with identical bytes.
       retireReview();
       retireCurrentRead();
       knownRef.current = null;
       savedRef.current = null;
       refreshSaved(captured);
-    }
-    window.addEventListener('storage', storage);
-    return () => {
-      mounted.current = false;
-      contextRef.current = null;
-      retireContext();
-      window.removeEventListener('storage', storage);
-      release();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (context) refreshSaved(context);
-  }, [context]);
-  useLayoutEffect(() => {
-    const review = reviewRef.current;
-    if (review && !latest.current.inventoryCurrent(review.inventory)) retireReview();
-    retireCurrentRead();
-    repaint();
-  }, [options.inventory]);
+    },
+  );
 
   function reviewCurrent(review: Review) {
     return contextCurrent(review.context) && reviewRef.current === review && latest.current.inventoryCurrent(review.inventory);
@@ -425,20 +428,21 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
   const { Copy, t } = copy.useCopy();
   const { saved, known, dialog, currentState } = action;
   const outcome = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => {
-    const arrival = action.arrival;
-    if (!arrival || dialog) return;
-    // Run after the Dialog primitive has restored its prior focus. Recheck the
-    // exact current result before this queued visual action; stale context,
-    // original or Review callbacks must not steal the new view's focus.
-    const timer = window.setTimeout(() => {
+  // Run after the Dialog primitive has restored its prior focus. Recheck the
+  // exact current result before this queued visual action; stale context,
+  // original or Review callbacks must not steal the new view's focus.
+  useTimeout(
+    () => {
+      const arrival = action.arrival;
+      if (!arrival) return;
       const target = arrival.kind === 'source' ? arrival.review.source : outcome.current;
       if (!action.arrivalCurrent(arrival) || !target?.isConnected) return;
       target.focus({ preventScroll: true });
       if (arrival.kind === 'outcome') target.scrollIntoView({ block: 'center' });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [action.arrival, dialog]);
+    },
+    action.arrival && !dialog ? 0 : null,
+    action.arrival,
+  );
 
   const proofTitle =
     known?.proof === 'marked-revoked'

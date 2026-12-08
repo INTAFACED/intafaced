@@ -82,7 +82,7 @@ test.beforeAll(async ({ browser }) => {
   await verifiedBusiness(page, who, merchantId);
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
-  await addPasskey(page);
+  await addPasskey(page, who);
   const code = await nextCode(totp, who.secret, who.step);
   who.step = code.step;
   me = await api(who, { totpCode: code.code });
@@ -224,6 +224,8 @@ test(`${J} #4 a member with a read role opens the key page: create and revoke ar
   const member = await api(memberWho);
   const added = await me.post('/api/identity/trpc/addOrgMember', { orgId, memberId: member.userId, role: 'trader' });
   expect(added.status, JSON.stringify(added.body).slice(0, 300)).toBe(200);
+  const accepted = await member.post('/api/identity/trpc/acceptOrgInvite', { orgId });
+  expect(accepted.status, JSON.stringify(accepted.body).slice(0, 300)).toBe(200);
   const ownerArea = () => page.locator(`[data-testid="api-keys__org"][data-org-id="${orgId}"]`);
   const memberArea = () => memberPage.locator(`[data-testid="api-keys__org"][data-org-id="${orgId}"]`);
   async function ownerSetsRole(label) {
@@ -410,7 +412,10 @@ test(`${J} #6 the agent key attempts a payout, then a read: the payout is refuse
   expect(Number(read.body.balances?.USDT?.total), JSON.stringify(read.body).slice(0, 300)).toBe(250);
 });
 
-test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; with a sandbox key it runs`, async ({ browser }) => {
+test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; with a sandbox key it runs`, async ({
+  browser,
+  stepPicture,
+}) => {
   test.setTimeout(600_000);
   expect(agentKey, 'the live key from #5').toMatch(/^ifc_(?!test_)/);
   // A person with an approved TEST business (as J-developer-02 sets one up) and a passkey, who holds a sandbox key with
@@ -430,8 +435,8 @@ test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; 
     await verifiedBusiness(sbPage, sbWho, merchantId);
     await forgetSession(sbPage);
     await signInWithCode(sbPage, sbWho, '/uc/safe');
+    await addPasskey(sbPage, sbWho);
     delete sbWho.totp;
-    await addPasskey(sbPage);
     await sbPage.goto('/developers/sandbox');
     await sbPage.getByRole('textbox', { name: 'Sandbox name' }).fill('explorer');
     await sbPage.getByRole('button', { name: 'Create sandbox' }).click();
@@ -497,6 +502,8 @@ test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; 
     await expect(ran.getByTestId('explorer-refused')).toHaveCount(0);
     const answered = JSON.parse((await ran.getByTestId('explorer-body').textContent()) ?? '{}');
     expect(answered, JSON.stringify(answered)).toMatchObject({ mode: 'sandbox', status: 'created' });
+    // The step ends on the explorer's answer to the sandbox write, on the sandbox person's own page.
+    await stepPicture(sbPage);
   } finally {
     await sbPage.context().close();
   }

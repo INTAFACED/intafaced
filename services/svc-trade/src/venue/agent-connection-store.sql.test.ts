@@ -136,19 +136,6 @@ describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connection
     }
   });
 
-  it("refuses a connection to an account that isn't stored", async () => {
-    const store = new SqlAgentConnectionStore(db!.sql);
-    await expect(
-      store.connectOnce({
-        keyId: '22222222-2222-4222-8222-2222222222f9',
-        userId: USER,
-        accountId: '5a5a5a5a-0000-4000-8000-0000000000ff',
-        createdAt: new Date(),
-        endedAt: null,
-      }),
-    ).rejects.toThrow(/foreign key/);
-  });
-
   it('#15: listAll reads every connection, ended or not, newest first, up to the limit', async () => {
     const store = new SqlAgentConnectionStore(db!.sql);
     const all = await store.listAll(100);

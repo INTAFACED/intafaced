@@ -14,6 +14,7 @@ import { CompletionRatesByPeriod } from '../personal/completion-rates-view';
 import { ContactActions } from '../personal/ContactActions';
 import { MethodsLoad } from '../personal/methods-parts';
 import { p2pDepth } from '../personal/p2p-depth-copy';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 /**
  * `/checkuser` on the monitor template (J-p2p-12): one member's P2P record as the service computed it from trades, their
@@ -95,8 +96,8 @@ export function CounterpartyName({ resource }: { resource: ReturnType<typeof use
  */
 export function CounterpartyMetrics({ data }: { data: Reputation }) {
   const { Copy, requestedLocale } = counterpartyCopy.useCopy();
-  const count = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 });
-  const percent = new Intl.NumberFormat(requestedLocale, { style: 'percent', maximumFractionDigits: 2 });
+  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
+  const percent = numberFormatter({ style: 'percent', maximumFractionDigits: 2 }, requestedLocale);
   const noTrades = data.tradesTotal === 0;
   // Trades are counted when escrowed but completed or cancelled only when they finish, so until one finishes the rate is
   // 0% of nothing: a dash, not a bad record.
@@ -169,7 +170,7 @@ function P2PCounterparty({ pay, userId, returnTo }: { pay: PersonalPayApi; userI
   const reputation = useResource((signal) => pay.reputation(userId, signal), `pay:reputation:${userId}`);
   const destination = p2pReturn(returnTo);
   const current = useCurrentNavigation();
-  const count = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 });
+  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const back = { offer: 'backOffer', order: 'backOrder', offers: 'backOffers', orders: 'backOrders' } as const;
   return (
     <div className="lt-stack" data-testid="counterparty-page" lang={languageFor('record')} dir={directionFor('record')}>

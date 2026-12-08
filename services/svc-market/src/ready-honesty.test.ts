@@ -2,9 +2,6 @@
  * GET /ready must not sell a constructed pg/ledger/token/identity client as live.
  * Env URL is configured / unprobed. This process does not ping any of them.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -19,8 +16,6 @@ import {
   MARKET_TOKEN_UNPROBED,
   marketReadyHonesty,
 } from './ready-honesty.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 describe('svc-market ready honesty — constructed is not live', () => {
   const apps: FastifyInstance[] = [];
@@ -95,20 +90,5 @@ describe('svc-market ready honesty — constructed is not live', () => {
     expect(body.token).toEqual({ status: 'configured', code: MARKET_TOKEN_UNPROBED });
     expect(body.identity).toEqual({ status: 'configured', code: MARKET_IDENTITY_UNPROBED });
     expect(JSON.stringify(body)).not.toMatch(/ledger\.test|token\.test|identity\.test/);
-  });
-
-  it('index.ts serves marketReadyHonesty, not a bare ready:true stamp', () => {
-    const indexSrc = readFileSync(join(here, 'index.ts'), 'utf8');
-    expect(indexSrc).toContain('marketReadyHonesty');
-    expect(indexSrc).toContain("app.get('/ready', async () =>");
-    expect(indexSrc).toContain('marketReadyHonesty({');
-    expect(indexSrc).not.toMatch(/app\.get\('\/ready',\s*async\s*\(\)\s*=>\s*\(\{\s*ready:\s*true/);
-    expect(indexSrc).not.toMatch(/fetch\(/);
-  });
-
-  it('token absent reuses market.stake_unavailable (stake-source), not a second code', () => {
-    const stakeSrc = readFileSync(join(here, 'stake-source.ts'), 'utf8');
-    expect(stakeSrc).toContain("'market.stake_unavailable'");
-    expect(MARKET_STAKE_UNAVAILABLE).toBe('market.stake_unavailable');
   });
 });

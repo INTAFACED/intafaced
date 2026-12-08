@@ -2,10 +2,12 @@ import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { payCopy, PayCopy, payAuthoredMessage } from './copy';
 import { isValidElement, useId, useRef, type ReactNode } from 'react';
 import { useOverflows } from '../../shared/use-overflows';
-import type { ApiResult } from '../../shared/api';
+import { isVerifyFirst, type ApiResult } from '../../shared/api';
+import { VerifyFirstNote } from '../../shared/verify-first';
 import type { Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, ReviewDialog as Dialog, StateBlock, Amount, StatusTag } from '@intafaced/ui';
+import { Button, StateBlock, Amount, StatusTag } from '@intafaced/ui/lit';
+import { Dialog } from '@intafaced/ui/lit/templates';
 import { EmptyState } from './ui-kit';
 import type { MoneyKind } from './portal/access/money-step';
 import { StepUpNote } from './portal/access/step-up';
@@ -16,6 +18,7 @@ export { PayTime, payTimeText } from './pay-time';
 
 function Failure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const { t, languageFor, requestedLocale } = uiCopy.useCopy();
+  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
   return (
     <div role={result.reason === 'uncertain' ? 'alert' : 'status'}>
       <StateBlock
@@ -38,7 +41,7 @@ function Failure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: 
   );
 }
 
-export function PayFailure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
+function PayFailure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const { requestedLocale } = payCopy.useCopy();
   const authored = payAuthoredMessage(result);
   return (
@@ -130,7 +133,7 @@ export function PayPagination({
         {full ? payCopy.t('moreRecordsMayExist') : ''}
       </p>
       {full && limit < max && (
-        <Button variant="secondary" onClick={() => setLimit(max)}>
+        <Button tone="secondary" onClick={() => setLimit(max)}>
           <PayCopy k="showRecords" params={{ max }} />
         </Button>
       )}
@@ -154,7 +157,7 @@ export function PayDetails({ values }: { values: [string, ReactNode, string?][] 
     </dl>
   );
 }
-export function PayAmount({ value, unit, label }: { value: string; unit: string; label: string }) {
+function PayAmount({ value, unit, label }: { value: string; unit: string; label: string }) {
   const viewport = useRef<HTMLSpanElement>(null);
   const digits = useRef<HTMLSpanElement>(null);
   const overflows = useOverflows(viewport, digits, value);
@@ -273,9 +276,10 @@ export function ReviewedAction<T>({
   notReadyReason?: string;
 }) {
   const { opened, busy, result, unknown, open, close, confirm } = useReviewedAction({ perform, onConfirmed, disabled, stepUp, ready });
+  const tone = variant === 'sell' ? 'down' : variant;
   return (
     <div className="pay-action" title={disabled ? disabledReason : undefined}>
-      <Button variant={variant} disabled={disabled || busy || unknown} onClick={open}>
+      <Button tone={tone} disabled={disabled || busy || unknown} onClick={open}>
         {title}
       </Button>
       <MutationResult result={result} title={title} refreshed={Boolean(onConfirmed)} />
@@ -287,7 +291,7 @@ export function ReviewedAction<T>({
             {stepUp && <StepUpNote kind={stepUp} />}
             <MutationResult result={result} title={title} refreshed={Boolean(onConfirmed)} />
             {!ready && notReadyReason ? <p className="lt-muted">{notReadyReason}</p> : null}
-            <Button variant={variant} disabled={!ready || busy || unknown} onClick={() => void confirm()}>
+            <Button tone={tone} disabled={!ready || busy || unknown} onClick={() => void confirm()}>
               {busy ? payCopy.t('waitingForConfirmation') : title}
             </Button>
           </div>

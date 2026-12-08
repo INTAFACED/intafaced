@@ -197,8 +197,7 @@ export const FEE_REVENUE_PATHS = {
   'pay.conversion_fee_spread_reverse': {
     kind: 'recipe',
     recipe: 'fxConversionReverse',
-    feeModule: 'pay',
-    note: 'Reverses a below-minimum conversion fill onto house inventory. Venue-boundary legs stay on the original booking.',
+    note: 'Settles a below-minimum conversion fill directly from the hold onto house inventory with both venue legs. It does not touch userAvailable or houseFees(pay).',
   },
   'pay.conversion_late_fill': {
     kind: 'recipe',
@@ -323,7 +322,6 @@ export const RECIPES_TOUCHING_HOUSE_FEES = [
   'merchantSettlement',
   'fxConversion',
   'fxConversionLateFill',
-  'fxConversionReverse',
   'withdrawSettle',
   'feeCharge',
   'sweepFeesToRewards',

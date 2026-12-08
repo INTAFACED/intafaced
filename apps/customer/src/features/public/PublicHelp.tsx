@@ -1,13 +1,16 @@
 // volt-room: /help
 // volt-room: /helpdetail
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { SUPPORT_GET_KB, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
-import { useResource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
+import { useMounted } from '../../shared/outside';
+import { useFocusStep } from '../../shared/focus-step';
 import { useSession } from '../session';
 import { helpCopy as copy } from './help-copy';
 import { exactHelpArticle, helpHref, helpSelection, helpVersion, helpWindow, missingHelpVersion, type HelpArticle } from './help-guards';
@@ -25,13 +28,9 @@ import { FailureNote, Waiting } from '../more';
 type Actor = { client: ApiClient; owner: string | null; token: string | null };
 type Context = { actor: Actor; url: string };
 type FailureResult = Extract<ApiResult<unknown>, { ok: false }>;
+type ReadValue = { kind: 'browse'; articles: HelpArticle[]; limit: number } | { kind: 'article'; article: HelpArticle | null };
 type Read = { context: Context } & (
-  | { status: 'loading' | 'invalid' }
-  | { status: 'failed'; failure: FailureResult }
-  | {
-      status: 'ready';
-      value: { kind: 'browse'; articles: HelpArticle[]; limit: number } | { kind: 'article'; article: HelpArticle | null };
-    }
+  { status: 'loading' | 'invalid' } | { status: 'failed'; failure: FailureResult } | { status: 'ready'; value: ReadValue }
 );
 
 export function PublicHelp() {
@@ -47,13 +46,11 @@ export function PublicHelp() {
   if (contextRef.current.actor !== actor || contextRef.current.url !== location.href) contextRef.current = { actor, url: location.href };
   const context = contextRef.current;
   const selection = helpSelection(location.pathname, location.search);
-  const mounted = useRef(true),
+  const mounted = useMounted(),
     heading = useRef<HTMLHeadingElement | null>(null);
   const [query, setQuery] = useState({ actor, text: '' }),
     [submitted, setSubmitted] = useState({ actor, text: '' });
-  const [window, setWindow] = useState({ actor, limit: 100 }),
-    [retry, setRetry] = useState(0);
-  const [read, setRead] = useState<Read | null>(null);
+  const [window, setWindow] = useState({ actor, limit: 100 });
   // A reader's pick holds for the answer it was made on; another answer opens in the reader's own language again.
   const [picked, setPicked] = useState<{ id: string; code: string } | null>(null);
   const helpCentre = useHelpCentre();
@@ -77,60 +74,42 @@ export function PublicHelp() {
   const limit = window.actor === actor ? window.limit : 100;
   const queryText = query.actor === actor ? query.text : '';
   const filterText = submitted.actor === actor ? submitted.text : '';
-  const visible = read?.context === context && location.href === context.url ? read : null;
+  const browseLimit = selection.kind === 'browse' ? limit : 0;
+  const same = (captured: Context) => mounted.current && contextRef.current === captured && location.href === captured.url;
+  const { resource, reload: retry } = useResource(
+    (signal): Promise<ApiResult<ReadValue>> => {
+      const captured = context;
+      if (!same(captured) || selection.kind === 'invalid') return held();
+      if (selection.kind === 'article')
+        return captured.actor.client
+          .call(
+            SUPPORT_GET_KB,
+            { id: selection.id, ...(selection.version === undefined ? {} : { version: selection.version }) },
+            { signal, accept: parsesAs(exactHelpArticle(selection)) },
+          )
+          .then((answer) => (answer.ok ? { ok: true, data: { kind: 'article', article: answer.data } } : answer));
+      return captured.actor.client
+        .call(SUPPORT_SEARCH_KB, { q: '', limit }, { signal, accept: parsesAs(helpWindow(limit)) })
+        .then((answer) => (answer.ok ? { ok: true, data: { kind: 'browse', articles: answer.data, limit } } : answer));
+    },
+    `public-help:${keyOf(context, selection.kind, browseLimit)}`,
+  );
+  const read = useMemo<Read>(
+    () =>
+      selection.kind === 'invalid'
+        ? { context, status: 'invalid' }
+        : resource.status === 'loading'
+          ? { context, status: 'loading' }
+          : resource.status === 'ready'
+            ? { context, status: 'ready', value: resource.data }
+            : { context, status: 'failed', failure: resource.failure },
+    [context, selection.kind, resource],
+  );
+  const visible = location.href === context.url ? read : null;
   const switchedOff = helpCentreSwitchedOff(helpCentre, visible?.status === 'failed' ? visible.failure : null);
   // The switch is read before any answer is drawn, so a switched-off help centre never flashes its answers first.
   const settingsLoading = helpCentre.status === 'loading';
-  const same = (captured: Context) => mounted.current && contextRef.current === captured && location.href === captured.url;
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    setQuery({ actor, text: '' });
-    setSubmitted({ actor, text: '' });
-    setWindow({ actor, limit: 100 });
-  }, [actor]);
-  useEffect(() => {
-    const captured = context,
-      controller = new AbortController();
-    setRead({ context: captured, status: selection.kind === 'invalid' ? 'invalid' : 'loading' });
-    async function load() {
-      if (!same(captured) || selection.kind === 'invalid') return;
-      if (selection.kind === 'article') {
-        const answer = await captured.actor.client.call(
-          SUPPORT_GET_KB,
-          { id: selection.id, ...(selection.version === undefined ? {} : { version: selection.version }) },
-          { signal: controller.signal, accept: parsesAs(exactHelpArticle(selection)) },
-        );
-        if (!same(captured)) return;
-        setRead(
-          answer.ok
-            ? { context: captured, status: 'ready', value: { kind: 'article', article: answer.data } }
-            : { context: captured, status: 'failed', failure: answer },
-        );
-      } else {
-        const answer = await captured.actor.client.call(
-          SUPPORT_SEARCH_KB,
-          { q: '', limit },
-          { signal: controller.signal, accept: parsesAs(helpWindow(limit)) },
-        );
-        if (!same(captured)) return;
-        setRead(
-          answer.ok
-            ? { context: captured, status: 'ready', value: { kind: 'browse', articles: answer.data, limit } }
-            : { context: captured, status: 'failed', failure: answer },
-        );
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [context, selection.kind === 'browse' ? limit : 0, retry]);
-  useEffect(() => {
-    if (visible && (selection.kind !== 'browse' || visible.status === 'failed')) heading.current?.focus();
-  }, [context, read]);
+  useFocusStep([context, read], () => (visible && (selection.kind !== 'browse' || visible.status === 'failed') ? heading.current : null));
 
   const rendered = (article: HelpArticle) => kbArticleText(article, readingLocale);
   /** Paragraphs as the reader sees them: a stored body by its blank lines, a catalogue body by its sentences. */
@@ -231,7 +210,7 @@ export function PublicHelp() {
     </div>
   );
   const retryButton = (
-    <Button tone="primary" onClick={() => setRetry((value) => value + 1)}>
+    <Button tone="secondary" onClick={retry}>
       {t('retry')}
     </Button>
   );
@@ -354,7 +333,8 @@ export function PublicHelp() {
     <div className="lt-stack">
       <ActionRequired />
       <form
-        className="lt-stack"
+        className="lt-field-row"
+        role="search"
         data-testid="help-search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -369,25 +349,25 @@ export function PublicHelp() {
           value={queryText}
           onChange={(text) => setQuery({ actor, text })}
         />
-        <div className="lt-actions">
-          <Button type="submit" tone="primary">
-            {t('search')}
-          </Button>
-        </div>
+        <Button type="submit" tone="primary">
+          {t('search')}
+        </Button>
       </form>
       <div className="lt-stack" data-testid="help-request">
         <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
       </div>
       <HelpLibraryNav />
-      <p className="lt-hint" role="status">
-        {loaded ? (
-          <>
-            <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
-          </>
-        ) : (
-          t('loadingCatalogue')
-        )}
-      </p>
+      {visible?.status !== 'failed' && (
+        <p className="lt-hint" role="status">
+          {loaded ? (
+            <>
+              <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
+            </>
+          ) : (
+            t('loadingCatalogue')
+          )}
+        </p>
+      )}
       {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
       {visible?.status === 'failed' && (
         <div className="lt-stack">

@@ -27,7 +27,7 @@ const parse =
     return parsed.success ? parsed.data : null;
   };
 
-export const INCIDENT_LIST_PAGE = 50;
+const INCIDENT_LIST_PAGE = 50;
 
 export async function loadIncidents(ctx: FounderCallContext) {
   const [list, metrics] = await Promise.all([

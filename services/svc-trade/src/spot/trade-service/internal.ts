@@ -7,7 +7,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { EngineSubmitRequest } from '../matching-client.js';
 import { TradeError, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
 import type { PlaceOrderInput } from '../trade-service.js';
 
@@ -38,6 +39,41 @@ export function replacementRequestHash(originalId: string, input: PlaceOrderInpu
   return createHash('sha256').update(canonical).digest('hex');
 }
 
+function amountString(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'bigint') return formatAmount(raw);
+  if (typeof raw === 'string' && raw.length > 0) return formatAmount(parseAmount(raw));
+  return null;
+}
+
+function samePlacementExtras(params: {
+  readonly stored: EngineSubmitRequest;
+  readonly input: PlaceOrderInput;
+  readonly orderType: OrderType;
+  readonly tif: TimeInForce;
+}): boolean {
+  const { stored, input, orderType, tif } = params;
+  const trail = Reflect.get(input, 'trail');
+  if ((stored.trail ?? null) !== amountString(trail)) return false;
+
+  const effectiveTif = orderType === 'market' ? (tif === 'FOK' ? 'FOK' : 'IOC') : tif;
+  const expireAt = Reflect.get(input, 'expireAt');
+  const inputExpireAt =
+    (effectiveTif === 'GTD' || effectiveTif === 'GTT') && typeof expireAt === 'string' && expireAt.length > 0 ? expireAt : null;
+  if ((stored.expireAt ?? null) !== inputExpireAt) return false;
+
+  const iceberg = Reflect.get(input, 'iceberg');
+  const displayQty = Reflect.get(input, 'displayQty');
+  const inputIceberg = iceberg === true || displayQty !== undefined;
+  if ((stored.iceberg === true) !== inputIceberg) return false;
+  if ((stored.displayQty ?? null) !== amountString(displayQty)) return false;
+
+  const aon = Reflect.get(input, 'aon');
+  if ((stored.aon === true) !== (aon === true)) return false;
+
+  return true;
+}
+
 /**
  * A caller-owned identity is an idempotency fence, not permission to reinterpret
  * the command. Persisted fields are the fingerprint so retries need no second
@@ -60,7 +96,8 @@ export function assertSamePlaceCommand(
     order.tif === tif &&
     order.seeded === seeded &&
     order.replacementOf === (input.replacementOf ?? null) &&
-    order.replacementRequestHash === (input.replacementRequestHash ?? null);
+    order.replacementRequestHash === (input.replacementRequestHash ?? null) &&
+    (order.engineRequest == null || samePlacementExtras({ stored: order.engineRequest, input, orderType, tif }));
   if (!same) {
     throw new TradeError('clientOrderId was already used for a different order request', 'trade.client_order_id_conflict');
   }
@@ -68,11 +105,11 @@ export function assertSamePlaceCommand(
 }
 
 /** Blank / non-integer / out of 1..500 public-tape limit refuse. Never invent 100. */
-export const TRADE_PUBLIC_TAPE_LIMIT_UNSET = 'trade.public_tape_limit_unset' as const;
+const TRADE_PUBLIC_TAPE_LIMIT_UNSET = 'trade.public_tape_limit_unset' as const;
 
-export const PUBLIC_TAPE_LIMIT_MAX = 500;
+const PUBLIC_TAPE_LIMIT_MAX = 500;
 
-export class PublicTapeLimitUnsetError extends Error {
+class PublicTapeLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_PUBLIC_TAPE_LIMIT_UNSET,
@@ -137,11 +174,11 @@ export function publishedOrderHistoryLimit(value: number | undefined | null): nu
 }
 
 /** Blank / non-integer / out of 1..500 adminOpenOrders limit refuse. Never invent 100. */
-export const TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET = 'trade.admin_open_orders_limit_unset' as const;
+const TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET = 'trade.admin_open_orders_limit_unset' as const;
 
-export const ADMIN_OPEN_ORDERS_LIMIT_MAX = 500;
+const ADMIN_OPEN_ORDERS_LIMIT_MAX = 500;
 
-export class AdminOpenOrdersLimitUnsetError extends Error {
+class AdminOpenOrdersLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET,
@@ -162,7 +199,7 @@ export function publishedAdminOpenOrdersLimit(value: number | undefined | null):
 /** Blank / non-integer / out of 1..500 openOrders limit refuse. Never invent 100. */
 export const TRADE_OPEN_ORDERS_LIMIT_UNSET = 'trade.open_orders_limit_unset' as const;
 
-export const OPEN_ORDERS_LIMIT_MAX = 500;
+const OPEN_ORDERS_LIMIT_MAX = 500;
 
 export class OpenOrdersLimitUnsetError extends Error {
   constructor(

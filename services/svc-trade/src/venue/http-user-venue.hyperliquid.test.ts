@@ -40,7 +40,14 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     expect(venue.venue).toMatchObject({ id: 'hyperliquid-testnet', proofLevel: 'partner-sandbox' });
     expect(venue.venue.displayName).toMatch(/^TEST /);
     expect(venue.chainId).toBe(421_614);
-    expect(venue.depositRoute).toBeNull();
+    // J-wallet-24 #1: the venue's bridge on that chain, its USDC and its minimum reach svc-trade as published.
+    expect(venue.depositRoute).toMatchObject({
+      chainId: 421_614,
+      address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+      token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+      tokenDecimals: 6,
+      minimum: '5',
+    });
   });
 
   it('a TEST order reaches the venue, is accepted, reads back filled, and its fill is listed', async () => {

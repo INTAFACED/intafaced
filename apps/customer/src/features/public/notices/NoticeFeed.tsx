@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { FirstState, Skeleton } from '@intafaced/ui/lit/templates';
+import { Megaphone } from 'lucide-react';
 import { useSession } from '../../session';
 import { useRead } from '../../developers';
 import { noticeFeedCopy } from '../notice-feed-copy';
@@ -12,12 +13,7 @@ const secondUtc = (value: string) => `${value.slice(0, 19).replace('T', ' ')} UT
 
 /** The time, moving on each minute, so an open page's maintenance phase follows the clock across a window's edge. */
 function useMinute(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
+  return useNow(60_000);
 }
 
 function NoticeCard({ notice, link }: { notice: Notice; link: boolean }) {
@@ -70,9 +66,16 @@ export function NoticeList({ notices }: { notices: readonly Notice[] }) {
   const rows = feedNotices(notices);
   if (rows.length === 0)
     return (
-      <section className="lt-empty" role="status">
-        <h2 className="lt-empty-title">{t('none')}</h2>
-        <p className="lt-empty-body">{t('noneBody')}</p>
+      // The feed's first state: what it carries and where to see the service right now.
+      <section role="status">
+        <FirstState
+          level={2}
+          icon={<Megaphone size={24} />}
+          title={t('none')}
+          body={t('noneBody')}
+          points={[t('firstPointAnnouncements'), t('firstPointMaintenance'), t('firstPointIncidents')]}
+          action={{ label: t('firstAction'), href: '/status' }}
+        />
       </section>
     );
   return (
@@ -132,7 +135,6 @@ export function NoticeDetail({ id }: { id: string | null }) {
   return isNoticeId(id) ? <NoticeLoaded id={id} /> : <NoticeMissing />;
 }
 
-/** The feed on /notice. */
 export function NoticeFeed() {
   const { t } = noticeFeedCopy.useCopy();
   const { api } = useSession();

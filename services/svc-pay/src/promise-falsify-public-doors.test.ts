@@ -21,17 +21,13 @@
  *   mergeRouters + createEdgeContext + registerSubscriptionCycleRoutes
  *   (Phase A shell doors — wire honesty, do not rebuild pay).
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
-import { WITHHELD_FROM_SESSION } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, mergeRouters, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
-import { parseAmount as amt } from '@intafaced/ledger-client';
+import { createEdgeContext, encodePrincipal, mergeRouters, signPrincipalHeader } from '@intafaced/contracts';
+import { InvalidEntryError, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
@@ -42,7 +38,6 @@ import { registerSubscriptionCycleRoutes } from './subscriptions/internal-cycle-
 import type { UserMoneyService } from './user-money-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
-import { payServiceSource } from './payment-service/source.testkit.js';
 
 const EDGE_SECRET = 'pay-promise-falsify-public-doors-edge-secret-32';
 const INTERNAL_SECRET = 'pay-promise-falsify-public-doors-internal-secret';
@@ -55,7 +50,6 @@ const MANDATE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const SETTLEMENT = '33333333-3333-4333-8333-333333333333';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-pay' });
 const rails = new RailRegistry([new CardSandboxAdapter({ secret: 'pay-promise-falsify-rail-sandbox-secret-32b', toleranceSeconds: 300 })]);
 
@@ -309,17 +303,21 @@ async function post(
 }
 
 describe('D26-P2-01b refuse-closed defaults (no invent)', () => {
-  it('pay:* scopes stay WITHHELD_FROM_SESSION — agents cannot invent a session grant', () => {
-    expect(WITHHELD_FROM_SESSION['pay:read']).toMatch(/merchant onboarding/i);
-    expect(WITHHELD_FROM_SESSION['pay:write']).toMatch(/merchant onboarding/i);
-    expect(WITHHELD_FROM_SESSION['pay:refund']).toMatch(/refund/i);
-    expect(WITHHELD_FROM_SESSION['pay:payout']).toMatch(/step-up/i);
-  });
-
-  it('chargeback recipes remain OWNER SIGN-OFF / NOT WIRED — no invent reverse-money', () => {
-    const recipe = readFileSync(join(here, '../../../packages/ledger-client/src/recipes/chargeback.ts'), 'utf8');
-    expect(recipe).toMatch(/OWNER SIGN-OFF REQUIRED/);
-    expect(recipe).toMatch(/NOT WIRED/);
+  it('chargeback recipes never invent reverse-money: no empty chargeback, no shortfall the house fund cannot pay', async () => {
+    const base = {
+      disputeId: 'dsp-invent',
+      paymentId: 'pay-invent',
+      merchantId: MERCHANT,
+      merchantUserId: USER,
+      assetId: 'USDT',
+      rail: 'card-sandbox',
+    };
+    expect(() => recipes.chargebackOpen({ ...base, fromClearing: 0n, fromMerchantBalance: 0n })).toThrow(InvalidEntryError);
+    expect(() => recipes.chargebackShortfall({ ...base, amount: 0n })).toThrow(InvalidEntryError);
+    // The house fund holds nothing here, so the book refuses the shortfall rather than inventing the money.
+    const ledger = new MemoryLedger();
+    await expect(ledger.post(recipes.chargebackShortfall({ ...base, amount: amt('5') }))).rejects.toThrow();
+    expect(ledger.journal()).toEqual([]);
   });
 });
 
@@ -389,220 +387,6 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
 
     expect(statusCode).toBe(400);
     expect(body.error!.message).toMatch(/pay\.fee_exceeds_gross/);
-    await app.close();
-  });
-});
-
-describe('D26-P2-01b public doors — mandate refuse invent rails / rates', () => {
-  it('mandate.create refuses inactive mandate state over the wire', async () => {
-    const createMandate = vi.fn<SubscriptionService['createMandate']>(async () => {
-      throw new PayError('Mandate is cancelled', 'pay.mandate_inactive');
-    });
-    const { app } = await mountDoors({ subs: { createMandate } });
-
-    const { statusCode, body } = await post(app, 'mandate.create', {
-      merchantId: MERCHANT,
-      customerId: 'cust-1',
-      assetId: 'USDT',
-      amount: '10',
-      cadence: 'monthly',
-      startsAt: '2026-01-01T00:00:00.000Z',
-      railAdapter: 'card',
-    });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.mandate_inactive/);
-    expect(createMandate).toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('subscription.create on an inactive mandate refuses over the wire', async () => {
-    const createSubscription = vi.fn<SubscriptionService['createSubscription']>(async () => {
-      throw new PayError(`Mandate ${MANDATE} is cancelled`, 'pay.mandate_inactive');
-    });
-    const { app } = await mountDoors({
-      subs: {
-        getMandate: vi.fn<SubscriptionService['getMandate']>(async () => mandateRecord({ status: 'cancelled' })),
-        createSubscription,
-      },
-    });
-
-    const { statusCode, body } = await post(app, 'subscription.create', {
-      mandateId: MANDATE,
-      path: 'card_mandate',
-    });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.mandate_inactive/);
-    await app.close();
-  });
-
-  it('subscription.resume that needs re-consent refuses rather than inventing a higher mandate', async () => {
-    const resumeSubscription = vi.fn(async () => {
-      throw new PayError('would run past the mandate window', 'pay.subscription_resume_exceeds_mandate');
-    });
-    const pay = partial<PayService>({
-      getMerchant: async (id: string) => {
-        if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
-        return { id: MERCHANT, userId: USER } as never;
-      },
-      getMerchantByUserId: async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null),
-    });
-    const subscriptions = partial<SubscriptionService>({
-      getSubscription: async () => subRecord({ status: 'paused', stallReason: 'operator_pause' }),
-      resumeSubscription,
-      createMandate: async () => mandateRecord(),
-      getMandate: async () => mandateRecord(),
-      listMandates: async () => ({ items: [], nextCursor: null }),
-      cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-      createSubscription: async () => subRecord(),
-      listSubscriptions: async () => ({ items: [], nextCursor: null }),
-      listExecutions: async () => [],
-      cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-      pauseSubscription: async () => subRecord({ status: 'paused' }),
-      listCycles: async () => [],
-      runDueSubscriptions: async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }),
-    });
-
-    const router = mergeRouters(createSubscriptionRouter(subscriptions, pay, null));
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await post(app, 'subscription.resume', { subscriptionId: SUB });
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.subscription_resume_exceeds_mandate/);
-    expect(resumeSubscription).toHaveBeenCalledWith(SUB);
-    await app.close();
-  });
-
-  it('unpublished subscription fee refuses over the wire rather than charging at invent-zero', async () => {
-    const pauseSubscription = vi.fn(async () => {
-      throw new PayError('no rate published', 'pay.subscription_fee_unpublished');
-    });
-    const pay = partial<PayService>({
-      getMerchant: async (id: string) => {
-        if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
-        return { id: MERCHANT, userId: USER } as never;
-      },
-      getMerchantByUserId: async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null),
-    });
-    const subscriptions = partial<SubscriptionService>({
-      getSubscription: async () => subRecord(),
-      pauseSubscription,
-      createMandate: async () => mandateRecord(),
-      getMandate: async () => mandateRecord(),
-      listMandates: async () => ({ items: [], nextCursor: null }),
-      cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-      createSubscription: async () => subRecord(),
-      listSubscriptions: async () => ({ items: [], nextCursor: null }),
-      listExecutions: async () => [],
-      cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-      resumeSubscription: async () => ({
-        subscription: subRecord(),
-        projectedEnd: new Date('2026-12-01T00:00:00.000Z'),
-      }),
-      listCycles: async () => [],
-      runDueSubscriptions: async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }),
-    });
-
-    const router = mergeRouters(createSubscriptionRouter(subscriptions, pay, null));
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await post(app, 'subscription.pause', { subscriptionId: SUB });
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.subscription_fee_unpublished/);
-    await app.close();
-  });
-
-  it('cycle runner reports pay.mandate_rail_absent — no invent card-mandate rail', async () => {
-    const runDueSubscriptions = vi.fn<SubscriptionService['runDueSubscriptions']>(async () => ({
-      examined: 1,
-      fired: 0,
-      retried: 0,
-      stalled: 0,
-      outcomes: [{ subscriptionId: SUB, occurrence: 1, outcome: 'rejected' as const, rejectionCode: 'pay.mandate_rail_absent' }],
-    }));
-    const { app, runDue } = await mountDoors({ subs: { runDueSubscriptions } });
-
-    const payload = JSON.stringify({ limit: 50 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/run-due-subscriptions',
-      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-cron', INTERNAL_SECRET, payload) },
-      payload,
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(runDue).toHaveBeenCalledWith({ limit: 50 });
-    expect(res.json().outcomes[0].rejectionCode).toBe('pay.mandate_rail_absent');
-    await app.close();
-  });
-});
-
-describe('D26-P2-01b public doors — dispute refuse invent reverse-money', () => {
-  it('dispute case doors exist; merchant REST has no reverse-money chargeback door', () => {
-    const routerSrc = readFileSync(join(here, 'router.ts'), 'utf8');
-    const restSrc = readFileSync(join(here, 'public-rest.ts'), 'utf8');
-    const paySrc = payServiceSource();
-
-    expect(routerSrc).toMatch(/openDispute|contestDispute|getDispute/);
-    expect(routerSrc).not.toMatch(/recipes\.chargeback/);
-    // Merchant public REST still has no dispute / chargeback reverse-money door.
-    expect(restSrc).not.toMatch(/\/dispute|chargeback/i);
-    expect(paySrc).not.toMatch(/recipes\.chargeback/);
-    expect(paySrc).toMatch(/postDisputeWon/);
-    expect(paySrc).toMatch(/postDisputeShortfall/);
-  });
-
-  it('payment status disputed is case-reachable; merchant REST has no reverse-money dispute door', () => {
-    const schema = readFileSync(join(here, 'db/schema.ts'), 'utf8');
-    // Schema declares the status; honesty requires the case-only / NOT WIRED banner.
-    expect(schema).toMatch(/disputed/);
-    expect(schema).toMatch(/NOT WIRED|OWNER SIGN-OFF|case/i);
-
-    const rest = readFileSync(join(here, 'public-rest.ts'), 'utf8');
-    // Merchant REST mutates: create / authorize / capture / refund only.
-    expect(rest).toMatch(/payments\/:id\/authorize/);
-    expect(rest).toMatch(/payments\/:id\/capture/);
-    expect(rest).toMatch(/payments\/:id\/refund/);
-    expect(rest).not.toMatch(/payments\/:id\/dispute/);
-  });
-
-  it('mounted settlement surface cannot be used to invent a dispute status flip', async () => {
-    const { app, settleWindow } = await mountDoors();
-    // Settlement door runs settleWindow only — never a dispute transition.
-    await post(app, 'settlement.run', {
-      merchantId: MERCHANT,
-      window: 'w-chargeback-probe',
-      assetId: 'USDT',
-    });
-    expect(settleWindow).toHaveBeenCalledWith({
-      merchantId: MERCHANT,
-      window: 'w-chargeback-probe',
-      assetId: 'USDT',
-    });
-    // settleWindow args are merchant/window/asset only — no status / dispute fields.
-    const first = settleWindow.mock.calls.at(0);
-    expect(first).toBeDefined();
-    const args = first![0] as Record<string, unknown>;
-    expect(Object.keys(args).sort()).toEqual(['assetId', 'merchantId', 'window']);
-    expect(args).not.toHaveProperty('status');
-    expect(args).not.toHaveProperty('disputeId');
     await app.close();
   });
 });

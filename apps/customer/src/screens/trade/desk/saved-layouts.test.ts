@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autosave, copyLayout, deleteLayout, exportFile, markInUse, restoreLayout, saveAs } from './saved-layouts';
+import { autosave, copyLayout, deleteLayout, markInUse, restoreLayout, saveAs } from './saved-layouts';
 import { EMPTY_DESK_LAYOUTS } from '@intafaced/contracts/desk-layouts-preferences';
 import { presetLayout } from './workspace';
 
@@ -40,9 +40,8 @@ describe('saved desk layouts', () => {
     expect(markInUse(restored, scalp.id).active).toBe(scalp.id);
   });
 
-  it('exports the layout settings as a named JSON file', () => {
-    const file = exportFile(scalp);
-    expect(file.name).toBe('Scalp desk layout.json');
-    expect(JSON.parse(file.text)).toMatchObject({ kind: 'intafaced.desk-layout', v: 1, layout: { name: 'Scalp' } });
+  it('a delete keeps the desks’ defaults another device saved', () => {
+    const withDefaults = { ...saved, defaults: { spot: scalp.id, perps: 'other' } };
+    expect(deleteLayout(withDefaults, scalp.id, LATER).defaults).toEqual({ spot: scalp.id, perps: 'other' });
   });
 });

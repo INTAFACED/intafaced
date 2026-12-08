@@ -117,7 +117,7 @@ fn build() -> MatchingEngine {
 
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -135,7 +135,7 @@ fn jlen(engine: &MatchingEngine) -> usize {
 }
 
 fn last_record(engine: &MatchingEngine) -> Json {
-    engine.journal().read().last().unwrap().0.clone()
+    engine.journal().read().unwrap().last().unwrap().0.clone()
 }
 
 // ── switches ────────────────────────────────────────────────────────────

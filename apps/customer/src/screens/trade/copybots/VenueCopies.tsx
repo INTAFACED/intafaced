@@ -1,10 +1,11 @@
-import { EmptyState, Table, type TableColumn } from '@intafaced/ui';
+import { EmptyState, Table, type TableColumn } from './kit';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
 import type { CopyPosition, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type VenueFillRow = NonNullable<CopyPosition['venue']>['fills'][number];
 
@@ -45,7 +46,7 @@ export function VenueCopiedOrders({ follow, api }: { follow: Follow; api: RoomAp
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
   const rows = resource.status === 'ready' ? resource.data.positions : [];
   const columns: TableColumn<CopyPosition>[] = [
-    { id: 'market', header: t('Market'), value: (r) => r.market, pin: 'start' },
+    { id: 'market', header: t('Market'), value: (r) => r.market },
     { id: 'side', header: t('Side'), value: (r) => (r.side === 'sell' ? t('Sell') : t('Buy')) },
     { id: 'qty', header: t('Amount'), value: (r) => r.qty, numeric: true, cell: (r) => displayAmount(r.qty) },
     { id: 'filled', header: t('Filled'), value: (r) => r.filledQty, numeric: true, cell: (r) => displayAmount(r.filledQty) },
@@ -66,13 +67,9 @@ export function VenueCopiedOrders({ follow, api }: { follow: Follow; api: RoomAp
         rows={rows}
         getRowId={(r) => r.orderId}
         status={resource.status === 'loading' ? 'loading' : 'ready'}
-        minWidth={760}
+        scroll
         emptyState={
-          <EmptyState
-            size="inline"
-            title={t('No copied orders')}
-            reason={t('A copy appears here when the leader trades and automatic copying is on.')}
-          />
+          <EmptyState title={t('No copied orders')} reason={t('A copy appears here when the leader trades and automatic copying is on.')} />
         }
       />
       <Source rows={rows} />
@@ -88,7 +85,7 @@ export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi
   const copies = resource.status === 'ready' ? resource.data.positions : [];
   const rows = copies.flatMap((o) => (o.venue?.fills ?? []).map((f) => ({ ...f, market: o.market, side: o.side })));
   const columns: TableColumn<VenueFillRow & { market: string; side: 'buy' | 'sell' }>[] = [
-    { id: 'market', header: t('Market'), value: (r) => r.market, pin: 'start' },
+    { id: 'market', header: t('Market'), value: (r) => r.market },
     { id: 'side', header: t('Side'), value: (r) => (r.side === 'sell' ? t('Sell') : t('Buy')) },
     { id: 'amount', header: t('Amount'), value: (r) => r.amount, numeric: true, cell: (r) => displayAmount(r.amount) },
     { id: 'price', header: t('Price'), value: (r) => r.price, numeric: true, cell: (r) => displayAmount(r.price) },
@@ -106,7 +103,7 @@ export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi
       numeric: true,
       cell: (r) => `${displayAmount(r.builderFee)} ${r.feeAsset}`,
     },
-    { id: 'at', header: t('Filled at'), value: (r) => new Date(r.filledAt).toLocaleString(), width: 200 },
+    { id: 'at', header: t('Filled at'), value: (r) => localeDateTime(new Date(r.filledAt)) },
   ];
   return (
     <>
@@ -116,10 +113,8 @@ export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi
         rows={rows}
         getRowId={(r) => r.fillId}
         status={resource.status === 'loading' ? 'loading' : 'ready'}
-        minWidth={760}
-        emptyState={
-          <EmptyState size="inline" title={t('No copied fills')} reason={t('A fill appears here when a copy fills on the venue.')} />
-        }
+        scroll
+        emptyState={<EmptyState title={t('No copied fills')} reason={t('A fill appears here when a copy fills on the venue.')} />}
       />
       <Source rows={copies} />
       <InfoNote>{t('Leaders are paid a share of our fee only, never of your profit.')}</InfoNote>

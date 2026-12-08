@@ -16,8 +16,7 @@ import {
   type SurveyBook,
 } from './survey-settings.js';
 import {
-  ActionApprovalConsumeError,
-  readApprovalIds,
+  consumeSupportApproval,
   supportActionPayloadHash,
   unwiredApprovalConsumer,
   type ActionApprovalConsumer,
@@ -70,44 +69,13 @@ export function surveyProcedures(
         const actorId = ctx.principal!.userId;
         const actor = (await support.listStaff()).find((member) => member.userId === actorId);
         if (actor?.role !== 'lead') throw new TRPCError({ code: 'FORBIDDEN', message: userCopy('support.not_lead') });
-        let approval: { approvedBy: string; approvalId: string };
-        try {
-          const ids = readApprovalIds(input);
-          const payloadHash = surveyConfigurePayloadHash(input);
-          const consumed = await approvals.consume({
-            approvalId: ids.approvalId,
-            operationId: ids.operationId,
-            payloadHash,
-            targetService: 'svc-support',
-            targetId: SURVEY_CONFIGURE_ACTION,
-            expectedVersion: '1',
-            // Identity replays a consumed approval only for this same request id and actor.
-            // Anything else is action_approval.consumed, so a lost reply could not reach the book.
-            requestId: surveyKey(input.surveyId ?? input.newSurveyId ?? 'new', input.expectedRevision + 1),
-            consumerPrincipalId: actorId,
-          });
-          if (
-            consumed.targetService !== 'svc-support' ||
-            consumed.targetId !== SURVEY_CONFIGURE_ACTION ||
-            consumed.payloadHash !== payloadHash ||
-            consumed.approvalId !== ids.approvalId ||
-            consumed.status !== 'CONSUMED'
-          ) {
-            throw new ActionApprovalConsumeError('the approval is for a different action', 'action_approval.consume_failed');
-          }
-          if (!consumed.approverId || consumed.approverId === actorId) {
-            throw new ActionApprovalConsumeError(
-              'a second person must approve; self-approval is refused',
-              'action_approval.consume_failed',
-            );
-          }
-          approval = { approvedBy: consumed.approverId, approvalId: ids.approvalId };
-        } catch (err) {
-          if (err instanceof ActionApprovalConsumeError) {
-            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
-          }
-          throw err;
-        }
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SURVEY_CONFIGURE_ACTION,
+          payloadHash: surveyConfigurePayloadHash(input),
+          requestId: surveyKey(input.surveyId ?? input.newSurveyId ?? 'new', input.expectedRevision + 1),
+          actorId,
+        });
         try {
           const survey = await book.configure({ ...input, by: actorId, approval, at: new Date().toISOString() });
           return { ...survey, emailDelivery: SUPPORT_SURVEY_EMAIL_DELIVERY };

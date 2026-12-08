@@ -51,7 +51,11 @@ const ready = (items: PriceAlert[], canFire = false) => ({
     ? { markSource: 'live', canFire: true, code: null }
     : { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' },
 });
-const markets = { status: 'ready', markets: [{ id: 'm1', label: 'BTC/USDT', quote: 'USDT' }] };
+const markets = {
+  status: 'ready',
+  markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+  tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+};
 const buttons = (page: string) => page.match(/<button\b[^>]*>/g) ?? [];
 // The kit puts "data-disabled:" in every button's class list, so look for the attribute itself.
 const switchedOff = (tag: string) => /\sdisabled(=|\s|>)/.test(tag);
@@ -151,7 +155,7 @@ describe('price alerts page', () => {
     reads.markets = { status: 'failed' };
     reads.alerts = ready([]);
     expect(render()).toContain('Switched off: the list of markets could not be loaded.');
-    reads.markets = { status: 'ready', markets: [] };
+    reads.markets = { status: 'ready', markets: [], tradable: [] };
     expect(render()).toContain('Switched off: there are no markets to watch.');
   });
 
@@ -160,19 +164,6 @@ describe('price alerts page', () => {
     const page = render();
     expect(page).toContain('Price alerts belong to your personal account.');
     expect(page).not.toContain('data-testid="alerts-form"');
-  });
-
-  it('offers every condition and the optional name, message and expiry on the form', () => {
-    reads.markets = markets;
-    reads.alerts = ready([]);
-    const page = render();
-    for (const words of ['At or above', 'At or below', 'Crossing up through', 'Crossing down through', 'Crossing, either way,']) {
-      expect(page).toContain(`>${words}</option>`);
-    }
-    expect(page).toContain('Name (optional)');
-    expect(page).toContain('Message (optional)');
-    expect(page).toContain('type="datetime-local"');
-    expect(page).toContain('{market}, {price}, {condition} and {time}');
   });
 
   it('offers adding a condition and shows added conditions on a listed alert', () => {

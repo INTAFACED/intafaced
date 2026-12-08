@@ -21,8 +21,7 @@ export const docsCopy = defineCopy(
     restErrors:
       'A refusal answers with its HTTP status and a JSON body that names it in code (a few trade price refusals name it in error instead). Most trade refusals also carry message and intafacedCode. Branch on the code, never on the wording of a message.',
     restPaging:
-      'Lists page by since and limit today. Cursor paging (starting_after, ending_before and a next link) waits for DV-rest-01’s trade service change, and the default and largest page size wait for the owner.',
-    // Reference
+      'Lists page by since and limit today. Cursor paging (starting_after, ending_before and a next link) is unavailable, and default and maximum page sizes are not published.',
     referenceLead:
       'Every trading REST route and WebSocket stream, under its product, with the permission a key needs. A route marked public also answers without a key.',
     product_general: 'General',
@@ -49,7 +48,6 @@ export const docsCopy = defineCopy(
       'No deposit or custodial withdrawal route is on the trading API: withdrawals are never reachable with a key, and deposits are made from the signed-in app. POST /api/v1/venue/prepare and /submit take a venue withdrawal, a builder-fee approval or an agent approval only from your signed-in session: a key or a sub-account is refused with scope.interactive_only, so a key can trade on the venue but never send funds out or hand the account over.',
     referenceMore:
       'This table lists every trading REST route, each once. The live inventory, GET /api/v1/routes, lists the same routes with who may call each and the scopes a key needs; a route marked as needing futures matching is mounted only while futures orders go through matching.',
-    // Permissions
     permissionsLead:
       'Which permission a key needs for each route. On /api/v1 a key needs trade:read to read and trade:write for anything else; a staff route also needs admin:read, which only a staff session holds, so no key can call one. A key without the scope is refused with scope.denied and a link to this page.',
     permissionsTable: 'Permissions and endpoints',
@@ -66,7 +64,6 @@ export const docsCopy = defineCopy(
     llmsOpen: 'Open the docs index for assistants',
     openapiHosts: 'Neither file names a server, because no host is set. The base addresses page shows each host the owner sets.',
     openapiCost: 'Every call costs {cost} from the rate-limit bucket; no route weighs more.',
-    // Quickstart
     quickstartLead: 'From nothing to a first call in four steps.',
     quickstartSteps: 'Quickstart steps',
     stepLabel: 'Step {n}',
@@ -82,7 +79,6 @@ export const docsCopy = defineCopy(
     stepCall: 'Make your first call',
     stepCallBody: 'Read the server time, then a public market, then your balance with your key. The reference lists every route.',
     stepCallLink: 'Open the API reference',
-    // Clock check
     clockCheck: 'Check my clock',
     clockChecking: 'Checking',
     clockOffset: 'Offset {offset} ms',
@@ -131,7 +127,6 @@ export const docsCopy = defineCopy(
     authVectorTable: 'Test vector fields',
     colField: 'Field',
     colValue: 'Value',
-    // Connectivity
     connectivityLead: 'How to reach the API, and how to keep your clock in step with it.',
     connectivityTable: 'Connectivity options',
     colOption: 'Option',
@@ -150,7 +145,6 @@ export const docsCopy = defineCopy(
     hostsLink: 'Open the table of base addresses',
     timeTitle: 'Time synchronisation',
     timeLead: 'Signed calls carry a timestamp. Keep your clock on a standard network time source and check it here.',
-    // Data terms
     dataTermsLead: 'Which market data products you may use, and on what terms.',
     dataTermsTable: 'Market data products and their terms',
     dataTermsWaits: 'No term is published yet: each one reads not set until the owner sets it.',
@@ -206,8 +200,6 @@ export const docsCopy = defineCopy(
     guide_rest_use: 'Placing and cancelling orders and reading your account, one request at a time.',
     guide_websocket: 'WebSocket',
     guide_websocket_use: 'Live market data and your own order events as they happen, without polling.',
-    guide_fix: 'FIX',
-    guide_fix_use: 'Institutional order entry over a FIX session.',
     ownedBy: 'Owned by {module}',
     wsStaticNote:
       'The hosts, the ping interval and the limits per address are read live on this page in the app; this text does not repeat them.',
@@ -230,7 +222,7 @@ export const docsCopy = defineCopy(
       restErrors:
         'Un rechazo responde con su estado HTTP y un cuerpo JSON que lo nombra en code (unos pocos rechazos de precio de trading lo nombran en error). La mayoría de los rechazos de trading también llevan message e intafacedCode. Decide según el código, nunca según el texto de un mensaje.',
       restPaging:
-        'Hoy las listas se paginan con since y limit. La paginación por cursor (starting_after, ending_before y un enlace next) espera al cambio del servicio de trading de DV-rest-01, y el tamaño de página por defecto y el máximo esperan al propietario.',
+        'Hoy las listas se paginan con since y limit. La paginación por cursor (starting_after, ending_before y un enlace next) no está disponible, y los tamaños de página por defecto y máximo no están publicados.',
       referenceLead:
         'Cada ruta REST de trading y cada flujo WebSocket, bajo su producto, con el permiso que necesita una clave. Una ruta marcada pública también responde sin clave.',
       product_general: 'General',
@@ -416,8 +408,6 @@ export const docsCopy = defineCopy(
       guide_rest_use: 'Colocar y cancelar órdenes y leer tu cuenta, una petición a la vez.',
       guide_websocket: 'WebSocket',
       guide_websocket_use: 'Datos de mercado en vivo y los eventos de tus órdenes en el momento, sin sondeo.',
-      guide_fix: 'FIX',
-      guide_fix_use: 'Entrada de órdenes institucional por una sesión FIX.',
       ownedBy: 'Gestionado por {module}',
       wsStaticNote:
         'Los hosts, el intervalo de ping y los límites por dirección se leen en vivo en esta página de la app; este texto no los repite.',
@@ -439,7 +429,7 @@ export const docsCopy = defineCopy(
       restErrors:
         'Un refus répond avec son statut HTTP et un corps JSON qui le nomme dans code (quelques refus de prix du trading le nomment dans error). La plupart des refus du trading portent aussi message et intafacedCode. Décidez selon le code, jamais selon le texte d’un message.',
       restPaging:
-        'Aujourd’hui, les listes se paginent avec since et limit. La pagination par curseur (starting_after, ending_before et un lien next) attend la modification du service de trading de DV-rest-01, et la taille de page par défaut et maximale attendent le propriétaire.',
+        'Aujourd’hui, les listes se paginent avec since et limit. La pagination par curseur (starting_after, ending_before et un lien next) n’est pas disponible, et les tailles de page par défaut et maximale ne sont pas publiées.',
       referenceLead:
         'Chaque route REST de trading et chaque flux WebSocket, sous son produit, avec l’autorisation dont une clé a besoin. Une route marquée publique répond aussi sans clé.',
       product_general: 'Général',
@@ -625,8 +615,6 @@ export const docsCopy = defineCopy(
       guide_rest_use: 'Passer et annuler des ordres et lire votre compte, une requête à la fois.',
       guide_websocket: 'WebSocket',
       guide_websocket_use: 'Données de marché en direct et événements de vos ordres au moment où ils arrivent, sans interrogation répétée.',
-      guide_fix: 'FIX',
-      guide_fix_use: 'Saisie d’ordres institutionnelle par une session FIX.',
       ownedBy: 'Géré par {module}',
       wsStaticNote:
         'Les hôtes, l’intervalle de ping et les limites par adresse sont lus en direct sur cette page de l’app ; ce texte ne les répète pas.',

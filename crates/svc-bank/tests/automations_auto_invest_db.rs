@@ -485,8 +485,7 @@ fn bank() -> Option<Bank> {
 }
 
 fn bank_with(w: impl FnOnce(&Book, &Arc<AtomicUsize>) -> AutoInvestWiring) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let calls = Arc::new(AtomicUsize::new(0));
     let door = door_for(&db, &ledger, w(&ledger, &calls));

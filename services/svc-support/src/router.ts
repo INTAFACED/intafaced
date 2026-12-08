@@ -1,8 +1,11 @@
 import { routingProcedures } from './desk-routing-router.js';
 import type { DeskRouting } from './desk-routing.js';
 import { TRPCError } from '@trpc/server';
+import { AuthError } from '@intafaced/auth';
 import { WithdrawalFreezes } from './withdrawal-freeze.js';
 import { withdrawalFreezeProcedures } from './withdrawal-freeze-router.js';
+import { AccountFreezes } from './account-freeze.js';
+import { accountFreezeProcedures } from './account-freeze-router.js';
 import { MemoryLinkBook, TicketLinks } from './ticket-links.js';
 import { ticketLinkProcedures } from './ticket-links-router.js';
 import { guestProcedures } from './guest-router.js';
@@ -27,7 +30,6 @@ import {
   supportViewSchema,
 } from '@intafaced/contracts/support';
 import { supportAttachmentIdInputSchema, supportAttachmentSchema } from '@intafaced/contracts/support-attachments';
-import { supportAwaitingMineSchema } from '@intafaced/contracts/support-awaiting';
 import { publicProcedure, router, scopedProcedure } from '@intafaced/contracts/trpc';
 import { MemoryContactBook, type ContactBook } from './contact-channels.js';
 import { contactProcedures } from './contact-router.js';
@@ -43,6 +45,7 @@ import { DeskMacros, MemoryMacroBook } from './desk-macros.js';
 import { macroProcedures } from './desk-macros-router.js';
 import { MemoryCheckBook, VerificationChecks } from './verification-checks.js';
 import { verificationCheckProcedures } from './verification-checks-router.js';
+import { MemoryReadGrantBook, ReadGrants } from './read-grants.js';
 import { mapRequestForm, requestFormProcedures } from './request-forms-router.js';
 import { MemoryKbLibraryBook, type KbLibraryBook } from './kb-library.js';
 import { kbLibraryProcedures } from './kb-library-router.js';
@@ -52,7 +55,11 @@ import { KbAuthoring } from './kb-authoring.js';
 import { MemoryKbReviewBook } from './kb-review.js';
 import { MemorySupportStore } from './store.js';
 import { kbFeedbackProcedures } from './kb-feedback-router.js';
-import { unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
+import { consumeSupportApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
+import {
+  SUPPORT_RESPONSE_TARGETS_SAVE_ACTION,
+  supportResponseTargetsSavePayloadHash,
+} from '@intafaced/contracts/support-settings-approval';
 import { describeSupportDeskPolicy } from './desk-policy.js';
 import { describeKbPolicy } from './kb-policy.js';
 import { SupportError, SupportService, kbViewerOf, requireSupportOps } from './support-service.js';
@@ -118,12 +125,13 @@ import {
   SUPPORT_TICKET_ATTACHMENTS,
 } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_DESK_ATTACH_OPS, SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS } from '@intafaced/contracts/support-desk-settings-procedures';
-import { SLA_POLICY_STALE, SLA_TARGETS_UNSET } from './response-targets.js';
+import { responseTargetKey, SLA_POLICY_STALE, SLA_TARGETS_UNSET } from './response-targets.js';
 import { queueEntrySchema } from '@intafaced/contracts/support-call-schemas';
 import { SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-procedures';
 import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-procedures';
 import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
+import { SUPPORT_AWAITING_MINE } from '@intafaced/contracts/support-awaiting-mine-procedures';
 
 /** The caller a scoped procedure has already checked; a missing one is refused, never assumed. */
 function principalOf<P>(principal: P | null | undefined): P {
@@ -140,6 +148,8 @@ const responseTargetPolicySchema = z.object({
 
 export function mapError(err: unknown): never {
   if (err instanceof SupportError) throw supportTrpcError(err);
+  // A guard's refusal (a missing scope) is the 403 the scoped doors answer, with its code on `cause`.
+  if (err instanceof AuthError) throw new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
   throw err;
 }
 
@@ -183,24 +193,29 @@ export function createSupportRouter(
   freezes: WithdrawalFreezes = new WithdrawalFreezes(support, null),
   /** A request's links to the customer's own records (J-support-public-20 #1). Left out, every link refuses unverifiable. */
   links: TicketLinks = new TicketLinks(new MemoryLinkBook(), support, null, null),
+  /** The customer's grants for support to read, and the reads under them (J-support-public-20 #2). Left out, no owner is wired. */
+  reads: ReadGrants = new ReadGrants({ book: new MemoryReadGrantBook(), support, linkedWithdrawals: async () => [] }),
+  /** Account freezes asked from a request (J-support-public-20 #7). Left out, no identity is wired and each ask refuses. */
+  accountFreezes: AccountFreezes = new AccountFreezes(support, null),
 ) {
   const helpCentreOpen = helpCentreGate(helpCentre);
   return router({
     ...chatProcedures(chat, mapError),
     ...withdrawalFreezeProcedures(freezes, mapError),
-    ...macroProcedures(macros),
+    ...accountFreezeProcedures(accountFreezes),
+    ...macroProcedures(macros, support, surveyApprovals),
     ...(routing ? routingProcedures(routing, support) : {}),
-    ...contactProcedures(contact, support),
-    ...attachmentProcedures(attachmentSettings, support),
+    ...contactProcedures(contact, support, surveyApprovals),
+    ...attachmentProcedures(attachmentSettings, support, surveyApprovals),
     ...surveyProcedures(surveys, support, surveyApprovals),
-    ...helpCentreProcedures(helpCentre, support),
-    ...requestFormProcedures(forms, support),
+    ...helpCentreProcedures(helpCentre, support, surveyApprovals),
+    ...requestFormProcedures(forms, support, surveyApprovals),
     ...kbFeedbackProcedures(support, mapError, helpCentreOpen),
     ...kbLibraryProcedures(kbLibrary, support, helpCentreOpen, mapError),
     ...kbReviewProcedures(kbAuthoring, kbLibrary),
     ...guestProcedures(guests, mapError),
     ...kbSegmentProcedures(kbSegmentCap),
-    ...verificationCheckProcedures(checks),
+    ...verificationCheckProcedures(checks, reads),
     ...ticketLinkProcedures(links, mapError),
     ...officialChannelProcedures(officialChannels),
     safety: safetyRouter(safety),
@@ -263,15 +278,17 @@ export function createSupportRouter(
     ),
 
     /** How many of the caller's own requests wait on their reply, and the one that has waited longest. */
-    awaitingMine: scopedProcedure('support:read')
-      .output(supportAwaitingMineSchema)
-      .query(async ({ ctx }) => {
+    awaitingMine: mountRecord(
+      SUPPORT_AWAITING_MINE,
+      async ({ ctx }) => {
         try {
           return await support.awaitingMine({ userId: ctx.principal!.userId });
         } catch (err) {
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     listMine: mountRecord(
       SUPPORT_LIST_MINE,
@@ -629,7 +646,7 @@ export function createSupportRouter(
         return support.responseTargets();
       }),
 
-    /** A lead sets the first-reply target or turns it on or off, from the revision they read, with a reason. */
+    /** A lead sets the first-reply target or turns it on or off, from the revision they read, with a reason and second-person approval. */
     responseTargetsSave: scopedProcedure('support:ops')
       .input(
         z.object({
@@ -637,14 +654,25 @@ export function createSupportRouter(
           active: z.boolean().optional(),
           expectedRevision: z.number().int().nonnegative(),
           reason: z.string().trim().min(1).max(500),
+          approvalId: z.string().max(128).nullish(),
+          operationId: z.string().max(128).nullish(),
         }),
       )
       .output(responseTargetPolicySchema)
       .mutation(async ({ ctx, input }) => {
         const principal = principalOf(ctx.principal);
         requireSupportOps(principal);
+        const actor = (await support.listStaff()).find((member) => member.userId === principal.userId);
+        if (actor?.role !== 'lead') throw new TRPCError({ code: 'FORBIDDEN', message: userCopy('support.not_lead') });
+        const approval = await consumeSupportApproval(surveyApprovals, {
+          input,
+          actionType: SUPPORT_RESPONSE_TARGETS_SAVE_ACTION,
+          payloadHash: supportResponseTargetsSavePayloadHash(input),
+          requestId: responseTargetKey(input.expectedRevision),
+          actorId: principal.userId,
+        });
         try {
-          return await support.saveResponseTargets({ actorId: principal.userId, ...input });
+          return await support.saveResponseTargets({ actorId: principal.userId, ...input, approval });
         } catch (err) {
           if (err instanceof SupportError && err.code === 'support.not_lead')
             throw new TRPCError({ code: 'FORBIDDEN', message: userCopy('support.not_lead') });

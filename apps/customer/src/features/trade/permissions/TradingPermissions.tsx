@@ -8,9 +8,9 @@ import { SettingsTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/te
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenueUp } from '../venue-api';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, OutcomeLine, TestMark, VenueFrame, WalletBar } from './venue-parts';
+import { AsOfLine, OutcomeLine, TestMark, VenueFrame } from './venue-parts';
 
 // English source only. A venue is named as it reports itself; no partner is named here.
 const copy = defineCopy('trade.trading-permissions', {
@@ -48,7 +48,6 @@ const copy = defineCopy('trade.trading-permissions', {
   revokeRefused: 'Not revoked: {detail}. Nothing was sent; the approval stays as {venue} reports it.',
   revoked: 'Revoked on {venue}: the venue now reports no approval for us.',
   addressNotPublished: 'Our builder address is not published, so no approval can be read or revoked.',
-  sectionsLabel: 'Trading permissions sections',
   explain:
     'An approval is the most a venue lets us charge as our builder fee on your orders there, as the venue reports it. A revoke is signed by your main wallet only; nothing is sent without it, and no money moves.',
 });
@@ -133,25 +132,7 @@ export function TradingPermissions() {
 /** The room on its settings template: the template draws the title; the sections are the room's own. */
 function Shell({ state, sections }: { state: RoomState; sections?: ReactNode }) {
   const { t } = copy.useCopy();
-  return (
-    <SettingsTemplate
-      title={t('title')}
-      state={state}
-      index={
-        <nav aria-label={t('sectionsLabel')}>
-          <ul>
-            <li>
-              <a className="lt-link" href="#trading-permissions-title">
-                {t('title')}
-              </a>
-            </li>
-          </ul>
-        </nav>
-      }
-      sections={sections ?? null}
-      explain={<p>{t('explain')}</p>}
-    />
-  );
+  return <SettingsTemplate title={t('title')} state={state} sections={sections ?? null} explain={<p>{t('explain')}</p>} />;
 }
 
 function Owned({ t, children }: { t: T; children: (owner: string) => ReactNode }) {

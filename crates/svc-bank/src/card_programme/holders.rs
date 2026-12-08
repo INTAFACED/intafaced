@@ -844,10 +844,12 @@ pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal
                 ..core::IssueAsk::default()
             },
         )?;
+        // No conflict target: `card_id` comes from the batch and the row, so a clash on either unique key is the
+        // same row written by another issue of this file, and the call that loses does nothing (#11800).
         with(d.store(), |c| {
             c.execute(
                 "INSERT INTO bank.card_bulk_cards (batch_id, row_no, cardholder_id, card_id) \
-                 VALUES ($1, $2::int8::int4, $3::text::uuid, $4::text::uuid) ON CONFLICT (batch_id, row_no) DO NOTHING",
+                 VALUES ($1, $2::int8::int4, $3::text::uuid, $4::text::uuid) ON CONFLICT DO NOTHING",
                 &[&batch, &r.row, &holder.id, &card.id],
             )
             .map_err(|e| pg(&e))?;
@@ -926,11 +928,14 @@ fn reassign_owner(
             "The card already belongs to that cardholder (bank.card_reassign_same)",
         ));
     }
+    // Open while the settled captures and reversals don't yet cover the hold: a partial capture whose reversal leg
+    // failed still holds its remainder for the first holder (#10326).
     let open: i64 = tx
         .query(
             "SELECT count(*)::int8 FROM bank.card_authorizations a \
               WHERE a.card_id = $1::text::uuid AND a.decision = 'approved' \
-                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements s WHERE s.authorization_id = a.id AND s.status = 'settled')",
+                AND a.amount > COALESCE((SELECT SUM(s.amount) FROM bank.card_settlements s \
+                                          WHERE s.authorization_id = a.id AND s.status = 'settled'), 0)",
             &[&card_id],
         )
         .map_err(|e| pg(&e))?

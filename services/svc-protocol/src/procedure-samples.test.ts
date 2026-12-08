@@ -2,7 +2,14 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, router, signPrincipalHeader, TRPCError } from '@intafaced/contracts';
+import {
+  createEdgeContext,
+  encodePrincipal,
+  router,
+  serviceAuthHeadersForBody,
+  signPrincipalHeader,
+  TRPCError,
+} from '@intafaced/contracts';
 import type { ProcedureRecord, ProcedureSample } from '@intafaced/contracts/procedure';
 import { PROTOCOL_AMM_PROCEDURES } from '@intafaced/contracts/protocol-amm-procedures';
 import {
@@ -53,8 +60,9 @@ import { createWalletTxRouters } from './wallet-tx/router.js';
  */
 
 const SECRET = 'a-protocol-samples-edge-secret-long-enough';
+const INTERNAL_SECRET = 'a-protocol-samples-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
-const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-protocol' });
+const edgeContext = createEdgeContext({ secret: SECRET, internalSecret: INTERNAL_SECRET, serviceName: 'svc-protocol' });
 
 /** A signed-in person in a served region holding every scope the records ask for. */
 function signedIn(): Record<string, string> {
@@ -106,14 +114,19 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
       if (record.transport !== 'trpc') throw new Error(`${record.name} is not a tRPC record`);
       const input = sample.input;
       const url = `/trpc/${record.path}${record.kind === 'query' && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+      const payload = input === undefined ? '' : JSON.stringify(input);
+      const auth =
+        record.access.caller === 'service'
+          ? serviceAuthHeadersForBody(record.access.callers[0]!, INTERNAL_SECRET, record.kind === 'query' ? '' : payload)
+          : signedIn();
       const res =
         record.kind === 'query'
-          ? await app.inject({ method: 'GET', url, headers: signedIn() })
+          ? await app.inject({ method: 'GET', url, headers: auth })
           : await app.inject({
               method: 'POST',
               url,
-              headers: { ...signedIn(), 'content-type': 'application/json' },
-              payload: input === undefined ? '' : JSON.stringify(input),
+              headers: { ...auth, 'content-type': 'application/json' },
+              payload,
             });
       if (sample.verdict === 'refuse') expect(res.statusCode, res.body).toBe(400);
       else expect(res.statusCode, res.body).not.toBe(400);

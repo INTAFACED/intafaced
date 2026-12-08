@@ -1,7 +1,8 @@
 //! The file journal, ported test for test from `services/svc-matching/src/engine/journal.test.ts`: a torn last line,
 //! the clean rewrite at boot, a short write cut back, a rewrite that cannot finish, and the one writer lock with its
 //! dead-writer recovery. The children the TypeScript starts (`journal-*-child.ts`) are this test binary run again
-//! with `JOURNAL_CHILD` set, under the same `RLIMIT_FSIZE` launcher.
+//! with `JOURNAL_CHILD` set, under the same `RLIMIT_FSIZE` launcher. Beyond the port: an open that holds no record in
+//! memory and leaves a clean file in place (#9577).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use service_kit::json::{self, Json};
 use svc_matching::journal::{
-    EngineJournal, FileJournal, JOURNAL_LOCKED, JournalCommand, JournalError, decode_all,
+    EngineJournal, FileJournal, JOURNAL_LOCKED, JournalCommand, JournalError, decode_all, encode,
 };
 
 const AT: &str = "2026-01-01T00:00:00.000Z";
@@ -67,7 +68,12 @@ fn temp_dir(prefix: &str) -> PathBuf {
 }
 
 fn seqs(journal: &impl EngineJournal) -> Vec<i64> {
-    journal.read().iter().map(|r| r.seq().unwrap()).collect()
+    journal
+        .read()
+        .unwrap()
+        .iter()
+        .map(|r| r.seq().unwrap())
+        .collect()
 }
 
 // ── decodeAll — crash mid-write residual ─────────────────────────────────────────────────────────────────────────
@@ -109,7 +115,7 @@ fn opens_and_reads_past_a_partial_tail_without_dying() {
     fs::write(&path, format!("{}\n{PARTIAL_TAIL}", complete_line())).unwrap();
     let mut journal = FileJournal::open(&path).unwrap();
     assert_eq!(journal.len(), 1);
-    assert_eq!(journal.read()[0].seq(), Some(1));
+    assert_eq!(journal.read().unwrap()[0].seq(), Some(1));
     journal.close().unwrap();
 }
 
@@ -144,6 +150,83 @@ fn rewrites_a_clean_file_so_appends_after_a_truncated_boot_stay_bootable() {
     assert_eq!(j2.len(), 2);
     assert_eq!(seqs(&j2), [1, 2]);
     j2.close().unwrap();
+}
+
+/// #9577: a journal already exactly its durable records is not written again at open, so a start costs a read, not a
+/// rewrite of the whole history.
+#[test]
+fn opening_a_clean_journal_leaves_its_file_in_place() {
+    use std::os::unix::fs::MetadataExt as _;
+    let dir = temp_dir("matching-journal-clean-");
+    let path = dir.join("engine.ndjson");
+    let mut setup = FileJournal::open(&path).unwrap();
+    setup.append(&cancel(AT, "o-1")).unwrap();
+    setup.append(&cancel(AT, "o-2")).unwrap();
+    setup.close().unwrap();
+    let before = fs::metadata(&path).unwrap();
+    let bytes = fs::read(&path).unwrap();
+
+    let mut journal = FileJournal::open(&path).unwrap();
+    let after = fs::metadata(&path).unwrap();
+    assert_eq!((after.dev(), after.ino()), (before.dev(), before.ino()));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(journal.len(), 2);
+    assert_eq!(journal.append(&cancel(AT, "o-3")).unwrap().seq(), Some(3));
+    journal.close().unwrap();
+    assert_eq!(
+        decode_all(&fs::read_to_string(&path).unwrap())
+            .unwrap()
+            .iter()
+            .map(|r| r.seq().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+}
+
+/// #9577: the journal keeps no record in memory, so the process does not grow with the history. A 60,000-record
+/// journal (about 14 MB) is opened and appended to in a child process, whose peak resident set may grow by no more
+/// than a quarter of the file's size: holding the records, or even the file's bytes, would take more than all of it.
+#[test]
+#[cfg(target_os = "linux")]
+fn opening_a_long_journal_holds_none_of_its_records_in_memory() {
+    let dir = temp_dir("matching-journal-memory-");
+    let path = dir.join("engine.ndjson");
+    let status_path = dir.join("status.json");
+    let records = 60_000;
+    let mut body = String::new();
+    for seq in 1..=records {
+        let order_id = format!("00000000-0000-4000-8000-{seq:012}");
+        let line = complete_line().replace("00000000-0000-4000-8000-000000000001", &order_id);
+        let record = JournalCommand(json::parse(&line).unwrap()).with_seq(seq);
+        body.push_str(&encode(&record).unwrap());
+        body.push('\n');
+    }
+    fs::write(&path, &body).unwrap();
+    let file_kib = i64::try_from(body.len() / 1024).unwrap();
+    drop(body);
+
+    let output = run_child(
+        child_command("memory", None)
+            .env("JOURNAL_PATH", &path)
+            .env("JOURNAL_STATUS", &status_path),
+    );
+    assert!(status_path.exists(), "{output}");
+    let status = fs::read_to_string(&status_path).unwrap();
+    let [length, before, after]: [i64; 3] = status
+        .split(' ')
+        .map(|n| n.parse().unwrap())
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    assert_eq!(length, i64::try_from(records + 10).unwrap(), "{output}");
+    let grew = after - before;
+    assert!(
+        grew < file_kib / 4,
+        "the open grew the process by {grew} KiB on a {file_kib} KiB journal"
+    );
+    eprintln!(
+        "journal memory: the open grew the process by {grew} KiB on a {file_kib} KiB journal"
+    );
 }
 
 #[test]
@@ -301,8 +384,50 @@ fn journal_child() {
                 );
             }
         }
+        // #9577: open a long journal and append to it, and report the process's peak memory before and after.
+        "memory" => {
+            // Run every path the measure takes once first, on a small journal, so the code pages it first touches
+            // are not counted as the open's memory.
+            let warm = path.with_extension("warm.ndjson");
+            for _ in 0..2 {
+                let mut journal = FileJournal::open(&warm).unwrap();
+                journal.append(&cancel(AT, "warm")).unwrap();
+                journal.read().unwrap();
+                journal.close().unwrap();
+            }
+            let before = peak_kib();
+            let mut journal = FileJournal::open(&path).unwrap();
+            for i in 0..10 {
+                journal
+                    .append(&cancel(AT, &format!("after-open-{i}")))
+                    .unwrap();
+            }
+            let after = peak_kib();
+            let length = journal.len();
+            journal.close().unwrap();
+            fs::write(
+                std::env::var("JOURNAL_STATUS").unwrap(),
+                format!("{length} {before} {after}"),
+            )
+            .unwrap();
+        }
         other => panic!("unknown child {other}"),
     }
+}
+
+/// This process's peak resident set, in KiB (`VmHWM`).
+fn peak_kib() -> i64 {
+    let status = fs::read_to_string("/proc/self/status").unwrap();
+    let line = status
+        .lines()
+        .find(|l| l.starts_with("VmHWM:"))
+        .unwrap_or_else(|| panic!("no VmHWM in /proc/self/status"));
+    line.trim_start_matches("VmHWM:")
+        .trim()
+        .trim_end_matches("kB")
+        .trim()
+        .parse()
+        .unwrap()
 }
 
 fn parse_counts(message: &str, prefix: &str) -> Option<(usize, usize)> {
@@ -411,6 +536,10 @@ fn leaves_the_live_journal_untouched_when_the_replacement_write_is_not_durable()
     setup.append(&command).unwrap();
     let admitted = setup.len();
     setup.close().unwrap();
+    // A torn tail, so the open must rewrite: a clean journal is left in place (#9577).
+    let mut torn = fs::read(&path).unwrap();
+    torn.extend_from_slice(PARTIAL_TAIL.as_bytes());
+    fs::write(&path, &torn).unwrap();
     let original = fs::read(&path).unwrap();
     let before = fs::metadata(&path).unwrap();
     let limit = 1024;
@@ -439,7 +568,7 @@ fn leaves_the_live_journal_untouched_when_the_replacement_write_is_not_durable()
 
     let mut journal = FileJournal::open(&path).unwrap();
     assert_eq!(journal.len(), admitted);
-    let first = &journal.read()[0];
+    let first = &journal.read().unwrap()[0];
     for key in ["kind", "marketId", "at", "orderId"] {
         assert_eq!(first.field(key), command.0.get(key));
     }
@@ -490,7 +619,7 @@ fn refuses_a_second_open_with_journal_locked_and_still_appends_and_fsyncs_on_the
 
     let mut next = FileJournal::open(&path).unwrap();
     assert_eq!(next.len(), 1);
-    assert_eq!(next.read()[0].seq(), Some(1));
+    assert_eq!(next.read().unwrap()[0].seq(), Some(1));
     next.close().unwrap();
 }
 

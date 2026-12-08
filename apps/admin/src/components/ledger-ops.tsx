@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Panel } from '@intafaced/ui';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { founderName, useFounderOwners, type FounderOwner } from '@/components/founder-names';
@@ -12,8 +13,6 @@ import { decodeFreezeState, freezeUnavailable, type FreezeState } from '@/lib/le
 import { ledgerCopy, type LedgerLocale } from '@/lib/ledger-ops-copy';
 import './ledger-ops.css';
 
-export const FREEZE_CONFIRM_PHRASE = 'FREEZE LEDGER';
-export const UNFREEZE_CONFIRM_PHRASE = 'UNFREEZE LEDGER';
 export interface LedgerOpsProps {
   treasury: AuthorityStatus;
   initialFreeze: FreezeResult;
@@ -47,18 +46,18 @@ export function LedgerOps({ treasury, initialFreeze, initialReadAt, userId }: Le
       setRead(result);
     }
   }, []);
-  useEffect(() => {
-    void read();
-    return () => {
+  useResource((signal) => {
+    signal.addEventListener('abort', () => {
       sequence.current += 1;
       controller.current?.abort();
-    };
-  }, [read]);
+    });
+    return read();
+  }, 'ledger-freeze');
   const owners = useFounderOwners();
   return <LedgerOpsView treasury={treasury} freeze={freeze} readAt={readAt} userId={userId} owners={owners} onRead={() => void read()} />;
 }
 
-export interface LedgerOpsViewProps {
+interface LedgerOpsViewProps {
   treasury: AuthorityStatus;
   freeze: FreezeResult;
   /** When this console received the posting record, or null when there is no usable read. */
@@ -71,7 +70,7 @@ export interface LedgerOpsViewProps {
   locale?: LedgerLocale;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function LedgerOpsView({ treasury, freeze, readAt, userId, owners = [], onRead, locale = 'en' }: LedgerOpsViewProps) {
+function LedgerOpsView({ treasury, freeze, readAt, userId, owners = [], onRead, locale = 'en' }: LedgerOpsViewProps) {
   const c = ledgerCopy(locale);
   /** An identity id becomes a name when the founder directory gave one, else a short reference labelled as an id; other opaque text is kept as is. */
   const actorText = (actor: string): string => {

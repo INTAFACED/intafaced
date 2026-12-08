@@ -453,6 +453,7 @@ export const SUPPORT_KB_FEEDBACK = defineProcedure({
   access: WRITE,
   refusals: refuse(
     'support.client_request_id_required',
+    'support.comment_secret_refused',
     'support.feedback_comment_too_long',
     'support.feedback_rate_exceeded',
     'support.feedback_rate_limit_unset',

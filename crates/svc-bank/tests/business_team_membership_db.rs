@@ -466,8 +466,7 @@ impl Freeze for Open {
 /// A door over a fresh migrated database whose business directory is \`directory\` (\`business_kit::door_over\` with
 /// another directory), with one business: \`ADMIN\` its administrator.
 fn door_with(directory: Box<dyn Directory>) -> Option<(TestDb, BankDoor, String)> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let identity = Identity::default();
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()

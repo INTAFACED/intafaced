@@ -2,7 +2,7 @@
  * S34 markets — services/svc-trade/src/futures
  * MKT-0057, MKT-0082, MKT-0085, MKT-0105, MKT-0106, MKT-0107, MKT-0126, MKT-0128.
  */
-import { readFileSync } from 'node:fs';
+import { tradeEnvWith } from './testing/doors.js';
 import { publishedLiquidationLimitsFrom } from './liquidation-limits.js';
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
@@ -17,6 +17,9 @@ import { exportMarkHistory } from './mark-history.js';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
 import { registerInternalFundingRate } from './internal-funding-rate.js';
 import type { FundingRateEntry } from './funding-rate-source.js';
+import { bootTrade } from '../__tests__/entry.js';
+import type { FuturesJobsDeps } from './futures-jobs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const NOW = new Date('2026-08-06T12:00:00.000Z');
 const SECRET = 'test-internal-secret-for-trade-funding-rate';
@@ -74,14 +77,14 @@ describe('MKT-0057 unpublished liquidation max age', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: {
+      ledger: tradeLedgerOver({
         async post() {
           throw new Error('unpublished limits must not post');
         },
         async balance() {
           throw new Error('unpublished limits must not read a balance');
         },
-      },
+      }),
       now: () => NOW,
       publishedLiquidationLimits: null,
     });
@@ -92,15 +95,12 @@ describe('MKT-0057 unpublished liquidation max age', () => {
   });
 
   it('production liquidation jobs pass null published limits until the owner publishes them', () => {
-    // The jobs pass only the configured publication, and nothing else: no compiled figure stands in for it.
-    const src = readFileSync(new URL('./futures-jobs.ts', import.meta.url), 'utf8');
-    expect(src).toContain('publishedLiquidationLimits: deps.config.liquidationLimits ?? null');
-    expect(src.match(/publishedLiquidationLimits:/g)).toHaveLength(1);
+    // The jobs pass only the configured publication, and nothing else: futures-jobs-tick-wiring.test.ts ("passes null
+    // published limits until the owner publishes them") runs the live job and reads the tick's input.
     // The service reads that publication from its env alone, which is blank by default: blank is null.
-    const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    expect(index).toContain('liquidationLimits: publishedLiquidationLimitsFrom(env.TRADE_FUTURES_LIQUIDATION_LIMITS)');
-    const env = readFileSync(new URL('../env.ts', import.meta.url), 'utf8');
-    expect(env).toContain("TRADE_FUTURES_LIQUIDATION_LIMITS: z.string().default('')");
+    const env = tradeEnvWith({}, ['TRADE_FUTURES_LIQUIDATION_LIMITS']);
+    expect(env.TRADE_FUTURES_LIQUIDATION_LIMITS).toBe('');
+    expect(publishedLiquidationLimitsFrom(env.TRADE_FUTURES_LIQUIDATION_LIMITS)).toBeNull();
     expect(publishedLiquidationLimitsFrom('')).toBeNull();
   });
 });
@@ -452,4 +452,25 @@ describe('MKT-0128 funding publish consumes a four-eyes approval', () => {
     expect(history).toHaveLength(1);
     await app.close();
   });
+});
+
+describe('the live service hands the liquidation jobs no limits until the owner publishes them', () => {
+  it('booted with TRADE_FUTURES_LIQUIDATION_LIMITS unset or blank, startFuturesJobs gets null published limits', async () => {
+    // The jobs pass that publication to the tick as given, null included, and nothing else
+    // (futures-jobs-tick-wiring.test.ts, "passes null published limits until the owner publishes them").
+    expect(tradeEnvWith({}, ['TRADE_FUTURES_LIQUIDATION_LIMITS']).TRADE_FUTURES_LIQUIDATION_LIMITS).toBe('');
+    for (const value of [undefined, '']) {
+      const boot = await bootTrade(
+        { TRADE_FUTURES_LIQUIDATION_LIMITS: value },
+        { spy: { 'futures/futures-jobs.js': ['startFuturesJobs'] } },
+      );
+      try {
+        const calls = boot.calls.startFuturesJobs ?? [];
+        expect(calls, String(value)).toHaveLength(1);
+        expect((calls[0]![0] as FuturesJobsDeps).config.liquidationLimits, String(value)).toBeNull();
+      } finally {
+        await boot.close();
+      }
+    }
+  }, 120_000);
 });

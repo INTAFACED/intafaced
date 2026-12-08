@@ -24,14 +24,14 @@ export const STATUS_FILTERS = ['all', 'active', 'resolved', 'closed'] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 /** "Active" is everything the team can still act on: not yet resolved, not closed (a request on hold is still active). */
-export function matchesFilter(status: TicketStatus, filter: StatusFilter): boolean {
+function matchesFilter(status: TicketStatus, filter: StatusFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'active') return status === 'open' || status === 'pending' || status === 'on_hold';
   return status === filter;
 }
 
 /** Newest activity first. A row with an unreadable time sinks to the bottom instead of jumping to the top. */
-export function newestFirst<T extends { updatedAt: string }>(rows: readonly T[]): T[] {
+function newestFirst<T extends { updatedAt: string }>(rows: readonly T[]): T[] {
   const time = (row: T) => {
     const at = Date.parse(row.updatedAt);
     return Number.isNaN(at) ? -Infinity : at;
@@ -133,7 +133,7 @@ const KB_GROUP_BY_WORD: readonly (readonly [RegExp, Exclude<KbCategory, 'all'>])
   [/deposit|withdraw|bank|pay|fee|card|transfer|money/, 'money'],
 ];
 
-export function kbCategory(id: string): Exclude<KbCategory, 'all'> {
+function kbCategory(id: string): Exclude<KbCategory, 'all'> {
   const known = KB_GROUP_BY_ID[id];
   if (known) return known;
   const lower = id.toLowerCase();
@@ -181,7 +181,7 @@ export function supportNewHref(subject = ''): string {
 }
 
 /** The request a `/support?request=<id>` address names (the address before requests had their own), or `null`. */
-export function requestFromSearch(search: string): string | null {
+function requestFromSearch(search: string): string | null {
   const value = new URLSearchParams(search).get('request');
   return value !== null && REQUEST_ID.test(value) ? value.toLowerCase() : null;
 }

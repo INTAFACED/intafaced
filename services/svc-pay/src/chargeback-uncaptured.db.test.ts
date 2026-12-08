@@ -27,6 +27,7 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
@@ -91,7 +92,7 @@ describe('a dispute opened on a payment that was never captured', { timeout: 30_
     ledger = new MemoryLedger();
     store = new PostgresDisputeCaseStore(sql);
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

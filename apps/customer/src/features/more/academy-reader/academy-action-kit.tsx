@@ -9,7 +9,8 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { renderAuthoredCopy } from '../../../shared/i18n';
 import { uiDirection } from '../../../shared/locale';
 import { useFailureWords } from '../../../shared/failure-words';
-import type { ApiResult } from '../../../shared/api';
+import { isVerifyFirst, type ApiResult } from '../../../shared/api';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { present, type Presented } from '../action-state';
 import { useAcademyActionState } from '../academy-action-state';
 import { t as moreText } from '../copy';
@@ -30,6 +31,7 @@ function KitPresented({ value }: { value: Presented<ReactNode> }) {
 /** A failed send, in the shared `Failure`'s words. */
 function ActionFailure({ result, lang }: { result: Failed; lang: string }) {
   const words = useFailureWords()(result);
+  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
   return (
     <div data-testid="failure" className="lt-refusal" role={words.role} lang={lang}>
       <h3 className="lt-refusal-title">
@@ -51,22 +53,7 @@ function ActionFailure({ result, lang }: { result: Failed; lang: string }) {
 /** `useAcademyAction`, drawn with the kit. */
 export function useKitAcademyAction() {
   const { controls, view } = useAcademyActionState();
-  const {
-    language,
-    running,
-    failure,
-    presentation,
-    ownedFailure,
-    shown,
-    snapshot,
-    copy,
-    redraw,
-    cleanup,
-    reviewing,
-    dismiss,
-    send,
-    userId,
-  } = view;
+  const { language, running, failure, presentation, ownedFailure, shown, snapshot, copy, redraw, cleanup, reviewing, dismiss, send } = view;
   const words = copy.forLocale(language);
   const owned = failure?.code === 'academy.original_changed' ? 'changed' : 'unavailable';
   const feedback = (
@@ -135,13 +122,6 @@ export function useKitAcademyAction() {
     <Sheet open title={present(request.title)} onClose={() => dismiss(request)}>
       <div className="lt-stack">
         <KitPresented value={request.content} />
-        <p className="lt-hint">
-          {moreText('common.acting.as.account')}
-          <code className="lt-code" lang="zxx">
-            {userId}
-          </code>
-          {moreText('common.the.service.enforces.your.scope.and.jurisdiction')}
-        </p>
         <div className="lt-actions">
           <Button tone="secondary" onClick={() => dismiss(request)}>
             {moreText('common.back')}

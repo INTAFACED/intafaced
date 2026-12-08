@@ -12,7 +12,6 @@ import {
   type AcademyGradeReportFile,
 } from '@intafaced/contracts/academy-grade-reports';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -27,6 +26,8 @@ import {
   ACADEMY_ADMIN_GRADE_REPORT_FILE,
   ACADEMY_ADMIN_MAKE_GRADE_REPORT,
   ACADEMY_ADMIN_COURSE_GRADEBOOK,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
 } from '@intafaced/contracts/academy-admin-records';
 
 /**
@@ -113,7 +114,7 @@ export async function changeGradebook(
     const late = academySaveLatePolicyInputSchema.safeParse(input);
     if (!late.success)
       return { why: input.policy === null ? 'Say why you are clearing the late policy, in up to 500 characters.' : LATE_WHY };
-    const saved = await founderCall(ctx, 'academy', 'admin.saveLatePolicy', 'POST', late.data, readGradebook);
+    const saved = await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_LATE_POLICY, late.data, readGradebook);
     if (saved.kind !== 'ok' || !saved.data) return refusal(saved);
     // svc-academy writes nothing when the course already holds what was sent: the revision read is still the one stored.
     const what =
@@ -126,7 +127,7 @@ export async function changeGradebook(
   }
   const parsed = academySaveGradingPolicyInputSchema.safeParse(input);
   if (!parsed.success) return { why: WHY };
-  const saved = await founderCall(ctx, 'academy', 'admin.saveGradingPolicy', 'POST', parsed.data, readGradebook);
+  const saved = await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_GRADING_POLICY, parsed.data, readGradebook);
   if (saved.kind !== 'ok' || !saved.data) return refusal(saved);
   return { status: 200, reply: { ok: true, what: 'grading policy saved', gradebook: saved.data } };
 }

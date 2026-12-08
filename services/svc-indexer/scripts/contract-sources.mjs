@@ -1,9 +1,7 @@
 /**
  * WHERE THIS SERVICE'S DEV FIXTURE IS, AND WHICH COMPILER BUILDS IT.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE PINNED TOOLCHAIN IS NOT DEFINED HERE — IT IS IMPORTED
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `EXPECTED_SOLC`, `SETTINGS`, `sha256`, `collectSources` and
  * `computeSourceHash` come from `@intafaced/svc-protocol/scripts/`, which is
@@ -29,7 +27,7 @@
  * and the file contents, and all three of those are shared or read from disk. The
  * CRLF normalisation is kept identical because the source hash depends on it.
  *
- * ── What this costs, stated plainly ─────────────────────────────────────────
+ * ── What this costs, stated plainly
  *
  * A `devDependencies` edge from svc-indexer to svc-protocol. It is dev-only
  * (excluded by `pnpm install --prod`, so it is in no shipped image), it reaches
@@ -45,7 +43,7 @@
  * three-way conflict in the file that pins the compiler is a worse outcome than
  * an import.
  *
- * ── What is genuinely local ─────────────────────────────────────────────────
+ * ── What is genuinely local
  *
  * Paths and the suite list. Those are configuration, not toolchain: svc-indexer
  * compiles its own directory into its own `out/`, and saying so is not

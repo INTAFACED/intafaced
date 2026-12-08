@@ -242,6 +242,12 @@ describe('focus not obscured', () => {
     // Taller than the space between the bars: its top stays in view rather than its bottom.
     expect(focusScroll({ top: 100, bottom: 900 }, { topEdge: 48, bottomEdge: 686 })).toBe(44);
     expect(focusScroll({ top: 100, bottom: 110 }, { topEdge: 48, bottomEdge: 686 }, 0)).toBe(0);
+    // Just fits between the bars, with too little spare for the clearance at both ends: it clears both, the spare split
+    // (the look gate's /money venue table at 130% copy: 684 px between bars 84 and 773.75, its bottom at 775.72).
+    const fit = focusScroll({ top: 91.72, bottom: 775.72 }, { topEdge: 84, bottomEdge: 773.75 });
+    expect(91.72 - fit).toBeGreaterThanOrEqual(84);
+    expect(775.72 - fit).toBeLessThanOrEqual(773.75);
+    expect(fit).toBeCloseTo(4.845, 3);
   });
 
   it('moves the page for keyboard focus only, never under a pointer that pressed a control', () => {

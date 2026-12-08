@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * One review round before a pull request opens (AGENTS.md, How work flows 5): writes the CI review's own inputs for this
+ * One review round before a pull request opens: writes the CI review's own inputs for this
  * branch, by the CI review's own diff step (tooling/ci/ci-review.mjs writeReviewInputs, the test part included when the
  * change touches a journey test or the code they run on), from local git instead of the compare API. One read-only agent
  * on the CI review's model answers `prompt.txt` by `schema.json`, reading the default branch as `reads.txt` says.
@@ -9,7 +9,7 @@
  *
  * The brief and the test part's brief come from the merge base with origin/main, never the branch's copies; the step
  * words from project-state's main (a token from `gh auth token`). It decides nothing: the CI review on the pull request
- * stays the one judge. Not included: look-baseline images. The prompt holds private step words: it stays on this machine.
+ * stays the one judge. Not included: the look gate's pictures. The prompt holds private step words: it stays on this machine.
  */
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -59,15 +59,17 @@ export function wordsAt(clone, ref) {
 }
 
 /** readOwnerRecord's `get`, served from a project-state clone's `ref` through git, so the owner's record needs no token. */
-export const ownerGetAt = (clone, ref) => {
+const ownerGetAt = (clone, ref) => {
   const git = (...a) =>
     execFileSync('git', ['-C', clone, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
   const sha = git('rev-parse', `${ref}^{commit}`).trim();
   return async (path) => {
     if (path.endsWith('/commits/main')) return { status: 200, text: sha };
-    const m = /\/contents\/([^?]+)\?ref=/.exec(path);
+    const m = /\/contents\/([^?]+)\?ref=([^&]+)/.exec(path);
+    // A pinned ref (OWNER.md's attic commit) is served at that ref; any other read at the clone's commit.
+    const at = /^[0-9a-f]{40}$/.test(m[2]) ? m[2] : sha;
     try {
-      return { status: 200, text: git('show', `${sha}:${m[1]}`) };
+      return { status: 200, text: git('show', `${at}:${m[1]}`) };
     } catch {
       return { status: 404, text: '' };
     }
@@ -178,7 +180,7 @@ async function sizeStep() {
 async function main() {
   if (process.argv[2] === '--size') return sizeStep();
   const dir = process.argv[2] ?? join(tmpdir(), 'review-before-push');
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+  const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
   const top = git('rev-parse', '--show-toplevel');
   const head = git('rev-parse', 'HEAD');
   const base = git('merge-base', 'origin/main', head);

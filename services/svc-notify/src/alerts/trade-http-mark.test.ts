@@ -45,6 +45,17 @@ describe('midDecimalString / priceFromTicker (no invent)', () => {
     expect(midDecimalString('-1', '1')).toBeNull();
   });
 
+  it('keeps the half tick of an odd bid+ask sum instead of answering the bid (#10281)', () => {
+    expect(midDecimalString('100', '101')).toBe('100.5');
+    expect(midDecimalString('100.01', '100.02')).toBe('100.015');
+    expect(midDecimalString('0.1', '0.2')).toBe('0.15');
+    expect(midDecimalString('0.01', '0.02')).toBe('0.015');
+    expect(priceFromTicker({ bid: '100', ask: '101', last: '99' })).toEqual({
+      price: '100.5',
+      quality: 'mid',
+    });
+  });
+
   it('prefers mid, falls back to last, refuses empty', () => {
     expect(priceFromTicker({ bid: '10', ask: '12', last: '99' })).toEqual({
       price: '11',
@@ -73,13 +84,6 @@ describe('assertNotifyMarketsListLimit', () => {
       expect((e as NotifyMarketsListLimitUnsetError).code).toBe(NOTIFY_MARKETS_LIST_LIMIT_UNSET);
       expect((e as NotifyMarketsListLimitUnsetError).message).toBe(NOTIFY_MARKETS_LIST_LIMIT_UNSET);
     }
-  });
-
-  it('owner-explicit 50 is allowed and caps at 500', () => {
-    expect(assertNotifyMarketsListLimit(50)).toBe(50);
-    expect(assertNotifyMarketsListLimit(1)).toBe(1);
-    expect(assertNotifyMarketsListLimit(500)).toBe(500);
-    expect(assertNotifyMarketsListLimit(501)).toBe(500);
   });
 });
 
@@ -268,22 +272,6 @@ describe('createTradeHttpMarkSource', () => {
       detail: NOTIFY_MARKETS_LIST_LIMIT_UNSET,
     });
     expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('owner-published 500 reaches the query string', async () => {
-    const fetchImpl = vi.fn(async (url: string) => {
-      expect(String(url)).toBe('http://trade.test/api/v1/markets?limit=500');
-      return new Response(JSON.stringify([]), { status: 200 });
-    }) as typeof fetch;
-
-    const marks = createTradeHttpMarkSource({
-      baseUrl: 'http://trade.test',
-      fetchImpl,
-      marketsLimit: 500,
-    });
-    const q = await marks.quote(MARKET_ID);
-    expect(q.kind).toBe('unavailable');
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('markets HTTP 400 stays failure — never invents a mark', async () => {

@@ -1,12 +1,19 @@
 import { z } from 'zod';
 import type { BusinessPayApi } from '../../pay-api';
-import { id, subscriptionSchema } from '../../schemas';
+import { subscriptionSchema } from '../../schemas';
+import { subscriptionCreateInputSchema } from '@intafaced/contracts/customer-pay-schemas';
 import type { ApiResult } from '../../../../shared/api';
 import { payRefusal } from '../../copy';
 import { plainFailure } from '../refusal';
 import { extensionCopy as c } from './copy';
 import { definite, neverRan } from './not-available';
-import { PAY_SUBSCRIPTION_LIST, PAY_SUBSCRIPTION_GET, PAY_SUBSCRIPTION_CREATE } from '@intafaced/contracts/pay-subscription-procedures';
+import {
+  PAY_SUBSCRIPTION_CANCEL,
+  PAY_SUBSCRIPTION_CREATE,
+  PAY_SUBSCRIPTION_GET,
+  PAY_SUBSCRIPTION_LIST,
+  PAY_SUBSCRIPTION_PAUSE,
+} from '@intafaced/contracts/pay-subscription-procedures';
 
 const unresolved = (): ApiResult<z.infer<typeof subscriptionSchema>> => ({
   ok: false,
@@ -20,9 +27,7 @@ const unresolved = (): ApiResult<z.infer<typeof subscriptionSchema>> => ({
 // `subscription-create:${mandateId}`. Replays use that body; definite refusals
 // clear the journal so a fresh attempt is allowed.
 export async function createSubscriptionWithRecovery(pay: BusinessPayApi, mandateId: string, path: string, priceId?: string) {
-  const input = z
-    .object({ mandateId: id, path: z.enum(['crypto_invoice', 'card', 'card_mandate']), priceId: id.optional() })
-    .safeParse({ mandateId, path, ...(priceId ? { priceId } : {}) });
+  const input = subscriptionCreateInputSchema.safeParse({ mandateId, path, ...(priceId ? { priceId } : {}) });
   if (!input.success) return payRefusal('invalidInput', { reason: 'error' });
   // A call that never ran (the gateway has no such procedure) is a definite refusal, never an outcome to wait for.
   return plainFailure(
@@ -92,5 +97,18 @@ export function checkSubscriptionOriginal(pay: BusinessPayApi, subscriptionId: s
       return result;
     },
     current,
+  );
+}
+
+/** Pause or cancel one schedule (`subscription.pause`, `subscription.cancel`), held on `subscription:<id>` until settled. */
+export async function pauseOrCancelSubscription(pay: BusinessPayApi, s: { id: string }, action: 'pause' | 'cancel') {
+  return definite(
+    await pay.mutateRecord(
+      action === 'pause' ? PAY_SUBSCRIPTION_PAUSE : PAY_SUBSCRIPTION_CANCEL,
+      { subscriptionId: s.id },
+      'pay:write',
+      `subscription:${s.id}`,
+      action === 'pause' ? 'paused' : 'cancelled',
+    ),
   );
 }

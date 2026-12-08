@@ -30,6 +30,7 @@ import {
 } from './vendor-service.js';
 import type { PerpProposalService } from './perp-proposal-service.js';
 import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
+import { marketLedgerOver } from './ledger-client.js';
 
 // This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
 // the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
@@ -919,16 +920,6 @@ describe('svc-market mount — commerce scopes', () => {
     expect(commerce.purchase).toHaveBeenCalled();
   });
 
-  it('serves empty public catalogue when commerce returns [] for blank commission', async () => {
-    const commerce = stubCommerce({ commissionBps: null });
-    commerce.publicListings = vi.fn(async () => []);
-    await expect(
-      createMarketRouter(stubVendors(), commerce as never)
-        .createCaller(anonymous())
-        .listings({ limit: 50 }),
-    ).resolves.toEqual([]);
-  });
-
   it('listings omit is PRECONDITION_FAILED — never invents a 50-listing page', async () => {
     const commerce = stubCommerce();
     commerce.publicListings = vi.fn(async (opts?: { limit?: number }) => {
@@ -983,15 +974,6 @@ describe('svc-market mount — commerce scopes', () => {
     await expect(caller.myPurchases({ limit: 50 })).resolves.toEqual([]);
   });
 
-  /**
-   * D26-P1-M1 — recurring subscribe is a mounted public door, not a missing
-   * route. Always named-refuses; never invents a charge or a second book.
-   */
-  it('exposes subscribe as a callable public procedure', () => {
-    const caller = createMarketRouter(stubVendors(), stubCommerce() as never).createCaller(anonymous());
-    expect(typeof caller.subscribe).toBe('function');
-  });
-
   it('maps public subscribe refuse to PRECONDITION_FAILED without calling purchase', async () => {
     const commerce = stubCommerce();
     await expect(
@@ -1005,19 +987,6 @@ describe('svc-market mount — commerce scopes', () => {
     });
     expect(commerce.purchase).not.toHaveBeenCalled();
     expect(commerce.createListing).not.toHaveBeenCalled();
-  });
-
-  it('subscribe still named-refuses for a signed writer (not a one-time purchase)', async () => {
-    const commerce = stubCommerce();
-    await expect(
-      createMarketRouter(stubVendors(), commerce as never)
-        .createCaller(signed())
-        .subscribe(),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'market.subscription_recurring_not_built',
-    });
-    expect(commerce.purchase).not.toHaveBeenCalled();
   });
 
   it('maps public recurring alias to the same named refuse', async () => {
@@ -1273,7 +1242,7 @@ describe('svc-market mount — listings array and public reviews', () => {
     `;
     const vendors = new VendorService(sql, new FixedEntitlement());
     const ledger = new MemoryLedger();
-    commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 500 });
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 500 });
     reviews = new ReviewsService(sql);
     const vendor = await vendors.applyAsVendor({
       userId: VENDOR_USER,

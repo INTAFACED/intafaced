@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   capturedOverCapTotal,
@@ -20,21 +17,6 @@ const signal = (over: Partial<CapturedOverCapSignal> = {}): CapturedOverCapSigna
 });
 
 describe('captured_over_cap signal', () => {
-  it('counts each emit and delivers one alert to listeners', () => {
-    resetCapturedOverCapTotalForTests();
-    const seen: CapturedOverCapSignal[] = [];
-    const stop = onCapturedOverCap((row) => seen.push(row));
-    try {
-      emitCapturedOverCap(signal());
-      emitCapturedOverCap(signal({ paymentId: 'pay-2', exceeded: ['per_payment', 'monthly_intake'] }));
-      expect(capturedOverCapTotal()).toBe(2);
-      expect(seen.map((row) => row.paymentId)).toEqual(['pay-1', 'pay-2']);
-      expect(seen[1]?.exceeded).toEqual(['per_payment', 'monthly_intake']);
-    } finally {
-      stop();
-    }
-  });
-
   it('a throwing listener does not stop the counter or the next listener', () => {
     resetCapturedOverCapTotalForTests();
     const seen: string[] = [];
@@ -50,14 +32,5 @@ describe('captured_over_cap signal', () => {
       stopBad();
       stopGood();
     }
-  });
-
-  it('the alert event is the active span event, and index wires the log listener', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const source = readFileSync(join(here, 'over-cap-signal.ts'), 'utf8');
-    const index = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(source).toContain("addEvent('payment.captured_over_cap'");
-    expect(index).toContain('onCapturedOverCap(');
-    expect(index).toContain("app.log.warn({ event: 'payment.captured_over_cap'");
   });
 });

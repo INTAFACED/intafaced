@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's /api/v1/venue/agent-accounts routes (src/venue/agent-account-rest.ts) have no schema in packages/contracts; this mirrors their answers, tolerant of extra keys
 /**
  * The person's agent accounts and their assistant's connection (J-agents-21, AG-outside-01, AG-outside-02), through
  * svc-trade's user-venue door. The venue is the record for every balance; amounts are decimal strings, never numbers.
@@ -8,8 +7,6 @@ import { apiKeyCreateOutputSchema, apiKeyCreateRequestId, type ApiKeyCreateOutpu
 import { IDENTITY_DEVELOPER_KEYS_LIST, IDENTITY_DEVELOPER_KEYS_REVOKE } from '@intafaced/contracts/identity-developer-keys-procedures';
 import {
   venueAgentActivitySchema,
-  venueAgentKeyExpirySchema,
-  venueAgentLimitsSchema,
   venueAgentRevokeSchema,
   type VenueAgentActivity,
   type VenueAgentActivityRow,
@@ -20,86 +17,31 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import { requestPasskeyAssertion } from '../session';
 import type { StepUpBegin } from '../account';
 import { type TypedDataDocument, withDomainTypes } from '../protocol';
+import { callAs } from '../../shared/api';
+import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
+import {
+  agentPermissionSchema,
+  agentTermsSchema,
+  agentNextSchema,
+  agentAccountSchema,
+  agentAccountsSchema,
+  agentConnectionSchema,
+  agentConnectionsSchema,
+  walletDomain,
+} from '@intafaced/contracts/customer-more-agent-connect-api';
 
-const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
-
-export const agentPermissionSchema = z.object({ venue: z.string(), reach: z.enum(['own_account_only', 'owner_accounts']) }).passthrough();
 export type AgentPermission = z.infer<typeof agentPermissionSchema>;
 
-export const agentTermsSchema = z
-  .object({
-    /** The owner's ceiling for any agent account's cap; null is blank and refuses every create. */
-    ceiling: decimal.nullable(),
-    asset: z.string().nullable(),
-    /** How far the agent permission the wallet signs reaches on the venue (J-agents-21 #3); null when not read. */
-    agentPermission: agentPermissionSchema.nullable().optional(),
-  })
-  .passthrough();
 export type AgentTerms = z.infer<typeof agentTermsSchema>;
 
-const typedDataSchema = z.object({
-  domain: z.record(z.string(), z.unknown()),
-  types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
-  primaryType: z.string(),
-  message: z.record(z.string(), z.unknown()),
-});
-
-export const agentNextSchema = z
-  .object({
-    actionKey: z.string(),
-    step: z.string(),
-    signed: z.boolean(),
-    prepared: z.object({ digest: z.string(), typedData: typedDataSchema }).passthrough(),
-  })
-  .passthrough();
 export type AgentNext = z.infer<typeof agentNextSchema>;
 
-export const agentAccountSchema = z
-  .object({
-    accountId: z.string(),
-    status: z.string(),
-    owner: z.string(),
-    subAccount: z.string().nullable(),
-    name: z.string(),
-    asset: z.string(),
-    cap: decimal,
-    room: decimal,
-    /** The person's own per-order size, leverage and daily-loss caps (J-agents-21 #16); null is not set. */
-    limits: venueAgentLimitsSchema.optional(),
-    balances: z
-      .object({ value: z.array(z.object({ asset: z.string(), total: decimal }).passthrough()) })
-      .passthrough()
-      .nullable(),
-    next: agentNextSchema.nullable(),
-    test: z.boolean().optional(),
-    agentPermission: agentPermissionSchema.optional(),
-  })
-  .passthrough();
 export type AgentAccount = z.infer<typeof agentAccountSchema>;
 
-export const agentConnectionSchema = z
-  .object({
-    keyId: z.string(),
-    accountId: z.string(),
-    subAccount: z.string().nullable(),
-    /** The key's end date as identity holds it (J-agents-21 #19): null is none; not known when identity could not be asked. */
-    expiry: venueAgentKeyExpirySchema.optional(),
-  })
-  .passthrough();
 export type AgentConnection = z.infer<typeof agentConnectionSchema>;
 
 export type AgentActivityRow = VenueAgentActivityRow;
 export type AgentRevoke = VenueAgentRevoke;
-
-/** The EIP-712 domain the wallet reads, every field the venue sent kept as sent (a salt included). */
-const walletDomain = z
-  .object({
-    name: z.string().optional(),
-    version: z.string().optional(),
-    chainId: z.union([z.number(), z.string()]).optional(),
-    verifyingContract: z.string().optional(),
-  })
-  .passthrough();
 
 /** The venue's payload with its domain types declared, as the wallet signs it; null when its domain is not one. */
 export function walletTypedData(typed: AgentNext['prepared']['typedData']): TypedDataDocument | null {
@@ -115,11 +57,11 @@ export function readAgentTerms(api: ApiClient, signal?: AbortSignal): Promise<Ap
 }
 
 export function readAgentAccounts(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ accounts: AgentAccount[] }>> {
-  return api.rest(BASE, z.object({ accounts: z.array(agentAccountSchema) }), { signal });
+  return api.rest(BASE, agentAccountsSchema, { signal });
 }
 
 export function readAgentConnections(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ connections: AgentConnection[] }>> {
-  return api.rest(`${BASE}/connections`, z.object({ connections: z.array(agentConnectionSchema) }), { signal });
+  return api.rest(`${BASE}/connections`, agentConnectionsSchema, { signal });
 }
 
 export function readKeys(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<ApiKeyList>> {
@@ -257,9 +199,9 @@ export async function createAssistantKey(
   const assertion = await requestPasskeyAssertion(api, signal);
   if (!assertion.ok) return assertion;
   const input = { ...asked, kind: 'agent' as const };
-  return api.mutate(
-    'identity',
-    'developerKeys.create',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_CREATE,
     { ...input, requestId: apiKeyCreateRequestId(userId, listed, input), factorProof: { webauthn: assertion.data } },
     apiKeyCreateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },

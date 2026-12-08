@@ -655,7 +655,7 @@ fn tx_by_id_answers_found_false_for_a_well_formed_id_never_booked() {
 }
 
 #[test]
-fn tx_by_id_answers_the_booked_transaction_and_its_entries_and_not_its_meta() {
+fn tx_by_id_answers_the_booked_transaction_with_its_meta_and_entries() {
     let Some(db) = TestDb::new() else { return };
     let (id, at, rail, user) = deposit(&db);
     let (status, out) = bank(&door(&db), "/trpc/txById", &format!(r#"{{"txId":"{id}"}}"#));
@@ -663,7 +663,7 @@ fn tx_by_id_answers_the_booked_transaction_and_its_entries_and_not_its_meta() {
     assert_eq!(
         out.compact(),
         format!(
-            r#"{{"found":true,"txId":"{id}","idempotencyKey":"deposit:test:tx-by-id","hash":"{}","postedAt":"{at}","module":"wallet","reason":"deposit","entries":[{{"accountId":"{rail}","assetId":"USDT","direction":"debit","amount":"10"}},{{"accountId":"{user}","assetId":"USDT","direction":"credit","amount":"10"}}]}}"#,
+            r#"{{"found":true,"txId":"{id}","idempotencyKey":"deposit:test:tx-by-id","hash":"{}","postedAt":"{at}","module":"wallet","reason":"deposit","meta":{{"rail":"test","railRef":"tx-by-id"}},"entries":[{{"accountId":"{rail}","assetId":"USDT","direction":"debit","amount":"10"}},{{"accountId":"{user}","assetId":"USDT","direction":"credit","amount":"10"}}]}}"#,
             hash_of(&db, &id)
         )
     );
@@ -765,4 +765,148 @@ fn a_transaction_whose_claim_no_longer_matches_is_refused_not_answered() {
         Some("svc-trade"),
     );
     assert_eq!((status, out.compact()), (500, refused.to_owned()));
+}
+
+#[test]
+fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lost_ack() {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use service_kit::s2s::{KeyringEntry, Mode, ServiceSigner, SignedContext};
+    use service_kit::s2s_verify::ServiceVerifier;
+    use sha2::{Digest, Sha256};
+    use svc_ledger::door::Keys;
+
+    let Some(db) = TestDb::new() else { return };
+    let (id, _, rail, user) = deposit(&db);
+
+    let pkcs8 = |seed: &[u8; 32]| -> String {
+        let mut der = vec![
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+            0x04, 0x20,
+        ];
+        der.extend_from_slice(seed);
+        URL_SAFE_NO_PAD.encode(der)
+    };
+
+    let mut keyring = Vec::new();
+    let mut seeds = Vec::new();
+    for service in ["svc-market", "svc-ops", "svc-edge"] {
+        let seed: [u8; 32] = Sha256::digest(format!("balances-pg:{service}")).into();
+        let public = ed25519_dalek::SigningKey::from_bytes(&seed).verifying_key();
+        keyring.push(KeyringEntry {
+            kid: format!("{service}.k1"),
+            svc: service.to_owned(),
+            use_: "s2s".to_owned(),
+            x: URL_SAFE_NO_PAD.encode(public.as_bytes()),
+        });
+        seeds.push((service, pkcs8(&seed)));
+    }
+    let signer_of = |svc: &str| {
+        let key = &seeds.iter().find(|(s, _)| *s == svc).unwrap().1;
+        ServiceSigner::new(svc, &format!("{svc}.k1"), key, &keyring).unwrap()
+    };
+    let market_signer = signer_of("svc-market");
+    let ops_signer = signer_of("svc-ops");
+    let edge_signer = signer_of("svc-edge");
+    let verifier = ServiceVerifier::new("svc-ledger", &keyring, system_seconds).unwrap();
+
+    let d = LedgerDoor::new(DoorConfig {
+        internal_secret: SECRET.to_owned(),
+        body_bind: BodyBind::Require,
+        keys: Some(Keys {
+            verifier,
+            mode: Mode::Keypair,
+        }),
+        tokens: TokenConfig {
+            secret: "placeholder-balances-test-token-secret".to_owned(),
+            issuer: "intafaced".to_owned(),
+            audience: "intafaced.api".to_owned(),
+            key_id: None,
+            verify_only: Vec::new(),
+        },
+        clock: system_seconds,
+        store: db.store(),
+        service_name: "svc-ledger".to_owned(),
+        bus: Arc::new(svc_ledger::freeze::MemoryBus::default()),
+        approvals: Box::new(svc_ledger::approval::Unwired),
+        clock_skew_bound_ms: None,
+        now_ms: svc_ledger::clock::system_ms,
+        log: service_kit::telemetry::Logger::new("info", Box::new(std::io::sink())),
+        custody: svc_ledger::reconcile::CustodyLayer::On,
+        reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
+        indexer_url: None,
+        fetch: Indexer::failing(),
+        posting: support::idle_posting(),
+        reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
+    })
+    .unwrap();
+
+    let send = |signer: &ServiceSigner, path: &str, signed_body: &str, sent_body: &str| {
+        let mut headers = signer
+            .headers(
+                "svc-ledger",
+                "POST",
+                path,
+                signed_body,
+                &SignedContext {
+                    principal: None,
+                    principal_signature: None,
+                    region: None,
+                    content_type: Some("application/json".to_owned()),
+                },
+            )
+            .unwrap();
+        headers.push(("content-type".to_owned(), "application/json".to_owned()));
+        let Outcome::Answer(res) = d.decide(&Request {
+            method: "POST",
+            url: path,
+            headers: &headers,
+            body: sent_body,
+        }) else {
+            panic!("{path} owed by a slice")
+        };
+        (res.status, json::parse(&res.body).unwrap())
+    };
+
+    let key_body = r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#;
+    let id_body = format!(r#"{{"txId":"{id}"}}"#);
+
+    // Tampered body fails body-bound authentication (401) before reading.
+    let (status, out) = send(
+        &market_signer,
+        "/trpc/txByKey",
+        key_body,
+        r#"{"idempotencyKey":"deposit:test:other"}"#,
+    );
+    assert_eq!(status, 401);
+    assert_eq!(s(&out, "code"), "ledger.unauthenticated");
+
+    // Foreign callers are refused (403) before reading: svc-edge on both doors, svc-ops on txById.
+    for (signer, path, body) in [
+        (&edge_signer, "/trpc/txByKey", key_body),
+        (&edge_signer, "/trpc/txById", id_body.as_str()),
+        (&ops_signer, "/trpc/txById", id_body.as_str()),
+    ] {
+        let (status, out) = send(signer, path, body, body);
+        assert_eq!(status, 403, "{path}");
+        assert_eq!(s(&out, "code"), "ledger.caller_forbidden", "{path}");
+    }
+
+    // Authorized caller recovers the full booked receipt by key -> id, including verified meta and entries.
+    let (status, by_key) = send(&market_signer, "/trpc/txByKey", key_body, key_body);
+    assert_eq!(status, 200);
+    assert_eq!(s(&by_key, "txId"), id);
+    let (status, by_id) = send(&market_signer, "/trpc/txById", &id_body, &id_body);
+    assert_eq!(status, 200);
+    assert_eq!(s(&by_id, "idempotencyKey"), "deposit:test:tx-by-id");
+    assert_eq!(
+        by_id.get("meta").unwrap().compact(),
+        r#"{"rail":"test","railRef":"tx-by-id"}"#
+    );
+    assert_eq!(
+        by_id.get("entries").unwrap().compact(),
+        format!(
+            r#"[{{"accountId":"{rail}","assetId":"USDT","direction":"debit","amount":"10"}},{{"accountId":"{user}","assetId":"USDT","direction":"credit","amount":"10"}}]"#
+        )
+    );
 }

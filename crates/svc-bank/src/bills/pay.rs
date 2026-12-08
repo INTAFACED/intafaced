@@ -9,6 +9,10 @@
 //! the rail then refuses, back under `...:1`. A retry of the same key is that same instruction. A recurring bill
 //! refuses until the pay rail is live; each occurrence it fires is a payment under `bill-recur:<schedule>:<n>`.
 //!
+//! Where the TEST partner bank holds the person's money (the launch model), the partner is the bill's rail: its own
+//! billers answer the search while the person's bank rail is on, a recurring bill may be set up against one of them,
+//! and each payment is one partner payment under `bank.transfer.rail:<paymentId>:0`, the ledger posting nothing.
+//!
 //! If this crashes exactly here, whose funds are stranded? No one's: a crash after the post and before the row records
 //! it leaves the row `submitted`, and the retry finds the post by its key before posting; an answer the rail never gave
 //! leaves the row `submitted` with its post, and the retry submits the same payment id again.
@@ -25,6 +29,8 @@ use service_kit::trpc::TrpcError;
 use super::Deps;
 use crate::door::Ctx;
 use crate::errors::Refusal;
+use crate::partner::PaymentRequest;
+use crate::partner::custody::Held;
 use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{self, Space, at, pg, with};
 use crate::transfers::calendar::{self, Cadence};
@@ -65,7 +71,9 @@ pub struct Lookup {
     pub currency: String,
 }
 
-/// `BillRailAnswer`.
+/// `BillRailAnswer`. `Refused` means this submit call was rejected by the rail (nothing paid by this call). A repeated
+/// key is not guaranteed to answer with its first result: a provider may answer `Refused` on a duplicate key or
+/// in-progress request even when an earlier submit was taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RailAnswer {
     /// `{ ok: true, providerRef, status }`: `status` as the rail sent it, checked here.
@@ -75,6 +83,20 @@ pub enum RailAnswer {
     },
     /// `{ ok: false }`.
     Refused,
+}
+
+/// What the bill-pay rail answers when asked for the outcome of an earlier submit by key (`Rail::lookup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RailLookup {
+    /// The rail confirmed nothing was paid or taken under this key.
+    NotPaid,
+    /// The rail confirmed this key was taken with its reference and status.
+    Taken {
+        provider_ref: Option<String>,
+        status: String,
+    },
+    /// The rail cannot confirm (no lookup wired, or status is pending/unknown).
+    Unknown,
 }
 
 /// `submit`'s input.
@@ -102,7 +124,13 @@ pub trait LookupPort: Send + Sync {
 pub trait Rail: Send + Sync {
     /// `railId()`: the ledger boundary's rail id. Never a made-up partner name.
     fn rail_id(&self) -> String;
+    /// Submit one bill payment. A repeated key is not guaranteed to answer with its first result.
     fn submit(&self, input: &Submit) -> Result<RailAnswer, String>;
+    /// Read back whether an earlier submit under this key was taken or confirmed unpaid.
+    /// Defaults to `Unknown`, so a rail without lookup never causes a retried `Refused` to reverse.
+    fn lookup(&self, _payment_id: &str, _idempotency_key: &str) -> Result<RailLookup, String> {
+        Ok(RailLookup::Unknown)
+    }
 }
 
 /// What the binary hands this part: `BillPorts`. `index.ts` hands none, so every port is unset (`emptyBillPorts`).
@@ -278,6 +306,8 @@ pub struct Bill {
     pub failure_blocker: Option<String>,
     pub provider_ref: Option<String>,
     pub ledger_tx_id: Option<String>,
+    pub submit_attempted_at: Option<Instant>,
+    pub submit_refused_at: Option<Instant>,
     pub created_at: Instant,
     pub updated_at: Instant,
 }
@@ -325,7 +355,9 @@ fn ms(col: &str) -> String {
 fn bill_cols() -> String {
     format!(
         "id::text, user_id, idempotency_key, biller_id, reference, amount, asset_id, from_space_id::text, status, \
-         failure_code, failure_blocker, provider_ref, ledger_tx_id, {}, {}",
+         failure_code, failure_blocker, provider_ref, ledger_tx_id, {}, {}, {}, {}",
+        ms("submit_attempted_at"),
+        ms("submit_refused_at"),
         ms("created_at"),
         ms("updated_at")
     )
@@ -346,8 +378,16 @@ fn bill_row(r: &postgres::Row) -> Result<Bill, Refusal> {
         failure_blocker: r.try_get(10).map_err(|e| pg(&e))?,
         provider_ref: r.try_get(11).map_err(|e| pg(&e))?,
         ledger_tx_id: r.try_get(12).map_err(|e| pg(&e))?,
-        created_at: Instant(r.try_get(13).map_err(|e| pg(&e))?),
-        updated_at: Instant(r.try_get(14).map_err(|e| pg(&e))?),
+        submit_attempted_at: r
+            .try_get::<_, Option<i64>>(13)
+            .map_err(|e| pg(&e))?
+            .map(Instant),
+        submit_refused_at: r
+            .try_get::<_, Option<i64>>(14)
+            .map_err(|e| pg(&e))?
+            .map(Instant),
+        created_at: Instant(r.try_get(15).map_err(|e| pg(&e))?),
+        updated_at: Instant(r.try_get(16).map_err(|e| pg(&e))?),
     })
 }
 
@@ -561,10 +601,27 @@ fn limit_of(input: &Value) -> Result<i64, Refusal> {
 // ---------------------------------------------------------------------------------------------------------------
 // The service (`BillPayService`).
 
-/// `search`.
-pub fn search(d: &Deps<'_>, query: &str, country: Option<&str>) -> Result<Json, Refusal> {
+/// `search`. With no directory of our own, the partner holding the person's money answers with its billers, or, with
+/// its rail off, the same unset refusal.
+pub fn search(
+    d: &Deps<'_>,
+    user_id: Option<&str>,
+    query: &str,
+    country: Option<&str>,
+) -> Result<Json, Refusal> {
     let Some(directory) = d.w.pay.directory.as_ref() else {
-        return Err(pp("bank.bills_directory_unset"));
+        let query = require_text(query, 64, "bank.personal_pay_request_invalid")?;
+        let Some((user, p)) = user_id.and_then(|u| d.t.custody.bank_for(u).map(|p| (u, p))) else {
+            return Err(pp("bank.bills_directory_unset"));
+        };
+        let rows = p
+            .billers(user, &query)
+            .map_err(|_| pp("bank.bills_directory_unset"))?;
+        return Ok(Json::Array(
+            rows.iter()
+                .map(|b| usable_biller(&partner_biller(*b)))
+                .collect::<Result<_, _>>()?,
+        ));
     };
     let query = require_text(query, 64, "bank.personal_pay_request_invalid")?;
     let country = country.map(|c| js_trim(c).to_uppercase());
@@ -595,6 +652,29 @@ pub fn lookup(d: &Deps<'_>, biller_id: &str, reference: &str) -> Result<Json, Re
         None => Err(pp("bank.bills_reference_unknown")),
         Some(found) => usable_lookup(&found),
     }
+}
+
+/// One of the partner's billers as a [`Biller`].
+fn partner_biller(b: (&str, &str, &str, &str)) -> Biller {
+    Biller {
+        id: b.0.to_owned(),
+        name: b.1.to_owned(),
+        country: b.2.to_owned(),
+        category: b.3.to_owned(),
+    }
+}
+
+/// The partner's own name for one of its billers, or the refusal: an id it does not list is no biller, and with its
+/// rail off it pays none.
+fn partner_biller_name(p: &Held<'_>, user_id: &str, biller_id: &str) -> Result<String, Refusal> {
+    let billers = p
+        .billers(user_id, "")
+        .map_err(|_| pp("bank.bills_psp_unset"))?;
+    billers
+        .iter()
+        .find(|b| b.0 == biller_id)
+        .map(|b| b.1.to_owned())
+        .ok_or_else(|| pp("bank.personal_pay_request_invalid"))
 }
 
 /// What a person asks to pay (`pay`'s input).
@@ -642,6 +722,9 @@ pub fn pay(d: &Deps<'_>, ask: &PayAsk<'_>, now: Instant) -> Result<Bill, Refusal
     let reference = require_text(ask.reference, 64, "bank.personal_pay_request_invalid")?;
     let (text, amount) = canonical(ask.amount)?;
     let space = owned_space(d, ask.user_id, ask.from_space_id, now)?;
+    if let Some(p) = d.t.custody.bank_for(ask.user_id) {
+        partner_biller_name(&p, ask.user_id, &biller_id)?;
+    }
     let row = instruction(d, ask.user_id, &key, &biller_id, &reference, &text, &space)?;
     drive(d, &row, &space, amount)
 }
@@ -714,7 +797,36 @@ fn post_rail(
     post_bank_transfer(d.t, payment_id, occurrence, from, to, amount, "rail")
 }
 
-/// `drive`: the instruction to its end, or a refusal that says what is left.
+/// Records that the rail confirmed nothing was paid under this bill's key, reverses the forward entry, and fails it.
+fn confirm_refused(
+    d: &Deps<'_>,
+    id: &str,
+    account: &LedgerAccount,
+    rail_id: &str,
+    amount: Amount,
+) -> Refusal {
+    let marked = with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.bill_payments SET submit_refused_at = now(), updated_at = now() \
+              WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
+            &[&id],
+        )
+        .map_err(|e| pg(&e))
+    });
+    if !matches!(marked, Ok(1)) {
+        return pp("bank.bills_outcome_unknown");
+    }
+    if custody_guard(d).is_err() || post_rail(d, id, 1, account, rail_id, amount).is_err() {
+        return pp("bank.bills_outcome_unknown");
+    }
+    if let Err(e) = fail(d, id, "bank.bills_rail_refused") {
+        return e;
+    }
+    pp("bank.bills_rail_refused")
+}
+
+/// `drive`: serializes concurrent drives of one bill under a session advisory lock, reloads the row, and carries it to
+/// its end, or a refusal that says what is left. Already-settled or failed rows return without taking the lock.
 fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill, Refusal> {
     match row.status.as_str() {
         "failed" => {
@@ -726,8 +838,28 @@ fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill
         "accepted" | "paid" | "returned" => return Ok(row.clone()),
         _ => {}
     }
+    crate::loans::locks::with_lock(d.store(), "bank.bills.pay", &row.id, || {
+        let row = must(d, &row.id)?;
+        drive_locked(d, &row, space, amount)
+    })
+}
+
+fn drive_locked(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill, Refusal> {
+    match row.status.as_str() {
+        "failed" => {
+            return Err(pp(row
+                .failure_code
+                .as_deref()
+                .unwrap_or("bank.bills_psp_unset")));
+        }
+        "accepted" | "paid" | "returned" => return Ok(row.clone()),
+        _ => {}
+    }
+    if let Some(p) = d.t.custody.bank_for(&row.user_id) {
+        return drive_at_partner(d, row, space, amount, &p);
+    }
     let Some(rail) = d.w.pay.rail.as_ref() else {
-        if row.ledger_tx_id.is_some() {
+        if row.ledger_tx_id.is_some() || row.submit_attempted_at.is_some() {
             return Err(pp("bank.bills_outcome_unknown"));
         }
         fail(d, &row.id, "bank.bills_psp_unset")?;
@@ -735,7 +867,8 @@ fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill
     };
     let rail_id = js_trim(&rail.rail_id()).to_owned();
     if rail_id.is_empty() || js_len(&rail_id) > 64 {
-        if must(d, &row.id)?.ledger_tx_id.is_some() {
+        let fresh = must(d, &row.id)?;
+        if fresh.ledger_tx_id.is_some() || fresh.submit_attempted_at.is_some() {
             return Err(pp("bank.bills_outcome_unknown"));
         }
         fail(d, &row.id, "bank.bills_rail_unusable")?;
@@ -777,33 +910,74 @@ fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill
             tx.id
         }
     };
-    let answer = rail
-        .submit(&Submit {
-            payment_id: row.id.clone(),
-            idempotency_key: row.idempotency_key.clone(),
-            biller_id: row.biller_id.clone(),
-            reference: row.reference.clone(),
-            amount: row.amount.clone(),
-            asset_id: row.asset_id.clone(),
-        })
-        .map_err(|_| pp("bank.bills_outcome_unknown"))?;
-    let (provider_ref, status) = match answer {
-        RailAnswer::Refused => {
-            custody_guard(d).map_err(|_| pp("bank.bills_outcome_unknown"))?;
-            post_rail(d, &row.id, 1, &account, &rail_id, amount)
-                .map_err(|_| pp("bank.bills_outcome_unknown"))?;
-            fail(d, &row.id, "bank.bills_rail_refused")?;
-            return Err(pp("bank.bills_rail_refused"));
+    if row.submit_refused_at.is_some() {
+        custody_guard(d).map_err(|_| pp("bank.bills_outcome_unknown"))?;
+        post_rail(d, &row.id, 1, &account, &rail_id, amount)
+            .map_err(|_| pp("bank.bills_outcome_unknown"))?;
+        fail(d, &row.id, "bank.bills_rail_refused")?;
+        return Err(pp("bank.bills_rail_refused"));
+    }
+    let prior_attempt = row.submit_attempted_at.is_some();
+    if !prior_attempt {
+        let marked = with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.bill_payments SET submit_attempted_at = now(), updated_at = now() \
+                  WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
+                &[&row.id],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        if marked != 1 {
+            return Err(pp("bank.bills_outcome_unknown"));
         }
-        RailAnswer::Taken {
-            provider_ref,
-            status,
-        } => (
-            provider_ref
-                .map(|r| js_trim(&r).to_owned())
-                .unwrap_or_default(),
-            status,
-        ),
+    }
+    let trim_ref = |r: Option<String>| r.map(|v| js_trim(&v).to_owned()).unwrap_or_default();
+    let resolved = if prior_attempt {
+        match rail.lookup(&row.id, &row.idempotency_key) {
+            Ok(RailLookup::Taken {
+                provider_ref,
+                status,
+            }) => Some((trim_ref(provider_ref), status)),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let (provider_ref, status) = match resolved {
+        Some(done) => done,
+        None => {
+            let answer = rail
+                .submit(&Submit {
+                    payment_id: row.id.clone(),
+                    idempotency_key: row.idempotency_key.clone(),
+                    biller_id: row.biller_id.clone(),
+                    reference: row.reference.clone(),
+                    amount: row.amount.clone(),
+                    asset_id: row.asset_id.clone(),
+                })
+                .map_err(|_| pp("bank.bills_outcome_unknown"))?;
+            match answer {
+                RailAnswer::Refused if !prior_attempt => {
+                    return Err(confirm_refused(d, &row.id, &account, &rail_id, amount));
+                }
+                RailAnswer::Refused => match rail.lookup(&row.id, &row.idempotency_key) {
+                    Ok(RailLookup::NotPaid) => {
+                        return Err(confirm_refused(d, &row.id, &account, &rail_id, amount));
+                    }
+                    Ok(RailLookup::Taken {
+                        provider_ref,
+                        status,
+                    }) => (trim_ref(provider_ref), status),
+                    Ok(RailLookup::Unknown) | Err(_) => {
+                        return Err(pp("bank.bills_outcome_unknown"));
+                    }
+                },
+                RailAnswer::Taken {
+                    provider_ref,
+                    status,
+                } => (trim_ref(provider_ref), status),
+            }
+        }
     };
     if (status != "accepted" && status != "paid")
         || provider_ref.is_empty()
@@ -811,7 +985,7 @@ fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill
     {
         return Err(pp("bank.bills_outcome_unknown"));
     }
-    with(d.store(), |c| {
+    let updated = with(d.store(), |c| {
         c.execute(
             "UPDATE bank.bill_payments \
                 SET status = $2, provider_ref = $3, ledger_tx_id = $4, failure_code = NULL, failure_blocker = NULL, \
@@ -821,6 +995,66 @@ fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill
         )
         .map_err(|e| pg(&e))
     })?;
+    if updated != 1 {
+        return Err(pp("bank.bills_outcome_unknown"));
+    }
+    must(d, &row.id)
+}
+
+/// A bill paid by the partner that holds the person's money: one partner payment under the bill's forward key, the
+/// ledger posting nothing. A retry asks the partner under the same key, and it answers with the same payment, so a
+/// crash between its answer and the row's update pays nothing twice. Too little money and a rail switched off are the
+/// partner's refusals, recorded on the bill; anything else leaves it submitted for its retry.
+fn drive_at_partner(
+    d: &Deps<'_>,
+    row: &Bill,
+    space: &Space,
+    amount: Amount,
+    p: &Held<'_>,
+) -> Result<Bill, Refusal> {
+    let name = match partner_biller_name(p, &row.user_id, &row.biller_id) {
+        Ok(name) => name,
+        Err(e) => {
+            let code = code_of(&e).unwrap_or("bank.bills_psp_unset").to_owned();
+            fail(d, &row.id, &code)?;
+            return Err(e);
+        }
+    };
+    let made = p.pay(
+        &PaymentRequest {
+            key: forward_key(&row.id),
+            from: space.partner_account(),
+            method: "instant".to_owned(),
+            recipient: (name, row.biller_id.clone(), row.reference.clone()),
+            amount,
+        },
+        d.now(),
+    );
+    let payment = match made {
+        Ok(payment) => payment,
+        Err(Refusal::Bank(e)) if e.row.code == "bank.partner_insufficient_funds" => {
+            fail(d, &row.id, "bank.bills_insufficient_funds")?;
+            return Err(refusal("bank.bills_insufficient_funds", Some(&e.message)));
+        }
+        Err(Refusal::Bank(e)) if e.row.code == "rail.bank" => {
+            fail(d, &row.id, "bank.bills_psp_unset")?;
+            return Err(pp("bank.bills_psp_unset"));
+        }
+        Err(e) => return Err(e),
+    };
+    let updated = with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.bill_payments \
+                SET status = 'accepted', provider_ref = $2, failure_code = NULL, failure_blocker = NULL, \
+                    updated_at = now() \
+              WHERE id = $1::text::uuid AND status = 'submitted'",
+            &[&row.id, &payment.id],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    if updated != 1 {
+        return Err(pp("bank.bills_outcome_unknown"));
+    }
     must(d, &row.id)
 }
 
@@ -880,6 +1114,7 @@ fn page(
     cursor: Option<&str>,
 ) -> Result<(Vec<Bill>, Option<String>), Refusal> {
     let cursor = cursor.map(decode_cursor).transpose()?;
+    // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
     let rows = with(d.store(), |c| {
         let after = cursor.as_ref().map(|(t, _)| t.0);
         let after_id = cursor.as_ref().map(|(_, id)| id.as_str());
@@ -887,8 +1122,8 @@ fn page(
             &format!(
                 "SELECT {} FROM bank.bill_payments \
                   WHERE {filter} \
-                    AND ($3::int8 IS NULL OR (created_at, id) < ({}, $4::text::uuid)) \
-                  ORDER BY created_at DESC, id DESC LIMIT $5",
+                    AND ($3::int8 IS NULL OR (date_trunc('milliseconds', created_at), id) < ({}, $4::text::uuid)) \
+                  ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $5",
                 bill_cols(),
                 at("$3")
             ),
@@ -965,7 +1200,8 @@ pub fn create_recurring(
     ask: &RecurringAsk<'_>,
     now: Instant,
 ) -> Result<Recurring, Refusal> {
-    if !d.w.pay.rail_live() {
+    let at_partner = d.t.custody.bank_for(ask.user_id);
+    if at_partner.is_none() && !d.w.pay.rail_live() {
         return Err(pp("bank.bills_psp_unset"));
     }
     let key = require_text(
@@ -978,6 +1214,9 @@ pub fn create_recurring(
     }
     let biller_id = require_text(ask.biller_id, 64, "bank.personal_pay_request_invalid")?;
     let reference = require_text(ask.reference, 64, "bank.personal_pay_request_invalid")?;
+    if let Some(p) = &at_partner {
+        partner_biller_name(p, ask.user_id, &biller_id)?;
+    }
     let (text, _) = canonical(ask.amount)?;
     let space = owned_space(d, ask.user_id, ask.from_space_id, now)?;
     if ask.ends_at.is_some_and(|e| e.0 <= ask.starts_at.0) {
@@ -1405,7 +1644,12 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>, path: &str) -> Option<Result<Json, Refusal>
     let input = &ctx.input;
     let now = ctx.now;
     Some(match path {
-        "billers.search" => search(d, s(input, "query"), input.get("country").as_str()),
+        "billers.search" => search(
+            d,
+            ctx.principal.map(|p| p.user_id.as_str()),
+            s(input, "query"),
+            input.get("country").as_str(),
+        ),
         "lookup" => lookup(d, s(input, "billerId"), s(input, "reference")),
         "pay" => principal(ctx).and_then(|p| {
             let space = owned_space_plain(d, &p.user_id, s(input, "fromSpaceId"))?;

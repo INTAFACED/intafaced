@@ -11,6 +11,7 @@ import { capturedOverCapTotal, resetCapturedOverCapTotalForTests } from './over-
 import { ChangeService } from './changes.js';
 import { NotificationService } from '../merchant-ops/notifications.js';
 import { applyChange, migrations, openAdmin, resetControl, SECRET, TEST_GLOBAL_RULE, TEST_TIER } from './control.testkit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 describe('captured_over_cap metric and alert', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -30,9 +31,14 @@ describe('captured_over_cap metric and alert', () => {
   beforeEach(async () => {
     await resetControl(sql);
     resetCapturedOverCapTotalForTests();
-    pay = new PayService(sql, new MemoryLedger(), new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
-      guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
-    });
+    pay = new PayService(
+      sql,
+      payLedgerOver(new MemoryLedger()),
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      {
+        guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
+      },
+    );
   }, 30_000);
 
   afterAll(async () => {

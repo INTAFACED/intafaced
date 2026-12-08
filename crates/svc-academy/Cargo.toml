@@ -24,7 +24,7 @@ tiny_http = { path = "../vendor/tiny_http" }
 url = "2"
 
 [dev-dependencies]
-ed25519-dalek = { version = "2", features = ["pkcs8"] }
+ed25519-dalek = { version = "3", features = ["pkcs8", "alloc"] }
 
 [[test]]
 name = "it"

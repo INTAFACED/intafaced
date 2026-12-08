@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { CurrentAuthorityInput } from '@intafaced/contracts';
@@ -187,6 +186,21 @@ describe('single flight per session', () => {
     expect((await readEdgeAuthority(principal, options)).status).toBe('eligible');
     expect(calls).toBe(3);
   });
+
+  it('bypasses a cached positive read when the caller asks for positiveCacheMs: 0', async () => {
+    const { principal } = await session();
+    let revoked = false;
+    let calls = 0;
+    const fetcher: typeof fetch = async () => {
+      calls += 1;
+      return Response.json({ result: { data: revoked ? denied(sessionA) : eligible(sessionA) } });
+    };
+    expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 1000 })).status).toBe('eligible');
+    revoked = true;
+    // A strict caller (like /admin/* sessionLive) must read fresh and see the revoke immediately.
+    expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 0 })).status).toBe('refused');
+    expect(calls).toBe(2);
+  });
 });
 
 describe('timeouts', () => {
@@ -201,31 +215,37 @@ describe('timeouts', () => {
     expect(authorityTimeoutFor('HEAD', 'academy', env)).toBe(8000);
   });
 
-  it('honours a higher cap: still waiting at 3 s, unavailable at 8 s', async () => {
+  it('keeps an eligible answer that arrives at 6 s under the 8 s read cap', async () => {
     const { principal } = await session();
-    vi.useFakeTimers();
-    let settled: string | undefined;
-    const pending = readEdgeAuthority(principal, { ...base, timeoutMs: 8000, fetch: () => new Promise<Response>(() => {}) }).then(
-      (read) => {
-        settled = read.status;
-      },
-    );
-    await vi.advanceTimersByTimeAsync(3001);
-    expect(settled).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(5000);
-    await pending;
-    expect(settled).toBe('unavailable');
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+    let answer: ((response: Response) => void) | undefined;
+    const pending = readEdgeAuthority(principal, {
+      ...base,
+      timeoutMs: authorityTimeoutFor('GET', 'support', env),
+      fetch: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await vi.advanceTimersByTimeAsync(6000);
+    answer?.(Response.json({ result: { data: eligible(sessionA) } }));
+    expect((await pending).status).toBe('eligible');
   });
-});
 
-describe('edge answers 503 and keeps the session', () => {
-  const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-  it('answers 503 edge.authority_unavailable with Retry-After before it would forward anonymous', () => {
-    const unavailable = src.indexOf("exchanged.rejected === 'unavailable'");
-    const anonymous = src.indexOf('token refused, forwarding anonymous');
-    expect(unavailable).toBeGreaterThan(0);
-    expect(unavailable).toBeLessThan(anonymous);
-    expect(src).toMatch(/\.code\(503\)\s*\.header\('retry-after', '1'\)/);
-    expect(src).toContain("code: 'edge.authority_unavailable'");
+  it('still gives up on a strict read whose eligible answer arrives after its 3 s cap', async () => {
+    const { principal } = await session();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+    let answer: ((response: Response) => void) | undefined;
+    const pending = readEdgeAuthority(principal, {
+      ...base,
+      timeoutMs: authorityTimeoutFor('GET', 'pay', env),
+      fetch: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await vi.advanceTimersByTimeAsync(3500);
+    answer?.(Response.json({ result: { data: eligible(sessionA) } }));
+    expect((await pending).status).toBe('unavailable');
   });
 });

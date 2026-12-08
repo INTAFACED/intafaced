@@ -3,8 +3,11 @@
  * it over a price range (scaled), read every child order and fill, and see which routing capabilities exist and which are
  * blocked. Everything shown is read from the service; nothing is invented.
  */
+import { useState } from 'react';
 import type { ScreenProps } from '../../../app/screen-types';
-import { Badge, EmptyState, Tabs, TabsList, TabsPanel, TabsTab, useSession } from '../rooms/ui';
+import { Tag } from '@intafaced/ui/lit';
+import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { useSession } from '../rooms/ui';
 import { Freshness } from '../rooms/RoomNotices';
 import { RoomFrame } from '../rooms/RoomFrame';
 import { AlgoTab } from './AlgoTab';
@@ -14,7 +17,9 @@ import { RoutingTab } from './RoutingTab';
 import { ScaledTab } from './ScaledTab';
 import { execCopy } from './copy';
 import { useAlgoIds, useAlgoPolicy, useExecMarkets, useParents } from './data';
-import { Gate, signInHref } from './parts';
+import { Gate, SignInState } from './parts';
+
+const TAB_ID = 'execution';
 
 export default function Screen(_props: ScreenProps) {
   const { t } = execCopy.useCopy();
@@ -23,14 +28,15 @@ export default function Screen(_props: ScreenProps) {
   const markets = useExecMarkets();
   const { ids } = useAlgoIds(userId);
   const parents = useParents(ids);
+  const [tab, setTab] = useState('algo');
 
   const meta = (
     <>
       <Freshness asOf={policy.status === 'ready' ? policy.asOf : null} refused={policy.status === 'refused'} />
       {policy.status === 'ready' ? (
-        <Badge tone={policy.data.capability.jobsEnabled ? 'lime' : 'warn'}>
+        <Tag tone={policy.data.capability.jobsEnabled ? 'accent' : 'warn'}>
           {policy.data.capability.jobsEnabled ? t('Scheduler running') : t('Scheduler off chip')}
-        </Badge>
+        </Tag>
       ) : null}
     </>
   );
@@ -38,39 +44,38 @@ export default function Screen(_props: ScreenProps) {
   return (
     <RoomFrame title={t('Execution')} description={t('Execution description')} meta={meta}>
       {!userId ? (
-        <EmptyState
-          variant="refused"
-          title={t('Sign in title')}
-          reason={t('Sign in reason')}
-          action={{ label: t('Sign in'), href: signInHref(), variant: 'primary' }}
-        />
+        <SignInState />
       ) : (
-        <Tabs defaultValue="algo">
-          <TabsList divider aria-label={t('Execution tabs')} className="overflow-x-auto">
-            <TabsTab value="algo">{t('Algo orders')}</TabsTab>
-            <TabsTab value="iceberg">{t('Iceberg')}</TabsTab>
-            <TabsTab value="scaled">{t('Scaled')}</TabsTab>
-            <TabsTab value="blotter">{t('Child orders and fills')}</TabsTab>
-            <TabsTab value="routing">{t('Routing')}</TabsTab>
-          </TabsList>
-          <div className="pt-4">
-            <TabsPanel value="algo">
-              <Gate load={markets}>{(list) => <AlgoTab markets={list} policy={policy} userId={userId} />}</Gate>
-            </TabsPanel>
-            <TabsPanel value="iceberg">
-              <Gate load={markets}>{(list) => <IcebergTab markets={list} />}</Gate>
-            </TabsPanel>
-            <TabsPanel value="scaled">
-              <Gate load={markets}>{(list) => <ScaledTab markets={list} />}</Gate>
-            </TabsPanel>
-            <TabsPanel value="blotter">
-              <BlotterTab parents={parents.status === 'ready' ? parents.data : []} />
-            </TabsPanel>
-            <TabsPanel value="routing">
-              <RoutingTab />
-            </TabsPanel>
-          </div>
-        </Tabs>
+        <div className="lt-stack">
+          <Tabs
+            id={TAB_ID}
+            label={t('Execution tabs')}
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'algo', label: t('Algo orders') },
+              { value: 'iceberg', label: t('Iceberg') },
+              { value: 'scaled', label: t('Scaled') },
+              { value: 'blotter', label: t('Child orders and fills') },
+              { value: 'routing', label: t('Routing') },
+            ]}
+          />
+          <TabPanel id={TAB_ID} value="algo" current={tab}>
+            <Gate load={markets}>{(list) => <AlgoTab markets={list} policy={policy} userId={userId} />}</Gate>
+          </TabPanel>
+          <TabPanel id={TAB_ID} value="iceberg" current={tab}>
+            <Gate load={markets}>{(list) => <IcebergTab markets={list} />}</Gate>
+          </TabPanel>
+          <TabPanel id={TAB_ID} value="scaled" current={tab}>
+            <Gate load={markets}>{(list) => <ScaledTab markets={list} />}</Gate>
+          </TabPanel>
+          <TabPanel id={TAB_ID} value="blotter" current={tab}>
+            <BlotterTab parents={parents.status === 'ready' ? parents.data : []} />
+          </TabPanel>
+          <TabPanel id={TAB_ID} value="routing" current={tab}>
+            <RoutingTab />
+          </TabPanel>
+        </div>
       )}
     </RoomFrame>
   );

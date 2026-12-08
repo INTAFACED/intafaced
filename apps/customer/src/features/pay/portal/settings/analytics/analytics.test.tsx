@@ -157,9 +157,6 @@ describe('volume page', () => {
     expect(out).toContain('No captured payments in this period');
     expect(out).not.toContain('pp-kpi');
   });
-  it('says what is wrong with a custom period that is not finished', () => {
-    expect(renderToString(<Volume resource={null} />)).toContain('Pick a first and last day');
-  });
   it('shows the refusal in words when the read fails', () => {
     const out = renderToString(
       <Volume resource={{ status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: '' } as never }} />,
@@ -192,18 +189,6 @@ describe('fees page', () => {
   it('shows a rate only when the service sends one', () => {
     expect(renderToString(<FeesPage resource={{ status: 'ready', data: data({ effectiveRate: '2.9%' }) }} />)).toContain('2.9%');
   });
-  it('names why the whole page is off when the fee summary is not switched on', () => {
-    const out = renderToString(
-      <FeesPage
-        resource={{
-          status: 'failed',
-          failure: { ok: false, reason: 'not_mounted', message: 'pay.not_built', code: 'pay.not_built' } as never,
-        }}
-      />,
-    );
-    expect(out).toContain('Fee analytics are not switched on');
-    expect(out).toContain('Not connected here');
-  });
 });
 
 describe('addresses', () => {
@@ -219,7 +204,12 @@ function DeclinesPage({ resource, test = false }: { resource: Parameters<typeof 
 }
 
 describe('declines', () => {
-  const base = { from: '2026-09-18', to: '2026-10-18', asOf: '2026-10-17T03:58:30.000Z' };
+  const base = {
+    merchantId: '33333333-3333-4333-8333-333333333333',
+    from: '2026-09-18',
+    to: '2026-10-18',
+    asOf: '2026-10-17T03:58:30.000Z',
+  };
   it('shows the service’s rate, counts and reasons, and works nothing out itself', () => {
     const html = renderToString(
       <DeclinesPage

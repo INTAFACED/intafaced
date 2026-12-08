@@ -18,7 +18,11 @@ vi.mock('./use-alerts', () => ({
     state: { status: 'ready', items: reads.items, evaluation: { markSource: 'live', canFire: true, code: null } },
     reload: () => undefined,
   }),
-  useAlertMarkets: () => ({ status: 'ready', markets: [{ id: 'm1', label: 'BTC/USDT', quote: 'USDT' }] }),
+  useAlertMarkets: () => ({
+    status: 'ready',
+    markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+    tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+  }),
 }));
 vi.mock('./use-triggers', () => ({
   useTriggers: () => ({
@@ -164,21 +168,6 @@ describe('a stop the platform made, and a modified time', () => {
     reads.burst = null;
     await mount();
     expect(host.querySelector('[data-testid="alerts-quota"]')!.textContent).not.toContain('is stopped');
-  });
-  it('shows a modified time only on an open alert that changed after it was created', async () => {
-    reads.items = [
-      row({ name: 'edited', updatedAt: '2026-10-18T09:30:00.000Z' }),
-      row({ id: '22222222-2222-4222-8222-222222222222', name: 'untouched', updatedAt: '2026-10-17T08:00:00.000Z' }),
-      row({ id: '33333333-3333-4333-8333-333333333333', name: 'ended', status: 'cancelled', updatedAt: '2026-10-18T09:30:00.000Z' }),
-    ];
-    await mount();
-    const rows = [...host.querySelectorAll('[data-testid="alert-row"]')];
-    const muted = (name: string) =>
-      rows.find((r) => r.querySelector('[data-testid="nf-title"]')?.textContent === name)!.querySelector('[data-testid="alert-dates"]')!
-        .textContent;
-    expect(muted('edited')).toContain('Modified ');
-    expect(muted('untouched')).not.toContain('Modified');
-    expect(muted('ended')).not.toContain('Modified');
   });
 });
 

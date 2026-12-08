@@ -18,7 +18,7 @@ export type ReturnedFunds = NonNullable<WithdrawalHistoryItem['returnedFunds']>;
 /** What the person filters History by. `null` is every coin, or every status. */
 export type WithdrawalHistoryFilter = { assetId: string | null; status: WithdrawalShown | null };
 /** Rows asked for per page. svc-pay has no default page size, so the page says it; older rows come by the cursor. */
-export const HISTORY_PAGE = 50;
+const HISTORY_PAGE = 50;
 export const withdrawalIdSchema = z
   .string()
   .guid()

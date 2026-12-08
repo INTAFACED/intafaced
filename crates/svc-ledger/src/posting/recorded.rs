@@ -349,22 +349,11 @@ pub const CATALOG: [Row; 108] = [
     Row {
         key: "pay::pay.conversion.reversed",
         name: "fxConversionReverse",
-        min_legs: 4,
+        min_legs: 6,
         signatures: &[
-            "module|available|debit||pay:clearing:*;treasury|available|credit||pay:*;user|available|credit||;treasury|available|debit||pay:*",
-            "module|available|debit||pay:clearing:*;treasury|available|credit||pay:*;user|available|credit||;treasury|available|debit||pay:*;house|available|credit||fees:pay",
-            "module|available|debit||pay:clearing:*;treasury|available|credit||pay:*;user|available|credit||;treasury|available|debit||pay:*;house|available|credit||fees:pay;house|available|credit||fees:pay",
+            "module|hold|credit|conversion|pay:clearing:*;module|available|debit||pay:clearing:*;treasury|available|credit||pay:*;treasury|available|debit||venue:*;treasury|available|credit||venue:*;treasury|available|debit||pay:*",
         ],
-        repeats: &[Repeat {
-            prefix: &[
-                "module|available|debit||pay:clearing:*",
-                "treasury|available|credit||pay:*",
-                "user|available|credit||",
-                "treasury|available|debit||pay:*",
-            ],
-            tokens: &["house|available|credit||fees:pay"],
-            min_tail: 1,
-        }],
+        repeats: &[],
     },
     Row {
         key: "pay::pay.conversion.held",

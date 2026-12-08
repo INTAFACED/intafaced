@@ -2,8 +2,8 @@
 // consistent. These are WIRE shapes: the exact JSON the exchange REST API sends, so the real data layer and the
 // real trade client (apps/customer/src) parse them. `Exchange` is a small stateful stand-in for the service so
 // the order flows (preview, place, cancel, reconcile) can be walked end to end without any real service.
-export const MINUTE = 60_000;
-export const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 3_600_000;
 const SCALE = 10n ** 18n;
 
 /** Decimal string to scaled bigint, and back (trailing zeros trimmed). Test helpers only. */
@@ -145,7 +145,7 @@ export const book = ({ empty = false } = {}) => {
   return { symbol: 'BTC/USDT', bids, asks, timestamp: now, datetime: new Date(now).toISOString(), nonce: 100 };
 };
 
-export const tape = (symbol = 'BTC/USDT') =>
+const tape = (symbol = 'BTC/USDT') =>
   Array.from({ length: 30 }, (_, i) => ({
     id: `trade-${i}`,
     order: null,
@@ -220,6 +220,7 @@ export class Exchange {
     this.fills = [];
     this.requests = [];
     this.nextId = 1;
+    this.bookSequence = 0;
     /** Behaviours a test can switch. */
     this.opts = {
       markets: markets(),
@@ -298,6 +299,25 @@ export class Exchange {
       refusals: refused
         ? [{ code: refused.code, field: 'order', message: refused.message ?? 'refused', ...(refused.data ? { data: refused.data } : {}) }]
         : [],
+    };
+  }
+
+  /** One svc-ws `book` channel frame for `market`: a depth snapshot, or an unavailable status on error. */
+  streamBook(market) {
+    if (this.opts.fail.orderbook || this.opts.book === 'error' || !this.opts.book) {
+      return { ch: 'book', market, data: { type: 'status', code: 'depth.engine_unavailable', marketId: market } };
+    }
+    this.bookSequence = Math.max(this.bookSequence + 1, this.opts.book.nonce ?? 1);
+    return {
+      ch: 'book',
+      market,
+      data: {
+        type: 'snapshot',
+        marketId: market,
+        sequence: this.bookSequence,
+        bids: this.opts.book.bids,
+        asks: this.opts.book.asks,
+      },
     };
   }
 

@@ -24,8 +24,14 @@ import {
   openTradeDatabase,
   publishTestCreditLimits,
   resetAndListMarket,
-  tradeOver,
+  tradeOverLayered,
 } from './__tests__/saga-trade-fixture.js';
+import { withPreTradeCreditPlace } from '../futures/pretrade-credit.js';
+import { withPositionModePlace } from '../futures/position-mode.js';
+
+// The layers this file's imports used to install on TradeService on import, applied here in the same order
+// (garden/no-runtime-swap).
+const tradeOver = tradeOverLayered(withPreTradeCreditPlace, withPositionModePlace);
 
 let db: TestDatabase | undefined;
 let stop: () => Promise<void> = async () => undefined;
@@ -106,7 +112,7 @@ let firstAttemptDone = false;
 function deafLedger(inner: typeof fetch): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
-    if (path !== '/trpc/post') throw new TypeError('fetch failed');
+    if (path !== '/trpc/postRecipe') throw new TypeError('fetch failed');
     await inner(input, init);
     throw new TypeError('fetch failed');
   }) as typeof fetch;

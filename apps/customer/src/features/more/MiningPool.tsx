@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   MINING_CONNECTION,
@@ -10,7 +10,8 @@ import {
 import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { useMounted, useTimeout } from '../../shared/outside';
+import { stamp } from '../../shared/time';
 import { Button, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { miningPoolCopy } from './mining-pool-copy';
 import { isPlaceholderAddress, shortReference } from '../../shared/reference';
@@ -28,7 +29,7 @@ export type MinerSecretStatus = ProcedureOutput<typeof MINING_MINER_SECRET_STATU
 /** `minerSecret.issue`: a new secret, shown this once; the pool keeps only its hash. */
 export type IssuedMinerSecret = ProcedureOutput<typeof MINING_MINER_SECRET_ISSUE>;
 /** `probe`: one TCP connect from the pool's network to its own published address. Stores nothing. */
-export type PoolProbe = ProcedureOutput<typeof MINING_PROBE>;
+type PoolProbe = ProcedureOutput<typeof MINING_PROBE>;
 
 type Read<T> = { resource: Resource<T>; reload: () => void };
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -70,7 +71,7 @@ export function useMiningPool() {
   return { overview, connection, secret, issue };
 }
 
-export function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
+function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
   const { t } = miningPoolCopy.useCopy();
   const { resource } = read;
   if (resource.status === 'loading') return <Loading />;
@@ -94,7 +95,7 @@ export function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
   );
 }
 
-export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
+function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
   const { t } = miningPoolCopy.useCopy();
   const [rig, setRig] = useState('');
   const { resource } = read;
@@ -162,7 +163,7 @@ export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
  * The account's miner secret, which the rig sends as its password. A new one is shown once, here, with its copy button;
  * after that the room only says when it was issued. Issuing again replaces it, and the old one stops working.
  */
-export function MinerSecretView({
+function MinerSecretView({
   read,
   issue,
   initial = null,
@@ -222,8 +223,8 @@ export function MinerSecretView({
 /** Copying one value to the clipboard: done or failed for two seconds, then idle again. Nothing to copy does nothing. */
 export function useCopyValue(value: string | null) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const [copies, setCopies] = useState(0);
+  useTimeout(() => setState('idle'), state === 'idle' ? null : 2000, copies);
   async function copy() {
     if (value === null) return;
     try {
@@ -232,8 +233,7 @@ export function useCopyValue(value: string | null) {
     } catch {
       setState('failed');
     }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), 2000);
+    setCopies((n) => n + 1);
   }
   return { state, copy };
 }
@@ -292,13 +292,7 @@ export type Probe = { state: ProbeState; press: () => void };
 export function usePoolProbe(): Probe {
   const api = useApi();
   const [state, setState] = useState<ProbeState>({ status: 'idle' });
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   async function press() {
     const last = state.status === 'done' ? state.probe : state.status === 'idle' ? null : state.last;
     setState({ status: 'busy', last });
@@ -309,7 +303,7 @@ export function usePoolProbe(): Probe {
   return { state, press: () => void press() };
 }
 
-export function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
+function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
   const { t } = miningPoolCopy.useCopy();
   const code = state.status === 'failed' ? state.failure.code : undefined;
   const refusal = code !== undefined && Object.hasOwn(PROBE_REFUSALS, code) ? PROBE_REFUSALS[code] : undefined;

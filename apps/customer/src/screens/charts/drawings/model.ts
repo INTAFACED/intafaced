@@ -29,7 +29,7 @@ export type DrawingKind =
   | 'brush';
 
 export type PatternVariant = 'abcd' | 'xabcd';
-/** Colour as a token name; the canvas reads the token (`--if-*`), never a literal. */
+/** Colour as a token name; the canvas reads the token (`--lit-*`, `--market-*`), never a literal. */
 export type Tone = 'accent' | 'up' | 'down' | 'text';
 export const TONES: readonly Tone[] = ['accent', 'up', 'down', 'text'];
 
@@ -103,11 +103,11 @@ export const TEXT_SIZES: readonly number[] = [12, 14, 18, 24];
  * The kinds that may be drawn on an indicator pane: lines and text read the same on any scale. The rest (Fibonacci levels,
  * positions, patterns, shapes, measure, brush) read a price, so they stay on the price pane and refuse anywhere else.
  */
-export const PANE_KINDS: readonly DrawingKind[] = ['horizontal', 'ray', 'vertical', 'cross', 'trend', 'info', 'text'];
+const PANE_KINDS: readonly DrawingKind[] = ['horizontal', 'ray', 'vertical', 'cross', 'trend', 'info', 'text'];
 export const allowedOnPane = (kind: DrawingKind, pane: number): boolean => pane === 0 || PANE_KINDS.includes(kind);
 
 /** The tone a new drawing takes: positions show their profit side and loss side; text the neutral one; the rest the accent. */
-export function toneFor(kind: DrawingKind): Tone {
+function toneFor(kind: DrawingKind): Tone {
   if (kind === 'long') return 'up';
   if (kind === 'short') return 'down';
   if (kind === 'text') return 'text';
@@ -139,7 +139,7 @@ export function makeDrawing(
 }
 
 /** A stored drawing's kind, shown in the tree and the toolbar. */
-export const KIND_KEYS: readonly DrawingKind[] = [
+const KIND_KEYS: readonly DrawingKind[] = [
   'horizontal',
   'ray',
   'vertical',
@@ -211,7 +211,7 @@ export type Result = { doc: DrawingDoc } | { refused: ModelRefusal };
 export const isRefused = (r: Result): r is { refused: ModelRefusal } => 'refused' in r;
 
 /** Two consecutive identical points, or three collinear pitchfork points, refuse. */
-export function degenerate(kind: DrawingKind, points: readonly Pt[]): boolean {
+function degenerate(kind: DrawingKind, points: readonly Pt[]): boolean {
   for (let i = 1; i < points.length; i += 1) {
     if (points[i]!.time === points[i - 1]!.time && points[i]!.price === points[i - 1]!.price) return true;
   }
@@ -323,7 +323,7 @@ export function barIndexAt(barTimes: readonly number[], time: number): number | 
 }
 
 /** The index of the bar at or nearest a time. The loaded bars are sorted by time. */
-export function nearestIndex(barTimes: readonly number[], time: number): number {
+function nearestIndex(barTimes: readonly number[], time: number): number {
   let lo = 0;
   let hi = barTimes.length - 1;
   if (hi < 0) return 0;

@@ -34,20 +34,23 @@
  * Ranking is the owner's formula and stays blank on live (`trade.adl_unconfigured`).
  * `TEST_ADL_RANKING` exists for the test rig and says so in its label.
  */
+import { claimRow } from '@intafaced/db';
 import {
   div,
   formatAmount,
   mul,
   parseAmount,
   positionCollateralAccount,
-  recipes,
+  refusedWith,
   type Amount,
   type LedgerClient,
 } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { Sql, TransactionSql } from 'postgres';
 import type { AdlBankruptPosition, AdlCandidate, AdlReducePort } from './adl-last-resort.js';
 import { unrealizedPnl } from './liquidation-planner.js';
-import { isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
+import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import { payOrOweProfit } from './futures-payouts.js';
 
 export const ADL_PAIR_REPLAYED = 'trade.adl_pair_replayed' as const;
 
@@ -202,16 +205,21 @@ export interface AdlPairReducer extends AdlReducePort {
   replayPlanned(positionId: string): Promise<boolean>;
 }
 
+async function listPlannedPairIds(sql: Sql, positionId: string): Promise<readonly string[]> {
+  const rows = await sql<{ pair_id: string }[]>`
+    SELECT pair_id FROM trade.futures_adl_pairs
+     WHERE state = 'planned' AND (bankrupt_position_id = ${positionId} OR candidate_position_id = ${positionId})
+     ORDER BY created_at, pair_id
+  `;
+  return rows.map((r) => r.pair_id);
+}
+
 /**
  * The ADL reducer on Postgres and the ledger: plan the pair under both row
  * locks, post its legs, then apply both rows. See the header.
  */
-export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>): AdlPairReducer {
-  async function lockPair(tx: TransactionSql, a: string, b: string): Promise<Map<string, PositionRow>> {
-    await tx`SELECT p.id FROM trade.positions p WHERE p.id IN (${a}, ${b}) ORDER BY p.id FOR UPDATE OF p`;
-    // Read the rows and their holds in a second statement, after the locks. Under READ COMMITTED a statement's
-    // subqueries see the snapshot taken before its lock wait, so a rung or claim the lock holder committed
-    // meanwhile would be missed if hold_free were read in the locking statement itself.
+export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'balance' | 'getTxByKey'> & RecipePoster): AdlPairReducer {
+  async function readLockedPair(tx: TransactionSql, a: string, b: string): Promise<Map<string, PositionRow>> {
     const rows = await tx<PositionRow[]>`
       SELECT p.id, p.user_id, p.market_id, p.side, p.status, p.size, p.entry_price, p.margin_current, p.margin_initial,
              p.margin_asset, p.margin_adjust_seq, p.margin_adjust_request,
@@ -219,54 +227,70 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
              (${holdFree(tx, true)}) AS hold_free_bankrupt
         FROM trade.positions p
        WHERE p.id IN (${a}, ${b})
+       ORDER BY p.id
+         FOR UPDATE OF p
     `;
     return new Map(rows.map((r) => [r.id, r]));
   }
 
+  async function lockPair(tx: TransactionSql, a: string, b: string): Promise<Map<string, PositionRow>> {
+    await tx`SELECT p.id FROM trade.positions p WHERE p.id IN (${a}, ${b}) ORDER BY p.id FOR UPDATE OF p`;
+    return readLockedPair(tx, a, b);
+  }
+
   /** Plan one pair. Null when the rows no longer allow one (nothing is written). */
   async function plan(input: { bankruptPositionId: string; candidatePositionId: string; maxSize: Amount; disclosureEventId: string }) {
-    return sql.begin(async (tx) => {
-      const rows = await lockPair(tx, input.bankruptPositionId, input.candidatePositionId);
-      const b = rows.get(input.bankruptPositionId);
-      const c = rows.get(input.candidatePositionId);
-      if (!b || !c) return null;
-      if (b.status !== 'open' || c.status !== 'open' || !b.hold_free_bankrupt || !c.hold_free) return null;
-      if (b.margin_adjust_request != null || c.margin_adjust_request != null) return null;
-      if (b.market_id !== c.market_id || b.margin_asset !== c.margin_asset || b.side === c.side || b.user_id === c.user_id) return null;
+    return claimRow(sql, {
+      lock: (tx) => tx`
+        SELECT p.id FROM trade.positions p
+         WHERE p.id IN (${input.bankruptPositionId}, ${input.candidatePositionId})
+         ORDER BY p.id
+           FOR UPDATE OF p
+      `,
+      decide: async (_locked, tx) => {
+        const rows = await readLockedPair(tx, input.bankruptPositionId, input.candidatePositionId);
+        const b = rows.get(input.bankruptPositionId);
+        const c = rows.get(input.candidatePositionId);
+        if (!b || !c) return null;
+        if (b.status !== 'open' || c.status !== 'open' || !b.hold_free_bankrupt || !c.hold_free) return null;
+        if (b.margin_adjust_request != null || c.margin_adjust_request != null) return null;
+        if (b.market_id !== c.market_id || b.margin_asset !== c.margin_asset || b.side === c.side || b.user_id === c.user_id) return null;
 
-      const bSize = parseAmount(b.size);
-      const cSize = parseAmount(c.size);
-      const bMargin = parseAmount(b.margin_current);
-      const cMargin = parseAmount(c.margin_current);
-      const price = bankruptcyPrice(b.side, bSize, parseAmount(b.entry_price), bMargin);
-      if (price == null) return null;
-      let size = input.maxSize;
-      if (size > bSize) size = bSize;
-      if (size > cSize) size = cSize;
-      if (size <= 0n) return null;
-      const profit = unrealizedPnl(c.side, size, parseAmount(c.entry_price), price);
-      if (profit <= 0n) return null;
+        const bSize = parseAmount(b.size);
+        const cSize = parseAmount(c.size);
+        const bMargin = parseAmount(b.margin_current);
+        const cMargin = parseAmount(c.margin_current);
+        const price = bankruptcyPrice(b.side, bSize, parseAmount(b.entry_price), bMargin);
+        if (price == null) return null;
+        let size = input.maxSize;
+        if (size > bSize) size = bSize;
+        if (size > cSize) size = cSize;
+        if (size <= 0n) return null;
+        const profit = unrealizedPnl(c.side, size, parseAmount(c.entry_price), price);
+        if (profit <= 0n) return null;
 
-      const [counted] = await tx<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM trade.futures_adl_pairs WHERE bankrupt_position_id = ${b.id}
-      `;
-      const ordinal = (counted?.n ?? 0) + 1;
-      const pairId = `futures.adl:${b.id}:${ordinal}:${c.id}`;
-      await tx`
-        INSERT INTO trade.futures_adl_pairs (
-          pair_id, ordinal, bankrupt_position_id, bankrupt_user_id, candidate_position_id, candidate_user_id, asset_id,
-          size, bankruptcy_price, bankrupt_margin_taken, bankrupt_initial_taken, candidate_margin_released,
-          candidate_initial_released, candidate_release_sequence, candidate_profit, disclosure_event_id
-        ) VALUES (
-          ${pairId}, ${ordinal}, ${b.id}, ${b.user_id}, ${c.id}, ${c.user_id}, ${b.margin_asset},
-          ${formatAmount(size)}, ${formatAmount(price)},
-          ${formatAmount(share(bMargin, size, bSize))}, ${formatAmount(share(parseAmount(b.margin_initial), size, bSize))},
-          ${formatAmount(share(cMargin, size, cSize))}, ${formatAmount(share(parseAmount(c.margin_initial), size, cSize))},
-          ${Number(c.margin_adjust_seq) + 1}, ${formatAmount(profit)}, ${input.disclosureEventId}
-        )
-      `;
-      const [row] = await tx<PairRow[]>`SELECT * FROM trade.futures_adl_pairs WHERE pair_id = ${pairId}`;
-      return row!;
+        const existingPairs = await tx<{ pair_id: string }[]>`
+          SELECT pair_id FROM trade.futures_adl_pairs WHERE bankrupt_position_id = ${b.id} ORDER BY pair_id FOR UPDATE
+        `;
+        const ordinal = existingPairs.length + 1;
+        const pairId = `futures.adl:${b.id}:${ordinal}:${c.id}`;
+        const [row] = await tx<PairRow[]>`
+          INSERT INTO trade.futures_adl_pairs (
+            pair_id, ordinal, bankrupt_position_id, bankrupt_user_id, candidate_position_id, candidate_user_id, asset_id,
+            size, bankruptcy_price, bankrupt_margin_taken, bankrupt_initial_taken, candidate_margin_released,
+            candidate_initial_released, candidate_release_sequence, candidate_profit, disclosure_event_id
+          ) VALUES (
+            ${pairId}, ${ordinal}, ${b.id}, ${b.user_id}, ${c.id}, ${c.user_id}, ${b.margin_asset},
+            ${formatAmount(size)}, ${formatAmount(price)},
+            ${formatAmount(share(bMargin, size, bSize))}, ${formatAmount(share(parseAmount(b.margin_initial), size, bSize))},
+            ${formatAmount(share(cMargin, size, cSize))}, ${formatAmount(share(parseAmount(c.margin_initial), size, cSize))},
+            ${Number(c.margin_adjust_seq) + 1}, ${formatAmount(profit)}, ${input.disclosureEventId}
+          )
+          RETURNING *
+        `;
+        if (!row) throw new Error(`ADL pair ${pairId} missing after insert`);
+        return row;
+      },
     });
   }
 
@@ -290,124 +314,115 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
    * Not covered: funding that pays the bankrupt after the plan stays in its collateral when the pair
    * closes it, as it does for any position a frozen period pays after its close.
    */
-  async function drive(pair: PairRow): Promise<'applied' | 'abandoned' | 'gone'> {
-    const size = parseAmount(pair.size);
-    const taken = parseAmount(pair.bankrupt_margin_taken);
-    const loss = recipes.futuresRealizeLoss({
-      positionId: pair.bankrupt_position_id,
-      userId: pair.bankrupt_user_id,
-      assetId: pair.asset_id,
-      fromMargin: taken,
-      fromInsurance: 0n,
-      lossId: `${pair.pair_id}:loss`,
-    });
-    const release = (amount: Amount) =>
-      recipes.futuresMarginRelease({
-        positionId: pair.candidate_position_id,
-        userId: pair.candidate_user_id,
-        assetId: pair.asset_id,
-        amount,
-        sequence: pair.candidate_release_sequence,
-      });
-    return sql.begin(async (tx) => {
-      const [still] = await tx<{ state: string }[]>`
-        SELECT state FROM trade.futures_adl_pairs WHERE pair_id = ${pair.pair_id} FOR UPDATE
-      `;
-      if (still?.state !== 'planned') return 'gone';
-      const rows = await lockPair(tx, pair.bankrupt_position_id, pair.candidate_position_id);
-      const fullCandidate = parseAmount(rows.get(pair.candidate_position_id)?.size ?? '0') === size;
-      let released = parseAmount(pair.candidate_margin_released);
+  async function drive(pairId: string): Promise<'applied' | 'abandoned' | 'gone'> {
+    return claimRow(sql, {
+      lock: (tx) => tx<PairRow[]>`
+        SELECT * FROM trade.futures_adl_pairs WHERE pair_id = ${pairId} FOR UPDATE
+      `,
+      decide: async ([pair], tx) => {
+        if (!pair || pair.state !== 'planned') return 'gone';
+        const size = parseAmount(pair.size);
+        const taken = parseAmount(pair.bankrupt_margin_taken);
+        const loss = futuresLossCall({
+          positionId: pair.bankrupt_position_id,
+          userId: pair.bankrupt_user_id,
+          assetId: pair.asset_id,
+          fromMargin: taken,
+          fromInsurance: 0n,
+          lossId: `${pair.pair_id}:loss`,
+        });
+        const lossKey = callKey(loss);
+        const release = (amount: Amount) =>
+          futuresReleaseCall({
+            releaseId: pair.candidate_release_sequence,
+            positionId: pair.candidate_position_id,
+            userId: pair.candidate_user_id,
+            assetId: pair.asset_id,
+            amount,
+          });
+        const rows = await lockPair(tx, pair.bankrupt_position_id, pair.candidate_position_id);
+        const fullCandidate = parseAmount(rows.get(pair.candidate_position_id)?.size ?? '0') === size;
+        let released = parseAmount(pair.candidate_margin_released);
 
-      if (taken > 0n && !(await ledger.getTxByKey(loss.idempotencyKey))) {
-        try {
-          await ledger.post(loss);
-        } catch (err) {
-          if (!isInsufficientFunds(err)) throw err;
-          // The ledger checks the key before the funds, so a refusal for funds means this key had not
-          // posted when it checked. An earlier attempt whose outcome was unknown may have landed since,
-          // so look once more: only a loss that is still unposted abandons the pair.
-          if (!(await ledger.getTxByKey(loss.idempotencyKey))) {
-            await tx`
-              UPDATE trade.futures_adl_pairs SET state = 'abandoned', abandoned_at = now() WHERE pair_id = ${pair.pair_id}
-            `;
-            return 'abandoned';
+        if (taken > 0n && !(await ledger.getTxByKey(lossKey))) {
+          try {
+            await ledger.postRecipe(loss);
+          } catch (err) {
+            if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
+            if (!(await ledger.getTxByKey(lossKey))) {
+              await tx`
+                UPDATE trade.futures_adl_pairs SET state = 'abandoned', abandoned_at = now() WHERE pair_id = ${pair.pair_id}
+              `;
+              return 'abandoned';
+            }
           }
         }
-      }
 
-      const posted = await ledger.getTxByKey(release(1n).idempotencyKey);
-      if (posted) {
-        // Posted on an earlier run whose row writes rolled back: the amount that posted is the ledger's,
-        // not the column's (an adjusted amount is written in the same transaction and may not have committed).
-        released = posted.entries[0]!.amount;
-      } else {
-        const held = await collateral(pair.candidate_user_id, pair.asset_id, pair.candidate_position_id);
-        released = fullCandidate || held < released ? held : released;
-        if (released > 0n) await ledger.post(release(released));
-      }
-      await tx`
-        UPDATE trade.futures_adl_pairs SET candidate_margin_released = ${formatAmount(released)}::numeric
-         WHERE pair_id = ${pair.pair_id} AND candidate_margin_released <> ${formatAmount(released)}::numeric
-      `;
+        const posted = await ledger.getTxByKey(callKey(release(1n)));
+        const firstEntry = posted?.entries[0];
+        if (firstEntry) {
+          released = firstEntry.amount;
+        } else {
+          const held = await collateral(pair.candidate_user_id, pair.asset_id, pair.candidate_position_id);
+          released = fullCandidate || held < released ? held : released;
+          if (released > 0n) await ledger.postRecipe(release(released));
+        }
+        await tx`
+          UPDATE trade.futures_adl_pairs SET candidate_margin_released = ${formatAmount(released)}::numeric
+           WHERE pair_id = ${pair.pair_id} AND candidate_margin_released <> ${formatAmount(released)}::numeric
+        `;
 
-      await payOrOweProfit({
-        tx,
-        ledger,
-        profitId: `${pair.pair_id}:profit`,
-        positionId: pair.candidate_position_id,
-        userId: pair.candidate_user_id,
-        assetId: pair.asset_id,
-        amount: parseAmount(pair.candidate_profit),
-      });
-      // A full close keeps the row's size and margins as they were and only closes it, as
-      // every other close does (`positions_size_positive_ck`); a partial pair subtracts.
-      const moved = await tx`
-        UPDATE trade.positions
-           SET size = CASE WHEN size = ${formatAmount(size)}::numeric THEN size ELSE size - ${formatAmount(size)}::numeric END,
-               margin_current = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_current
-                                     ELSE margin_current - ${pair.bankrupt_margin_taken}::numeric END,
-               margin_initial = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_initial
-                                     ELSE margin_initial - ${pair.bankrupt_initial_taken}::numeric END,
-               status = CASE WHEN size = ${formatAmount(size)}::numeric THEN 'closed' ELSE status END,
-               closed_at = CASE WHEN size = ${formatAmount(size)}::numeric THEN now() ELSE closed_at END,
-               updated_at = now()
-         WHERE id = ${pair.bankrupt_position_id} AND status = 'open'
-           AND size >= ${formatAmount(size)}::numeric AND margin_current >= ${pair.bankrupt_margin_taken}::numeric
-      `;
-      const movedCandidate = await tx`
-        UPDATE trade.positions
-           SET size = CASE WHEN size = ${formatAmount(size)}::numeric THEN size ELSE size - ${formatAmount(size)}::numeric END,
-               margin_current = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_current
-                                     ELSE margin_current - ${formatAmount(released)}::numeric END,
-               margin_initial = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_initial
-                                     ELSE margin_initial - ${pair.candidate_initial_released}::numeric END,
-               margin_adjust_seq = GREATEST(margin_adjust_seq, ${pair.candidate_release_sequence}),
-               status = CASE WHEN size = ${formatAmount(size)}::numeric THEN 'closed' ELSE status END,
-               closed_at = CASE WHEN size = ${formatAmount(size)}::numeric THEN now() ELSE closed_at END,
-               updated_at = now()
-         WHERE id = ${pair.candidate_position_id} AND status = 'open'
-           AND size >= ${formatAmount(size)}::numeric AND margin_current >= ${formatAmount(released)}::numeric
-      `;
-      if (moved.count !== 1 || movedCandidate.count !== 1) {
-        // A leg posted and a row no longer holds what the plan took from it. Throwing rolls the row
-        // moves back and keeps the pair planned (and both positions held) for the next tick and the operator.
-        throw new Error(`ADL pair ${pair.pair_id} posted but a position row no longer matches its plan`);
-      }
-      await tx`
-        UPDATE trade.futures_adl_pairs SET state = 'applied', applied_at = now() WHERE pair_id = ${pair.pair_id}
-      `;
-      return 'applied';
+        await payOrOweProfit({
+          tx,
+          ledger,
+          profitId: `${pair.pair_id}:profit`,
+          positionId: pair.candidate_position_id,
+          userId: pair.candidate_user_id,
+          assetId: pair.asset_id,
+          amount: parseAmount(pair.candidate_profit),
+        });
+        const moved = await tx`
+          UPDATE trade.positions
+             SET size = CASE WHEN size = ${formatAmount(size)}::numeric THEN size ELSE size - ${formatAmount(size)}::numeric END,
+                 margin_current = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_current
+                                       ELSE margin_current - ${pair.bankrupt_margin_taken}::numeric END,
+                 margin_initial = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_initial
+                                       ELSE margin_initial - ${pair.bankrupt_initial_taken}::numeric END,
+                 status = CASE WHEN size = ${formatAmount(size)}::numeric THEN 'closed' ELSE status END,
+                 closed_at = CASE WHEN size = ${formatAmount(size)}::numeric THEN now() ELSE closed_at END,
+                 updated_at = now()
+           WHERE id = ${pair.bankrupt_position_id} AND status = 'open'
+             AND size >= ${formatAmount(size)}::numeric AND margin_current >= ${pair.bankrupt_margin_taken}::numeric
+        `;
+        const movedCandidate = await tx`
+          UPDATE trade.positions
+             SET size = CASE WHEN size = ${formatAmount(size)}::numeric THEN size ELSE size - ${formatAmount(size)}::numeric END,
+                 margin_current = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_current
+                                       ELSE margin_current - ${formatAmount(released)}::numeric END,
+                 margin_initial = CASE WHEN size = ${formatAmount(size)}::numeric THEN margin_initial
+                                       ELSE margin_initial - ${pair.candidate_initial_released}::numeric END,
+                 margin_adjust_seq = GREATEST(margin_adjust_seq, ${pair.candidate_release_sequence}),
+                 status = CASE WHEN size = ${formatAmount(size)}::numeric THEN 'closed' ELSE status END,
+                 closed_at = CASE WHEN size = ${formatAmount(size)}::numeric THEN now() ELSE closed_at END,
+                 updated_at = now()
+           WHERE id = ${pair.candidate_position_id} AND status = 'open'
+             AND size >= ${formatAmount(size)}::numeric AND margin_current >= ${formatAmount(released)}::numeric
+        `;
+        if (moved.count !== 1 || movedCandidate.count !== 1) {
+          throw new Error(`ADL pair ${pair.pair_id} posted but a position row no longer matches its plan`);
+        }
+        await tx`
+          UPDATE trade.futures_adl_pairs SET state = 'applied', applied_at = now() WHERE pair_id = ${pair.pair_id}
+        `;
+        return 'applied';
+      },
     });
   }
 
   async function replayPlanned(positionId: string): Promise<boolean> {
-    const planned = await sql<PairRow[]>`
-      SELECT * FROM trade.futures_adl_pairs
-       WHERE state = 'planned' AND (bankrupt_position_id = ${positionId} OR candidate_position_id = ${positionId})
-       ORDER BY created_at, pair_id
-    `;
-    for (const pair of planned) await drive(pair);
-    return planned.length > 0;
+    const plannedIds = await listPlannedPairIds(sql, positionId);
+    for (const pairId of plannedIds) await drive(pairId);
+    return plannedIds.length > 0;
   }
 
   return {
@@ -423,8 +438,7 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
         disclosureEventId: input.disclosureEventId,
       });
       if (!pair) return { sizeClosed: 0n };
-      // An abandoned pair moved nothing; the next tick plans again from the moved rows.
-      return { sizeClosed: (await drive(pair)) === 'applied' ? parseAmount(pair.size) : 0n };
+      return { sizeClosed: (await drive(pair.pair_id)) === 'applied' ? parseAmount(pair.size) : 0n };
     },
   };
 }

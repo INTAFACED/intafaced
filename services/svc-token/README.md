@@ -115,7 +115,7 @@ One epoch is **1 day** (`EMISSIONS_EPOCH_MS`, default `86400000` — owner-prese
 
 ## Ledger
 
-Every recipe this service invokes, and what it touches:
+Every recipe this service invokes, and what it touches. svc-token names each one and its inputs on svc-ledger's `postRecipe` door (`TokenLedger` in `src/ledger-client.ts`); the ledger builds the post. It holds no raw `post`.
 
 | Recipe               | Reason code               | Accounts                             |
 | -------------------- | ------------------------- | ------------------------------------ |
@@ -124,9 +124,9 @@ Every recipe this service invokes, and what it touches:
 | `sweepFeesToRewards` | `token.fee.swept`         | `houseFees(module)` → rewards engine |
 | `rewardPay`          | `token.yield.distributed` | rewards engine → user available      |
 | `burn`               | `token.burn`              | rewards engine → burn account        |
-| `mintEmission`       | `token.emission`          | mint boundary → destination          |
+| `mintEmission`       | `token.emission`          | mint boundary → rewards engine       |
 
-> **This PR adds one recipe to `packages/ledger-client`:** `sweepFeesToRewards`. Strictly §15.2 said a shared-package change should be its own PR first — flagging it rather than burying it. It exists because real yield must demonstrably come from fees the platform earned, and the trail from `houseFees(module)` to a user's balance should be two queryable ledger transactions rather than one opaque one.
+> `sweepFeesToRewards` exists because real yield must demonstrably come from fees the platform earned, and the trail from `houseFees(module)` to a user's balance should be two queryable ledger transactions rather than one opaque one.
 
 ### Why staking value lives in the ledger
 

@@ -146,8 +146,7 @@ fn door_over(
 }
 
 fn bank_with(approvals: Option<FakeIdentity>) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let people = People::default();
     for (n, handle) in [(OWNER, "owner"), (MEMBER, "member")] {
@@ -611,6 +610,7 @@ fn n3_four_formats_carry_the_partner_statements_closing_balance_and_line_count_a
             moved_at: door::system_now(),
             label: svc_bank::partner::LABEL,
             payees: None,
+            sent_to: None,
         };
         partner.book.note(&format!("business:{a}"), line);
     }

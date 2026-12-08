@@ -10,15 +10,10 @@
  * 7. Collision: none — public-rest.test.ts covers the stats-present path at runtime
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseAmount } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
-import { presentTicker } from '../public-rest.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, '..', 'public-rest.ts'), 'utf8');
+import { fakeMarket, presentTicker } from '../public-rest.js';
+import { publicRestDoor } from './testing/doors.js';
 
 const print = {
   id: 'p1',
@@ -40,9 +35,35 @@ describe('presentTicker does not invent 24h rollups', () => {
       }
     }
   });
+});
 
-  it('does not copy last print into high/low', () => {
-    expect(src).not.toMatch(/high:\s*lastPrice/);
-    expect(src).not.toMatch(/low:\s*lastPrice/);
+const ROLLUPS = ['high', 'low', 'vwap', 'open', 'baseVolume', 'quoteVolume', 'change', 'percentage', 'average'] as const;
+
+describe('both ticker doors serve null rollups, never the last print, when no 24 h stats are read', () => {
+  it('GET /ticker/:symbol and GET /tickers, with no stats reader, a failing one and one with no row for the market', async () => {
+    const market = fakeMarket({ id: 'mkt-1', symbol: 'BTC/USDT' });
+    const base = {
+      markets: async () => [market],
+      marketBySymbol: async (symbol: string) => (symbol === market.symbol ? market : null),
+      depth: async () => ({ bids: [], asks: [], sequence: 1 }),
+      publicTape: async () => [print],
+    };
+    const readers = {
+      none: {},
+      failing: { tickerStats: async () => Promise.reject(new Error('stats down')) },
+      empty: { tickerStats: async () => new Map() },
+    };
+    for (const [name, reader] of Object.entries(readers)) {
+      const app = await publicRestDoor({ ...base, ...reader });
+      const one = await app.inject({ method: 'GET', url: `/api/v1/ticker/${encodeURIComponent(market.symbol)}` });
+      const many = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=10' });
+      expect(one.statusCode, name).toBe(200);
+      expect(many.statusCode, name).toBe(200);
+      for (const wire of [one.json(), many.json()[market.symbol]]) {
+        expect(wire.last, name).toBe('100.5');
+        for (const field of ROLLUPS) expect(wire[field], `${name} ${field}`).toBeNull();
+      }
+      await app.close();
+    }
   });
 });

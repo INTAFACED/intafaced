@@ -13,6 +13,7 @@ import { P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
 import { confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
 import { CounterpartyStateUnavailableError, memoryCounterpartyState } from './counterparty-state.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * #4689: a take against an ad whose maker is frozen, closed or unknown to identity is refused before anything is
@@ -69,7 +70,7 @@ describe('svc-p2p take refuses a maker who may not trade (#4689)', () => {
         recipes.deposit({ userId: ownerId, assetId: ASSET, amount: parseAmount('100'), rail: 'test', railRef: `${ownerId}:fund` }),
       );
     }
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {

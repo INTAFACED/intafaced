@@ -14,9 +14,9 @@ import { isRecord } from '@intafaced/contracts/guards';
 export type { NoticeCategory };
 
 /** svc-notify's bounds: at most 20 categories, ids like `new-listings`, names up to 60 characters. */
-export const CATEGORIES_MAX = NOTICE_CATEGORIES_MAX;
+const CATEGORIES_MAX = NOTICE_CATEGORIES_MAX;
 export const CATEGORY_ID = NOTICE_CATEGORY_ID;
-export const CATEGORY_NAME_MAX = 60;
+const CATEGORY_NAME_MAX = 60;
 export const CATEGORIES_REASON_MAX = STATUS_PAGE_REASON_MAX;
 
 /** Who an announcement is for: everyone on the public board, or P2P merchants alone, signed in. */

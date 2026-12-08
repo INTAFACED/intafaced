@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -89,7 +90,7 @@ describe('merchant team reads, list pages, and stored detail', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -99,7 +100,7 @@ describe('merchant team reads, list pages, and stored detail', () => {
     router = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       undefined,
       undefined,
@@ -329,7 +330,14 @@ describe('merchant team reads, list pages, and stored detail', () => {
       code: 'pay.list_amount_invalid',
     });
 
+    // The reference the merchant typed comes back on both reads; a payment created without one reads null.
+    const listed = (await owner.payment.list({ merchantId: mine.id, limit: 10 })).items;
+    expect(listed.find((item) => item.id === other.id)?.customerRef).toBe('cust-beta');
+    expect(listed.find((item) => item.id === named.id)?.customerRef).toBeNull();
+    expect((await owner.payment.get({ paymentId: other.id })).customerRef).toBe('cust-beta');
+
     const detail = await owner.payment.get({ paymentId: named.id });
+    expect(detail.customerRef).toBeNull();
     expect(detail.railRef).toEqual(expect.any(String));
     expect(detail.attempts).toHaveLength(1);
     expect(detail.attempts[0]).toMatchObject({ status: 'authorized', mapsTo: 'authorized' });

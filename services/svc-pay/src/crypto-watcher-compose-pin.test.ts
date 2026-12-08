@@ -25,22 +25,12 @@ function payServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-pay');
 }
 
-const ENABLED = 'PAY_CRYPTO_WATCHER_ENABLED';
-const INTERVAL = 'PAY_CRYPTO_WATCHER_INTERVAL_MS';
 const ENABLED_LINE = /^\s+PAY_CRYPTO_WATCHER_ENABLED:\s*\$\{PAY_CRYPTO_WATCHER_ENABLED:-true\}\s*$/gm;
 const INTERVAL_LINE = /^\s+PAY_CRYPTO_WATCHER_INTERVAL_MS:\s*\$\{PAY_CRYPTO_WATCHER_INTERVAL_MS:-2000\}\s*$/gm;
 
 describe('compose crypto watcher flags for svc-pay', () => {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const envTs = readFileSync(join(ROOT, 'services/svc-pay/src/env.ts'), 'utf8');
   const block = payServiceBlock(compose);
-
-  it('env.ts still declares the flags this pin tracks, matching compose defaults', () => {
-    expect(envTs).toMatch(new RegExp(`${ENABLED}:\\s*z\\.enum\\(\\['true',\\s*'false'\\]\\)\\.default\\('true'\\)`));
-    expect(envTs).toMatch(
-      new RegExp(`${INTERVAL}:\\s*z\\.coerce\\.number\\(\\)\\.int\\(\\)\\.min\\(500\\)\\.max\\(60_000\\)\\.default\\(2_000\\)`),
-    );
-  });
 
   it('compose svc-pay block passes both flags from the host, unique keys once', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-pay/);

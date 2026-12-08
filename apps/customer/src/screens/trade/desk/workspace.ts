@@ -7,11 +7,13 @@
  * takes whatever space is left, so it has no width of its own.
  */
 
-export const WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
+import { deskLinksSchema, type DeskLinks } from '@intafaced/contracts/desk-layouts-preferences';
+
+const WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export type SizedWidget = Exclude<WidgetId, 'chart'>;
 
-export const PRESET_IDS = ['classic', 'advanced'] as const;
+const PRESET_IDS = ['classic', 'advanced'] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
 export interface DeskLayout {
@@ -22,12 +24,14 @@ export interface DeskLayout {
   readonly order: readonly WidgetId[];
   /** Width in rem of each shown widget except the chart. */
   readonly widths: Readonly<Partial<Record<SizedWidget, number>>>;
+  /** The panels' link groups (`link-groups.ts`); none when absent. */
+  readonly links?: DeskLinks;
 }
 
-export const WIDTH_MIN = 10;
-export const WIDTH_MAX = 32;
+const WIDTH_MIN = 10;
+const WIDTH_MAX = 32;
 /** The fixed-width widgets together never take more than this, so the chart and its ticket always keep room. */
-export const FIXED_TOTAL_MAX = 56;
+const FIXED_TOTAL_MAX = 56;
 
 /** Classic is today's desk (markets | chart and ticket | book, 216 and 264 px at the 16 px root); Advanced adds the tape. */
 const PRESETS: Record<PresetId, DeskLayout> = {
@@ -79,7 +83,11 @@ export function isDeskLayout(value: unknown): value is DeskLayout {
     total += width;
     return true;
   });
-  return each && total <= FIXED_TOTAL_MAX;
+  if (!each || total > FIXED_TOTAL_MAX) return false;
+  // Link groups, when there are any, are the contract's shape and name only panels the desk shows.
+  if (layout.links === undefined) return true;
+  const links = deskLinksSchema.safeParse(layout.links);
+  return links.success && WIDGET_IDS.every((panel) => links.data.members[panel] === undefined || order.includes(panel));
 }
 
 /** Dropping one widget on another swaps their places; the rest stay where they are. */
@@ -102,9 +110,4 @@ export function resizeWidget(layout: DeskLayout, id: SizedWidget, deltaRem: numb
   const next = Math.round(Math.min(ceiling, Math.max(WIDTH_MIN, current + deltaRem)) * 4) / 4;
   if (next === current) return layout;
   return { ...layout, widths: { ...layout.widths, [id]: next } };
-}
-
-/** The grid's columns for the layout, start to end. */
-export function gridColumns(layout: DeskLayout): string {
-  return layout.order.map((id) => (id === 'chart' ? 'minmax(0, 1fr)' : `${layout.widths[id]}rem`)).join(' ');
 }

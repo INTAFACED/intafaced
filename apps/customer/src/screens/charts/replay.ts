@@ -6,13 +6,14 @@
  * Replay takes its own copy of the bars when it starts. Bars that arrive later (older history prepended when panning, a
  * polled window that slides) do not move the cut or the "bar N of M" count while replay runs.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Candle } from '../../data/types';
+import { useInterval } from '../../shared/outside';
 
 export const REPLAY_SPEEDS = [1, 2, 4, 10] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
 /** One bar per second at 1x. */
-export const REPLAY_STEP_MS = 1000;
+const REPLAY_STEP_MS = 1000;
 
 export interface Replay {
   /** The bars as they were when replay started. Frozen: the cut and the total never move under the person. */
@@ -47,7 +48,7 @@ export const replayBars = (bars: readonly Candle[], replay: Replay | null): read
   replay ? replay.bars.slice(0, replay.position + 1) : bars;
 
 /** One step of the clock: forward one bar, stopping at the newest bar of the frozen set. */
-export function advance(now: Replay): Replay {
+function advance(now: Replay): Replay {
   const position = Math.min(now.bars.length - 1, now.position + 1);
   return { ...now, position, playing: position < now.bars.length - 1 };
 }
@@ -57,11 +58,7 @@ export function useReplay() {
   const [replay, setReplay] = useState<Replay | null>(null);
   const playing = replay?.playing ?? false;
   const speed = replay?.speed ?? 1;
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setReplay((now) => (now ? advance(now) : now)), REPLAY_STEP_MS / speed);
-    return () => clearInterval(timer);
-  }, [playing, speed]);
+  useInterval(() => setReplay((now) => (now ? advance(now) : now)), playing ? REPLAY_STEP_MS / speed : null);
   return useMemo(
     () => ({
       replay,

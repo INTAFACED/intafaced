@@ -1,5 +1,5 @@
 // volt-room: /launch/requirements
-import { Tag } from '@intafaced/ui/lit';
+import { Tag, Text } from '@intafaced/ui/lit';
 import { ReadingTemplate, Tabs } from '@intafaced/ui/lit/templates';
 import { launchCopy } from '../launch-copy';
 import { launchDepthCopy } from '../launch-depth-copy';
@@ -31,7 +31,7 @@ export function LaunchRequirementsRoom({ paper }: { paper: boolean }) {
         title={routes.t('launchRequirements')}
         description={t('scope')}
         state={{ kind: 'ready' }}
-        meta={
+        section={
           <Tabs
             label={depth.t('sections')}
             current={preservePaperHref('/launch/requirements', paper)}
@@ -65,9 +65,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
         ]}
       />
       <section>
-        <h2>
+        <Text as="h2" variant="heading">
           <Copy k={orders ? 'ordersUnavailable' : 'launchUnavailable'} />
-        </h2>
+        </Text>
         <p>
           <Copy k={orders ? 'ordersBody' : 'launchBody'} />
         </p>
@@ -75,9 +75,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
           <Copy k="support" />
         </a>
         <section>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="required" />
-          </h3>
+          </Text>
           <dl className="lt-kv">
             {(['issuance', 'listing', 'sale'] as const).map((key) => (
               <div key={key}>
@@ -93,9 +93,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
               </div>
             ))}
           </dl>
-          <h4>
+          <Text as="h4" variant="label">
             <Copy k="details" />
-          </h4>
+          </Text>
           <p>
             <Copy k="detailsBody" />
           </p>
@@ -103,9 +103,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
       </section>
       <aside>
         <section>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k={orders ? 'returnTitle' : 'history'} />
-          </h3>
+          </Text>
           <p>
             <Copy k={orders ? 'returnBody' : 'historyBody'} />
           </p>
@@ -114,9 +114,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
           </a>
         </section>
         <section>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="market" />
-          </h3>
+          </Text>
           <p>
             <Copy k="marketBody" />
           </p>

@@ -45,8 +45,16 @@ pub trait Fetch: Send + Sync {
     fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError>;
 }
 
+/// The Fetch standard's redirect statuses: the ones `redirect: 'error'` turns into a network error.
+const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
+
 /// undici's own limits when no signal is set: five minutes for the headers and five for the body.
 const UNDICI_DEFAULT: Duration = Duration::from_secs(300);
+
+/// How long an idle kept-alive connection is reused: under Node's default `keepAliveTimeout` (5 s), so no request is sent
+/// on a connection a Node service is closing as idle. ureq's own default (15 s) let a call land on such a socket and fail
+/// as `fetch failed` (intafaced#12840: svc-agents' freeze read from svc-identity, refused `owner_freeze_unread`).
+pub const POOL_IDLE: Duration = Duration::from_secs(4);
 
 /// The real wire.
 pub struct UreqFetch {
@@ -64,6 +72,7 @@ impl UreqFetch {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .user_agent("node")
+            .max_idle_age(POOL_IDLE)
             .build()
             .new_agent();
         UreqFetch { agent }
@@ -97,10 +106,17 @@ impl Fetch for UreqFetch {
                 .timeout_recv_body(Some(UNDICI_DEFAULT)),
         };
         if req.refuse_redirect {
-            config = config.max_redirects(0).max_redirects_will_error(true);
+            // ureq 3 hands back the redirect itself with `max_redirects(0)`, error flag or not (#10069), so the status
+            // is checked here: `fetch` with `redirect: 'error'` throws on every redirect status the standard names.
+            config = config.max_redirects(0);
         }
         let mut response = self.agent.run(config.build()).map_err(failed)?;
         let status = response.status().as_u16();
+        if req.refuse_redirect && REDIRECT_STATUSES.contains(&status) {
+            return Err(FetchError {
+                message: FETCH_FAILED.to_owned(),
+            });
+        }
         let bytes = response
             .body_mut()
             .with_config()

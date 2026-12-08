@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   kycSelfieHandoffCheckSchema,
   type KycSelfie,
   type KycSelfieHandoff,
+  type KycSelfieHandoffCheck,
   type KycSelfieRead,
 } from '@intafaced/contracts/identity-kyc-selfie';
 import type { ApiResult } from '../../shared/api';
 import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
-import { useResource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
+import { useStreamRelease } from '../../shared/media-stream';
 import { Button } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
 import { QrCode } from '@intafaced/ui/lit/templates';
@@ -17,7 +19,11 @@ import {
   IDENTITY_KYC_SELFIE_READ,
   IDENTITY_KYC_SELFIE_SUBMIT,
   IDENTITY_KYC_SELFIE_HANDOFF_START,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
+import { callAs } from '../../shared/api';
+import { localeTime } from '@intafaced/i18n/display';
+import { useInterval, useTimeout, useEventListener } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string } | { kind: 'failure'; result: Refusal; retry?: () => void };
@@ -100,7 +106,6 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   const [opened] = useState(handoffFromUrl);
   const token = opened.token;
   const [link, setLink] = useState<LinkState | null>(opened.broken ? 'broken' : null);
-  const [checks, setChecks] = useState(0);
   /** On the computer: the latest selfie's id when the phone link was made, so a newer one from the phone shows. */
   const [before, setBefore] = useState<string | null>(null);
   const [linkExpired, setLinkExpired] = useState(false);
@@ -121,48 +126,38 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   );
   const last = useRef<KycSelfieRead | null>(null);
   if (resource.status === 'ready') last.current = resource.data;
-  // `reload` is a new function each render; the phone poll reads the latest through this ref so it keeps one timer.
-  const reloadRef = useRef(reload);
-  reloadRef.current = reload;
 
-  useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
-    void api
-      .query('identity', 'kyc.selfie.handoff.check', { token }, kycSelfieHandoffCheckSchema, { signal: controller.signal })
-      .then((answer) => {
-        if (controller.signal.aborted) return;
-        if (answer.ok) {
-          setProblem(null);
-          setLink(answer.data.state);
-        } else if (answer.code === 'kyc.handoff_unknown') setLink('unknown');
-        else setProblem({ kind: 'failure', result: answer, retry: () => setChecks((n) => n + 1) });
-      });
-    return () => controller.abort();
-  }, [api, token, userId, checks]);
+  const check = useResource(
+    (signal) =>
+      token
+        ? callAs(api, IDENTITY_KYC_SELFIE_HANDOFF_CHECK, { token }, kycSelfieHandoffCheckSchema, { signal })
+        : held<KycSelfieHandoffCheck>(),
+    `verification-selfie-handoff:${userId}:${token}`,
+  );
+  const [seenCheck, setSeenCheck] = useState<typeof check.resource | null>(null);
+  if (check.resource.status !== 'loading' && check.resource !== seenCheck) {
+    setSeenCheck(check.resource);
+    if (check.resource.status === 'ready') {
+      setProblem(null);
+      setLink(check.resource.data.state);
+    } else if (check.resource.failure.code === 'kyc.handoff_unknown') setLink('unknown');
+    else setProblem({ kind: 'failure', result: check.resource.failure, retry: check.reload });
+  }
 
   // On the computer, while the phone link is on screen and can still be used: re-read the latest selfie, and say when
   // the link runs out. Once it has run out the phone cannot send, so the reading stops.
-  useEffect(() => {
-    if (!handoff || linkExpired) return;
-    const poll = window.setInterval(() => reloadRef.current(), PHONE_POLL_MS);
-    const expiry = window.setTimeout(() => setLinkExpired(true), Math.max(0, handoff.until - Date.now()));
-    // A browser slows timers on a page in the background; coming back to the computer reads the latest at once.
-    const back = () => {
-      if (document.visibilityState === 'visible') reloadRef.current();
-    };
-    document.addEventListener('visibilitychange', back);
-    window.addEventListener('focus', back);
-    return () => {
-      window.clearInterval(poll);
-      window.clearTimeout(expiry);
-      document.removeEventListener('visibilitychange', back);
-      window.removeEventListener('focus', back);
-    };
-  }, [handoff, linkExpired]);
+  const linkLive = handoff !== null && !linkExpired;
+  useInterval(reload, linkLive ? PHONE_POLL_MS : null);
+  useTimeout(() => setLinkExpired(true), handoff && linkLive ? Math.max(0, handoff.until - Date.now()) : null, handoff);
+  // A browser slows timers on a page in the background; coming back to the computer reads the latest at once.
+  const back = () => {
+    if (linkLive && document.visibilityState === 'visible') reload();
+  };
+  useEventListener(document, 'visibilitychange', back);
+  useEventListener(window, 'focus', back);
 
   // The camera is released when the page closes it, sends, is refused, or goes away.
-  useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream]);
+  useStreamRelease(stream);
 
   const data = resource.status === 'ready' ? resource.data : last.current;
   const caps = data?.uploadCaps ?? null;
@@ -171,12 +166,11 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   const fromPhone = handoff && data?.latest && data.latest.id !== before && data.latest.via === 'handoff' ? data.latest : null;
 
   // The phone's selfie arrived: the code has done its job and leaves the screen.
-  useEffect(() => {
-    if (!fromPhone) return;
+  if (fromPhone) {
     setHandoff(null);
     setStream(null);
     setSent(fromPhone);
-  }, [fromPhone]);
+  }
 
   const refused = (result: Refusal) => {
     setStream(null);
@@ -349,10 +343,7 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
                       </a>
                     </p>
                     <p className="lt-muted" data-testid="verification__selfie-link-until">
-                      <Copy
-                        k="phoneUntil"
-                        params={{ time: new Date(handoff.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
-                      />
+                      <Copy k="phoneUntil" params={{ time: localeTime(new Date(handoff.until), { hour: '2-digit', minute: '2-digit' }) }} />
                     </p>
                   </>
                 )}

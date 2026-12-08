@@ -6,6 +6,7 @@ import { useResource } from '../../shared/resource';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignCompetitionCopy } from './campaign-competition-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * A trading competition's board (CM-promotions-events-01, J-campaigns-11): its rules' terms (ranking basis, threshold,
@@ -21,15 +22,18 @@ export function CampaignCompetition({ campaign, version }: { campaign: CampaignV
     `competition-${campaign.id}-${version}`,
   );
   const when = useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (iso: string) => format.format(new Date(iso));
   }, [renderedLocale]);
   if (board.resource.status === 'loading') {

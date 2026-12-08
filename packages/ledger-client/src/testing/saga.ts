@@ -41,7 +41,9 @@ export interface SagaFailure {
   readonly message: string;
 }
 
-const isPost = (input: string | URL | Request): boolean => new URL(String(input)).pathname === '/trpc/post';
+/** A booking call: a raw `post`, or a recipe named on the `postRecipe` door (which books the same way). */
+const POST_PATHS: readonly string[] = ['/trpc/post', '/trpc/postRecipe'];
+const isPost = (input: string | URL | Request): boolean => POST_PATHS.includes(new URL(String(input)).pathname);
 
 /** The whole book as keys and entries without account ids (those differ between fresh ledgers). */
 function shape(ledger: MemoryLedger): string[] {
@@ -107,7 +109,7 @@ export async function replayMoneyDoor(scenario: MoneyDoorScenario, newLedger: ()
   const clean = await freshBook(scenario, newLedger);
   await scenario.run(clean.healthy);
   const expected = shape(clean.ledger);
-  const posts = clean.calls.filter((c) => c.path === '/trpc/post').length;
+  const posts = clean.calls.filter((c) => POST_PATHS.includes(c.path)).length;
   if (posts === 0) return [{ replay: 'clean run', message: 'the door posted nothing to the ledger, so there is nothing to replay' }];
   await check('clean run', clean.ledger, expected);
 

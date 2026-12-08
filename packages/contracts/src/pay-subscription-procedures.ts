@@ -58,10 +58,7 @@ export const PRECHARGE_NOTIFY_SOCKET = 'socket.pay-precharge-notify' as const;
  * `subscription.productReady` seals notify/card residuals so merchants cannot
  * read "notified" or "card pull live" from silence.
  */
-export const amountSchema = z
-  .string()
-  .regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string')
-  .refine((s) => !s.includes('e') && !s.includes('E'), 'scientific notation refused');
+export const amountSchema = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string');
 
 export const executionView = z.object({
   id: z.string().guid(),
@@ -203,7 +200,6 @@ export const PAY_SUBSCRIPTION_LIST_EXECUTIONS = defineProcedure({
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.array(executionView),
-  outputChecks: { amount_holds: { at: 'output[].amount', says: 'scientific notation refused' } },
   samples: [
     { verdict: 'accept', input: { subscriptionId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
@@ -363,7 +359,6 @@ export const PAY_SUBSCRIPTION_CYCLES = defineProcedure({
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.object({ subscriptionId: z.string().guid(), cycles: z.array(cycleView) }),
-  outputChecks: { amount_holds: { at: 'output.cycles[].amount', says: 'scientific notation refused' } },
   samples: [
     { verdict: 'accept', input: { subscriptionId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },

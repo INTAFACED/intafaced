@@ -24,6 +24,7 @@ const ALERT_MIGRATIONS = [
   '0026_notify_alert_burst.sql',
   '20261106031241_notify_alert_price_source.sql',
   '20261114033918_notify_alert_delivery.sql',
+  '20261201025955_notify_alert_venue_market.sql',
 ];
 
 const available = await postgresAvailable(URL);

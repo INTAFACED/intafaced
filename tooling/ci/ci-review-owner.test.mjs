@@ -14,6 +14,8 @@ import {
   ownerItems,
   ownerRecordSection,
   readOwnerRecord,
+  OWNER_TAG,
+  OWNER_COMMIT,
   writeReviewInputs,
   readVerdicts,
 } from './ci-review.mjs';
@@ -64,13 +66,13 @@ test("an item's text runs from its number to the next item or heading; a missing
   assert.equal(items.get(278), '278. A third item about the quarterly treasury float schedule.');
   assert.equal(items.get(404), null);
   const block = ownerRecordSection({ items, ref: REF });
-  assert.match(block, new RegExp(`OWNER.md at ${REF}`));
+  assert.match(block, new RegExp(`OWNER.md \\(tag ${OWNER_TAG}, commit ${OWNER_COMMIT.slice(0, 9)}\\) at ${REF}`));
   assert.match(block, /OWNER.md has no item 404\./);
   assert.match(block, /\nBEGIN OWNER RECORD\n[\s\S]*\nEND OWNER RECORD$/);
   assert.doesNotMatch(block, /Prose that belongs to no item/);
 });
 
-test("the owner's record is read from project-state's main, at the commit it names, and fails closed", async () => {
+test("the owner's record is read at its attic tag, the rows at project-state main's commit, and fails closed", async () => {
   const calls = [];
   const get = (status) => async (path, accept, token) => {
     assert.equal(token, 't', 'every read carries the project-state token');
@@ -80,7 +82,12 @@ test("the owner's record is read from project-state's main, at the commit it nam
   const got = await readOwnerRecord('t', get(200));
   assert.equal(got.ref, REF);
   assert.equal(got.text, OWNER);
-  assert.ok(calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${REF}`));
+  assert.ok(
+    calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${OWNER_COMMIT}`),
+    'OWNER.md is read at the attic commit, by SHA',
+  );
+  assert.ok(!calls.some((p) => /OWNER\.md\?ref=(main|attic-)/.test(p)), 'never at main or at the movable tag name');
+  assert.match(OWNER_COMMIT, /^[0-9a-f]{40}$/);
   await assert.rejects(readOwnerRecord('t', get(404)), /could not read project-state OWNER.md: HTTP 404/);
   await assert.rejects(
     readOwnerRecord('t', async () => ({ status: 500, text: '' })),
@@ -255,14 +262,45 @@ const gqlOf =
   };
 const restOnly = async (path) => (path.includes('/commits/main') ? { status: 200, text: REF } : { status: 200, text: OWNER });
 
-test("the brief diff's added lines cite project-state decision PRs as #N; other files and bare numbers cite none", () => {
+test("any file's added lines cite project-state decision PRs as #N; rows only in the brief; bare numbers cite none", () => {
   assert.deepEqual(
     citedRows(file(BRIEF_PATH, ['(project-state decision PR #3428, and project-state row d74)'])),
     ['d74', '#3428'],
     'rows first, then PRs',
   );
-  assert.deepEqual(citedRows(file('docs/other.md', ['project-state decision PR #3428'])), []);
+  // The change that carries out a decision cites it itself, with no entry PR in the brief first (#10643, #10644).
+  assert.deepEqual(citedRows(file('tooling/ci/x.mjs', ['// project-state decision PR #3989'])), ['#3989']);
+  assert.deepEqual(citedRows(file('docs/other.md', ['project-state row d74'])), [], 'a row is cited only in the brief');
+  assert.deepEqual(citedRows(file('tooling/ci/x.mjs', ['// project-state decision PR #3989'], '-')), [], 'a removed line cites none');
   assert.deepEqual(citedRows(file(BRIEF_PATH, ['PR #3428 alone is not a citation'])), []);
+});
+
+test('a code change citing a decision PR gets its record; one claiming a decision without citing one gets none', async () => {
+  const run = async (lines) => {
+    const dir = tmp();
+    const diff = file('.github/workflows/daily.yml', lines);
+    let asked = null;
+    await writeReviewInputs(dir, {
+      diff,
+      base: BASE,
+      head: HEAD,
+      pr: 10500,
+      src: srcOf(diff),
+      loadWords: never,
+      ...briefs,
+      loadOwner: async (rows) => {
+        asked = rows;
+        return { text: OWNER, ref: REF, rows: new Map([['#3989', PR().body]]) };
+      },
+    });
+    return { asked, trusted: readFileSync(join(dir, 'prompt.txt'), 'utf8').split('\nBEGIN UNTRUSTED DIFF\n')[0] };
+  };
+  const cited = await run(['# The owner said yes in project-state decision PR #3989.', 'run: trade']);
+  assert.deepEqual(cited.asked, ['#3989']);
+  assert.match(cited.trusted, /Decision PR #3989 \(project-state, merged into main, labelled `decision`; its body\):\nHis words/);
+  const claimed = await run(['# The owner said yes to this (decision 3989).', 'run: trade']);
+  assert.equal(claimed.asked, null, 'no citation, no record read');
+  assert.doesNotMatch(claimed.trusted, /BEGIN OWNER RECORD/);
 });
 
 test('readOwnerRecord takes a cited PR only as it stood when it merged into main, labelled decision; errors stop', async () => {

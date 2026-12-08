@@ -18,9 +18,6 @@ use super::workbook::PaperMarketRef;
 use crate::errors::{AcademyError, Refusal};
 use crate::ports::{PaperFlag, PaperFlags};
 
-/// `PAPER_MARKETS_LIMIT_MAX`: trade's page cap.
-pub const PAPER_MARKETS_LIMIT_MAX: i64 = 500;
-
 /// The listing's timeout (`timeoutMs ?? 3_000`).
 pub const PAPER_FLAG_TIMEOUT_MS: u64 = 3_000;
 

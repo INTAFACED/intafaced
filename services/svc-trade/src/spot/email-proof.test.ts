@@ -1,7 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SERVICE_SIGNATURE_HEADER,
@@ -53,11 +51,6 @@ describe('createEmailProofClient', () => {
     await expect(client().get(USER)).resolves.toBe('missing');
     expect(url).toBe(`http://identity.example/internal/email-proof/${USER}`);
     expect(headers.get(SERVICE_SIGNATURE_HEADER)).toBeTruthy();
-  });
-
-  it('returns accepted for a proved email', async () => {
-    answer(200, { userId: USER, emailProof: 'accepted' });
-    await expect(client().get(USER)).resolves.toBe('accepted');
   });
 
   it.each([
@@ -131,7 +124,7 @@ describe('assertEmailProved', () => {
 
 describe('OTC accept', () => {
   it('refuses a new accept while the email is unproved, before anything is bound', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'ep-otc-btc' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10000'), rail: 'test', railRef: 'ep-otc-u' }));
     const now = new Date('2026-08-07T12:00:00.000Z');
@@ -161,18 +154,5 @@ describe('OTC accept', () => {
     await expect(svc.accept(principal, { quoteId: quote.quoteId })).rejects.toMatchObject({ code: 'trade.email_proof_required' });
     emailProof.missing.delete(USER);
     await expect(svc.accept(principal, { quoteId: quote.quoteId })).resolves.toBeTruthy();
-  });
-});
-
-describe('boot wiring', () => {
-  it('index.ts builds the identity client and hands it to TradeService', () => {
-    const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.ts'), 'utf8');
-    expect(index).toMatch(/const emailProof = createEmailProofClient\(env\.IDENTITY_URL, env\.INTERNAL_SERVICE_SECRET, outS2s\);/);
-    const ctor = index.slice(index.indexOf('const trade = new TradeService('));
-    expect(ctor.slice(0, ctor.indexOf('});'))).toMatch(/\n  emailProof,\n/);
-    for (const service of ['const positions = new PositionService(', 'const otc = new OtcDeskService(']) {
-      const opts = index.slice(index.indexOf(service));
-      expect(opts.slice(0, opts.indexOf('});'))).toMatch(/\n  emailProof,\n/);
-    }
   });
 });

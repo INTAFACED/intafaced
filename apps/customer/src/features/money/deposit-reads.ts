@@ -1,11 +1,5 @@
-import {
-  PAY_CUSTODY_DEPOSIT_REASONS,
-  PAY_CUSTODY_DEPOSIT_STATUSES,
-  payDepositTravelRuleDeclareInputSchema,
-  payDepositTravelRuleGetInputSchema,
-  payDepositTravelRuleViewSchema,
-  type PayDepositTravelRuleView,
-} from '@intafaced/contracts/pay-custody-deposit';
+import { PAY_CUSTODY_DEPOSIT_STATUSES, type PayDepositTravelRuleView } from '@intafaced/contracts/pay-custody-deposit';
+import { PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET } from '@intafaced/contracts/pay-custody-deposit-procedures';
 import {
   BANK_DEPOSITS_ADDRESS,
   BANK_DEPOSITS_ADDRESSES_CREATE,
@@ -26,7 +20,6 @@ import {
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { contractProcedure, readContract } from '../../shared/contract-call';
 
 /** What svc-bank answers the deposit pages: each call's record in `@intafaced/contracts/bank-deposit-procedures`. */
 export type DepositNetworkView = BankDepositNetwork;
@@ -76,23 +69,13 @@ export function useDepositCatalogue() {
 /** The states and reasons a deposit record can carry (W-deposit-05), svc-pay's own lists. */
 export const DEPOSIT_STATUSES = PAY_CUSTODY_DEPOSIT_STATUSES;
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
-export const DEPOSIT_REASONS = PAY_CUSTODY_DEPOSIT_REASONS;
 
-/** A deposit held for the inbound travel rule (W-deposit-07): the depositor's own record and declaration, straight from svc-pay. */
-export const depositTravelRuleGet = contractProcedure('pay', 'custodyDeposit.travelRule.get', {
-  input: payDepositTravelRuleGetInputSchema,
-  output: payDepositTravelRuleViewSchema,
-});
-export const depositTravelRuleDeclare = contractProcedure('pay', 'custodyDeposit.travelRule.declare', {
-  input: payDepositTravelRuleDeclareInputSchema,
-  output: payDepositTravelRuleViewSchema,
-});
 export type DepositTravelRuleView = PayDepositTravelRuleView;
 
 export function useDepositTravelRule(depositId: string) {
   const { api, userId } = useSession();
   return useResource<DepositTravelRuleView>(
-    (signal) => readContract(api, depositTravelRuleGet, { depositId }, { signal }),
+    (signal) => api.call(PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET, { depositId }, { signal }),
     `${userId}:deposit-travel-rule:${depositId}`,
   );
 }
@@ -100,12 +83,12 @@ export function useDepositTravelRule(depositId: string) {
 export type DepositRecordFilters = { assetId?: string; status?: DepositStatus; txId?: string; address?: string };
 export const DEPOSIT_RECORDS_PAGE = 20;
 
-export function depositPendingRead(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<DepositPending>> {
+function depositPendingRead(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<DepositPending>> {
   return api.call(BANK_DEPOSITS_PENDING, undefined, { signal });
 }
 
 /** The person's own deposit records, newest first. `limit` grows to load more; the service says the true total. */
-export function depositRecordsRead(
+function depositRecordsRead(
   api: ApiClient,
   filters: DepositRecordFilters,
   limit: number,

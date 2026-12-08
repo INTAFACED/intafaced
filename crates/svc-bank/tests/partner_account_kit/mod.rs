@@ -305,6 +305,7 @@ pub fn door(db: &TestDb, ledger: &MemLedger, lock: &Lock, s: Setup) -> BankDoor 
         partner: s.partner,
         receipt_secret: Some(RECEIPTS.to_owned()),
         security_lock: s.security_lock.unwrap_or_else(|| Box::new(lock.clone())),
+        kyc_gates: None,
         ledger: Box::new(ledger.clone()),
         gate: Gate::new(s.pool_max),
     };
@@ -490,8 +491,7 @@ pub fn matches(j: &Json, want: &[(&str, &str)]) {
 }
 
 pub fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

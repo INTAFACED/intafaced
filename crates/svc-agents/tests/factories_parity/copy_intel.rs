@@ -76,8 +76,28 @@ fn the_port_reads_every_reply_as_the_typescript_does() {
         let Some(reply) = c.get("port") else { continue };
         let name = c.get("name").unwrap().compact();
         let (port, fetch) = port_of(reply);
-        let got = Json::Array(port.sample().unwrap());
-        assert_eq!(Some(&got), reply.get("sample"), "{name}: sample");
+        // Issue #4550: only an actual HTTP 200 `{ ok: true, fixtures: [...] }` succeeds; thrown, non-200,
+        // non-JSON and malformed replies return `Err` instead of collapsing into an empty list.
+        let is_valid_200 = reply.get("throws") != Some(&Json::Bool(true))
+            && reply.get("status") == Some(&Json::Number(200.0))
+            && reply.get("bodyText").is_none()
+            && reply.get("body").is_some_and(|b| {
+                b.get("ok") == Some(&Json::Bool(true))
+                    && matches!(b.get("fixtures"), Some(Json::Array(_)))
+            });
+        match port.sample() {
+            Ok(rows) => {
+                assert!(is_valid_200, "{name}: expected Err, got Ok({rows:?})");
+                assert_eq!(
+                    Some(&Json::Array(rows)),
+                    reply.get("sample"),
+                    "{name}: sample"
+                );
+            }
+            Err(err) => {
+                assert!(!is_valid_200, "{name}: expected Ok, got Err({err})");
+            }
+        }
         let sent = fetch.sent.lock().unwrap();
         let [req] = sent.as_slice() else {
             panic!("{name}: one request")
@@ -102,6 +122,6 @@ fn the_port_reads_every_reply_as_the_typescript_does() {
         assert!(req.body.is_none(), "{name}: a GET sends no body");
         checked += 1;
     }
-    println!("copyIntel port: {checked} recorded replies read alike");
+    println!("copyIntel port: {checked} recorded replies read truthfully");
     assert!(checked >= 13, "every reply shape is recorded");
 }

@@ -2,7 +2,6 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { actionApprovalSchema } from '@intafaced/contracts';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -44,6 +43,7 @@ import {
   NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE,
 } from '@intafaced/contracts/notify-status-page-procedures';
 import { IDENTITY_ACTION_APPROVAL_PROPOSE, IDENTITY_ACTION_APPROVAL_APPROVE } from '@intafaced/contracts/identity-action-approval-records';
+import { IDENTITY_ACTION_APPROVAL_LIST } from '@intafaced/contracts/identity-action-approval-procedures';
 
 /**
  * The incident desk as the signed-in founder. svc-notify holds the incidents (`notify.operatorNotices`, drafts included),
@@ -61,8 +61,8 @@ const IDENTITY: PartLabels = {
   forbiddenMessage: 'svc-identity did not show your approvals. Founder approvals need a signed-in founder session with a second factor.',
 };
 
-export const PUBLISH_ACTION = 'notify.notice.publish';
-export const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
+const PUBLISH_ACTION = 'notify.notice.publish';
+const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
 const DESK_ACTIONS: readonly string[] = [PUBLISH_ACTION, POSTMORTEM_PUBLISH_ACTION];
 const LIST_LIMIT = 50;
 const APPROVALS_LIMIT = 100;
@@ -100,8 +100,8 @@ async function postmortemsOf(ctx: FounderCallContext, notices: readonly Operator
  */
 export async function loadPublishApprovals(ctx: FounderCallContext): Promise<Part<readonly PublishApproval[]>> {
   const [pending, mine] = await Promise.all([
-    founderCall(ctx, 'identity', 'actionApproval.list', 'GET', { view: 'pending', limit: APPROVALS_LIMIT }, readApprovals),
-    founderCall(ctx, 'identity', 'actionApproval.list', 'GET', { view: 'mine', limit: APPROVALS_LIMIT }, readApprovals),
+    founderRecordRead(ctx, IDENTITY_ACTION_APPROVAL_LIST, { view: 'pending', limit: APPROVALS_LIMIT }, readApprovals),
+    founderRecordRead(ctx, IDENTITY_ACTION_APPROVAL_LIST, { view: 'mine', limit: APPROVALS_LIMIT }, readApprovals),
   ]);
   if (pending.kind !== 'ok') return partFrom(pending, () => [], IDENTITY);
   if (mine.kind !== 'ok') return partFrom(mine, () => [], IDENTITY);
@@ -157,7 +157,7 @@ export const anyData = (raw: unknown) => (raw === undefined ? null : raw);
  * finds the same draft instead of making a second one, while the same words written again later (a recurrence declared
  * from the same template, or "still monitoring" posted twice) are a new draft, since the desk has moved on since.
  */
-export function draftKey(founder: string, input: IncidentDraftInput): string {
+function draftKey(founder: string, input: IncidentDraftInput): string {
   const fields = [
     input.basis ?? null,
     input.title.trim(),

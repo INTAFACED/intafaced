@@ -2,10 +2,12 @@
 // Host dispatch check: do the apex, app and join hosts serve what each one claims?
 // Run it against the live hosts the owner names. A host that does not answer is a typed refusal, never a pass.
 //
-//   INTAFACED_APEX_HOST=https://intafaced.com INTAFACED_APP_HOST=https://app.intafaced.com \
+//   INTAFACED_APEX_HOST=https://intafaced.com INTAFACED_APP_HOST=https://beta.intafaced.com \
 //   INTAFACED_JOIN_HOST=https://join.intafaced.com node apps/customer/deployment/host-dispatch.mjs [--out file]
 //
-// Only GET requests go out, to hosts the owner named. No secret is read and the receipt holds no user data.
+// Only GET requests go out, to hosts the owner named, and in deployment mode only to each host's build descriptor (the
+// apex, customer and invitation descriptors), the one path a deployed host publishes outside its sign-in. No secret is
+// read and the receipt holds no user data. LOCAL TEST mode also probes the join host's api path on the stack's own sites.
 //
 // LOCAL TEST (`--local-test --out <file>`, the local test stack only): the hosts are the stack's own loopback sites,
 // http://127.0.0.1:<port>, and the receipt says `test: true`. It refuses unless APP_ENV is exactly dev or test, never
@@ -81,29 +83,40 @@ async function get(fetchImpl, origin, path, timeoutMs, { anyStatus = false } = {
   }
 }
 
+/** A descriptor read: any 2xx is read as JSON; a 404 is no descriptor (the wrong build); any other answer is not served. */
+async function readDescriptor(fetchImpl, origin, path, timeoutMs) {
+  const got = await get(fetchImpl, origin, path, timeoutMs, { anyStatus: true });
+  if (got.failed) return { failed: got.failed };
+  if (got.status !== 404 && (got.status < 200 || got.status > 299)) return { failed: `answered ${got.status}` };
+  try {
+    return { body: got.body, descriptor: got.status === 404 ? null : JSON.parse(got.body) };
+  } catch {
+    return { body: got.body, descriptor: null };
+  }
+}
+
 const notServed = (role, origin, why) => ({ role, host: origin, result: hostCode('not_served'), detail: why });
 
 /** What the apex build publishes at APEX_DESCRIPTOR_PATH, as the customer build publishes /customer-deployment.json. */
 export const APEX_DESCRIPTOR_PATH = '/apex-deployment.json';
 export const APEX_PRODUCT = 'intafaced-apex';
+/**
+ * The deployed apex's descriptor, byte for byte: the apex is built outside this repository, and it answers
+ * APEX_DESCRIPTOR_PATH with exactly this object as compact JSON (JSON.stringify), so its build id is known here.
+ */
+export const APEX_DESCRIPTOR = Object.freeze({ product: APEX_PRODUCT, schemaVersion: 1 });
 
 /**
- * The apex serves its own build: `/` answers and its descriptor names the apex product. The customer and invitation
+ * The apex serves its own build: its descriptor names the apex product. Only the descriptor is read: the deployed hosts
+ * keep every other path behind a sign-in, and each publishes its build descriptor alone. The customer and invitation
  * servers answer an unknown path with their index, which is not a descriptor. A descriptor carrying `test` is the local
  * stack's stand-in, accepted only in LOCAL TEST mode.
  */
 async function checkApex(fetchImpl, origin, timeoutMs, localTest) {
   const wrong = (detail) => ({ role: 'apex', host: origin, result: hostCode('apex_wrong_build'), detail });
-  const index = await get(fetchImpl, origin, '/', timeoutMs);
-  if (index.failed) return notServed('apex', origin, index.failed);
-  const got = await get(fetchImpl, origin, APEX_DESCRIPTOR_PATH, timeoutMs, { anyStatus: true });
+  const got = await readDescriptor(fetchImpl, origin, APEX_DESCRIPTOR_PATH, timeoutMs);
   if (got.failed) return notServed('apex', origin, got.failed);
-  let descriptor;
-  try {
-    descriptor = got.status >= 200 && got.status <= 299 ? JSON.parse(got.body) : null;
-  } catch {
-    descriptor = null;
-  }
+  const { descriptor } = got;
   if (descriptor?.product !== APEX_PRODUCT) return wrong('the apex host publishes no apex descriptor');
   if (descriptor.test !== undefined && descriptor.test !== false && !localTest)
     return wrong('the apex descriptor is the local test stand-in');
@@ -125,18 +138,27 @@ async function checkApp(fetchImpl, origin, timeoutMs) {
   return { role: 'app', host: origin, result: 'served', buildId: buildIdOf(got.body) };
 }
 
-/** The invitation index mounts #app, the customer index mounts #root. */
-async function checkJoin(fetchImpl, origin, timeoutMs) {
-  const got = await get(fetchImpl, origin, '/join', timeoutMs);
+/** What the invitation build publishes at INVITATION_DESCRIPTOR_PATH (apps/invitation/public). */
+export const INVITATION_DESCRIPTOR_PATH = '/invitation-deployment.json';
+export const INVITATION_PRODUCT = 'intafaced-invitation';
+
+/**
+ * The join host serves the invitation build: its descriptor names the invitation product. With `probe` (LOCAL TEST mode,
+ * the stack's own sites), its api path also reaches Edge; a deployed host keeps its api behind its sign-in.
+ */
+async function checkJoin(fetchImpl, origin, timeoutMs, probeApi) {
+  const got = await readDescriptor(fetchImpl, origin, INVITATION_DESCRIPTOR_PATH, timeoutMs);
   if (got.failed) return notServed('join', origin, got.failed);
-  if (/id=["']root["']/.test(got.body) || !/id=["']app["']/.test(got.body)) {
+  const { descriptor } = got;
+  if (descriptor?.product !== INVITATION_PRODUCT) {
     return {
       role: 'join',
       host: origin,
       result: hostCode('join_wrong_build'),
-      detail: 'the join host is not serving the invitation index',
+      detail: 'the join host publishes no invitation descriptor',
     };
   }
+  if (!probeApi) return { role: 'join', host: origin, result: 'served', buildId: buildIdOf(got.body) };
   // An unknown procedure still answers with a tRPC error that names the path the edge received.
   // A changed prefix shows up there. The answer's status is not the proof, so any status is read.
   const probe = await get(fetchImpl, origin, `/api/ops/trpc/${PROXY_PROBE}`, timeoutMs, { anyStatus: true });
@@ -199,6 +221,7 @@ export async function runHostDispatch({
   now = () => new Date(),
   timeoutMs = TIMEOUT_MS,
   localTest = false,
+  probe = localTest,
 } = {}) {
   const checkedAt = now().toISOString();
   if (localTest && (!LOCAL_TEST_APP_ENVS.includes(env.APP_ENV) || resolve(receiptFile) === DEFAULT_RECEIPT)) {
@@ -223,7 +246,7 @@ export async function runHostDispatch({
     hosts = await Promise.all([
       checkApex(fetchImpl, origins.apex, timeoutMs, localTest),
       checkApp(fetchImpl, origins.app, timeoutMs),
-      checkJoin(fetchImpl, origins.join, timeoutMs),
+      checkJoin(fetchImpl, origins.join, timeoutMs, probe),
     ]);
   }
   const ok = hosts.length === ROLES.length && hosts.every((host) => host.result === 'served');

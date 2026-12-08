@@ -29,7 +29,7 @@ vi.hoisted(() => {
 
 import { PersonalRoom } from './PersonalRoom';
 import { personalRoomFor } from './rooms';
-import { cameraRefusal, IMAGE_MAX_BYTES, payTarget, ScanError } from '../scan';
+import { IMAGE_MAX_BYTES, payTarget, ScanError } from '../scan';
 
 const CODE = `v1.0b7a3c1e-4d2f-4a8b-9c6d-1e2f3a4b5c6d.AbCdEfGhIjKlMnOp.${'A'.repeat(43)}`;
 
@@ -82,13 +82,6 @@ describe('scan to pay: what a code opens', () => {
       expect(() => payTarget(text, origin), text).toThrow(ScanError);
     }
   });
-
-  it('tells a denied camera from a missing one', () => {
-    expect(cameraRefusal(new DOMException('no', 'NotAllowedError'))).toBe('scan.camera_denied');
-    expect(cameraRefusal(new DOMException('no', 'SecurityError'))).toBe('scan.camera_denied');
-    expect(cameraRefusal(new DOMException('none', 'NotFoundError'))).toBe('scan.camera_unavailable');
-    expect(cameraRefusal('anything')).toBe('scan.camera_unavailable');
-  });
 });
 
 describe('scan to pay: the room', () => {
@@ -133,12 +126,5 @@ describe('scan to pay: the room', () => {
     expect(refused()?.textContent).toContain('scan.camera_denied');
     expect(host.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(false);
     expect(host.querySelector('video')).toBeNull();
-  });
-
-  it('keeps the blocker for shop codes on screen', async () => {
-    await openScan();
-    const reason = host.querySelector('[data-testid="pay-reason"]');
-    expect(reason?.getAttribute('data-slice')).toBe('PP-send-request-11');
-    expect(reason?.textContent).toMatch(/shop or in-store code is not read here/i);
   });
 });

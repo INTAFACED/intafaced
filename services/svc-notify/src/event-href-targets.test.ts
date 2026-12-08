@@ -47,6 +47,10 @@ const LIVE_ROOMS = [
   '/quant/strategies/:id',
   // The Academy Rooms tab, where a learner reaches their course discussions (J-academy-18 #2).
   '/academy/rooms',
+  // The positions room, where a venue position's margin alerts and margin calls are (J-derivatives-06 #6 #7).
+  '/trade/positions',
+  // The venue account room, where a week's Profit lock offer waits to be signed or closed (J-wallet-26 #3).
+  '/wallet/venue',
 ];
 
 /** Detail rows IA-SPEC 2.3, 2.4, 2.6 and 2.9 give to bank, cex-spot, pay and agents. The app falls back to the nearest list room until they exist. */
@@ -89,14 +93,6 @@ describe('emitted href targets', () => {
       '/trade/futures/positions/:id',
     ]) {
       expect(all).not.toContain(dead);
-    }
-  });
-
-  it('every emitter source is scanned (a new emitter file must be added to SOURCES)', () => {
-    const emitting = ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'deposit-credit-notice.ts', 'notify-service.ts'];
-    for (const file of emitting) {
-      const hasTemplate = /\bhref:\s*[`']\//.test(readFileSync(join(here, file), 'utf8'));
-      expect(hasTemplate === SOURCES.includes(file), file).toBe(true);
     }
   });
 });

@@ -19,7 +19,7 @@ import {
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsKillDoorBody = {
+type OmsKillDoorBody = {
   readonly account?: string;
   readonly session?: string;
   readonly parentClientOrderId?: string;
@@ -39,13 +39,13 @@ export type OmsKillDoorDeps = {
   readonly s2s?: OmsWriteS2s;
 };
 
-export type OmsVenueHaltDoorOk = {
+type OmsVenueHaltDoorOk = {
   readonly ok: true;
   readonly venueHalted: false;
 };
 
 /** Pure door — tests call this. Account XOR session. Never flatten inventively. */
-export function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
+function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
   return killInFlightExecution({
     account: body.account,
     session: body.session,
@@ -66,7 +66,7 @@ export function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResul
  * Dead-man / COD. Unset refuses. Set + session hitches live kill mill.
  * Never invents an account flatten.
  */
-export async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRefusal | OmsKillResult> {
+async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRefusal | OmsKillResult> {
   const policy = refuseUnsetCancelOnDisconnect(body.cancelOnDisconnect ?? body.cod);
   if (!policy.ok) return policy;
   const session = body.session?.trim() ?? '';
@@ -84,7 +84,7 @@ export async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRef
 }
 
 /** Consume matching halt-all. Missing source refuses — never invent live or a halt. */
-export async function handleOmsVenueHaltDoor(port: MatchingVenueHaltPort): Promise<MatchingVenueHaltRefuse | OmsVenueHaltDoorOk> {
+async function handleOmsVenueHaltDoor(port: MatchingVenueHaltPort): Promise<MatchingVenueHaltRefuse | OmsVenueHaltDoorOk> {
   const source = await resolveMatchingVenueHalt(port);
   const refused = matchingVenueHaltRefuse(source);
   if (refused) return refused;

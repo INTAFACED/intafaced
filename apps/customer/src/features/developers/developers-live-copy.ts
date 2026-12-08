@@ -10,7 +10,6 @@ export const liveCopy = defineCopy(
     loadFailed: 'Could not load this page.',
     tryAgain: 'Try again',
     back: 'Developers',
-    // Status
     statusTitle: 'Service status',
     statusLead:
       'Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.',
@@ -43,7 +42,6 @@ export const liveCopy = defineCopy(
     historyLead: 'Minutes covered by published incidents. This is not an uptime figure: nothing measures uptime.',
     historyNone: 'No incident minutes in this period.',
     minutes: '{count} min',
-    // Changelog
     changelogTitle: 'Changelog',
     changelogLead: 'What changed in the developer interfaces, newest first.',
     upcomingLink: 'Upcoming breaking changes',
@@ -51,6 +49,13 @@ export const liveCopy = defineCopy(
     filterAll: 'All areas',
     filterBreaking: 'Breaking changes only',
     changelogNone: 'No changelog entry matches.',
+    changelogFirstTitle: 'No changelog entry is published yet',
+    changelogFirstBody:
+      'Each change to the API is listed here with the endpoints and scopes it touches, its dates, and a migration note when you need to act.',
+    changelogFirstArea: 'Filter by area',
+    changelogFirstBreaking: 'Breaking changes flagged',
+    changelogFirstMigration: 'Before and after, with what to change',
+    changelogFirstAction: 'Open the developer docs',
     notInLanguage: 'This entry has no text in your language, so it is shown in English.',
     area_trading: 'Trading',
     area_market_data: 'Market data',
@@ -72,11 +77,12 @@ export const liveCopy = defineCopy(
     beforeTitle: 'Before',
     afterTitle: 'After',
     migrationTitle: 'How to move',
-    // Upcoming
     upcomingTitle: 'Upcoming breaking changes',
     upcomingLead:
       'Breaking changes whose date has not passed, soonest first. An entry with no date is not listed here; find it in the changelog.',
     upcomingNone: 'No breaking change with a date is announced.',
+    upcomingFirstBody: 'A breaking change with a date is listed here before it takes effect, soonest first, so you can move in time.',
+    upcomingFirstAction: 'Read the full changelog',
     retiredListTitle: 'Retired endpoints',
     retiredListNone: 'No endpoint has been retired.',
     retiredBy: 'Retired by {title}',

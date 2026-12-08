@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import { Badge, EmptyState, KeyValue, PageSection, Table, Tabs, TabsList, TabsPanel, TabsTab, type TableColumn } from '@intafaced/ui';
+import { useId, useState } from 'react';
+import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import type { LeadCopier, LeadTrade, RoomApi } from './api';
 import { roomCopy } from './copy';
+import { Badge, EmptyState, KeyValue, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const MISSION_TITLE = {
   apply: 'Apply to lead',
@@ -35,9 +37,7 @@ export function LeadAccount({ api }: { api: RoomApi }) {
               {missions.data.missions.map((m) => (
                 <li key={m.id}>
                   <strong>{t(MISSION_TITLE[m.id])}</strong>{' '}
-                  <Badge tone={m.done ? 'lime' : 'neutral'} variant="outline" density="dense">
-                    {m.done ? t('Done') : t('Not done')}
-                  </Badge>{' '}
+                  <Badge tone={m.done ? 'lime' : 'neutral'}>{m.done ? t('Done') : t('Not done')}</Badge>{' '}
                   {t('{done} of {total}', { done: m.done ? '1' : '0', total: '1' })} · {m.detail}
                 </li>
               ))}
@@ -49,11 +49,7 @@ export function LeadAccount({ api }: { api: RoomApi }) {
       <PageSection title={t('Your lead account')} headingLevel={2}>
         {mine.status === 'error' && mine.failure ? <RefusalNote failure={mine.failure} retry={mine.reload} /> : null}
         {mine.status === 'ready' && !lead ? (
-          <EmptyState
-            size="inline"
-            title={t('No lead account')}
-            reason={t('Your lead account opens when two founders approve your application.')}
-          />
+          <EmptyState title={t('No lead account')} reason={t('Your lead account opens when two founders approve your application.')} />
         ) : null}
         {lead ? (
           <>
@@ -88,9 +84,10 @@ function LeadTrades({ api }: { api: RoomApi }) {
   const trades = useLive((signal) => api.leadTrades(signal), 'copy-lead-trades', 10_000);
   const copiers = useLive((signal) => api.leadCopiers(signal), 'copy-lead-copiers', 15_000);
   const [tab, setTab] = useState<'ongoing' | 'history'>('ongoing');
+  const tabsId = useId();
 
   const columns: TableColumn<LeadTrade>[] = [
-    { id: 'order', header: t('Order'), value: (r) => r.orderId.slice(0, 8), pin: 'start' },
+    { id: 'order', header: t('Order'), value: (r) => r.orderId.slice(0, 8) },
     { id: 'pair', header: t('Pair'), value: (r) => r.symbol },
     { id: 'side', header: t('Side'), value: (r) => (r.side === 'buy' ? t('Buy') : t('Sell')) },
     {
@@ -103,12 +100,12 @@ function LeadTrades({ api }: { api: RoomApi }) {
     { id: 'amount', header: t('Amount'), numeric: true, value: (r) => r.amount, cell: (r) => displayAmount(r.amount) },
     { id: 'filled', header: t('Filled'), numeric: true, value: (r) => r.filled, cell: (r) => displayAmount(r.filled) },
     { id: 'status', header: t('Status'), value: (r) => r.status },
-    { id: 'at', header: t('Time'), value: (r) => new Date(r.at).toLocaleString() },
+    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
   ];
   const copierColumns: TableColumn<LeadCopier>[] = [
-    { id: 'follow', header: t('Copier'), value: (r) => `Copy ${r.followRef}`, pin: 'start' },
+    { id: 'follow', header: t('Copier'), value: (r) => `Copy ${r.followRef}` },
     { id: 'status', header: t('Status'), value: (r) => copierStatus(r.status) },
-    { id: 'since', header: t('Since'), value: (r) => new Date(r.since).toLocaleString() },
+    { id: 'since', header: t('Since'), value: (r) => localeDateTime(new Date(r.since)) },
   ];
   const copierStatus = (s: LeadCopier['status']) =>
     s === 'Active'
@@ -127,32 +124,35 @@ function LeadTrades({ api }: { api: RoomApi }) {
     <>
       <PageSection title={t('Lead trades')} headingLevel={2}>
         {trades.status === 'error' && trades.failure ? <RefusalNote failure={trades.failure} retry={trades.reload} /> : null}
-        <Tabs value={tab} onValueChange={(v) => setTab(v as 'ongoing' | 'history')}>
-          <TabsList aria-label={t('Lead trades')}>
-            <TabsTab value="ongoing">{counts ? t('Ongoing ({n})', { n: String(counts.ongoing) }) : t('Ongoing')}</TabsTab>
-            <TabsTab value="history">{counts ? t('History ({n})', { n: String(counts.history) }) : t('History')}</TabsTab>
-          </TabsList>
-          {(['ongoing', 'history'] as const).map((which) => (
-            <TabsPanel key={which} value={which}>
-              <Table
-                label={which === 'ongoing' ? t('Ongoing lead trades') : t('Lead trade history')}
-                columns={columns}
-                rows={trades.data?.[which] ?? []}
-                getRowId={(r) => r.orderId}
-                status={status(trades.status)}
-                onRetry={trades.reload}
-                minWidth={720}
-                emptyState={
-                  <EmptyState
-                    size="inline"
-                    title={which === 'ongoing' ? t('No lead trade resting') : t('No lead trade in your history')}
-                    reason={t('An order you place with Lead trade on shows here.')}
-                  />
-                }
-              />
-            </TabsPanel>
-          ))}
-        </Tabs>
+        <Tabs
+          id={tabsId}
+          label={t('Lead trades')}
+          items={[
+            { value: 'ongoing', label: counts ? t('Ongoing ({n})', { n: String(counts.ongoing) }) : t('Ongoing') },
+            { value: 'history', label: counts ? t('History ({n})', { n: String(counts.history) }) : t('History') },
+          ]}
+          value={tab}
+          onChange={(v) => setTab(v as 'ongoing' | 'history')}
+        />
+        {(['ongoing', 'history'] as const).map((which) => (
+          <TabPanel key={which} id={tabsId} value={which} current={tab}>
+            <Table
+              label={which === 'ongoing' ? t('Ongoing lead trades') : t('Lead trade history')}
+              columns={columns}
+              rows={trades.data?.[which] ?? []}
+              getRowId={(r) => r.orderId}
+              status={status(trades.status)}
+              onRetry={trades.reload}
+              scroll
+              emptyState={
+                <EmptyState
+                  title={which === 'ongoing' ? t('No lead trade resting') : t('No lead trade in your history')}
+                  reason={t('An order you place with Lead trade on shows here.')}
+                />
+              }
+            />
+          </TabPanel>
+        ))}
       </PageSection>
       <PageSection title={t('Your copiers')} headingLevel={2}>
         <Table
@@ -162,8 +162,8 @@ function LeadTrades({ api }: { api: RoomApi }) {
           getRowId={(r) => r.followRef}
           status={status(copiers.status)}
           onRetry={copiers.reload}
-          minWidth={480}
-          emptyState={<EmptyState size="inline" title={t('No copiers')} reason={t('Someone who copies you shows here.')} />}
+          scroll
+          emptyState={<EmptyState title={t('No copiers')} reason={t('Someone who copies you shows here.')} />}
         />
       </PageSection>
     </>

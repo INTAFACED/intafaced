@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { lastPasskeyUnenrollClosesSession } from './last-passkey-session.js';
 import { SessionPasskeyError, assertIdentitySessionPasskey, assertSessionPasskey } from './session-passkey.js';
@@ -69,14 +66,5 @@ describe('lastPasskeyUnenrollClosesSession — last enrolled passkey unenrolled'
       expect(err).toBeInstanceOf(SessionPasskeyError);
       expect((err as SessionPasskeyError).code).toBe('auth.passkey_missing');
     }
-  });
-
-  it('source reuses assertSessionPasskey; no invented challenge or session', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'last-passkey-session.ts'), 'utf8');
-    expect(src).toMatch(/assertSessionPasskey/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT\s+sessions/i);
-    expect(src).not.toMatch(/INSERT INTO sessions/);
   });
 });

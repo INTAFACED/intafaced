@@ -570,7 +570,9 @@ test(`${J} #7 switches to a business profile: every bank read carries it, and a 
   const api = await bank(who);
   const accountId = randomUUID();
   const business = `business:${accountId}`;
-  const opened = await api.mutate('business.create', { accountId, name: 'Studio TEST', assetId: 'USDT', spendThreshold: '10' });
+  // A name of this attempt's own: a retry opens a second business, and the menu must pick this one, not the first.
+  const name = `Studio TEST ${accountId.slice(0, 8)}`;
+  const opened = await api.mutate('business.create', { accountId, name, assetId: 'USDT', spendThreshold: '10' });
   expect(opened.ok, JSON.stringify(opened.body ?? {}).slice(0, 300)).toBe(true);
 
   await signIn(page, who);
@@ -579,18 +581,22 @@ test(`${J} #7 switches to a business profile: every bank read carries it, and a 
 
   // Switch in the account menu, then open the bank again and watch what it asks for.
   await page.getByRole('button', { name: 'Account menu' }).click();
-  await page.getByTestId('profile-business').filter({ hasText: 'Studio TEST' }).click();
+  await page.getByTestId('profile-business').filter({ hasText: name }).click();
   await expect(page).toHaveURL(/\/pay\/merchant/);
   const reads = bankReads(page);
   await page.goto('/bank');
   const profile = page.getByTestId('account-profile');
-  await expect(profile).toContainText('Studio TEST');
+  await expect(profile).toContainText(name);
   await expect(profile).toContainText('Your role: Administrator');
   // A business has no account of its own: no company terms, currencies or details, and no personal money shown as its own.
   const home = page.getByTestId('account-home');
   await expect(home.getByText('No company account')).toHaveCount(2);
-  await expect(home).toContainText('bank.company_account_unwired');
-  await expect(page.getByTestId('account-details-company')).toContainText('bank.company_account_unwired');
+  // A Bank refusal no step names ends in plain words; its code stays on data-code.
+  await expect(home.locator('[data-code="bank.company_account_unwired"]').first()).toBeAttached();
+  await expect(home).not.toContainText('bank.company_account_unwired');
+  const details = page.getByTestId('account-details-company');
+  await expect(details.locator('[data-code="bank.company_account_unwired"]').first()).toBeAttached();
+  await expect(details).not.toContainText('bank.company_account_unwired');
   await expect(page.getByTestId('currency-USDT')).toHaveCount(0);
   await expect(page.getByTestId('account-terms')).toHaveCount(0);
 

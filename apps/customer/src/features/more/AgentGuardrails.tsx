@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Dialog, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentGuardrailsCopy, hasGuardrailWords } from './agent-guardrails-copy';
 import {
@@ -27,6 +27,7 @@ import {
   AGENTS_OWN_APPROVALS,
   AGENTS_OWN_TOOL_TRY,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Rules and Permissions pages, and the tool test on its Test page (AG-guardrails-01, AG-guardrails-02).
@@ -185,7 +186,9 @@ function RulesForm({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRule[] 
       )}
       {saved ? <p role="status">{t('ruleSaved')}</p> : null}
       {refused ? <Answer failed={refused} /> : null}
-      <h3>{t('yourRules')}</h3>
+      <Text as="h3" variant="label">
+        {t('yourRules')}
+      </Text>
       {rules.length ? (
         <ul aria-label={t('yourRules')}>
           {rules.map((rule) => (
@@ -218,7 +221,9 @@ export function PermissionsPage({ agent }: { agent: OwnAgent }) {
     <>
       <Panel title={t('permissionsTitle')}>
         <p data-testid="acts-as-you">{t('actsAsYou')}</p>
-        <h3>{t('classesTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('classesTitle')}
+        </Text>
         <Read resource={catalogue.resource} retry={catalogue.reload}>
           {(offered) => (
             <Read resource={consents.resource} retry={consents.reload}>
@@ -439,7 +444,7 @@ function ApprovalRequests({ agent, version }: { agent: OwnAgent; version: number
             <DataTable label={t('requestsTitle')} headers={[t('requestWhen'), t('requestAction'), t('requestInput'), t('requestState')]}>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{new Date(row.createdAt).toLocaleString()}</td>
+                  <td>{localeDateTime(new Date(row.createdAt))}</td>
                   <td>{toolWords(t, row.tool)}</td>
                   <td>
                     {Object.entries(row.input)

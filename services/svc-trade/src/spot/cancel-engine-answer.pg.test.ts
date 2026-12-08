@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TradeService } from '../controls/test-admission.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -54,7 +54,7 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     await db.sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     const ledger = new MemoryLedger();
     const matching = new StubMatching();
-    const trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -148,11 +148,11 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     matching.scriptCancelMiss(placed.id);
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
     // Just inside the bound the order stays as it is.
-    await db.sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS - 5}) WHERE id = ${placed.id}`;
+    await db.sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS - 5}) WHERE id = ${placed.id}`;
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
     expect(await held()).toBe(amt('50'));
     // Past it with nothing heard: reconciliation, never a release on the miss alone.
-    await db.sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${placed.id}`;
+    await db.sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${placed.id}`;
     expect(await trade.cancelOrder(alice, placed.id)).toMatchObject({
       status: 'recovery_required',
       recoveryReason: 'RECONCILIATION_REQUIRED',

@@ -3,7 +3,7 @@
  *
  * USER REST `POST /api/v1/orders` is the wrong door (looks like a customer
  * order). Matching HMAC `POST /markets/:marketId/orders` is published only
- * for svc-trade / svc-execution / svc-fix — svc-token is unmapped. Trade has
+ * for svc-trade / svc-execution — svc-token is unmapped. Trade has
  * no `/internal/orders`. Non-empty book therefore refuses unpublished
  * (`token.buyback_job_unset`) instead of posting the user door or inventing
  * a fill from depth. Empty asks → filledQty 0 (`token.buyback_book_empty`).

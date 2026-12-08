@@ -8,20 +8,20 @@ import { fmtAmount } from '../../../data/format';
 import { stateOf } from './model';
 
 /** Columns of the history export, in the order they are drawn on screen. */
-export const HISTORY_CSV_HEADER = ['Contract', 'Side', 'Size', 'Entry', 'Exit', 'Realised PnL', 'Fees', 'Status', 'Opened at'] as const;
+const HISTORY_CSV_HEADER = ['Contract', 'Side', 'Size', 'Entry', 'Exit', 'Realised PnL', 'Fees', 'Status', 'Opened at'] as const;
 
 /**
  * One CSV cell. A cell a spreadsheet would read as a formula (starts with = + - @, or a tab or carriage return) gets a
  * leading apostrophe so it opens as text (CSV injection). Cells with a comma, quote or line break are quoted.
  */
-export function csvCell(value: string | null | undefined): string {
+function csvCell(value: string | null | undefined): string {
   let text = value ?? '';
   // A plain signed decimal (a PnL of -30) is a number, not a formula; everything else that starts like one is text.
   if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function csvLine(cells: readonly (string | null | undefined)[]): string {
+function csvLine(cells: readonly (string | null | undefined)[]): string {
   return cells.map(csvCell).join(',');
 }
 

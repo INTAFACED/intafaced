@@ -1,7 +1,9 @@
 // World: restart
 import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
-import { configureStatusPage, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
+import { createHash } from 'node:crypto';
+import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
+import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
 import { ORIGIN, restartWith, restartWithSetting, statusMail } from './stack.mjs';
 
 // J-support-public-07, in the running app (docs/roadmap/journeys.json): a signed-out visitor checks /status and sees
@@ -27,6 +29,14 @@ const COMPONENTS = [
 const TEST_VALUES = { componentCap: 5, stalenessSeconds: 600, uptimeDays: 7 };
 /** TEST subscription safeguards: proof-of-work strength (leading zero bits) and subscribe requests per address per hour. */
 const TEST_SAFEGUARDS = { challengeBits: 12, subscribeRatePerHour: 5 };
+
+/** A nonce whose proof of work holds for `token` at `bits`, as the browser's form finds one. */
+function passingNonce(token, bits) {
+  for (let i = 0; ; i += 1) {
+    const nonce = i.toString(36);
+    if (statusChallengeMet(createHash('sha256').update(statusChallengeText(token, nonce)).digest(), bits)) return nonce;
+  }
+}
 const SUBSCRIBER = `status-${RUN}@example.com`;
 
 /** The app path of the first link to `path` in a status message. */
@@ -306,11 +316,12 @@ test(`${J} #6 subscribe to status updates by email: proof of work in the browser
   await configureStatusPage({ components: COMPONENTS, ...TEST_VALUES, ...TEST_SAFEGUARDS });
   // A request whose proof of work does not hold is refused, and no subscriber or confirmation is stored for it.
   const challenge = await publicMutate('statusPage.subscriptions.challenge');
-  const token = challenge.json.result.data.token;
+  const { token, bits } = challenge.json.result.data;
+  expect(bits).toBe(TEST_SAFEGUARDS.challengeBits);
   const refused = await publicMutate('statusPage.subscriptions.subscribe', {
     email: SUBSCRIBER,
     componentIds: null,
-    challenge: { token, nonce: 'zzzzzzzz' },
+    challenge: { token, nonce: failingNonce(token, bits) },
   });
   expect(refused.status).toBe(400);
   expect(JSON.stringify(refused.json)).toContain('status.challenge_failed');
@@ -446,15 +457,33 @@ test(`${J} #7 confirm by the emailed link, twice is one subscriber; choose compo
   // A subscribe whose proof-of-work check fails stores no row: refused by name, no subscriber and no mail for the address.
   const other = `status-pow-${RUN}@example.com`;
   const challenge = await publicMutate('statusPage.subscriptions.challenge');
+  const { token, bits } = challenge.json.result.data;
+  expect(bits).toBe(TEST_SAFEGUARDS.challengeBits);
   const failed = await publicMutate('statusPage.subscriptions.subscribe', {
     email: other,
     componentIds: ['trading'],
-    challenge: { token: challenge.json.result.data.token, nonce: 'zzzzzzzz' },
+    challenge: { token, nonce: failingNonce(token, bits) },
   });
   expect(failed.status).toBe(400);
   expect(JSON.stringify(failed.json)).toContain('status.challenge_failed');
   expect(await findSubscriber(other)).toBeNull();
   expect(statusMail(other)).toHaveLength(0);
+  // Not even a rate-limit count: as many failed checks as the hourly limit allows, and the address still subscribes.
+  for (let i = 1; i < TEST_SAFEGUARDS.subscribeRatePerHour; i += 1) {
+    const more = await publicMutate('statusPage.subscriptions.subscribe', {
+      email: other,
+      componentIds: ['trading'],
+      challenge: { token, nonce: failingNonce(token, bits) },
+    });
+    expect(JSON.stringify(more.json)).toContain('status.challenge_failed');
+  }
+  const solved = await publicMutate('statusPage.subscriptions.subscribe', {
+    email: other,
+    componentIds: ['trading'],
+    challenge: { token, nonce: passingNonce(token, bits) },
+  });
+  expect(JSON.stringify(solved.json)).not.toContain('status.rate_limited');
+  expect(solved.status).toBe(200);
   await page.context().close();
   await again.context().close();
 });
@@ -485,9 +514,12 @@ test(`${J} #8 a published incident on a chosen component is emailed once with an
   const updates = (await statusMailAtLeast(SUBSCRIBER, before + 1)).filter((mail) => mail.subject.startsWith('Status update'));
   expect(updates).toHaveLength(1);
   expect(updates[0].subject).toBe(`Status update: TEST trading incident ${RUN}`);
-  expect(updates[0].key).toBe(`${notice.id}:${(await findSubscriber(SUBSCRIBER)).deliveries[0].subscriberId}:email`);
+  // The mail carries its delivery row's business key, `<event>:<subscriber>:r<revision>:email` (svc-notify subscriptions.ts
+  // deliveryKey): one row, one accepted send, for this subscription.
   const delivered = (await findSubscriber(SUBSCRIBER)).deliveries.filter((row) => row.event === notice.id);
-  expect(delivered).toEqual([expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1 })]);
+  expect(delivered).toEqual([expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1, key: updates[0].key })]);
+  const [lead, revision] = updates[0].key.split(`${notice.id}:${delivered[0].subscriberId}:r`);
+  expect([lead, revision]).toEqual(['', expect.stringMatching(/^\d+:email$/)]);
 
   const page = await visitor(browser);
   await page.goto(linkIn(updates[0], '/status/unsubscribe'));

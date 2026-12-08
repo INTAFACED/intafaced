@@ -1,6 +1,9 @@
 import { z } from 'zod';
-import { setScopedBearer, type ApiClient, type ApiResult } from '../../../../shared/api';
+import { setScopedBearer, type ApiClient, type ApiResult, callAs } from '../../../../shared/api';
 import { MONEY_SCOPE, type MoneyKind } from './money-step';
+import type { PasskeyAssertion } from '../../../session';
+import { IDENTITY_AUTH_STEP_UP_PAY } from '@intafaced/contracts/identity-auth-procedures';
+import { mintedSchema } from '@intafaced/contracts/customer-pay-portal-access-step-up-store';
 
 /**
  * The "Confirm it's you" token for refunds and payouts, held in memory and nowhere else.
@@ -32,13 +35,6 @@ export const REUSE_MARGIN_MS = 20_000;
 /** The service caps a token at ten minutes; this holds it to that even if a reply said more. */
 export const TOKEN_MAX_MS = 600_000;
 
-const mintedSchema = z.object({
-  accessToken: z.string().min(1),
-  expiresAt: z.string().min(1),
-  scopes: z.array(z.string()),
-  refreshable: z.literal(false),
-});
-
 /** The token's own lifetime in ms (`exp - iat`), or null when it is not a readable token. It is only read, never trusted for more than ten minutes. */
 function lifetimeOf(token: string): number | null {
   try {
@@ -53,7 +49,7 @@ function lifetimeOf(token: string): number | null {
   }
 }
 
-export type FactorProof = { totpCode: string } | { webauthn: unknown };
+export type FactorProof = { totpCode: string } | { webauthn: PasskeyAssertion };
 
 type Held = { token: string; expiresAt: number; timer: ReturnType<typeof setTimeout> | null };
 type Ask = { id: number; kind: MoneyKind; expired: boolean; waiters: Array<(confirmed: boolean) => void> };
@@ -254,9 +250,9 @@ export async function mintPayStepUp(
   input: { merchantId: string; kind: MoneyKind; proof: FactorProof },
   signal?: AbortSignal,
 ): Promise<ApiResult<z.infer<typeof mintedSchema>>> {
-  return api.mutate(
-    'identity',
-    'auth.stepUpPay',
+  return callAs(
+    api,
+    IDENTITY_AUTH_STEP_UP_PAY,
     { merchantId: input.merchantId, scopes: [MONEY_SCOPE[input.kind]], factorProof: input.proof },
     mintedSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },

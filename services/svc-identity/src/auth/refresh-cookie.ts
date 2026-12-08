@@ -40,12 +40,12 @@ import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { DEVICE_COOKIE_MAX_AGE_SECONDS, DEVICE_COOKIE_NAME, DEVICE_COOKIE_PATH } from './trusted-devices.js';
 
-export const REFRESH_COOKIE_NAME = 'ifc_rt';
+const REFRESH_COOKIE_NAME = 'ifc_rt';
 /**
  * Exact paths on svc-identity. A prefix such as `/trpc/auth.` does not
  * match `/trpc/auth.refresh` under the cookie path algorithm.
  */
-export const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
+const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
 /** Paths the browser sees after svc-edge. */
 export const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
 
@@ -124,18 +124,6 @@ export function refreshCookieLines(token: string, options: { maxAgeSeconds: numb
   return REFRESH_COOKIE_PATHS.map((path) => serializeRefreshCookie(token, { ...options, path }));
 }
 
-/**
- * RFC 6265 path-match. The cookie is sent only when the paths are identical,
- * or the cookie path is a directory prefix (it ends in `/`, or the next
- * request character is `/`).
- */
-export function cookiePathMatches(cookiePath: string, requestPath: string): boolean {
-  const req = requestPath.split('?')[0] ?? '';
-  if (cookiePath === req) return true;
-  if (cookiePath.endsWith('/') && req.startsWith(cookiePath)) return true;
-  return req.startsWith(cookiePath) && req[cookiePath.length] === '/';
-}
-
 export function readRefreshCookie(header: string | undefined, name: string = REFRESH_COOKIE_NAME): string | null {
   if (!header) return null;
   for (const part of header.split(';')) {
@@ -212,6 +200,10 @@ export function openRefreshCookieBag(headers: {
   return bag;
 }
 
+function isRefreshCookieCandidate(url: string): boolean {
+  return url.startsWith('/trpc/') && (url.includes('auth.') || url.includes('webauthn.'));
+}
+
 /**
  * Registers the cookie hooks and returns the per-request lookup.
  *
@@ -224,21 +216,30 @@ export function openRefreshCookieBag(headers: {
 export function installRefreshCookieHooks(app: FastifyInstance): (req: object) => RefreshCookieBag | undefined {
   const bags = new WeakMap<object, RefreshCookieBag>();
   app.addHook('onRequest', (req, _reply, done) => {
+    const url = req.url;
+    if (!isRefreshCookieCandidate(url)) {
+      done();
+      return;
+    }
     // A refresh with no body has no Content-Type. Fastify refuses that with 415
     // before the procedure can say the session is missing.
-    const path = req.url.split('?')[0] ?? '';
-    if (req.method === 'POST' && path.endsWith('/auth.refresh') && req.headers['content-type'] === undefined) {
-      req.headers['content-type'] = 'application/json';
+    if (req.method === 'POST' && req.headers['content-type'] === undefined) {
+      const path = url.split('?')[0] ?? '';
+      if (path.endsWith('/auth.refresh')) {
+        req.headers['content-type'] = 'application/json';
+      }
     }
     bags.set(req, openRefreshCookieBag(req.headers));
     done();
   });
   app.addHook('preParsing', (req, _reply, payload, done) => {
-    const path = req.url.split('?')[0] ?? '';
-    if (req.method === 'POST' && path.endsWith('/auth.refresh') && req.headers['content-length'] === '0') {
-      req.headers['content-length'] = String(Buffer.byteLength('{}'));
-      done(null, Readable.from(['{}']));
-      return;
+    if (req.method === 'POST' && req.headers['content-length'] === '0' && req.url.includes('/auth.refresh')) {
+      const path = req.url.split('?')[0] ?? '';
+      if (path.endsWith('/auth.refresh')) {
+        req.headers['content-length'] = String(Buffer.byteLength('{}'));
+        done(null, Readable.from(['{}']));
+        return;
+      }
     }
     done(null, payload);
   });

@@ -65,7 +65,7 @@ function parseReading(v: unknown): OperationReading | null {
   return { count: r.count, errors: r.errors, p50Ms: r.p50Ms, p99Ms: r.p99Ms, perMinute: r.perMinute };
 }
 
-export function parseHealth(raw: unknown): MatchingHealth | null {
+function parseHealth(raw: unknown): MatchingHealth | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.venueHalted !== 'boolean' || typeof r.restingOrders !== 'number' || typeof r.journalRecords !== 'number') return null;
@@ -107,7 +107,7 @@ export const readMatchingHealth = (ctx: TradeCtx): Promise<Outcome<MatchingHealt
   edgeCall(ctx, { method: 'GET', path: '/admin/trade-ops/matching/health', parse: parseHealth });
 
 /** The page size is this desk's own and shown on the page; svc-edge refuses a missing limit and invents none. */
-export const SURVEILLANCE_PAGE = 100;
+const SURVEILLANCE_PAGE = 100;
 
 export interface SurveillanceRead {
   readonly cases: readonly SurveillanceCase[];
@@ -138,7 +138,7 @@ function withServiceCode<T>(o: Outcome<T>): Outcome<T> {
 }
 
 /** Operator A files the approval svc-edge and svc-matching will later check: this action, this target, version 1. */
-export async function proposeMatchingApproval(
+async function proposeMatchingApproval(
   ctx: TradeCtx,
   action: MatchingActionSpec,
   marketId: string | null,

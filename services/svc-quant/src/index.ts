@@ -36,6 +36,7 @@ import { openApprovalRepository } from './approval/repository.js';
 import { capturePass, createMemoryLakeStore, createPostgresLakeStore, type LakeSettings } from './lake/lake.js';
 import { parseQuotaSeed } from './quota/quota.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 
 registerProcessHooks(
   startTelemetry({
@@ -56,6 +57,7 @@ registerProcessHooks(
  * Isolate is the restricted VM in ./sandbox — user code never reaches Node
  * eval, fetch, or the network. Unwired → named refuse, never a fake PnL.
  */
+const testAgeDoor = testAgeDoorOpen(process.env);
 const isolateWired = true;
 const lake = missingLake();
 const history = env.TRADE_URL ? tradeHistoryPort({ tradeUrl: env.TRADE_URL, now: () => Date.now() }) : missingHistory();
@@ -170,6 +172,14 @@ const ready = quantReadyHonesty({ isolateWired, lakeWired: lake.wired, venueVaul
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async () => ready);
+
+await app.register(async (scope) => {
+  registerTestAgeDoor(scope, {
+    open: testAgeDoor,
+    internalSecret: testAgeDoor ? process.env.INTERNAL_SERVICE_SECRET?.trim() || undefined : undefined,
+    subjects: team.testAge,
+  });
+});
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

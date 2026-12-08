@@ -67,11 +67,6 @@ pub fn user_copy(code: &str) -> Option<&'static str> {
         .map(|(_, _, _, copy)| *copy)
 }
 
-/// Whether `code` is one of `ACADEMY_ERROR_CODES`.
-pub fn is_code(code: &str) -> bool {
-    ERRORS.iter().any(|(c, ..)| *c == code)
-}
-
 /// The tRPC code a catalogue code is answered with.
 fn trpc_code(code: &str) -> Option<(&'static str, Send, &'static str)> {
     ERRORS

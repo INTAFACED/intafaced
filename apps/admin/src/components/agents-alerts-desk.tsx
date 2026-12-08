@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import {
   CHOICE_WORD,
   CHOICES,
@@ -129,9 +130,7 @@ export function AgentsAlertsDesk({ csrf }: { csrf: string }) {
     if (desk.ok && baseline.ok) setProblem(null);
   }, [post]);
 
-  useEffect(() => {
-    void read();
-  }, [read]);
+  useResource(() => read(), `agents-alerts:${csrf}`);
 
   async function saveRule() {
     setRuleNotice(null);
@@ -238,32 +237,62 @@ export function AgentsAlertsDesk({ csrf }: { csrf: string }) {
         }}
       >
         <h2>New alert rule</h2>
-        <label>
-          Rule name
-          <input type="text" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label>
-          Measure
-          <select value={measure} onChange={(event) => setMeasure(event.target.value as Measure)}>
+        <div className="adm-field">
+          <label htmlFor="aa-rule-name">Rule name</label>
+          <input
+            id="aa-rule-name"
+            className="adm-input"
+            type="text"
+            value={name}
+            maxLength={80}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="aa-measure">Measure</label>
+          <select id="aa-measure" className="adm-select" value={measure} onChange={(event) => setMeasure(event.target.value as Measure)}>
             {MEASURES.map((m) => (
               <option key={m} value={m}>
                 {MEASURE_WORD[m]}
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Threshold ({measure === 'cost' ? 'fee asset, alert when above' : 'percent of the window’s actions, alert when above'})
-          <input type="text" inputMode="decimal" value={threshold} onChange={(event) => setThreshold(event.target.value)} />
-        </label>
-        <label>
-          Window (minutes)
-          <input type="text" inputMode="numeric" value={windowMinutes} onChange={(event) => setWindowMinutes(event.target.value)} />
-        </label>
-        <label>
-          Agent id (blank for every agent)
-          <input type="text" value={agentId} maxLength={120} onChange={(event) => setAgentId(event.target.value)} />
-        </label>
+        </div>
+        <div className="adm-field">
+          <label htmlFor="aa-threshold">
+            Threshold ({measure === 'cost' ? 'fee asset, alert when above' : 'percent of the window’s actions, alert when above'})
+          </label>
+          <input
+            id="aa-threshold"
+            className="adm-input"
+            type="text"
+            inputMode="decimal"
+            value={threshold}
+            onChange={(event) => setThreshold(event.target.value)}
+          />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="aa-window-minutes">Window (minutes)</label>
+          <input
+            id="aa-window-minutes"
+            className="adm-input"
+            type="text"
+            inputMode="numeric"
+            value={windowMinutes}
+            onChange={(event) => setWindowMinutes(event.target.value)}
+          />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="aa-agent-id">Agent id (blank for every agent)</label>
+          <input
+            id="aa-agent-id"
+            className="adm-input"
+            type="text"
+            value={agentId}
+            maxLength={120}
+            onChange={(event) => setAgentId(event.target.value)}
+          />
+        </div>
         {ruleProblem && (
           <p role="alert" className="adm-callout" data-tone="warn">
             {ruleProblem}
@@ -422,26 +451,36 @@ export function AgentsAlertsDesk({ csrf }: { csrf: string }) {
         }}
       >
         <h2>Environment override</h2>
-        <label>
-          Requirement
-          <select value={overrideClass} onChange={(event) => setOverrideClass(event.target.value as DataClass)}>
+        <div className="adm-field">
+          <label htmlFor="aa-requirement">Requirement</label>
+          <select
+            id="aa-requirement"
+            className="adm-select"
+            value={overrideClass}
+            onChange={(event) => setOverrideClass(event.target.value as DataClass)}
+          >
             {DATA_CLASSES.map((c) => (
               <option key={c} value={c}>
                 {CLASS_WORD[c]}
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Value
-          <select value={overrideChoice} onChange={(event) => setOverrideChoice(event.target.value as Choice)}>
+        </div>
+        <div className="adm-field">
+          <label htmlFor="aa-value">Value</label>
+          <select
+            id="aa-value"
+            className="adm-select"
+            value={overrideChoice}
+            onChange={(event) => setOverrideChoice(event.target.value as Choice)}
+          >
             {CHOICES.map((c) => (
               <option key={c} value={c}>
                 {CHOICE_WORD[c]}
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {overrideProblem && (
           <p role="alert" className="adm-callout" data-tone="warn">
             {overrideProblem}
@@ -470,26 +509,36 @@ export function AgentsAlertsDesk({ csrf }: { csrf: string }) {
           A person&rsquo;s standing rule for a tool class, checked against the baseline and this environment&rsquo;s override. Nothing is
           stored.
         </p>
-        <label>
-          Tool class
-          <select value={checkClass} onChange={(event) => setCheckClass(event.target.value as DataClass)}>
+        <div className="adm-field">
+          <label htmlFor="aa-tool-class">Tool class</label>
+          <select
+            id="aa-tool-class"
+            className="adm-select"
+            value={checkClass}
+            onChange={(event) => setCheckClass(event.target.value as DataClass)}
+          >
             {DATA_CLASSES.map((c) => (
               <option key={c} value={c}>
                 {CLASS_WORD[c]}
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Rule
-          <select value={checkChoice} onChange={(event) => setCheckChoice(event.target.value as Choice)}>
+        </div>
+        <div className="adm-field">
+          <label htmlFor="aa-rule">Rule</label>
+          <select
+            id="aa-rule"
+            className="adm-select"
+            value={checkChoice}
+            onChange={(event) => setCheckChoice(event.target.value as Choice)}
+          >
             {CHOICES.map((c) => (
               <option key={c} value={c}>
                 {CHOICE_WORD[c]}
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {checkVerdict && <p role="status">{checkVerdict}</p>}
         <button type="submit" className="adm-btn" disabled={busy}>
           Check

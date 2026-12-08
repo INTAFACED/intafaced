@@ -9,9 +9,6 @@ import { isRecord } from '@intafaced/contracts/guards';
  * Pure, so the browser builds the request with the same rules the server checks.
  */
 
-export const DIRECT_KINDS = ['p2p.dispute.escalate'] as const;
-export type DirectKind = (typeof DIRECT_KINDS)[number];
-
 export interface EscalateRequest {
   readonly action: 'p2p.dispute.escalate';
   readonly disputeId: string;

@@ -39,12 +39,10 @@ export function createPaymentsMock(ctx) {
     customers: world.customers,
   });
 
-  // ---- links, subscriptions, mandates (TEST data; real-shaped ids; lists come back as pages, as on main) ----
   state.links = world.links;
   state.mandates = world.mandates;
   state.subscriptions = world.subscriptions;
 
-  // ---- invoices (TEST data): every status, so the list, the filters and each action can be shown ----
   const invoiceRow = (n, status, extra = {}) => ({
     id: hex('1a', n),
     status,
@@ -201,6 +199,18 @@ export function createPaymentsMock(ctx) {
   /** A payment as the service sends it: the world's bookkeeping fields (link, fee, ids of what it belongs to) stay behind. */
   /** Saved payment views (M-adv-payments-core-01), kept for this stand-in's life. */
   const views = [];
+  const listSummary = (rows) => {
+    const succeeded = rows.filter((p) => ['captured', 'settled', 'refunded', 'disputed'].includes(p.status)).length;
+    const failed = rows.filter((p) => p.status === 'failed').length;
+    const finished = succeeded + failed;
+    return {
+      matchedCount: String(rows.length),
+      succeededCount: String(succeeded),
+      failedCount: String(failed),
+      finishedCount: String(finished),
+      successRate: finished === 0 ? null : String(Math.floor((succeeded * 100 + Math.floor(finished / 2)) / finished)),
+    };
+  };
   const asPayment = ({ n: _n, linkId: _l, fee: _f, settlementId: _s, disputeId: _d, refundId: _r, ...row }) => row;
   const historyOf = (p) => {
     const t0 = Date.parse(p.createdAt);
@@ -285,7 +295,11 @@ export function createPaymentsMock(ctx) {
           );
           const paged = page(rows, input);
           // The payer email comes from a paid invoice; no stand-in payment paid one, so every row says none.
-          return ok(route, { ...paged, items: paged.items.map((p) => ({ ...asPayment(p), customerEmail: null })) });
+          return ok(route, {
+            ...paged,
+            items: paged.items.map((p) => ({ ...asPayment(p), customerEmail: null })),
+            summary: listSummary(rows),
+          });
         }
         case 'payment.views.list':
           return ok(route, page(views, input));
@@ -331,7 +345,7 @@ export function createPaymentsMock(ctx) {
         }
         case 'payment.get': {
           const p = payments.find((x) => x.id === input.paymentId);
-          return p ? ok(route, asPayment(p)) : refuse(route, 404, 'pay.payment_not_found');
+          return p ? ok(route, { ...asPayment(p), attempts: [], confirmations: null }) : refuse(route, 404, 'pay.payment_not_found');
         }
         case 'payment.history': {
           const p = payments.find((x) => x.id === input.paymentId);
@@ -571,6 +585,8 @@ export function createPaymentsMock(ctx) {
             returned: booked && d.status === 'won' ? d.amount : '0',
             shortfall: booked ? '0' : null,
             shortfallRecovered: '0',
+            fee: { state: 'not_set', note: 'TEST: no dispute fee is set.' },
+            ledgerTxIds: { open: null, shortfall: null, won: null, shortfallRecovered: null },
           });
         }
         case 'merchantOps.disputes.addEvidence': {

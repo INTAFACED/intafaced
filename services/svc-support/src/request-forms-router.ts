@@ -11,7 +11,14 @@ import {
   supportRequestFormsSchema,
   supportTicketFieldValuesSchema,
 } from '@intafaced/contracts/support-forms';
+import {
+  SUPPORT_REQUEST_FIELD_DEFINE_ACTION,
+  SUPPORT_REQUEST_FORM_DEFINE_ACTION,
+  supportRequestFieldDefinePayloadHash,
+  supportRequestFormDefinePayloadHash,
+} from '@intafaced/contracts/support-settings-approval';
 import { scopedProcedure } from '@intafaced/contracts/trpc';
+import { consumeSupportApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { requireLead } from './help-centre-router.js';
 import { RequestFormError, type RequestForms } from './request-forms.js';
 import { requireSupportOps, type SupportService } from './support-service.js';
@@ -19,11 +26,15 @@ import { userCopy } from './user-copy.js';
 
 /**
  * Request forms per type (SP-tickets-03). `requestForms` is what a signed-in person reads to draw the request form.
- * `requestFormsAll`, `defineRequestField` and `defineRequestForm` are the desk's: a support lead writes, as for the help
- * centre settings, until the settings scope `support:admin` exists. `ticketFieldValues` reads a request's answers with
- * the same owner-or-operator rule as `get`.
+ * `requestFormsAll`, `defineRequestField` and `defineRequestForm` are the desk's: a support lead writes with a
+ * second-person identity action approval (until `support:admin` exists). `ticketFieldValues` reads a request's answers
+ * with the same owner-or-operator rule as `get`.
  */
-export function requestFormProcedures(forms: RequestForms, support: Pick<SupportService, 'listStaff' | 'getTicket'>) {
+export function requestFormProcedures(
+  forms: RequestForms,
+  support: Pick<SupportService, 'listStaff' | 'getTicket'>,
+  approvals: ActionApprovalConsumer = unwiredApprovalConsumer(),
+) {
   return {
     requestForms: mountRecord(SUPPORT_REQUEST_FORMS, () => forms.catalogue(), supportRefusal),
 
@@ -39,9 +50,17 @@ export function requestFormProcedures(forms: RequestForms, support: Pick<Support
       .output(supportFieldSchema)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
-        await requireLead(support, ctx.principal!.userId);
+        const actorId = ctx.principal!.userId;
+        await requireLead(support, actorId);
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SUPPORT_REQUEST_FIELD_DEFINE_ACTION,
+          payloadHash: supportRequestFieldDefinePayloadHash(input),
+          requestId: `support.request_field:${input.id}:r${input.expectedRevision + 1}`,
+          actorId,
+        });
         try {
-          return await forms.defineField(input, ctx.principal!.userId);
+          return await forms.defineField(input, actorId, approval);
         } catch (err) {
           throw mapRequestForm(err);
         }
@@ -52,9 +71,17 @@ export function requestFormProcedures(forms: RequestForms, support: Pick<Support
       .output(supportFormSchema)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
-        await requireLead(support, ctx.principal!.userId);
+        const actorId = ctx.principal!.userId;
+        await requireLead(support, actorId);
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SUPPORT_REQUEST_FORM_DEFINE_ACTION,
+          payloadHash: supportRequestFormDefinePayloadHash(input),
+          requestId: `support.request_form:${input.id}:r${input.expectedRevision + 1}`,
+          actorId,
+        });
         try {
-          return await forms.defineForm(input, ctx.principal!.userId);
+          return await forms.defineForm(input, actorId, approval);
         } catch (err) {
           throw mapRequestForm(err);
         }

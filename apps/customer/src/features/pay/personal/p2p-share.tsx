@@ -5,14 +5,14 @@ import { useResource } from '../../../shared/resource';
 import type { PersonalPayApi } from '../pay-api';
 import type { Offer } from '../schemas';
 import { PayFailure, PayState, PayTime } from '../volt/parts';
-import { QrCode, encodeQr } from '@intafaced/ui/lit/templates';
+import { QrCode, TextField, encodeQr } from '@intafaced/ui/lit/templates';
 import { shareCopy } from './p2p-share-copy';
 
 /** The longest life a person can type, in hours: a year, the most svc-p2p takes. The owner's own longest may be less. */
 const LINK_HOURS_MAX = 8760;
 
 /** The link a share token opens: this ad in the P2P room, with the token. */
-export const shareUrl = (offerId: string, token: string) =>
+const shareUrl = (offerId: string, token: string) =>
   `${location.origin}/p2p?offerId=${encodeURIComponent(offerId)}&share=${encodeURIComponent(token)}`;
 
 /**
@@ -84,12 +84,7 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
       <p className="lt-hint">
         <Copy k="shareBody" />
       </p>
-      <label className="lt-field">
-        <span>
-          <Copy k="linkLife" />
-        </span>
-        <input inputMode="numeric" value={hours} placeholder={t('linkLifeLongest')} onChange={(event) => setHours(event.target.value)} />
-      </label>
+      <TextField label={<Copy k="linkLife" />} inputMode="numeric" value={hours} placeholder={t('linkLifeLongest')} onChange={setHours} />
       {hoursProblem ? <p className="lt-refusal">{t('linkLifeInvalid', { max: String(LINK_HOURS_MAX) })}</p> : null}
       <Button tone="secondary" disabled={busy} onClick={() => void share()}>
         <Copy k={busy ? 'makingLink' : 'makeLink'} />

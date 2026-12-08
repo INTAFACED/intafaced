@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { refusalCopy } from '../../../data/refusals';
-import { decodeBase64, monthRange, saveFile, shortFingerprint } from '../../../screens/money/statement-model';
+import { decodeBase64, monthRange, saveFile, shortFingerprint } from '../screen/statement-model';
 import { useSession } from '../../session';
 import type { Space } from '../client';
 import {

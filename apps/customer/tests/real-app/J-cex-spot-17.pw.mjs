@@ -850,7 +850,11 @@ test(`${J} #7 reads convert maintenance and limits: the state and per-asset maxi
     // The stack's TEST values, and the one it leaves blank.
     await expect(valueOf(convert, 'Spread on a quote')).toHaveText(rate(20));
     await expect(valueOf(convert, 'A quote holds for')).toHaveText('15000 ms');
-    await expect(valueOf(convert, 'Size at the desk price, convert')).toHaveText('0.1 to 5');
+    const bounds = JSON.parse(
+      JSON.parse(readFileSync(path.join(REPO, 'tooling', 'profiles', 'test-owner-values', 'trade.json'), 'utf8')).values
+        .TRADE_OTC_CONVERT_BOUNDS.value,
+    ).convert;
+    await expect(valueOf(convert, 'Size at the desk price, convert')).toHaveText(`${bounds.minQty} to ${bounds.maxQty}`);
     await expect(valueOf(convert, 'Size at the desk price, one-click buy')).toHaveText('not set');
   } finally {
     await a.close();

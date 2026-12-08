@@ -9,14 +9,19 @@
  * against the listing before it is added.
  */
 import { z } from 'zod';
+import { marketSymbolSchema } from './market-symbol.js';
 
 export const WATCHLISTS_NAMESPACE = 'trade.watchlists' as const;
 export const SAVED_SCREENS_NAMESPACE = 'trade.screens' as const;
 
 /** Colour flags a named list may carry. */
 export const WATCHLIST_FLAGS = ['red', 'amber', 'green', 'blue'] as const;
-/** Columns a saved screen may show. */
-export const SCREEN_COLUMNS = ['last', 'change', 'volume', 'high', 'low'] as const;
+/** Columns a saved screen may show. `funding` is a perpetual's: a spot market has none. */
+export const SCREEN_COLUMNS = ['last', 'change', 'volume', 'high', 'low', 'funding'] as const;
+/** The markets a screen is over. A screen saved before this was kept names none, and is over spot markets. */
+export const SCREEN_KINDS = ['spot', 'perpetual'] as const;
+/** The figures a screen's rows may be ordered by; without one the rows keep the listing's order. */
+export const SCREEN_SORTS = ['change', 'volume', 'funding'] as const;
 /** The timeframe the change column measures over: 24h from the ticker, the others from the candle route (a refused read shows 'not served'). */
 export const SCREEN_TIMEFRAMES = ['24h', '4h', '1h', '1d'] as const;
 
@@ -26,7 +31,7 @@ export const WATCHLIST_MAX_LISTS = 20;
 export const WATCHLIST_MAX_SECTIONS = 10;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'id');
-const symbol = z.string().regex(/^[A-Za-z0-9._-]{1,32}\/[A-Za-z0-9._:-]{1,32}$/, 'symbol');
+const symbol = marketSymbolSchema;
 const decimalText = z.string().regex(/^-?\d{1,18}(\.\d{1,18})?$/, 'decimal');
 
 export const watchlistSectionSchema = z
@@ -76,6 +81,7 @@ export const savedScreenFiltersSchema = z
     /** `all` screens every listed market; `list` screens one watchlist only. */
     universe: z.enum(['all', 'list']),
     listId: id.nullable(),
+    kind: z.enum(SCREEN_KINDS).optional(),
   })
   .strict();
 export const savedScreenSchema = z
@@ -85,6 +91,10 @@ export const savedScreenSchema = z
     filters: savedScreenFiltersSchema,
     columns: z.array(z.enum(SCREEN_COLUMNS)).max(SCREEN_COLUMNS.length),
     changeTimeframe: z.enum(SCREEN_TIMEFRAMES),
+    sort: z
+      .object({ by: z.enum(SCREEN_SORTS), direction: z.enum(['asc', 'desc']) })
+      .strict()
+      .optional(),
   })
   .strict();
 export const savedScreensValueSchema = z

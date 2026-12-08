@@ -8,18 +8,18 @@ import {
   supportKbPublishTextInputSchema,
   supportKbSaveCategoryInputSchema,
   supportKbSaveSectionInputSchema,
-  supportKbSectionReadInputSchema,
   SUPPORT_KB_CATEGORY_UNKNOWN,
   SUPPORT_KB_LIBRARY_INVALID,
   SUPPORT_KB_SECTION_UNKNOWN,
 } from '@intafaced/contracts/support-kb-library';
-import { publicProcedure, scopedProcedure } from '@intafaced/contracts/trpc';
+import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { SUPPORT_KB_LIBRARY } from '@intafaced/contracts/support-desk-settings-procedures';
 import { supportRefusal } from './record-refusal.js';
 import { KbCategoryUnknownError, type KbCategoryRow, type KbLibraryBook, type KbSectionRow } from './kb-library.js';
 import { namesVendor } from './kb-catalog.js';
 import { assertListKbLimit, kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
+import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
 
 type Gate = (principal: Pick<Principal, 'scopes'> | null | undefined) => Promise<void>;
 
@@ -84,16 +84,9 @@ export function kbLibraryProcedures(
       supportRefusal,
     ),
 
-    kbSection: publicProcedure
-      .input(supportKbSectionReadInputSchema)
-      .output(
-        z.object({
-          category: z.object({ id: z.string(), name: z.string() }),
-          section: z.object({ id: z.string(), name: z.string() }),
-          articles: z.array(supportKbArticleSchema),
-        }),
-      )
-      .query(async ({ ctx, input }) => {
+    kbSection: mountRecord(
+      SUPPORT_KB_SECTION,
+      async ({ ctx, input }) => {
         await helpCentreOpen(ctx.principal);
         try {
           const limit = assertListKbLimit(input.limit);
@@ -112,7 +105,9 @@ export function kbLibraryProcedures(
           if (err instanceof TRPCError) throw err;
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     kbSaveCategory: scopedProcedure('support:ops')
       .input(supportKbSaveCategoryInputSchema)

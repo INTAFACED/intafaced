@@ -1,10 +1,12 @@
 import Fastify from 'fastify';
+import { TRPCError } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { NO_INPUT, REFUSAL_HTTP_STATUS, type ProcedureSample } from '@intafaced/contracts/procedure';
 import { SUPPORT_DESK_SETTINGS_PROCEDURES } from '@intafaced/contracts/support-desk-settings-procedures';
+import { ActionApprovalConsumeError } from './action-approval-consume.js';
 import type { AttachmentSettingsBook } from './attachment-settings.js';
 import type { ContactBook } from './contact-channels.js';
 import type { HelpCentreBook } from './help-centre.js';
@@ -12,7 +14,9 @@ import { KbAuthoringError, type KbAuthoring } from './kb-authoring.js';
 import type { KbLibraryBook } from './kb-library.js';
 import { createSupportRouter } from './router.js';
 import { SupportError, type SupportService } from './support-service.js';
+import { founderApproves } from './survey-approval.fixture.js';
 import { userCopy } from './user-copy.js';
+import type { ReadGrants } from './read-grants.js';
 import type { VerificationChecks } from './verification-checks.js';
 
 /**
@@ -127,6 +131,7 @@ const replies: Record<string, unknown> = {
   'authoring.saveTemplate': template,
   'checks.record': check,
   'checks.list': { required: 2, matched: 1, attemptsAllowed: 5, attemptsUsed: 1, checks: [check] },
+  'reads.read': { kind: 'balance', readAt: AT, grantExpiresAt: AT, balances: { USDT: { free: '1.5', used: '0', total: '1.5' } } },
 };
 /** The part and method each record's handler reaches last; the refusal planted there is what the handler meets. */
 const METHOD: Record<DeskRecord['path'], string> = {
@@ -144,7 +149,7 @@ const METHOD: Record<DeskRecord['path'], string> = {
   attachmentDownloadOps: 'support.attachmentDownload',
   verificationChecks: 'checks.list',
   recordVerificationCheck: 'checks.record',
-  readDisclosure: 'checks.disclose',
+  readDisclosure: 'reads.read',
   attachmentStatus: 'support.attachmentStatus',
   setAttachmentSettings: 'support.attachmentLimits',
   contactChannels: 'contact.get',
@@ -153,9 +158,14 @@ const METHOD: Record<DeskRecord['path'], string> = {
   helpCentreTranslations: 'helpCentre.listTranslations',
 };
 
-/** The typed error svc-support makes each refusal from: help article moves from `KbAuthoringError`, the rest a `SupportError`. */
+/** The typed error svc-support makes each refusal from: help article moves from `KbAuthoringError`, action approvals from `ActionApprovalConsumeError`, the rest a `SupportError`. */
 function typedError(code: string): Error {
-  return code.startsWith('support.kb_') ? new KbAuthoringError(code) : new SupportError(`refused: ${code}`, code);
+  if (code.startsWith('support.kb_')) return new KbAuthoringError(code);
+  if (code === 'action_approval.missing' || code === 'action_approval.consume_failed' || code === 'action_approval.identity_unwired') {
+    const err = new ActionApprovalConsumeError(code, code);
+    return new TRPCError({ code: 'PRECONDITION_FAILED', message: code, cause: err });
+  }
+  return new SupportError(`refused: ${code}`, code);
 }
 
 /** The one refusal a part throws next, by `<part>.<method>`; none means it answers. */
@@ -163,8 +173,6 @@ const next = new Map<string, Error>();
 const answer = (key: string) => {
   const planted = next.get(key);
   if (planted) throw planted;
-  // A read behind the gate has no answer: it always refuses, as `VerificationChecks.disclose` does.
-  if (key === 'checks.disclose') throw new SupportError('refused', 'support.verification_checks_required');
   return replies[key];
 };
 const part = <T>(name: string) =>
@@ -179,7 +187,7 @@ const supportRouter = createSupportRouter(
   part<ContactBook>('contact'),
   part<AttachmentSettingsBook>('attachments'),
   u,
-  u,
+  founderApproves(),
   part<HelpCentreBook>('helpCentre'),
   part<KbLibraryBook>('library'),
   u,
@@ -188,6 +196,13 @@ const supportRouter = createSupportRouter(
   u,
   u,
   part<VerificationChecks>('checks'),
+  u,
+  u,
+  u,
+  u,
+  u,
+  u,
+  part<ReadGrants>('reads'),
 );
 const app = Fastify();
 
@@ -243,9 +258,14 @@ describe("svc-support's desk settings routes are mounted from their records", ()
   it.each(cases)('$label', async ({ record, sample }) => {
     const res = await send(record, sample.input);
     if (sample.verdict === 'refuse') expect(res.statusCode, res.body).toBe(400);
-    // A read behind the gate takes the input and refuses by its code: it has no success answer.
-    else if (record.path === 'readDisclosure') expect(res.statusCode, res.body).toBe(412);
     else expect(res.statusCode, res.body).toBe(200);
+  });
+
+  it("a desk read under the customer's grant answers with what the grant's read gave, unchanged", async () => {
+    const record = SUPPORT_DESK_SETTINGS_PROCEDURES.find((r) => r.path === 'readDisclosure')!;
+    const accepted: ProcedureSample = record.samples.find((s: ProcedureSample) => s.verdict === 'accept')!;
+    const res = await send(record, accepted.input);
+    expect((JSON.parse(res.body) as { result: { data: unknown } }).result.data).toEqual(replies['reads.read']);
   });
 
   it.each(refusals)('$label leaves with the status its record names', async ({ record, code, status }) => {
@@ -253,8 +273,8 @@ describe("svc-support's desk settings routes are mounted from their records", ()
     next.set(METHOD[record.path], typedError(code));
     try {
       const res = await send(record, accepted.input);
-      // A help article refusal is sent as its code; every other in its words (`userCopy`), which name it or not.
-      const words = code.startsWith('support.kb_') ? code : userCopy(code);
+      // A help article or action-approval refusal is sent as its code; every other in its words (`userCopy`), which name it or not.
+      const words = code.startsWith('support.kb_') || code.startsWith('action_approval.') ? code : userCopy(code);
       expect((JSON.parse(res.body) as { error: { message: string } }).error.message).toBe(words);
       expect(res.statusCode, res.body).toBe(REFUSAL_HTTP_STATUS[status]);
     } finally {

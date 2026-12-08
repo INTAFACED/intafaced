@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { signWithBrowserWallet, useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -6,7 +6,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { serviceOffCopy } from '../../shared/service-off';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { shortAddress } from '../protocol';
 import { signinMethodsCopy as copy } from './signin-methods-copy';
@@ -17,6 +17,8 @@ import { IDENTITY_LINK_SIGNIN_METHOD } from '@intafaced/contracts/identity-link-
 import { IDENTITY_WALLET_LINK_CHALLENGE } from '@intafaced/contracts/identity-wallet-link-challenge-procedures';
 import { IDENTITY_LINK_PROVIDER_START } from '@intafaced/contracts/identity-link-provider-start-procedures';
 import { IDENTITY_UNLINK_SIGNIN_METHOD } from '@intafaced/contracts/identity-unlink-signin-method-procedures';
+import { leaveTo } from '../../app/location';
+import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 /** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
@@ -28,7 +30,6 @@ type Change = {
   saved: string;
 };
 type Off = { code: 'vendor.sms' | 'idp.social'; action: string };
-// hand-declared-ok: svc-identity's sign-in methods and provider link answers have no browser-safe schema in packages/contracts yet
 
 /**
  * Ways to sign in, in Security (I-account-lifecycle-07): the password, a code by email, passkeys, wallets, a phone
@@ -50,14 +51,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
   const [off, setOff] = useState<Off | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_SIGNIN_METHODS, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `signin-methods:${userId}:${revision}`,
@@ -139,6 +134,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         return setNote(t('phoneSent', { phone }));
       }
       if (answer.code === 'vendor.sms') return setOff({ code: 'vendor.sms', action: t('textedCodes') });
+      if (answer.code === 'identity.phone_code_too_soon')
+        return setProblem(answer.retryAfterSeconds ? t('phoneTooSoon', { seconds: answer.retryAfterSeconds }) : t('phoneTooSoonPlain'));
       setFailure(answer);
     } finally {
       if (mounted.current) setBusy(false);
@@ -180,7 +177,7 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
       const answer = await api.call(IDENTITY_LINK_PROVIDER_START, { provider: 'social' });
       if (!mounted.current) return;
       const target = answer.ok ? new URL(answer.data.authorizationUrl) : null;
-      if (target?.protocol === 'https:') return location.assign(target.href);
+      if (target?.protocol === 'https:') return leaveTo(target.href);
       if (!answer.ok && answer.code === 'idp.social') return setOff({ code: 'idp.social', action: t('socialSignIn') });
       if (!answer.ok) setFailure(answer);
     } finally {

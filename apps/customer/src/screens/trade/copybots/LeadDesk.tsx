@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Button, EmptyState, Field, Input, KeyValue, PageSection, Table, type TableColumn } from '@intafaced/ui';
+import { useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { DecimalInput } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import type { LeadEarnings, RoomApi } from './api';
 import { roomCopy } from './copy';
 import { bpsText } from './desk';
 import type { Failure } from './guard';
 import { RANKINGS } from './LeaderDirectory';
+import { EmptyState, KeyValue, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { InfoNote, RefusalNote } from './parts';
 import { LeadAccount } from './LeadAccount';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type FeeRow = LeadEarnings['items'][number];
 
@@ -27,24 +33,24 @@ export function LeadDesk({ api }: { api: RoomApi }) {
 
   const askShare = async () => {
     setShareRefusal(null);
-    const result = await api.setProfitShare(percent.trim());
+    const result = await api.setProfitShare();
     if (!result.ok) setShareRefusal(result);
     earnings.reload();
   };
   const askRatio = async () => {
     setRatioRefusal(null);
-    const result = await api.setMaxRatio(ratio.trim());
+    const result = await api.setMaxRatio();
     if (!result.ok) setRatioRefusal(result);
   };
 
   const columns: TableColumn<FeeRow>[] = [
-    { id: 'fill', header: t('Fill'), value: (r) => `Fill ${r.venueFillId ?? r.fillId.slice(0, 8)}`, pin: 'start' },
+    { id: 'fill', header: t('Fill'), value: (r) => `Fill ${r.venueFillId ?? r.fillId.slice(0, 8)}` },
     { id: 'asset', header: t('Asset'), value: (r) => r.assetId },
     { id: 'fee', header: t('Our fee on the fill'), numeric: true, value: (r) => r.feeOnFill, cell: (r) => displayAmount(r.feeOnFill) },
     { id: 'share', header: t('Share of the fee'), value: (r) => bpsText(String(r.appliedShareBps)) ?? '' },
     { id: 'amount', header: t('Fee share'), numeric: true, value: (r) => r.amount, cell: (r) => `${displayAmount(r.amount)} ${r.assetId}` },
     { id: 'owed', header: t('Recorded'), value: () => t('Owed by INTAFACED') },
-    { id: 'at', header: t('Time'), value: (r) => new Date(r.at).toLocaleString() },
+    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
   ];
   const data = earnings.data;
   const earned = data
@@ -76,10 +82,9 @@ export function LeadDesk({ api }: { api: RoomApi }) {
           getRowId={(r) => `${r.followId}:${r.fillId}`}
           status={earnings.status === 'loading' ? 'loading' : earnings.status === 'error' ? 'error' : 'ready'}
           onRetry={earnings.reload}
-          minWidth={720}
+          scroll
           emptyState={
             <EmptyState
-              size="inline"
               title={t('No fee share recorded')}
               reason={t('A row appears here for each copied fill whose trading fee you share.')}
             />
@@ -92,12 +97,8 @@ export function LeadDesk({ api }: { api: RoomApi }) {
             void askShare();
           }}
         >
-          <Field label={t('Profit share, %')}>
-            <Input kind="decimal" value={percent} onValueChange={setPercent} precision={18} autoComplete="off" />
-          </Field>
-          <Button type="submit" variant="secondary">
-            {t('Set a profit share')}
-          </Button>
+          <DecimalInput label={t('Profit share, %')} value={percent} onValueChange={setPercent} precision={18} autoComplete="off" />
+          <Button type="submit">{t('Set a profit share')}</Button>
         </form>
         {shareRefusal ? <RefusalNote failure={shareRefusal} /> : null}
       </PageSection>
@@ -120,12 +121,8 @@ export function LeadDesk({ api }: { api: RoomApi }) {
             void askRatio();
           }}
         >
-          <Field label={t('Maximum ratio')}>
-            <Input kind="decimal" value={ratio} onValueChange={setRatio} precision={18} autoComplete="off" />
-          </Field>
-          <Button type="submit" variant="secondary">
-            {t('Set a maximum ratio')}
-          </Button>
+          <DecimalInput label={t('Maximum ratio')} value={ratio} onValueChange={setRatio} precision={18} autoComplete="off" />
+          <Button type="submit">{t('Set a maximum ratio')}</Button>
         </form>
         {ratioRefusal ? <RefusalNote failure={ratioRefusal} /> : null}
       </PageSection>
@@ -139,38 +136,37 @@ export function LeadDesk({ api }: { api: RoomApi }) {
  */
 export function Leaderboard({ api }: { api: RoomApi }) {
   const { t } = roomCopy.useCopy();
-  const [answers, setAnswers] = useState<Record<string, Failure | 'answered' | null>>({});
-  useEffect(() => {
-    let live = true;
-    for (const item of RANKINGS) {
-      void api.rankedLeaders(item.ask).then((result) => {
-        if (live) setAnswers((prev) => ({ ...prev, [item.label]: result.ok ? 'answered' : result }));
-      });
-    }
-    return () => {
-      live = false;
-    };
-  }, [api]);
-
   return (
     <PageSection title={t('Leaderboard')} headingLevel={2}>
       <EmptyState
-        size="inline"
         title={t('Leaders are not ranked by returns here.')}
         reason={t('Compare leaders in the directory by their own published facts. No list orders them by profit, return or copiers.')}
       />
       <ul className="cb-reasons" aria-label={t('Ranked categories')}>
-        {RANKINGS.map((item) => {
-          const answer = answers[item.label];
-          return (
-            <li key={item.label}>
-              <strong>{t(item.label as 'Trending')}</strong>:{' '}
-              {answer === undefined || answer === null ? t('Asking') : answer === 'answered' ? t('Not shown') : t('Refused')}
-              {answer && answer !== 'answered' ? <RefusalNote failure={answer} /> : null}
-            </li>
-          );
-        })}
+        {RANKINGS.map((item) => (
+          <RankedCategory key={item.label} api={api} item={item} />
+        ))}
       </ul>
     </PageSection>
+  );
+}
+
+/** One ranked category, asked for on its own; its last answer stays while a new client asks again. */
+function RankedCategory({ api, item }: { api: RoomApi; item: (typeof RANKINGS)[number] }) {
+  const { t } = roomCopy.useCopy();
+  const read = useResource(
+    async (): Promise<{ ok: true; data: Failure | 'answered' }> => {
+      const result = await api.rankedLeaders(item.ask);
+      return { ok: true, data: result.ok ? 'answered' : result };
+    },
+    keyOf(api, item.label),
+  );
+  const answer = useKept(read.resource.status === 'ready' ? read.resource.data : null);
+  return (
+    <li>
+      <strong>{t(item.label as 'Trending')}</strong>:{' '}
+      {answer === null ? t('Asking') : answer === 'answered' ? t('Not shown') : t('Refused')}
+      {answer && answer !== 'answered' ? <RefusalNote failure={answer} /> : null}
+    </li>
   );
 }

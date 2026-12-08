@@ -5,7 +5,8 @@
  * no alert.
  */
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogTitle } from './deps';
+import { Button, Checkbox, Dialog } from './deps';
+import { tabKeys } from '../../shared/tab-keys';
 import { chartsCopy } from './copy';
 import type { ChartSettings as Settings } from './chart-settings';
 import { pairOf } from '../trade/desk/market';
@@ -65,23 +66,29 @@ export function ChartSettingsDialog({
   const { t } = chartsCopy.useCopy();
   const [section, setSection] = useState<Section>('symbol');
   const pair = pairOf(symbol);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="cw-settings" closeLabel={t('Close settings')}>
-        <DialogTitle>{t('Chart settings')}</DialogTitle>
-        <div className="cw-settings-tabs" role="tablist" aria-label={t('Settings sections')}>
+  return open ? (
+    <Dialog title={t('Chart settings')} closeLabel={t('Close settings')} onClose={() => onOpenChange(false)}>
+      <div className="cw-settings">
+        <div
+          className="cw-settings-tabs"
+          role="tablist"
+          aria-label={t('Settings sections')}
+          onKeyDown={tabKeys(SECTIONS, section, setSection)}
+        >
           {SECTIONS.map((id) => (
-            <button
+            <Button
+              tone="bare"
               key={id}
               type="button"
               role="tab"
               id={`cw-settings-tab-${id}`}
               aria-selected={section === id}
+              tabIndex={section === id ? 0 : -1}
               aria-controls="cw-settings-panel"
               onClick={() => setSection(id)}
             >
               {t(SECTION_KEY[id])}
-            </button>
+            </Button>
           ))}
         </div>
         <div
@@ -109,18 +116,18 @@ export function ChartSettingsDialog({
             </>
           )}
           {OPTIONS.filter((option) => option.section === section).map((option) => (
-            <label key={option.key} className="cw-check">
-              <input
-                type="checkbox"
-                checked={settings[option.key]}
-                onChange={(event) => onChange({ ...settings, [option.key]: event.target.checked })}
-              />
-              <span>{t(option.label)}</span>
-            </label>
+            <Checkbox
+              key={option.key}
+              className="cw-check"
+              checked={settings[option.key]}
+              onCheckedChange={(checked) => onChange({ ...settings, [option.key]: checked })}
+            >
+              {t(option.label)}
+            </Checkbox>
           ))}
           <p className="cw-settings-note">{t('Settings saved here')}</p>
         </div>
-      </DialogContent>
+      </div>
     </Dialog>
-  );
+  ) : null;
 }

@@ -21,7 +21,7 @@ export function poolVerdict(health: MiningHealth | null): PoolVerdict {
   return health.jobs.length ? 'configured' : 'configured_no_jobs';
 }
 
-export type MiningStepId = 'worker' | 'shares' | 'window' | 'payout';
+type MiningStepId = 'worker' | 'shares' | 'window' | 'payout';
 /** `refused`: the pool turns the customer's request away. `read`: the pool lists the customer's own records and nothing here writes. */
 export type MiningStep = { id: MiningStepId; access: 'refused' | 'read'; dependency: 'none' | 'ledger' | 'store' | 'job' };
 

@@ -3,8 +3,10 @@ import type { Scope } from '@intafaced/auth';
 import type { KycTier, ModuleId, Plane } from '@intafaced/config';
 import type { ServiceName, ServingServiceName } from './service-keys.js';
 import {
+  exportJsonSchema,
   portabilityFindings,
   REFINEMENT,
+  REWRITTEN_CHECK,
   SchemaNotPortableError,
   strictJsonSchema,
   type PortabilityFinding,
@@ -273,7 +275,7 @@ function namedAt(checks: Readonly<Record<string, InputCheck>> | undefined): Map<
 function unnamed(findings: readonly PortabilityFinding[], named: Map<string, string>, side: string): PortabilityFinding[] {
   const used = new Set<string>();
   const left = findings.filter((f) => {
-    if (f.construct !== REFINEMENT || !named.has(f.at)) return true;
+    if ((f.construct !== REFINEMENT && f.construct !== REWRITTEN_CHECK) || !named.has(f.at)) return true;
     used.add(f.at);
     return false;
   });
@@ -293,7 +295,7 @@ function outputJsonSchema(record: ProcedureRecord): Record<string, unknown> {
       label,
       left.map((f) => ({ ...f, at: f.at.replace(/^output/, label) })),
     );
-  return z.toJSONSchema(record.output, { io: 'output', unrepresentable: 'throw' });
+  return exportJsonSchema(record.output, 'output');
 }
 
 /**
@@ -307,7 +309,7 @@ function inputJsonSchema(record: ProcedureRecord): Record<string, unknown> {
   const present = record.input instanceof z.ZodOptional ? record.input.unwrap() : record.input;
   const left = unnamed(portabilityFindings(present, 'input', 'input'), namedAt(record.checks), 'input');
   if (left.length > 0) throw new SchemaNotPortableError(`${record.name}.input`, left);
-  const schema: Record<string, unknown> = z.toJSONSchema(present, { io: 'input', unrepresentable: 'throw' });
+  const schema: Record<string, unknown> = exportJsonSchema(present, 'input');
   return optional ? { inputOptional: true, input: schema } : { input: schema };
 }
 

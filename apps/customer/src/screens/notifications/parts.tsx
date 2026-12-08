@@ -7,10 +7,10 @@ import { Skeleton } from '@intafaced/ui/lit/templates';
  * its reason, reference and action.
  */
 
-/** A read on its way: a named, busy status over ghost rows. */
-export function Loading({ label, rows }: { label: string; rows: number }) {
+/** A read on its way: a named, busy status over ghost rows, each the kit's row height, so the rows that follow move nothing. */
+export function Loading({ label, rows, className }: { label: string; rows: number; className?: string }) {
   return (
-    <div role="status" aria-busy="true" aria-label={label}>
+    <div role="status" aria-busy="true" aria-label={label} data-kind="loading" className={className}>
       <Skeleton shape="rows" count={rows} />
     </div>
   );

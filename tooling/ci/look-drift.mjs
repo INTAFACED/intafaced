@@ -19,11 +19,21 @@
  *      `apps/customer/src/{screens,features}/` whose files import the lit kit, as the look gate counts them), a top or
  *      bottom side instead of a block one: `margin-top`, `padding-bottom`, `border-top`, `top:`/`bottom:`, `marginTop`,
  *      and the Tailwind classes (`mt-2`, `pb-4`, `top-0`, `border-b`). Use `*-block-start`/`*-block-end`,
- *      `inset-block-*`, `mbs-2`, `pbe-4`, `inset-bs-0`, `border-be` (B4's rule: the look turns with the writing mode).
- * Colours and sizes come from `var(--lit-*)` (packages/ui/src/lit/contracts.ts) or today's `var(--if-*)`.
+ *      `inset-block-*`, `mbs-2`, `pbe-4`, `inset-bs-0`, `border-be` (B4's rule: the look turns with the writing mode);
+ *   5. in a room's CSS (`apps/customer/**`), a selector that names a kit class (`.lit-button`, `.lit-segmented`): a room
+ *      restyling the kit's own parts gives each part a second look. The room sets the kit's tokens on its own wrapper
+ *      (`--lit-radius`) or a kit density attribute (`data-lit-keys`, `data-lit-fields`, `data-lit-down`), or the
+ *      kit gains a variant of the part (issue 12064);
+ *   6. in a room (`apps/customer/**`), a read of an old token name: `--color-*`, `--font-sans`, `--text-14/15/18`,
+ *      `--spacing-*`, and the `--if-*` names for colour, text size, line height, weight, font and radius
+ *      (`--if-fg`, `--if-text-sm`, `--if-leading-base`, `--if-font-ui`, `--if-r-md`). The finding names the `--lit-*` role
+ *      to read instead (`oldTokenRole`). `--if-space-*`, the motion names (`--if-dur-*`, `--if-ease*`, `--if-t-*`) and
+ *      the layout sizes (`--if-row-h`, `--if-gutter`) stay: the kit and the desk use them (issue 13342).
+ * Colours, type and radii come from `var(--lit-*)` (packages/ui/src/lit/contracts.ts); spacing from `--if-space-*`.
  *
  * It ratchets: lines already on main are not judged, so code other threads add comes in on the system while the
- * rest moves room by room. `--all` reports the whole tree's count (how far the migration has to go) and never fails.
+ * rest moves room by room. `--all` reports the whole tree's count (how far the migration has to go), the old token
+ * names still read in the rooms among it, and never fails.
  *
  * Not judged: the files that define the token values (`packages/ui/src/theme/**`, `packages/ui/src/tokens.*`,
  * `packages/ui/src/lit/tokens.ts`, `packages/ui/src/lit/lit.css`), generated files, tests and fixtures, the kit's TEST
@@ -61,6 +71,8 @@ const TW_COLOUR_PREFIX =
 /** Rule checks for one line of CSS. */
 const CSS_RULES = [
   ['raw colour', /(?<![\w&-])#[0-9a-fA-F]{3,8}\b/],
+  // A hex inside an image URL, its `#` escaped (`stroke='%23e6e7e8'`): mask the image and colour it with a token.
+  ['raw colour', /[=:]\s*['"]?%23[0-9a-fA-F]{3,8}\b/],
   ['raw colour', /\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch)\(\s*[\d.]/],
   ['raw colour', new RegExp(`(?:^|[:\\s,(])(?:${NAMED})\\s*(?:;|!|$|\\)|})`, 'i')],
   ['pixel size', /(?<![\w.])-?(?!0px\b|1px\b)\d*\.?\d+px\b/],
@@ -125,8 +137,166 @@ function cssDeclarations(code) {
   return selectorOnly ? '' : text;
 }
 
-/** Findings for one line. `kind` is 'css' or 'ts'; `state` carries whether we are inside an @media/@container block. */
-export function judgeLine(line, kind, state = { query: 0 }, { newLook = false } = {}) {
+/** A kit class (`.lit-button`) in a CSS selector; a custom property (`--lit-radius`) is a token, not a class. */
+const KIT_CLASS = /\.lit-[a-z]/;
+
+/**
+ * The selector part of a CSS line: the text before its first `{`, or a whole line that continues a selector list
+ * (`.a .lit-button,`). A declaration line has none.
+ */
+function cssSelector(code) {
+  if (/^\s*@/.test(code)) return '';
+  if (code.includes('{')) return code.slice(0, code.indexOf('{'));
+  return /,\s*$/.test(code) && !code.includes(';') && !/^\s*[\w-]+\s*:\s/.test(code) ? code : '';
+}
+
+/**
+ * Rule 6: an old token name read in a room, and the `--lit-*` role to read instead (packages/ui/src/lit/contracts.ts;
+ * the pairs follow `todayInLookRoles` in packages/ui/src/lit/tokens.ts, which draws each old name in its role).
+ * Old names: `--color-*`, `--font-sans`, `--text-14/15/18`, `--spacing-*`, and the `--if-*` names for colour, text size,
+ * line height, weight, font and radius. `--if-space-*`, motion (`--if-dur-*`, `--if-ease*`, `--if-t-*`) and the
+ * layout sizes (`--if-row-h`, `--if-gutter`, ...) stay: the kit and the desk use them.
+ */
+const TYPE_ROLE_OF = {
+  '2xs': 'caption',
+  xs: 'micro',
+  sm: 'label',
+  base: 'body',
+  md: 'heading',
+  lg: 'heading',
+  xl: 'figure',
+  '2xl': 'title',
+  hero: 'hero',
+  'hero-pro': 'hero',
+};
+const MIX = (role) => `color-mix() of ${role}`;
+const OLD_COLOUR = {
+  bg: '--lit-page',
+  base: '--lit-page',
+  background: '--lit-page',
+  shell: '--lit-page-2',
+  panel: '--lit-solid-bg',
+  surface: '--lit-solid-bg',
+  raised: '--lit-solid-bg-raised',
+  'surface-raised': '--lit-solid-bg-raised',
+  hover: '--lit-solid-bg-raised',
+  popover: '--lit-solid-bg-raised',
+  menu: '--lit-solid-bg-raised',
+  tooltip: '--lit-solid-bg-raised',
+  'surface-overlay': '--lit-solid-bg-raised',
+  field: '--lit-control-bg',
+  'pill-active': MIX('--lit-accent'),
+  selected: MIX('--lit-accent'),
+  line: '--lit-line-strong',
+  'line-strong': '--lit-line-strong',
+  'line-stronger': '--lit-line-strong',
+  'line-popup': '--lit-line-strong',
+  border: '--lit-line-strong',
+  'border-strong': '--lit-line-strong',
+  'border-accent': '--lit-control-rim-active',
+  divider: '--lit-line-strong',
+  'search-border': '--lit-line-strong',
+  'destination-border': '--lit-line-strong',
+  grid: '--lit-grid-line',
+  fg: '--lit-text-1',
+  text: '--lit-text-1',
+  'fg-2': '--lit-text-2',
+  muted: '--lit-text-2',
+  'text-muted': '--lit-text-2',
+  'unavailable-text': '--lit-text-2',
+  'fg-3': '--lit-text-3',
+  'text-faint': '--lit-text-3',
+  'mix-secondary': '--lit-text-3',
+  'fg-disabled': '--lit-text-disabled',
+  lime: '--lit-accent-fill',
+  accent: '--lit-accent-fill',
+  'lime-hover': '--lit-accent-hot',
+  'accent-bright': '--lit-accent-hot',
+  'lime-press': '--lit-accent-fill-2',
+  'accent-dim': '--lit-accent-deep',
+  'lime-soft': MIX('--lit-accent'),
+  'accent-glow': MIX('--lit-accent'),
+  'on-lime': '--lit-on-accent',
+  'text-on-accent': '--lit-on-accent',
+  'accent-text': '--lit-accent-text',
+  focus: '--lit-focus',
+  up: '--lit-up',
+  long: '--lit-up',
+  'vol-up': '--lit-up',
+  'up-text': '--lit-up-text',
+  'on-up': '--lit-on-market',
+  'on-down': '--lit-on-market',
+  down: '--lit-down',
+  short: '--lit-down',
+  'vol-down': '--lit-down',
+  danger: '--lit-down',
+  'down-text': '--lit-down-text',
+  'up-bg': MIX('--lit-up'),
+  'up-bg-soft': MIX('--lit-up'),
+  'up-hover': MIX('--lit-up'),
+  'long-dim': MIX('--lit-up'),
+  'down-bg': MIX('--lit-down'),
+  'down-hover': MIX('--lit-down'),
+  'short-dim': MIX('--lit-down'),
+  positive: '--lit-up-text',
+  negative: '--lit-down-text',
+  warn: '--lit-warn-text',
+  'warn-text': '--lit-warn-text',
+  error: '--lit-error-text',
+  'error-text': '--lit-error-text',
+  info: '--lit-accent-text',
+  azure: '--lit-accent-text',
+  'azure-dim': '--lit-accent-deep',
+  scrim: '--lit-scrim',
+  'overlay-hover': MIX('--lit-text-1'),
+  'overlay-press': MIX('--lit-text-1'),
+  'overlay-disabled': MIX('--lit-text-1'),
+};
+for (let k = 1; k <= 6; k++) OLD_COLOUR[`alloc-${k}`] = `--lit-link-${((k - 1) % 4) + 1}`;
+const FONT_ROLE = { ui: '--lit-font-ui', body: '--lit-font-ui', display: '--lit-font-ui', sans: '--lit-font-ui', mono: '--lit-font-mono' };
+const RADIUS_ROLE = {
+  '2xs': '--lit-radius-mark',
+  xs: '--lit-radius-chip',
+  sm: '--lit-radius-control',
+  md: '--lit-radius-tile',
+  lg: '--lit-radius-panel',
+  pill: '--lit-radius-key',
+};
+
+/** The role to read in place of an old token name, or null when the name is not an old one. */
+export function oldTokenRole(name) {
+  let m;
+  if ((m = /^--color-(.+)$/.exec(name))) return OLD_COLOUR[m[1]] ?? 'a --lit-* colour role';
+  if (name === '--font-sans') return FONT_ROLE.sans;
+  if ((m = /^--text-(14|15|18)$/.exec(name)))
+    return { 14: '--lit-type-body-size', 15: '--lit-type-notice-size', 18: '--lit-type-heading-size' }[m[1]];
+  if (name.startsWith('--spacing-')) return 'a --lit-gap-* or --lit-pad-* role, or --if-space-*';
+  if (!(m = /^--if-(.+)$/.exec(name))) return null;
+  const n = m[1];
+  if ((m = /^(text|leading|weight)-(.+)$/.exec(n)) && TYPE_ROLE_OF[m[2]])
+    return `--lit-type-${TYPE_ROLE_OF[m[2]]}-${{ text: 'size', leading: 'line', weight: 'weight' }[m[1]]}`;
+  if (n === 'tracking-tight') return '--lit-type-hero-tracking';
+  if ((m = /^font-(.+)$/.exec(n))) return FONT_ROLE[m[1]] ?? '--lit-font-ui';
+  if ((m = /^(?:r|radius)-(.+)$/.exec(n))) return RADIUS_ROLE[m[1]] ?? 'a --lit-radius-* role';
+  return OLD_COLOUR[n] ?? null;
+}
+
+/** The old token names a line reads, each with its role; a declaration of the name (`--if-fg: ...`) is not a read. */
+export function oldTokens(code) {
+  const out = [];
+  for (const m of code.matchAll(/(?<![\w-])--[a-z][\w-]*(?![\w-])/g)) {
+    if (/^\s*['"`]?\s*:(?!:)/.test(code.slice(m.index + m[0].length))) continue;
+    const use = oldTokenRole(m[0]);
+    if (use) out.push({ name: m[0], use });
+  }
+  return out;
+}
+
+/**
+ * Findings for one line. `kind` is 'css' or 'ts'; `state` carries whether we are inside an @media/@container block.
+ * `room`: the line is in a room (`apps/customer/**`), where rule 5 applies.
+ */
+export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, room = false } = {}) {
   if (ALLOW.test(line)) return [];
   const code =
     kind === 'css'
@@ -153,6 +323,8 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false } 
       if (re.test(rule === 'pixel size' ? weights : decl)) found.add(rule);
     }
     if (newLook && CSS_BLOCK.test(decl)) found.add('top or bottom side');
+    if (room && KIT_CLASS.test(cssSelector(code))) found.add('kit part restyled');
+    if (room && oldTokens(code).length) found.add('old token name');
     return [...found];
   }
   for (const [rule, re] of TS_RULES) if (re.test(code)) found.add(rule);
@@ -160,6 +332,7 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false } 
   if (CLASS_CONTEXT.test(code) && classStrings(code).some((c) => TW_PHYSICAL.test(c))) found.add('physical side');
   if (newLook && (TS_BLOCK.some((re) => re.test(code)) || (CLASS_CONTEXT.test(code) && classStrings(code).some((c) => TW_BLOCK.test(c)))))
     found.add('top or bottom side');
+  if (room && oldTokens(code).length) found.add('old token name');
   return [...found];
 }
 
@@ -235,7 +408,7 @@ function litRooms() {
 export function judgeFile(path, text, only = null, rooms = new Set()) {
   if (!SCOPE.test(path) || NOT_JUDGED.test(path)) return { findings: [], allowed: [] };
   const kind = path.endsWith('.css') ? 'css' : 'ts';
-  const look = { newLook: blockSides(path, rooms) };
+  const look = { newLook: blockSides(path, rooms), room: path.startsWith('apps/customer/') };
   const findings = [];
   const allowed = [];
   const state = { query: 0 };
@@ -284,7 +457,16 @@ export function judgeFile(path, text, only = null, rooms = new Set()) {
       return;
     }
     for (const rule of judgeLine(code, kind, state, look))
-      if (!(rule === 'pixel size' && PX_ALLOWED.test(path))) findings.push({ path, line: n, rule, text: line.trim().slice(0, 140) });
+      if (!(rule === 'pixel size' && PX_ALLOWED.test(path)))
+        findings.push({
+          path,
+          line: n,
+          rule,
+          text: line.trim().slice(0, 140),
+          ...(rule === 'old token name' && {
+            use: oldTokens(kind === 'ts' ? code.replace(/(^|[^:])\/\/.*$/, '$1') : code).map((t) => `${t.name} -> ${t.use}`),
+          }),
+        });
   });
   return { findings, allowed };
 }
@@ -341,11 +523,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const files = git(['ls-files', 'apps/customer', 'packages/ui/src/lit']).split('\n').filter(Boolean);
     const byRule = new Map();
     const byArea = new Map();
+    const byOld = new Map();
     const rooms = litRooms();
     for (const path of files) {
       const { findings } = judgeFile(path, readFileSync(path, 'utf8'), null, rooms);
       for (const x of findings) {
         byRule.set(x.rule, (byRule.get(x.rule) ?? 0) + 1);
+        for (const u of x.use ?? []) byOld.set(u, (byOld.get(u) ?? 0) + 1);
         const area = path.split('/').slice(0, 4).join('/');
         byArea.set(area, (byArea.get(area) ?? 0) + 1);
       }
@@ -353,6 +537,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log('look-drift --all (report only): lines with raw values across apps/customer and packages/ui/src/lit');
     for (const [rule, n] of byRule) console.log(`  ${rule}: ${n}`);
     for (const [area, n] of [...byArea].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`    ${String(n).padStart(6)}  ${area}`);
+    console.log(`  old token names still read in apps/customer (${byOld.size} kinds), each with its role:`);
+    for (const [u, n] of [...byOld].sort((a, b) => b[1] - a[1])) console.log(`    ${String(n).padStart(6)}  ${u}`);
     process.exit(0);
   }
   const base = process.env.GUARD_BASE || 'origin/main';
@@ -370,16 +556,24 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(0);
   }
   console.error(`\n✖ look-drift FAILED — ${findings.length} finding(s) on changed lines\n`);
-  for (const x of findings) console.error(`  ${x.path}:${x.line}  ${x.rule}\n    ${x.text}`);
+  for (const x of findings) console.error(`  ${x.path}:${x.line}  ${x.rule}${x.use ? ` (read ${x.use.join(', ')})` : ''}\n    ${x.text}`);
   if (process.env.GITHUB_ACTIONS) {
     const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
     for (const x of findings.slice(0, 10))
-      console.log(`::error file=${esc(x.path)},line=${x.line},title=Look drift::${esc(`${x.rule}: ${x.text}`)}`);
+      console.log(
+        `::error file=${esc(x.path)},line=${x.line},title=Look drift::${esc(`${x.rule}${x.use ? ` (read ${x.use.join(', ')})` : ''}: ${x.text}`)}`,
+      );
   }
   console.error(
-    "\n  Use the kit's role tokens (var(--lit-*) from packages/ui/src/lit/contracts.ts, or var(--if-*)) and logical sides" +
+    "\n  Use the kit's role tokens (var(--lit-*) from packages/ui/src/lit/contracts.ts; spacing var(--if-space-*)) and logical sides" +
       ' (margin-inline-start, ms-*, text-end; in the new look also margin-block-start, mbs-*, inset-bs-*). A raw value that' +
       ' must stay ends its line with "look-drift-allow: <reason>".',
   );
+  if (findings.some((x) => x.rule === 'kit part restyled'))
+    console.error(
+      "\n  kit part restyled: a room's CSS never names a kit class (.lit-*). Set the kit's tokens on the room's own wrapper" +
+        ' (--lit-radius) or a kit density attribute on it (data-lit-keys, data-lit-fields,' +
+        ' data-lit-segmented, data-lit-down), or add a variant to the kit part in packages/ui/src/lit/components/components.css.',
+    );
   process.exit(1);
 }

@@ -76,6 +76,11 @@ import { parseQuotaSeed } from './quota/quota.js';
  */
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
+/**
+ * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
+ * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
+ */
+const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 /** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 const SECRET = 'a-quant-wire-replay-edge-secret-long-enough';
@@ -863,11 +868,11 @@ function calls(seed: Seed): Call[] {
       ['unknown', { accountId: MEMBER, profile: 'No plan', reason: 'replay', idempotencyKey: 'q-assign-2' }],
     ),
     m('ops.sandbox.corpus', ['valid', { profile: 'TEST plan' }]),
-    q('ops.runCounts', ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }], ['unset', {}]),
+    q('ops.runCounts', ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }], ['unset', {}]),
     q(
       'ops.runs',
-      ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', limit: 10 }],
-      ['no-limit', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+      ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 10 }],
+      ['no-limit', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
       ['big-limit', { from: null, to: null, limit: 100_000 }],
     ),
     q('ops.strategy.source', ['valid', { strategyId: s, ownerId: USER }], ['unknown', { strategyId: MISSING, ownerId: USER }]),
@@ -1083,7 +1088,7 @@ describe('the wire replay: svc-quant answers as main did on 2026-11-19', () => {
       for (const [setup] of SETUPS)
         parts(setup, now.answers).forEach((part, i) => writeFileSync(goldenJson(`${setup}-${i + 1}`), json(part)));
     }
-    const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8'));
+    const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8').replaceAll(RECORDED_STACK, ''));
     const answerFiles = readdirSync(GOLDEN).filter((f) => f !== 'callers.json');
     const golden: Golden = {
       callers: read('callers'),

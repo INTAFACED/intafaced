@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { Meter } from '@intafaced/ui/lit/templates';
 import { defineCopy } from '../../../shared/i18n';
 import { useSession } from '../../session';
-import { useBankRead, useBankRecord } from '../components';
+import { useBankRecord } from '../components';
 import { Panel } from '../bank-settings/parts';
 import {
   BANK_ANALYTICS_BUDGETS,
@@ -12,12 +13,13 @@ import {
   BANK_ANALYTICS_BUDGET_ALERT_SHOWN,
   BANK_ANALYTICS_SET_BUDGET,
 } from '@intafaced/contracts/bank-analytics-procedures';
+import { BANK_ANALYTICS_COMPARE } from '@intafaced/contracts/bank-analytics-2-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** Words for budgets and month comparison in Analytics (BK-acct-08, J-bank-16 #4, #5). */
 const budgetsCopy = defineCopy('analytics-budgets', {
   budgetsTitle: 'Budgets',
-  budgetsLead:
-    'A monthly target for a kind of spending, and the share of it at which you want an alert. Spend is read from your ledger lines.',
+  budgetsLead: 'A monthly target for a kind of spending, and the share of it at which you want an alert.',
   category: 'Category',
   target: 'Monthly target ({asset})',
   alertAt: 'Alert at (percent of target)',
@@ -55,7 +57,7 @@ const monthOf = (at: Date) => at.toISOString().slice(0, 7);
 const previousMonth = (at: Date) => monthOf(new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)));
 const percentOf = (bps: number) => (bps / 100).toString();
 const dateOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+  dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(new Date(iso));
 
 /** Budgets with this month's progress and the alert once per month, money in apart from spending, and left to spend. */
 export function AnalyticsBudgets({ assetId }: { assetId: string }) {
@@ -78,15 +80,16 @@ export function AnalyticsBudgets({ assetId }: { assetId: string }) {
   const [shownNow, setShownNow] = useState<Record<string, string>>({});
   const told = useRef(new Set<string>());
 
-  const rows = budgets.resource.status === 'ready' ? budgets.resource.data : [];
-  useEffect(() => {
-    for (const b of rows) {
+  const answer = budgets.resource.status === 'ready' ? budgets.resource.data : null;
+  const rows = answer ?? [];
+  useWhenSet(answer, (arrived) => {
+    for (const b of arrived) {
       if (b.alert !== 'new' || told.current.has(`${b.category}:${b.period}`)) continue;
       told.current.add(`${b.category}:${b.period}`);
       setShownNow((now) => ({ ...now, [b.category]: percentOf(b.progressBps) }));
       void api.call(BANK_ANALYTICS_BUDGET_ALERT_SHOWN, { assetId, category: b.category });
     }
-  }, [rows, api, assetId]);
+  });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -177,7 +180,7 @@ export function AnalyticsCompare({ assetId }: { assetId: string }) {
   const [first, setFirst] = useState(() => previousMonth(new Date()));
   const [second, setSecond] = useState(() => monthOf(new Date()));
   const valid = /^\d{4}-\d{2}$/.test(first) && /^\d{4}-\d{2}$/.test(second) && first !== second;
-  const compare = useBankRead('analytics.compare', { assetId, months: [first, second] }, Boolean(assetId) && valid);
+  const compare = useBankRecord(BANK_ANALYTICS_COMPARE, { assetId, months: [first, second] }, Boolean(assetId) && valid);
   return (
     <Panel level={3} title={t('compareTitle')} lead={t('compareLead')}>
       <div className="lt-stack" data-testid="analytics-compare">

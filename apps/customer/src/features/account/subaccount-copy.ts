@@ -5,7 +5,6 @@ export const subaccountCopy = defineCopy(
   {
     title: 'Account',
     description: 'Your handle, account ID and rank.',
-    sectionsLabel: 'Account sections',
     explain:
       'Your account ID and handle are how support and other people find this account. Your perks come with your rank. A strategy subaccount belongs to your personal account and is separate from a business account.',
     handle: 'Handle',
@@ -35,22 +34,15 @@ export const subaccountCopy = defineCopy(
     kindSpot: 'Spot',
     noAction: 'No action',
     created: 'Created {time}',
-    reviewRevoke: 'Review revoke',
-    reviewTarget: 'Review revoke of subaccount {id}',
     createTitle: 'Create a strategy subaccount',
     createBody: 'Create a labelled subaccount for a strategy. This does not move funds.',
     reviewCreate: 'Review subaccount',
     reviewHint: 'Review the label and purpose before creating this subaccount.',
     createReview: 'Create strategy subaccount',
-    revokeReview: 'Revoke this strategy subaccount?',
     create: 'Create subaccount',
-    revoke: 'Revoke subaccount',
     createConsequence: 'This creates a strategy partition without moving funds. It is separate from a Business account.',
     createUnknownConsequence:
       'If confirmation is lost, new subaccount creation for this account stays blocked until this original request is resolved.',
-    revokeConsequence: 'This retires only the reviewed partition. It does not move or delete funds.',
-    revokeUnknownConsequence:
-      'If confirmation is lost, another revoke of this subaccount stays blocked. Other eligible subaccounts remain available.',
     originalRequests: 'Original subaccount requests',
     request: 'Original request reference',
     target: 'Original subaccount',
@@ -58,31 +50,23 @@ export const subaccountCopy = defineCopy(
     unknownCreate: 'Creation is not confirmed',
     unknownCreateBody:
       'No confirmation was received. The strategy partition may already exist. New creation for this account stays blocked while this request is unconfirmed.',
-    unknownRevoke: 'Revocation is not confirmed',
-    unknownRevokeBody:
-      'No confirmation was received. The original partition may already be revoked. Another revoke of this partition stays blocked.',
     lookup: 'Refreshing records cannot confirm this request. Keep its original reference when contacting Support.',
     memoryLost: 'The private label and purpose were not saved. The original reference remains protected.',
     records: 'View current records',
     support: 'Open Support',
     sending: 'Sending original request',
     createdReceipt: 'The service created the original strategy subaccount.',
-    revokedReceipt: 'The service revoked the original strategy subaccount.',
-    noChangeTitle: 'Revoke response · no change',
-    noChangeBody:
-      'The service reported no change to the selected subaccount. It does not identify whether it was already revoked or unavailable.',
     separate: 'This response belongs to this request. Earlier unconfirmed requests remain separate.',
     refused: 'Creation was refused before insertion',
     refusedBody: 'The service refused this original creation. No strategy partition was inserted by this request.',
+    refusedDelegated:
+      'Sign in on your main account to create a sub-account. A sub-account or API key cannot create one. No sub-account was created.',
     refusedNotFound: 'Your account could not be found, so no sub-account was created. Sign in again.',
     refusedFrozen: 'This account is frozen or closed, so it cannot create sub-accounts. No sub-account was created.',
     refusedCapUnset:
       'Sub-accounts cannot be created here: the most sub-accounts an account may hold has not been set. No sub-account was created.',
     refusedLimit:
       'This account already holds the most sub-accounts allowed. Revoke one you no longer use (with nothing left open on it) to create another. No sub-account was created.',
-    revokeRefused: 'Revoke was refused before any change',
-    revokeRefusedBody:
-      'Something is still open on this subaccount, or the open items could not be read. It was not revoked. Clear what is open, then try again.',
     retained: 'Known response received · local safeguard retained',
     retainedBody:
       'The service response is known, but its matching local safeguard could not be removed. The matching action stays blocked. You can finalize this local safeguard without sending the action again.',
@@ -92,8 +76,6 @@ export const subaccountCopy = defineCopy(
     locks: 'Safe coordination between tabs is unavailable. No action was sent.',
     another: 'Another tab is preparing or sending a subaccount action for this account. No action was sent here.',
     changed: 'The account context changed. No new action was sent. Review again in the current account.',
-    rowChanged:
-      'The original subaccount changed or is outside the current window. No revoke was sent. Refresh and review the current record.',
     preflight: 'Current records could not be verified. No action was sent. Retry the read before reviewing again.',
     invalidLabel: 'Enter a label with 1 to 64 characters.',
   },
@@ -128,22 +110,15 @@ export const subaccountCopy = defineCopy(
       empty: 'No se devolvieron subcuentas de estrategias',
       emptyBody: 'Crea una partición con etiqueta para una estrategia.',
       created: 'Creada {time}',
-      reviewRevoke: 'Revisar revocación',
-      reviewTarget: 'Revisar revocación de la subcuenta {id}',
       createTitle: 'Crear una subcuenta de estrategia',
       createBody: 'Crea una partición con etiqueta para una estrategia. Esto no mueve fondos.',
       reviewCreate: 'Revisar subcuenta',
       reviewHint: 'Revisa la etiqueta y el propósito antes de crear esta partición.',
       createReview: 'Crear subcuenta de estrategia',
-      revokeReview: '¿Revocar esta subcuenta de estrategia?',
       create: 'Crear subcuenta',
-      revoke: 'Revocar subcuenta',
       createConsequence: 'Esto crea una partición de estrategia sin mover fondos. Es independiente de una cuenta Business.',
       createUnknownConsequence:
         'Si se pierde la confirmación, la creación de nuevas subcuentas para esta cuenta permanece bloqueada hasta resolver esta solicitud original.',
-      revokeConsequence: 'Esto retira solo la partición revisada. No mueve ni elimina fondos.',
-      revokeUnknownConsequence:
-        'Si se pierde la confirmación, otra revocación de esta subcuenta permanece bloqueada. Otras subcuentas aptas siguen disponibles.',
       originalRequests: 'Solicitudes originales de subcuentas',
       request: 'Referencia de solicitud original',
       target: 'Subcuenta original',
@@ -151,31 +126,23 @@ export const subaccountCopy = defineCopy(
       unknownCreate: 'Creación sin confirmar',
       unknownCreateBody:
         'No se recibió confirmación. La partición de estrategia puede existir ya. La nueva creación para esta cuenta permanece bloqueada mientras esta solicitud no esté confirmada.',
-      unknownRevoke: 'Revocación sin confirmar',
-      unknownRevokeBody:
-        'No se recibió confirmación. La partición original puede estar revocada ya. Otra revocación de esta partición permanece bloqueada.',
       lookup: 'Actualizar los registros no confirma esta solicitud. Conserva su referencia original al contactar con Soporte.',
       memoryLost: 'No se guardaron la etiqueta ni el propósito privados. La referencia original sigue protegida.',
       records: 'Ver registros actuales',
       support: 'Abrir Soporte',
       sending: 'Enviando solicitud original',
       createdReceipt: 'El servicio creó la subcuenta de estrategia original.',
-      revokedReceipt: 'El servicio revocó la subcuenta de estrategia original.',
-      noChangeTitle: 'Respuesta de revocación · sin cambios',
-      noChangeBody:
-        'El servicio informó que no hubo cambios en la subcuenta seleccionada. No indica si ya estaba revocada o no disponible.',
       separate: 'Esta respuesta pertenece a esta solicitud. Las solicitudes anteriores sin confirmar siguen separadas.',
       refused: 'Creación rechazada antes de la inserción',
       refusedBody: 'El servicio rechazó esta creación original. Esta solicitud no insertó ninguna partición de estrategia.',
+      refusedDelegated:
+        'Inicia sesión en tu cuenta principal para crear una subcuenta. Una subcuenta o clave API no puede crearla. No se creó ninguna subcuenta.',
       refusedNotFound: 'No se encontró tu cuenta, así que no se creó ninguna subcuenta. Vuelve a iniciar sesión.',
       refusedFrozen: 'Esta cuenta está congelada o cerrada, así que no puede crear subcuentas. No se creó ninguna subcuenta.',
       refusedCapUnset:
         'Aquí no se pueden crear subcuentas: no se ha fijado el máximo de subcuentas por cuenta. No se creó ninguna subcuenta.',
       refusedLimit:
         'Esta cuenta ya tiene el máximo de subcuentas permitido. Revoca una que ya no uses (sin nada abierto en ella) para crear otra. No se creó ninguna subcuenta.',
-      revokeRefused: 'Revocación rechazada antes de cualquier cambio',
-      revokeRefusedBody:
-        'Algo sigue abierto en esta subcuenta, o no se pudo leer lo abierto. No se revocó. Cierra lo abierto e inténtalo de nuevo.',
       retained: 'Respuesta conocida recibida · protección local conservada',
       retainedBody:
         'La respuesta del servicio es conocida, pero no se pudo eliminar su protección local. La acción correspondiente sigue bloqueada. Puedes finalizar esta protección sin volver a enviar la acción.',
@@ -185,8 +152,6 @@ export const subaccountCopy = defineCopy(
       locks: 'La coordinación segura entre pestañas no está disponible. No se envió ninguna acción.',
       another: 'Otra pestaña está preparando o enviando una acción de subcuenta para esta cuenta. Aquí no se envió ninguna acción.',
       changed: 'Cambió el contexto de la cuenta. No se envió ninguna acción nueva. Revisa de nuevo en la cuenta actual.',
-      rowChanged:
-        'La subcuenta original cambió o está fuera de la ventana actual. No se envió ninguna revocación. Actualiza y revisa el registro actual.',
       preflight:
         'No se pudieron verificar los registros actuales. No se envió ninguna acción. Reintenta la lectura antes de revisar de nuevo.',
       invalidLabel: 'Introduce una etiqueta de 1 a 64 caracteres.',
@@ -221,22 +186,15 @@ export const subaccountCopy = defineCopy(
       empty: 'Aucun sous-compte de stratégie reçu',
       emptyBody: 'Créez une partition nommée pour une stratégie.',
       created: 'Créé {time}',
-      reviewRevoke: 'Vérifier la révocation',
-      reviewTarget: 'Vérifier la révocation du sous-compte {id}',
       createTitle: 'Créer un sous-compte de stratégie',
       createBody: 'Créez une partition nommée pour une stratégie. Cela ne déplace pas de fonds.',
       reviewCreate: 'Vérifier le sous-compte',
       reviewHint: 'Vérifiez le libellé et l’objet avant de créer cette partition.',
       createReview: 'Créer un sous-compte de stratégie',
-      revokeReview: 'Révoquer ce sous-compte de stratégie ?',
       create: 'Créer le sous-compte',
-      revoke: 'Révoquer le sous-compte',
       createConsequence: 'Cela crée une partition de stratégie sans déplacer de fonds. Elle est distincte d’un compte Business.',
       createUnknownConsequence:
         'Si la confirmation est perdue, la création de nouveaux sous-comptes pour ce compte reste bloquée jusqu’à la résolution de cette demande initiale.',
-      revokeConsequence: 'Cela retire uniquement la partition vérifiée. Aucun fonds n’est déplacé ni supprimé.',
-      revokeUnknownConsequence:
-        'Si la confirmation est perdue, une autre révocation de ce sous-compte reste bloquée. Les autres sous-comptes admissibles restent disponibles.',
       originalRequests: 'Demandes initiales de sous-comptes',
       request: 'Référence de la demande initiale',
       target: 'Sous-compte initial',
@@ -244,31 +202,23 @@ export const subaccountCopy = defineCopy(
       unknownCreate: 'Création non confirmée',
       unknownCreateBody:
         'Aucune confirmation reçue. La partition de stratégie existe peut-être déjà. La nouvelle création pour ce compte reste bloquée tant que cette demande n’est pas confirmée.',
-      unknownRevoke: 'Révocation non confirmée',
-      unknownRevokeBody:
-        'Aucune confirmation reçue. La partition initiale est peut-être déjà révoquée. Une autre révocation de cette partition reste bloquée.',
       lookup: 'Actualiser les enregistrements ne confirme pas cette demande. Conservez sa référence initiale pour contacter l’assistance.',
       memoryLost: 'Le libellé et l’objet privés n’ont pas été enregistrés. La référence initiale reste protégée.',
       records: 'Voir les enregistrements actuels',
       support: 'Ouvrir l’assistance',
       sending: 'Envoi de la demande initiale',
       createdReceipt: 'Le service a créé le sous-compte de stratégie initial.',
-      revokedReceipt: 'Le service a révoqué le sous-compte de stratégie initial.',
-      noChangeTitle: 'Réponse de révocation · aucun changement',
-      noChangeBody:
-        'Le service n’a signalé aucun changement du sous-compte sélectionné. Il ne précise pas s’il était déjà révoqué ou indisponible.',
       separate: 'Cette réponse appartient à cette demande. Les demandes antérieures non confirmées restent distinctes.',
       refused: 'Création refusée avant l’insertion',
       refusedBody: 'Le service a refusé cette création initiale. Cette demande n’a inséré aucune partition de stratégie.',
+      refusedDelegated:
+        'Connectez-vous à votre compte principal pour créer un sous-compte. Un sous-compte ou une clé API ne peut pas en créer. Aucun sous-compte n’a été créé.',
       refusedNotFound: 'Votre compte est introuvable, aucun sous-compte n’a donc été créé. Reconnectez-vous.',
       refusedFrozen: 'Ce compte est gelé ou fermé, il ne peut donc pas créer de sous-comptes. Aucun sous-compte n’a été créé.',
       refusedCapUnset:
         'Impossible de créer des sous-comptes ici : le nombre maximal de sous-comptes par compte n’a pas été fixé. Aucun sous-compte n’a été créé.',
       refusedLimit:
         'Ce compte détient déjà le nombre maximal de sous-comptes autorisé. Révoquez-en un que vous n’utilisez plus (sans rien d’ouvert dessus) pour en créer un autre. Aucun sous-compte n’a été créé.',
-      revokeRefused: 'Révocation refusée avant tout changement',
-      revokeRefusedBody:
-        'Quelque chose reste ouvert sur ce sous-compte, ou ce qui est ouvert n’a pas pu être lu. Il n’a pas été révoqué. Clôturez ce qui est ouvert, puis réessayez.',
       retained: 'Réponse connue reçue · protection locale conservée',
       retainedBody:
         'La réponse du service est connue, mais sa protection locale n’a pas pu être supprimée. L’action correspondante reste bloquée. Vous pouvez finaliser cette protection sans renvoyer l’action.',
@@ -279,8 +229,6 @@ export const subaccountCopy = defineCopy(
       locks: 'La coordination sûre entre onglets est indisponible. Aucune action envoyée.',
       another: 'Un autre onglet prépare ou envoie une action de sous-compte pour ce compte. Aucune action envoyée ici.',
       changed: 'Le contexte du compte a changé. Aucune nouvelle action envoyée. Vérifiez à nouveau dans le compte actuel.',
-      rowChanged:
-        'Le sous-compte initial a changé ou est hors de la fenêtre actuelle. Aucune révocation envoyée. Actualisez et vérifiez l’enregistrement actuel.',
       preflight:
         'Les enregistrements actuels n’ont pas pu être vérifiés. Aucune action envoyée. Réessayez la lecture avant de vérifier à nouveau.',
       invalidLabel: 'Saisissez un libellé de 1 à 64 caractères.',

@@ -5,7 +5,7 @@
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
-use service_kit::time::Instant;
+use service_kit::time::{Instant, zod_datetime};
 
 use crate::door::Ctx;
 use crate::errors::Refusal;
@@ -95,11 +95,9 @@ pub fn session_json(session: &Session, role: Option<&str>) -> Json {
     ])
 }
 
+/// A moment the door has already held to `Date#toISOString()` (`z.iso.datetime()`, no offset), read as `new Date` would.
 fn date(v: &Value) -> Option<Instant> {
-    match v {
-        Value::Date(Some(ms)) => Some(Instant(*ms)),
-        _ => None,
-    }
+    v.as_str().and_then(|t| zod_datetime(t, false))
 }
 
 /// A session answer with the caller's seat in it, as `scheduleSession`, `startSession`, `endSession` and

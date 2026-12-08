@@ -10,6 +10,7 @@ import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-cli
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY, TAKE_REFUSED_MESSAGE } from './instruments.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -97,6 +98,7 @@ const migrations = [
   // P-trade-orders-15: an ad's own release window, copied onto the order at take.
   '20261106120000_p2p_ad_release_window.sql',
   '20261118060000_p2p_contract_escrow.sql',
+  '20261130150000_p2p_ad_taker_requirements.sql',
 ].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const SELLER = '11111111-1111-4111-8111-111111111111';
@@ -276,7 +278,7 @@ describe('svc-p2p take refusal under concurrency', () => {
   beforeEach(async () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
     await registerMethod();
   });
 

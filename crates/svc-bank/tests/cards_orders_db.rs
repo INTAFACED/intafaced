@@ -11,7 +11,8 @@
 //! - From "keeps a physical card inactive until it is activated": the two `authorize` checks (`card-ops`).
 //! - From "on a lost report closes the card once, reverses its open hold once": the hold and its reversal (`card-ops`;
 //!   a card with no open hold, as here, needs nothing from it) and the ledger's balance.
-//! - "gives every same-id replace call at once the one replacement card": `cards.replace` is `core`'s, not this part's.
+//! - "gives every same-id replace call at once the one replacement card": `cards.replace` is `core`'s, ported in
+//!   `cards_core_db.rs`.
 //!
 //! The checks past the TypeScript's (the job door's signature, shape and programme; a delivery read by another person;
 //! the router's own refusals) are named for what they hold. Without `TEST_DATABASE_URL` each test skips; with
@@ -235,8 +236,7 @@ struct Room {
 
 impl Room {
     fn new() -> Option<Room> {
-        let db = TestDb::new()?;
-        db.migrated();
+        let db = TestDb::new_migrated()?;
         let b = bank(&db, sim(), true);
         Some(Room {
             _db: db,
@@ -555,8 +555,9 @@ fn on_a_lost_report_closes_the_card_once_and_leaves_one_new_inactive_card_with_i
 
 #[test]
 fn every_room_call_refuses_while_the_programme_is_unpublished() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let b = bank(&db, sim(), false);
     let user = uuid();
     for (path, input) in [
@@ -653,8 +654,9 @@ fn a_delivery_is_only_its_owners_and_only_a_physical_cards() {
 
 #[test]
 fn the_printer_door_needs_a_signed_service_a_body_in_shape_a_physical_card_and_the_simulator() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let b = bank(&db, sim(), true);
     let unknown = uuid();
     let (status, body) = printer(

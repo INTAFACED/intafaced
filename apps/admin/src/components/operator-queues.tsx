@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useInterval } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Panel } from '@intafaced/ui';
 import { Chip } from '@/components/chip';
 import {
@@ -55,16 +57,9 @@ export function OperatorQueues({ catalog, pending, refreshToken, onOpenTool }: O
     });
   }
 
-  useEffect(() => {
-    refresh(limit);
-    // A catalog wire change, a completed row action, or a limit change is a new source read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kycTool?.wire, limit, refreshToken]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  // A catalog wire change, a completed row action, or a limit change is a new source read.
+  useResource(async () => refresh(limit), `kyc-queue:${kycTool?.wire ?? ''}:${limit}:${String(refreshToken)}`);
+  useInterval(() => setNow(new Date()), 15_000);
 
   return (
     <OperatorQueuesView
@@ -263,7 +258,7 @@ export function OperatorQueuesView(props: OperatorQueuesViewProps) {
           </div>
         )}
         {hasRows && (
-          <div className="adm-scroll">
+          <div className="adm-scroll" tabIndex={0} role="region" aria-label="Pending KYC records">
             <table className="adm-table adm-queue-table">
               <caption className="adm-visually-hidden">Pending KYC records returned by identity.kyc.pending</caption>
               <thead>
@@ -324,18 +319,24 @@ function KycRow({ row, tools }: { row: KycQueueRow; tools: OperatorQueuesViewPro
       </td>
       <td className="adm-num">{age}s</td>
       <td>
-        <Chip tone="warn">pending</Chip>
+        <Chip tone={row.screeningHeld ? 'danger' : 'warn'}>{row.screeningHeld ? 'held · screening match' : 'pending'}</Chip>
       </td>
       <td>
         <div className="adm-inline">
           <button
             type="button"
             className="adm-btn adm-btn--compact"
-            disabled={tools.pending || !approvalAvailable}
+            disabled={tools.pending || !approvalAvailable || row.screeningHeld}
             onClick={() => tools.onOpenTool('identity.kyc.approve', { recordId: row.id }, context)}
-            title={approvalAvailable ? 'Open a version-labelled approval review' : 'Approval procedure is not wired'}
+            title={
+              row.screeningHeld
+                ? 'Held on a sanctions match; resolve the screening hold before approving'
+                : approvalAvailable
+                  ? 'Open a version-labelled approval review'
+                  : 'Approval procedure is not wired'
+            }
           >
-            {approvalAvailable ? 'Review approval' : 'Approval unavailable'}
+            {row.screeningHeld ? 'Held on match' : approvalAvailable ? 'Review approval' : 'Approval unavailable'}
           </button>
           <button
             type="button"

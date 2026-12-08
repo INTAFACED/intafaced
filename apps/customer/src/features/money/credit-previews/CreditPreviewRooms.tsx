@@ -8,7 +8,8 @@ import { useState, type ReactNode } from 'react';
 import { Button, Field, Segmented } from '@intafaced/ui/lit';
 import { FlowTemplate, KeyValue, RefusalBox, Table, type KeyValueRow, type Notice, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
-import type { ApiClient, ApiResult, AppProcedure } from '../../../shared/api';
+import { isVerifyFirst, type ApiClient, type ApiResult, type AppProcedure } from '../../../shared/api';
+import { verifyFirstRefusal } from '../../../shared/verify-first';
 import { useSession } from '../../session';
 import {
   BANK_CREDIT_PREVIEWS_ACT,
@@ -93,12 +94,16 @@ function PreviewRefusal({ refused }: { refused: Refused | null }) {
       data-engine={refused.engine ?? ''}
     >
       <RefusalBox
-        refusal={{
-          variant: 'refused',
-          title: tk(c, 'refusalTitle', { action: tk(c, `action_${refused.action}`) }),
-          body: isPreview && engineKey ? tk(c, 'refusalBody', { engine: tk(c, engineKey) }) : c.t('refusalOther'),
-          reference: refused.failed.code ?? PREVIEW_CODE,
-        }}
+        refusal={
+          isVerifyFirst(refused.failed)
+            ? verifyFirstRefusal()
+            : {
+                variant: 'refused',
+                title: tk(c, 'refusalTitle', { action: tk(c, `action_${refused.action}`) }),
+                body: isPreview && engineKey ? tk(c, 'refusalBody', { engine: tk(c, engineKey) }) : c.t('refusalOther'),
+                reference: refused.failed.code ?? PREVIEW_CODE,
+              }
+        }
       />
     </div>
   );
@@ -163,8 +168,6 @@ const pct = (c: Copy, rate: string) => tk(c, 'percent', { rate });
 function dataOf<T>(r: { status: string; data?: T }): T | null {
   return r.status === 'ready' ? (r.data as T) : null;
 }
-
-// ---- /bank/loans/overdraft (BK-loan-08: overdraft and credit bureau) ---------------------------------------------
 
 export function OverdraftPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -238,8 +241,6 @@ export function OverdraftPreviewRoom() {
   );
 }
 
-// ---- /bank/loans/personal (BK-loan-08: unsecured personal loan) ---------------------------------------------------
-
 export function PersonalLoanPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -305,8 +306,6 @@ export function PersonalLoanPreviewRoom() {
   );
 }
 
-// ---- /bank/business/loan (BK-loan-08: business term loan) ---------------------------------------------------------
-
 export function BusinessLoanPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -361,8 +360,6 @@ export function BusinessLoanPreviewRoom() {
     />
   );
 }
-
-// ---- /bank/loans/schedule (BK-loan-09: unsecured loan servicing) --------------------------------------------------
 
 export function LoanSchedulePreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -437,8 +434,6 @@ export function LoanSchedulePreviewRoom() {
     />
   );
 }
-
-// ---- /bank/cards/credit-card (BK-loan-10: credit card application and rules) --------------------------------------
 
 export function CreditCardPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -519,8 +514,6 @@ export function CreditCardPreviewRoom() {
     />
   );
 }
-
-// ---- /bank/cards/credit (BK-cops-09: revolving card credit) -------------------------------------------------------
 
 export function RevolvingCreditPreviewRoom() {
   const c = creditPreviewCopy.useCopy();

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { shortId } from '@/lib/desk/desk-model';
 import { fetchStaff } from '@/lib/support/browser';
 import {
@@ -31,7 +32,7 @@ import { ConfirmStep } from './support-action-parts';
 
 const KIND_LABEL: Record<BulkKind, string> = { status: 'Status', priority: 'Priority', assign: 'Assignee' };
 
-export interface BulkBarViewProps {
+interface BulkBarViewProps {
   readonly selected: readonly string[];
   /** The batch size, `null` while the owner has not set it, or absent when it could not be read. */
   readonly policy: BulkPolicyView | null;
@@ -93,7 +94,7 @@ function ResultList({ rows }: { rows: readonly BulkRow[] }) {
   );
 }
 
-export function SupportBulkBarView(p: BulkBarViewProps) {
+function SupportBulkBarView(p: BulkBarViewProps) {
   const gate = bulkGate({ selected: p.selected.length, policy: p.policy }, p.form, p.busy);
   const cap = p.policy?.cap ?? null;
   return (
@@ -279,26 +280,22 @@ export function SupportBulkBar({ selected, onDone, onClear }: { selected: readon
   const lock = useRef(false);
 
   const first = selected.length > 0 || held !== null;
-  useEffect(() => {
+  useResource(async (signal) => {
     if (!first || loaded.current) return;
     loaded.current = true;
-    const ac = new AbortController();
-    void (async () => {
-      const [pol, staff] = await Promise.all([fetchBulkPolicy(ac.signal), fetchStaff(ac.signal)]);
-      if (ac.signal.aborted) return;
-      if (!pol || pol.policy.kind === 'failed') {
-        setPolicyFailed(
-          pol?.policy.kind === 'failed'
-            ? `The batch size could not be read: ${pol.policy.message}`
-            : 'The batch size could not be read from svc-support, so nothing is sent.',
-        );
-      } else {
-        setPolicy(pol.policy.data);
-      }
-      if (staff && staff.roster.kind === 'ok') setRoster(staff.roster.data);
-    })();
-    return () => ac.abort();
-  }, [first]);
+    const [pol, staff] = await Promise.all([fetchBulkPolicy(signal), fetchStaff(signal)]);
+    if (signal.aborted) return;
+    if (!pol || pol.policy.kind === 'failed') {
+      setPolicyFailed(
+        pol?.policy.kind === 'failed'
+          ? `The batch size could not be read: ${pol.policy.message}`
+          : 'The batch size could not be read from svc-support, so nothing is sent.',
+      );
+    } else {
+      setPolicy(pol.policy.data);
+    }
+    if (staff && staff.roster.kind === 'ok') setRoster(staff.roster.data);
+  }, `support-bulk:${first}`);
 
   async function send() {
     const mine: HeldSend = held ?? { key: `batch:${crypto.randomUUID()}`, ids: [...selected], form };

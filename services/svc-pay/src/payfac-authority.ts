@@ -36,7 +36,7 @@ export function createPayfacAuthorityGuard(trees: SubMerchantService): OwnerIden
         return authority;
       }
       if (authority.kind !== 'credential' || authority.subject.userId.toLowerCase() === operation.userId.toLowerCase()) return authority;
-      const area = operation.kind === 'payout' ? 'settlement.payout' : 'payment';
+      const area = operation.kind === 'payout' ? 'settlement.payout' : operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
       const current = await evidence(trees, tx, authority.subject.userId, operation.merchantId, area);
       return { kind: 'payfac_credential', subject: authority.subject, area, proof: proof(current) };
     },

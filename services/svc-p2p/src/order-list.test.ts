@@ -11,6 +11,7 @@ import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-13: order list paging, filters, tab counts and displayStatus.
@@ -47,7 +48,7 @@ describe('svc-p2p order list (P-trade-orders-13)', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       deadlines: {

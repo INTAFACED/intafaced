@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { planLiquidation, summarizeLiquidation, unrealizedPnl } from './liquidation-planner.js';
 
@@ -31,16 +30,6 @@ describe('liquidation-planner', () => {
     if (!d.liquidate) expect(d.reason).toBe('healthy');
   });
 
-  it('omitted maintenanceBps does not invent 50% — parks unless equity is gone', () => {
-    const d = planLiquidation({
-      liquidationId: 'liq-d3',
-      position: base,
-      markPrice: '47000', // would liquidate under invented 5000 bps
-    });
-    expect(d.liquidate).toBe(false);
-    if (!d.liquidate) expect(d.reason).toBe('maintenance_bps_unset');
-  });
-
   it('long wiped by mark drop → full margin loss', () => {
     // entry 50k, mark 40k → uPnL -10k > margin 5k → insurance 5k
     const d = planLiquidation({
@@ -54,7 +43,7 @@ describe('liquidation-planner', () => {
       expect(formatAmount(d.fromMargin)).toBe('5000');
       expect(formatAmount(d.fromInsurance)).toBe('5000');
       expect(formatAmount(d.residualRelease)).toBe('0');
-      expect(d.recipes.some((r) => r.reason === 'futures.loss.realized')).toBe(true);
+      expect(d.calls.some((c) => c.recipe === 'futuresRealizeLoss')).toBe(true);
       expect(summarizeLiquidation(d)).toContain('liquidate');
     }
   });
@@ -74,7 +63,7 @@ describe('liquidation-planner', () => {
       expect(formatAmount(d.fromMargin)).toBe('3000');
       expect(formatAmount(d.fromInsurance)).toBe('0');
       expect(formatAmount(d.residualRelease)).toBe('2000');
-      expect(d.recipes).toHaveLength(2);
+      expect(d.calls.map((c) => c.recipe)).toEqual(['futuresRealizeLoss', 'futuresMarginRelease']);
     }
   });
 
@@ -167,9 +156,28 @@ describe('liquidation-planner', () => {
       expect(formatAmount(d.fromInsurance)).toBe('5000');
     }
   });
+});
 
-  it('does not invent a 50% maintenance table', () => {
-    const src = readFileSync(new URL('./liquidation-planner.ts', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/maintenanceBps\s*\?\?\s*5000/);
+describe('omitted maintenance invents no table, at any equity', () => {
+  it('long and short: with maintenanceBps omitted, only equity at or below zero liquidates', () => {
+    // Margin 5000 on one contract at 50000: equity is zero exactly 5000 against the side.
+    for (const side of ['long', 'short'] as const) {
+      for (let step = -24; step <= 24; step += 1) {
+        const move = step * 250;
+        const mark = side === 'long' ? 50_000 + move : 50_000 - move;
+        const equity = 5000 + move;
+        for (const input of [{}, { maintenanceBps: undefined }]) {
+          const d = planLiquidation({
+            liquidationId: `liq-sweep-${side}-${step}`,
+            position: { ...base, side },
+            markPrice: String(mark),
+            ...input,
+          });
+          expect(d.liquidate, `${side} mark ${mark} equity ${equity}`).toBe(equity <= 0);
+          if (d.liquidate) expect(d.reason).toBe('equity_non_positive');
+          else expect(d.reason).toBe('maintenance_bps_unset');
+        }
+      }
+    }
   });
 });

@@ -19,7 +19,7 @@ use service_kit::time::Instant;
 use service_kit::trpc::TrpcError;
 
 use super::js::{date_parse, to_fixed};
-use super::{Cx, is_refused, json_str, metered_run, strings, unmetered};
+use super::{Cx, json_str, metered_run, strings, unmetered};
 use crate::runtime::{ActInput, act};
 use crate::runtime::{Rt, RunError, denied};
 
@@ -613,13 +613,31 @@ pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
 
 /// `CopyLeaderFixturesPort`: svc-trade's live leader fixtures.
 pub trait LeaderFixtures: Send + Sync {
-    /// `sample()`: the rows as svc-trade sent them (unchecked, as the TypeScript takes them), or why not.
+    /// `sample()`: the rows as svc-trade sent them on HTTP 200 `{ ok: true, fixtures: [...] }`, or an error on
+    /// signing failure, transport error, non-200 status, non-JSON, or malformed body.
     fn sample(&self) -> Result<Vec<Json>, String>;
 }
 
-/// `readLiveLeaderFixtures`: the port's rows; no port, a failure or no row is none.
-fn live_fixtures(port: Option<&dyn LeaderFixtures>) -> Option<Vec<Json>> {
-    port?.sample().ok().filter(|rows| !rows.is_empty())
+/// Explicit outcome of reading live leader fixtures before opening a session: distinguishes an actual empty
+/// HTTP 200 list (`Empty`) from an absent, throwing, non-200 or malformed port (`Refused`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum LiveFixturesRead {
+    Rows(Vec<Json>),
+    Empty,
+    Refused(&'static str),
+}
+
+/// `readLiveLeaderFixtures`: an absent port or failed read refuses (`no_live_leaders`); an actual HTTP 200 empty
+/// list is `Empty`; non-empty rows are `Rows`.
+pub fn read_live_fixtures(port: Option<&dyn LeaderFixtures>) -> LiveFixturesRead {
+    let Some(port) = port else {
+        return LiveFixturesRead::Refused("no_live_leaders");
+    };
+    match port.sample() {
+        Ok(rows) if rows.is_empty() => LiveFixturesRead::Empty,
+        Ok(rows) => LiveFixturesRead::Rows(rows),
+        Err(_) => LiveFixturesRead::Refused("no_live_leaders"),
+    }
 }
 
 /// What `runCopyIntelStatsSession` is handed past its runtime, user and fee asset.
@@ -634,15 +652,19 @@ pub struct RunInput<'a> {
     pub rank_by: Option<&'a str>,
 }
 
-/// The run's refusal: its reason, then the two counts.
-fn run_refusal(reason: &str, fixtures: usize, writes: usize) -> Json {
-    Json::obj([
-        ("status", Json::str("refuse")),
-        ("reason", Json::str(reason)),
-        ("userMessageKey", Json::str(UNAVAILABLE_KEY)),
-        ("fixturesRefusedByGuardrail", count(fixtures)),
-        ("writesRefusedByGuardrail", count(writes)),
-    ])
+/// The run's refusal: its reason, the two guardrail refusal counts, and the guardrail refusal code when one occurred.
+fn run_refusal(reason: &str, fixtures: usize, writes: usize, refusal_code: Option<&str>) -> Json {
+    let mut fields = vec![
+        pair("status", Json::str("refuse")),
+        pair("reason", Json::str(reason)),
+        pair("userMessageKey", Json::str(UNAVAILABLE_KEY)),
+        pair("fixturesRefusedByGuardrail", count(fixtures)),
+        pair("writesRefusedByGuardrail", count(writes)),
+    ];
+    if let Some(code) = refusal_code {
+        fields.push(pair("refusalCode", Json::str(code)));
+    }
+    Json::Object(fields)
 }
 
 /// `refuseReturnsRankedMarketingBoard(rankBy)`.
@@ -661,9 +683,10 @@ fn returns_board_refused(rank_by: &str) -> RunError {
 }
 
 /// `runCopyIntelStatsSession` with the router's shaping: the free refusals before any session (a returns sort, the
-/// dark plane, a live plane with no live rows or no sealed allowlist, no rows), then each row read through
-/// `trade.copy.leaders.read`, the pure build, each audited stat written through `trade.copy.stats.write`, settled and
-/// closed on every path. `rt` is asked for the runtime only once a session opens.
+/// dark plane, a live plane without a sealed allowlist, an absent/unavailable/non-200/malformed live port, or an
+/// actual HTTP 200 empty live list), then each row read through `trade.copy.leaders.read`, the pure build, each
+/// audited stat written through `trade.copy.stats.write`, settled and closed on every path. `rt` is asked for the
+/// runtime only once a session opens.
 pub fn run_session<'a>(
     rt: impl FnOnce() -> Result<Rt<'a>, RunError>,
     user_id: &str,
@@ -681,16 +704,17 @@ pub fn run_session<'a>(
         return Err(returns_board_refused(rank_by));
     }
     if input.plane == "dark" {
-        return free(run_refusal("copy_plane_dark", 0, 0));
+        return free(run_refusal("copy_plane_dark", 0, 0, None));
     }
     let rows = if input.plane == "live" {
-        let Some(rows) = live_fixtures(port) else {
-            return free(run_refusal("no_live_leaders", 0, 0));
-        };
         if !live.allowlisted(input.allowlist) {
-            return free(run_refusal("no_live_leaders", 0, 0));
+            return free(run_refusal("no_live_leaders", 0, 0, None));
         }
-        rows
+        match read_live_fixtures(port) {
+            LiveFixturesRead::Rows(rows) => rows,
+            LiveFixturesRead::Empty => return free(empty()),
+            LiveFixturesRead::Refused(reason) => return free(run_refusal(reason, 0, 0, None)),
+        }
     } else if input.fixtures.is_empty() {
         return free(empty());
     } else {
@@ -712,15 +736,24 @@ pub fn run_session<'a>(
         };
         let mut accepted = Vec::new();
         let mut fixtures_refused = 0;
+        let mut refusal_code: Option<String> = None;
         for row in &rows {
             match call(LEADERS_TOOL, row.clone()) {
                 Ok(a) => accepted.push(a.result),
-                Err(e) if is_refused(&e) => fixtures_refused += 1,
+                Err(RunError::Refused { refusal, .. }) => {
+                    fixtures_refused += 1;
+                    refusal_code.get_or_insert(refusal.code);
+                }
                 Err(e) => return Err(e),
             }
         }
         if accepted.is_empty() {
-            return Ok(run_refusal("no_live_leaders", fixtures_refused, 0));
+            return Ok(run_refusal(
+                "no_live_leaders",
+                fixtures_refused,
+                0,
+                refusal_code.as_deref(),
+            ));
         }
         let (built, skipped) = match build_leader_stats(
             &accepted,
@@ -748,7 +781,10 @@ pub fn run_session<'a>(
                         .to_owned();
                     written.push((id, a.result));
                 }
-                Err(e) if is_refused(&e) => writes_refused += 1,
+                Err(RunError::Refused { refusal, .. }) => {
+                    writes_refused += 1;
+                    refusal_code.get_or_insert(refusal.code);
+                }
                 Err(e) => return Err(e),
             }
         }
@@ -757,6 +793,7 @@ pub fn run_session<'a>(
                 "writes_refused",
                 fixtures_refused,
                 writes_refused,
+                refusal_code.as_deref(),
             ));
         }
         let stats: Vec<(String, Json)> = built
@@ -765,7 +802,7 @@ pub fn run_session<'a>(
             .map(|b| (b.leader_id.clone(), b.stat.clone()))
             .collect();
         let (stats, audit) = ordered(&stats, &written);
-        Ok(Json::Object(vec![
+        let mut out = vec![
             pair("status", Json::str("ok")),
             pair("stats", stats),
             pair("audit", audit),
@@ -774,7 +811,11 @@ pub fn run_session<'a>(
             pair("fixturesRefusedByGuardrail", count(fixtures_refused)),
             pair("writesRefusedByGuardrail", count(writes_refused)),
             pair("presentation", presentation()),
-        ]))
+        ];
+        if let Some(code) = refusal_code {
+            out.push(pair("refusalCode", Json::str(code)));
+        }
+        Ok(Json::Object(out))
     })?;
     output_checked(answer)
 }
@@ -785,8 +826,9 @@ pub fn run_session<'a>(
 pub const FIXTURES_PATH: &str = "/internal/agents/copy-leader-fixtures";
 
 /// `createHttpCopyLeaderFixturesPort`: svc-trade's `GET /internal/agents/copy-leader-fixtures`, signed as svc-agents
-/// for svc-trade. A failed send, a signing failure, a non-2xx, a body that is not JSON or not `{ ok: true, fixtures:
-/// [...] }` is no rows, never invented ones.
+/// for svc-trade. Only an actual HTTP 200 `{ ok: true, fixtures: [...] }` succeeds; signing failure, transport
+/// error, non-200 status, non-JSON or any malformed body returns `Err` so the caller distinguishes empty from
+/// unavailable.
 pub struct LeaderFixturesHttp {
     pub trade_url: String,
     pub signer: CallSigner,
@@ -818,30 +860,34 @@ impl LeaderFixtures for LeaderFixturesHttp {
     fn sample(&self) -> Result<Vec<Json>, String> {
         let url = format!("{}{FIXTURES_PATH}", self.trade_url);
         let mut headers = vec![("accept".to_owned(), "application/json".to_owned())];
-        match self.signer.sign("", "GET", pathname(&url), "") {
-            Ok(signed) => headers.extend(signed),
-            Err(_) => return Ok(Vec::new()),
+        let signed = self
+            .signer
+            .sign("", "GET", pathname(&url), "")
+            .map_err(|e| format!("copy-leader fixtures signing failed: {e}"))?;
+        headers.extend(signed);
+        let res = self
+            .fetch
+            .fetch(&HttpRequest {
+                method: "GET".to_owned(),
+                url,
+                headers,
+                body: None,
+                timeout_ms: None,
+                refuse_redirect: false,
+            })
+            .map_err(|e| format!("copy-leader fixtures transport failed: {}", e.message))?;
+        if res.status != 200 {
+            return Err(format!(
+                "copy-leader fixtures non-200 status: {}",
+                res.status
+            ));
         }
-        let Ok(res) = self.fetch.fetch(&HttpRequest {
-            method: "GET".to_owned(),
-            url,
-            headers,
-            body: None,
-            timeout_ms: None,
-            refuse_redirect: false,
-        }) else {
-            return Ok(Vec::new());
-        };
-        if !res.ok() {
-            return Ok(Vec::new());
-        }
-        let Ok(body) = json::parse(&res.body) else {
-            return Ok(Vec::new());
-        };
+        let body = json::parse(&res.body)
+            .map_err(|e| format!("copy-leader fixtures invalid json: {}", e.message))?;
         let body = Value::from_json(&body);
         match (body.get("ok"), body.get("fixtures")) {
             (Value::Bool(true), Value::Array(rows)) => Ok(rows.iter().map(json_of).collect()),
-            _ => Ok(Vec::new()),
+            _ => Err("copy-leader fixtures malformed body".to_owned()),
         }
     }
 }

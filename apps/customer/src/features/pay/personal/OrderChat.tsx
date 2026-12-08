@@ -1,7 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
-import { Button, StateBlock } from '@intafaced/ui';
+import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Button, StateBlock, TextArea } from '@intafaced/ui/lit';
 import { uiCopy } from '../../../shared/ui-copy';
-import { PaySection } from '../components';
+import { useInView } from '../../../shared/in-view';
+import { useEventListener, useNow } from '../../../shared/outside';
+import { PaySection } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { Trade } from '../schemas';
 import { p2pChatCopy } from './p2p-chat-copy';
@@ -30,18 +32,18 @@ function PendingItem({
   const retriable = item.failure === null || !NOT_RETRIABLE.has(item.failure);
   return (
     <li className="lt-stack">
-      <div className="p2p-chat-msg" data-own="true" data-status={item.status} data-testid="chat-pending">
-        <div className="p2p-chat-meta">
+      <div className="lt-panel lt-stack lt-stack-tight" data-own="true" data-status={item.status} data-testid="chat-pending">
+        <div className="lt-row lt-row-between">
           <strong>{t('roleYou')}</strong>
           <span className="lt-muted">
             {item.status === 'sending' ? t('sending') : unconfirmed ? t('unconfirmedTitle') : t('failedTitle')}
           </span>
         </div>
-        <p className="p2p-chat-text" lang="und">
+        <p className="lt-wrap" lang="und">
           {item.text}
         </p>
         {item.status !== 'sending' ? (
-          <div className="p2p-chat-problem" role="alert">
+          <div className="lt-refusal" role="alert">
             <p>
               {unconfirmed && (item.failure === null || item.failure === 'unconfirmed' || item.failure === 'noService') ? (
                 t('unconfirmedBody')
@@ -51,14 +53,14 @@ function PendingItem({
             </p>
             <div className="lt-actions">
               {retriable ? (
-                <Button variant="secondary" size={32} onClick={() => onResend(item.clientId)}>
+                <Button tone="secondary" size="sm" onClick={() => onResend(item.clientId)}>
                   {unconfirmed ? t('checkAndSend') : t('sendAgain')}
                 </Button>
               ) : null}
-              <Button variant="ghost" size={32} onClick={() => onEdit(item.clientId)}>
+              <Button tone="quiet" size="sm" onClick={() => onEdit(item.clientId)}>
                 {t('edit')}
               </Button>
-              <Button variant="ghost" size={32} onClick={() => onDiscard(item.clientId)}>
+              <Button tone="quiet" size="sm" onClick={() => onDiscard(item.clientId)}>
                 {t('discard')}
               </Button>
             </div>
@@ -109,19 +111,19 @@ export function ChatView({
   const ui = uiCopy.useCopy();
   const hintId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const thread = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const count = state.messages.length + state.pending.length;
   const own = state.pending.length;
-  useLayoutEffect(() => {
-    const node = thread.current;
-    if (node && stuck.current) node.scrollTop = node.scrollHeight;
-  }, [count]);
-  // A message the person just sent always brings the thread to the bottom.
-  useLayoutEffect(() => {
-    const node = thread.current;
-    if (node && own > 0) node.scrollTop = node.scrollHeight;
-  }, [own]);
+  const placed = useRef<{ count: number; own: number } | null>(null);
+  const thread = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const before = placed.current;
+      placed.current = { count, own };
+      if ((before?.count !== count && stuck.current) || (before?.own !== own && own > 0)) node.scrollTop = node.scrollHeight;
+    },
+    [count, own],
+  );
   const ready = state.phase === 'ready';
   const empty = draft.trim().length === 0;
   const me = viewer === trade.buyerId ? 'buyer' : viewer === trade.sellerId ? 'seller' : null;
@@ -138,38 +140,38 @@ export function ChatView({
   const hint = state.phase === 'loading' ? t('loading') : state.phase === 'failed' ? t('composeOffLoad') : t('composeHint');
   return (
     <div className="lt-stack" data-testid="order-chat" lang={languageFor('title')} dir={directionFor('title')}>
-      <div className="p2p-chat-head" data-testid="chat-head">
+      <div className="lt-row" data-testid="chat-head">
         <strong>{me ? counterparty : t('buyerAndSeller')}</strong>
         {me ? <span className="lt-muted">{me === 'buyer' ? t('roleSeller') : t('roleBuyer')}</span> : null}
         <TradeStatus status={trade.status} />
       </div>
       <p className="lt-muted">{t('intro')}</p>
       {me === 'seller' && (trade.status === 'escrowed' || trade.status === 'fiat_sent') ? (
-        <p className="p2p-chat-warning" role="note" data-testid="chat-seller-warning">
+        <p className="lt-held" role="note" data-testid="chat-seller-warning">
           {t('sellerWarning')}
         </p>
       ) : null}
       {state.unreadBelow ? (
-        <p className="p2p-chat-new" role="status" data-testid="chat-unread-below">
+        <p className="lt-hint" role="status" data-testid="chat-unread-below">
           {t('unreadBelow', { count: state.unreadBelow })}
         </p>
       ) : null}
-      <div ref={watch} className="p2p-chat-frame">
+      <div ref={watch} className="lt-panel">
         {state.phase === 'loading' ? <StateBlock kind="loading" label={ui.t('loading')} /> : null}
         {state.phase === 'failed' ? (
-          <div className="p2p-chat-problem" role="alert" data-testid="chat-load-failed">
+          <div className="lt-refusal" role="alert" data-testid="chat-load-failed">
             <h3>{t('loadFailedTitle')}</h3>
             <p>
               <FailureText kind={state.loadFailure ?? 'generic'} />
             </p>
-            <Button variant="secondary" onClick={onRefresh}>
+            <Button tone="secondary" onClick={onRefresh}>
               {t('retry')}
             </Button>
           </div>
         ) : null}
         {ready ? (
           <div
-            className="p2p-chat-thread"
+            className="lt-scroll lt-scroll-short"
             ref={thread}
             role="log"
             tabIndex={0}
@@ -186,18 +188,18 @@ export function ChatView({
                 {depth.t('chatEmpty')} {t('emptyHint')}
               </p>
             ) : (
-              <ol className="p2p-chat-list">
+              <ol className="lt-rows">
                 {state.messages.map((message) => {
                   const role = senderRole(message.senderId, trade, viewer);
                   return (
                     <li key={message.id} className="lt-stack">
                       {message.id === state.firstUnread && state.unreadAtOpen > 0 ? (
-                        <p className="p2p-chat-new" data-testid="chat-new-divider">
+                        <p className="lt-hint" data-testid="chat-new-divider">
                           {t('newDivider', { count: state.unreadAtOpen })}
                         </p>
                       ) : null}
-                      <div className="p2p-chat-msg" data-own={role === 'you'} data-role={role} data-testid="chat-message">
-                        <div className="p2p-chat-meta">
+                      <div className="lt-stack lt-stack-tight" data-own={role === 'you'} data-role={role} data-testid="chat-message">
+                        <div className="lt-row lt-row-between">
                           <strong>
                             {role === 'you'
                               ? t('roleYou')
@@ -211,7 +213,7 @@ export function ChatView({
                             {chatTime(message.createdAt, requestedLocale, now)}
                           </time>
                         </div>
-                        <p className="p2p-chat-text" lang="und">
+                        <p className="lt-wrap" lang="und">
                           {message.text}
                         </p>
                       </div>
@@ -227,9 +229,9 @@ export function ChatView({
         ) : null}
       </div>
       {ready && state.refreshFailure ? (
-        <p className="p2p-chat-problem" role="status" data-testid="chat-refresh-failed">
+        <p className="lt-refusal" role="status" data-testid="chat-refresh-failed">
           {t('refreshFailed')} <FailureText kind={state.refreshFailure} />{' '}
-          <Button variant="ghost" size={32} onClick={onRefresh}>
+          <Button tone="quiet" size="sm" onClick={onRefresh}>
             {t('checkNow')}
           </Button>
         </p>
@@ -245,61 +247,61 @@ export function ChatView({
         </p>
       ) : null}
       {!closed && quick.length > 0 && ready ? (
-        <div className="p2p-chat-quick" role="group" aria-label={t('quickLabel')} data-testid="chat-quick">
+        <div className="lt-actions" role="group" aria-label={t('quickLabel')} data-testid="chat-quick">
           {quick.map((text) => (
-            <button
+            <Button
               key={text}
               type="button"
+              tone="secondary"
+              size="sm"
               onClick={() => {
                 onQuick(text);
                 box.current?.focus();
               }}
             >
               {text}
-            </button>
+            </Button>
           ))}
         </div>
       ) : null}
       <form
-        className="p2p-chat-compose"
+        className="lt-stack"
         onSubmit={(event) => {
           event.preventDefault();
           if (ready && !empty) onSend();
         }}
       >
-        <label className="field p2p-chat-field">
-          <span>{depth.t('chatLabel')}</span>
-          <textarea
-            ref={box}
-            value={draft}
-            rows={2}
-            maxLength={MAX_CHAT_TEXT}
-            placeholder={depth.t('chatPlaceholder')}
-            aria-describedby={hintId}
-            onChange={(event) => onDraft(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter sends and Shift+Enter starts a new line. A key that confirms an input method's text is left alone.
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
-                event.preventDefault();
-                onSend();
-              }
-            }}
-          />
-        </label>
-        <Button type="submit" variant="primary" disabled={!ready || empty} aria-describedby={hintId}>
+        <TextArea
+          label={depth.t('chatLabel')}
+          ref={box}
+          value={draft}
+          rows={2}
+          maxLength={MAX_CHAT_TEXT}
+          placeholder={depth.t('chatPlaceholder')}
+          aria-describedby={hintId}
+          onChange={onDraft}
+          onKeyDown={(event) => {
+            // Enter sends and Shift+Enter starts a new line. A key that confirms an input method's text is left alone.
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
+              event.preventDefault();
+              onSend();
+            }
+          }}
+        />
+        <Button type="submit" tone="primary" disabled={!ready || empty} aria-describedby={hintId}>
           {depth.t('chatSend')}
         </Button>
       </form>
-      <p className="muted p2p-chat-hint" id={hintId}>
+      <p className="lt-muted" id={hintId}>
         {hint} <span>{t('charCount', { used: draft.length, max: MAX_CHAT_TEXT })}</span>
       </p>
-      <div className="p2p-chat-notes">
+      <div className="lt-stack lt-stack-tight">
         <p className="lt-muted">{t('liveNote')}</p>
         <p className="lt-muted">{t('attachmentsOff')}</p>
         <p className="lt-muted">{t('systemOff', { path: depth.t('escrowTitle') })}</p>
       </div>
       <div className="lt-actions">
-        <Button variant="ghost" onClick={onRefresh}>
+        <Button tone="quiet" onClick={onRefresh}>
           {t('refresh')}
         </Button>
       </div>
@@ -334,38 +336,32 @@ export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: 
       }),
     [pay, trade.id, userId],
   );
-  useEffect(() => {
-    const onVisibility = () => store.visibilityChanged();
-    document.addEventListener('visibilitychange', onVisibility);
-    let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver !== 'undefined' && frame.current) {
-      observer = new IntersectionObserver(
-        (entries) => {
-          const seen = entries.some((entry) => entry.isIntersecting);
-          if (seen === inView.current) return;
-          inView.current = seen;
-          store.visibilityChanged();
-        },
-        { threshold: 0.1 },
-      );
-      observer.observe(frame.current);
-    }
-    store.start();
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      observer?.disconnect();
-      store.stop();
-    };
-  }, [store]);
-  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  useEventListener(typeof document === 'undefined' ? null : document, 'visibilitychange', () => store.visibilityChanged());
+  useInView(
+    frame,
+    (seen) => {
+      if (seen === inView.current) return;
+      inView.current = seen;
+      store.visibilityChanged();
+    },
+    0.1,
+  );
+  const reading = useCallback(
+    (listener: () => void) => {
+      const stop = store.subscribe(listener);
+      store.start();
+      return () => {
+        stop();
+        store.stop();
+      };
+    },
+    [store],
+  );
+  const state = useSyncExternalStore(reading, store.getState, store.getState);
   const [draft, setDraft] = useState('');
   // The draft is also kept in a ref so a second press of Send in the same instant sees it already taken.
   const taken = useRef('');
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(60_000);
   const otherId = trade.buyerId === userId ? trade.sellerId : trade.buyerId;
   const party = userId === trade.buyerId || userId === trade.sellerId;
   const traders = useTraders(pay, party ? [otherId] : []);

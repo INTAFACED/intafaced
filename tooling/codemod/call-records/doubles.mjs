@@ -51,15 +51,21 @@ export function callMethodFor(keys) {
 }
 
 const tracked = (pattern) =>
-  execFileSync('git', ['ls-files', '--', pattern], { cwd: REPO, encoding: 'utf8' })
+  execFileSync('git', ['ls-files', '--', pattern], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter(Boolean)
     .map((f) => join(REPO, f));
 const isTest = (f) => /\.test\.tsx?$/.test(f);
 
-/** The app files that call by record: `api.call(SOME_RECORD, ...)`. */
+/**
+ * Whether app source calls by record: `api.call(SOME_RECORD, ...)`, or `callAs(api, SOME_RECORD, ...)`, the form a run
+ * keeps a call in on its caller's own schema, which reaches the double's `call` the same way.
+ */
+export const callsByRecord = (src) => /\.call\(\s*[A-Z][A-Z0-9_]+\b|\bcallAs\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*[A-Z][A-Z0-9_]+\b/.test(src);
+
+/** The app files that call by record. */
 function recordCallers(files) {
-  return new Set(files.filter((f) => !isTest(f) && /\.call\(\s*[A-Z][A-Z0-9_]+\b/.test(readFileSync(f, 'utf8'))));
+  return new Set(files.filter((f) => !isTest(f) && callsByRecord(readFileSync(f, 'utf8'))));
 }
 
 /** Whether `file`, following its relative imports (and the modules its `vi.mock` calls name), reaches one of `targets`. */
@@ -99,9 +105,23 @@ export function doublesIn(file) {
     const keys = node.properties.filter((pr) => pr.type === 'Property').map(keyOf);
     if (keys.includes('call')) return;
     if (keys.includes('query') && keys.includes('mutate')) out.push(node);
-    else if ((keys.includes('query') || keys.includes('mutate')) && fromUseApi(p, node)) out.push(node);
+    else if ((keys.includes('query') || keys.includes('mutate')) && (fromUseApi(p, node) || handedAsApi(p, node))) out.push(node);
   });
   return { p, out };
+}
+
+/** Whether an object is a const the file hands on as an `api` (`useSession: () => ({ userId, api })`). */
+function handedAsApi(p, node) {
+  let n = p.parents.get(node);
+  while (n?.type === 'ParenthesizedExpression' || n?.type === 'TSAsExpression' || n?.type === 'TSSatisfiesExpression') n = p.parents.get(n);
+  if (n?.type !== 'VariableDeclarator' || n.id.type !== 'Identifier') return false;
+  const name = n.id.name;
+  let found = false;
+  walk(p.program, (m) => {
+    if (found) return false;
+    if (m.type === 'Property' && keyOf(m) === 'api' && m.value.type === 'Identifier' && m.value.name === name) found = true;
+  });
+  return found;
 }
 
 /** Whether an object is what a `useApi` mock returns: `useApi: () => ({ ... })`. */

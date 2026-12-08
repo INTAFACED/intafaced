@@ -62,7 +62,7 @@ const input = (over: Record<string, unknown> = {}) => ({
   maxNotionalPerOrder: '100',
   maxAggregateExposure: '500',
   fixedOrderSize: '25',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
   clientRequestId: 'start-copy-0001',
   ...over,
 });
@@ -292,7 +292,7 @@ describe('the reserve after review', () => {
         permittedMarkets: ['BTC/USDT'],
         maxNotionalPerOrder: parseAmount('100'),
         maxAggregateExposure: parseAmount('500'),
-        expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+        expiresAt: new Date('2099-12-01T00:00:00.000Z'),
         fixedOrderSize: parseAmount('20'),
       },
     };
@@ -466,6 +466,8 @@ describe('the reserve row on Postgres', () => {
         binds.push(`${followId}:${accountId}`);
       },
       copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
     };
     const ctx = await setup({ store: new SqlCopyFollowStore(db!.sql), sqlDirectory: db!.sql, venueFollows: port });
     const venue = {
@@ -509,6 +511,8 @@ describe('the reserve row on Postgres', () => {
         }
       },
       copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
     };
     const ctx = await setup({ store: new SqlCopyFollowStore(db!.sql), sqlDirectory: db!.sql, venueFollows: port });
     const press = {
@@ -557,6 +561,8 @@ describe('start copying on the venue, checked first (J-copy-bots-otc-01 #5 #7)',
         binds.push(`${followId}:${accountId}`);
       },
       copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
     };
     return { binds, port };
   }

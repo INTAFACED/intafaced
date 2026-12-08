@@ -35,32 +35,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { listingSchema } from '../../../features/trade/trade-api';
 import { positionPreviewSchema } from '../../../features/trade/tool-api';
 
-export {
-  tickerStripSchema,
-  fundingRateSchema,
-  marginCallSchema,
-  riskStopSchema,
-  adlDisclosureSchema,
-  adlEventSchema,
-  collateralSchema,
-  marginSummarySchema,
-  riskTiersSchema,
-  calculatorSchema,
-  entryProtectionSchema,
-  ORDER_LABEL,
-  FUTURES_ORDER_ORIGINS,
-  FUTURES_EXECUTION_KINDS,
-  futuresOrderSchema,
-  futuresExecutionSchema,
-  futuresExecutionPageSchema,
-  conditionalOrderSchema,
-  protectionSchema,
-  orderTypeEntrySchema,
-  orderTypeCatalogueSchema,
-  gatedListSchema,
-  reverseSchema,
-  futuresSplitSchema,
-} from '@intafaced/contracts/trade-futures-room';
+export { ORDER_LABEL, FUTURES_ORDER_ORIGINS, FUTURES_EXECUTION_KINDS } from '@intafaced/contracts/trade-futures-room';
 export type {
   TickerStrip,
   FundingRate,

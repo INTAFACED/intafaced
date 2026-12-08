@@ -1,29 +1,7 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-
-const uuid = z.string().guid();
-export const subaccountInstant = z
-  .string()
-  .datetime({ offset: true })
-  .refine((value) => {
-    const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(value);
-    if (!parts || !Number.isFinite(Date.parse(value))) return false;
-    const date = new Date(0);
-    date.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-    return (
-      date.getUTCFullYear() === Number(parts[1]) && date.getUTCMonth() === Number(parts[2]) - 1 && date.getUTCDate() === Number(parts[3])
-    );
-  });
-export const subaccount = z.object({
-  id: uuid,
-  label: z.string().min(1).max(64),
-  purpose: z.string().max(200).nullable(),
-  revoked: z.boolean(),
-  frozen: z.boolean(),
-  kind: z.enum(['standard', 'managed', 'derivatives', 'spot']),
-  nickname: z.string().nullable(),
-  createdAt: subaccountInstant,
-});
+import { subaccount } from '@intafaced/contracts/customer-account-subaccount-guards';
+import { subaccountRecord } from './subaccount-guards-stored';
 export type Subaccount = z.infer<typeof subaccount>;
 export const KIND_KEYS: Readonly<Record<Subaccount['kind'], string>> = {
   standard: 'kindStandard',
@@ -41,29 +19,7 @@ export function subaccountsIn(limit: number) {
         rows.every((row, i) => i === 0 || Date.parse(rows[i - 1]!.createdAt) >= Date.parse(row.createdAt)),
     );
 }
-export function sameSubaccount(a: Subaccount, b: Subaccount) {
-  return (
-    a.id === b.id &&
-    a.label === b.label &&
-    a.purpose === b.purpose &&
-    a.revoked === b.revoked &&
-    a.frozen === b.frozen &&
-    a.kind === b.kind &&
-    a.nickname === b.nickname &&
-    a.createdAt === b.createdAt
-  );
-}
-export type SubaccountKind = 'create' | 'revoke';
-export const subaccountRecord = z
-  .object({
-    owner: uuid,
-    requestId: uuid,
-    kind: z.enum(['create', 'revoke']),
-    target: uuid.optional(),
-    createdAt: subaccountInstant,
-  })
-  .strict()
-  .refine((record) => (record.kind === 'revoke') === (record.target !== undefined));
+export type SubaccountKind = 'create';
 export type SubaccountRecord = z.infer<typeof subaccountRecord>;
 export type SubaccountJournal = { records: SubaccountRecord[]; failed: boolean };
 export const subaccountKey = (owner: string) => 'intafaced.customer.subaccounts.v1:' + owner;
@@ -71,11 +27,7 @@ export const subaccountLock = (owner: string) => 'customer-subaccounts:' + owner
 const recordsSchema = z
   .array(subaccountRecord)
   .max(201)
-  .refine(
-    (records) =>
-      new Set(records.map((row) => row.requestId)).size === records.length &&
-      new Set(records.map((row) => (row.kind === 'create' ? 'create' : row.target))).size === records.length,
-  );
+  .refine((records) => new Set(records.map((row) => row.requestId)).size === records.length && records.length <= 1);
 export function readSubaccounts(owner: string): SubaccountJournal {
   try {
     const text = localStorage.getItem(subaccountKey(owner));
@@ -100,13 +52,13 @@ function writeSubaccounts(owner: string, records: SubaccountRecord[]): boolean {
     return false;
   }
 }
-export function subaccountBlocked(journal: SubaccountJournal, kind: SubaccountKind, target?: string) {
-  return journal.failed || journal.records.some((row) => row.kind === kind && (kind === 'create' || row.target === target));
+export function subaccountBlocked(journal: SubaccountJournal, kind: SubaccountKind) {
+  return journal.failed || journal.records.some((row) => row.kind === kind);
 }
 /** Called only under the original owner's Web Lock. No opaque intent or authentication data is serialized. */
 export function saveSubaccount(record: SubaccountRecord): boolean {
   const current = readSubaccounts(record.owner);
-  if (subaccountBlocked(current, record.kind, record.target)) return false;
+  if (subaccountBlocked(current, record.kind)) return false;
   return writeSubaccounts(record.owner, [...current.records, record]);
 }
 export function finishSubaccount(original: SubaccountRecord): boolean {
@@ -118,7 +70,6 @@ export function finishSubaccount(original: SubaccountRecord): boolean {
     found.owner !== original.owner ||
     found.requestId !== original.requestId ||
     found.kind !== original.kind ||
-    found.target !== original.target ||
     found.createdAt !== original.createdAt
   )
     return false;
@@ -130,15 +81,16 @@ export function finishSubaccount(original: SubaccountRecord): boolean {
 /**
  * Typed refusals `subAccounts.create` sends, for the fields this page sends (label and purpose), before it inserts
  * anything, and the copy key that explains each. Identity answers them with a 4xx (services/svc-identity/src/router.ts
- * toTrpcError). A 4xx carrying one of these codes is a known refusal; any other answer stays unconfirmed.
+ * toTrpcError or personProcedure). A 4xx carrying one of these codes is a known refusal; any other answer stays unconfirmed.
  */
 const CREATE_REFUSALS = new Map<string, CreateRefusalKey>([
+  ['auth.person_session_required', 'refusedDelegated'],
   ['auth.not_found', 'refusedNotFound'],
   ['auth.account_frozen', 'refusedFrozen'],
   ['auth.sub_account_cap_unset', 'refusedCapUnset'],
   ['auth.sub_account_limit', 'refusedLimit'],
 ]);
-export type CreateRefusalKey = 'refusedNotFound' | 'refusedFrozen' | 'refusedCapUnset' | 'refusedLimit';
+export type CreateRefusalKey = 'refusedDelegated' | 'refusedNotFound' | 'refusedFrozen' | 'refusedCapUnset' | 'refusedLimit';
 
 /** The copy key for a known create refusal, or undefined. */
 export function createRefusalKey(answer: ApiResult<unknown>): CreateRefusalKey | undefined {

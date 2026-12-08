@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SUPPORT_DESK_ACCOUNT_STATE } from '@intafaced/contracts/support-desk-procedures';
 import { TRADE_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/trade-account-controls-procedures';
+import { IDENTITY_KYC_LIST_DOCUMENTS } from '@intafaced/contracts/identity-kyc-procedures';
 import { readData } from '@/lib/ops-desk';
 import { codeWords } from '@/lib/code-words';
 import { moduleForPage } from '@/lib/modules';
@@ -52,9 +53,11 @@ describe('what each tab reads', () => {
       ['tickets.list', 'support', 'listAll', { limit: 200, q: USER }, { key: 'userId', equals: USER }],
     ]);
     expect(tabPlan('tickets', USER).unwired.map((u) => u.id)).toEqual(['tickets.thread']);
-    // Trade: svc-trade's audited read of the account's orders, then its restriction history.
+    // Trade: svc-trade's audited read of the account's orders on our own book, then of its orders on its own venue accounts
+    // (the launch model: the venue's orders, which carry no id of ours), then its restriction history.
     expect(tabPlan('trade', USER).reads.map((r) => [r.id, r.module, r.procedure, r.input, r.rowsKey, r.idKey])).toEqual([
       ['trade.orders', 'trade', 'admin.customerOrders', { userId: USER, limit: 200 }, 'orders', 'orderId'],
+      ['trade.venue-orders', 'trade', 'admin.venueAccounts.orders', { userId: USER, limit: 200 }, 'orders', undefined],
       [
         'trade.controls',
         'trade',
@@ -90,9 +93,13 @@ describe('what each tab reads', () => {
     expect(service('svc-trade/src/controls/router.ts')).toMatch(/history: mountRecord\(\s*TRADE_ACCOUNT_CONTROLS_HISTORY,/);
     expect(TRADE_ACCOUNT_CONTROLS_HISTORY.access).toEqual({ caller: 'signedIn' });
     // Documents: identity's meta-only list for one subject, compliance scope, limit required, no bytes.
-    expect(service('svc-identity/src/router.ts')).toMatch(
-      /listDocuments: scopedProcedure\('admin:compliance'\)\s+\.input\(z\.object\(\{ userId: z\.string\(\)\.guid\(\), limit: z\.number\(\)\.int\(\)\.min\(1\)\.max\(200\) \}\)\)/,
-    );
+    expect(service('svc-identity/src/router.ts')).toMatch(/listDocuments: mountRecord\(\s*IDENTITY_KYC_LIST_DOCUMENTS,/);
+    expect(IDENTITY_KYC_LIST_DOCUMENTS.access).toEqual({ caller: 'scope', scope: 'admin:compliance' });
+    expect(Object.keys(IDENTITY_KYC_LIST_DOCUMENTS.input.shape)).toEqual(['userId', 'limit']);
+    for (const limit of [undefined, 0, 201])
+      expect(IDENTITY_KYC_LIST_DOCUMENTS.input.safeParse({ userId: USER, limit }).success).toBe(false);
+    expect(IDENTITY_KYC_LIST_DOCUMENTS.input.safeParse({ userId: USER, limit: 200 }).success).toBe(true);
+    for (const field of Object.keys(IDENTITY_KYC_LIST_DOCUMENTS.output.element.shape)) expect(field).not.toMatch(/bytes|ciphertext/i);
     const allowlist = service('svc-pay/src/withdrawals/allowlist/router.ts');
     expect(allowlist).toMatch(/\bmode: founder/);
     expect(allowlist).toMatch(/\bpolicy: founder/);
@@ -106,7 +113,25 @@ describe('what each tab reads', () => {
     ]);
   });
   it('reads a trading history row and the allowlist settings as the services send them', () => {
-    const [, history] = tabPlan('trade', USER).reads;
+    const [, venueOrders, history] = tabPlan('trade', USER).reads;
+    const venueOrder = {
+      owner: '0x00000000000000000000000000000000000000aa',
+      subAccount: null,
+      venueClientOrderId: null,
+      venueOrderId: '7',
+      symbol: 'TEST-USDC',
+      side: 'buy',
+      type: 'limit',
+      status: 'open',
+      amount: '1',
+      filled: '0',
+      price: '10',
+      averagePrice: null,
+      placedAt: '2026-10-22T23:00:00.000Z',
+    };
+    // A venue order the customer placed on the venue directly has no client id: it is listed by position, never dropped.
+    expect(readData(venueOrders!, { orders: [venueOrder] })).toMatchObject({ shape: 'list', rows: [{}] });
+    expect(readData(venueOrders!, { orders: [] })).toMatchObject({ shape: 'list', rows: [] });
     const row = {
       auditId: USER,
       requestId: USER,
@@ -287,11 +312,6 @@ describe('documents tab', () => {
     const [docs] = tabPlan('documents', USER).reads;
     const { reviewStatus: _drop, ...noStatus } = row;
     expect(readData(docs!, [noStatus])).toBeNull();
-  });
-  it('names the missing per-document decisions as the one parked part', () => {
-    const parked = tabPlan('documents', USER).unwired.map((u) => u.id);
-    expect(parked).toEqual(['documents.decisions']);
-    expect(tabPlan('documents', USER).unwired[0]!.reason).toContain('verification it is attached to');
   });
 });
 

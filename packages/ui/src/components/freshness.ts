@@ -1,3 +1,5 @@
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+
 /**
  * Data freshness, as pure logic with no React: is a figure live, stale, unknown or refused,
  * and how do we print the "as of" time. `now` is always passed in, so tests are deterministic;
@@ -12,7 +14,7 @@ export type Freshness = 'live' | 'stale' | 'unknown' | 'refused';
 export type AsOf = string | number | null | undefined;
 
 /** A timestamp this far ahead of `now` is treated as clock skew and still counts as live; further ahead is unknown. */
-export const CLOCK_SKEW_TOLERANCE_MS = 5000;
+const CLOCK_SKEW_TOLERANCE_MS = 5000;
 
 /** Smallest epoch the kit reads as milliseconds (March 1973). Smaller digit strings are seconds, which would be shown as 1970. */
 const MIN_EPOCH_MS = 1e11;
@@ -23,7 +25,7 @@ const MAX_EPOCH_MS = 4.1e12;
  * Epoch milliseconds for `asOf`, or null when it is missing, empty, not a date, or not plausibly
  * milliseconds. A seconds, microsecond or nanosecond epoch is "unknown" rather than a wrong time or a crash.
  */
-export function parseAsOf(asOf: AsOf): number | null {
+function parseAsOf(asOf: AsOf): number | null {
   if (asOf == null) return null;
   let ms: number;
   if (typeof asOf === 'number') {
@@ -89,7 +91,7 @@ export interface FormatAsOfOptions {
 }
 
 function dayKey(ms: number, timeZone: string | undefined): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(ms);
 }
 
 /**
@@ -101,15 +103,18 @@ export function formatAsOf(asOf: AsOf, options: FormatAsOfOptions = {}): string 
   if (ms == null) return null;
   const { timeZone, locale, now } = options;
   try {
-    const time = new Intl.DateTimeFormat(locale, {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    }).format(ms);
+    const time = dateTimeFormatter(
+      {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      },
+      locale,
+    ).format(ms);
     if (now == null || !Number.isFinite(now) || dayKey(ms, timeZone) === dayKey(now, timeZone)) return time;
-    const date = new Intl.DateTimeFormat(locale, { timeZone, month: 'short', day: 'numeric' }).format(ms);
+    const date = dateTimeFormatter({ timeZone, month: 'short', day: 'numeric' }, locale).format(ms);
     return `${date} ${time}`;
   } catch {
     return null;

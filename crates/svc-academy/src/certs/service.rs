@@ -362,6 +362,9 @@ impl Certs<'_> {
 
     /// `insertCertGrant`: a new serial, keeping the design revision active as it is written; nothing when the learner
     /// already holds this certificate.
+    /// `ON CONFLICT` names no key: the row has three unique keys, `(user_id, cert_id)`, `idempotency_key`
+    /// (`cert:<user>:<cert>`, the same row) and `public_id` (128 random bits), and a target absorbs a clash only on the
+    /// key it names, so two grants racing for the same row raised 23505 on `cert_grants_idempotency_uq` (#8907).
     fn insert_cert_grant(&self, grant: &Grant) -> Result<Option<(Grant, String)>, Refusal> {
         let public_id = random_public_id()?;
         self.with(|c| {
@@ -371,7 +374,7 @@ impl Certs<'_> {
                     "INSERT INTO academy.cert_grants (user_id, cert_id, granted_at, idempotency_key, public_id, design_revision) \
                      VALUES ($1::text::uuid, $2, $3::text::timestamptz, $4, $5, \
                              (SELECT active_revision FROM academy.cert_designs WHERE cert_id = $2)) \
-                     ON CONFLICT (user_id, cert_id) DO NOTHING \
+                     ON CONFLICT DO NOTHING \
                      RETURNING user_id::text, cert_id, {}, idempotency_key, public_id",
                     ms("granted_at")
                 ),

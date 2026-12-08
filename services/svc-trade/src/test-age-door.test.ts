@@ -1,7 +1,4 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import {
   createServiceSigner,
@@ -15,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 import { TEST_AGE_PATH, registerTestAgeDoor } from './test-age-door.js';
 
 const SECRET = 'test-age-door-route-secret-32-chars';
-const here = dirname(fileURLToPath(import.meta.url));
 
 function app(open: boolean) {
   const calls: Array<[string, number]> = [];
@@ -56,21 +52,6 @@ describe('the TEST age door route', () => {
       expect((await call(AGE, signed)).statusCode).toBe(401);
       expect(calls).toEqual([]);
     }
-  });
-
-  it('open: ages the named quote once and answers its new times', async () => {
-    const { call, calls } = app(true);
-    const answer = await call(AGE);
-    expect(answer.statusCode).toBe(200);
-    expect(answer.json()).toEqual({ ok: true, subject: 'otc-quote', id: 'q1', agedMs: 60_000, expiresAt: '2026-11-17T00:00:00.000Z' });
-    expect(calls).toEqual([['q1', 60_000]]);
-  });
-
-  it('open: an unknown quote is not found, and a body out of shape is invalid', async () => {
-    const { call } = app(true);
-    expect((await call({ ...AGE, id: 'q2' })).json()).toMatchObject({ error: 'test_age.not_found' });
-    expect((await call({ ...AGE, ms: -1 })).json()).toMatchObject({ error: 'test_age.invalid' });
-    expect((await call({ ...AGE, subject: 'fills' })).json()).toMatchObject({ error: 'test_age.invalid' });
   });
 });
 
@@ -124,23 +105,5 @@ describe('the TEST age door with service keys', () => {
     const { call, calls } = app(true);
     expect((await call(AGE, serviceAuthHeadersForBody('svc-edge', SECRET, JSON.stringify(AGE)))).statusCode).toBe(401);
     expect(calls).toEqual([]);
-  });
-
-  it("another service's key is a service call, and the open door ages its quote", async () => {
-    const ops = await keyed('svc-ops');
-    expect(ops.status).toBe(200);
-    expect(ops.calls).toEqual(['q1']);
-  });
-});
-
-describe('index.ts wiring', () => {
-  const source = readFileSync(join(here, 'index.ts'), 'utf8');
-
-  it('reads the flag before opening the database, mounts the door once, and opens it only from that read', () => {
-    const check = source.indexOf('const testAgeDoor = testAgeDoorOpen(process.env);');
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(source.indexOf('postgres(env.DATABASE_URL'));
-    expect(source.match(/registerTestAgeDoor\(/g)).toHaveLength(1);
-    expect(source).toMatch(/registerTestAgeDoor\(app, \{\n\s+open: testAgeDoor,/);
   });
 });

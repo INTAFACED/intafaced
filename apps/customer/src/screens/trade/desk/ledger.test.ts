@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../../../features/trade/trade-api';
-import { dayStart, ledgerKindKey, sameAmount, sha256Hex, statementRange, sumByAsset, todayEnd } from './ledger';
+import { dayStart, ledgerKindKey, sameAmount, statementRange, sumByAsset, todayEnd } from './ledger';
 
 function entry(currency: string, direction: 'in' | 'out', amount: string): LedgerEntry {
   return {
@@ -73,6 +73,20 @@ describe('statementRange', () => {
     );
   });
 
+  it('keeps today pickable just after midnight: a range from an earlier day ends at the last settled minute', () => {
+    expect(statementRange('2026-11-29', '2026-11-30', new Date('2026-11-30T00:00:05.000Z'))).toEqual({
+      ok: true,
+      range: {
+        from: '2026-11-29T00:00:00.000Z',
+        to: '2026-11-29T23:59:00.000Z',
+        requestKey: 'statement:2026-11-29:2026-11-29T23:59:00.000Z',
+        endsToday: true,
+      },
+    });
+    expect(statementRange('2026-11-29', '2026-11-30', new Date('2026-11-30T00:01:59.999Z'))).toMatchObject({ ok: true });
+    expect(statementRange('2026-11-29', '2026-12-01', new Date('2026-11-30T00:00:05.000Z'))).toEqual({ ok: false, why: 'future' });
+  });
+
   it('refuses a day after today, today’s first minute, days the wrong way round, and a day that is not one', () => {
     expect(statementRange('2026-10-01', '2026-10-21', now)).toEqual({ ok: false, why: 'future' });
     expect(statementRange('2026-10-20', '2026-10-20', new Date('2026-10-20T00:01:30.000Z'))).toEqual({ ok: false, why: 'future' });
@@ -81,12 +95,6 @@ describe('statementRange', () => {
     expect(statementRange('', '2026-10-01', now)).toEqual({ ok: false, why: 'days' });
     expect(dayStart('2026-02-30')).toBeNull();
     expect(dayStart('2026-10-01')?.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-  });
-});
-
-describe('sha256Hex', () => {
-  it('is the SHA-256 of the text', async () => {
-    expect(await sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
 });
 

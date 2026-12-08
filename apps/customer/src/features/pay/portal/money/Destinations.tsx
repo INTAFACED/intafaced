@@ -149,7 +149,7 @@ export function DestinationsRoom({ portal }: { portal: PortalApi }) {
  * Where a destination stands (J-merchant-02 #5), in the service's words: Unverified until it is verified, then waiting
  * until the time svc-pay gives, then Active. Never inferred from anything else.
  */
-export function DestinationState({ item }: { item: Pick<DestinationItem, 'state' | 'activatesAt'> }) {
+function DestinationState({ item }: { item: Pick<DestinationItem, 'state' | 'activatesAt'> }) {
   const { t } = mc.useCopy();
   if (item.state === 'active') return <span>{t('dstStateActive')}</span>;
   if (item.state === 'held' && item.activatesAt)
@@ -471,7 +471,8 @@ function AddDestination({
             autoComplete="off"
             spellCheck={false}
           />
-          <PortalReview
+          {/* Either answer is the destination as saved: a new one unverified, a replaced one held or pending. */}
+          <PortalReview<{ kind: string; ref: string; railId: string }>
             title={replaces ? t('dstReplace') : t('dstSave')}
             variant="primary"
             description={replaces ? t('dstReplaceReviewBody') : t('dstSaveReviewBody')}

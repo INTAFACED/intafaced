@@ -25,6 +25,6 @@ const en = {
   windowUnsetTitle: 'Pick a window',
   windowUnsetBody: 'Analytics need a named window: 5 minutes, 1 hour or 24 hours.',
   failedTitle: 'Analytics couldn’t load',
-  failedBody: 'Nothing is shown rather than an old or guessed figure. Try again.',
+  failedBody: 'The venue’s trades couldn’t be read for this window. Nothing is shown rather than an old or guessed figure. Try again.',
 } as const;
 export const marketAnalyticsCopy = defineCopy('trade.marketAnalytics', en);

@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'react';
 import { useSession } from '../../features/session/session';
+import { useVenueMode } from '../../features/trade';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import { submitActive, submitCancel, submitCreate, submitDelete, submitEdit, submitWatchlist } from './alerts-actions';
 import { alertsCopy } from './alerts-copy';
 import {
@@ -24,6 +25,7 @@ import {
   SOURCE_KEY,
 } from './alerts-model';
 import { AlertEditPanel } from './AlertEditPanel';
+import { MarketQuote } from './MarketQuote';
 import { AlertDelivery, deliveryIntent, NO_DELIVERY_CHOICE, useDeliveryFacts, webhookProblem, type DeliveryChoice } from './AlertDelivery';
 import { TriggerLog } from './TriggerLog';
 import { WatchlistAlert, type BlockedReason } from './WatchlistAlert';
@@ -142,6 +144,7 @@ const BACK_TO_FORM: ReadonlySet<Refusal> = new Set([
 export default function AlertsPage() {
   const copy = alertsCopy.useCopy();
   const { api, userId, mode } = useSession();
+  const venue = useVenueMode();
   const { timeZone } = usePreferences();
   const id = useId();
   const { state, reload } = useAlerts();
@@ -190,8 +193,9 @@ export default function AlertsPage() {
           : null;
   const atConditionCap = conditionCapNote !== null || (maxConditions !== null && 1 + extras.length >= maxConditions);
   const marketList: AlertMarket[] = markets.status === 'ready' ? markets.markets : [];
+  const tradableList: AlertMarket[] = markets.status === 'ready' ? markets.tradable : [];
   const marketOf = (value: string) => marketList.find((market) => market.id === value);
-  const selected = marketOf(marketId);
+  const selected = tradableList.find((market) => market.id === marketId);
   const problem = touched ? priceProblem(price) : null;
 
   // A quota that could not be read blocks nothing: the service refuses a create past the cap on its own.
@@ -213,7 +217,7 @@ export default function AlertsPage() {
           ? 'reasonMarketsLoading'
           : markets.status === 'failed'
             ? 'reasonMarketsFailed'
-            : marketList.length === 0
+            : tradableList.length === 0
               ? 'reasonNoMarkets'
               : state.status === 'loading'
                 ? 'reasonListLoading'
@@ -409,6 +413,11 @@ export default function AlertsPage() {
   return (
     <>
       <p className="lt-hint">{copy.t('intro')}</p>
+      {venue.mode === 'on' ? (
+        <a className="lt-link" href="/trade/futures?open=alerts" data-testid="alerts-desk">
+          {copy.t('deskAlerts')}
+        </a>
+      ) : null}
       {quota.state.status === 'ready' ? (
         <p role="note" data-testid="alerts-quota">
           {quota.state.quota.max === null
@@ -605,7 +614,7 @@ export default function AlertsPage() {
             <span>{copy.t('marketLabel')}</span>
             <select value={marketId} disabled={blockedReason !== null} onChange={(event) => setMarketId(event.target.value)}>
               <option value="">{copy.t('marketPlaceholder')}</option>
-              {marketList.map((market) => (
+              {tradableList.map((market) => (
                 <option key={market.id} value={market.id}>
                   {market.label}
                 </option>
@@ -682,6 +691,7 @@ export default function AlertsPage() {
               {problem === 'empty' ? copy.t('priceEmpty') : problem === 'invalid' ? copy.t('priceInvalid') : copy.t('priceHint')}
             </small>
           </label>
+          {selected ? <MarketQuote key={selected.id} market={selected} /> : null}
           {extras.map((extra, index) => (
             <div className="lt-field" key={index} data-testid="alerts-extra">
               <span>{copy.t('extraLabel')}</span>
@@ -778,7 +788,7 @@ export default function AlertsPage() {
       )}
 
       <WatchlistAlert
-        markets={marketList}
+        markets={tradableList}
         userId={userId}
         room={
           quota.state.status === 'ready' && quota.state.quota.max !== null

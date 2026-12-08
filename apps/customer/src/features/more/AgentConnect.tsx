@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+// volt-room: /agents/connect
+import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
+import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
+import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
 import { useWallet } from '../protocol';
-import { useVenueMode, VenueFrame, WalletBar } from '../trade';
+import { useVenueMode, VoltVenueFrame as VenueFrame, WalletBar } from '../trade';
 import { endOfDayUtc } from '../account';
+import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import {
   ASSISTANT_SCOPES,
   WITHDRAW_SCOPE,
@@ -113,30 +117,39 @@ function AgentConnectRoom() {
   const data = resource.status === 'ready' ? resource.data : resource.status === 'loading' ? last.current : null;
 
   return (
-    <div className="lt-stack" data-testid="agent-connect">
-      <a className="lt-link" href="/agents">
-        {t('back')}
-      </a>
-      <CanCannot terms={data && !data.off ? data.terms : null} />
-      {resource.status === 'loading' && !data && <Loading label={t('loading')} />}
-      {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
-      {data?.off && (
-        <Panel title={t('accountsTitle')} data-testid="agent-connect__accounts">
-          <p className="lt-muted" role="status">
-            {t('doorOff')}
-          </p>
-          <Button disabled>{t('create')}</Button>
-        </Panel>
-      )}
-      {data && !data.off && <Room data={data} reload={reload} />}
-    </div>
+    <FlowTemplate
+      title={t('title')}
+      description={t('description')}
+      state={{ kind: 'ready' }}
+      step={
+        <div className="lt-stack" data-testid="agent-connect">
+          <a className="lt-link" href="/agents">
+            {t('back')}
+          </a>
+          <CanCannot terms={data && !data.off ? data.terms : null} />
+          {resource.status === 'loading' && !data && <Waiting label={t('loading')} />}
+          {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
+          {data?.off && (
+            <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
+              <p className="lt-muted" role="status">
+                {t('doorOff')}
+              </p>
+              <Button tone="primary" disabled>
+                {t('create')}
+              </Button>
+            </Section>
+          )}
+          {data && !data.off && <Room data={data} reload={reload} />}
+        </div>
+      }
+    />
   );
 }
 
 function CanCannot({ terms }: { terms: AgentTerms | null }) {
   const { t } = copy.useCopy();
   return (
-    <Panel title={t('canTitle')} data-testid="agent-connect__can">
+    <Section className="lt-stack" title={t('canTitle')} data-testid="agent-connect__can">
       <ul>
         <li>{t('can1')}</li>
         <li>{t('can2')}</li>
@@ -159,7 +172,7 @@ function CanCannot({ terms }: { terms: AgentTerms | null }) {
             : t('ceilingUnset')}
         </p>
       )}
-    </Panel>
+    </Section>
   );
 }
 
@@ -168,17 +181,17 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
   const open = data.accounts.filter((a) => a.status === 'open');
   return (
     <>
-      <Panel title={t('accountsTitle')} data-testid="agent-connect__accounts">
+      <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
         {data.accounts.length === 0 ? (
-          <EmptyState title={t('accountsEmpty')} />
+          <EmptyNote title={t('accountsEmpty')} />
         ) : (
-          <DataTable label={t('accountsTitle')} headers={[t('colAccount'), t('colStatus'), t('colBalance'), t('colCap'), t('colLimits')]}>
+          <ScrollTable label={t('accountsTitle')} headers={[t('colAccount'), t('colStatus'), t('colBalance'), t('colCap'), t('colLimits')]}>
             {data.accounts.map((a) => {
               const total = venueTotal(a);
               return (
                 <tr key={a.accountId} data-account={a.accountId}>
                   <td>
-                    <bdi lang="und">{a.name}</bdi> {a.test ? <span className="badge">{t('testLabel')}</span> : null}
+                    <bdi lang="und">{a.name}</bdi> {a.test ? <Tag tone="neutral">{t('testLabel')}</Tag> : null}
                   </td>
                   <td data-testid="agent-connect__status">{STATUS_KEY[a.status] ? t(STATUS_KEY[a.status]!) : a.status}</td>
                   <td data-testid="agent-connect__balance">{total === null ? t('notOpened') : `${total} ${a.asset}`}</td>
@@ -189,13 +202,13 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
                 </tr>
               );
             })}
-          </DataTable>
+          </ScrollTable>
         )}
         {open.map((a) => (
           <AccountControls key={a.accountId} account={a} reload={reload} />
         ))}
         <CreateAccount terms={data.terms} reload={reload} />
-      </Panel>
+      </Section>
       <ConnectAssistant open={open} keys={data.keys} reload={reload} />
       <Connections connections={data.connections} keys={data.keys} accounts={data.accounts} reload={reload} />
     </>
@@ -216,6 +229,9 @@ function AccountLimits({ account }: { account: AgentAccount }) {
   );
 }
 
+/** Identity's answer to a call sent without a confirmation that needs one (`@intafaced/contracts/step-up-check`). */
+const STEP_UP_REQUIRED = 'identity.step_up_required';
+
 type CreateAsk = { accountId: string; owner: string; asset: string; cap: string; fund: string };
 
 /**
@@ -232,25 +248,42 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const [ask, setAsk] = useState<CreateAsk | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
   const asset = terms.asset ?? '';
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
 
-  function start(event: FormEvent<HTMLFormElement>) {
+  /**
+   * svc-trade refuses the owner's terms (a blank ceiling, a cap above it, a first move past the cap, a venue with no
+   * sub-accounts) before it asks for step-up and before it stores anything. So the ask goes to it first with no
+   * confirmation: a refusal is said at once, and step-up is asked for only when svc-trade asks for it.
+   */
+  async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setMessage(null);
     if (!owner) return setMessage({ text: t('walletNeeded'), failed: true });
     const form = new FormData(event.currentTarget);
     const cap = canonical(String(form.get('cap') ?? ''));
     const fund = canonical(String(form.get('fund') ?? ''));
     if (!cap || !fund) return setMessage({ text: t('amountBad'), failed: true });
-    setAsk({ accountId: crypto.randomUUID(), owner, asset, cap, fund });
+    const next: CreateAsk = { accountId: crypto.randomUUID(), owner, asset, cap, fund };
+    setBusy(t('checking'));
+    let made: Awaited<ReturnType<typeof createAgentAccount>>;
+    try {
+      made = await createAgentAccount(api, next, null);
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+    if (!alive.current) return;
+    if (!made.ok && made.code === STEP_UP_REQUIRED) return setAsk(next);
+    if (!made.ok) return setMessage({ text: refusalText(t, made), failed: true });
+    // svc-trade needed no step-up here, so the account is made: the wallet signs its actions.
+    setFormOpen(false);
+    try {
+      await signAll(made.data);
+    } finally {
+      if (alive.current) reload();
+    }
   }
 
   async function signAll(view: AgentAccount): Promise<void> {
@@ -313,12 +346,12 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
       <h3 id="agent-connect-create">{t('createTitle')}</h3>
       <WalletBar />
       {!formOpen && !ask && (
-        <Button onClick={() => setFormOpen(true)} disabled={busy !== null}>
+        <Button tone="primary" onClick={() => setFormOpen(true)} disabled={busy !== null}>
           {t('create')}
         </Button>
       )}
       {formOpen && !ask && (
-        <form className="lt-stack" noValidate onSubmit={start}>
+        <form className="lt-stack" noValidate onSubmit={(event) => void start(event)}>
           <p className="lt-muted">{t('createIntro')}</p>
           <PermissionReach permission={terms.agentPermission ?? null} />
           <Field label={t('cap', { asset })} hint={t('capHint')} name="cap" inputMode="decimal" autoComplete="off" />
@@ -332,8 +365,10 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
             </p>
           )}
           <div className="lt-actions">
-            <Button type="submit">{t('create')}</Button>
-            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+            <Button tone="primary" type="submit" disabled={busy !== null}>
+              {t('create')}
+            </Button>
+            <Button tone="secondary" disabled={busy !== null} onClick={() => setFormOpen(false)}>
               {t('cancel')}
             </Button>
           </div>
@@ -348,7 +383,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
             disabled={busy !== null}
             onApproved={(id) => void confirmed(id)}
           />
-          <Button variant="secondary" disabled={busy !== null} onClick={() => setAsk(null)}>
+          <Button tone="secondary" disabled={busy !== null} onClick={() => setAsk(null)}>
             {t('cancel')}
           </Button>
         </>
@@ -358,11 +393,16 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
           {busy}
         </p>
       )}
-      {message && (
-        <p className={message.failed ? 'error-text' : 'muted'} role={message.failed ? 'alert' : 'status'}>
-          {message.text}
-        </p>
-      )}
+      {message &&
+        (message.failed ? (
+          <p className="lt-refusal" role="alert">
+            {message.text}
+          </p>
+        ) : (
+          <p className="lt-muted" role="status">
+            {message.text}
+          </p>
+        ))}
     </section>
   );
 }
@@ -374,14 +414,9 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
  */
 function PermissionReach({ permission }: { permission: AgentPermission | null }) {
   const { t } = copy.useCopy();
-  const others = permission?.reach !== 'own_account_only';
+  const reachClass = permission?.reach !== 'own_account_only' ? 'lt-refusal' : 'lt-muted';
   return (
-    <p
-      className={others ? 'error-text' : 'muted'}
-      role="note"
-      data-testid="agent-connect__reach"
-      data-reach={permission?.reach ?? 'unknown'}
-    >
+    <p className={reachClass} role="note" data-testid="agent-connect__reach" data-reach={permission?.reach ?? 'unknown'}>
       {permission === null
         ? t('reachUnknown')
         : permission.reach === 'own_account_only'
@@ -418,13 +453,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, setPending] = useState<Made | null>(null);
   const [shown, setShown] = useState<Made | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
 
   async function makeKey(form: HTMLFormElement) {
     if (busy || !userId) return;
@@ -443,7 +472,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
       });
       if (!alive.current) return;
       if (!answer.ok) return setRefusal(refusalText(t, answer));
-      if (answer.data.key === null) return setRefusal(t('refusedOther', { message: 'identity.key_request_replayed' }));
+      if (answer.data.key === null) return setRefusal(t('keyReplayed'));
       setPending({ made: { ...answer.data, key: answer.data.key }, account });
     } finally {
       if (alive.current) setBusy(false);
@@ -476,7 +505,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
       />
     );
   return (
-    <Panel title={t('connectTitle')} data-testid="agent-connect__connect">
+    <Section className="lt-stack" title={t('connectTitle')} data-testid="agent-connect__connect">
       <p className="lt-muted">{t('connectIntro')}</p>
       {open.length === 0 ? (
         <p className="lt-muted">{t('connectNeedsAccount')}</p>
@@ -496,48 +525,42 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
             void makeKey(event.currentTarget);
           }}
         >
-          <label className="lt-field">
-            <span id="agent-connect-account-label">{t('connectAccount')}</span>
-            <select name="accountId" aria-labelledby="agent-connect-account-label" defaultValue={open[0]!.accountId}>
-              {open.map((a) => (
-                <option key={a.accountId} value={a.accountId}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t('connectAccount')}
+            name="accountId"
+            defaultValue={open[0]!.accountId}
+            options={open.map((a) => ({ value: a.accountId, label: a.name }))}
+          />
           <Field label={t('keyName')} hint={t('keyNameHint')} name="name" autoComplete="off" maxLength={64} />
-          <fieldset>
+          <fieldset className="lt-stack">
             <legend>{t('permissions')}</legend>
             {[...ASSISTANT_SCOPES, WITHDRAW_SCOPE].map((scope) => (
-              <label key={scope} className="field field--inline">
-                <input
-                  type="checkbox"
-                  name="scope"
-                  value={scope}
-                  checked={scopes.includes(scope)}
-                  onChange={(event) => {
-                    const on = event.currentTarget.checked;
-                    setScopes((current) => (on ? [...current, scope] : current.filter((s) => s !== scope)));
-                  }}
-                />
-                <span>{t(SCOPE_KEY[scope]!)}</span>
-              </label>
+              <Checkbox
+                key={scope}
+                name="scope"
+                value={scope}
+                checked={scopes.includes(scope)}
+                onCheckedChange={(on) => {
+                  setScopes((current) => (on ? [...current, scope] : current.filter((s) => s !== scope)));
+                }}
+              >
+                {t(SCOPE_KEY[scope]!)}
+              </Checkbox>
             ))}
           </fieldset>
           <Field label={t('ends')} hint={t('endsHint')} name="ends" type="date" />
           <Field label={t('endsTime')} hint={t('endsTimeHint')} name="endsTime" type="time" />
-          <Button type="submit" disabled={busy}>
+          <Button tone="primary" type="submit" disabled={busy}>
             {busy ? t('connecting') : t('connect')}
           </Button>
         </form>
       )}
       {refusal && (
-        <p className="error-text" role="alert" data-testid="agent-connect__refusal">
+        <p className="lt-refusal" role="alert" data-testid="agent-connect__refusal">
           {refusal}
         </p>
       )}
-    </Panel>
+    </Section>
   );
 }
 
@@ -548,10 +571,10 @@ function ShownOnce({ shown, onDone }: { shown: Made; onDone: () => void }) {
   const { made, account } = shown;
   const setup = mcpSetup(window.location.origin, made.key, made.signingSecret ?? null);
   return (
-    <Panel title={t('secretTitle')} data-testid="agent-connect__secret">
+    <Section className="lt-stack" title={t('secretTitle')} data-testid="agent-connect__secret">
       <p role="alert">{t('secretOnce')}</p>
       <p>
-        <bdi lang="und">{made.record.name}</bdi> {made.record.kind === 'agent' && <span className="badge">{t('tagAgent')}</span>}
+        <bdi lang="und">{made.record.name}</bdi> {made.record.kind === 'agent' && <Tag tone="neutral">{t('tagAgent')}</Tag>}
       </p>
       <p data-testid="agent-connect__bound">{t('boundTo', { account: account.name })}</p>
       <p data-testid="agent-connect__scopes">{t('scopesHeld', { scopes: made.record.scopes.join(', ') })}</p>
@@ -572,13 +595,12 @@ function ShownOnce({ shown, onDone }: { shown: Made; onDone: () => void }) {
       <pre data-testid="agent-connect__mcp" aria-labelledby="agent-connect-mcp" lang="und">
         {setup}
       </pre>
-      <label className="field field--inline">
-        <input type="checkbox" checked={stored} onChange={(event) => setStored(event.currentTarget.checked)} />
-        <span>{t('stored')}</span>
-      </label>
-      <Button disabled={!stored} onClick={onDone}>
+      <Checkbox checked={stored} onCheckedChange={setStored}>
+        {t('stored')}
+      </Checkbox>
+      <Button tone="primary" disabled={!stored} onClick={onDone}>
         {t('done')}
       </Button>
-    </Panel>
+    </Section>
   );
 }

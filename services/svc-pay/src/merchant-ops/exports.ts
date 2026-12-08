@@ -323,8 +323,6 @@ export class ExportService {
     };
   }
 
-  // ── the runner ────────────────────────────────────────────────────────────
-
   /** Process every queued job once, oldest first. Safe to call from several workers: a job is claimed by one. */
   async processQueued(max: number): Promise<number> {
     const ids = await this.sql<Array<{ id: string }>>`

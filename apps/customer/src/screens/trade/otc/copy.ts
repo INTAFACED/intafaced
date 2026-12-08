@@ -10,6 +10,7 @@ const messages = {
   'Sign in reason': 'Quotes belong to your account, so the desk needs to know who is asking.',
   'Log in': 'Log in',
   'Try again': 'Try again',
+  Close: 'Close',
 
   // Board of requests (CB-otc-02)
   'Your requests': 'Your requests',
@@ -39,18 +40,18 @@ const messages = {
   Desk: 'Desk',
   Open: 'Open',
   Closed: 'Closed',
-  'Desk open reason': 'The desk has published its spread, stake rule and counterparty.',
-  'Desk closed reason': 'The desk spread, stake gate and counterparty are not published.',
-  'Maker routing': 'Maker routing',
-  Routed: 'Routed',
-  'Platform only': 'Platform only',
-  'Routing on': 'Quotes can come from a named maker.',
-  'Routing off': 'No outside maker is named, so the platform is your counterparty.',
-  'Mid feed': 'Mid feed',
-  Wired: 'Wired',
-  'Not wired': 'Not wired',
-  'Mid feed on': 'The desk prices off a live mid price.',
-  'Mid feed off': 'The mid price feed is switched off, so the desk has no mid price to quote from.',
+  'Desk open reason': 'The desk is open for price requests.',
+  'Desk closed reason': 'The desk is currently closed while pricing terms are being set.',
+  'Maker routing': 'Pricing source',
+  Routed: 'External makers',
+  'Platform only': 'Direct desk',
+  'Routing on': 'Quotes can come from external liquidity providers.',
+  'Routing off': 'INTAFACED quotes directly as your counterparty.',
+  'Mid feed': 'Market pricing',
+  Wired: 'Live',
+  'Not wired': 'Unavailable',
+  'Mid feed on': 'Quotes are priced from live market rates.',
+  'Mid feed off': 'Live market pricing is currently unavailable, so the desk cannot quote.',
   'Assets on the desk': 'Assets on the desk',
   'Not set': 'Not set',
   'Assets on reason': 'The desk quotes these assets only.',
@@ -82,7 +83,7 @@ const messages = {
   'Block signed out': 'Sign in to ask for a price.',
   'Block desk loading': 'Waiting for the desk status.',
   'Block desk unreadable': 'The desk status couldn’t be read, so the desk is treated as closed.',
-  'Block desk closed': 'The desk spread, stake gate and counterparty are not published.',
+  'Block desk closed': 'The desk is currently closed.',
   'Block no pair': 'Choose a pair.',
   'Block bad size': 'Enter a quantity above zero.',
   'Block off lot': 'The quantity must be a whole number of the pair’s size step.',
@@ -105,7 +106,7 @@ const messages = {
   'Spread cost note': 'Value with spread minus value at mid price.',
   'Spread figures differ': 'The desk returned {returned} for the spread, which differs from the two values.',
   Fee: 'Fee',
-  'Fee zero': '0 bps (platform quote desk)',
+  'Fee zero': '0% (included in spread)',
   Counterparty: 'Counterparty',
   Created: 'Created',
   Expires: 'Expires',
@@ -122,7 +123,7 @@ const messages = {
   'Settle window': 'Settlement window',
   'Settle window not set': 'Not set: no deferral, settle by the quote expiry {time}',
   'Settle window unread': 'Settle-by time unreadable: check status',
-  'Buttons note': 'Expire only works on an open quote and posts nothing to the ledger. Settle is available once the quote is accepted.',
+  'Buttons note': 'You can only expire an open quote, and expiring moves no funds. Settle becomes available after you accept.',
   'Phase open': 'This price is firm until the time runs out. Accept to lock it in; settle afterwards to complete.',
   'Phase open-late':
     'This quote’s time is up on this device’s clock. The desk may not have recorded that, so re-read it before doing anything.',
@@ -153,7 +154,7 @@ const messages = {
   'Confirm settle body': 'This completes the trade at the accepted price.',
   'Confirm settle button': 'Settle now',
   'Confirm expire title': 'Expire this quote?',
-  'Confirm expire body': 'The quote is closed. This posts nothing to the ledger.',
+  'Confirm expire body': 'The quote will be closed and no funds will move.',
   'Confirm expire button': 'Expire quote',
 
   // Status check
@@ -196,7 +197,7 @@ const messages = {
   'Export columns': 'Columns: {columns}.',
   'Download CSV': 'Download CSV',
   'Export none': 'No quotes read, so there is nothing to export.',
-  'Export count': '{count} quotes read in this browser.',
+  'Export count': { one: '{count} quote read in this browser.', other: '{count} quotes read in this browser.' },
 
   // Allocation and give-up
   'Allocation intro': 'Neither is offered. The desk refuses both by name; each reason is below.',
@@ -206,10 +207,10 @@ const messages = {
 
   // Rules
   'Rule principal': 'Principal or routed',
-  'Rule principal only': 'The platform is your counterparty (principal). No outside maker is routed to.',
+  'Rule principal only': 'INTAFACED quotes directly as your counterparty.',
   'Rule principal routed': 'Quotes can come from a named maker. The counterparty is shown on every quote.',
   'Rule fee': 'Fee',
-  'Rule fee body': '0 bps. The spread is the only cost, and it is already inside the quoted price.',
+  'Rule fee body': '0% commission. The spread is included in your quoted price.',
   'Rule firm': 'Firm until expiry',
   'Rule firm body': 'A quote holds its price until its expiry time. After that it holds nothing.',
   'Rule last look': 'No last look',
@@ -220,7 +221,7 @@ const messages = {
   'Rule whole': 'Whole size only',
   'Rule whole body': 'The whole size or nothing. Partial fills are not accepted.',
   'Rule expire': 'Expire',
-  'Rule expire body': 'Expiring an open quote posts nothing to the ledger.',
+  'Rule expire body': 'Expiring an open quote moves no funds.',
 } as const;
 
 export const otcCopy = defineCopy('trade.otc', messages);

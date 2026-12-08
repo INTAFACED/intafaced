@@ -6,7 +6,7 @@
   gap: var(--if-space-1);
 }
 .market-purchases-exact-price > strong {
-  font-size: var(--if-text-xl);
+  font-size: var(--lit-type-figure-size);
   line-height: 32px;
   font-weight: 500;
   flex-shrink: 0;
@@ -24,13 +24,13 @@
   overflow-wrap: normal;
 }
 .market-purchases-exact-price:focus-visible {
-  outline: 2px solid var(--if-focus);
+  outline: 2px solid var(--lit-focus);
   outline-offset: 4px;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 @media (max-width: 480px) {
   .market-purchases-exact-price > strong {
-    font-size: var(--if-text-lg);
-    line-height: var(--if-leading-lg);
+    font-size: 1.2143rem;
+    line-height: 1.5714rem;
   }
 }

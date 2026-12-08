@@ -32,10 +32,14 @@ pub struct LedgerEnv {
     pub clock_skew_bound_ms: Option<i64>,
     /// `idempotencyConflictMode`: `refuse` in production posture whatever is set.
     pub idempotency_conflict_mode: &'static str,
+    /// `isProductionPosture(env)`: a name claimed under the shared secret binds (`Posting::binding_claimed_names`).
+    pub production_posture: bool,
     /// `railStatementUrls`: rail id to its statement address.
     pub rail_statement_urls: BTreeMap<String, String>,
     /// `openItemsUrls`: rail id to its open-items address.
     pub open_items_urls: BTreeMap<String, String>,
+    /// Each reporter's report address (`LEDGER_RECONCILE_REPORT_<VENUE|PARTNER>_URL`, owner values): blank is unset.
+    pub report_urls: BTreeMap<String, String>,
 }
 
 impl LedgerEnv {
@@ -137,6 +141,7 @@ impl Out<'_, '_> {
 /// `loadEnv(schema, source)`, then the reads `env.ts` makes after it, in its order.
 pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
+    service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
     // The ledger's own SERVICE_NAME replaces the base one in its place: any string, default svc-ledger.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-ledger"));
@@ -262,6 +267,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     };
     let rail_statement_urls = rail_urls(source, "LEDGER_RECONCILE_RAIL_").map_err(thrown)?;
     let open_items_urls = rail_urls(source, "LEDGER_RECONCILE_OPEN_ITEMS_").map_err(thrown)?;
+    let report_urls = report_urls(source).map_err(thrown)?;
     let clock_skew_bound_ms =
         parse_clock_skew_bound_ms(source.get("LEDGER_CLOCK_SKEW_BOUND_MS").map(String::as_str))
             .map_err(thrown)?;
@@ -270,7 +276,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     } else {
         "detect"
     };
-    let idempotency_conflict_mode = if service_kit::posture::is_production_posture(source) {
+    let production_posture = service_kit::posture::is_production_posture(source);
+    let idempotency_conflict_mode = if production_posture {
         "refuse"
     } else {
         configured
@@ -279,9 +286,27 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
         json,
         clock_skew_bound_ms,
         idempotency_conflict_mode,
+        production_posture,
         rail_statement_urls,
         open_items_urls,
+        report_urls,
     })
+}
+
+/// The reporters a report address may name (`RECONCILIATION_REPORTERS`).
+pub const REPORTERS: [&str; 2] = ["venue", "partner"];
+
+/// `LEDGER_RECONCILE_REPORT_<REPORTER>_URL`: each set key names a reporter and holds an https address, or plain http to a
+/// loopback host. A key naming anyone else is refused at start-up, never read as a rail.
+fn report_urls(source: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
+    let urls = rail_urls(source, "LEDGER_RECONCILE_REPORT_")?;
+    if let Some(other) = urls.keys().find(|k| !REPORTERS.contains(&k.as_str())) {
+        return Err(format!(
+            "LEDGER_RECONCILE_REPORT_{}_URL: not a reporter (venue or partner)",
+            other.to_uppercase().replace('-', "_")
+        ));
+    }
+    Ok(urls)
 }
 
 fn mode_of(json: &Json) -> &str {
@@ -448,6 +473,27 @@ mod tests {
                 "refuse",
                 "{app_env} refuse"
             );
+        }
+    }
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(
+                    err.message
+                        .contains(service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE)
+                );
+            }
         }
     }
 }

@@ -1,27 +1,24 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+// volt-room: /support/chat
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SUPPORT_CHAT_AVAILABILITY } from '@intafaced/contracts/support-chat-availability-procedures';
+import { SUPPORT_CHAT_CLOSE } from '@intafaced/contracts/support-chat-close-procedures';
+import { SUPPORT_CHAT_CONTINUE_BY_EMAIL } from '@intafaced/contracts/support-chat-continue-by-email-procedures';
+import { SUPPORT_CHAT_OPEN } from '@intafaced/contracts/support-chat-open-procedures';
+import { SUPPORT_CHAT_POLL } from '@intafaced/contracts/support-chat-poll-procedures';
+import { SUPPORT_CHAT_SEND } from '@intafaced/contracts/support-chat-send-procedures';
 import type { SupportChatAvailability, SupportChatMessage, SupportChatSession } from '@intafaced/contracts/support-chat';
 import { useDataEnv } from '../../data/hooks';
-import { readContract, writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
+import { useBackoffPoll } from '../../shared/backoff-poll';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
-import { Button, Field } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { ReadingTemplate, TextField } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { chatCopy } from './support-chat-copy';
-import {
-  chatAvailability,
-  chatClose,
-  chatContinueByEmail,
-  chatOpen,
-  chatPoll,
-  chatRefusalCode,
-  chatSend,
-  keepChat,
-  mergeMessages,
-  newChatKey,
-  readKeptChat,
-  type KeptChat,
-} from './support-chat';
-import '../../shared/support-desk.css';
+import { chatRefusalCode, keepChat, mergeMessages, newChatKey, readKeptChat, type KeptChat } from './support-chat';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type ChatT = ReturnType<typeof chatCopy.useCopy>['t'];
@@ -51,7 +48,7 @@ function ChatRefusal({ refusal, t }: { refusal: Refusal; t: ChatT }) {
                       ? t('secretRefused')
                       : t('failed');
   return (
-    <p role="alert" className="support-warning" data-testid="support-chat-refusal" data-code={code ?? undefined}>
+    <p role="alert" className="lt-refusal" data-testid="support-chat-refusal" data-code={code ?? undefined}>
       {sentence} {code ? <small lang="zxx">{code}</small> : null}
     </p>
   );
@@ -78,7 +75,6 @@ export function SupportChatRoom() {
   const { t } = chatCopy.useCopy();
   const { api } = useDataEnv();
   const { session: signedIn } = useSession();
-  const [availability, setAvailability] = useState<SupportChatAvailability | 'loading' | 'unread'>('loading');
   const [kept, setKept] = useState<KeptChat | null>(() => readKeptChat());
   const [chat, setChat] = useState<SupportChatSession | null>(null);
   const [messages, setMessages] = useState<SupportChatMessage[]>([]);
@@ -93,39 +89,31 @@ export function SupportChatRoom() {
   const opening = useRef<{ content: string; key: string } | null>(null);
   // The cursor is read by the timer without restarting it.
   const lastSeq = useRef(0);
-  useEffect(() => {
-    lastSeq.current = messages.at(-1)?.seq ?? 0;
-  }, [messages]);
+  lastSeq.current = messages.at(-1)?.seq ?? 0;
 
-  const loadAvailability = useCallback(
-    (signal?: AbortSignal) =>
-      readContract(api, chatAvailability, undefined, { signal })
-        .then((answer) => {
-          if (!signal?.aborted) setAvailability(answer.ok ? answer.data : 'unread');
-        })
-        .catch(() => {
-          if (!signal?.aborted) setAvailability('unread');
-        }),
-    [api],
-  );
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadAvailability(controller.signal);
-    return () => controller.abort();
-  }, [loadAvailability]);
+  const availabilityRead = useResource((signal) => api.call(SUPPORT_CHAT_AVAILABILITY, undefined, { signal }), 'support-chat-availability');
+  const availabilityAnswer = useKept(availabilityRead.resource.status === 'loading' ? null : availabilityRead.resource);
+  const availability: SupportChatAvailability | 'loading' | 'unread' =
+    availabilityAnswer === null ? 'loading' : availabilityAnswer.status === 'ready' ? availabilityAnswer.data : 'unread';
+  const loadAvailability = availabilityRead.reload;
 
   // An open chat is read again from its last message every pollMs, until it is closed.
   const pollMs = availability !== 'loading' && availability !== 'unread' ? availability.pollMs : null;
-  useEffect(() => {
-    if (!kept || pollMs === null || chat?.status === 'closed') return;
-    let stopped = false;
-    const read = async () => {
-      const answer = await writeContract(api, chatPoll, {
-        sessionId: kept.sessionId,
-        accessToken: kept.accessToken,
-        after: lastSeq.current,
-      });
-      if (stopped) return;
+  const shown = useMounted(true);
+  const pollKey = kept && pollMs !== null && chat?.status !== 'closed' ? `support-chat:${kept.sessionId}:${pollMs}` : null;
+  const polled = useRef({ kept, pollKey });
+  polled.current = { kept, pollKey };
+  useBackoffPoll(
+    pollKey,
+    async (signal) => {
+      const asked = polled.current;
+      if (!asked.kept) return;
+      const answer = await api.call(
+        SUPPORT_CHAT_POLL,
+        { sessionId: asked.kept.sessionId, accessToken: asked.kept.accessToken, after: lastSeq.current },
+        { signal },
+      );
+      if (!shown.current || polled.current.kept !== asked.kept || polled.current.pollKey !== asked.pollKey) return;
       if (answer.ok) {
         setChat(answer.data.session);
         if (answer.data.messages.length) setMessages((held) => mergeMessages(held, answer.data.messages));
@@ -133,14 +121,9 @@ export function SupportChatRoom() {
         keepChat(null);
         setKept(null);
       }
-    };
-    void read();
-    const timer = setInterval(() => void read(), pollMs);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [api, kept, pollMs, chat?.status]);
+    },
+    () => pollMs ?? 0,
+  );
 
   const start = async (event: FormEvent) => {
     event.preventDefault();
@@ -154,7 +137,7 @@ export function SupportChatRoom() {
     const content = JSON.stringify([form.message.trim(), prechat]);
     if (!opening.current || opening.current.content !== content) opening.current = { content, key: newChatKey() };
     const clientKey = opening.current.key;
-    const answer = await writeContract(api, chatOpen, {
+    const answer = await api.call(SUPPORT_CHAT_OPEN, {
       clientKey,
       message: form.message.trim(),
       ...(Object.keys(prechat).length ? { prechat } : {}),
@@ -180,7 +163,7 @@ export function SupportChatRoom() {
     if (!pending.current || pending.current.body !== body) pending.current = { body, key: newChatKey() };
     setBusy('send');
     setRefusal(null);
-    const answer = await writeContract(api, chatSend, {
+    const answer = await api.call(SUPPORT_CHAT_SEND, {
       sessionId: kept.sessionId,
       accessToken: kept.accessToken,
       clientMessageId: pending.current.key,
@@ -197,7 +180,7 @@ export function SupportChatRoom() {
     if (!kept) return;
     setBusy('end');
     setRefusal(null);
-    const answer = await writeContract(api, chatClose, { sessionId: kept.sessionId, accessToken: kept.accessToken });
+    const answer = await api.call(SUPPORT_CHAT_CLOSE, { sessionId: kept.sessionId, accessToken: kept.accessToken });
     setBusy(null);
     if (!answer.ok) return setRefusal(answer);
     setChat(answer.data);
@@ -207,7 +190,7 @@ export function SupportChatRoom() {
     if (!kept) return;
     setBusy('email');
     setRefusal(null);
-    const answer = await writeContract(api, chatContinueByEmail, { sessionId: kept.sessionId, accessToken: kept.accessToken });
+    const answer = await api.call(SUPPORT_CHAT_CONTINUE_BY_EMAIL, { sessionId: kept.sessionId, accessToken: kept.accessToken });
     setBusy(null);
     if (!answer.ok) return setRefusal(answer);
     setChat(answer.data.session);
@@ -236,14 +219,18 @@ export function SupportChatRoom() {
     </>
   );
 
+  // The room on its reading template: the title and the line under it, and the chat as the article.
+  const frame = (body: ReactNode) => (
+    <ReadingTemplate title={t('pageTitle')} description={t('pageDescription')} state={{ kind: 'ready' }} body={body} />
+  );
+
   if (kept && chat) {
     const closed = chat.status === 'closed';
-    return (
-      <section className="support-chat" data-testid="support-chat" data-chat-status={chat.status} aria-labelledby="support-chat-title">
-        <h2 id="support-chat-title">{t('pageTitle')}</h2>
+    return frame(
+      <section className="lt-stack" data-testid="support-chat" data-chat-status={chat.status}>
         {header}
         {chat.claim === 'refused' && (
-          <p role="status" className="support-warning" data-testid="support-chat-claim-refused">
+          <p role="status" className="lt-refusal" data-testid="support-chat-claim-refused">
             {t('claimRefused')}
           </p>
         )}
@@ -252,7 +239,7 @@ export function SupportChatRoom() {
             {chat.waitingForAgent ? t('waiting') : t('joined')}
           </p>
         )}
-        <ol className="support-chat__messages" data-testid="support-chat-messages" aria-live="polite">
+        <ol className="lt-list" data-testid="support-chat-messages" aria-live="polite">
           {messages.map((m) => (
             <li key={m.seq} data-author={m.author} data-testid="support-chat-message">
               <strong>{m.author === 'agent' ? t('support') : t('you')}</strong> <span>{m.body}</span>
@@ -264,7 +251,7 @@ export function SupportChatRoom() {
           <div role="status" data-testid="support-chat-email-notice" data-email-status={emailNotice}>
             {emailNotice === 'emailed' ? (
               <>
-                <h3>{t('emailedTitle')}</h3>
+                <h2>{t('emailedTitle')}</h2>
                 <p className="lt-muted">{t('emailedBody')}</p>
               </>
             ) : (
@@ -275,48 +262,47 @@ export function SupportChatRoom() {
         )}
         {closed ? (
           <div role="status" data-testid="support-chat-closed">
-            <h3>{t('closedTitle')}</h3>
+            <h2>{t('closedTitle')}</h2>
             <p className="lt-muted">{t('closedBody')}</p>
             {chat.ticketId && signedIn && chat.identity === 'account' && (
               <a className="lt-button lt-button-primary" href={`/support/tickets/${chat.ticketId}`}>
                 {t('openRequest')}
               </a>
             )}
-            <Button variant="secondary" onClick={restart}>
+            <Button tone="secondary" onClick={restart}>
               {t('newChat')}
             </Button>
           </div>
         ) : (
           <>
-            <form className="support-chat__compose" onSubmit={(e) => void send(e)}>
-              <Field
+            <form className="lt-stack" onSubmit={(e) => void send(e)}>
+              <TextField
                 label={t('composeLabel')}
                 name="chat-message"
                 value={draft}
                 maxLength={2000}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(value) => setDraft(value)}
               />
-              <Button type="submit" disabled={busy !== null || !draft.trim()}>
+              <Button tone="primary" type="submit" disabled={busy !== null || !draft.trim()}>
                 {busy === 'send' ? t('sending') : t('send')}
               </Button>
             </form>
             <div className="lt-actions">
-              <Button variant="secondary" onClick={() => void continueByEmail()} disabled={busy !== null}>
+              <Button tone="secondary" onClick={() => void continueByEmail()} disabled={busy !== null}>
                 {t('continueEmail')}
               </Button>
-              <Button variant="secondary" onClick={() => void end()} disabled={busy !== null}>
+              <Button tone="secondary" onClick={() => void end()} disabled={busy !== null}>
                 {busy === 'end' ? t('ending') : t('end')}
               </Button>
             </div>
           </>
         )}
-      </section>
+      </section>,
     );
   }
 
-  return (
-    <section className="support-chat" data-testid="support-chat" data-chat-status="none" aria-labelledby="support-chat-title">
-      <h2 id="support-chat-title">{t('pageTitle')}</h2>
+  return frame(
+    <section className="lt-stack" data-testid="support-chat" data-chat-status="none">
       {header}
       {availability === 'loading' ? (
         <p className="lt-muted" role="status">
@@ -325,7 +311,7 @@ export function SupportChatRoom() {
       ) : availability === 'unread' ? (
         <div role="alert" data-testid="support-chat-unread">
           <p>{t('unread')}</p>
-          <Button variant="secondary" onClick={() => void loadAvailability()}>
+          <Button tone="secondary" onClick={() => void loadAvailability()}>
             {t('retry')}
           </Button>
           <a className="lt-link" href="/support/new">
@@ -334,7 +320,7 @@ export function SupportChatRoom() {
         </div>
       ) : availability.agents === 'offline' ? (
         <div data-testid="support-chat-offline">
-          <h3>{t('offlineTitle')}</h3>
+          <h2>{t('offlineTitle')}</h2>
           <p className="lt-muted">{t('offlineBody')}</p>
           <Hours hours={availability.hours} t={t} />
           <a className="lt-button lt-button-primary" href="/support/new" data-testid="support-chat-request-form">
@@ -342,8 +328,8 @@ export function SupportChatRoom() {
           </a>
         </div>
       ) : (
-        <form className="support-chat__start" data-testid="support-chat-start" onSubmit={(e) => void start(e)}>
-          <h3>{t('startTitle')}</h3>
+        <form className="lt-stack" data-testid="support-chat-start" onSubmit={(e) => void start(e)}>
+          <h2>{t('startTitle')}</h2>
           {availability.agents === 'busy' && (
             <p className="lt-muted" role="status" data-testid="support-chat-busy">
               {t('busyNote')}
@@ -351,17 +337,17 @@ export function SupportChatRoom() {
           )}
           <Hours hours={availability.hours} t={t} />
           {!signedIn && availability.prechatFields.includes('name') && (
-            <Field
+            <TextField
               label={t('nameLabel')}
               name="chat-name"
               required
               maxLength={120}
               value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              onChange={(value) => setForm({ ...form, name: value })}
             />
           )}
           {!signedIn && availability.prechatFields.includes('email') && (
-            <Field
+            <TextField
               label={t('emailLabel')}
               hint={t('emailHint')}
               name="chat-email"
@@ -369,24 +355,24 @@ export function SupportChatRoom() {
               required
               maxLength={254}
               value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              onChange={(value) => setForm({ ...form, email: value })}
             />
           )}
-          <Field
+          <TextField
             label={t('messageLabel')}
             hint={t('messageHint')}
             name="chat-first-message"
             required
             maxLength={2000}
             value={form.message}
-            onChange={(e) => setForm({ ...form, message: e.target.value })}
+            onChange={(value) => setForm({ ...form, message: value })}
           />
           {refusal && <ChatRefusal refusal={refusal} t={t} />}
-          <Button type="submit" disabled={busy !== null || !form.message.trim()}>
+          <Button tone="primary" type="submit" disabled={busy !== null || !form.message.trim()}>
             {busy === 'start' ? t('starting') : t('start')}
           </Button>
         </form>
       )}
-    </section>
+    </section>,
   );
 }

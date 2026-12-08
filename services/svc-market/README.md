@@ -276,8 +276,10 @@ With `S2S_AUTH_MODE`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` set, the calls to 
 ## Ledger
 
 **Vendors half moves no value.** Slot capacity is not money. **Commerce half**
-depends on `@intafaced/ledger-client` and posts only `recipes.marketPurchase`
-(buyer → vendor net + `houseFees('market')`). Market tables hold no balances —
+depends on `@intafaced/ledger-client` and posts only `marketPurchase`
+(buyer → vendor net + `houseFees('market')`), and for a held purchase `marketPurchaseHold`, `marketPurchaseRefund` and
+`marketPurchaseRelease`. Each names its recipe and inputs on svc-ledger's `postRecipe` door, and the ledger builds the
+post; the ledger client (`src/ledger-client.ts`, `MarketLedger`) has no raw `post`. Market tables hold no balances —
 price and commission_bps are intent records. The house rate is owner-gated via
 `MARKET_HOUSE_COMMISSION_BPS` (no default).
 

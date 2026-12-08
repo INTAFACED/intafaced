@@ -92,8 +92,6 @@ export function resolveRequestRegion(input: {
   }
 
   if (!input.trustProxy) {
-    // Header name configured but trustProxy off — reading it would accept
-    // client-forged country. Refuse; never stamp a caller-chosen regulator.
     return {
       region: UNRESOLVED_REGION,
       regionResolved: false,
@@ -101,7 +99,7 @@ export function resolveRequestRegion(input: {
       headerName,
       refuseCode: EDGE_REGION_UNTRUSTED,
       note:
-        `region: EDGE_GEO_COUNTRY_HEADER=${headerName} is set but EDGE_TRUST_PROXY is unset — ` +
+        `region: EDGE_GEO_COUNTRY_HEADER=${headerName} is set but the peer is not trusted by EDGE_TRUST_PROXY — ` +
         `${EDGE_REGION_UNTRUSTED}. Set EDGE_TRUST_PROXY to the reverse-proxy hop first.`,
     };
   }

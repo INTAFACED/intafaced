@@ -34,6 +34,7 @@ use svc_bank::db::Store;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
+use svc_bank::partner::{AccountRef, Funding, TestPartner, payouts_account};
 use svc_bank::spaces::ports::{
     DirError, Directory, Ledger, LedgerAccount, LedgerBalance, LedgerTx, Lookup, Lookups,
     PostFailure, TxEntry,
@@ -223,18 +224,36 @@ enum Answer {
     Lost,
 }
 
+type SubmitHook = Arc<dyn Fn(&pay::Submit) + Send + Sync>;
+
 #[derive(Clone)]
-struct Rail(Arc<Mutex<(Answer, usize)>>);
+struct Rail {
+    state: Arc<Mutex<(Answer, usize)>>,
+    on_submit: Arc<Mutex<Option<SubmitHook>>>,
+    lookup: Arc<Mutex<pay::RailLookup>>,
+}
 
 impl Rail {
     fn new(answer: Answer) -> Rail {
-        Rail(Arc::new(Mutex::new((answer, 0))))
+        Rail {
+            state: Arc::new(Mutex::new((answer, 0))),
+            on_submit: Arc::new(Mutex::new(None)),
+            lookup: Arc::new(Mutex::new(pay::RailLookup::Unknown)),
+        }
+    }
+    fn with_on_submit(self, hook: SubmitHook) -> Rail {
+        *self.on_submit.lock().unwrap() = Some(hook);
+        self
+    }
+    fn with_lookup(self, answer: pay::RailLookup) -> Rail {
+        *self.lookup.lock().unwrap() = answer;
+        self
     }
     fn submits(&self) -> usize {
-        self.0.lock().unwrap().1
+        self.state.lock().unwrap().1
     }
     fn answer(&self, answer: Answer) {
-        self.0.lock().unwrap().0 = answer;
+        self.state.lock().unwrap().0 = answer;
     }
 }
 
@@ -242,10 +261,16 @@ impl pay::Rail for Rail {
     fn rail_id(&self) -> String {
         "test-bill-rail".to_owned()
     }
-    fn submit(&self, _input: &pay::Submit) -> Result<pay::RailAnswer, String> {
-        let mut st = self.0.lock().unwrap();
-        st.1 += 1;
-        match st.0 {
+    fn submit(&self, input: &pay::Submit) -> Result<pay::RailAnswer, String> {
+        let answer = {
+            let mut st = self.state.lock().unwrap();
+            st.1 += 1;
+            st.0.clone()
+        };
+        if let Some(hook) = self.on_submit.lock().unwrap().clone() {
+            hook(input);
+        }
+        match answer {
             Answer::Taken(r, s) => Ok(pay::RailAnswer::Taken {
                 provider_ref: Some(r.to_owned()),
                 status: s.to_owned(),
@@ -253,6 +278,9 @@ impl pay::Rail for Rail {
             Answer::Refused => Ok(pay::RailAnswer::Refused),
             Answer::Lost => Err("socket hang up".to_owned()),
         }
+    }
+    fn lookup(&self, _payment_id: &str, _idempotency_key: &str) -> Result<pay::RailLookup, String> {
+        Ok(self.lookup.lock().unwrap().clone())
     }
 }
 
@@ -398,6 +426,8 @@ struct Mount {
     bills: pay::Wiring,
     step_up: Option<Identity>,
     custody_layer: &'static str,
+    /// The TEST partner bank on the stack (`held` below puts the person's money there).
+    partner: bool,
 }
 
 impl Default for Mount {
@@ -406,15 +436,13 @@ impl Default for Mount {
             bills: pay::Wiring::none(),
             step_up: None,
             custody_layer: "on",
+            partner: false,
         }
     }
 }
 
-/// `mount(options)`.
-fn mount(m: Mount) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
-    let ledger = Book::default();
+/// Build one door over `db` sharing `ledger`.
+fn build_door(db: &TestDb, ledger: &Book, m: Mount) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -431,7 +459,7 @@ fn mount(m: Mount) -> Option<Bank> {
     }
     let mut bills = bills::Wiring::none();
     bills.pay = m.bills;
-    let door = BankDoor::new(DoorConfig {
+    BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
         services: ServiceAuth {
             secret: Some(INTERNAL.to_owned()),
@@ -444,7 +472,7 @@ fn mount(m: Mount) -> Option<Bank> {
     })
     .unwrap()
     .with_partner(PartnerWiring {
-        partner: None,
+        partner: m.partner.then(|| TestPartner::new().unwrap()),
         freeze: Box::new(Open),
         custody_layer: m.custody_layer.to_owned(),
         cash_legs: None,
@@ -472,7 +500,14 @@ fn mount(m: Mount) -> Option<Bank> {
         },
     })
     .with_transfers(transfers)
-    .with_bills(bills);
+    .with_bills(bills)
+}
+
+/// `mount(options)`.
+fn mount(m: Mount) -> Option<Bank> {
+    let db = TestDb::new_migrated()?;
+    let ledger = Book::default();
+    let door = build_door(&db, &ledger, m);
     let store = db.store();
     Some(Bank {
         _db: db,
@@ -489,6 +524,44 @@ impl Bank {
         space::with(&self.store, |c| space::ensure_primary(c, user, "USDT"))
             .unwrap()
             .id
+    }
+    /// The TEST partner holds the person's money (`custody: 'off'`), its bank rail as `rail` says, and `amount` USDT
+    /// paid in there; the ledger holds none. Answers the person's main space.
+    fn held(&self, user: &str, rail: &str, amount: &str) -> String {
+        let partner = self.door.partner().partner.as_ref().unwrap();
+        let mut st = partner.lock();
+        let mut sw = st.board.read(user, Clone::clone);
+        "off".clone_into(&mut sw.custody);
+        rail.clone_into(&mut sw.bank_rail);
+        st.board.set(user, sw);
+        st.fund(
+            user,
+            &Funding {
+                fund_id: "bills-fund".to_owned(),
+                asset_id: "USDT".to_owned(),
+                amount: amt(amount),
+            },
+            t("2026-10-01T00:00:00.000Z"),
+        )
+        .unwrap();
+        drop(st);
+        space::with(&self.store, |c| space::ensure_primary(c, user, "USDT"))
+            .unwrap()
+            .id
+    }
+    /// The person's main USDT balance, and the partner's outbound payments, as the partner's own book holds them.
+    fn at_partner(&self, user: &str) -> (Amount, Amount) {
+        let st = self.door.partner().partner.as_ref().unwrap().lock();
+        (
+            st.book.amount(&AccountRef::main(user, "USDT")),
+            st.book.amount(&payouts_account("USDT")),
+        )
+    }
+    fn set_rail(&self, user: &str, rail: &str) {
+        let mut st = self.door.partner().partner.as_ref().unwrap().lock();
+        let mut sw = st.board.read(user, Clone::clone);
+        rail.clone_into(&mut sw.bank_rail);
+        st.board.set(user, sw);
     }
     /// `bank.bills.runDue(limit, now)`.
     fn run_due(&self, limit: f64, now: Instant) -> pay::RunReport {
@@ -569,29 +642,33 @@ impl Answer2 {
     }
 }
 
+fn call_door(door: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &str) -> Answer2 {
+    let headers = {
+        let mut h = principal(user, scopes);
+        h.push(("content-type".to_owned(), "application/json".to_owned()));
+        h
+    };
+    let (url, method, body) = match door::call(path).map(|c| c.kind) {
+        Some(Kind::Query) if input.is_empty() => (format!("/trpc/{path}"), "GET", ""),
+        Some(Kind::Query) => (format!("/trpc/{path}?input={}", encode(input)), "GET", ""),
+        _ => (format!("/trpc/{path}"), "POST", input),
+    };
+    let res = door.handle_from(
+        &Request {
+            method,
+            url: &url,
+            headers: &headers,
+            body,
+        },
+        "req-bills-db",
+        "127.0.0.1",
+    );
+    Answer2(res.status, json::parse(&res.body).unwrap())
+}
+
 impl Bank {
     fn call(&self, user: &str, scopes: &[&str], path: &str, input: &str) -> Answer2 {
-        let headers = {
-            let mut h = principal(user, scopes);
-            h.push(("content-type".to_owned(), "application/json".to_owned()));
-            h
-        };
-        let (url, method, body) = match door::call(path).map(|c| c.kind) {
-            Some(Kind::Query) if input.is_empty() => (format!("/trpc/{path}"), "GET", ""),
-            Some(Kind::Query) => (format!("/trpc/{path}?input={}", encode(input)), "GET", ""),
-            _ => (format!("/trpc/{path}"), "POST", input),
-        };
-        let res = self.door.handle_from(
-            &Request {
-                method,
-                url: &url,
-                headers: &headers,
-                body,
-            },
-            "req-bills-db",
-            "127.0.0.1",
-        );
-        Answer2(res.status, json::parse(&res.body).unwrap())
+        call_door(&self.door, user, scopes, path, input)
     }
 }
 
@@ -1015,6 +1092,142 @@ fn refuses_an_unaffordable_live_bill_before_the_rail_is_told_and_runs_a_recurrin
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Bills at the TEST partner bank (the launch model: the partner holds the money and pays the biller)
+
+fn recur_input(key: &str, biller: &str, amount: &str, space: &str, starts: &str) -> String {
+    format!(
+        r#"{{"idempotencyKey":"{key}","billerId":"{biller}","reference":"ACC-1","amount":"{amount}","fromSpaceId":"{space}","cadence":"monthly","startsAt":"{starts}"}}"#
+    )
+}
+
+#[test]
+fn a_recurring_bill_the_partner_holds_the_money_for_is_one_partner_payment_each_month_and_the_ledger_posts_nothing()
+ {
+    let Some(b) = mount(Mount {
+        custody_layer: "off",
+        partner: true,
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.held(USER, "test", "50");
+    let found = b
+        .call(USER, READ, "bills.billers.search", r#"{"query":"water"}"#)
+        .data();
+    let Json::Array(found) = found else { panic!() };
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (s(&found[0], "id"), s(&found[0], "name")),
+        ("test-biller-water".to_owned(), "TEST Water".to_owned())
+    );
+    // An id the partner does not list is no biller.
+    assert_eq!(
+        b.call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur_input(
+                "recur-p-0",
+                "power-de",
+                "10",
+                &space,
+                "2026-10-17T00:00:00.000Z"
+            )
+        )
+        .cause(),
+        "bank.personal_pay_request_invalid"
+    );
+    let bill = b
+        .call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur_input(
+                "recur-p-1",
+                "test-biller-water",
+                "10",
+                &space,
+                "2026-10-17T00:00:00.000Z",
+            ),
+        )
+        .data();
+    assert_eq!(
+        (s(&bill, "status"), s(&bill, "nextRunAt")),
+        ("active".to_owned(), "2026-10-17T00:00:00.000Z".to_owned())
+    );
+    let first = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
+    let second = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
+    assert_eq!((first.settled, second.considered), (1, 0));
+    assert_eq!(b.at_partner(USER), (amt("40"), amt("10")));
+    assert_eq!(b.ledger.posts(), 0);
+    assert_eq!(
+        b.count(
+            "SELECT count(*) FROM bank.bill_payments \
+              WHERE status = 'accepted' AND provider_ref IS NOT NULL AND ledger_tx_id IS NULL"
+        ),
+        1
+    );
+    let listed = b
+        .call(USER, READ, "bills.recurring.list", r#"{"limit":5}"#)
+        .data();
+    let Json::Array(rows) = listed else { panic!() };
+    assert_eq!(s(&rows[0], "nextRunAt"), "2026-11-17T00:00:00.000Z");
+}
+
+#[test]
+fn with_the_partner_rail_off_a_bill_refuses_and_too_little_money_at_the_partner_fails_the_bill_with_nothing_sent()
+ {
+    let Some(b) = mount(Mount {
+        custody_layer: "off",
+        partner: true,
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.held(USER, "none", "5");
+    assert_eq!(
+        b.call(USER, READ, "bills.billers.search", r#"{"query":"water"}"#)
+            .cause(),
+        "bank.bills_directory_unset"
+    );
+    assert_eq!(
+        b.call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur_input(
+                "recur-p-2",
+                "test-biller-water",
+                "10",
+                &space,
+                "2026-10-17T00:00:00.000Z"
+            )
+        )
+        .cause(),
+        "bank.bills_psp_unset"
+    );
+    b.set_rail(USER, "test");
+    let input = format!(
+        r#"{{"idempotencyKey":"bill-p-3","billerId":"test-biller-energy","reference":"ACC-2","amount":"10","fromSpaceId":"{space}"}}"#
+    );
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_insufficient_funds"
+    );
+    // The retry reads the failed bill back; the partner is not asked again.
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_insufficient_funds"
+    );
+    assert_eq!(b.at_partner(USER), (amt("5"), amt("0")));
+    assert_eq!(b.ledger.posts(), 0);
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'failed' AND provider_ref IS NULL"),
+        1
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // `bills-retry.test.ts`
 
 #[test]
@@ -1155,4 +1368,300 @@ fn a_rail_whose_answer_is_lost_keeps_the_post_and_the_retry_submits_the_same_pay
     assert_eq!(s(&paid, "status"), "accepted");
     assert_eq!((b.ledger.transfers(), rail.submits()), (1, 2));
     assert_eq!(b.ledger.main(USER), amt("90"));
+}
+
+/// #10267: a page's cursor holds its last bill's time to the millisecond, so an older bill in that same millisecond is
+/// the next page's first row, never skipped.
+#[test]
+fn the_bills_cursor_keeps_older_bills_in_the_same_millisecond() {
+    let Some(b) = mount(Mount::default()) else {
+        return;
+    };
+    let space = b.funded(USER);
+    for key in ["bill-ms-01", "bill-ms-02"] {
+        assert_eq!(
+            b.call(USER, WRITE, "bills.pay", &pay_input(key, "10", &space))
+                .cause(),
+            "bank.bills_psp_unset"
+        );
+    }
+    let mut sql = b._db.client();
+    for (key, stamp) in [
+        ("bill-ms-01", "2026-11-20T12:00:00.123100Z"),
+        ("bill-ms-02", "2026-11-20T12:00:00.123900Z"),
+    ] {
+        let n = sql
+            .execute(
+                "UPDATE bank.bill_payments SET created_at = $2::text::timestamptz
+                  WHERE user_id = $1 AND idempotency_key = $3",
+                &[&USER, &stamp, &key],
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+    }
+    let ids = |page: &Json| match page.get("items") {
+        Some(Json::Array(rows)) => rows.iter().map(|r| s(r, "id")).collect::<Vec<_>>(),
+        _ => panic!("{}", page.compact()),
+    };
+    let first = b.call(USER, WRITE, "bills.list", r#"{"limit":1}"#).data();
+    let cursor = s(&first, "nextCursor");
+    let second = b
+        .call(
+            USER,
+            WRITE,
+            "bills.list",
+            &format!(r#"{{"limit":1,"cursor":"{cursor}"}}"#),
+        )
+        .data();
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    assert_eq!(
+        both.len(),
+        2,
+        "{} then {}",
+        first.compact(),
+        second.compact()
+    );
+    assert_ne!(both[0], both[1]);
+}
+
+#[test]
+fn a_retried_bill_payment_refused_after_an_earlier_submit_is_unknown_and_never_reversed() {
+    let rail = Rail::new(Answer::Lost);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.funded(USER);
+    let input = pay_input("bill-retry-refused-01", "10", &space);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_eq!(b.ledger.main(USER), amt("90"));
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
+        1
+    );
+
+    // Retry: rail refuses without confirming nothing was paid -> no reversal, stay submitted, outcome unknown.
+    rail.answer(Answer::Refused);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_eq!(b.ledger.main(USER), amt("90"));
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
+        1
+    );
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'failed'"),
+        0
+    );
+}
+
+#[test]
+fn two_concurrent_drives_of_one_bill_payment_cannot_both_submit() {
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let release_rx = Arc::new(Mutex::new(release_rx));
+    let first = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let rail =
+        Rail::new(Answer::Taken("bill-once", "accepted")).with_on_submit(Arc::new(move |_| {
+            if first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                let _ = entered_tx.send(());
+                let _ = release_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(10));
+            }
+        }));
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.funded(USER);
+    let input = pay_input("bill-conc-01", "10", &space);
+    let door1 = Arc::new(build_door(
+        &b._db,
+        &b.ledger,
+        Mount {
+            bills: live_bills(&rail),
+            ..Mount::default()
+        },
+    ));
+    let door2 = Arc::new(build_door(
+        &b._db,
+        &b.ledger,
+        Mount {
+            bills: live_bills(&rail),
+            ..Mount::default()
+        },
+    ));
+
+    let (d1, in1) = (Arc::clone(&door1), input.clone());
+    let t1 = std::thread::spawn(move || call_door(&d1, USER, WRITE, "bills.pay", &in1));
+    entered_rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("first drive entered rail.submit");
+
+    let (d2, in2) = (Arc::clone(&door2), input);
+    let t2 = std::thread::spawn(move || call_door(&d2, USER, WRITE, "bills.pay", &in2));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let submits_while_in_flight = rail.submits();
+    let _ = release_tx.send(());
+
+    let a1 = t1.join().unwrap();
+    let a2 = t2.join().unwrap();
+    assert_eq!(
+        submits_while_in_flight, 1,
+        "second drive submitted concurrently"
+    );
+    assert_eq!(rail.submits(), 1, "rail.submit called more than once");
+    let v1 = a1.data();
+    let v2 = a2.data();
+    assert_eq!(s(&v1, "status"), "accepted");
+    assert_eq!(s(&v2, "status"), "accepted");
+    assert_eq!(s(&v1, "id"), s(&v2, "id"));
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_eq!(b.ledger.main(USER), amt("90"));
+}
+
+#[test]
+fn final_status_update_does_not_report_success_over_an_already_failed_bill_payment() {
+    let rail = Rail::new(Answer::Taken("bill-over-failed", "accepted"));
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let url = b._db.url.clone();
+    let rail = rail.with_on_submit(Arc::new(move |sub| {
+        let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+        let n = c
+            .execute(
+                "UPDATE bank.bill_payments \
+                    SET status = 'failed', failure_code = 'bank.bills_rail_refused', \
+                        failure_blocker = 'socket.psp-partners', ledger_tx_id = NULL, updated_at = now() \
+                  WHERE id = $1::text::uuid AND status = 'submitted'",
+                &[&sub.payment_id],
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+    }));
+    let space = b.funded(USER);
+    let input = pay_input("bill-over-failed-01", "10", &space);
+    let a = b.call(USER, WRITE, "bills.pay", &input);
+    assert_eq!(a.cause(), "bank.bills_outcome_unknown");
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'failed' AND provider_ref IS NULL"),
+        1
+    );
+    drop(rail);
+}
+
+#[test]
+fn bill_submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_allows_reversal()
+{
+    let seen_attempt = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let rail = Rail::new(Answer::Lost).with_lookup(pay::RailLookup::NotPaid);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let url = b._db.url.clone();
+    let seen_attempt_hook = Arc::clone(&seen_attempt);
+    let rail = rail.with_on_submit(Arc::new(move |sub| {
+        let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+        let recorded: bool = c
+            .query_one(
+                "SELECT submit_attempted_at IS NOT NULL FROM bank.bill_payments WHERE id = $1::text::uuid",
+                &[&sub.payment_id],
+            )
+            .unwrap()
+            .get(0);
+        if recorded {
+            seen_attempt_hook.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }));
+    let space = b.funded(USER);
+    let input = pay_input("bill-lookup-unpaid-01", "10", &space);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+    assert!(
+        seen_attempt.load(std::sync::atomic::Ordering::SeqCst),
+        "submit_attempted_at must be recorded before rail.submit runs"
+    );
+
+    // Retry gets Refused, lookup confirms NotPaid -> reverses once and fails.
+    rail.answer(Answer::Refused);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_rail_refused"
+    );
+    assert_eq!(b.ledger.transfers(), 2);
+    assert_eq!(b.ledger.main(USER), amt("100"));
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'failed' AND failure_code = 'bank.bills_rail_refused' AND ledger_tx_id IS NULL"),
+        1
+    );
+}
+
+#[test]
+fn pre_upgrade_submitted_bill_payment_with_ledger_tx_is_marked_attempted_by_migration_and_never_reversed_on_refused()
+ {
+    let rail = Rail::new(Answer::Lost);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.funded(USER);
+    let input = pay_input("bill-pre-upgrade-01", "10", &space);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+
+    let name = "20261202101220_personal_pay_submit_attempt.sql";
+    let down = svc_bank::migrate::MIGRATIONS
+        .file("20261202101220_personal_pay_submit_attempt.down.sql")
+        .unwrap();
+    let mut c = b._db.client();
+    c.batch_execute(down).unwrap();
+    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
+        .unwrap();
+    drop(c);
+
+    let (code, out) = b._db.binary(false);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND submit_attempted_at IS NOT NULL"),
+        1
+    );
+
+    rail.answer(Answer::Refused);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_eq!(b.ledger.main(USER), amt("90"));
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
+        1
+    );
 }

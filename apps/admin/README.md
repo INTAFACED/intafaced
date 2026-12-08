@@ -155,9 +155,9 @@ Recorded here because the console had to work around each of them.
    `DROPS` tuple with `indexOf`.
 3. **Drops have no labels.** §11 names the six phases (Tease, Blueprint, Lobby preview, Soft launch, Public
    drop, Seasons); the code has only `'0' | 'I' | …`. `src/lib/drops.ts` carries them for now.
-4. **`ruleFor()` is private.** Any UI that renders the _effective_ rule rather than a yes/no decision has to
-   recompose `entry.modules?.[m] ?? DEFAULT_MODULE_RULES[m]` itself. See `effectiveRule()` in
-   `src/components/jurisdiction-board.tsx`.
+4. **The effective rule comes from config.** `effectiveRuleFor()` applies a region's business block before its module
+   rule, as `checkAccess()` does; a UI that recomposed `entry.modules?.[m] ?? DEFAULT_MODULE_RULES[m]` itself showed
+   a blocked region OPEN (#11456).
 5. **`checkAccess()` returns `requiredTier` only on denial.** An allowed decision cannot report the tier that
    was required, so the console cannot show "allowed, and this is what it took".
 6. **Two modules have no flag at all** — `market` and `indexer`. `tooling/ci/dod-gate.mjs` fails a service

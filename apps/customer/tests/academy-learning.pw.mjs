@@ -156,14 +156,14 @@ test('native published certificate to original required lesson to durable receip
   expect(await marker(page)).toBeNull();
   await shot(page, 'completion-desktop');
   await pathPanel(page).getByRole('link', { name: 'Return to certificate', exact: true }).click();
-  await expect(page.locator('.if-panel').filter({ has: page.getByRole('heading', { name: 'Your progress', exact: true }) })).toContainText(
+  await expect(page.getByRole('heading', { name: 'Your progress', exact: true }).locator('xpath=ancestor::section[1]')).toContainText(
     '4 of 7',
   );
   await page.getByRole('link', { name: 'Read next required lesson', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(next + '\\?cert=' + certId + '$'));
   await expect(pathPanel(page)).toContainText('4 of 7 required lessons recorded');
   await page.goBack();
-  await expect(page.locator('.if-panel').filter({ has: page.getByRole('heading', { name: 'Your progress', exact: true }) })).toContainText(
+  await expect(page.getByRole('heading', { name: 'Your progress', exact: true }).locator('xpath=ancestor::section[1]')).toContainText(
     '4 of 7',
   );
   await page.goForward();
@@ -794,11 +794,11 @@ for (const section of ['Learning', 'Certificates'])
       const panel =
         section === 'Learning'
           ? pathPanel(page)
-          : page.locator('.if-panel').filter({ has: page.getByRole('heading', { name: 'Your progress', exact: true }) });
+          : page.getByRole('heading', { name: 'Your progress', exact: true }).locator('xpath=ancestor::section[1]');
       const definitionsPanel =
         section === 'Learning'
           ? pathPanel(page)
-          : page.locator('.if-panel').filter({ has: page.getByRole('heading', { name: 'Certificate paths', exact: true }) });
+          : page.getByRole('heading', { name: 'Certificate paths', exact: true }).locator('xpath=ancestor::section[1]');
       if (mode === 'held') await expect.poll(() => typeof release).toBe('function');
       else if (mode === 'failed') await expect(definitionsPanel).toContainText('Published definitions unavailable');
       else

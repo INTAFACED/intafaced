@@ -1,47 +1,20 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-
-const uuid = z.string().guid();
-export const verificationInstant = z
-  .string()
-  .datetime({ offset: true })
-  .refine((value) => {
-    const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(value);
-    if (!parts || !Number.isFinite(Date.parse(value))) return false;
-    const date = new Date(0);
-    date.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-    return (
-      date.getUTCFullYear() === Number(parts[1]) && date.getUTCMonth() === Number(parts[2]) - 1 && date.getUTCDate() === Number(parts[3])
-    );
-  });
-export const verificationTier = z.enum(['none', 'basic', 'full', 'institutional']);
+import { verificationRecord, verificationStatusSchema } from '@intafaced/contracts/customer-account-verification-guards';
+import { verificationOriginal } from './verification-guards-stored';
 export const requestedTier = z.enum(['basic', 'full', 'institutional']);
 export type RequestedTier = z.infer<typeof requestedTier>;
-export const verificationRecord = z.object({
-  id: uuid,
-  userId: uuid,
-  tier: verificationTier,
-  jurisdiction: z.string().regex(/^[A-Z]{2}$/),
-  status: z.enum(['pending', 'approved', 'rejected', 'expired']),
-  reviewedAt: verificationInstant.nullable(),
-  expiresAt: verificationInstant.nullable(),
-  createdAt: verificationInstant,
-});
 export type VerificationRecord = z.infer<typeof verificationRecord>;
 export type VerificationStatus = z.output<ReturnType<typeof verificationStatus>>;
 export function verificationStatus(owner: string, limit: number) {
-  return (
-    z
-      // `tradingOnly`: the level was cleared by the trading checks alone (J-cex-spot-01 #3), so it is for trading.
-      .object({ tier: verificationTier, tradingOnly: z.boolean().optional(), records: z.array(verificationRecord).max(limit) })
-      .refine(
-        (value) =>
-          new Set(value.records.map((row) => row.id)).size === value.records.length &&
-          value.records.every(
-            (row, index) =>
-              row.userId === owner && (index === 0 || Date.parse(value.records[index - 1]!.createdAt) >= Date.parse(row.createdAt)),
-          ),
-      )
+  return verificationStatusSchema.refine(
+    (value) =>
+      value.records.length <= limit &&
+      new Set(value.records.map((row) => row.id)).size === value.records.length &&
+      value.records.every(
+        (row, index) =>
+          row.userId === owner && (index === 0 || Date.parse(value.records[index - 1]!.createdAt) >= Date.parse(row.createdAt)),
+      ),
   );
 }
 /** submitKyc can return an existing record from ANY jurisdiction. */
@@ -56,9 +29,6 @@ export function verificationReply(owner: string, tier: RequestedTier) {
           (row.expiresAt === null || Date.parse(row.expiresAt) > Date.now()))),
   );
 }
-export const verificationOriginal = z
-  .object({ owner: uuid, kind: z.literal('submit'), requestId: uuid, createdAt: verificationInstant })
-  .strict();
 export type VerificationOriginal = z.infer<typeof verificationOriginal>;
 export type VerificationJournal = { records: VerificationOriginal[]; failed: boolean };
 const journalSchema = z

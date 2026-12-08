@@ -45,6 +45,27 @@ export interface SignatureCheck {
   readonly now: Date;
 }
 
+/** A webhook rail built with no positive replay window: it would accept a delivery of any age, so it refuses to build. */
+class WebhookToleranceUnsetError extends Error {
+  readonly code = 'pay.webhook_tolerance_unset';
+  constructor(readonly given: unknown) {
+    super(
+      `toleranceSeconds is unset or not a positive whole number of seconds (given ${String(given)}). Blank refuses: the owner publishes the replay window (PAY_WEBHOOK_TOLERANCE_SECONDS).`,
+    );
+    this.name = 'WebhookToleranceUnsetError';
+  }
+}
+
+function isReplayWindow(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+/** The replay window a rail is built with, or a `WebhookToleranceUnsetError`: there is no rail that accepts any age. */
+export function requireToleranceSeconds(value: unknown): number {
+  if (!isReplayWindow(value)) throw new WebhookToleranceUnsetError(value);
+  return value;
+}
+
 /** `HMAC-SHA256(secret, "<timestamp>.<body>")`, hex. Exported so tests and the sender agree. */
 export function signPayload(secret: string, timestamp: string, body: string): string {
   return createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
@@ -54,6 +75,7 @@ export function verifySignature(check: SignatureCheck): boolean {
   const { signature, timestamp, secret, body } = check;
 
   if (!signature || !timestamp || !secret) return false;
+  if (!isReplayWindow(check.toleranceSeconds)) return false;
 
   // Freshness first, and outside the constant-time comparison: a stale but
   // correctly signed delivery is a replay, and there is no secret to leak in

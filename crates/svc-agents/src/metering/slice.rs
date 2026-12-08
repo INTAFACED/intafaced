@@ -40,10 +40,10 @@ fn owned_session(pool: &Pool, session_id: &str, user_id: &str) -> Result<(), Ref
     }
 }
 
-fn settlement(m: &Metering, s: &Settlement) -> Json {
+fn settlement(s: &Settlement) -> Json {
     Json::obj([
         ("amount", Json::str(format_amount(s.amount))),
-        ("assetId", Json::str(m.fee_asset_id.clone())),
+        ("assetId", Json::str(s.asset_id.clone())),
         ("chargeKey", Json::str(s.charge_key.clone())),
         ("settled", Json::Bool(s.settled)),
     ])
@@ -75,7 +75,7 @@ fn main_router(ctx: &Ctx<'_>, store: &Store, m: &Metering) -> Result<Json, Refus
             let session_id = text(input, "sessionId").unwrap_or_default();
             let window_id = text(input, "windowId").unwrap_or_default();
             let s = settle::settle_window(m, pool(store)?, &session_id, &window_id, ctx.now)?;
-            Ok(settlement(m, &s))
+            Ok(settlement(&s))
         }
         "usage.settleSession" => {
             let session_id = text(input, "sessionId").unwrap_or_default();

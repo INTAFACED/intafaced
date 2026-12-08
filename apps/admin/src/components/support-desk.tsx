@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Chip } from '@/components/chip';
 import { shortId } from '@/lib/desk/desk-model';
 import { orderIdsIn, venueOrderIdsIn } from '@/lib/trade-ops/order-read';
@@ -35,7 +37,7 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
  * the founder who pressed it; there is no release from here, so it takes a second click.
  */
 
-export function QueueMetricsView({ read }: { read: QueueRead }) {
+function QueueMetricsView({ read }: { read: QueueRead }) {
   const m = queueMetrics(read);
   return (
     <div className="dk-stack" data-testid="queue-metrics">
@@ -64,7 +66,7 @@ export function QueueMetricsView({ read }: { read: QueueRead }) {
   );
 }
 
-export interface DeskViewProps {
+interface DeskViewProps {
   readonly queue: SupportQueueView | null;
   readonly ticket: SupportTicketView | null;
   readonly ticketId: string | null;
@@ -311,7 +313,7 @@ function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFa
   );
 }
 
-export function SupportDeskView(p: DeskViewProps) {
+function SupportDeskView(p: DeskViewProps) {
   const q = p.queue;
   // A due time shows only once a response target is active and a request on this page started a clock under it.
   const showsDue = q?.queue.kind === 'ok' && q.queue.data.entries.some((e) => e.responseDue !== null);
@@ -433,7 +435,7 @@ export function SupportDeskView(p: DeskViewProps) {
 }
 
 /** The request id an address names (`/support/<id>`), or null for the desk itself. */
-export function addressTicketId(pathname: string): string | null {
+function addressTicketId(pathname: string): string | null {
   const match = /\/support\/([0-9a-fA-F-]{36})$/.exec(pathname);
   return match ? match[1]! : null;
 }
@@ -532,20 +534,19 @@ export function SupportDesk({
     setArming(false);
   }, []);
 
-  useEffect(() => {
-    if (openTicketId) open(openTicketId);
-  }, [openTicketId, open]);
+  useResource(
+    async () => {
+      if (openTicketId) open(openTicketId);
+    },
+    `support-open:${openTicketId ?? ''}`,
+  );
 
   // Back and Forward move between requests: the open request is always the one the address names.
-  useEffect(() => {
-    const follow = () => {
-      const id = addressTicketId(window.location.pathname);
-      if (id) open(id);
-      else close();
-    };
-    window.addEventListener('popstate', follow);
-    return () => window.removeEventListener('popstate', follow);
-  }, [open, close]);
+  useEventListener(typeof window === 'undefined' ? null : window, 'popstate', () => {
+    const id = addressTicketId(window.location.pathname);
+    if (id) open(id);
+    else close();
+  });
 
   async function claimNext() {
     if (lock.current) return;

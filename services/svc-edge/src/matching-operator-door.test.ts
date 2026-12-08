@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken, type Principal, type TokenConfig } from '@intafaced/auth';
@@ -48,22 +47,6 @@ describe('edge founder matching door', () => {
     const post = await app.inject({ method: 'POST', url: '/admin/matching/halt', headers, payload: { marketId: 'BTC-USDT' } });
     expect(post.statusCode).toBe(503);
     expect(JSON.stringify(post.json())).not.toContain('restingOrders');
-    await app.close();
-  });
-
-  it('refuses in-flight when EDGE_PRINCIPAL_SECRET is unset', async () => {
-    const indexSrc = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-    expect(indexSrc).toMatch(/env\.MATCHING_URL && env\.EDGE_PRINCIPAL_SECRET/);
-    const app = Fastify({ logger: false });
-    registerAdminRoutes(app, admin(), null);
-    await app.ready();
-    const read = await app.inject({
-      method: 'GET',
-      url: '/admin/matching/in-flight',
-      headers: { authorization: await bearer(['admin:read']) },
-    });
-    expect(read.statusCode).toBe(503);
-    expect(read.json()).toMatchObject({ code: 'edge.matching_unwired' });
     await app.close();
   });
 

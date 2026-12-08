@@ -258,6 +258,7 @@ fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
@@ -349,8 +350,8 @@ fn writes_answer_a_stable_403_for_an_authenticated_unmapped_submit_and_cancel() 
 }
 
 #[test]
-fn writes_accept_signed_submits_and_cancels_from_svc_execution_svc_fix_and_svc_trade() {
-    for caller in ["svc-execution", "svc-fix", "svc-trade"] {
+fn writes_accept_signed_submits_and_cancels_from_svc_execution_and_svc_trade() {
+    for caller in ["svc-execution", "svc-trade"] {
         let door = mount(BodyBind::Require);
         let p = valid_submit();
         let a = submit(&door, &v2(caller, &p), &p);
@@ -363,10 +364,24 @@ fn writes_accept_signed_submits_and_cancels_from_svc_execution_svc_fix_and_svc_t
     }
 }
 
+/// svc-fix is not a service, so its name signs no book write and the engine is never called.
 #[test]
-fn writes_refuse_an_unsigned_svc_fix_submit_as_401_the_hmac_is_not_dropped() {
+fn writes_refuse_a_signed_svc_fix_submit_and_cancel_now_svc_fix_is_gone() {
     let door = mount(BodyBind::Require);
-    let only_name = vec![("x-intafaced-service".to_owned(), "svc-fix".to_owned())];
+    let p = valid_submit();
+    let a = submit(&door, &v2("svc-fix", &p), &p);
+    assert!(matches!(a.status, 401 | 403), "{}", a.body.compact());
+    untouched(&door);
+    let door = with_resting(BodyBind::Require);
+    let a = cancel(&door, &v2("svc-fix", ""));
+    assert!(matches!(a.status, 401 | 403), "{}", a.body.compact());
+    assert_eq!(resting(&door), 1);
+}
+
+#[test]
+fn writes_refuse_an_unsigned_svc_execution_submit_as_401_the_hmac_is_not_dropped() {
+    let door = mount(BodyBind::Require);
+    let only_name = vec![("x-intafaced-service".to_owned(), "svc-execution".to_owned())];
     unauthenticated(&submit(&door, &only_name, &valid_submit()), None);
     untouched(&door);
 }
@@ -1021,4 +1036,89 @@ fn keys_refuse_a_key_signed_call_meant_for_another_service_and_a_replayed_one() 
     let once = keyed(&f.trade, "svc-matching");
     assert_eq!(keyed_get(&door, &once), 200);
     assert_eq!(keyed_get(&door, &once), 401);
+}
+
+#[test]
+fn svc_edge_proxy_may_call_surveillance_and_halt_doors() {
+    use service_kit::json::Json;
+    use service_kit::s2s::{legacy_headers, system_seconds};
+    use service_kit::s2s_verify::BodyBind;
+    use service_kit::server::Request;
+    use svc_matching::approval::Stub;
+    use svc_matching::door::{DoorConfig, MatchingDoor, Outcome};
+    use svc_matching::engine::{EngineParts, MatchingEngine, MemoryEventBus};
+    use svc_matching::env::parse_operator_ids;
+    use svc_matching::journal::io::MemoryJournal;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    const EDGE_SECRET: &str = "matching-internal-service-secret-32c";
+    fn clock() -> i64 {
+        system_seconds() * 1000
+    }
+
+    let engine = MatchingEngine::new(EngineParts {
+        journal: Box::new(MemoryJournal::new()),
+        bus: Box::new(MemoryEventBus::default()),
+        clock,
+        expiry_clock: false,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+    let door = MatchingDoor::new(
+        DoorConfig {
+            internal_secret: EDGE_SECRET.to_owned(),
+            body_bind: BodyBind::Require,
+            keys: None,
+            edge_secret: None,
+            edge_key: None,
+            clock,
+            approvals: Box::new(Stub {
+                approver_id: "ops-confirm".to_owned(),
+                requester_id: "ops-1".to_owned(),
+            }),
+            operator_ids: parse_operator_ids(Some("ops-1, ops-confirm")),
+        },
+        engine,
+    )
+    .unwrap();
+
+    let get_headers = legacy_headers("svc-edge", EDGE_SECRET, "", system_seconds()).unwrap();
+    let cases = match door.decide(&Request {
+        method: "GET",
+        url: "/surveillance/cases?limit=2",
+        headers: &get_headers,
+        body: "",
+    }) {
+        Outcome::Answer(r) => r,
+        Outcome::Owed(s) => panic!("unexpected owed slice: {}", s.name()),
+    };
+    assert_eq!(
+        cases.status, 200,
+        "svc-edge surveillance read rejected: {}",
+        cases.body
+    );
+
+    let body = Json::obj([
+        ("operatorId", Json::str("ops-1")),
+        (
+            "approvalId",
+            Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        ),
+        ("operationId", Json::str("op-edge-halt-1")),
+    ])
+    .compact();
+    let mut post_headers = vec![("content-type".to_owned(), "application/json".to_owned())];
+    post_headers.extend(legacy_headers("svc-edge", EDGE_SECRET, &body, system_seconds()).unwrap());
+    let halt = match door.decide(&Request {
+        method: "POST",
+        url: "/markets/BTC-USDT/halt",
+        headers: &post_headers,
+        body: &body,
+    }) {
+        Outcome::Answer(r) => r,
+        Outcome::Owed(s) => panic!("unexpected owed slice: {}", s.name()),
+    };
+    assert_eq!(halt.status, 200, "svc-edge halt rejected: {}", halt.body);
 }

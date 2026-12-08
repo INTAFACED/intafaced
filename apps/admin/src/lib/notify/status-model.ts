@@ -11,7 +11,6 @@ import {
   STATUS_PAGE_REASON_MAX,
   STATUS_STALENESS_SECONDS_MAX,
   STATUS_UPTIME_DAYS_MAX,
-  statusPageSchema,
   type StatusComponentBasis,
   type StatusComponentDefinition,
   type StatusPage,
@@ -71,7 +70,6 @@ export function readDefinition(raw: unknown): StatusDefinition | null {
   };
 }
 
-export { statusPageSchema };
 export type { StatusPage };
 
 export interface StatusDeskView {

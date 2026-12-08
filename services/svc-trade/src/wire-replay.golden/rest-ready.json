@@ -16,7 +16,6 @@
       "absent svc-token": [503, 0],
       "absent svc-support": [503, 0],
       "absent svc-market": [503, 0],
-      "absent svc-fix": [503, 0],
       "absent svc-agents": [503, 0],
       "absent svc-tax": [503, 0]
     }

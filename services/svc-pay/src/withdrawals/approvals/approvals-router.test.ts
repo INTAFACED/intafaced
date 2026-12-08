@@ -46,6 +46,7 @@ const view = {
   amount: '60',
   rail: 'card-sandbox',
   destination: { kind: 'bank', ref: 'DE89370400440532013000' },
+  networkId: null,
   clientRef: 'w-1',
   teamAccountId: '44444444-4444-4444-8444-444444444444',
   requiredApprovals: 2,

@@ -1,6 +1,5 @@
 import 'server-only';
 import {
-  founderApprovalQueueSchema,
   type FounderGlobalMetrics,
   type FounderMerchantDrilldown,
   type FounderMerchantList,
@@ -17,7 +16,7 @@ import { asPricingRule, asTier, asUsage, type PricingRuleView, type TierView, ty
 import { addDays, dayOf, midnight } from './dates';
 import { listInputFor, type MerchantListQuery } from './list-params';
 import { PAY_HALTS_HISTORY, PAY_HALTS_OPERATOR_STATUS } from '@intafaced/contracts/pay-halt-procedures';
-import { payCall, payRecordCall, parseWith, type PayCallContext, type PayCallResult, payRecordRead } from './pay-call';
+import { payCall, payRecordCall, type PayCallContext, type PayCallResult, payRecordRead } from './pay-call';
 import { loadPendingClears } from '@/lib/founder-ops';
 import {
   asEvent,
@@ -44,6 +43,7 @@ import {
   PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_GET,
   PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_USAGE,
   PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES,
+  PAY_FOUNDER_ADMIN_APPROVALS_LIST,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
 /**
@@ -52,10 +52,10 @@ import {
  * procedure (`pay.not_built`) comes back as `not_built` and the page says so.
  */
 
-export const DASHBOARD_DAYS = 7;
-export const SERIES_DAYS = 30;
+const DASHBOARD_DAYS = 7;
+const SERIES_DAYS = 30;
 
-export const METRIC_PRESETS = ['today', 'rolling_7d', 'rolling_30d'] as const;
+const METRIC_PRESETS = ['today', 'rolling_7d', 'rolling_30d'] as const;
 export type MetricPreset = (typeof METRIC_PRESETS)[number];
 
 export function parsePreset(value: string | string[] | undefined): MetricPreset {
@@ -90,7 +90,7 @@ export async function loadDashboard(
   };
 }
 
-export function loadMerchantList(ctx: PayCallContext, query: MerchantListQuery): Promise<PayCallResult<FounderMerchantList>> {
+function loadMerchantList(ctx: PayCallContext, query: MerchantListQuery): Promise<PayCallResult<FounderMerchantList>> {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_MERCHANTS_LIST, listInputFor(query));
 }
 
@@ -174,8 +174,6 @@ export async function loadTreasury(ctx: PayCallContext, now: Date = new Date()):
   return { exposure, halts, status, pending, readAt: now.toISOString() };
 }
 
-// ── merchant drill-down tabs: Controls, Approvals, Halts ────────────────────
-
 export interface ControlsData {
   readonly profile: PayCallResult<MerchantControlProfile>;
   readonly usage: PayCallResult<UsageView>;
@@ -209,8 +207,8 @@ export async function loadMerchantControls(ctx: PayCallContext, merchantId: stri
   return { profile, usage, tiers, pricing, readAt: now.toISOString() };
 }
 
-export const APPROVAL_PAGE = 200;
-export const APPROVAL_MAX_PAGES = 5;
+const APPROVAL_PAGE = 200;
+const APPROVAL_MAX_PAGES = 5;
 
 export interface ApprovalQueueData {
   readonly approvals: FounderApprovalQueueItem[];
@@ -223,13 +221,7 @@ export async function loadApprovalQueue(ctx: PayCallContext): Promise<PayCallRes
   const approvals: FounderApprovalQueueItem[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < APPROVAL_MAX_PAGES; page += 1) {
-    const result = await payCall(
-      ctx,
-      'founderAdmin.approvals.list',
-      'GET',
-      { limit: APPROVAL_PAGE, ...(cursor ? { cursor } : {}) },
-      parseWith(founderApprovalQueueSchema),
-    );
+    const result = await payRecordCall(ctx, PAY_FOUNDER_ADMIN_APPROVALS_LIST, { limit: APPROVAL_PAGE, ...(cursor ? { cursor } : {}) });
     if (result.kind !== 'ok') return result;
     approvals.push(...result.data.approvals);
     if (result.data.nextCursor === null) return { kind: 'ok', data: { approvals, truncated: false } };
@@ -239,7 +231,7 @@ export async function loadApprovalQueue(ctx: PayCallContext): Promise<PayCallRes
 }
 
 /** Merchant names for a set of ids, one exact-id read each, bounded. A merchant whose name could not be read maps to `undefined`. */
-export async function loadMerchantNames(ctx: PayCallContext, ids: readonly string[]): Promise<Map<string, string | null>> {
+async function loadMerchantNames(ctx: PayCallContext, ids: readonly string[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(ids)].slice(0, 40);
   const out = new Map<string, string | null>();
   await Promise.all(

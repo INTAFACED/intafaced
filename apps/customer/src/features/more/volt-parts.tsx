@@ -6,6 +6,7 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FailureNote } from '../../shared/failure-note';
+import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { uiCopy } from '../../shared/ui-copy';
 import { t as copyText } from './copy';
@@ -34,11 +35,14 @@ export function KitRead<T>({
   resource,
   retry,
   empty,
+  first,
   children,
 }: {
   resource: Resource<T>;
   retry: () => void;
   empty?: string;
+  /** With `empty`: the room's first state (what it is for and one action) in place of the bare line. */
+  first?: Omit<FirstStateProps, 'title'>;
   children: (data: T) => ReactNode;
 }) {
   if (resource.status === 'loading') return <Waiting />;
@@ -48,7 +52,8 @@ export function KitRead<T>({
         <FailureNote result={resource.failure} retry={retry} />
       </div>
     );
-  if (empty && (resource.data === null || (Array.isArray(resource.data) && resource.data.length === 0))) return <EmptyNote title={empty} />;
+  if (empty && (resource.data === null || (Array.isArray(resource.data) && resource.data.length === 0)))
+    return first ? <FirstState title={empty} {...first} /> : <EmptyNote title={empty} />;
   return <>{children(resource.data)}</>;
 }
 
@@ -56,17 +61,28 @@ export function KitRead<T>({
 export function Section({ title, children, ...rest }: Omit<ComponentPropsWithoutRef<'section'>, 'title'> & { title?: ReactNode }) {
   return (
     <section {...rest}>
-      {title ? <h2>{title}</h2> : null}
+      {title ? <h2 className="lt-heading">{title}</h2> : null}
       {children}
     </section>
   );
 }
 
 /** A table in a region of its own, named, that scrolls by keyboard when it is wider than the room. */
-export function ScrollTable({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
+export function ScrollTable({
+  label,
+  headers,
+  stack,
+  children,
+}: {
+  label: string;
+  headers: readonly ReactNode[];
+  /** Too many columns for its panel: each row stacks as labelled fields (every cell carries `data-label`). */
+  stack?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div role="region" aria-label={label} tabIndex={0}>
-      <table className="lt-table">
+      <table className="lt-table" data-stack={stack ? 'always' : undefined}>
         <thead>
           <tr>
             {headers.map((head, index) => (
@@ -94,6 +110,7 @@ export function KitLimit({
   cap: number;
   onChange: (limit: number) => void;
 }) {
+  if (count < limit) return null;
   return (
     <div className="lt-stack">
       <small className="lt-hint">

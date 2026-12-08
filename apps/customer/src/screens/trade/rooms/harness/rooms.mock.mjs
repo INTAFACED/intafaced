@@ -18,7 +18,7 @@ import {
 } from '../../execution/fixtures.ts';
 import { TEST_NOW as OTC_NOW, TEST_QUOTES, TEST_FILL } from '../../otc/fixtures.ts';
 
-export { EXEC_NOW, OTC_NOW, TEST_MARKET, TEST_QUOTES, TEST_BATCH, testChain };
+export { EXEC_NOW, OTC_NOW, TEST_QUOTES };
 /** The fake signed-in user the harness page commits (main.tsx). */
 export const USER_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -88,7 +88,7 @@ function wireSpot(m) {
 
 const trpcOk = (data) => ({ status: 200, json: { result: { data } } });
 /** A typed refusal exactly as the trade service sends it. */
-export const trpcRefusal = (code, message = 'Refused') => ({
+const trpcRefusal = (code, message = 'Refused') => ({
   status: 412,
   json: { error: { message, code: -32012, data: { code: 'PRECONDITION_FAILED', httpStatus: 412, cause: { code } } } },
 });
@@ -168,7 +168,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     return route.fulfill(result);
   };
 
-  // ---------- REST: /api/v1/** ----------
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -213,13 +212,11 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     return send(route, result);
   });
 
-  // ---------- tRPC: /api/execution/trpc/execution.spine ----------
   await page.route('**/api/execution/trpc/execution.spine', async (route) => {
     calls.push({ kind: 'trpc', method: route.request().method(), name: 'execution.spine' });
     return send(route, trpcOk(TEST_SPINE));
   });
 
-  // ---------- tRPC: /api/trade/trpc/<proc> ----------
   const quoteWith = (id, over) => {
     const next = { ...state.quotes.get(id), ...over };
     state.quotes.set(id, next);

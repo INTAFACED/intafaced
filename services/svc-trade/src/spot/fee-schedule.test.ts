@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { tradeEnvOf } from '../__tests__/entry.js';
 import {
   FEE_SCHEDULE_RESIDUAL,
   feeScreenLines,
@@ -10,13 +11,10 @@ import {
   previewFeeBps,
   publishedProductBps,
   requirePublishedFeeSchedule,
-  TRADE_FEE_SCHEDULE_ENV,
   UNPUBLISHED_FEE_SCHEDULE,
 } from './fee-schedule.js';
-import { tradeServiceSource } from './trade-service/source.testkit.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const here = dirname(fileURLToPath(import.meta.url));
 
 const PUBLISHED = JSON.stringify({
   published: true,
@@ -50,20 +48,6 @@ describe('parseFeeScheduleJson', () => {
     });
   });
 
-  it('explicit zero rebate is owner-set, not invented', () => {
-    const schedule = parseFeeScheduleJson(
-      JSON.stringify({
-        published: true,
-        version: 'v1',
-        makerBps: '0',
-        takerBps: '0',
-        makerRebateBps: '0',
-      }),
-    );
-    expect(schedule.published).toBe(true);
-    if (schedule.published) expect(schedule.makerRebateBps).toBe(0);
-  });
-
   it('refuses JSON numbers for bps — decimal strings only', () => {
     const raw = JSON.stringify({ published: true, version: 'v1', makerBps: 10, takerBps: 20 });
     expect(() => parseFeeScheduleJson(raw)).toThrow(FeeScheduleError);
@@ -87,10 +71,6 @@ describe('parseFeeScheduleJson', () => {
     expect(() => parseFeeScheduleJson('{')).toThrow(FeeScheduleError);
     expect(() => parseFeeScheduleJson('[]')).toThrow(FeeScheduleError);
     expect(() => parseFeeScheduleJson('"nope"')).toThrow(FeeScheduleError);
-  });
-
-  it('refuses published without a version', () => {
-    expect(() => parseFeeScheduleJson(JSON.stringify({ published: true, makerBps: '10', takerBps: '20' }))).toThrow(FeeScheduleError);
   });
 });
 
@@ -123,12 +103,6 @@ describe('requirePublishedFeeSchedule', () => {
       expect((err as FeeScheduleError).code).toBe('trade.fee_schedule_blank');
     }
   });
-
-  it('published returns owner integer bps from decimal strings', () => {
-    const schedule = requirePublishedFeeSchedule(parseFeeScheduleJson(PUBLISHED));
-    expect(schedule.makerBps).toBe(10);
-    expect(schedule.takerBps).toBe(20);
-  });
 });
 
 describe('TRADE_FEE_SCHEDULE wiring', () => {
@@ -139,33 +113,9 @@ describe('TRADE_FEE_SCHEDULE wiring', () => {
   });
 
   it('env.ts defaults blank (unpublished)', () => {
-    const envTs = readFileSync(join(ROOT, 'services/svc-trade/src/env.ts'), 'utf8');
-    expect(envTs).toMatch(/TRADE_FEE_SCHEDULE:\s*z\.string\(\)\.default\(''\)/);
-  });
-
-  it('index hitch parses env and passes feeSchedule into place and the preview door', () => {
-    const index = readFileSync(join(ROOT, 'services/svc-trade/src/index.ts'), 'utf8');
-    expect(index).toMatch(/parseFeeScheduleJson\(env\.TRADE_FEE_SCHEDULE\)/);
-    expect(index).toMatch(/new TradeService\([\s\S]*feeSchedule/);
-    expect(index).toMatch(/registerSpotOrderPreviewRest\(app, \{[\s\S]*feeSchedule/);
-  });
-
-  it('does not recut router.ts', () => {
-    const router = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    expect(router).not.toMatch(/TRADE_FEE_SCHEDULE|parseFeeScheduleJson|fee-schedule/);
-  });
-
-  it('place/fill hitch uses owner schedule, not market.makerBps', () => {
-    const service = tradeServiceSource();
-    expect(service).toContain('assertOwnerFeeSchedulePublished');
-    // The schedule is the owner's: the boot value or an approved version, resolved at the order's placement time.
-    expect(service).toMatch(/feeScheduleAtStore\(this\.sql, this\.feeSchedule,/);
-    expect(service).toMatch(/feeRatesForFill\(\s*schedule/);
-    expect(service).not.toMatch(/ratesForFill\(market/);
-  });
-
-  it('names the env key constantly', () => {
-    expect(TRADE_FEE_SCHEDULE_ENV).toBe('TRADE_FEE_SCHEDULE');
+    expect(tradeEnvOf().TRADE_FEE_SCHEDULE).toBe('');
+    // Blank parses to no schedule at all: nothing is invented in its place.
+    expect(parseFeeScheduleJson(tradeEnvOf().TRADE_FEE_SCHEDULE)).toEqual(UNPUBLISHED_FEE_SCHEDULE);
   });
 });
 

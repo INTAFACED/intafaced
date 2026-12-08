@@ -19,6 +19,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { EngineSubmitRequest, EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -66,7 +67,7 @@ describe('#8560: an engine miss is not proof of no fill (PG-hard)', () => {
     await db.sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     const ledger = new MemoryLedger();
     const matching = new StubMatching();
-    const trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -247,5 +248,45 @@ describe('#8560: an engine miss is not proof of no fill (PG-hard)', () => {
     expect(await t.fillsOfResting()).toBe('1.000000000000000000');
     expect(await t.status()).toBe('filled');
     expect(await t.hold()).toBe(0n);
+  });
+
+  it('a concurrent order update committed while finalize waits for the order row lock marks the sighting stale and keeps the hold', async () => {
+    const t = await filledButNotSettled();
+    expect((await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 })).action).toBe('fail_closed');
+    await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${t.resting.id}`;
+    await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${t.resting.id}`;
+
+    let releaseLock!: () => void;
+    const holdOpen = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    let lockTaken!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      lockTaken = resolve;
+    });
+    const blocker = db.sql.begin(async (tx) => {
+      await tx`SELECT id FROM trade.orders WHERE id = ${t.resting.id} FOR UPDATE`;
+      lockTaken();
+      await holdOpen;
+      await tx`UPDATE trade.orders SET updated_at = now() WHERE id = ${t.resting.id}`;
+    });
+    await locked;
+
+    const reconciling = t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 });
+    for (let i = 0; i < 20_000; i += 1) {
+      const [waiting] = await db.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+      `;
+      if ((waiting?.n ?? 0) > 0) break;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    releaseLock();
+    await blocker;
+
+    const result = await reconciling;
+    expect(result.action).toBe('fail_closed');
+    expect(await t.hold()).toBe(amt('50'));
+    expect(await t.status()).toBe('open');
   });
 });

@@ -1,13 +1,6 @@
 import { useState } from 'react';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-} from '@intafaced/ui';
+import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
 import { drawingsCopy, type drawingsMessages } from './copy';
 import type { DrawingsApi } from './useDrawings';
 import { TOOL_GROUPS, type ToolId } from './tools';
@@ -19,15 +12,25 @@ type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, stri
  * The drawing toolbar: tool groups, undo and redo, delete, text, magnet, hide all and clear all (which asks first, in an
  * in-app dialog). Every tool is a button with its name as its label, so a test finds it by its name.
  */
-export function DrawingToolbar({ api }: { api: DrawingsApi }) {
+export function DrawingToolbar({
+  api,
+  picked = false,
+}: {
+  api: DrawingsApi;
+  /** The tools and the magnet are picked elsewhere (the perp desk's drawing menu): only what acts on the drawings shows. */
+  picked?: boolean;
+}) {
   const { t: copyT } = drawingsCopy.useCopy();
   const t = copyT as unknown as Translate;
   const [confirmClear, setConfirmClear] = useState(false);
   const hasDrawings = api.drawings.length > 0;
 
   return (
-    <div className="dw-toolbar" role="toolbar" aria-label={t('Drawing tools')} aria-orientation="vertical">
-      {TOOL_GROUPS.map((group) => (
+    <div
+      className="dw-toolbar"
+      {...(picked ? {} : { role: 'toolbar', 'aria-label': t('Drawing tools'), 'aria-orientation': 'vertical' as const })}
+    >
+      {(picked ? [] : TOOL_GROUPS).map((group) => (
         <div key={group.id} className="dw-group" role="group" aria-label={t(`Group ${group.id}` as keyof typeof drawingsMessages)}>
           {group.tools.map((tool) => (
             <ToolButton key={tool} tool={tool} active={api.tool === tool} onPick={() => api.setTool(tool)} t={t} />
@@ -36,25 +39,29 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
       ))}
 
       <div className="dw-group dw-actions" role="group" aria-label={t('Drawing actions')}>
-        <Button type="button" variant="secondary" size={32} disabled={!api.canUndo} onClick={api.undo}>
+        <Button type="button" tone="secondary" size="sm" disabled={!api.canUndo} onClick={api.undo}>
           {t('Undo')}
         </Button>
-        <Button type="button" variant="secondary" size={32} disabled={!api.canRedo} onClick={api.redo}>
+        <Button type="button" tone="secondary" size="sm" disabled={!api.canRedo} onClick={api.redo}>
           {t('Redo')}
         </Button>
-        <Button type="button" variant="secondary" size={32} disabled={!api.selected} onClick={api.deleteSelected}>
+        <Button type="button" tone="secondary" size="sm" disabled={!api.selected} onClick={api.deleteSelected}>
           {t('Delete selected')}
         </Button>
-        <button
-          type="button"
-          className="dw-toggle"
-          aria-pressed={api.magnet}
-          disabled={!api.magnetAvailable}
-          onClick={() => api.setMagnet(!api.magnet)}
-        >
-          {api.magnet ? t('Magnet on') : t('Magnet off')}
-        </button>
-        <button
+        {picked ? null : (
+          <Button
+            tone="bare"
+            type="button"
+            className="dw-toggle"
+            aria-pressed={api.magnet}
+            disabled={!api.magnetAvailable}
+            onClick={() => api.setMagnet(!api.magnet)}
+          >
+            {api.magnet ? t('Magnet on') : t('Magnet off')}
+          </Button>
+        )}
+        <Button
+          tone="bare"
           type="button"
           className="dw-toggle"
           aria-pressed={api.selected?.locked ?? false}
@@ -62,39 +69,36 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
           onClick={() => api.selected && api.setLocked(api.selected.id, !api.selected.locked)}
         >
           {api.selected?.locked ? t('Unlock selected') : t('Lock selected')}
-        </button>
-        <Button type="button" variant="secondary" size={32} disabled={!hasDrawings} onClick={api.hideAll}>
+        </Button>
+        <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={api.hideAll}>
           {api.hiddenAll ? t('Show all drawings') : t('Hide all drawings')}
         </Button>
-        <Button type="button" variant="secondary" size={32} disabled={!hasDrawings} onClick={() => setConfirmClear(true)}>
+        <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={() => setConfirmClear(true)}>
           {t('Clear all drawings')}
         </Button>
       </div>
 
-      <label className="dw-text-field">
-        <span>{t('Text label')}</span>
-        <input value={api.textValue} onChange={(event) => api.setTextValue(event.target.value)} maxLength={120} />
-      </label>
-      <label className="dw-text-field">
-        <span>{t('Text size label')}</span>
-        <select value={String(api.textSize)} onChange={(event) => api.setTextSize(Number(event.target.value))}>
-          {TEXT_SIZES.map((size) => (
-            <option key={size} value={String(size)}>
-              {t('Text size option', { size: String(size) })}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="dw-text-field">
-        <span>{t('Text colour label')}</span>
-        <select value={api.textTone} onChange={(event) => api.setTextTone(event.target.value as Tone)}>
-          {TONES.map((tone) => (
-            <option key={tone} value={tone}>
-              {t(`Colour ${tone}` as keyof typeof drawingsMessages)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Field
+        className="dw-text-field"
+        label={t('Text label')}
+        value={api.textValue}
+        onChange={(event) => api.setTextValue(event.target.value)}
+        maxLength={120}
+      />
+      <Select
+        className="dw-text-field"
+        label={t('Text size label')}
+        value={String(api.textSize)}
+        onChange={(value) => api.setTextSize(Number(value))}
+        options={TEXT_SIZES.map((size) => ({ value: String(size), label: t('Text size option', { size: String(size) }) }))}
+      />
+      <Select
+        className="dw-text-field"
+        label={t('Text colour label')}
+        value={api.textTone}
+        onChange={(value) => api.setTextTone(value as Tone)}
+        options={TONES.map((tone) => ({ value: tone, label: t(`Colour ${tone}` as keyof typeof drawingsMessages) }))}
+      />
 
       {!api.magnetAvailable ? <p className="dw-note">{t('Magnet blank')}</p> : null}
       <p className="dw-hint" role="status">
@@ -103,35 +107,35 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
       {api.notice ? (
         <p className="dw-notice" role="alert" data-code={api.noticeCode ?? undefined}>
           {api.notice}
-          <button type="button" className="dw-link" onClick={api.clearNotice}>
+          <Button tone="bare" type="button" className="dw-link" onClick={api.clearNotice}>
             {t('Dismiss')}
-          </button>
+          </Button>
         </p>
       ) : null}
       {!api.saved ? (
         <p className="dw-notice" role="alert" data-testid="drawings-not-saved">
           {t('Not saved on this device')}
-          <button type="button" className="dw-link" onClick={api.retrySave}>
+          <Button tone="bare" type="button" className="dw-link" onClick={api.retrySave}>
             {t('Try saving again')}
-          </button>
+          </Button>
         </p>
       ) : null}
 
-      <AlertDialog open={confirmClear} onOpenChange={(next) => setConfirmClear(next)}>
-        {confirmClear ? (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('Clear all title')}</AlertDialogTitle>
-              <AlertDialogDescription>{t('Clear all body')}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <Button variant="secondary" size={40} onClick={() => setConfirmClear(false)}>
+      {confirmClear ? (
+        <Sheet
+          open
+          role="alertdialog"
+          title={t('Clear all title')}
+          description={t('Clear all body')}
+          onClose={() => setConfirmClear(false)}
+          footer={
+            <>
+              <Button tone="secondary" size="md" onClick={() => setConfirmClear(false)}>
                 {t('Cancel')}
               </Button>
               <Button
-                variant="primary"
-                shape="pill"
-                size={40}
+                tone="primary"
+                size="md"
                 onClick={() => {
                   setConfirmClear(false);
                   api.clearAll();
@@ -139,10 +143,12 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
               >
                 {t('Clear all confirm')}
               </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        ) : null}
-      </AlertDialog>
+            </>
+          }
+        >
+          {null}
+        </Sheet>
+      ) : null}
     </div>
   );
 }
@@ -150,8 +156,8 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
 function ToolButton({ tool, active, onPick, t }: { tool: ToolId; active: boolean; onPick(): void; t: Translate }) {
   const label = t(`Tool ${tool}` as keyof typeof drawingsMessages);
   return (
-    <button type="button" className="dw-tool" aria-pressed={active} aria-label={label} onClick={onPick}>
+    <Button tone="bare" type="button" className="dw-tool" aria-pressed={active} aria-label={label} onClick={onPick}>
       {label}
-    </button>
+    </Button>
   );
 }

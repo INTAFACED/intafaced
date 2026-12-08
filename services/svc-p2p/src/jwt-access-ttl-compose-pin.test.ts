@@ -46,14 +46,7 @@ function countAssignments(source: string, name: string): number {
 }
 
 describe('compose passes access-token TTL issuer audience into svc-p2p', () => {
-  const authEnv = readFileSync(join(ROOT, 'packages/config/src/env.ts'), 'utf8');
   const block = p2pComposeBlock();
-
-  it('authEnvSchema still defaults TTL / issuer / audience', () => {
-    expect(authEnv).toMatch(/JWT_ACCESS_TTL_SECONDS:\s*z\.coerce\.number\(\)\.int\(\)\.min\(60\)\.max\(3600\)\.default\(900\)/);
-    expect(authEnv).toMatch(/JWT_ISSUER:\s*z\.string\(\)\.default\('intafaced'\)/);
-    expect(authEnv).toMatch(/JWT_AUDIENCE:\s*z\.string\(\)\.default\('intafaced\.api'\)/);
-  });
 
   it('compose svc-p2p block passes each JWT key from the host with identity defaults', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-p2p/);

@@ -18,6 +18,7 @@ use service_kit::schema::Value;
 
 use crate::db::{Store, with_client};
 use crate::errors::{self, Failure};
+use crate::posting::rules;
 
 /// `LedgerError('Posted transaction differs from its immutable idempotency claim', ...)`.
 pub const POSTED_CLAIM_MISMATCH: &str = "ledger.posted_claim_mismatch";
@@ -147,12 +148,13 @@ pub struct Entry {
 }
 
 /// One booked transaction (`LedgerTx`), the fields the doors answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Tx {
     pub id: String,
     pub idempotency_key: String,
     pub module: String,
     pub reason: String,
+    pub meta: Json,
     pub hash: String,
     /// `postedAt.toISOString()`.
     pub posted_at: String,
@@ -165,7 +167,8 @@ const TX_COLUMNS: &str = "t.id::text, t.idempotency_key, t.module, t.reason, t.h
        to_char(t.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), t.previous_hash,
        (k.idempotency_key IS NOT DISTINCT FROM t.idempotency_key
         AND k.posted_hash IS NOT DISTINCT FROM t.hash
-        AND k.posted_meta IS NOT DISTINCT FROM t.meta) AS claim_matches";
+        AND k.posted_meta IS NOT DISTINCT FROM t.meta) AS claim_matches,
+       t.meta::text";
 
 /// `assertPostedClaim(rows)`, then `hydrate`: exactly one row whose claim matches, with its entries in id order.
 fn claimed(c: &mut impl GenericClient, rows: &[postgres::Row]) -> Result<Option<Tx>, Failure> {
@@ -180,6 +183,10 @@ fn claimed(c: &mut impl GenericClient, rows: &[postgres::Row]) -> Result<Option<
         ));
     }
     let get = |i: usize| -> Result<String, Failure> { row.try_get::<_, String>(i).map_err(fault) };
+    let meta = match json::parse(&get(8)?).map_err(fault)? {
+        Json::Object(fields) => rules::canonical_meta(Some(&fields)),
+        _ => return Err(Failure::Fault),
+    };
     let id = get(0)?;
     let entries = c
         .query(
@@ -207,6 +214,7 @@ fn claimed(c: &mut impl GenericClient, rows: &[postgres::Row]) -> Result<Option<
         idempotency_key: get(1)?,
         module: get(2)?,
         reason: get(3)?,
+        meta,
         hash: get(4)?,
         posted_at: get(5)?,
         previous_hash: row.try_get(6).map_err(fault)?,
@@ -416,6 +424,7 @@ fn tx_found(tx: &Tx, with_entries: bool) -> Json {
         ("reason".to_owned(), Json::str(tx.reason.clone())),
     ]);
     if with_entries {
+        fields.push(("meta".to_owned(), tx.meta.clone()));
         let entries = tx
             .entries
             .iter()

@@ -232,7 +232,8 @@ export class DrawService {
   /** One pass over every open draw: each entrant's fills are read and counted. One draw failing never stops the others. */
   async tick(): Promise<void> {
     const rows = await this.sql<{ id: string }[]>`
-      SELECT id FROM campaigns.campaigns WHERE type = 'draw' AND state IN ('active', 'paused') ORDER BY id LIMIT 100`;
+      SELECT id FROM campaigns.campaigns WHERE type = 'draw' AND state IN ('scheduled', 'active', 'paused')
+        AND (state <> 'scheduled' OR starts_at <= ${this.now()}) ORDER BY id LIMIT 100`;
     for (const { id } of rows) {
       try {
         const row = await this.row(id);

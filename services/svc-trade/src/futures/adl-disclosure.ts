@@ -5,9 +5,7 @@
  * position. A user auto-deleveraged without prior disclosure has been treated
  * dishonestly, whatever the docs say."
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS IS / IS NOT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * IS: a versioned disclosure the desk shows as product information, and a
  * durable, voluntary acknowledgement. No open waits on it (owner decision

@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import type { Candle } from '../../../data/types';
 import './drawings.css';
 import { useSession } from '../../../features/session/session';
 import type { ChartHost } from '../chart-host';
 import { DrawingToolbar } from './DrawingToolbar';
 import { ObjectTree } from './ObjectTree';
-import { useDrawings } from './useDrawings';
+import { useDrawings, type AccountDrawings, type DrawingsApi, type KeptSnap } from './useDrawings';
 import type { DrawingLimits } from './model';
 
 /**
@@ -19,6 +20,9 @@ export function DrawingsLayer({
   tickSize,
   limits,
   onIndicatorsSlot,
+  account,
+  snap,
+  children,
 }: {
   host: ChartHost | null;
   bars: readonly Candle[];
@@ -28,6 +32,11 @@ export function DrawingsLayer({
   limits: DrawingLimits;
   /** Receives the object tree's indicator slot, where the chart's studies list themselves. */
   onIndicatorsSlot?: (slot: HTMLElement | null) => void;
+  /** Kept with the account instead of on this device (the perp desk). */
+  account?: AccountDrawings;
+  snap?: KeptSnap;
+  /** Draws the tools its own way (the perp desk's drawing menu) in place of the toolbar and the object tree. */
+  children?: (api: DrawingsApi) => ReactNode;
 }) {
   const { userId } = useSession();
   // Keyed by the person as well as the workbench: a sign-in change remounts the tools, so one person's drawings are never
@@ -43,7 +52,11 @@ export function DrawingsLayer({
       tickSize={tickSize}
       limits={limits}
       onIndicatorsSlot={onIndicatorsSlot}
-    />
+      account={account}
+      snap={snap}
+    >
+      {children}
+    </DrawingsTools>
   );
 }
 
@@ -56,6 +69,9 @@ function DrawingsTools({
   tickSize,
   limits,
   onIndicatorsSlot,
+  account,
+  snap,
+  children,
 }: {
   host: ChartHost | null;
   bars: readonly Candle[];
@@ -65,8 +81,12 @@ function DrawingsTools({
   tickSize: string;
   limits: DrawingLimits;
   onIndicatorsSlot?: (slot: HTMLElement | null) => void;
+  account?: AccountDrawings;
+  snap?: KeptSnap;
+  children?: (api: DrawingsApi) => ReactNode;
 }) {
-  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits });
+  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap });
+  if (children) return <>{children(api)}</>;
   return (
     <div className="dw-layer">
       <DrawingToolbar api={api} />

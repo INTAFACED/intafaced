@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useSession } from '../../features/session/session';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { channelStatus, mutePrefs, setMute, targets, type MutePref, type OutOfAppChannel, type TargetRow } from './notify-api';
 import { OUT_OF_APP, type ChannelFacts, type OutOfApp } from './prefs';
 
@@ -37,21 +39,27 @@ export function buildChannels(
 
 export function useCentre() {
   const { api, userId } = useSession();
+  const { resource, reload } = useResource<Record<OutOfApp, ChannelView>>(
+    userId
+      ? async (signal) => {
+          const [channels, prefs, rows] = await Promise.all([channelStatus(api, signal), mutePrefs(api, signal), targets(api, signal)]);
+          if (!channels.ok) return channels;
+          if (!prefs.ok) return prefs;
+          if (!rows.ok) return rows;
+          return { ok: true, data: buildChannels(channels.data, prefs.data, rows.data) };
+        }
+      : held,
+    `notify-centre:${keyOf(api, userId)}`,
+  );
   const [load, setLoad] = useState<CentreLoad>({ status: 'loading' });
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void Promise.all([channelStatus(api, controller.signal), mutePrefs(api, controller.signal), targets(api, controller.signal)]).then(
-      ([channels, prefs, rows]) => {
-        if (controller.signal.aborted) return;
-        if (!channels.ok || !prefs.ok || !rows.ok) return setLoad({ status: 'failed' });
-        setLoad({ status: 'ready', channels: buildChannels(channels.data, prefs.data, rows.data) });
-      },
-    );
-    return () => controller.abort();
-  }, [api, userId, revision]);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  // Each answer the read gives is shown once it lands; a pause or resume changes it in place until the next read lands. Read
+  // again (`reload`, or a new session), it keeps what is on screen until then.
+  const answer = resource.status === 'loading' ? null : resource;
+  const [shown, setShown] = useState(answer);
+  if (answer !== shown) {
+    setShown(answer);
+    if (answer) setLoad(answer.status === 'ready' ? { status: 'ready', channels: answer.data } : { status: 'failed' });
+  }
   /** Pause or resume one way of reaching the person; the service's answer replaces what is shown. */
   const mute = useCallback(
     async (channel: OutOfAppChannel, muted: boolean) => {

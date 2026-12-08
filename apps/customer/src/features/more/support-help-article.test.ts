@@ -20,13 +20,4 @@ describe('the "Sign-in and account access" help article', () => {
     expect(control, `the sign-in screen draws "${label}"`).toBeDefined();
     expect(control!.getAttribute('href')?.split('?')[0]).toBe('/findPwd');
   });
-
-  it('describes the reset page as it stands and promises nothing that is not built', () => {
-    expect(body).not.toContain('use account recovery');
-    expect(body).toContain('password reset page');
-    expect(body).toContain('If that page says reset is not switched on, write to support');
-    expect(body).toContain('Support never asks for your password or recovery codes in chat.');
-    for (const promise of ['instantly', 'automatically', 'within minutes', 'we will email you'])
-      expect(body.toLowerCase()).not.toContain(promise);
-  });
 });

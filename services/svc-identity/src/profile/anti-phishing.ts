@@ -58,7 +58,7 @@ export function antiPhishingKey(totpKey: Buffer | null): Buffer | null {
   return Buffer.from(hkdfSync('sha256', totpKey, Buffer.alloc(0), KEY_LABEL, 32));
 }
 
-export function sealCode(key: Buffer, code: string): { ciphertext: Buffer; nonce: Buffer } {
+function sealCode(key: Buffer, code: string): { ciphertext: Buffer; nonce: Buffer } {
   const nonce = randomBytes(NONCE_LEN);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   const sealed = Buffer.concat([cipher.update(code, 'utf8'), cipher.final()]);

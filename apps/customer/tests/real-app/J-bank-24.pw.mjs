@@ -170,7 +170,7 @@ test.beforeAll(async ({ browser }) => {
   Object.assign(who, { totp, secret, step });
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
-  await addPasskey(page);
+  await addPasskey(page, who);
   const { totp: _fn, secret: kept2, step: at, ...person } = who;
   run.reset({ who: person, secret: kept2, step: at });
 });

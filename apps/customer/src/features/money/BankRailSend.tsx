@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { date, funds, useSpaces, useBankRecord } from './components';
-import { railSendCheckSchema, railSendSchema, type RailPayee, type RailSend, type RegionNotice } from './contracts';
+import { type RailPayee, type RailSend, type RegionNotice } from './contracts';
 import { DepthPanel } from './DepthParts';
 import { railSendCopy } from './rail-send-copy';
 import { currentSpace } from './space-context';
@@ -16,8 +17,12 @@ import {
   BANK_RAIL_SENDS_REQUIREMENTS,
   BANK_RAIL_SENDS_LIST,
   BANK_RAIL_SENDS_PAYEES,
+  BANK_RAIL_SENDS_CHECK,
 } from '@intafaced/contracts/bank-rail-sends-procedures';
 import { BANK_SAFETY_REGION_NOTICE } from '@intafaced/contracts/bank-safety-procedures';
+import { RefusalCode } from '../../shared/RefusalCode';
+import { withCode } from '../../shared/reference';
+import { BANK_RAIL_SENDS_SEND } from '@intafaced/contracts/bank-rail-sends-2-procedures';
 
 const amountOk = (value: string) => decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 
@@ -45,7 +50,7 @@ function Sends({ rows }: { rows: readonly RailSend[] }) {
           <span>
             {t(`rail_${row.rail}` as Key)} · <span lang="und">{row.recipient}</span>
             <br />
-            <small className="lt-muted">{t('reference', { code: row.refusalCode })}</small>
+            <RefusalCode className="lt-muted" code={row.refusalCode} line={(code) => t('reference', { code })} />
           </span>
         </div>
       ))}
@@ -177,18 +182,13 @@ export function BankRailSend() {
     if (!target || !from || missing || !amountOk(amount) || checking) return;
     setOutcome(null);
     setChecking(true);
-    const checked = await api.query(
-      'bank',
-      'railSends.check',
-      { fromSpaceId: from.id, amount: amount.trim(), ...target },
-      railSendCheckSchema,
-    );
+    const checked = await api.call(BANK_RAIL_SENDS_CHECK, { fromSpaceId: from.id, amount: amount.trim(), ...target });
     setChecking(false);
     if (!checked.ok) {
       if (checked.code === 'bank.payee_cooling_active' && payee?.cooling.endsAt) {
-        setProblem(`${t('coolingActive', { time: date(payee.cooling.endsAt) })} ${t('reference', { code: checked.code })}`);
+        setProblem(withCode(t('coolingActive', { time: date(payee.cooling.endsAt) }), checked.code, (code) => t('reference', { code })));
       } else if (checked.code === 'bank.payee_cooling_unset') {
-        setProblem(`${t('coolingUnset')} ${t('reference', { code: checked.code })}`);
+        setProblem(withCode(t('coolingUnset'), checked.code, (code) => t('reference', { code })));
       } else {
         setProblem(checked.message || t('missing'));
       }
@@ -213,22 +213,16 @@ export function BankRailSend() {
           <Failure result={spaces.resource.failure} retry={spaces.reload} />
         ) : (
           <div className="lt-stack">
-            <label className="lt-field" htmlFor={toField}>
-              <span id={`${toField}-label`}>{t('sendTo')}</span>
-              <select
-                id={toField}
-                aria-labelledby={`${toField}-label`}
-                value={payee?.payeeId ?? ''}
-                onChange={(event) => choose(event.target.value)}
-              >
-                <option value="">{t('newDetails')}</option>
-                {book.map((row) => (
-                  <option key={row.payeeId} value={row.payeeId}>
-                    {row.nickname} · {row.recipient}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              id={toField}
+              label={t('sendTo')}
+              value={payee?.payeeId ?? ''}
+              onChange={choose}
+              options={[
+                { value: '', label: t('newDetails') },
+                ...book.map((row) => ({ value: row.payeeId, label: `${row.nickname} · ${row.recipient}` })),
+              ]}
+            />
             {payee ? (
               <>
                 <p className="lt-muted" data-testid="rail-send-payee">
@@ -237,24 +231,20 @@ export function BankRailSend() {
                 <ScamWarning payee={payee} onRead={payees.reload} />
               </>
             ) : (
-              <label className="lt-field" htmlFor={railField}>
-                <span>{t('rail')}</span>
-                <select id={railField} value={railId} onChange={(event) => pick(event.target.value)}>
-                  <option value="" />
-                  {rails.map((row) => (
-                    <option key={row.rail} value={row.rail}>
-                      {t(`rail_${row.rail}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                id={railField}
+                label={t('rail')}
+                value={railId}
+                onChange={pick}
+                options={[{ value: '', label: '' }, ...rails.map((row) => ({ value: row.rail, label: t(`rail_${row.rail}` as Key) }))]}
+              />
             )}
             {shown && (
               <>
                 {shown.partner === null && (
                   <p className="lt-refusal" role="status" data-testid="rail-send-notice">
                     {t('noPartner', { rail: t(`rail_${shown.rail}` as Key) })}{' '}
-                    {shown.blocker && <small className="lt-muted">{t('reference', { code: shown.blocker })}</small>}
+                    {shown.blocker && <RefusalCode className="lt-muted" code={shown.blocker} line={(code) => t('reference', { code })} />}
                   </p>
                 )}
                 {rail && !payee && (
@@ -272,23 +262,16 @@ export function BankRailSend() {
                 {usable.length === 0 ? (
                   <p className="lt-muted">{t('noSpace')}</p>
                 ) : (
-                  <label className="lt-field" htmlFor={spaceField}>
-                    <span>{t('from')}</span>
-                    <select
-                      id={spaceField}
-                      value={from?.id ?? ''}
-                      onChange={(event) => {
-                        setProblem(null);
-                        setSpaceId(event.target.value);
-                      }}
-                    >
-                      {usable.map((space) => (
-                        <option key={space.id} value={space.id}>
-                          {space.name} · {funds(space.balance, space.assetId)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Select
+                    id={spaceField}
+                    label={t('from')}
+                    value={from?.id ?? ''}
+                    onChange={(next) => {
+                      setProblem(null);
+                      setSpaceId(next);
+                    }}
+                    options={usable.map((space) => ({ value: space.id, label: `${space.name} · ${funds(space.balance, space.assetId)}` }))}
+                  />
                 )}
                 <Field
                   label={t('amount')}
@@ -318,7 +301,7 @@ export function BankRailSend() {
                 <p>{t('keptBody')}</p>
                 <p>
                   {t('noPartner', { rail: t(`rail_${outcome.rail}` as Key) })}{' '}
-                  <small className="lt-muted">{t('reference', { code: outcome.refusalCode })}</small>
+                  <RefusalCode className="lt-muted" code={outcome.refusalCode} line={(code) => t('reference', { code })} />
                 </p>
               </div>
             )}
@@ -330,11 +313,9 @@ export function BankRailSend() {
         <WithdrawStepUp
           why={t('confirmWhy')}
           run={async (token) => {
-            const answer = await api.mutate(
-              'bank',
-              'railSends.send',
+            const answer = await api.call(
+              BANK_RAIL_SENDS_SEND,
               { requestId, fromSpaceId: from.id, amount: amount.trim(), ...target },
-              railSendSchema,
               { bearer: token },
             );
             if (answer.ok) setOutcome(answer.data);

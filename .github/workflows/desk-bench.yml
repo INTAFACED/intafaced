@@ -1,0 +1,135 @@
+# The desk bench (#12188): the desk's back-end hot paths measured in TypeScript, on the stack the beta runs, so a move of
+# a service to Rust is picked on numbers. It starts the LOCAL TEST stack with the beta's settings (tooling/beta/beta-host.mjs
+# betaStackSettings: custody off, the launch-desk profile, the beta's markets and TEST valuation prices), except that the
+# venue is mocked at its door by the stack's TEST venue simulator instead of Hyperliquid's test network, and runs
+# tooling/bench/desk-phone-bench.mjs first: the desk opened in the Customer app at phone and computer size, cold and warm
+# (#14464); then tooling/bench/desk-bench.mjs twice, so the two runs show the noise. The numbers go to the run's summary and an artifact.
+#
+# By hand (workflow_dispatch), and on a pull request that changes the bench itself. Not a required check: it proves no
+# journey step and gates nothing. It reaches no outside host, holds no deploy credential, and moves no real money.
+name: Desk bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds each order load runs
+        default: '30'
+  pull_request:
+    paths:
+      - 'tooling/bench/**'
+      - '.github/workflows/desk-bench.yml'
+
+concurrency:
+  group: desk-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: Desk bench on the beta's stack
+    # A fork's pull request gets no repository secret, so its stack would refuse every money read; it does not run.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # The owner's labelled TEST screening placeholder, as every journeys shard reads it (real-app-journeys.yml).
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      # The beta's stack settings (beta-host.mjs betaStackSettings), less its public name, its live test network and its
+      # wallet provider; the venue is the TEST venue simulator. LOCAL_STACK_WS_MAX_CONNECTIONS raises svc-ws's TEST socket
+      # ceiling (200 a hub) so 1,000 subscribers can attach; nothing else on the stack reads it.
+      LOCAL_STACK_CUSTODY_LAYER: 'off'
+      LOCAL_STACK_PROFILE: launch-desk
+      LOCAL_STACK_USER_VENUE: 'on'
+      LOCAL_STACK_TEST_MARKETS: 'off'
+      LOCAL_STACK_VALUATION_PRICES: test
+      LOCAL_STACK_CHAIN_HISTORY: '3600'
+      LOCAL_STACK_WS_MAX_CONNECTIONS: '2000'
+      # As the beta's stack (beta-host.mjs stackEnv): no journey runs here, so no service records which of its files ran.
+      # The recorder (service-reach.mjs) took a sixth of svc-trade's CPU under the 10x load (#12338); the bench refuses a
+      # stack that runs it.
+      LOCAL_STACK_CODE_REACH: 'off'
+      BENCH_SECONDS: ${{ inputs.seconds || '30' }}
+    steps:
+      - name: Screening placeholder is set
+        run: |
+          if [ -z "$INTAFACED_SANCTIONS_REGIONS" ] || [ -z "$INTAFACED_SANCTIONS_LIST_SOURCE" ]; then
+            echo "::error::the repository secrets INTAFACED_SANCTIONS_REGIONS and INTAFACED_SANCTIONS_LIST_SOURCE are unset, so Edge would refuse every money read"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # The runner's paths, disk, pnpm next to node, nats-server and the anvil launcher, as every journeys shard.
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # The desk open bench's browser (#14464), as every journeys shard installs it.
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+
+      # The beta's own start: build, start and ready the stack (tooling/beta/beta-host.mjs `bring`).
+      - name: Start the stack the beta runs (TEST funds only)
+        run: node tooling/scripts/local-test-stack.mjs start verify launch
+
+      # The desk opened in the app the way a person feels it (#14464): phone size (throttled as Lighthouse's mobile) and
+      # computer size, cold and on return after the app slept, 5 runs each; time to the chart's live price and bytes by
+      # kind. A measurement, so a slow figure does not fail the run. It runs first, on the fresh stack under the TEST
+      # venue's real-venue weight cap, as a tester opens it; after the load runs the cap is spent and every venue read
+      # answers 429, so the chart would show no live price.
+      - name: Desk open bench, phone and computer
+        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
+
+      # The load runs measure our own services' CPU and latency at 1x and 10x, so the TEST venue's per-minute weight cap
+      # (strict real-venue mode, #12367) is lifted for them: at 10x the app spends more than the cap, and the runs would
+      # measure the venue's 429s instead (#14464). The desk open above ran under the cap.
+      - name: Lift the TEST venue's weight cap for the load runs
+        if: ${{ !cancelled() }}
+        run: |
+          node --input-type=module -e "
+            const { stackUrl } = await import('./tooling/scripts/local-test-facts.mjs');
+            const res = await fetch(stackUrl('test-venue') + '/test/switches', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ weightBudgetPerMinute: null }) });
+            const body = await res.json();
+            const sw = body.value ?? body;
+            if (res.status !== 200 || sw.weightBudgetPerMinute !== null) { console.error('the TEST venue kept its weight cap:', res.status, JSON.stringify(body).slice(0, 300)); process.exit(1); }
+            console.log('TEST venue weight cap lifted for the load runs');
+          "
+
+      # Each run keeps svc-trade's CPU profiles (under the 10x load, and at 1,000 subscribers with no orders) and names
+      # whether the 10x load held #12338's bar (desk-bench.mjs barMisses); a measurement, so a miss does not fail the run.
+      # Each run also names whether svc-identity held 2 ms of CPU per order cycle at both loads (#12344), a measurement like
+      # the bar above; run 1 also profiles svc-identity over one more 10x load and over as long with no orders.
+      - name: Desk bench, run 1
+        if: ${{ !cancelled() }}
+        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-1.cpuprofile" --max-cpu identity=2 --identity-profile "$RUNNER_TEMP/bench/svc-identity-10x-run-1.cpuprofile"
+      - name: Desk bench, run 2
+        if: ${{ !cancelled() }}
+        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-2.cpuprofile" --max-cpu identity=2
+
+      - name: The stack's logs on a failure
+        if: failure()
+        run: |
+          for f in edge trade ws identity test-venue; do
+            echo "::group::$f.log (last 60 lines)"
+            tail -60 "$LOCAL_STACK_STATE/logs/$f.log" 2>/dev/null || echo "no $f.log"
+            echo "::endgroup::"
+          done
+      - name: Keep the numbers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desk-bench
+          path: ${{ runner.temp }}/bench/
+          if-no-files-found: ignore
+      - name: Stop the stack
+        if: always()
+        run: node tooling/scripts/local-test-stack.mjs stop || true

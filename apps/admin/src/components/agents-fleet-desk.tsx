@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import {
   AUDIT_ACTION_WORD,
   filterWords,
@@ -164,9 +165,7 @@ export function AgentsFleetDesk({ csrf }: { csrf: string }) {
     [post, readAudit],
   );
 
-  useEffect(() => {
-    void read('');
-  }, [read]);
+  useResource(() => read(''), `agents-fleet:${csrf}`);
 
   /** Runs one switch and re-reads the stored state; a lost answer is never repeated with a new key. */
   async function act(body: Record<string, unknown>, done: (data: Record<string, unknown>) => string) {

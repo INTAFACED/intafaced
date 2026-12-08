@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -109,7 +110,7 @@ beforeEach(async () => {
   await db.sql`TRUNCATE campaigns.campaigns, campaigns.participations, campaigns.reward_intents, campaigns.redemption_attempts,
     campaigns.distribution_runs, campaigns.distribution_standings, campaigns.audit_log CASCADE`;
   book = new MemoryLedger();
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       return book.post(request);
@@ -126,7 +127,7 @@ beforeEach(async () => {
   await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
   saga = new PayoutSaga({
     sql: db.sql,
-    ledger,
+    ledger: campaignsLedgerOver(ledger),
     reconcileAfterSeconds: 0,
     rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
   });
@@ -306,6 +307,16 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     });
     expect(await mine(DAN)).toMatchObject({ standing: 'excluded_negative', equity: '-25.5', share: null, rewardKey: null });
     expect(await mine(EVE)).toMatchObject({ standing: 'counted', equity: '0', share: '0', rewardKey: null, state: null });
+  });
+
+  it('the tick runs an airdrop activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    equities.set(ANN, '100');
+    await joinedThenSnapshot(c.id, [ANN]);
+    await distributions.tick();
+    expect((await intents(c.id)).map((r) => [r.account_id, r.amount])).toEqual([[ANN, '0.050000000000000000']]);
+    await reconciles(c.id);
   });
 
   it('leaves out an account that joined after the snapshot', async () => {

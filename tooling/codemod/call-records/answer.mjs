@@ -39,7 +39,8 @@ function throughNamespace(p, node) {
     const decl = stmt.type === 'ExportNamedDeclaration' && stmt.declaration ? stmt.declaration : undefined;
     if (decl?.type === 'VariableDeclaration')
       for (const d of decl.declarations) if (d.id.type === 'Identifier' && d.id.name === name) return { p: q, node: d.id };
-    if (stmt.type === 'ExportNamedDeclaration' && !stmt.declaration && !stmt.source)
+    // `export { x }` of its own name, or `export { x } from './y'`: the specifier's name is bound to that import (bindingOf).
+    if (stmt.type === 'ExportNamedDeclaration' && !stmt.declaration && stmt.exportKind !== 'type')
       for (const sp of stmt.specifiers ?? [])
         if (
           (sp.exported.name ?? sp.exported.value) === name &&

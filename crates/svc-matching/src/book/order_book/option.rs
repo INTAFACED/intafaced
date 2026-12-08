@@ -7,18 +7,21 @@
 //! The engine never invents a strike, an expiry or a mark: each missing one refuses with its own code.
 //!
 //! What the TypeScript keeps in a `WeakMap` beside each book is the book's own [`OptionState`] here. Like the
-//! TypeScript's, it is not part of the book's durable state: a copy made from that state has none.
+//! TypeScript's, it is not part of the book's `to_state`: a copy made from that state has none. The engine's durable
+//! snapshot holds it (`OptionState::to_durable`).
 
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::v8_date_parse;
 
-use super::{OrderBook, due};
+use super::{OrderBook, StateError, due};
+use crate::book::durable::{self, D};
 use crate::book::rules::{bind_peg_relative, is_self_trade, peg_intent_refuse};
 use crate::book::types::{
     AmendResult, CancelReason, CancelledRef, EngineAmend, EngineOrder, Fill, Opt, OrderType,
     Reject, RestKind, Side, SubmitResult,
 };
 use crate::journal::replay::js_sort_cmp;
+use service_kit::json::Json;
 
 pub const STRIKE_MISSING: &str = "missing_strike";
 pub const EXPIRY_MISSING: &str = "missing_expiry";
@@ -67,6 +70,99 @@ impl OptionState {
                 .rest
                 .push((order_id.to_owned(), (strike, expiry.to_owned()))),
         }
+    }
+}
+
+/// The durable form of the option rows (#11465): each list in the order it was kept.
+impl OptionState {
+    pub(super) fn to_durable(&self) -> Json {
+        let OptionState {
+            rest,
+            open,
+            assigned,
+        } = self;
+        let contracts = |c: &Contracts| {
+            durable::list(c, |(key, lots)| {
+                durable::pair(
+                    durable::text(key),
+                    durable::list(lots, |(account, lots)| {
+                        durable::pair(
+                            durable::text(account),
+                            durable::list(lots, |lot| {
+                                let Lot {
+                                    qty,
+                                    order_id,
+                                    sequence,
+                                } = lot;
+                                Json::obj([
+                                    ("qty", durable::amt(*qty)),
+                                    ("orderId", durable::text(order_id)),
+                                    ("sequence", durable::num(*sequence)),
+                                ])
+                            }),
+                        )
+                    }),
+                )
+            })
+        };
+        Json::obj([
+            (
+                "rest",
+                durable::list(rest, |(id, (strike, expiry))| {
+                    durable::pair(
+                        durable::text(id),
+                        durable::pair(durable::amt(*strike), durable::text(expiry)),
+                    )
+                }),
+            ),
+            ("open", contracts(open)),
+            ("assigned", contracts(assigned)),
+        ])
+    }
+
+    pub(super) fn from_durable(d: D<'_>) -> Result<OptionState, StateError> {
+        let contracts = |d: D<'_>| -> Result<Contracts, StateError> {
+            d.items()?
+                .into_iter()
+                .map(|c| {
+                    let (key, lots) = c.pair()?;
+                    let lots = lots
+                        .items()?
+                        .into_iter()
+                        .map(|a| {
+                            let (account, lots) = a.pair()?;
+                            let lots = lots
+                                .items()?
+                                .into_iter()
+                                .map(|l| {
+                                    Ok(Lot {
+                                        qty: l.at("qty")?.amt()?,
+                                        order_id: l.at("orderId")?.text()?,
+                                        sequence: l.at("sequence")?.num()?,
+                                    })
+                                })
+                                .collect::<Result<Vec<Lot>, StateError>>()?;
+                            Ok((account.text()?, lots))
+                        })
+                        .collect::<Result<Lots, StateError>>()?;
+                    Ok((key.text()?, lots))
+                })
+                .collect()
+        };
+        Ok(OptionState {
+            rest: d
+                .at("rest")?
+                .items()?
+                .into_iter()
+                .map(|r| {
+                    let (id, terms) = r.pair()?;
+                    let (strike, expiry) = terms.pair()?;
+                    Ok((id.text()?, (strike.amt()?, expiry.text()?)))
+                })
+                .collect::<Result<_, StateError>>()?,
+            open: contracts(d.at("open")?)?,
+            assigned: contracts(d.at("assigned")?)?,
+        })
     }
 }
 
@@ -359,8 +455,10 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
+            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
+            let fill_sequence = self.next_sequence();
             fills.push(Fill {
-                sequence,
+                sequence: fill_sequence,
                 maker_order_id: clip.order_id.clone(),
                 maker_account_id: order.account_id.clone(),
                 taker_order_id: order.order_id.clone(),
@@ -423,8 +521,10 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
+            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
+            let fill_sequence = self.next_sequence();
             fills.push(Fill {
-                sequence,
+                sequence: fill_sequence,
                 maker_order_id: clip.order_id.clone(),
                 maker_account_id: clip.account_id.clone(),
                 taker_order_id: order.order_id.clone(),
@@ -864,22 +964,6 @@ impl OrderBook {
             ..SubmitResult::default()
         }
     }
-
-    /// Whether this book holds a resting option under this id.
-    pub fn option_rest_seen(&self, order_id: &str) -> bool {
-        self.option.rest_of(order_id).is_some()
-    }
-
-    /// The account's net option position on one contract, from its lots.
-    pub fn option_position(&self, account_id: &str, strike: Amount, expiry: &str) -> Amount {
-        account_lots(
-            lots_of(&self.option.open, &contract_key(strike, expiry)),
-            account_id,
-        )
-        .map_or(Amount::ZERO, |l| {
-            l.iter().fold(Amount::ZERO, |t, lot| t + lot.qty)
-        })
-    }
 }
 
 fn strike_disagrees_take() -> Reject {
@@ -939,6 +1023,7 @@ fn option_amend_patch(
     Ok(EngineAmend {
         order_id: cmd.order_id.clone(),
         expected_version: cmd.expected_version,
+        expected_remaining: cmd.expected_remaining,
         qty: cmd.qty,
         price: cmd.price,
         stop_price: None,

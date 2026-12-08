@@ -40,6 +40,9 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
  * `auth.mfa_required` already aliases a catalog row.
  */
 const LOCAL_COPY: Readonly<Record<string, string>> = {
+  'auth.device_signature_required':
+    'This device holds a signing key, so this confirmation must be signed by it. Confirm again in the browser that made the key.',
+  'auth.device_signature_invalid': 'This device’s signature on the confirmation did not verify. Nothing was approved.',
   'auth.session_idle': 'You were signed out because this device was idle for longer than your idle sign-out. Sign in again.',
   'auth.password_unchanged': 'Choose a new password that is different from your current one.',
   'auth.password_policy': 'Choose a password of at least 12 characters and at most 72 bytes, and not one character repeated.',
@@ -232,6 +235,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.key_not_found': 'No key with this id is on your account.',
   'identity.key_not_live': 'This key is revoked or has ended. Make a new key instead.',
   'identity.key_revoke_reason_invalid': 'Use a reason of at most 200 characters, with no control characters.',
+  'identity.use_developer_keys_create': 'Keys that can place orders must be created through developerKeys.create.',
 };
 
 export function userCopy(key: string, params: Readonly<Record<string, string | number | bigint>> = {}): string {

@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
-import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
+import { useState } from 'react';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
+import {
+  BANK_BUSINESS_LIST,
+  BANK_BUSINESS_APPROVE,
+  BANK_BUSINESS_REJECT,
+  BANK_BUSINESS_CANCEL,
+} from '@intafaced/contracts/bank-business-procedures';
 import { BANK_BUSINESS_MY_ROLE } from '@intafaced/contracts/bank-business-procedures';
 import { BANK_BUSINESS_PENDING } from '@intafaced/contracts/bank-business-procedures';
 import type { z } from 'zod';
@@ -85,7 +92,7 @@ export function ApprovalRow({
   const act = (action: ApprovalAction) =>
     open({
       title: action === 'approve' ? t('approveTitle') : action === 'reject' ? t('rejectTitle') : t('cancelTitle'),
-      procedure: action === 'approve' ? 'business.approve' : action === 'reject' ? 'business.reject' : 'business.cancel',
+      record: action === 'approve' ? BANK_BUSINESS_APPROVE : action === 'reject' ? BANK_BUSINESS_REJECT : BANK_BUSINESS_CANCEL,
       facts: [
         // The decision is about this exact figure, so the confirmation never masks it.
         [t('amountLabel'), exactAmount(approval.amount, approval.assetId)],
@@ -175,14 +182,11 @@ function Approvals({
 }) {
   const { t } = businessCopy.useCopy();
   const { api, userId } = useSession();
-  const [myHandle, setMyHandle] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((me) => {
-      if (!controller.signal.aborted && me.kind === 'ok') setMyHandle(me.handle);
-    });
-    return () => controller.abort();
-  }, [api, userId]);
+  const me = useResource<string | null>(
+    (signal) => fetchMe(api, signal).then((read) => ({ ok: true as const, data: read.kind === 'ok' ? read.handle : null })),
+    `business-me:${userId}`,
+  );
+  const myHandle = useKept(me.resource.status === 'ready' ? me.resource.data : null);
   const [limit, setLimit] = usePageLimit();
   const query = useBankRecordAs(BANK_BUSINESS_PENDING, { accountId, limit }, pendingApprovalsSchema);
   return (

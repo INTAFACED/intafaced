@@ -7,12 +7,12 @@ import { useResource } from '../../shared/resource';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { SettingsTemplate, Sheet as KitSheet } from '@intafaced/ui/lit/templates';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
-import { apiVersionCopy } from './api-version-copy';
 import { Failure, Loading } from './kit-parts';
-import { changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
+import { capRefusal, changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** What to do with a key, said once on the list and once on the create form. */
 export function KeySafety() {
@@ -28,6 +28,16 @@ export function KeySafety() {
         <li>{t('safetyAgents')}</li>
         <li>{t('safetyWithdraw')}</li>
       </ul>
+      <p>
+        <a className="lt-link lt-link-alone" href="/developers/permissions">
+          {t('permissionsTableLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+        </a>
+      </p>
+      <p>
+        <a className="lt-link lt-link-alone" href="/developers/idempotency">
+          {t('idempotencyGuideLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+        </a>
+      </p>
     </section>
   );
 }
@@ -50,7 +60,7 @@ export function stateOf(key: ApiKeyRecord, now: number): 'stateRevoked' | 'state
 }
 
 /** Who or what revoked a key, as the service recorded it; a key revoked before causes were kept says so. */
-export function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
+function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
   return key.revokedBy ? `revokedBy_${key.revokedBy}` : 'revokedBy_unknown';
 }
 
@@ -120,7 +130,6 @@ export function RevokeSheet({ sheet, onClose, onSubmit }: { sheet: Sheet; onClos
  */
 export function ApiKeys() {
   const { t, languageFor, requestedLocale } = copy.useCopy();
-  const versionTitle = apiVersionCopy.useCopy().t('title');
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKeys(api, signal), `developer-keys:${userId}`);
   // The names of the sub-accounts keys are bound to; a key whose sub-account is not listed shows its id instead.
@@ -136,7 +145,7 @@ export function ApiKeys() {
   // account every row would only say "This account".
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => (
@@ -145,6 +154,7 @@ export function ApiKeys() {
     </time>
   );
   const now = Date.now();
+  const capped = resource.status === 'ready' ? capRefusal(resource.data.cap) : null;
 
   async function revoke(reason: string) {
     if (!sheet || sending.current) return;
@@ -185,12 +195,10 @@ export function ApiKeys() {
             <>
               <section data-testid="security__card" aria-labelledby="api-keys-cap" role="status">
                 <h2 id="api-keys-cap">{t('capTitle')}</h2>
-                <p>
-                  {resource.data.cap.limit === null
-                    ? t('capUnset')
-                    : resource.data.cap.live >= resource.data.cap.limit
-                      ? `${t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })} ${t('capFull')}`
-                      : t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                <p id="api-keys-cap-reason">
+                  {resource.data.cap.limit !== null && t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                  {capped === 'capFull' && ' '}
+                  {capped && t(capped)}
                 </p>
               </section>
               <RevokeAllKeys
@@ -298,22 +306,15 @@ export function ApiKeys() {
         description={t('intro')}
         state={{ kind: 'ready' }}
         roomAction={
-          <a className="lt-button lt-button-primary" href="/uc/safe/api-keys/new">
-            {t('create')}
-          </a>
-        }
-        index={
-          <nav aria-label={t('sectionsLabel')}>
-            <ul>
-              {INDEX.map(([id, label]) => (
-                <li key={id}>
-                  <a className="lt-link" href={`#${id}`}>
-                    {label === 'versionTitle' ? versionTitle : t(label)}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          capped ? (
+            <Button tone="primary" disabled aria-describedby="api-keys-cap-reason">
+              {t('create')}
+            </Button>
+          ) : (
+            <a className="lt-button lt-button-primary" href="/uc/safe/api-keys/new">
+              {t('create')}
+            </a>
+          )
         }
         sections={sections}
         explain={<p>{t('explain')}</p>}
@@ -321,11 +322,3 @@ export function ApiKeys() {
     </div>
   );
 }
-
-/** The room's sections, each a link to its heading. */
-const INDEX = [
-  ['api-keys-safety', 'safetyTitle'],
-  ['api-keys-cap', 'capTitle'],
-  ['api-version-title', 'versionTitle'],
-  ['api-keys-apps', 'appsTitle'],
-] as const;

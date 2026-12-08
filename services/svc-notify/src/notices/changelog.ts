@@ -122,7 +122,7 @@ export type RetiredEndpoint = {
 };
 
 /** The calendar day of an instant, in UTC. */
-export function utcDay(at: Date): string {
+function utcDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 

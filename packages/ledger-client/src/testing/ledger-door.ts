@@ -16,6 +16,7 @@
 import { formatAmount, parseAmount } from '../money.js';
 import { InsufficientFundsError, LedgerError, type PostRequest } from '../types.js';
 import type { MemoryLedger } from '../memory-ledger.js';
+import { postRecipeRequest } from '../post-recipe-record.js';
 
 /**
  * The service-signature check, handed in so this package stays free of a dependency on `@intafaced/contracts`.
@@ -31,6 +32,16 @@ export interface DoorCall {
   readonly path: string;
   readonly service: string | null;
   readonly body: Record<string, unknown>;
+}
+
+type WirePost = Omit<PostRequest, 'entries'> & {
+  entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
+};
+function postFromWire(request: WirePost): PostRequest {
+  return {
+    ...request,
+    entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,7 +75,9 @@ function ledgerRefusal(err: unknown): Response {
           ? 412
           : err.code === 'ledger.unauthenticated'
             ? 401
-            : err.code === 'ledger.owner_identity_space'
+            : err.code === 'ledger.owner_identity_space' ||
+                err.code === 'ledger.recipe_unknown' ||
+                err.code === 'ledger.recipe_input_invalid'
               ? 400
               : 500;
     return json({ message: err.message, code: err.code }, status);
@@ -113,6 +126,7 @@ export function fakeLedgerDoor(
         postedAt: tx.postedAt.toISOString(),
         module: tx.module,
         reason: tx.reason,
+        meta: tx.meta,
         entries: tx.entries.map((e) => ({
           accountId: e.accountId,
           assetId: e.assetId,
@@ -121,18 +135,18 @@ export function fakeLedgerDoor(
         })),
       });
     }
-    if (path === '/trpc/post') {
-      const request = body as unknown as Omit<PostRequest, 'entries'> & {
-        entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
-      };
+    if (path === '/trpc/post' || path === '/trpc/postRecipe') {
       try {
-        const tx = await ledger.post({
-          ...request,
-          entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
-        });
+        // `postRecipe`: the door builds the post from the named recipe and its inputs, as svc-ledger does; its receipt
+        // also names the key, module and reason it built, which the recipe client checks.
+        const request: PostRequest =
+          path === '/trpc/postRecipe' ? postRecipeRequest(body).request : postFromWire(body as unknown as WirePost);
+        const tx = await ledger.post(request);
+        const named = path === '/trpc/postRecipe' ? { idempotencyKey: tx.idempotencyKey, module: tx.module, reason: tx.reason } : {};
         // As `postAcknowledgement` in svc-ledger: the entries the ledger actually booked ride on the receipt.
         return json({
           txId: tx.id,
+          ...named,
           hash: tx.hash,
           postedAt: tx.postedAt.toISOString(),
           entries: (tx.entries ?? []).map((e) => ({

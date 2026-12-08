@@ -4,10 +4,12 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { APEX_DESCRIPTOR } from '../../deployment/host-dispatch.mjs';
 import { founderTotp, makeContext, stackFounderScopes } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
-import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
+import { localStackState, stackCustodyLayer } from '../../../../tooling/scripts/local-test-state.mjs';
+import { MARKET_OFF_CUSTODY_OFF } from '../../../../tooling/scripts/local-test-market.mjs';
 import { deviceCodesMailedTo, OUTBOX_NAME } from '../../../../tooling/scripts/local-test-entry.mjs';
 import {
   HOME_NOTICE_TITLE,
@@ -17,7 +19,7 @@ import {
   HOME_VENUE_AMOUNT,
   HOME_VENUE_ASSET,
 } from '../../../../tooling/scripts/local-test-home.mjs';
-import { readHomeWallet } from '../../../../tooling/scripts/local-test-seed.mjs';
+import { CUSTODY_OFF_SEED, readHomeWallet } from '../../../../tooling/scripts/local-test-seed.mjs';
 import { ADMIN, assertAdminUp } from './admin.mjs';
 import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
 import { NOTICE_DRAIN_MINUTES } from './notices.mjs';
@@ -34,8 +36,8 @@ import { sameDecimal, venueBalance, venueForThisFile, venueInfo } from './venue.
 // #5 runs on the stack's LOCAL TEST hosts (local-test-stack.mjs localTestHosts: its own loopback sites, labelled TEST),
 // never on an owner's hosts: no deployment is named on this stack. The apex there is a TEST stand-in the stack writes
 // (the real apex is built outside this repo), so it proves the check, not the apex's build; the app and join hosts serve
-// this repo's own builds. The deployed hosts are their own #5 test, red by name (BLOCKED deployed_hosts) until a
-// deployment names the hosts; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+// this repo's own builds. The deployed hosts are their own #5 test (below), red by name (BLOCKED deployed_hosts) until
+// they serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 const J = 'J-home-ia-11';
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
@@ -59,9 +61,13 @@ function entry(cmd, label) {
 /** How many device codes identity has mailed to `email` in the stack's LOCAL-TEST outbox. */
 const deviceMails = (email) => deviceCodesMailedTo(existsSync(OUTBOX) ? readFileSync(OUTBOX, 'utf8') : '', email).length;
 
+/** A pattern for exactly `text`, a whole line with `flags` 'm'. */
+const exactly = (text, flags = '') => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, flags);
 /** What the test-content seed says it has made on this stack. */
-// The sections `status` prints, one per room the seed fills, in its order.
+// The sections `status` prints, one per room the seed fills, in its order. Custody off (the launch build's switch) the
+// seed loads no Earn pools or Loans products, which hold a person's money in our ledger (local-test-seed.mjs applyAll).
 const SEEDED_ROOMS = ['pools', 'products', 'house', 'method', 'home'];
+const SEEDED_ROOMS_CUSTODY_OFF = ['house', 'method', 'home'];
 const sections = (out) => [...out.matchAll(/^([a-z]+):$/gm)].map((m) => m[1]);
 const withoutClock = (out) => out.replace(/^as of .*$/m, '');
 /** What the seed made, read back by `status` (which must exit 0 with its header), without its clock line. */
@@ -120,11 +126,17 @@ test.beforeAll(() => {
   );
 });
 
-test(`${J} #1 the tester profile starts healthy services, and its seed service runs once and reports what it made`, async () => {
+test(`${J} #1 the tester profile starts healthy services, and its seed service runs once and reports what it made`, async ({
+  page,
+  stepPicture,
+}) => {
   test.setTimeout(8 * 60_000);
-  // Every service the stack started answers, and Edge routes to them.
-  const ready = await fetch(`${EDGE}/ready`).then((res) => res.json());
+  // Every service the stack started answers, and Edge routes to them (opened in a browser for the step's picture).
+  const readyRes = await page.goto(`${EDGE}/ready`);
+  expect(readyRes?.status()).toBe(200);
+  const ready = JSON.parse(await page.locator('pre').first().innerText());
   expect(ready.ready).toBe(true);
+  await stepPicture();
   // Each service the stack started, one row each in its own health table, answers its health check.
   const table = run('tooling/scripts/local-test-stack.mjs', ['status'], { LOCAL_STACK_STATE: STATE });
   expect(table.status, table.out).toBe(0);
@@ -146,11 +158,19 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   // is still checked below.
   const NOT_PORTS = ['chain', 'market-maker'];
   expect(names.filter((name) => !NOT_PORTS.includes(name)).sort()).toEqual([...started].sort());
-  for (const [name, health] of rows)
-    expect(health, `${name} health`).toMatch(ADAPTERS.includes(name) && name !== 'test-wallet-provider' ? /^(ok|off)\b/ : /^ok\b/);
+  // The TEST market maker quotes on our own order book, which is off with custody off (the launch build's switch), so a
+  // custody-off stack never starts it and its row says exactly that; custody on it runs and answers ok.
+  const custodyOff = stackCustodyLayer(STATE) === 'off';
+  const healthy = (name) =>
+    name === 'market-maker' && custodyOff
+      ? exactly(MARKET_OFF_CUSTODY_OFF)
+      : ADAPTERS.includes(name) && name !== 'test-wallet-provider'
+        ? /^(ok|off)\b/
+        : /^ok\b/;
+  for (const [name, health] of rows) expect(health, `${name} health`).toMatch(healthy(name));
 
-  // The tester profile's seed service: off unless asked, it runs the founder seed (init, then enrol) and the test-content
-  // seed (apply, then home), in that order, and refuses any APP_ENV but dev or test.
+  // The tester profile's seed service: off unless asked, it runs the founder step (enrol the local test pair, pin it
+  // in identity, confirm their emails), the founders' TEST verification, the TEST transfer limits and the test-content seed (apply, then home), in that order, and refuses any APP_ENV but dev or test.
   const seed = seedService();
   expect(seed, `no compose file (${COMPOSE.join(', ')}) has a seed service`).not.toBeNull();
   expect(seed.block).toMatch(/profiles:\s*\[?\s*['"]?tester['"]?/);
@@ -158,8 +178,9 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   expect(seed.block).toMatch(/^ {4}restart: 'no'$/m);
   expect(seed.block).toContain(`'node',\n        '${SEED_ENTRY}',`);
   expect(composeSteps(seed.block)).toEqual([
-    'local-founder-seed.mjs init',
-    'local-founder-seed.mjs enrol',
+    'local-tester-founders.mjs enrol',
+    'local-test-gates.mjs verify',
+    'local-test-gates.mjs terms',
     'local-test-seed.mjs apply',
     'local-test-seed.mjs home',
     'local-test-seed.mjs status',
@@ -197,7 +218,7 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
 
   // What it made, read back from each source by the closing `status` step and again here: the wallet, the venue's own
   // figure, the partner's own figure (what it paid in and founder b's payment), the published TEST notice and exactly one
-  // transfer-received inbox row, beside the Earn, Loans, Convert and P2P content.
+  // transfer-received inbox row, beside the Earn and Loans content (custody on only), Convert and P2P content.
   const report = seedStatus();
   expect(report.status).toBe(0);
   const partnerHeld = fromUnits(toUnits(HOME_PARTNER_AMOUNT) + toUnits(HOME_TRANSFER_AMOUNT));
@@ -210,7 +231,8 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
     expect(out).toContain(`  inbox  1 transfer-received row  ${founder}`);
   }
   // The rooms the seed fills, each once: Earn's pools, Loans' products, the house inventory, the P2P method and Home.
-  expect(sections(report.out)).toEqual(SEEDED_ROOMS);
+  const rooms = custodyOff ? SEEDED_ROOMS_CUSTODY_OFF : SEEDED_ROOMS;
+  expect(sections(report.out)).toEqual(rooms);
   const before = withoutClock(report.out);
 
   // A second run of the same entrypoint makes nothing new in any seeded room: apply creates no pool or product, the house
@@ -224,14 +246,17 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
     { timeout: 7 * 60_000 },
   );
   expect(again.status, again.out).toBe(0);
-  expect(again.out).toMatch(/^earn pools: created 0, skipped \d+$/m);
-  expect(again.out).toMatch(/^loan products: created 0, skipped \d+$/m);
+  // Custody off, apply says it loads neither, by the seed's own words.
+  const createdNone = (room) =>
+    custodyOff ? exactly(`${room}: ${CUSTODY_OFF_SEED}`, 'm') : new RegExp(`^${room}: created 0, skipped \\d+$`, 'm');
+  expect(again.out).toMatch(createdNone('earn pools'));
+  expect(again.out).toMatch(createdNone('loan products'));
   expect(again.out).toContain(`home notice: ${HOME_NOTICE_TITLE} skipped`);
   expect(again.out).toContain(`home wallet: ${wallet.address} on the TEST chain, already funded`);
   expect(again.out).toContain(`home inbox: 1 transfer-received row for ${founder}`);
   const after = seedStatus();
   expect(after.status, after.out).toBe(0);
-  expect(sections(after.out)).toEqual(SEEDED_ROOMS);
+  expect(sections(after.out)).toEqual(rooms);
   expect(withoutClock(after.out)).toBe(before);
 });
 
@@ -404,7 +429,12 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await stepPicture();
 });
 
-test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async () => {
+test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async ({
+  page,
+  stepPicture,
+}) => {
+  // The refused starts (each a node run) and then the founder's sign-in and Home: as long as #3's own budget.
+  test.setTimeout(240_000);
   const secrets = path.join(ROOT, '.env.founder-secrets.local');
   const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
   const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
@@ -446,6 +476,25 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
   expect(content()).toBe(contentBefore);
+
+  // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
+  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
+  const founder = vault().founders[0];
+  const ctx = await makeContext({ log: () => {} });
+  await page.goto('/login?redirect=%2Fhome');
+  await page.fill('input[name=identifier]', founder.handle ?? founder.email);
+  await page.fill('input[name=password]', founder.password);
+  await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const inbox = page.getByTestId('home-inbox');
+  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
+  // Read again after the page: still exactly the one row the test build's seed filed.
+  expect(content()).toBe(contentBefore);
+  await stepPicture();
 });
 
 /** `pnpm local:stack restart customer`, with `env` on top; the stack re-runs its LOCAL TEST host check as it starts. */
@@ -566,14 +615,14 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     Object.entries(want).map(([role, host]) => [role, host, 'served']),
   );
   expect(JSON.parse(readFileSync(HOST_RECEIPT, 'utf8'))).toEqual(served);
-  // Each build id is the stack's own build: the apex stand-in's descriptor and the Customer descriptor as built on disk,
-  // and the invitation index as served at /join, which loads the invitation build's own assets.
+  // Each build id is the stack's own build: the apex stand-in's descriptor, and the Customer and invitation descriptors as
+  // built on disk; the invitation index served at /join loads the invitation build's own assets.
   const buildIds = Object.fromEntries(served.hosts.map((host) => [host.role, host.buildId]));
   expect(buildIds.apex).toBe(buildIdOf(readFileSync(path.join(STATE, 'apex-test', 'apex-deployment.json'))));
   expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(customerDist(), 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'invitation-deployment.json'))));
   const join = await page.request.get(`${INVITATION}/join`);
   const joinBody = await join.text();
-  expect(buildIds.join).toBe(buildIdOf(joinBody));
   const builtAssets = readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'index.html'), 'utf8').match(/\/assets\/[^"']+/g);
   expect(builtAssets?.length, 'the invitation build references its assets').toBeGreaterThan(0);
   for (const asset of builtAssets) expect(joinBody).toContain(asset);
@@ -593,27 +642,35 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// The check runs in its deployment mode with the hosts the run is given (none on the stack), so this stays red by name
-// until a deployment names the hosts.
+// They are private behind a sign-in, and each publishes to anyone only what this check reads: its build descriptor, and
+// on the join host one api probe. So the check runs on every run with no secret, red by name (BLOCKED deployed_hosts)
+// until the hosts serve their builds; in this mode it refuses a TEST apex, so only the real apex can turn it green.
+/** The hosts the owner named for the deployment. */
+const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
-  const hosts = Object.fromEntries(
-    ['INTAFACED_APEX_HOST', 'INTAFACED_APP_HOST', 'INTAFACED_JOIN_HOST'].map((name) => [name, process.env[name] ?? '']),
-  );
-  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], hosts);
+  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
+    INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
+    INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
+    INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
+  });
   const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
-  // Red only for this clause: a failure here is the check's own typed host refusal (a blank host, a dark one, the wrong
-  // build, each with its detail), never a crash. This test also carries the apex's own build: the real apex is built
-  // outside this repo, so the stack's TEST stand-in in the test above proves the check, never the apex's build.
-  if (deployed.status !== 0)
-    expect(deployed.out).toMatch(/^host dispatch: (apex|app|join) (\(not checked\)|\S+) host\.[a-z_]+( \(.*\))?$/m);
+  // Red only for this clause: a refused host is the check's own typed refusal (a dark host, the wrong build, each with
+  // its detail), never a crash.
+  for (const h of (receipt?.hosts ?? []).filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
   expect(
     deployed.status === 0 && receipt?.status === 'served' && receipt.test === undefined,
     `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${deployed.out}`,
   ).toBe(true);
-  expect(receipt.hosts.map((host) => [host.role, host.result])).toEqual([
-    ['apex', 'served'],
-    ['app', 'served'],
-    ['join', 'served'],
+  expect(receipt.hosts.map((host) => [host.role, host.host, host.result])).toEqual([
+    ['apex', DEPLOYED_HOSTS.apex, 'served'],
+    ['app', DEPLOYED_HOSTS.app, 'served'],
+    ['join', DEPLOYED_HOSTS.join, 'served'],
   ]);
+  // The right builds, byte for byte: the apex serves its agreed descriptor (APEX_DESCRIPTOR, built outside this repository),
+  // and the app and join hosts serve this repository's own Customer and invitation descriptors.
+  const buildIds = Object.fromEntries(receipt.hosts.map((host) => [host.role, host.buildId]));
+  expect(buildIds.apex).toBe(buildIdOf(JSON.stringify(APEX_DESCRIPTOR)));
+  expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'customer', 'public', 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'public', 'invitation-deployment.json'))));
 });

@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { type PreparedVenueAction, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
-import { CROSS_RULE, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
+import { CROSS_RULE, TEST_CROSS_HAIRCUTS, TEST_CROSS_TIERS, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
@@ -75,7 +75,7 @@ async function world() {
     const position = async () => (await sim.positions(account)).value.find((p) => p.symbol === 'XCRS-PERP') ?? null;
     return { who, account, usdc, summary, position };
   };
-  return { sim, run, person };
+  return { sim, run, person, maker, makerAccount, order };
 }
 
 describe('TEST venue cross margin (J-derivatives-26)', () => {
@@ -155,5 +155,102 @@ describe('TEST venue cross margin (J-derivatives-26)', () => {
     const fundAfter = (await w.sim.insuranceFund()).value;
     // 297.75 − 1000: the fund pays 702.25.
     expect(fund.known && fundAfter.known && formatAmount(fund.value.balance - fundAfter.value.balance)).toBe('702.25');
+  });
+
+  it('reports what can leave the account: a withdrawal of exactly that is taken and a cent more refused (J-derivatives-25 #10 #11)', async () => {
+    const w = await world();
+    const p = await w.person('jd25-out');
+    const withdraw = async (amount: string) => {
+      const out = await w.sim.prepare(p.account, p.who.signer, {
+        kind: 'withdraw',
+        asset: 'USDC',
+        amount: a(amount),
+        destination: p.who.address,
+      } as VenueIntent);
+      return w.sim.submit(out, await p.who.sign(out));
+    };
+    // A cross loss at the mark is not free to leave: free less the loss less the venue's TEST fee of 1.
+    const free = (await p.usdc()).free;
+    w.sim.setMark('XCRS-PERP', a('99.9'));
+    const losing = (await p.summary()).withdrawable!;
+    expect(formatAmount(losing)).toBe(formatAmount(free - a('5') - a('1')));
+    // In profit: the long closes and the venue credits the realised profit once; what can leave is free less the fee.
+    w.sim.setMark('XCRS-PERP', a('104'));
+    expect(await w.run(w.maker, w.makerAccount, w.order('buy', '50', '104', 'maker:jd25-out:bid'))).toMatchObject({ accepted: true });
+    const closed = await w.run(p.who, p.account, {
+      ...w.order('sell', '50', '104', 'order:jd25-out:close'),
+      reduceOnly: true,
+    } as VenueIntent);
+    expect(closed).toMatchObject({ accepted: true });
+    expect(await p.position()).toBeNull();
+    const summary = (await p.summary()).withdrawable!;
+    const usdc = await p.usdc();
+    expect(formatAmount(summary)).toBe(formatAmount(usdc.free - a('1')));
+    expect(await withdraw(formatAmount(summary + 1n))).toMatchObject({ accepted: false, refusal: { code: 'insufficient_balance' } });
+    expect(await withdraw(formatAmount(summary))).toMatchObject({ accepted: true });
+    expect(formatAmount((await p.summary()).withdrawable!)).toBe('0');
+  });
+
+  it('reports the account isolated until a market is set to cross, and its cross tiers unless the TEST switch withholds them (J-derivatives-25 #5)', async () => {
+    const w = await world();
+    const who = testWallet('jd25-five');
+    const account: UserVenueAccount = { venueId: w.sim.venue.id, owner: who.address, subAccount: null };
+    w.sim.deposit(account, 'USDC', a('100'), 'chain:jd25-five');
+    expect((await w.sim.accountSummary(account)).value).toMatchObject({
+      marginMode: 'isolated',
+      crossTiers: { known: true, value: TEST_CROSS_TIERS },
+    });
+    w.sim.switches.crossTiersUnpublished = true;
+    expect((await w.sim.accountSummary(account)).value).toMatchObject({ marginMode: 'isolated', crossTiers: { known: false } });
+    w.sim.switches.crossTiersUnpublished = false;
+    await w.run(who, account, { kind: 'update_leverage', symbol: 'XCRS-PERP', leverageBps: 200_000, marginMode: 'cross' });
+    expect((await w.sim.accountSummary(account)).value.marginMode).toBe('cross');
+  });
+
+  it('reports its cross collateral at the best bid with its haircut, and buying power as their credit values (J-derivatives-25 #7)', async () => {
+    const spot = TEST_VENUE_MARKETS.find((m) => m.symbol === 'BTC-USDC')!;
+    const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 29)), markets: [XCRS, spot] });
+    const maker = testWallet('jd25-seven-maker');
+    const makerAccount: UserVenueAccount = { venueId: sim.venue.id, owner: maker.address, subAccount: null };
+    sim.deposit(makerAccount, 'USDC', a('100000'), 'chain:jd25-seven:maker');
+    const who = testWallet('jd25-seven');
+    const account: UserVenueAccount = { venueId: sim.venue.id, owner: who.address, subAccount: null };
+    sim.deposit(account, 'USDC', a('590'), 'chain:jd25-seven:usdc');
+    // No bid on BTC-USDC yet: BTC has nothing to be valued at, so it is left out, never guessed.
+    sim.deposit(account, 'BTC', a('0.00999'), 'chain:jd25-seven:btc');
+    expect((await sim.accountSummary(account)).value.collateral).toEqual({
+      known: true,
+      value: [{ asset: 'USDC', amount: a('590'), value: a('590'), haircut: a('0'), creditValue: a('590') }],
+    });
+    for (const [price, key] of [
+      ['19990', 'maker:low'],
+      ['20000', 'maker:best'],
+    ] as const) {
+      const intent: VenueIntent = {
+        kind: 'place_order',
+        symbol: 'BTC-USDC',
+        side: 'buy',
+        type: 'limit',
+        amount: a('0.1'),
+        price: a(price),
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: key,
+        builderFee: null,
+      };
+      const prepared = await sim.prepare(makerAccount, maker.signer, intent);
+      expect(await sim.submit(prepared, await maker.sign(prepared))).toMatchObject({ accepted: true });
+    }
+    const summary = (await sim.accountSummary(account)).value;
+    // BTC at the best bid of 20000: 199.8 USDC, less its TEST haircut of 10%: 179.82.
+    expect(TEST_CROSS_HAIRCUTS.get('BTC')).toBe(a('0.1'));
+    expect(summary.collateral).toEqual({
+      known: true,
+      value: [
+        { asset: 'USDC', amount: a('590'), value: a('590'), haircut: a('0'), creditValue: a('590') },
+        { asset: 'BTC', amount: a('0.00999'), value: a('199.8'), haircut: a('0.1'), creditValue: a('179.82') },
+      ],
+    });
+    expect(summary.buyingPower).toBe(a('769.82'));
   });
 });

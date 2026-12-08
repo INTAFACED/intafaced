@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { id } from './campaigns-base.js';
 
-// ── Fee-saver coupons at order time (CM-vouchers-coupons-02, J-campaigns-09 #2 #3) ────────────────────────────────────
-
 /** The only service that asks for a fee-saver coupon: svc-trade, when it prices our builder fee on a venue order. */
 export const FEE_SAVER_CALLERS = ['svc-trade'] as const;
 

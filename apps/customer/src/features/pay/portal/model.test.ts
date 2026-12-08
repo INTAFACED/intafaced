@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STALE_AFTER_SECONDS, bars, lagParts, nameHold, newRequestId, staleness } from './model';
+import { STALE_AFTER_SECONDS, bars, nameHold, newRequestId, staleness } from './model';
 import {
   businessDetails,
   merchantNames,
@@ -46,11 +46,6 @@ describe('time and freshness', () => {
     });
     expect(staleness({ asOf: '2026-10-15T00:00:00Z', lagSeconds: STALE_AFTER_SECONDS + 1 }).kind).toBe('stale');
   });
-  it('speaks a lag in the largest sensible unit', () => {
-    expect(lagParts(5)).toEqual({ n: 5, unit: 'seconds' });
-    expect(lagParts(125)).toEqual({ n: 2, unit: 'minutes' });
-    expect(lagParts(7300)).toEqual({ n: 2, unit: 'hours' });
-  });
 });
 
 describe('daily bars', () => {
@@ -69,12 +64,6 @@ describe('daily bars', () => {
     expect(rows.map((r) => r.volume)).toEqual(['0', '50.000000000000000001', '0', '100.000000000000000002']);
     expect(rows.map((r) => r.pct)).toEqual([0, 50, 0, 100]);
     expect(rows[3]!.today).toBe(true);
-  });
-  it('keeps every figure a decimal string', () => {
-    for (const row of bars(series, 'USDT', 4, '2026-10-15')) expect(typeof row.volume).toBe('string');
-  });
-  it('draws nothing when the asset has no volume', () => {
-    expect(bars(series, 'EUR', 3, '2026-10-15').every((r) => r.pct === 0)).toBe(true);
   });
   it('turns status counts into whole percentages and hides empty statuses', () => {
     expect(
@@ -168,11 +157,6 @@ describe('business details', () => {
     }
     // A zero-width joiner is how emoji sequences are written, so it stays allowed.
     expect(validateBusiness({ ...good, displayName: '\u{1F468}\u200d\u{1F469} Shop' })).toEqual({});
-  });
-  it('labels declared volume as given text and never reads it as a number', () => {
-    expect(businessDetails({ ...good, expectedVolume: 'about 40 payments a month' }).declaredExpectedVolume).toBe(
-      'about 40 payments a month',
-    );
   });
 });
 

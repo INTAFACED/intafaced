@@ -8,7 +8,6 @@ export interface ChartSettings {
   /** Status line: the time and the change in the legend. */
   showTime: boolean;
   showChange: boolean;
-  /** Scales. */
   priceScale: boolean;
   timeScale: boolean;
   logScale: boolean;
@@ -48,3 +47,23 @@ export function readChartSettings(value: unknown): ChartSettings {
 export const isStoredChartSettings = (value: unknown): value is ChartSettings => typeof value === 'object' && value !== null;
 
 export const chartSettingsKey = (userId: string | null): string => `charts-chart-settings:${userId ?? 'guest'}`;
+
+/**
+ * The switches this device kept for this person (the full chart's own store), only those stored as a boolean: the perp
+ * desk carries them over on its first read of the account's chart settings. Nothing stored, or no browser storage, is {}.
+ */
+export function readDeviceChartSettings(userId: string | null): Partial<ChartSettings> {
+  let stored: unknown;
+  try {
+    stored = JSON.parse(localStorage.getItem(chartSettingsKey(userId)) ?? 'null');
+  } catch {
+    return {};
+  }
+  if (typeof stored !== 'object' || stored === null) return {};
+  const out: Partial<Record<keyof ChartSettings, boolean>> = {};
+  for (const key of CHART_SETTING_KEYS) {
+    const v = (stored as Record<string, unknown>)[key];
+    if (typeof v === 'boolean') out[key] = v;
+  }
+  return out;
+}

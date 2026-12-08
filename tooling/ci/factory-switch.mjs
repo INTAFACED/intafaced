@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * The factory switch (owner decision 2026-11-07): the one-line file `FACTORY` on the branch `factory-switch`, `run` or
- * `pause`. Only `run` lets a pull request or a merge queue's commit through the CI merge seal; `pause`, a missing branch
+ * `pause`. Only `run` lets a pull request through the CI merge seal; `pause`, a missing branch
  * or file, an unreadable answer or any other text fails it, whoever opened the pull request.
  *
  * Where it is read, always the default branch's copy:
- *   - the seal step "The factory switch says run" (ci.yml), on every pull request and merge queue commit;
+ *   - the seal step "The factory switch says run" (ci.yml), on every pull request;
  *   - journey-seal.mjs, which every seal since 2026-11-06 runs from the default branch, so a re-run of a seal whose
  *     workflow predates that step reads the switch too.
  *
@@ -29,8 +29,8 @@
  *      a PR needs a new push or a merge from main.
  *   D. The check that the CI review passed is itself a step inside the seal job, so it doesn't catch a PR that rewrites
  *      that job: the PR's own seal can drop both the switch step and the review step.
- *   E. Every agent acts as the admin login, so `gh pr merge --admin` passes a pause through the ruleset's admin bypass.
- *      A bounded identity for agents, without admin (the redesign's B1), closes it.
+ *   E. Closed: agents sign in with a GitHub App's user token, which has no admin, and no ruleset on main can be
+ *      bypassed by it, so `gh pr merge --admin` can't pass a pause.
  */
 import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
@@ -57,7 +57,7 @@ export function judgeSwitch(text) {
 }
 
 /** Reads the file's raw text through the contents API; any non-200 answer throws, so the seal fails closed. */
-export async function readSwitch({ repo, token, fetchImpl = fetch }) {
+export async function readSwitch({ repo, token, fetchImpl = token ? githubFetch : fetch }) {
   const path = `/repos/${repo}/contents/${SWITCH_FILE}?ref=${SWITCH_BRANCH}`;
   const res = await fetchImpl(`https://api.github.com${path}`, {
     // No token, no header: the repository is public, so a tokenless read (the builder's gate) is a plain read.

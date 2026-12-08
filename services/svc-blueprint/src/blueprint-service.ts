@@ -22,19 +22,16 @@ import type {
 import {
   blueprintProfileSchema,
   CARD_DIMENSIONS,
-  cardSizeSchema,
   crewRoleSchema,
   decisionStyleSchema,
   energyRhythmSchema,
-  guardrailsSchema,
   learningModeSchema,
-  openerKindSchema,
   riskTemperamentSchema,
-  visibilitySchema,
 } from '@intafaced/contracts/blueprint';
 import { composeCard } from './card/compose.js';
 import { assertZeroPiiSurface } from './attestations/zero-pii.js';
 import { mayViewCard } from './visibility.js';
+import { BlueprintRow, MentorMatchRow, OpenerRow, ShareRow, StoredProfile } from './rows.js';
 import type { CardRenderer } from './card/card-renderer.js';
 import { EngineProtocolError, EngineUnavailableError, type BlueprintRequest, type NeuralEngineClient } from './engine/neural-engine.js';
 import { deterministicUuid } from './deterministic.js';
@@ -51,7 +48,7 @@ import { setBlueprintSpanAttribute, withBlueprintSpan } from './tracing.js';
  * shortlists, and the two things §7.2 promises the user: **export** and **hard
  * delete**.
  *
- * ── Three properties this file is built around ──────────────────────────────
+ * ── Three properties this file is built around
  *
  * 1. **No half-written Blueprint.** The engine is called *before* the
  *    transaction opens. If it fails, nothing is written — not a blueprint row
@@ -68,7 +65,7 @@ import { setBlueprintSpanAttribute, withBlueprintSpan } from './tracing.js';
  *    goes into `blueprints.profile` and comes back out through `export()` and
  *    the authorised read on the router. §10.
  *
- * ── What this service is not ────────────────────────────────────────────────
+ * ── What this service is not
  * It holds no balances and posts no ledger transactions. Nothing in this
  * package imports the ledger client, and nothing should: a crew is a social
  * object, and `crews.xp` is a count.
@@ -134,7 +131,7 @@ export function publishedSeason(value: number | undefined): number {
 }
 
 /** Active shares one account may hold (MC-blueprint-01). Blank refuses. 0 is a deliberate cap. Never invent a count. */
-export function publishedSharesPerOwner(value: number | undefined): number {
+function publishedSharesPerOwner(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new BlueprintError(
       'BLUEPRINT_SHARES_PER_OWNER is unset — owner must publish a share limit (never invent one)',
@@ -145,7 +142,7 @@ export function publishedSharesPerOwner(value: number | undefined): number {
 }
 
 /** How many opener rows one read returns (MC-blueprint-01). Blank refuses. 0 is a deliberate empty page. Never invent a page size. */
-export function publishedOpensListLimit(value: number | undefined): number {
+function publishedOpensListLimit(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new BlueprintError(
       'BLUEPRINT_OPENS_LIST_LIMIT is unset — owner must publish an openers list limit (never invent one)',
@@ -181,40 +178,10 @@ export interface BlueprintServiceOptions {
   opensListLimit?: number;
 }
 
-/**
- * `blueprints.profile` as stored. Every write goes through
- * `blueprintProfileSchema` first; `loose` keeps any key a row holds beyond it,
- * so a read returns the stored object unchanged.
- */
-const StoredProfile = blueprintProfileSchema.extend({ guardrails: guardrailsSchema.loose() }).loose();
-
-const BlueprintRow = z.object({
-  id: z.string(),
-  user_id: z.string(),
-  engine_version: z.string(),
-  profile: StoredProfile,
-  card_asset_url: z.string().nullable(),
-  visibility: visibilitySchema,
-  mentor_available: z.boolean(),
-  created_at: z.date(),
-});
 type BlueprintRow = z.infer<typeof BlueprintRow>;
 
-const ShareRow = z.object({
-  id: z.string(),
-  owner_user_id: z.string(),
-  size: cardSizeSchema,
-  created_at: z.date(),
-  revoked_at: z.date().nullable(),
-});
 type ShareRow = z.infer<typeof ShareRow>;
 
-const OpenerRow = z.object({
-  kind: openerKindSchema,
-  first_opened: z.date(),
-  last_opened: z.date(),
-  open_count: z.number(),
-});
 type OpenerRow = z.infer<typeof OpenerRow>;
 
 const IdRow = z.object({ id: z.string() });
@@ -251,7 +218,6 @@ const CrewRow = z.object({
   capacity: z.number(),
 });
 
-const MentorMatchRow = z.object({ student_id: z.string(), mentor_id: z.string(), fit_score: z.number(), status: z.string() });
 type MentorMatchRow = z.infer<typeof MentorMatchRow>;
 
 export class BlueprintService implements BlueprintContract {
@@ -281,8 +247,6 @@ export class BlueprintService implements BlueprintContract {
     this.opensListLimit = options.opensListLimit;
   }
 
-  // ── Onboarding (§7.1 flow) ─────────────────────────────────────────────────
-
   /**
    * The whole flow: session → engine → persist → crew placement → mentor
    * shortlist.
@@ -299,7 +263,6 @@ export class BlueprintService implements BlueprintContract {
    */
   async onboard(input: OnboardInput): Promise<OnboardOutput> {
     return withBlueprintSpan('blueprint.onboard', { stage: 'session', userId: input.userId }, async () => {
-      // ── 1 · The engine, OUTSIDE any transaction ──────────────────────────
       // If this throws, no row was ever written and none needs cleaning up.
       // Holding a transaction open across a 20-second network call would also
       // pin a connection and a snapshot for the duration, which is how a slow
@@ -316,7 +279,6 @@ export class BlueprintService implements BlueprintContract {
       }
       const profile = parsed.data;
 
-      // ── 2 · Persist + place, atomically ──────────────────────────────────
       const written = await transaction(
         this.sql,
         async (tx) => {
@@ -332,7 +294,6 @@ export class BlueprintService implements BlueprintContract {
         { isolation: 'serializable', maxAttempts: 5 },
       );
 
-      // ── 3 · Announce, AFTER the commit ───────────────────────────────────
       // Publishing inside the transaction would announce a Blueprint that a
       // serialization failure then rolled back — and svc-identity would be
       // holding a blueprint_id pointing at nothing.
@@ -403,8 +364,6 @@ export class BlueprintService implements BlueprintContract {
     if (!row) throw new BlueprintError('Blueprint write returned no row', 'blueprint.not_found');
     return toBlueprintRecord(row);
   }
-
-  // ── Crew matching (§7.1) ───────────────────────────────────────────────────
 
   /**
    * Place a user in a crew, or form one.
@@ -693,8 +652,6 @@ export class BlueprintService implements BlueprintContract {
     );
   }
 
-  // ── Mentor shortlist (§7.1) ────────────────────────────────────────────────
-
   private async writeMentorShortlist(tx: Queryable, studentId: string, profile: BlueprintProfile): Promise<MentorMatch[]> {
     const rows = z
       .object({ user_id: z.string(), profile: StoredProfile })
@@ -726,8 +683,6 @@ export class BlueprintService implements BlueprintContract {
     return written;
   }
 
-  // ── Reads ──────────────────────────────────────────────────────────────────
-
   async get(input: { userId: string }): Promise<BlueprintRecord | null> {
     const rows = BlueprintRow.array().parse(
       await this.sql`
@@ -738,8 +693,6 @@ export class BlueprintService implements BlueprintContract {
     const row = rows[0];
     return row ? toBlueprintRecord(row) : null;
   }
-
-  // ── The share card (§7.1 acquisition artifact, §7.2 exit criterion) ────────
 
   /**
    * Compose the caller's share card, and raster it if a renderer exists.
@@ -1051,8 +1004,6 @@ export class BlueprintService implements BlueprintContract {
     });
   }
 
-  // ── Ownership: export (§7.2) ───────────────────────────────────────────────
-
   /**
    * Everything this service holds about a user, as JSON.
    *
@@ -1183,8 +1134,6 @@ export class BlueprintService implements BlueprintContract {
       };
     });
   }
-
-  // ── Ownership: hard delete (§7.2) ──────────────────────────────────────────
 
   /**
    * HARD DELETE. §7.2: "Deletion truly cascades."
@@ -1567,8 +1516,6 @@ export class BlueprintService implements BlueprintContract {
     }
     return blueprint;
   }
-
-  // ── Events ─────────────────────────────────────────────────────────────────
 
   /**
    * Announce the Blueprint and the placement.

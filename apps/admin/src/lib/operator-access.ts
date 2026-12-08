@@ -19,13 +19,13 @@ export type StaffArea = (typeof staffAreaSchema.options)[number];
 export type OperatorAccess = { readonly kind: 'founder' } | { readonly kind: 'staff'; readonly readAreas: readonly StaffArea[] };
 
 /** The environment identity mints a TEST staff session's permissions for (`@intafaced/auth` STAFF_TEST_ENV). */
-export const STAFF_TEST_ENV = 'local' as const;
+const STAFF_TEST_ENV = 'local' as const;
 
 /**
  * The staff area a module belongs to: a staff member sees the module when their session may read that area. Every module
  * names one area, so a new module cannot be shown to staff by omission (the type requires it).
  */
-export const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
+const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
   crm: 'accounts',
   accounts: 'accounts',
   support: 'accounts',

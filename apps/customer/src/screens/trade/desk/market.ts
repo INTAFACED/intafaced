@@ -95,7 +95,7 @@ export type NamedMode = (typeof NAMED_MODES)[number];
  * The modes the desk keeps its form on in. Limit-only and post-only take some orders; cancel-only takes none, and the
  * form stays so the person is told why in words before Confirm (`trade.mode_cancel_only`), and open orders still cancel.
  */
-export const DESK_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
+const DESK_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
 /**
  * Whether the desk offers Flatten (a market close): OPEN, or limit-only, whose allowed actions keep CLOSE. Post-only and
  * cancel-only refuse it at the service, so the button is not offered there.
@@ -133,6 +133,21 @@ export function toDeskMarkets(listings: readonly DeskListing[]): DeskMarket[] {
 
 /** "BTC/USDT" -> "BTC-USDT": the shape the desk route uses. */
 export const pairOf = (symbol: string): string => symbol.replace('/', '-');
+
+/**
+ * The venue market `symbol` names: the one listed exactly so, else the only one that reads the same in any case; none when
+ * nothing does, or when two do and the case can't tell them apart. An address writes a market in capitals (`/trade/futures/`
+ * and `/trade/spot/` route through `normalizePair`), while the venue keeps its own case (`xyz:TSLA-PERP`, `kPEPE-PERP`), so
+ * an exact match alone sends those markets' desks to another one.
+ */
+export function venueMarketNamed<M extends { symbol: string }>(markets: readonly M[], symbol: string | null): M | undefined {
+  if (symbol === null) return undefined;
+  const exact = markets.find((m) => m.symbol === symbol);
+  if (exact) return exact;
+  const wanted = symbol.toUpperCase();
+  const alike = markets.filter((m) => m.symbol.toUpperCase() === wanted);
+  return alike.length === 1 ? alike[0] : undefined;
+}
 
 /** The market a route pair names (`BTC-USDT`, any case or separator the router already normalised). */
 export function findMarket(markets: readonly DeskMarket[], pair: string): DeskMarket | undefined {

@@ -7,7 +7,8 @@
  * never an empty record that a write would then overwrite from version 0.
  * A refusal from the owner's caps (or a blank cap) comes back with its identity code, so the screen can say why nothing was saved.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import { useCallback, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
   SAVED_SCREENS_NAMESPACE,
@@ -21,9 +22,13 @@ import {
 } from '@intafaced/contracts/watchlists-preferences';
 import { useSession } from '../session';
 import { rebaseAndWrite, type CommitOutcome, type RecordIo, type RecordUpdate } from './rebase';
+import { callAs } from '../../shared/api';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
-export type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
-export type { CommitOutcome, RecordUpdate } from './rebase';
+type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
+export type { RecordUpdate } from './rebase';
 
 export interface RecordStore<T> {
   status: RecordStatus;
@@ -36,24 +41,24 @@ export interface RecordStore<T> {
 }
 
 /** The stored reply of a set: the record as the account now holds it, with the outcome. */
-export const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
+const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
 /** The stored reply of a saved-screens set (`trade.screens`). */
-export const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
+const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 /** The code inside a refusal: the identity code the service sent (`identity.watchlist_cap_exceeded`), else 'not-saved'. */
-export function refusalCode(message: string | undefined): string {
+function refusalCode(message: string | undefined): string {
   const match = /identity\.[a-z_]+|preferences\.version_conflict/.exec(message ?? '');
   return match ? match[0] : 'not-saved';
 }
 
 /** One account record (a namespace), read and written with compare-and-set. `read` checks a get; `stored` checks a set's reply. */
-export function useAccountRecord<T>(
+function useAccountRecord<T extends JsonValue>(
   namespace: string,
   schemas: { read: ZodType<{ version: number; value: T | null }>; stored: ZodType<{ version: number; value: T | null }> },
   requestId: (userId: string, ifVersion: number, value: T) => string,
   empty: T,
 ): RecordStore<T> {
-  const { api, userId } = useSession();
+  const { api, session, userId } = useSession();
   const [status, setStatus] = useState<RecordStatus>(userId ? 'loading' : 'signed-out');
   const [value, setValue] = useState<T>(empty);
   const [busy, setBusy] = useState(false);
@@ -75,40 +80,54 @@ export function useAccountRecord<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const reload = useCallback(() => {
-    ready.current = false;
-    if (!userId) {
-      version.current = 0;
-      saved.current = empty;
-      setValue(empty);
-      setStatus('signed-out');
-      return;
-    }
-    setStatus('loading');
-    void api.query('identity', 'preferences.get', { namespace }, schemas.read).then((result) => {
-      if (result.ok) adopt(result.data.version, result.data.value);
+  // The record is read when the room opens and again for a new session (a renewed sign-in included, which also gives a new
+  // api client) or namespace; signed out, it is empty.
+  const key = `account-record:${keyOf(session, userId, namespace)}`;
+  const read = useResource<{ version: number; value: T | null }>(
+    userId ? (signal) => callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schemas.read, { signal }) : held,
+    key,
+  );
+  const answer = read.resource.status === 'loading' ? null : read.resource;
+  const [seen, setSeen] = useState({ key, answer });
+  if (seen.key !== key || seen.answer !== answer) {
+    setSeen({ key, answer });
+    if (answer && answer !== seen.answer) {
+      if (answer.status === 'ready') adopt(answer.data.version, answer.data.value);
       else {
         ready.current = false;
         setStatus('error');
       }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, userId, namespace, adopt]);
+    } else if (!answer) {
+      // A read started (a new session, or `reload`): no write goes until it lands.
+      ready.current = false;
+      if (userId) setStatus('loading');
+      else if (seen.key !== key) {
+        version.current = 0;
+        saved.current = empty;
+        setValue(empty);
+        setStatus('signed-out');
+      }
+    }
+  }
 
-  useEffect(() => reload(), [reload]);
+  const readAgain = read.reload;
+  const reload = useCallback(() => {
+    ready.current = false;
+    readAgain();
+  }, [readAgain]);
 
   const send = async (update: RecordUpdate<T>): Promise<CommitOutcome> => {
     if (!userId) return { ok: false, code: 'auth.required' };
     if (!ready.current) return { ok: false, code: 'not-loaded' };
     const io: RecordIo<T> = {
       read: async () => {
-        const result = await api.query('identity', 'preferences.get', { namespace }, schemas.read);
+        const result = await callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schemas.read);
         return result.ok ? { version: result.data.version, value: result.data.value } : null;
       },
       write: async (next, ifVersion) => {
-        const result = await api.mutate(
-          'identity',
-          'preferences.set',
+        const result = await callAs(
+          api,
+          IDENTITY_PREFERENCES_SET,
           { namespace, value: next, ifVersion, clientRequestId: requestId(userId, ifVersion, next) },
           schemas.stored,
         );

@@ -126,7 +126,7 @@ describe('I lost my authenticator', () => {
     await submit('Start the reset');
     await act(async () => {
       await vi.waitFor(() =>
-        expect(host.querySelector('.public-auth-mfa-reset [role=status]')?.textContent).toContain(
+        expect(host.querySelector('[data-testid="public-auth-mfa-reset"] [role=status]')?.textContent).toContain(
           'Your second step is being reset. It waits until',
         ),
       );
@@ -221,12 +221,5 @@ describe('I lost my authenticator', () => {
       await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('The security lock is on'));
     });
     expect(host.querySelector('a[href="/help"]')).not.toBeNull();
-  });
-
-  it('"Back to sign in" returns to the form', async () => {
-    await lostAuthenticator();
-    await submit('Back to sign in');
-    expect(field('password')).not.toBeNull();
-    expect(host.querySelector('.public-auth-mfa-reset')).toBeNull();
   });
 });

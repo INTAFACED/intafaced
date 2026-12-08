@@ -15,7 +15,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAmount, formatAmount, mul } from '@intafaced/money-math';
 import { z } from 'zod';
-import { createApiClient } from '../shared/api';
+import { callAs, createApiClient } from '../shared/api';
+import { IDENTITY_AUTH_LOGIN } from '@intafaced/contracts/identity-auth-procedures';
 import { fmtAmount, fmtPct, fmtPrice, fmtUsd, fmtUsdChange } from './format';
 import { createPoller } from './poll';
 import { allMarketsSource, moversSource, portfolioSource, sparklinesSource, tickersSource, type DataEnv } from './queries';
@@ -51,9 +52,9 @@ describe.skipIf(!process.env.INTAFACED_LIVE)('live local stack', () => {
         return response;
       }) as typeof fetch,
     });
-    const login = await api.mutate(
-      'identity',
-      'auth.login',
+    const login = await callAs(
+      api,
+      IDENTITY_AUTH_LOGIN,
       { identifier: accounts.friend.email, password: accounts.friend.password },
       sessionSchema,
     );

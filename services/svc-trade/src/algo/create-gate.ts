@@ -172,7 +172,7 @@ function firstSliceQty(input: CreateTwapInput, lotSize: Amount, povVolume: Amoun
  * fee is priced at the bid, which is the touch a market sell would print against.
  * The fee asset is the asset the fill receives, matching `tradeFill`.
  */
-export async function childSliceCover(input: {
+async function childSliceCover(input: {
   readonly market: Market;
   readonly side: OrderSide;
   readonly qty: Amount;

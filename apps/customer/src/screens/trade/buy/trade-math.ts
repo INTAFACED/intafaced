@@ -6,7 +6,7 @@
  */
 import { SCALE, dec, fractionDigits, str, type Scaled } from '../../../data/decimal';
 
-export { dec, str, SCALE, fractionDigits };
+export { dec, str, fractionDigits };
 export type { Scaled };
 
 /** a * b at 18 places, rounded down. */

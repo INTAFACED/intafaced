@@ -10,6 +10,7 @@ import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pErasure } from './erasure.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P2P EXPORT AND ERASURE — stage 1.
@@ -193,7 +194,7 @@ describe('p2p export and erasure', () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, ledger, bus, options);
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
     erasure = new P2pErasure(sql);
     await seedPaymentRails();
   });

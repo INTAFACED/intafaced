@@ -66,6 +66,58 @@ pub trait HoldingsHistory: Send + Sync {
     ) -> Result<Holdings, HistoryError>;
 }
 
+/// The holdings history of a person whose money the partner bank holds (#11940): the ledger holds no line of it, so it
+/// is the partner's own figures now and its own record of every move since `from_ms`, each line sorted by the kind the
+/// person's history gives it (`activity::feed::partner::lines`): a pay-in is a deposit, a payout a withdrawal, the
+/// partner's fee a fee, a move between their own accounts nets to zero. A figure the partner has not reported fails
+/// the read: never 0.
+pub fn partner_holdings(
+    user_id: &str,
+    balances: &[crate::partner::Balance],
+    record: &[crate::partner::Move],
+    from_ms: i64,
+) -> Result<Holdings, String> {
+    let mut holdings: Vec<(String, Amount)> = Vec::new();
+    for b in balances {
+        let Some(amount) = b.amount.filter(|_| !b.unavailable && b.as_of.is_some()) else {
+            return Err(format!(
+                "the partner has not reported {}",
+                b.account.asset_id
+            ));
+        };
+        match holdings.iter_mut().find(|(a, _)| *a == b.account.asset_id) {
+            Some((_, held)) => *held += amount,
+            None => holdings.push((b.account.asset_id.clone(), amount)),
+        }
+    }
+    let names = std::collections::BTreeMap::new();
+    let movements = record
+        .iter()
+        .filter(|m| m.moved_at.0 >= from_ms)
+        .flat_map(|m| crate::activity::feed::partner::lines(user_id, m, &names))
+        .map(|line| {
+            let (inflow, outflow) = if line.direction == "in" {
+                (line.amount, Amount::ZERO)
+            } else {
+                (Amount::ZERO, line.amount)
+            };
+            Movement {
+                asset_id: line.asset,
+                module: "partner".to_owned(),
+                reason: line.kind.to_owned(),
+                bucket_start: line.posted_at.0,
+                inflow,
+                outflow,
+                fee: Amount::ZERO,
+            }
+        })
+        .collect();
+    Ok(Holdings {
+        holdings,
+        movements,
+    })
+}
+
 /// Nothing wired: every read fails.
 pub struct NoHistory;
 
@@ -266,6 +318,10 @@ fn leg_of(module: &str, reason: &str) -> Option<Leg> {
             Some(Leg::Withdrawals)
         }
         "market/market.listing_fee" | "market/market.premium_placement" => Some(Leg::Fees),
+        // The partner bank's own moves (`partner_holdings`), by the kind its history gives them.
+        "partner/deposit" => Some(Leg::Deposits),
+        "partner/withdrawal" => Some(Leg::Withdrawals),
+        "partner/fee" => Some(Leg::Fees),
         "trade/trade.fill"
         | "trade/trade.fill.mm_maker"
         | "trade/trade.fill.buyback"
@@ -1037,5 +1093,93 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert!(parse_holdings(&bad).is_err());
+    }
+
+    /// #11940: a partner-held person's history is the partner's own record. Day 1.5: 1000 USDT paid in. Day 2.5: 200
+    /// moved to their own Space. Day 3.5: 100 sent out, with the partner's 1 fee. Another person's move is not theirs.
+    #[test]
+    fn a_partner_held_record_sorts_a_pay_in_a_payout_the_partners_fee_and_an_own_move_into_their_legs()
+     {
+        use crate::partner::{AccountRef, Balance, FEES_OWNER, Move, PAY_INS_OWNER, PAYOUTS_OWNER};
+        const ME: &str = "me";
+        let main = AccountRef::main(ME, "USDT");
+        let space = AccountRef {
+            space_id: Some("space-1".to_owned()),
+            ..main.clone()
+        };
+        let mv = |id: &str, from: &AccountRef, to: &AccountRef, amount: &str, at: i64| Move {
+            id: id.to_owned(),
+            key: id.to_owned(),
+            from: from.clone(),
+            to: to.clone(),
+            amount: parse_amount(amount).unwrap(),
+            moved_at: Instant(at),
+            label: "TEST partner",
+            payees: None,
+            sent_to: None,
+        };
+        let record = vec![
+            mv(
+                "m0",
+                &AccountRef::main(PAY_INS_OWNER, "USDT"),
+                &main,
+                "5",
+                day(0, 12),
+            ),
+            mv(
+                "m1",
+                &AccountRef::main(PAY_INS_OWNER, "USDT"),
+                &main,
+                "1000",
+                day(1, 12),
+            ),
+            mv("m2", &main, &space, "200", day(2, 12)),
+            mv(
+                "m3",
+                &main,
+                &AccountRef::main(PAYOUTS_OWNER, "USDT"),
+                "100",
+                day(3, 12),
+            ),
+            mv(
+                "m4",
+                &main,
+                &AccountRef::main(FEES_OWNER, "USDT"),
+                "1",
+                day(3, 12),
+            ),
+        ];
+        let reported = |account: &AccountRef, amount: &str| Balance {
+            account: account.clone(),
+            amount: Some(parse_amount(amount).unwrap()),
+            as_of: Some(Instant(day(5, 0))),
+            unavailable: false,
+            label: "TEST partner",
+        };
+        let balances = vec![reported(&main, "704"), reported(&space, "200")];
+        let held = partner_holdings(ME, &balances, &record, day(1, 0)).unwrap();
+        // The pay-in before the range is not a movement in it.
+        assert_eq!(held.movements.len(), 5);
+        let out = value_over_time(&inputs(vec![held], samples(), false, &[]));
+        assert_eq!(
+            values(&out),
+            vec![s("5"), s("1005"), s("1005"), s("904"), s("904")]
+        );
+        let b = &out.bridge;
+        assert_eq!(b.opening.map(format_amount), s("5"));
+        assert_eq!(b.deposits.map(format_amount), s("1000"));
+        assert_eq!(b.withdrawals.map(format_amount), s("100"));
+        assert_eq!(b.fees.map(format_amount), s("1"));
+        assert_eq!(b.other_flows.map(format_amount), s("0"));
+        assert_eq!(b.market_move.map(format_amount), s("0"));
+        assert_eq!(b.closing.map(format_amount), s("904"));
+
+        // A figure the partner has not reported fails the read: never 0.
+        let unknown = Balance {
+            amount: None,
+            as_of: None,
+            ..reported(&main, "0")
+        };
+        assert!(partner_holdings(ME, &[unknown], &record, day(1, 0)).is_err());
     }
 }

@@ -1,18 +1,18 @@
 // volt-room: /help/category/:id
 // volt-room: /help/section/:id
 import type { ReactNode } from 'react';
+import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { ReadingTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { SUPPORT_KB_LIBRARY } from '@intafaced/contracts/support-desk-settings-procedures';
 import { SUPPORT_HELP_CENTRE_OFF } from '@intafaced/contracts/support-help-centre';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
-import type { ApiResult } from '../../../shared/api';
-import { readContract } from '../../../shared/contract-call';
+import { callAs, type ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { helpCopy as copy } from '../help-copy';
 import { helpHref } from '../help-guards';
-import { HELP_SECTION_WINDOW, helpCategoryHref, helpSectionHref, helpSectionRead, type HelpLibraryPath } from '../help-library';
+import { HELP_SECTION_WINDOW, helpCategoryHref, helpSectionAnswer, helpSectionHref, type HelpLibraryPath } from '../help-library';
 import { FailureNote } from '../../more';
 import { ContactSupport } from './ContactSupport';
 
@@ -151,7 +151,7 @@ function SectionPage({ id }: { id: string }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const page = useResource(
-    (signal) => readContract(api, helpSectionRead, { sectionId: id, limit: HELP_SECTION_WINDOW }, { signal }),
+    (signal) => callAs(api, SUPPORT_KB_SECTION, { sectionId: id, limit: HELP_SECTION_WINDOW }, helpSectionAnswer, { signal }),
     `help-section:${id}:${userId ?? 'public'}`,
   );
   const read = page.resource;

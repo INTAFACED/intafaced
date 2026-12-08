@@ -56,14 +56,17 @@ export const FOCUS_CLEARANCE = 8;
 /**
  * How far to scroll so a focused box clears the bars: positive scrolls down (the box is under a bottom bar), negative up
  * (under a top bar), 0 when it is clear. `topEdge` is where the top bars end, `bottomEdge` where the bottom bars start,
- * both in viewport pixels from each bar's own box, so a floating bar's offset from the edge counts. A box taller than the
+ * both in viewport pixels from each bar's own box, so a floating bar's offset from the edge counts. A box that fits
+ * between them with less than `gap` to spare splits what spare there is, so it clears both bars; a box taller than the
  * space between them keeps its top in view.
  */
 export function focusScroll(
   box: { top: number; bottom: number },
   { topEdge, bottomEdge }: { topEdge: number; bottomEdge: number },
-  gap = FOCUS_CLEARANCE,
+  clearance = FOCUS_CLEARANCE,
 ): number {
+  const spare = bottomEdge - topEdge - (box.bottom - box.top);
+  const gap = spare >= 0 ? Math.min(clearance, spare / 2) : clearance;
   if (box.top < topEdge + gap) return box.top - topEdge - gap;
   if (box.bottom > bottomEdge - gap) return Math.min(box.bottom - bottomEdge + gap, box.top - topEdge - gap);
   return 0;

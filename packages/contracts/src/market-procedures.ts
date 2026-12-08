@@ -106,8 +106,6 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
-// ── Shapes ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const MARKET_VENDOR_STATUSES = ['applied', 'approved', 'rejected', 'suspended'] as const;
 const vendorStatus = z.enum(MARKET_VENDOR_STATUSES);
 
@@ -210,7 +208,21 @@ export const marketListingDetailSchema = z
         periodSeconds: z.number().int().positive().nullable(),
       })
       .strict(),
-    performance: z.object({ reported: z.literal(false) }).strict(),
+    /**
+     * The seller's track record from stored fills: how many fills of their own orders svc-trade settled, and when the
+     * first was. A count, never a return or a profit. `reported: false` when svc-market can't read it; never zero.
+     */
+    performance: z.union([
+      z.object({ reported: z.literal(false) }).strict(),
+      z
+        .object({
+          reported: z.literal(true),
+          basis: z.literal('seller_own_fills'),
+          fills: z.number().int().nonnegative(),
+          firstFillAt: z.string().datetime().nullable(),
+        })
+        .strict(),
+    ]),
   })
   .strict();
 export type MarketListingDetail = z.output<typeof marketListingDetailSchema>;
@@ -300,8 +312,6 @@ export const marketSignalVettingSchema = z.object({
 });
 export type MarketSignalVetting = z.output<typeof marketSignalVettingSchema>;
 
-// ── The callers' checks over an answer ────────────────────────────────────────────────────────────────────────────
-
 /** A check over a reply its schema already parsed, read again by that schema here so the rule is typed without a cast. */
 const holdsOn =
   <S extends z.ZodType>(schema: S, rule: (reply: z.output<S>) => boolean) =>
@@ -350,8 +360,6 @@ const PURCHASE_ID_SAMPLES = [
   { verdict: 'accept', input: { purchaseId: ID } },
   { verdict: 'refuse', input: {} },
 ] as const;
-
-// ── A vendor's application and slots ──────────────────────────────────────────────────────────────────────────────
 
 /**
  * Apply to be a vendor. One application per account; status is not an input. Named `applyAsVendor` rather than `apply`
@@ -425,8 +433,6 @@ export const MARKET_SLOTS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ── Sellers ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /**
  * One listed vendor's public profile. NOT_FOUND covers every "you cannot see this vendor" (unknown, never approved,
  * suspended, no slot, unstaked) with no code, so nobody can tell which; it is not a named refusal.
@@ -458,8 +464,6 @@ export const MARKET_LISTED = defineProcedure({
   output: z.array(marketPublicVendorSchema),
   samples: LIMIT_SAMPLES,
 });
-
-// ── Listings ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Whether this deployment has a house commission rate, and the held-purchase refund terms. Blank config is the
@@ -589,8 +593,8 @@ export const MARKET_MY_LISTINGS = defineProcedure({
 
 /**
  * One shopfront listing by id. Unknown and not-on-the-shopfront are both `market.listing_not_found`; a blank commission
- * is `market.commission_not_configured`, before the read. No seller user id. Performance is unreported: a listing stores
- * no source to read it from.
+ * is `market.commission_not_configured`, before the read. No seller user id. Performance is the seller's track record
+ * from stored fills (svc-trade), or unreported when it can't be read.
  */
 export const MARKET_LISTING = defineProcedure({
   ...base,
@@ -664,8 +668,6 @@ export const MARKET_LISTINGS_BY_CATEGORY = defineProcedure({
     { verdict: 'refuse', input: { category: 7 } },
   ],
 });
-
-// ── Purchases and refunds ─────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * One period or one-time purchase. `purchaseId` is the buyer's, so a retry is the same purchase. A blank commission
@@ -795,8 +797,6 @@ export const MARKET_SUBSCRIPTION_ACCESS = defineProcedure({
 });
 export type MarketSubscriptionAccess = z.output<typeof MARKET_SUBSCRIPTION_ACCESS.output>;
 
-// ── Reviews ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** A buyer reviews a settled purchase once. `clientRequestId` makes a retry the same review. */
 export const MARKET_REVIEWS_SUBMIT = defineProcedure({
   ...base,
@@ -845,8 +845,6 @@ export const MARKET_REVIEWS_LIST = defineProcedure({
     { verdict: 'refuse', input: { limit: 20 } },
   ],
 });
-
-// ── Signals ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The owner's provider criteria. `set: false` while they are blank, when every publish refuses. */
 export const MARKET_SIGNALS_CRITERIA = defineProcedure({
@@ -1017,8 +1015,6 @@ export const MARKET_SIGNALS_EARNINGS = defineProcedure({
     { verdict: 'refuse', input: { from: '2026-11-01T00:00:00Z' } },
   ],
 });
-
-// ── The operator desk ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The operator queue: undecided applications, oldest first, unless a status is named. Omit `limit` and it refuses. */
 export const MARKET_LIST_APPLICATIONS = defineProcedure({

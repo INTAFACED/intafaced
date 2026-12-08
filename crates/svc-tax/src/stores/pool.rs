@@ -1,7 +1,7 @@
 //! svc-tax's Postgres pool is the kit's (`service_kit::pg`); a database failure reaches a caller as
 //! `Failure::Internal` with the message the TypeScript service sent.
 
-pub use service_kit::pg::{Conn, DbError, Pool};
+pub use service_kit::pg::{DbError, Pool};
 
 use crate::tax::Failure;
 

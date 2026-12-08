@@ -26,6 +26,7 @@ import {
   type ExplorerTxsPage,
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 export { BlockerNote, NoteRow, refusalWords, short } from './parts';
 
@@ -34,13 +35,13 @@ function useExplorer() {
   const { t, renderedLocale } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
-  const when = (date: Date) => date.toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
-  const clock = (date: Date) => date.toLocaleTimeString(renderedLocale, { timeStyle: 'short' });
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
+  const clock = (date: Date) => localeTime(date, { timeStyle: 'short' }, renderedLocale);
   return { t, api, transport, when, clock };
 }
 
 /** Exact share used, to two places, with no float: gas used and the limit are whole numbers as decimal strings. */
-export function percentOf(used: bigint, limit: bigint): string | null {
+function percentOf(used: bigint, limit: bigint): string | null {
   if (limit <= 0n) return null;
   const scaled = (used * 10_000n) / limit;
   return `${scaled / 100n}.${(scaled % 100n).toString().padStart(2, '0')}`;
@@ -50,7 +51,7 @@ export function percentOf(used: bigint, limit: bigint): string | null {
  * The gas tracker: the newest canonical block's base fee in gwei and how full the listed canonical blocks were. Reorged
  * blocks are left out of both, since they are no longer part of the chain.
  */
-export function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
+function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
   const canonical = rows.filter((row) => !row.orphaned);
   const newest = canonical[0];
   const used = canonical.reduce((sum, row) => sum + BigInt(row.gasUsed), 0n);

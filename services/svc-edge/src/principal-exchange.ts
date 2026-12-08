@@ -45,7 +45,7 @@ import {
  * This module is the join. It is the only place in the system that turns proof
  * of identity into authority, so its failure modes are the platform's.
  *
- * ── The rule that matters more than the happy path ──────────────────────────
+ * ── The rule that matters more than the happy path
  *
  * `x-intafaced-*` headers are the edge's vocabulary, not the caller's. A client
  * that sends `x-intafaced-principal` is either confused or attacking, and the
@@ -514,7 +514,11 @@ export async function exchangePrincipal(
 
   // A key bound to a sub-account (its token carries `sub_account`, set by identity from the key's own record, never
   // from what the caller sent) reaches only the routes that answer for that sub-account (DV-sub-accounts-01).
-  if (presentedApiKey && principal.sub_account !== undefined && !subAccountKeyRouteAllowed(options.request)) {
+  if (
+    (presentedApiKey || principal.kid !== undefined) &&
+    principal.sub_account !== undefined &&
+    !subAccountKeyRouteAllowed(options.request)
+  ) {
     return { headers: forward, principal: null, rejected: 'invalid', apiKeyRefusal: API_KEY_DENIED };
   }
 

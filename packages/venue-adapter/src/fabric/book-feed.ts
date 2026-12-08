@@ -5,9 +5,7 @@ import { VenueLatencyGrader } from './latency.js';
 /**
  * THE MAINTAINED BOOK — subscribe, buffer, snapshot, and resnapshot on a gap.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE ORDER OF OPERATIONS IS THE WHOLE FILE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * 1. **Open the stream.**
  * 2. **Buffer everything it sends.**
@@ -26,9 +24,7 @@ import { VenueLatencyGrader } from './latency.js';
  * That is the single most expensive bug available in this package, and the only
  * defence is doing these five steps in this order.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * RESNAPSHOTTING IS BOUNDED
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A venue that is genuinely broken will gap, resnapshot, and gap again — and an
  * unbounded loop turns that into a request storm that gets us rate-limited or

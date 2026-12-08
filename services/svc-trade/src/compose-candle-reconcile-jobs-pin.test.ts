@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { tradeEnvOf } from './__tests__/entry.js';
 
 /**
  * Unit card — compose stack passes candle and reconcile jobs into svc-trade
@@ -47,23 +48,19 @@ function tradeComposeBlock(): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-function countAssignments(source: string, name: string): number {
-  const re = new RegExp(`^\\s*${name}:`, 'gm');
-  return source.match(re)?.length ?? 0;
-}
-
 describe('compose passes candle and reconcile jobs into svc-trade', () => {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const envTs = readFileSync(join(ROOT, 'services/svc-trade/src/env.ts'), 'utf8');
   const block = tradeComposeBlock();
 
   it('env.ts still declares both jobs default OFF (schema-only until compose names them)', () => {
-    expect(envTs).toMatch(/TRADE_CANDLE_JOBS_ENABLED:[\s\S]{0,200}?\.default\(\s*false\s*\)/);
-    expect(envTs).toMatch(/TRADE_RECONCILE_JOBS_ENABLED:[\s\S]{0,200}?\.default\(\s*false\s*\)/);
-    expect(envTs).toMatch(/TRADE_CANDLE_JOBS_MARKET_IDS:\s*z\.string\(\)\.default\(''\)/);
-    expect(envTs).toMatch(/TRADE_CANDLE_JOBS_TIMEFRAMES:\s*z\.string\(\)\.default\(''\)/);
-    expect(envTs).not.toMatch(/TRADE_CANDLE_JOBS_TIMEFRAMES:\s*z\.string\(\)\.default\('1m'\)/);
-    expect(envTs).toMatch(/TRADE_CANDLE_JOBS_LIMIT:\s*z\.string\(\)\.default\(''\)\.transform\(parseOwnerIntegerEnv\)/);
+    const unset = tradeEnvOf();
+    expect(unset.TRADE_CANDLE_JOBS_ENABLED).toBe(false);
+    expect(unset.TRADE_RECONCILE_JOBS_ENABLED).toBe(false);
+    expect(unset.TRADE_CANDLE_JOBS_MARKET_IDS).toBe('');
+    // No invented 1m timeframe and no invented limit: blank stays blank, and the limit reads null.
+    expect(unset.TRADE_CANDLE_JOBS_TIMEFRAMES).toBe('');
+    expect(unset.TRADE_CANDLE_JOBS_LIMIT).toBeNull();
+    expect(tradeEnvOf({ TRADE_CANDLE_JOBS_LIMIT: 'nope' }).TRADE_CANDLE_JOBS_LIMIT).toBeNull();
+    expect(tradeEnvOf({ TRADE_CANDLE_JOBS_LIMIT: '200' }).TRADE_CANDLE_JOBS_LIMIT).toBe(200);
   });
 
   it('compose svc-trade block passes unique keys once with jobs OFF and empty market ids', () => {
@@ -81,25 +78,5 @@ describe('compose passes candle and reconcile jobs into svc-trade', () => {
     expect(block).toMatch(/TRADE_CANDLE_JOBS_LIMIT:\s*\$\{TRADE_CANDLE_JOBS_LIMIT:-\}/);
     expect(block).not.toMatch(/TRADE_CANDLE_JOBS_ENABLED:\s*\$\{TRADE_CANDLE_JOBS_ENABLED:-true\}/);
     expect(block).not.toMatch(/TRADE_RECONCILE_JOBS_ENABLED:\s*\$\{TRADE_RECONCILE_JOBS_ENABLED:-true\}/);
-  });
-
-  it('names each key once in compose (no duplicate assignments)', () => {
-    for (const key of KEYS) {
-      expect(countAssignments(compose, key.name), `${key.name} must appear once`).toBe(1);
-      expect(countAssignments(block, key.name), `${key.name} must appear once on svc-trade`).toBe(1);
-    }
-  });
-
-  it('does not restamp MM seed, algo, convert, copy, futures, OTC, options, slippage', () => {
-    expect(block).toMatch(/TRADE_MARKET_SLIPPAGE_CAP_BPS:\s*\$\{TRADE_MARKET_SLIPPAGE_CAP_BPS:-\}/);
-    expect(block).toMatch(/TRADE_FUTURES_ENABLED:\s*\$\{TRADE_FUTURES_ENABLED:-false\}/);
-    expect(block).toMatch(/TRADE_FUTURES_JOBS_ENABLED:\s*\$\{TRADE_FUTURES_JOBS_ENABLED:-false\}/);
-    expect(block).toMatch(/TRADE_MM_SEED_ENABLED:\s*\$\{TRADE_MM_SEED_ENABLED:-false\}/);
-    expect(block).toMatch(/TRADE_ALGO_JOBS_ENABLED:\s*\$\{TRADE_ALGO_JOBS_ENABLED:-false\}/);
-    expect(block).toMatch(/TRADE_CONVERT_ENABLED:\s*\$\{TRADE_CONVERT_ENABLED:-true\}/);
-    expect(block).toMatch(/TRADE_CONVERT_QUOTE_TTL_MS:\s*\$\{TRADE_CONVERT_QUOTE_TTL_MS:-\}/);
-    expect(block).toMatch(/TRADE_COPY_FEE_SHARE_LAW:\s*\$\{TRADE_COPY_FEE_SHARE_LAW:-\}/);
-    expect(block).toMatch(/TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:\s*\$\{TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:-\}/);
-    expect(block).toMatch(/TRADE_OTC_DESK_LAW:\s*\$\{TRADE_OTC_DESK_LAW:-\}/);
   });
 });

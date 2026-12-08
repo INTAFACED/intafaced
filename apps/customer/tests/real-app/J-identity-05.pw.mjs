@@ -11,6 +11,7 @@ import {
   api,
   fund,
   json,
+  mailedAnywhere,
   mailedCodes,
   mailedLines,
   nextMailedCode,
@@ -512,6 +513,11 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   await elsewhere.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 });
   await elsewhere.goto('/uc/safe');
   await expect(elsewhere.getByRole('button', { name: 'Start authenticator setup', exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  // The agent never sees it, in any inbox either: long after the send, the whole outbox carries the token once, on the
+  // person's own mail (a copy to the agent or anyone else would show here).
+  const carriers = mailedAnywhere(token);
+  expect(carriers, 'mail lines carrying the recovery token').toHaveLength(1);
+  expect(carriers[0]).toContain(` email=${who.email.replace(/\s+/g, '')} `);
   await lost.close();
 });
 
@@ -653,7 +659,7 @@ test.describe('recovery keys', () => {
     test.setTimeout(120_000);
     const { keys, card } = await setUpRecovery(page, browser);
     expect(keys).toHaveLength(2);
-    for (const key of keys) expect(key).toMatch(/^INTAFACED-RECOVERY-KEY-1\.[A-Za-z0-9_-]+$/);
+    for (const key of keys) expect(key).toMatch(/^INTAFACED-RECOVERY-KEY-2\.[A-Za-z0-9_-]+$/);
     // Revoking a key takes it out at once: the setup no longer reaches its threshold.
     await card.getByRole('button', { name: 'Revoke the key for Friend', exact: true }).click();
     await card.getByRole('button', { name: 'Confirm with a passkey', exact: true }).click();
@@ -733,10 +739,10 @@ test.describe('recovery keys', () => {
     // A one-key plan: the number of keys that must sign, not a screenshot tolerance.
     const oneKey = 1;
     // Where each service declares its recovery doors: the bank's door lists each call by its path, identity's router
-    // declares each as a procedure.
+    // declares each as a procedure or mounts it from its record.
     const RECOVERY_ROUTERS = [
       ['bank', 'crates/svc-bank/src/door/calls.rs', /^\s+path: "recovery\./gm],
-      ['identity', 'services/svc-identity/src/recovery-keys-router.ts', /^\s+\w+:\s*\w*[pP]rocedure\b/gm],
+      ['identity', 'services/svc-identity/src/recovery-keys-router.ts', /^\s+\w+:\s*(?:\w*[pP]rocedure\b|mountRecord\()/gm],
     ];
     const RECOVERY_DOORS = [
       ['bank', 'query', 'recovery.estates', undefined, 'bank.recovery_staff_forbidden'],

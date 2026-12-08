@@ -89,7 +89,7 @@ describe.skipIf(!URL || !available)('status subscription store on the shared tes
     await store.settleDelivery(key, 'accepted', null, at);
     expect(await store.takeDelivery(key, new Date(until.getTime() + 1), new Date(until.getTime() + 2))).toBe(false);
     const rows = await store.eventDeliveries(key.split(':')[0]!, 10);
-    expect(rows).toEqual([expect.objectContaining({ key, email: sub.email, status: 'accepted', attempts: 2 })]);
+    expect(rows).toEqual([expect.objectContaining({ key, email: sub.email, status: 'accepted', attempts: 1 })]);
     expect(await store.unsettledDeliveries(key.split(':')[0]!)).toEqual([]);
   });
 

@@ -40,23 +40,37 @@ const assetCodeSchema = z
   .regex(/^[A-Za-z0-9]{2,12}$/, 'an asset code like USDT')
   .transform((v) => v.toUpperCase());
 
+/**
+ * An amount and an asset code as svc-pay answers them: the saved rule, already trimmed and upper-cased by the input
+ * schemas above, so the answer holds the stored text exactly and rewrites nothing.
+ */
+const savedAmountSchema = z
+  .string()
+  .regex(/^\d{1,20}(\.\d{1,18})?$/, 'an amount like 25 or 0.5')
+  .refine((v) => /[1-9]/.test(v), 'must be greater than zero');
+const savedAssetCodeSchema = z.string().regex(/^[A-Z0-9]{2,12}$/, 'an upper-case asset code like USDT');
+
 /** One method as the business set it. A rule asset is named exactly when a minimum or a maximum is. */
-export const checkoutMethodRuleSchema = z
-  .object({
-    method: checkoutMethodIdSchema,
-    enabled: z.boolean(),
-    ruleAsset: assetCodeSchema.nullable(),
-    minAmount: ruleAmountSchema.nullable(),
-    maxAmount: ruleAmountSchema.nullable(),
-  })
-  .strict()
-  .superRefine((rule, ctx) => {
-    const hasBound = rule.minAmount !== null || rule.maxAmount !== null;
-    if (hasBound && rule.ruleAsset === null)
-      ctx.addIssue({ code: 'custom', path: ['ruleAsset'], message: 'name the asset the minimum and maximum are in' });
-    if (!hasBound && rule.ruleAsset !== null)
-      ctx.addIssue({ code: 'custom', path: ['ruleAsset'], message: 'an asset needs a minimum or a maximum' });
-  });
+const ruleSchemaOf = (assetCode: z.ZodType<string>, amount: z.ZodType<string>) =>
+  z
+    .object({
+      method: checkoutMethodIdSchema,
+      enabled: z.boolean(),
+      ruleAsset: assetCode.nullable(),
+      minAmount: amount.nullable(),
+      maxAmount: amount.nullable(),
+    })
+    .strict()
+    .superRefine((rule, ctx) => {
+      const hasBound = rule.minAmount !== null || rule.maxAmount !== null;
+      if (hasBound && rule.ruleAsset === null)
+        ctx.addIssue({ code: 'custom', path: ['ruleAsset'], message: 'name the asset the minimum and maximum are in' });
+      if (!hasBound && rule.ruleAsset !== null)
+        ctx.addIssue({ code: 'custom', path: ['ruleAsset'], message: 'an asset needs a minimum or a maximum' });
+    });
+export const checkoutMethodRuleSchema = ruleSchemaOf(assetCodeSchema, ruleAmountSchema);
+/** A rule as the service answers it (`savedAmountSchema`, `savedAssetCodeSchema`). */
+const checkoutMethodRuleViewSchema = ruleSchemaOf(savedAssetCodeSchema, savedAmountSchema);
 export type CheckoutMethodRule = z.infer<typeof checkoutMethodRuleSchema>;
 
 export const checkoutMethodConnectionSchema = z.discriminatedUnion('state', [
@@ -80,7 +94,7 @@ export const checkoutMethodsSchema = z
     methods: z.array(
       z
         .object({
-          rule: checkoutMethodRuleSchema,
+          rule: checkoutMethodRuleViewSchema,
           connection: checkoutMethodConnectionSchema,
           /** The payment currencies this method is for. */
           currencies: z.enum(['crypto', 'fiat']),

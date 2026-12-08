@@ -4,11 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   coinHref,
   customerRoomHref,
+  inboxRoomHref,
   deskPairLabel,
   findRoom,
   resolveAlias,
-  roomPath,
-  roomTitle,
   rooms,
   safeReturnTo,
   searchRooms,
@@ -91,6 +90,14 @@ it('lists a room searched by its own title before any room that only mentions it
   expect(searchRooms('payments', 'Business')[0]?.path).toBe('/pay/payments');
 });
 
+it('lets a message lead to a Web3 room, but never to the Team desk, and never makes either a sign-in return target', () => {
+  expect(inboxRoomHref('/wallet/venue')).toBe('/wallet/venue');
+  expect(customerRoomHref('/wallet/venue')).toBeUndefined();
+  expect(safeReturnTo('/wallet/venue')).toBe('/home');
+  expect(inboxRoomHref('/money')).toBe('/money');
+  for (const path of ['/ops', '/platform', '//external.invalid', '/nowhere-at-all']) expect(inboxRoomHref(path), path).toBeUndefined();
+});
+
 it('keeps parked and team rooms out of sign-in return targets even though parked rooms are searchable', () => {
   for (const path of ['/chain', '/dex', '/protocol', '/ops', '/platform']) {
     expect(customerRoomHref(path), path).toBeUndefined();
@@ -166,6 +173,21 @@ describe('resolveAlias (UI-SPEC 3.2)', () => {
     expect(resolve('/exchange/BTC%2FUSDT')).toBe('/trade/spot/BTC-USDT');
     expect(resolve('/exchange/btc%2fusdt', '?x=1')).toBe('/trade/spot/BTC-USDT?x=1');
   });
+  it('opens the futures desk on the contract its address names', () => {
+    expect(resolve('/trade/futures/BTC-PERP')).toBe('/trade/futures?symbol=BTC-PERP');
+    expect(resolve('/trade/futures/eth-perp', '?from=markets')).toBe('/trade/futures?from=markets&symbol=ETH-PERP');
+    expect(resolve('/trade/futures')).toBeUndefined();
+  });
+  it("forwards the desk's old address to it, on the market its link names", () => {
+    expect(resolve('/trade/perps')).toBe('/trade/futures');
+    expect(resolve('/trade/perps', '?symbol=ETH-PERP')).toBe('/trade/futures?symbol=ETH-PERP');
+  });
+  it('forwards the old Data downloads address under Trade to its place under Developers (issue 14349)', () => {
+    expect(resolve('/trade/markets/downloads')).toBe('/developers/downloads');
+    expect(resolve('/trade/markets/downloads', '?kind=trades')).toBe('/developers/downloads?kind=trades');
+    expect(findRoom('/developers/downloads')?.alias).toBeUndefined();
+    expect(resolve('/developers/downloads')).toBeUndefined();
+  });
   it('maps the old order and record pages onto Activity tabs', () => {
     expect(resolve('/uc/record')).toBe('/money/activity');
     expect(resolve('/uc/record', '?tab=trades')).toBe('/money/activity?tab=trades');
@@ -211,6 +233,7 @@ describe('route table', () => {
       ['/exchange', '/trade'],
       ['/exchange/BTC-USDT', '/trade/spot/BTC-USDT'],
       ['/uc', '/uc/account'],
+      ['/account', '/uc/account'],
       ['/uc/trade', '/view'],
       ['/helplist', '/help'],
       ['/reg', '/register'],
@@ -232,15 +255,9 @@ describe('route table', () => {
     expect([...ids].sort()).toEqual(Object.keys(screens).sort());
     for (const id of ids) {
       if (id === 'home') continue;
-      expect(existsSync(fileURLToPath(new URL(`../screens/${id}/index.tsx`, import.meta.url))), id).toBe(true);
+      const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
+      expect(at(`../features/${id}/screen`) || at(`../screens/${id}`), id).toBe(true);
     }
-  });
-  it('resolves the new top-level routes to their screens', () => {
-    expect(findRoom('/coin/BTC')?.screen).toBe('coin');
-    expect(findRoom('/trade/spot/BTC-USDT')?.screen).toBe('trade/desk');
-    expect(findRoom('/money/activity')?.screen).toBe('money');
-    expect(findRoom('/trade/buy')?.screen).toBe('trade/buy');
-    expect(findRoom('/pay/send')?.screen).toBe('pay');
   });
 });
 
@@ -256,15 +273,6 @@ it('a coin link needs a session for the coin page, so a signed-out visitor gets 
   expect(coinHref('BTC', 'simple')).toBe('/coin/BTC');
   expect(coinHref('BTC', 'simple', null, false)).toBe('/trade/buy?asset=BTC');
   expect(coinHref('BTC', 'pro', 'BTC/USDT', false)).toBe('/trade/spot/BTC-USDT');
-});
-
-it('gives each searchable room the place it lives, as "Door > Room"; parked Web3 rooms sit under More', () => {
-  const earn = findRoom('/bank/earn')!;
-  expect(roomPath(earn, 'en')).toBe(`Money > ${roomTitle(earn, 'en')}`);
-  const chain = findRoom('/chain')!;
-  expect(roomPath(chain, 'en')).toBe(`More > ${roomTitle(chain, 'en')}`);
-  // Rooms outside every door (a person setting, a public page) have no path.
-  expect(roomPath(findRoom('/view')!, 'en')).toBeUndefined();
 });
 
 it('resolves each reserved Academy segment to its own row before the reader pattern (AC-order-01)', () => {

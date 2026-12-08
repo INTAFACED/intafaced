@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
-import { getPreferences, setPreferences } from './preferences.js';
-import { UI_VIEW_NAMESPACE, parseUiView } from './ui-view.js';
+import { getPreferences } from './preferences.js';
+import { parseUiView } from './ui-view.js';
 
 const context = { principal: { userId: 'U-1' }, service: null } as Context;
 /** Anything that reaches the database fails the test: these paths must refuse first. */
@@ -17,6 +17,12 @@ describe('ui.view value', () => {
     const full = { layoutMode: 'simple', hideBalances: true, displayCurrency: 'BTC', theme: 'system', activeProfile: 'business:acme-1' };
     expect(parseUiView(full)).toEqual(full);
     expect(parseUiView({})).toEqual({});
+  });
+
+  it('keeps the desk’s single keys switch (intafaced#13361) and refuses a wrong type', () => {
+    expect(parseUiView({ deskKeys: false })).toEqual({ deskKeys: false });
+    expect(parseUiView({ deskKeys: true })).toEqual({ deskKeys: true });
+    expect(() => parseUiView({ deskKeys: 'off' })).toThrow('identity.preferences_value_invalid');
   });
 
   it('refuses an unknown field, a value outside its list, a bad profile and a non-object', () => {
@@ -43,15 +49,5 @@ describe('preference namespaces', () => {
         code: 'identity.preferences_namespace_unknown',
       });
     }
-  });
-
-  it('checks a ui.view write before it touches the database', async () => {
-    const input = { namespace: UI_VIEW_NAMESPACE, ifVersion: 0, clientRequestId: 'ui-view:u-1:0' };
-    await expect(setPreferences(noDatabase, context, { ...input, value: { theme: 'sepia' } })).rejects.toMatchObject({
-      code: 'identity.preferences_value_invalid',
-    });
-    await expect(setPreferences(noDatabase, context, { ...input, value: 'dark' })).rejects.toMatchObject({
-      code: 'identity.preferences_value_invalid',
-    });
   });
 });

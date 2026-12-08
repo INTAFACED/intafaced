@@ -66,6 +66,7 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
       now: () => new Date(clock.now),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       scheduledCancelTimeouts: timeouts,
     });
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
@@ -101,6 +102,20 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     expect(await door(null).status()).toMatchObject({ scheduledCancel: { minLeadMs: 5_000, timeoutsSec: null } });
   });
 
+  it("carries the venue's daily limit on firings where it declares one, and nothing where it declares none (#13206)", async () => {
+    const none = await door(PUBLISHED).status();
+    expect(none).toMatchObject({ scheduledCancel: { minLeadMs: 5_000 } });
+    expect(none).not.toHaveProperty('scheduledCancel.firesPerDay');
+    venue.sim.declareScheduledCancel(5_000, 10);
+    try {
+      expect(await door(PUBLISHED).status()).toMatchObject({
+        scheduledCancel: { minLeadMs: 5_000, timeoutsSec: PUBLISHED, firesPerDay: 10 },
+      });
+    } finally {
+      venue.sim.declareScheduledCancel(5_000);
+    }
+  });
+
   it('arms it with a published timeout, timed from now, and the venue records that time; a retry is the same action', async () => {
     const d = door(PUBLISHED);
     const actionKey = `schedule-cancel:${owner}:arm-1`;
@@ -113,6 +128,26 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     const sent = await d.submit(principal, actionKey, await sign(prepared.prepared));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect((await venue.sim.scheduledCancel(account())).value.cancelsAt).toEqual(new Date(NOW + 30_000));
+  });
+
+  it('keeps what was signed and answered in its store, so a restarted door reads the same record (#13209)', async () => {
+    const actionKey = `schedule-cancel:${owner}:arm-restart`;
+    const first = door(PUBLISHED);
+    const prepared = await first.prepare(principal, { owner, signer, intent: arm(60), actionKey });
+    // Signed and stored, its answer not in yet: not known.
+    await store.signOnce(USER, actionKey, await sign(prepared.prepared), new Date(clock.now));
+    expect((await door(PUBLISHED).signedScheduledCancels(principal, account())).unanswered).toBe(true);
+    await first.submit(principal, actionKey, await sign(prepared.prepared));
+    const record = await door(PUBLISHED).signedScheduledCancels(principal, account());
+    expect(record.unanswered).toBe(false);
+    expect(record.accepted.at(-1)).toEqual({ preparedAt: expect.any(Date), cancelsAt: new Date(clock.now + 60_000) });
+    // Another person's record of the same wallet is not theirs.
+    const other = {
+      ...principal,
+      userId: '11111111-1111-4111-8111-1111111111c8',
+      sub: '11111111-1111-4111-8111-1111111111c8',
+    } as Principal;
+    expect(await door(PUBLISHED).signedScheduledCancels(other, account())).toEqual({ unanswered: false, accepted: [] });
   });
 
   it('refuses an unpublished timeout and a blank list before anything is prepared', async () => {

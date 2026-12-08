@@ -74,7 +74,6 @@ const en = {
   balancesBody: 'Available is yours to pay out. Pending is on its way.',
   balancesEmpty: 'No balances yet. They appear after your first settled payment.',
   balancesNote: 'Read from the ledger. Each asset is shown on its own.',
-  // disputes
   disputeKpis: 'Dispute totals',
   kpiOpen: 'Needs a response',
   kpiWon: 'Won',
@@ -141,7 +140,6 @@ const en = {
   whyNoContestStatus: 'You can only contest a dispute that is still open.',
   whyNoContestEvidence: 'Add at least one piece of evidence to contest.',
 
-  // customers
   customerKpis: 'Customer totals',
   kpiCustomers: 'Customers',
   kpiActive30: 'Active in 30 days',
@@ -650,6 +648,7 @@ const en = {
   inv_problem_past: 'Pick today or a later day.',
   inv_problem_lines: 'Fix the highlighted lines first.',
   inv_problem_total: 'The total must be more than zero.',
+  inv_problem_totalTooLarge: 'The total is too large. Lower a quantity or a price.',
   inv_problem_tooManyLines: 'An invoice can have at most 40 lines.',
   inv_historyTitle: 'History',
   inv_event_created: 'Created as a draft',

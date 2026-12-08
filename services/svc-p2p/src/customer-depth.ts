@@ -8,10 +8,12 @@
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { createHash } from 'node:crypto';
 import { ONGOING_TRADE_STATUSES } from './take-limits.js';
+import { takerRequirementsOf, type TakerRequirements } from './taker-requirements.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { P2P_BOARD_SORTS } from '@intafaced/contracts/p2p-procedures';
+import { METHOD_ID_PAD_SQL, methodIdKey } from './instruments.js';
 
 export interface BoardOffer {
   id: string;
@@ -31,9 +33,12 @@ export interface BoardOffer {
   makerTier: string | null;
   /** P-disputes-security-09: the seller consented at post to non-instant methods. */
   acceptsNonInstant: boolean;
+  /** P-ads-merchant-04: what a taker must have to take the ad, or null when it asks nothing more. */
+  takerRequirements: TakerRequirements | null;
+  autoReply: string;
   status: 'active' | 'paused' | 'closed';
   /** P-ads-merchant-18: the board lists active ads only, so this is null there unless a row says otherwise. */
-  pauseReason: 'method_removed' | null;
+  pauseReason: 'method_removed' | 'price_out_of_range' | null;
   /** P-ads-merchant-06: null on the board, which lists active ads only. */
   closeReason: 'by_you' | 'sold_out' | null;
   /** P-ads-merchant-07: public on the board, except a viewer's own private ads. */
@@ -209,8 +214,10 @@ interface BoardRow {
   terms: string;
   maker_tier: string | null;
   accepts_non_instant?: boolean;
+  taker_requirements?: unknown;
+  auto_reply?: string;
   status: 'active' | 'paused' | 'closed';
-  pause_reason?: 'method_removed' | null;
+  pause_reason?: 'method_removed' | 'price_out_of_range' | null;
   close_reason?: 'by_you' | 'sold_out' | null;
   visibility?: 'public' | 'private';
   status_since?: Date;
@@ -236,6 +243,8 @@ export function boardRowToOffer(row: BoardRow): BoardOffer {
     terms: row.terms,
     makerTier: row.maker_tier ?? null,
     acceptsNonInstant: row.accepts_non_instant === true,
+    takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,
@@ -254,6 +263,7 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
   const minFiat = filter.minFiat == null ? null : formatAmount(filter.minFiat);
   const fiatAmount = filter.fiatAmount == null ? null : formatAmount(filter.fiatAmount);
   const desc = sort === 'price_desc';
+  const methodKey = filter.methodId == null ? null : methodIdKey(filter.methodId);
   return sql<BoardRow[]>`
     SELECT p2p.offers.*,
            to_char(p2p.offers.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') AS created_at_exact
@@ -269,11 +279,13 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
        AND (${filter.side ?? null}::text IS NULL OR side::text = ${filter.side ?? null})
        AND (${filter.makerId ?? null}::text IS NULL OR maker_id = ${filter.makerId ?? null})
        AND (
-         ${filter.methodId ?? null}::text IS NULL
+         ${methodKey}::text IS NULL
          OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(methods) elem
-            WHERE elem #>> '{}' = ${filter.methodId ?? null}
-               OR elem->>'id' = ${filter.methodId ?? null}
+            -- Case and padding are not meaning (README, Payment methods): each side is keyed as
+            -- \`methodIdKey\` trims it, of every Unicode whitespace, and both are lowercased by the same \`lower()\`.
+            WHERE lower(regexp_replace(elem #>> '{}', ${METHOD_ID_PAD_SQL}, '', 'g')) = lower(${methodKey}::text)
+               OR lower(regexp_replace(elem->>'id', ${METHOD_ID_PAD_SQL}, '', 'g')) = lower(${methodKey}::text)
          )
        )
        AND (

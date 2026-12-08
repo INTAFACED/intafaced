@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiClient, ApiResult } from '../../shared/api';
@@ -21,8 +21,13 @@ import {
   type RevokeMarker,
   type StoredRevoke,
 } from './identity-session-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
+import { callAs } from '../../shared/api';
+import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
+import { IDENTITY_REVOKE_SESSION } from '@intafaced/contracts/identity-revoke-session-procedures';
+import { useMounted, useEventListener } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 export type { PrivateSessionSource } from './identity-session-guards';
 type Review = { owner: string; seat: IdentitySeat; limit: number; client: ApiClient };
 type Response = { original: Review; marker?: RevokeMarker; answer: ApiResult<{ userId: string; sessionId: string; revoked: boolean }> };
@@ -38,7 +43,7 @@ export function IdentitySessions() {
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'listSessions', { userId, limit }, sessionsFor(userId, limit), { signal })
+        ? callAs(api, IDENTITY_LIST_SESSIONS, { userId, limit }, sessionsFor(userId, limit), { signal })
         : Promise.resolve({ ok: true as const, data: null }),
     // A new session id (the sign-in renews about every 15 minutes) reloads the list, so "This device" never goes stale.
     `identity-seats:${userId}:${limit}:${thisDevice ?? ''}`,
@@ -61,22 +66,14 @@ export function IdentitySessions() {
   }));
   const current = useRef({ userId, api }),
     originalReview = useRef<Review | null>(null),
-    mounted = useRef(true),
     running = useRef(false),
     controller = useRef<AbortController | null>(null);
+  const mounted = useMounted();
+  useLifetime(() => controller.current?.abort(), userId);
   current.current = { userId, api };
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === sessionRevokeKey(userId) || event.key === null)) setStored({ owner: userId, value: readRevoke(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      controller.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === sessionRevokeKey(userId) || event.key === null)) setStored({ owner: userId, value: readRevoke(userId) });
+  });
   const journal = stored.owner === userId ? stored.value : userId ? readRevoke(userId) : { marker: null, failed: false };
   const blocked = busy || journal.failed || journal.marker !== null;
   const sameContext = (original: Review) =>
@@ -132,9 +129,9 @@ export function IdentitySessions() {
         }
         const abort = new AbortController();
         controller.current = abort;
-        const fresh = await api.query(
-          'identity',
-          'listSessions',
+        const fresh = await callAs(
+          api,
+          IDENTITY_LIST_SESSIONS,
           { userId: original.owner, limit: original.limit },
           sessionsFor(original.owner, original.limit),
           { signal: abort.signal },
@@ -166,9 +163,9 @@ export function IdentitySessions() {
         }
         updateJournal(original.owner);
         if (!sameContext(original)) return;
-        const answer = await api.mutate(
-          'identity',
-          'revokeSession',
+        const answer = await callAs(
+          api,
+          IDENTITY_REVOKE_SESSION,
           { userId: original.owner, sessionId: original.seat.id },
           revokeResponse.refine((value) => value.userId === original.owner && value.sessionId === original.seat.id),
           { signal: abort.signal },

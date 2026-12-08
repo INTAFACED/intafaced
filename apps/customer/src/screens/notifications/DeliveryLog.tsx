@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../../features/session/session';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import { centreCopy } from './centre-copy';
 import { notifyCopy } from './copy';
 import { TestFigureTag } from './InboxRow';
@@ -77,7 +77,7 @@ function Row({
   const { api } = useSession();
   const [open, setOpen] = useState(false);
   const [records, setRecords] = useState<Records>({ status: 'idle' });
-  const words = describe(item, markets, base);
+  const words = describe(item, markets, base, zone);
   async function toggle() {
     const next = !open;
     setOpen(next);

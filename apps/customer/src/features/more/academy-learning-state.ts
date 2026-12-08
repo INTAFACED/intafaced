@@ -4,7 +4,7 @@
  * left behind. The hub's Learning tab (AcademyLearning.tsx) draws it with the old parts; the lesson reader
  * (academy-reader/) draws the same reads with the kit's. The reads are one.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { academyItemCompletionSchema, type AcademyCurriculumSummary } from '@intafaced/contracts/academy-catalogue';
 import {
@@ -22,6 +22,7 @@ import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { useApi, useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { presentActionFailure } from './action-state';
 import type { ActionControls } from './common';
 import { academyLearningCopy as copy } from './academy-learning-copy';
@@ -115,13 +116,7 @@ export function useLearningState({
   const api = useApi(),
     { userId } = useSession(),
     { language } = usePreferences();
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const [path, setPath] = useState(['foundations', 'markets', 'builder', 'sovereign'].includes(initialPath ?? '') ? initialPath! : 'all');
   const [kind, setKind] = useState('all'),
     [limit, setLimit] = useState(50);
@@ -173,10 +168,25 @@ export function useLearningState({
       ),
     `academy-learning-library:${userId}:${path}:${kind}:${limit}`,
   );
+  const visit = useRef(`${Date.now().toString(36)}`);
+  const opened = useRef('');
+  function lessonOpened(openedLesson: string) {
+    if (opened.current === `${userId}:${openedLesson}`) return;
+    opened.current = `${userId}:${openedLesson}`;
+    rememberLastLesson(userId, openedLesson);
+    // Academy keeps where this account last read, so Continue opens the same item on any device. A failed write leaves
+    // the lesson readable and Continue where it was; it is not worth a notice on the lesson.
+    void api.call(ACADEMY_TOUCH_LESSON, { slug: openedLesson, clientRequestId: `open:${openedLesson}:${visit.current}` });
+  }
   const reader = useResource(
     (signal) =>
       slug
-        ? api.call(ACADEMY_CURRICULUM_ITEM_LOCALIZED, { slug, locale: language }, { signal, accept: (lesson) => lesson.slug === slug })
+        ? api
+            .call(ACADEMY_CURRICULUM_ITEM_LOCALIZED, { slug, locale: language }, { signal, accept: (lesson) => lesson.slug === slug })
+            .then((result) => {
+              if (result.ok && result.data?.slug && !signal.aborted) lessonOpened(result.data.slug);
+              return result;
+            })
         : Promise.resolve({ ok: true as const, data: null }),
     `academy-learning-reader:${userId}:${slug}:${language}`,
   );
@@ -189,17 +199,6 @@ export function useLearningState({
     `academy-learning-path-items:${userId}:${certId}`,
   );
   const overview = useAcademyTracking();
-  const openedLesson = reader.resource.status === 'ready' ? reader.resource.data?.slug : undefined;
-  // One reader on screen is one visit: the key is this reader's mount, so an effect run twice for the same lesson
-  // (a remount check, a session refresh) is one opening, and opening the lesson again later is another.
-  const visit = useRef(`${Date.now().toString(36)}`);
-  useEffect(() => {
-    if (!openedLesson) return;
-    rememberLastLesson(userId, openedLesson);
-    // Academy keeps where this account last read, so Continue opens the same item on any device. A failed write leaves
-    // the lesson readable and Continue where it was; it is not worth a notice on the lesson.
-    void api.call(ACADEMY_TOUCH_LESSON, { slug: openedLesson, clientRequestId: `open:${openedLesson}:${visit.current}` });
-  }, [userId, openedLesson]);
   const pending = originalPending(userId);
   const receipt = action.result?.ok ? academyItemCompletionSchema.safeParse(action.result.data) : null;
   const receiptMatches = receipt?.success && receipt.data.userId === userId && receipt.data.itemSlug === slug;

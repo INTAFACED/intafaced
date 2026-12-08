@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useInterval } from '../../shared/outside';
 import type { ApiResult } from '../../shared/api';
+import { Button as KitButton, Field, Select } from '@intafaced/ui/lit';
 import { Button, Panel } from '../../shared/ui';
 import { preservePaperHref } from '../more';
 import { useApi, useSession } from '../session';
@@ -181,25 +183,25 @@ export function EditorRoom({ paper }: { paper: boolean }) {
               const opens = BLOCKS[line] !== undefined;
               return (
                 <li key={line} data-line={line}>
-                  <button
-                    type="button"
+                  <KitButton
+                    tone="bare"
                     className="preview-gutter"
                     aria-label={t('breakpoint', { line })}
                     aria-pressed={state.breakpoints.includes(line)}
                     onClick={() => save({ ...state, breakpoints: toggle(state.breakpoints, line) })}
                   >
                     <span aria-hidden="true">{state.breakpoints.includes(line) ? '●' : line}</span>
-                  </button>
+                  </KitButton>
                   {opens && (
-                    <button
-                      type="button"
+                    <KitButton
+                      tone="bare"
                       className="preview-fold"
                       aria-label={t('fold', { line })}
                       aria-expanded={!state.folded.includes(line)}
                       onClick={() => save({ ...state, folded: toggle(state.folded, line) })}
                     >
                       {state.folded.includes(line) ? '▸' : '▾'}
-                    </button>
+                    </KitButton>
                   )}
                   <code>{text}</code>
                 </li>
@@ -260,12 +262,17 @@ export function TesterRoom({ paper }: { paper: boolean }) {
   // Kept in memory only: a reload starts the sample replay again from the start at 1x.
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(true);
-  const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    if (!playing) return undefined;
-    const id = setInterval(() => setFrame((n) => n + speed), 100);
-    return () => clearInterval(id);
-  }, [playing, speed]);
+  // The frame follows the clock: `speed` frames every 100 ms since the replay last started or changed speed, on top of
+  // the frames before. Under a frozen clock it holds still, so a drawing of the room is the same every time.
+  const [clock, setClock] = useState(() => ({ base: 0, since: Date.now() }));
+  const [now, setNow] = useState(() => Date.now());
+  const frame = playing ? clock.base + Math.floor(Math.max(0, now - clock.since) / 100) * speed : clock.base;
+  const restart = (base: number) => {
+    const at = Date.now();
+    setClock({ base, since: at });
+    setNow(at);
+  };
+  useInterval(() => setNow(Date.now()), playing ? 100 : null);
   const tick = (frame % TICKS) + 1;
   return (
     <PreviewShell room="tester" paper={paper}>
@@ -276,28 +283,37 @@ export function TesterRoom({ paper }: { paper: boolean }) {
             <progress max={TICKS} value={tick} aria-label={t('tick', { tick, ticks: TICKS })} />
           </EnginePanel>
         </div>
-        <label className="lt-field">
-          <span>{t('speed')}</span>
-          <input
-            type="range"
-            min={1}
-            max={16}
-            step={1}
-            value={speed}
-            aria-label={t('speed')}
-            aria-valuetext={`${speed}x`}
-            onChange={(event) => setSpeed(Number(event.currentTarget.value))}
-          />
-        </label>
-        <Button variant="secondary" onClick={() => setPlaying((p) => !p)}>
-          {playing ? t('pause') : t('play')}
-        </Button>
-        <Button disabled={engine.waiting} onClick={() => void act('start')}>
-          {t('start')}
-        </Button>
-        <a className="lt-link" href={preservePaperHref('/quant/backtest', paper)}>
-          {t('backtest')}
-        </a>
+        <Field
+          label={t('speed')}
+          type="range"
+          min={1}
+          max={16}
+          step={1}
+          value={speed}
+          aria-valuetext={`${speed}x`}
+          onChange={(event) => {
+            restart(frame);
+            setSpeed(Number(event.currentTarget.value));
+          }}
+        />
+        {/* The local replay's control and the engine's Start are one row of equal buttons; the real backtest's link sits apart. */}
+        <div className="lt-actions preview-controls">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              restart(frame);
+              setPlaying(!playing);
+            }}
+          >
+            {playing ? t('pause') : t('play')}
+          </Button>
+          <Button variant="secondary" disabled={engine.waiting} onClick={() => void act('start')}>
+            {t('start')}
+          </Button>
+          <a className="lt-link" href={preservePaperHref('/quant/backtest', paper)}>
+            {t('backtest')}
+          </a>
+        </div>
       </Region>
       <PreviewRefusalAlert refusal={engine.refusal} />
     </PreviewShell>
@@ -342,9 +358,9 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
   // A performance header is a button that keeps the order: passes are never ranked by how well they did.
   const performance = (label: string) => (
     <th scope="col">
-      <button type="button" className="lt-link" onClick={() => undefined}>
+      <KitButton tone="bare" className="preview-sort" onClick={() => undefined}>
         {label}
-      </button>
+      </KitButton>
     </th>
   );
   return (
@@ -353,26 +369,32 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
         <Button disabled={engine.waiting} onClick={() => void act('start')}>
           {t('start')}
         </Button>
-        <label className="lt-field">
-          <span>{t('show')}</span>
-          <select aria-label={t('show')} value={show} onChange={(event) => setShow(event.currentTarget.value === 'loss' ? 'loss' : 'all')}>
-            <option value="all">{t('allPasses')}</option>
-            <option value="loss">{t('lossPasses')}</option>
-          </select>
-        </label>
+        <Select
+          label={t('show')}
+          value={show}
+          onChange={(value) => setShow(value === 'loss' ? 'loss' : 'all')}
+          options={[
+            { value: 'all', label: t('allPasses') },
+            { value: 'loss', label: t('lossPasses') },
+          ]}
+        />
+        <EnginePanel name={t('bestParameters')}>
+          <p lang="zxx">TEST {t('bestRow', { fast: 10, slow: 30 })}</p>
+        </EnginePanel>
         <p role="note">{t('sortNote')}</p>
-        <EnginePanel name={t('passes')}>
-          <table aria-label={t('passes')}>
+        {/* The passes are sample rows the person filters and sorts here, so they stay readable; only the engine's output is blurred. */}
+        <div data-testid="optimise-passes">
+          <table aria-label={t('passes')} className="preview-passes">
             <thead>
               <tr>
                 <th scope="col" aria-sort={sort ?? 'none'}>
-                  <button
-                    type="button"
-                    className="lt-link"
+                  <KitButton
+                    tone="bare"
+                    className="preview-sort"
                     onClick={() => setSort((s) => (s === 'ascending' ? 'descending' : 'ascending'))}
                   >
                     {t('pass')}
-                  </button>
+                  </KitButton>
                 </th>
                 {performance(t('profit'))}
                 {performance(t('profitFactor'))}
@@ -392,20 +414,22 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
               ))}
             </tbody>
           </table>
-        </EnginePanel>
+        </div>
         <Button variant="secondary" onClick={() => setWalkOpen((open) => !open)}>
           {t('walkForward')}
         </Button>
       </Region>
       {walkOpen && (
         <Region name={t('walkForward')}>
-          <label className="lt-field">
-            <span>{t('preset')}</span>
-            <select aria-label={t('preset')} value={preset} onChange={(event) => setPreset(event.currentTarget.value)}>
-              <option value="25">25%</option>
-              <option value="50">50%</option>
-            </select>
-          </label>
+          <Select
+            label={t('preset')}
+            value={preset}
+            onChange={setPreset}
+            options={[
+              { value: '25', label: '25%' },
+              { value: '50', label: '50%' },
+            ]}
+          />
           <EnginePanel name={t('walkForward')}>
             <ol>
               {windows.map((w) => (

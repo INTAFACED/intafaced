@@ -39,8 +39,8 @@ export interface ToggleResult {
   /** Original caller intent only, not authoritative operation or human identity. */
   readonly intent?: ToggleInput;
 }
-export const EMPTY_SNAPSHOT: KillSwitchSnapshot = { disabledModules: [], reasons: {}, audit: [] };
-export function record(value: unknown): value is Record<string, unknown> {
+const EMPTY_SNAPSHOT: KillSwitchSnapshot = { disabledModules: [], reasons: {}, audit: [] };
+function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 function instant(value: unknown): value is string {
@@ -104,11 +104,11 @@ export function unavailable(
 ): ControlPlaneState {
   return { status, snapshot: EMPTY_SNAPSHOT, detail, code, ...(httpStatus === undefined ? {} : { httpStatus }) };
 }
-export function refusalDetail(body: unknown, fallback: string): string {
+function refusalDetail(body: unknown, fallback: string): string {
   if (!record(body)) return fallback;
   return typeof body.detail === 'string' ? body.detail : typeof body.error === 'string' ? body.error : fallback;
 }
-export function refusalCode(body: unknown, fallback: string): string {
+function refusalCode(body: unknown, fallback: string): string {
   return record(body) && typeof body.code === 'string' ? body.code : fallback;
 }
 export function decodeRead(body: unknown, httpStatus: number, envelope: boolean): ControlPlaneState {

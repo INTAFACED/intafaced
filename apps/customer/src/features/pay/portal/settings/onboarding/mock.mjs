@@ -6,7 +6,7 @@ import { NOT_MINE, DAY, MERCHANT_ID, hex, iso, ok, refuse } from '../../mock/sha
 const SECTIONS = ['company_details', 'people', 'owners', 'documents', 'questionnaires'];
 const APPLICATION_ID = hex('ab', 1);
 
-export const TEST_ENTITY_TYPES = [
+const TEST_ENTITY_TYPES = [
   {
     entityType: 'private_company',
     documentKeys: ['certificate_of_incorporation', 'proof_of_address'],
@@ -22,7 +22,7 @@ export const TEST_ENTITY_TYPES = [
     countries: ['DE'],
   },
 ];
-export const TEST_UPLOAD_RULES = { maxBytes: 5 * 1024 * 1024, contentTypes: ['application/pdf', 'image/png', 'image/jpeg'] };
+const TEST_UPLOAD_RULES = { maxBytes: 5 * 1024 * 1024, contentTypes: ['application/pdf', 'image/png', 'image/jpeg'] };
 
 const requiredFor = (type) => [
   'company_details',

@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Badge, Button, EmptyState, Input, Table } from '@intafaced/ui';
-import type { TableColumn } from '@intafaced/ui';
+import { useState } from 'react';
+import { Button, SearchField } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { displayAmount } from '../../../shared/money';
+import { useDebouncedValue } from '../../../shared/use-debounced';
 import type { LeaderMode, LeaderRow, RoomApi } from './api';
 import { roomCopy } from './copy';
 import { bpsText } from './desk';
 import type { Failure } from './guard';
 import { useLive } from './live';
+import { Badge, EmptyState, Table, type TableColumn } from './kit';
 import { Freshness, InfoNote, RefusalNote } from './parts';
 
 /** What each tab of the directory lists. The service filters; this screen never filters or sorts the rows again. */
@@ -20,7 +21,7 @@ export const RANKINGS: readonly { label: string; ask: { category: string } | { t
   { label: 'Trending', ask: { trending: true } },
 ];
 
-export const leaderPath = (leaderRef: string) => `/trade/copy/${encodeURIComponent(leaderRef)}`;
+const leaderPath = (leaderRef: string) => `/trade/copy/${encodeURIComponent(leaderRef)}`;
 
 export function daysSince(iso: string | null, now = Date.now()): string | null {
   if (!iso) return null;
@@ -47,19 +48,17 @@ export function LeaderDirectory({
 }) {
   const { t } = roomCopy.useCopy();
   const [text, setText] = useState('');
-  const [query, setQuery] = useState('');
+  const query = useDebouncedValue(text, 300).trim();
   const [cursor, setCursor] = useState<string | null>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const [ranking, setRanking] = useState<{ label: string; failure: Failure | null } | null>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [text]);
   // A new search or tab starts again from the first page.
-  useEffect(() => {
+  const [pagedFor, setPagedFor] = useState({ mode, query });
+  if (pagedFor.mode !== mode || pagedFor.query !== query) {
+    setPagedFor({ mode, query });
     setCursor(null);
     setPrevious([]);
-  }, [mode, query]);
+  }
 
   const leaders = useLive(
     (signal) => api.leaders({ ...(mode ? { marketMode: mode } : {}), q: query, ...(cursor ? { cursor } : {}) }, signal),
@@ -78,8 +77,6 @@ export function LeaderDirectory({
     {
       id: 'name',
       header: t('Leader'),
-      pin: 'start',
-      width: 200,
       value: (r) => r.displayName,
       cell: (r) => (
         <a
@@ -139,9 +136,8 @@ export function LeaderDirectory({
     {
       id: 'go',
       header: t('Follow'),
-      headerLabel: t('Follow'),
       cell: (r) => (
-        <Button size={28} onClick={() => onFollow(r)} aria-label={t('Follow {name}', { name: r.displayName })}>
+        <Button tone="primary" size="sm" onClick={() => onFollow(r)} aria-label={t('Follow {name}', { name: r.displayName })}>
           {t('Follow')}
         </Button>
       ),
@@ -151,11 +147,10 @@ export function LeaderDirectory({
   return (
     <>
       <div className="cb-toolbar">
-        <Input
-          kind="text"
+        <SearchField
+          label={t('Search leaders')}
           value={text}
-          onValueChange={setText}
-          aria-label={t('Search leaders')}
+          onChange={(event) => setText(event.target.value)}
           placeholder={t('Search by name')}
           maxLength={80}
         />
@@ -163,7 +158,7 @@ export function LeaderDirectory({
       </div>
       <div className="cb-rankings" role="group" aria-label={t('Ranked lists')}>
         {RANKINGS.map((item) => (
-          <Button key={item.label} variant="secondary" size={28} onClick={() => void askRanking(item)}>
+          <Button key={item.label} size="sm" onClick={() => void askRanking(item)}>
             {t(item.label as 'Trending')}
           </Button>
         ))}
@@ -177,13 +172,12 @@ export function LeaderDirectory({
         status={leaders.status === 'loading' ? 'loading' : leaders.status === 'error' ? 'error' : 'ready'}
         refreshing={leaders.refreshing && leaders.data !== null}
         onRetry={leaders.reload}
-        minWidth={980}
+        scroll
         errorState={leaders.failure ? <RefusalNote failure={leaders.failure} retry={leaders.reload} /> : undefined}
         emptyState={
           <EmptyState
-            size="inline"
             variant="empty"
-            title={query ? t('No leader matches that name') : t('No leaders are listed')}
+            title={query ? t('No leader matches that name') : t('No leaders are listed yet')}
             reason={
               query
                 ? t('Try another name, or clear the search.')
@@ -195,8 +189,7 @@ export function LeaderDirectory({
       {previous.length > 0 || leaders.data?.nextCursor ? (
         <span className="cb-meta">
           <Button
-            variant="secondary"
-            size={28}
+            size="sm"
             disabled={previous.length === 0}
             onClick={() => {
               setCursor(previous[previous.length - 1] ?? null);
@@ -206,8 +199,7 @@ export function LeaderDirectory({
             {t('Earlier')}
           </Button>
           <Button
-            variant="secondary"
-            size={28}
+            size="sm"
             disabled={!leaders.data?.nextCursor}
             onClick={() => {
               setPrevious((p) => [...p, cursor]);

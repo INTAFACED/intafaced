@@ -182,8 +182,6 @@ function sum(values: readonly Amount[]): Amount {
   return values.reduce((t, v) => add(t, v), ZERO);
 }
 
-// ── keys: in memory only ────────────────────────────────────────────────────
-
 interface Party {
   readonly name: KeyName;
   readonly account: UserVenueAccount;
@@ -241,8 +239,6 @@ function party(name: KeyName, key: `0x${string}`): Party {
   };
   return p;
 }
-
-// ── the run ─────────────────────────────────────────────────────────────────
 
 interface Placed {
   readonly who: Party;
@@ -738,7 +734,7 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     const perpFree = bal(startBalances, PERP_COLLATERAL_ASSET).free;
     if (compare(add(spotFree, perpFree), add(spotNeed, perpNeed)) < 0) {
       throw new Refused(
-        `trader holds ${fmt(spotFree)} spot and ${fmt(perpFree)} perp USDC free; the run needs about ${fmt(spotNeed)} spot and ${fmt(perpNeed)} perp. Top it up from the testnet faucet.`,
+        `trader holds ${fmt(spotFree)} spot and ${fmt(perpFree)} perp USDC free; the run needs about ${fmt(spotNeed)} spot and ${fmt(perpNeed)} perp. The faucet paid this account its one claim (19 Nov 2026); only a send from another funded testnet account refills it.`,
       );
     }
     const startPositions = (await venue.positions(trader.account)).value;
@@ -788,7 +784,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       );
     };
 
-    // ════════ J-cex-spot-01 ════════
     const J1 = 'J-cex-spot-01';
     const buyIntent: PlaceUserOrderIntent = {
       kind: 'place_order',
@@ -1148,7 +1143,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // ════════ J-derivatives-01 ════════
     const J2 = 'J-derivatives-01';
     const openIntent: PlaceUserOrderIntent = {
       kind: 'place_order',
@@ -1472,7 +1466,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // ════════ J-cex-spot-01 #12, after the perp close so nothing else moves the perp balance ════════
     // A small USDC-PERP withdrawal to the trader's own address, signed by the owner: the venue's record reaches
     // pending with its fee, and the free balance falls by the amount. Settlement is the bridge's.
     // A position left open by a failed perp step is closed first, so it does not move the perp balance under the check.
@@ -1516,7 +1509,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       );
     });
 
-    // ════════ probe:agent-cannot-move-funds, after the perp close and the withdrawal ════════
     await agentProbe();
   } catch (error) {
     if (error instanceof Refused && steps.length === 0 && exchangeWrites === 0) {
@@ -1592,8 +1584,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     return exit === 1 || failed > 0 || leftOpen ? 1 : 0;
   }
 }
-
-// ── one step's checks ───────────────────────────────────────────────────────
 
 class StepContext {
   private summaryText = '';
@@ -1671,8 +1661,6 @@ function outcomeText(o: VenueSubmitOutcome): string {
   if (o.accepted) return `accepted${o.venueRef ? ` (oid ${o.venueRef})` : ''}`;
   return `refused ${o.refusal.code}: ${o.refusal.detail}`;
 }
-
-// ── prices and the preview ──────────────────────────────────────────────────
 
 /** A valid price strictly inside the spread, at or below the mid. */
 export function insidePrice(book: HlBook, m: MarketShape): Amount | null {

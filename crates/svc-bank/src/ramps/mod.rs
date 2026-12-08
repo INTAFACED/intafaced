@@ -19,6 +19,7 @@ pub mod book;
 pub mod cooling;
 pub mod offramp;
 pub mod onramp;
+pub mod partner_send;
 pub mod refs;
 pub mod sanctions;
 
@@ -92,4 +93,5 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
     book::answer(d, ctx)
         .or_else(|| onramp::answer(d, ctx))
         .or_else(|| offramp::answer(d, ctx))
+        .or_else(|| partner_send::answer(d, ctx))
 }

@@ -79,8 +79,6 @@ const SESSION_SCOPE = refuse(
   'session.spend_limit_overflow',
 );
 
-// ── Inputs that lived only in the router ────────────────────────────────────────────────────────────────────────────
-
 /**
  * An EVM address in any letter case (viem `isAddress(v, { strict: false })`: `0x` and 40 hex digits, the checksum not
  * read). A predicate, not a pattern, so the refusal reads as it always has; the service checksums the address itself.
@@ -124,8 +122,6 @@ export const protocolBuildSessionGrantInputSchema = z.object({ account: evmAddre
 export const protocolBuildSessionRevokeInputSchema = z.object({ account: evmAddress, sessionKey: evmAddress });
 export const protocolBuildRevokeAllSessionsInputSchema = z.object({ account: evmAddress });
 
-// ── Outputs that lived only in the router ───────────────────────────────────────────────────────────────────────────
-
 /** An unsigned owner call this service built. `value` is always "0": nothing it builds moves native value. */
 export const protocolUnsignedOwnerCallSchema = z.object({
   to: z.string(),
@@ -166,8 +162,6 @@ export const protocolChainStatusOutputSchema = z.object({
   usable: z.boolean(),
   launchUsable: z.boolean(),
 });
-
-// ── The records ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ADDRESS = '0x00000000000000000000000000000000000000aa';
 const ADDRESS_MIXED = '0x00000000000000000000000000000000000000Aa';

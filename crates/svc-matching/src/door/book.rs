@@ -366,6 +366,7 @@ pub fn serve(
                         .and_then(|n| crate::journal::record::whole(&Json::Number(n)))
                         .and_then(|n| u64::try_from(n).ok())
                         .ok_or("expectedVersion")?,
+                    expected_remaining: read("expectedRemaining")?,
                     qty: read("qty")?,
                     price: read("price")?,
                     stop_price: read("stopPrice")?,

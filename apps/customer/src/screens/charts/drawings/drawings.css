@@ -1,5 +1,5 @@
 /*
- * Chart drawings: the toolbar, the object tree and their notices. Only --if-* tokens: no colour values live here. In
+ * Chart drawings: the toolbar, the object tree and their notices. Only --lit-* roles (and the --if-space-* steps): no colour values live here. In
  * `@layer components`, with the layer order declared again so it holds in any bundle order.
  */
 @layer theme, base, components, utilities;
@@ -19,8 +19,8 @@
     gap: var(--if-space-4);
     overflow: auto;
     padding: var(--if-space-3);
-    background: var(--if-bg);
-    border-top: 1px solid var(--if-line);
+    background: var(--lit-page);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .dw-layer > .dw-toolbar {
     flex: 1 1 480px;
@@ -34,8 +34,8 @@
     flex-direction: column;
     gap: var(--if-space-2-5);
     min-width: 0;
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font: 400 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
   }
   .dw-group {
     display: flex;
@@ -44,23 +44,23 @@
   }
   .dw-group + .dw-group {
     padding-top: var(--if-space-2);
-    border-top: 1px solid var(--if-line);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .dw-tool,
   .dw-toggle {
     min-height: 32px;
     padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line);
+    border: 1px solid var(--lit-line-strong);
     border-radius: 6px;
-    background: var(--if-field);
-    color: var(--if-fg);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
     font: inherit;
     cursor: pointer;
   }
   .dw-tool[aria-pressed='true'],
   .dw-toggle[aria-pressed='true'] {
-    border-color: var(--if-lime);
-    color: var(--if-accent-text);
+    border-color: var(--lit-accent);
+    color: var(--lit-accent-text);
   }
   .dw-toggle:disabled,
   .dw-tool:disabled {
@@ -82,20 +82,20 @@
     min-height: 32px;
     min-width: 0;
     padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line);
+    border: 1px solid var(--lit-line-strong);
     border-radius: 6px;
-    background: var(--if-field);
-    color: var(--if-fg);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
     font: inherit;
   }
   .dw-hint,
   .dw-note {
     margin: 0;
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .dw-notice {
     margin: 0;
-    color: var(--if-fg);
+    color: var(--lit-text-1);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -104,14 +104,16 @@
   .dw-link {
     border: 0;
     background: none;
-    padding: 0;
-    color: var(--if-accent-text);
+    color: var(--lit-accent-text);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
+    /* WCAG 2.5.8: a text button is at least 24px tall. Padding, not a minimum: the look resets the minimum
+       of a control inside a list item. */
+    padding: 0.3125rem 0;
   }
   .dw-link:disabled {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
     cursor: not-allowed;
   }
   .dw-tree {
@@ -119,13 +121,13 @@
     flex-direction: column;
     gap: var(--if-space-2);
     min-width: 0;
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font: 400 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
   }
   .dw-tree-title {
     margin: 0;
-    font: 600 15px/22px var(--if-font-ui);
-    color: var(--if-fg);
+    font: 600 var(--lit-type-heading-size)/var(--lit-type-heading-line) var(--lit-font-ui);
+    color: var(--lit-text-1);
   }
   .dw-rows,
   .dw-groups {
@@ -142,11 +144,11 @@
     align-items: center;
     gap: var(--if-space-1-5) var(--if-space-2-5);
     padding: var(--if-space-2);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
   }
   .dw-row[data-selected] {
-    border-color: var(--if-lime);
+    border-color: var(--lit-accent);
   }
   .dw-row[data-visible='false'] .dw-row-name {
     opacity: 0.6;
@@ -157,15 +159,45 @@
     background: none;
     padding: 0;
     text-align: left;
-    color: var(--if-fg);
+    color: var(--lit-text-1);
     font: inherit;
     cursor: pointer;
   }
   .dw-badge {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
+  }
+  /* A drawing's keys sit on its name's line; everything else about it goes under that line. */
+  .dw-row[data-drawing-id] .dw-row-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dw-keys {
+    display: flex;
+  }
+  .dw-key {
+    display: grid;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    color: var(--lit-text-2);
+    cursor: pointer;
+  }
+  .dw-key:hover {
+    color: var(--lit-text-1);
+  }
+  .dw-key:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .dw-more {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1-5);
+    min-width: 0;
   }
   .dw-points {
-    grid-column: 2 / -1;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -175,7 +207,6 @@
     gap: var(--if-space-2);
   }
   .dw-figures {
-    grid-column: 2 / -1;
     display: flex;
     flex-direction: column;
     gap: var(--if-space-0-5);
@@ -183,10 +214,7 @@
     padding: 0;
     list-style: none;
     font-variant-numeric: tabular-nums;
-    color: var(--if-fg);
-  }
-  .dw-row .dw-inline {
-    grid-column: 2 / -1;
+    color: var(--lit-text-1);
   }
   .dw-slot-note {
     margin: 0;
@@ -201,12 +229,12 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--if-lime);
+    accent-color: var(--lit-accent);
     cursor: pointer;
   }
 }
 @media (max-width: 720px) {
-  .dw-row {
+  .dw-row:not([data-drawing-id]) {
     grid-template-columns: auto minmax(0, 1fr);
   }
   .dw-row-actions {

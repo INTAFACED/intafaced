@@ -19,6 +19,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-28, "My order goes to the best venue I can sign for", in the running app against the stack's two TEST
 // venue simulators (LOCAL_STACK_USER_VENUE=two: the first venue with its 1 BTC a level TEST ladder, and a second TEST venue
@@ -160,9 +161,11 @@ async function sizeFor(a) {
 async function reviewLong(page, { size, worst }) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const sheet = page.getByTestId('venue-route-review');
@@ -306,7 +309,7 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
           price: worst,
           timeInForce: 'IOC',
           reduceOnly: false,
-          clientOrderKey: (await line(sheet, 'client-id').innerText()).trim(),
+          clientOrderKey: await line(sheet, 'client-id').getAttribute('data-order-key'),
           builderFee: { builder: builder.address, feeBps: builder.feeBps },
         },
       },
@@ -332,6 +335,7 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
   await closeReview(sheet);
 
   // The chosen venue stops publishing its fee: the preview says "not known" and that the cost counts known fees only.
+  const prevMarketB = (await at(v.b.base, '/markets', {})).value.find((m) => m.symbol === SYMBOL);
   await at(v.b.base, '/test/market-fees', { symbol: SYMBOL, makerFeeBps: null, takerFeeBps: null });
   try {
     const again = await reviewLong(page, { size, worst });
@@ -342,11 +346,10 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
     await expect(row(page, v.b).locator('[data-fee="taker"]')).toHaveText('Taker not known');
     await closeReview(again);
   } finally {
-    const market = (await at(v.a.base, '/markets', {})).value.find((m) => m.symbol === SYMBOL);
     await at(v.b.base, '/test/market-fees', {
       symbol: SYMBOL,
-      makerFeeBps: market.makerFeeBps.value,
-      takerFeeBps: market.takerFeeBps.value,
+      makerFeeBps: prevMarketB.makerFeeBps.known ? prevMarketB.makerFeeBps.value : null,
+      takerFeeBps: prevMarketB.takerFeeBps.known ? prevMarketB.takerFeeBps.value : null,
     });
   }
   // A preview sends nothing and asks the wallet for nothing.
@@ -518,7 +521,10 @@ test(`${J} #5 retries after a network error: the same client order id is sent an
   expect(submits[1].signature).toEqual(submits[0].signature);
   expect(wallet.requests).toHaveLength(before + 1);
   // The client order id the review says it held for the retry is the key both sends carried.
-  await expect(line(sheet, 'client-id')).toHaveText(submits[0].actionKey);
+  await expect(line(sheet, 'client-id')).toHaveAttribute('data-order-key', submits[0].actionKey);
+  // It says so in plain words, never the key itself, which carries the wallet address.
+  await expect(line(sheet, 'client-id')).toHaveText('Held under one order id: a retry can’t place it twice');
+  await expect(sheet).not.toContainText(submits[0].actionKey);
   // The venue holds one order under that client id, filled once, and the review names that order by the venue's own id.
   const placed = await byClientId(chosen, owner, p.venueClientOrderId);
   expect(placed.status).toBe('filled');

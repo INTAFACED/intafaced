@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
@@ -44,6 +44,8 @@ export const BANK_BUSINESS_PENDING = defineProcedure({
     z.object({
       id: z.string(),
       accountId: z.string(),
+      makerUserId: z.string(),
+      checkerUserId: z.string().nullable(),
       makerHandle: z.string().nullable(),
       makerHandleReason: z.enum(['handle_unresolved']).nullable(),
       receiverOwnerHandle: z.string().nullable(),
@@ -239,4 +241,82 @@ export const BANK_BUSINESS_ADD_MEMBER = defineProcedure({
     { verdict: 'accept', input: { accountId: '11111111-1111-4111-8111-111111111111', userId: 'USDC', role: 'admin' } },
     { verdict: 'refuse', input: 42 },
   ],
+});
+
+export const BANK_BUSINESS_APPROVE = defineProcedure({
+  ...base,
+  name: 'bank.business.approve',
+  kind: 'mutation',
+  path: 'business.approve',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ approvalId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }),
+  output: z.object({ transferId: z.string(), ledgerTxId: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { approvalId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_REJECT = defineProcedure({
+  ...base,
+  name: 'bank.business.reject',
+  kind: 'mutation',
+  path: 'business.reject',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ approvalId: z.string().guid() }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { approvalId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_CANCEL = defineProcedure({
+  ...base,
+  name: 'bank.business.cancel',
+  kind: 'mutation',
+  path: 'business.cancel',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ approvalId: z.string().guid() }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { approvalId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * The business bank's standing rules (`describeBusinessPolicy`), as the door answers them (crates/svc-bank/src/business/
+ * policy.rs `describe`): who may approve, what posts at once, and what is never invented. Written by hand: the router
+ * had no `.output()`.
+ */
+export const BANK_BUSINESS_POLICY = defineProcedure({
+  ...base,
+  name: 'bank.business.policy',
+  kind: 'query',
+  path: 'business.policy',
+  access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
+  output: z.object({
+    roles: z.array(z.string()),
+    dualControlOverThreshold: z.boolean(),
+    holdBeforeCheckerApprove: z.boolean(),
+    makerCannotSelfApprove: z.boolean(),
+    thresholdPerAccountOwnerLaw: z.boolean(),
+    inventsDefaultThreshold: z.boolean(),
+    underThresholdPostsImmediately: z.boolean(),
+    payrollAtomicAllOrNothing: z.boolean(),
+    payrollSameAssetOnly: z.boolean(),
+    inventsPayrollRates: z.boolean(),
+    payrollRateUnsetCode: z.string(),
+    closeNeedsSecondAdmin: z.boolean(),
+    thresholdChangeNeedsSecondAdmin: z.boolean(),
+    memberHandlesFromIdentity: z.boolean(),
+    approvalHistoryUsesHandles: z.boolean(),
+  }),
+  samples: [{ verdict: 'accept' }],
 });

@@ -18,9 +18,10 @@ import {
   type ChartTemplatesValue,
 } from '@intafaced/contracts/chart-templates-preferences';
 import { useAccountRecord } from '../../features/preferences/account-record';
-import { isStudyStore, type StudyStore } from './studies/model';
+import { FRESH_STORE, currentKeys, isStudyStore, type StudyStore } from './studies/model';
 import { isChartStyle, isColourScheme, type ChartStyle, type ColourScheme } from './chart-style';
 import { parseDoc, type DrawingDoc } from './drawings/model';
+import type { ChartFeatureset } from './featureset';
 
 export type { ChartTemplate, ChartTemplatesValue };
 export { CHART_TEMPLATE_NAME_MAX };
@@ -107,6 +108,55 @@ export function drawingsFrom(
 
 export const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: ColourScheme } | null =>
   isChartStyle(template.style) && isColourScheme(template.scheme) ? { mode: template.style, scheme: template.scheme } : null;
+
+/** A chart's studies as kept on this device under `key` (the studies bar writes them on every change), else a new workbench's. */
+export function readStudies(key: string): StudyStore {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return isStudyStore(stored) ? currentKeys(stored) : FRESH_STORE;
+  } catch {
+    return FRESH_STORE;
+  }
+}
+
+/** Why a template is not applied: a part this chart cannot draw, or drawings the owner's drawing cap does not allow. */
+export type TemplateRefusal = 'Not drawable' | 'Drawings over cap' | 'Drawing cap unset';
+
+/**
+ * What applying a template gives one chart, decided once for the workbench and the perp desk: the study set, the style,
+ * the drawings placed on this market (null when none are) or the market they are kept for, and how many studies it set.
+ * Only the parts the desk turns on are given; the owner's drawing cap holds for a template's drawings as for drawn ones,
+ * and a blank cap places none. The caller writes what it keeps where it keeps it.
+ */
+export function planTemplate(
+  template: ChartTemplate,
+  chart: { features: ChartFeatureset; studies: StudyStore; symbol: string; drawings: DrawingDoc; drawingCap: number | null },
+):
+  | { refused: TemplateRefusal }
+  | {
+      studies: StudyStore;
+      style: { mode: ChartStyle; scheme: ColourScheme };
+      placing: { placed: number; doc: DrawingDoc } | null;
+      keptFor: string | null;
+      kept: number;
+      count: number;
+    } {
+  const studies = studiesFrom(template, chart.studies);
+  const style = styleFrom(template);
+  const drawings = chart.features.drawings ? drawingsFrom(template, chart.symbol, chart.drawings) : null;
+  if (!studies || !style || (chart.features.drawings && !drawings)) return { refused: 'Not drawable' };
+  const placing = drawings && 'doc' in drawings && drawings.placed > 0 ? drawings : null;
+  if (placing && chart.drawingCap === null) return { refused: 'Drawing cap unset' };
+  if (placing && chart.drawingCap !== null && placing.doc.drawings.length > chart.drawingCap) return { refused: 'Drawings over cap' };
+  return {
+    studies,
+    style,
+    placing,
+    keptFor: drawings && 'keptFor' in drawings ? drawings.keptFor : null,
+    kept: drawings && 'keptFor' in drawings ? drawings.count : 0,
+    count: chart.features.studies ? studies.studies.length : 0,
+  };
+}
 
 const storedSchema = chartTemplatesPreferenceSchema.extend({ outcome: z.literal('stored') });
 

@@ -13,7 +13,7 @@ import { ruleRefusal, signalRulesFilled, trimSignalRules } from './signal-rules'
 import { fingerprint, saveKey, type StudioLink, type StudioRules } from './studio-save';
 
 /** Whether the form holds everything a save needs; the service still checks each rule and refuses by name. */
-export function savable(rules: StudioRules): boolean {
+function savable(rules: StudioRules): boolean {
   return Boolean(
     rules.name.trim() &&
     signedDecimalSchema.safeParse(rules.cash.trim()).success &&
@@ -27,7 +27,7 @@ export function savable(rules: StudioRules): boolean {
 }
 
 /** The signal-rule inputs a save still needs, in the order the builder shows them. Blocks and the rest stay general. */
-export function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast' | 'signal.slow' | 'sizing.value')[] {
+function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast' | 'signal.slow' | 'sizing.value')[] {
   if (!rules.modules) return [];
   const m = rules.modules;
   return (

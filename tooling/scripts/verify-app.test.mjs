@@ -471,6 +471,7 @@ function verifyCheckout() {
     'tooling/scripts/verify-app.mjs',
     'tooling/scripts/journey-local.mjs',
     'tooling/scripts/local-test-facts.mjs',
+    'tooling/scripts/stack-slots.json',
     'tooling/scripts/journey-market-past.mjs',
     'apps/customer/tests/real-app/world-line.mjs',
   ]) {

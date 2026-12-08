@@ -1,14 +1,20 @@
 import { useId, useState, type FormEvent } from 'react';
 import { recoveryClaimMessage } from '@intafaced/contracts/identity-recovery';
+import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Button, EmptyState, Failure, Loading } from '../../shared/ui';
 import { useSession } from '../session';
-import { readRecoveryKey, signWithRecoveryKey } from '../account';
+import { readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from '../account';
 import { date, funds, useBankRecord } from './components';
-import { recoveryWrites, type RecoveryAccount, type RecoveryEstate, type RecoverySweep } from './contracts';
+import { type RecoveryAccount, type RecoveryEstate, type RecoverySweep } from './contracts';
 import { DepthPanel, DisabledActions, Fact } from './DepthParts';
 import { recoveryClaimCopy, type recoveryClaimMessages } from './recovery-claim-copy';
 import './bank-depth.css';
-import { BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES } from '@intafaced/contracts/bank-recovery-procedures';
+import {
+  BANK_RECOVERY_CLAIMS_OPEN,
+  BANK_RECOVERY_ESTATES,
+  BANK_RECOVERY_CLAIMS_EXECUTE,
+} from '@intafaced/contracts/bank-recovery-procedures';
+import { withCode } from '../../shared/reference';
 
 /**
  * `/bank/recovery` (RC-identity-08, J-identity-05 #7): the heir's claim room. It lists the accounts whose owner named
@@ -57,7 +63,7 @@ function refusal(t: Copy, answer: { code?: string; message: string }): string {
   const identity = codes.find((code) => code in identityRefusals);
   if (identity) return `${t('refused_keys')} ${t(identityRefusals[identity]!)} ${t('reference', { code: identity })}`;
   const bank = codes.find((code) => code in bankRefusals);
-  return bank ? `${t(bankRefusals[bank]!)} ${t('reference', { code: bank })}` : answer.message;
+  return bank ? withCode(t(bankRefusals[bank]!), bank, (code) => t('reference', { code })) : answer.message;
 }
 
 function from(t: Copy, row: Pick<RecoveryAccount, 'ownerType' | 'spaceName'>) {
@@ -152,7 +158,7 @@ function ClaimForm({ estate, onDone }: { estate: RecoveryEstate; onDone: (done: 
     const found = read.map((key) => {
       if (key === undefined) return t('keyEmpty');
       if (key === null) return t('keyInvalid');
-      const id = `${key.publicKey.x}.${key.publicKey.y}`;
+      const id = recoveryKeyPoint(key);
       if (seen.has(id)) return t('keyTwice');
       seen.add(id);
       return null;
@@ -177,12 +183,7 @@ function ClaimForm({ estate, onDone }: { estate: RecoveryEstate; onDone: (done: 
       } catch {
         return setError(t('noCrypto'));
       }
-      const done = await api.mutate(
-        'bank',
-        'recovery.claims.execute',
-        { claimId: opened.data.claimId, signatures },
-        recoveryWrites.execute,
-      );
+      const done = await api.call(BANK_RECOVERY_CLAIMS_EXECUTE, { claimId: opened.data.claimId, signatures });
       if (!done.ok) return setError(refusal(t, done));
       setKeys(Array.from({ length: estate.threshold }, () => ''));
       onDone({ round: done.data.round, sweeps: done.data.sweeps, spaceNames });
@@ -201,18 +202,16 @@ function ClaimForm({ estate, onDone }: { estate: RecoveryEstate; onDone: (done: 
         const hint = `${formId}-key-${index}`;
         return (
           <div className="lt-field" key={index}>
-            <label>
-              <span>{t('keyField', { n })}</span>
-              <textarea
-                value={text}
-                rows={2}
-                spellCheck={false}
-                autoComplete="off"
-                aria-invalid={Boolean(problem)}
-                aria-describedby={problem ? hint : undefined}
-                onChange={(event) => setKeys(keys.map((old, at) => (at === index ? event.target.value : old)))}
-              />
-            </label>
+            <TextAreaField
+              label={t('keyField', { n })}
+              value={text}
+              rows={2}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={Boolean(problem)}
+              aria-describedby={problem ? hint : undefined}
+              onChange={(value) => setKeys(keys.map((old, at) => (at === index ? value : old)))}
+            />
             {problem && (
               <small className="error-text" id={hint}>
                 {problem}

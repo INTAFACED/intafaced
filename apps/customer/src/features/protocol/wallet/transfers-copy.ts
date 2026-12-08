@@ -79,6 +79,7 @@ const en = {
   activitySent: 'You sent',
   activityReceived: 'You received',
   activityCall: 'Contract call',
+  rawUnitsOf: '{amount} base units of',
   activityPending: 'Pending',
   activityConfirmed: 'Confirmed',
   activityFailed: 'Failed',

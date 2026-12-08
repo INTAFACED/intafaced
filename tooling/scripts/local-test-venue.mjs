@@ -28,12 +28,24 @@ import { STACK_PORTS } from './local-test-facts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The built simulator. The stack builds it with svc-trade (a dev dependency there); a bare run says how to build it. */
-export const VENUE_SIM_DIST = path.join(REPO, 'packages', 'venue-sim', 'dist', 'index.js');
+const VENUE_SIM_DIST = path.join(REPO, 'packages', 'venue-sim', 'dist', 'index.js');
+/**
+ * The TEST venue's perpetuals, in its own listing order: one file per instrument in packages/venue-sim/src/instruments/,
+ * named `<order>-<symbol>.ts`. svc-trade's LOCAL TEST listing seed reads this, so adding an instrument adds only its file.
+ */
+export function testVenuePerpetuals() {
+  return fs
+    .readdirSync(path.join(REPO, 'packages', 'venue-sim', 'src', 'instruments'))
+    .filter((name) => /^\d{4}-[A-Z0-9-]+-PERP\.ts$/.test(name))
+    .sort()
+    .map((name) => name.slice(5, -'.ts'.length));
+}
+
 /** The built Hyperliquid test network adapter, built with svc-trade too (a dev dependency there). */
 const VENUE_HL_DIST = path.join(REPO, 'packages', 'venue-hyperliquid', 'dist', 'index.js');
 
 /** The stack's TEST app chain (local-test-chain.mjs; the same id as eip1193.ts APP_CHAIN_ID). */
-export const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
+const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
 
 /** Parse the chain id the venue's domain names; blank is the stack's app chain. */
 export function testVenueChainId(raw) {
@@ -78,6 +90,20 @@ export function userVenueCount(raw) {
 }
 
 /**
+ * `LOCAL_STACK_VENUE_SIM_STRICT` / `TEST_VENUE_STRICT` (#12367): `on` runs `venue-sim` in strict real-venue mode
+ * (what the Hyperliquid adapter refuses `not_offered`, 5 sig figs, `null` price bands and per-market fees, cancel visible one poll later,
+ * per-minute weight cap answering 429); `off` runs the permissive simulator mode. Unset or blank takes `defaultOn`
+ * (`true` on custody-off launch-desk stacks in `local-test-stack.mjs`, `false` elsewhere). Anything else throws.
+ */
+export function venueSimStrictOn(raw, defaultOn = false) {
+  const text = (raw ?? '').trim();
+  if (text === '') return defaultOn;
+  if (text === 'off') return false;
+  if (text === 'on') return true;
+  throw new Error(`LOCAL_STACK_VENUE_SIM_STRICT must be unset, off or on (got ${JSON.stringify(raw)})`);
+}
+
+/**
  * Which venue the first TEST venue is (#10203): `sim`, the TEST venue simulator (`on`, `two`); `hl-recorded`, the
  * Hyperliquid test network adapter answering from its recording (packages/venue-hyperliquid recordings/, no network);
  * `hl-testnet`, the same adapter on the live Hyperliquid test network. Null when the switch is off. Anything else throws.
@@ -93,8 +119,8 @@ export function userVenueKind(raw) {
  * venue's 1), so one order the first venue's shown depth can't fill at its shown price has a venue that can.
  */
 /** TEST: the most orders the first TEST venue takes in one signed action. */
-export const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
-export const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST venue simulator B', levelSize: '5' };
+const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
+const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST venue simulator B', levelSize: '5' };
 
 /**
  * The TEST venue's deposit address on the stack's TEST chain. It has no key: the venue pays withdrawals from it by
@@ -102,14 +128,14 @@ export const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST ve
  */
 export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de905170';
 /** The venue asset a deposit of the TEST chain's TEST USD (6 decimals) is credited as. TEST. */
-export const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
+const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
 const TEST_USD_DECIMALS = 6;
 /**
  * The TEST venue's published deposit terms (J-dex-protocol-05 #1 and #2), all TEST: a transfer under 5 TEST USDC is never
  * credited, one is credited after 3 confirmations on the TEST chain, and its warning names the one chain and token. The stack's anvil mines a block per transaction
  * only, so a journey that waits for confirmations mines the blocks itself (`evm_mine`, the TEST chain's own control).
  */
-export const TEST_VENUE_DEPOSIT_TERMS = {
+const TEST_VENUE_DEPOSIT_TERMS = {
   minimum: '5',
   confirmations: 3,
   network: 'TEST chain',
@@ -121,16 +147,16 @@ export const TEST_VENUE_DEPOSIT_TERMS = {
  * The TEST chain's explorer is the app's own (/chain/tx/<hash>, which reads the stack's TEST chain), so the TEST venue links
  * each deposit there. A journey switches it off (`/test/switches {depositExplorerTxUrl: null}`) for a network with none.
  */
-export const TEST_VENUE_DEPOSIT_EXPLORER = '/chain/tx/';
+const TEST_VENUE_DEPOSIT_EXPLORER = '/chain/tx/';
 
 /** The least time ahead the first TEST venue takes a scheduled cancel (J-cex-spot-07): 5 s, as Hyperliquid's own rule. TEST. */
-export const FIRST_TEST_VENUE_SCHEDULED_CANCEL_MIN_LEAD_MS = 5_000;
+const FIRST_TEST_VENUE_SCHEDULED_CANCEL_MIN_LEAD_MS = 5_000;
 
 /**
  * The deposit route for this venue, or null when the TEST chain or its token is not given. Its chain is the stack's TEST
  * chain (anvil, TEST_APP_CHAIN_ID), whatever chain the venue's signing domain names (TEST_VENUE_CHAIN_ID).
  */
-export function testVenueDepositRoute({ rpcUrl, token }) {
+function testVenueDepositRoute({ rpcUrl, token }) {
   const r = (rpcUrl ?? '').trim();
   const t = (token ?? '').trim().toLowerCase();
   if (r === '' || t === '') return null;
@@ -160,14 +186,19 @@ export async function serveTestVenue({
   second = false,
   id = null,
   kind = 'sim',
+  strict = false,
   hl = { recording: null, trader: null },
+  env = process.env,
 }) {
+  const refused = liveTestNetworkRefusal(kind, env);
+  if (refused) throw new Error(refused);
   if (!second && (kind === 'hl-recorded' || kind === 'hl-testnet'))
     return serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, ...hl });
   if (!fs.existsSync(VENUE_SIM_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_SIM_DIST)} is not built: pnpm --filter @intafaced/venue-sim... build`);
   }
   const sim = await import(pathToFileURL(VENUE_SIM_DIST).href);
+  const realVenue = strict && !second ? await hyperliquidNotOffered() : null;
   const deposit = second ? null : testVenueDepositRoute({ rpcUrl, token: depositToken });
   // The first TEST venue takes several orders in one signed action, as the venue it stands for does (J-derivatives-03 #9);
   // the second takes one order per signature, so the app's other branch runs against a venue too. The second also offers
@@ -186,13 +217,67 @@ export async function serveTestVenue({
         // The first TEST venue has a scheduled cancel, as the venue it stands for does (J-cex-spot-07): at least 5 s ahead.
         scheduledCancelMinLeadMs: FIRST_TEST_VENUE_SCHEDULED_CANCEL_MIN_LEAD_MS,
       };
-  const started = await sim.startTestVenueServer({ host, port, appEnv, betaPosture, chainId, deposit, ...which });
+  const started = await sim.startTestVenueServer({
+    host,
+    port,
+    appEnv,
+    betaPosture,
+    chainId,
+    deposit,
+    // Strict real-venue mode refuses what the Hyperliquid adapter refuses, read from its code (sim-parity.test.ts there).
+    ...(realVenue ? { realVenue } : {}),
+    ...which,
+  });
   const seeded = await sim.seedTestVenue(started.sim, second ? { levelSize: SECOND_TEST_VENUE.levelSize } : {});
   const log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
   if (deposit) started.sim.switches.depositExplorerTxUrl = TEST_VENUE_DEPOSIT_EXPLORER;
   if (deposit) await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log });
-  log({ msg: 'test-venue.listening', label: 'TEST', url: started.url, chainId: started.sim.chainId, seeded: seeded.orders, deposit });
+  // A HyperEVM contract's own venue account acts through CoreWriter (J-wallet-27 #4): the first venue reads its logs on
+  // the same TEST chain, as HyperCore does (packages/venue-sim src/core-writer.ts).
+  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log });
+  log({
+    msg: 'test-venue.listening',
+    label: 'TEST',
+    url: started.url,
+    chainId: started.sim.chainId,
+    strict: started.sim.realVenue,
+    seeded: seeded.orders,
+    deposit,
+  });
   return started;
+}
+
+/**
+ * The switch beside `LOCAL_STACK_USER_VENUE=hl-testnet` that lets a stack reach the live Hyperliquid test network
+ * (#11061). Builders' and CI's stacks share the hosted beta's box and IP, whose read budget the live network meters
+ * (one live desk spent about 880 of its 1,200 weight a minute, #11045), so only the beta host (tooling/beta/beta-host.mjs)
+ * and the daily live run (.github/workflows/hl-venue-daily.yml) set it. A stack without it replays a recording instead.
+ */
+export const LIVE_TEST_NETWORK_SWITCH = 'LOCAL_STACK_LIVE_TEST_NETWORK';
+
+/**
+ * The public node of the network the Hyperliquid test network's wallets sign and bridge on (Arbitrum Sepolia, 421614;
+ * packages/venue-hyperliquid HL_TESTNET_WALLET_CHAIN_ID). On the live test network the person's TEST embedded wallet
+ * reads its holdings there after Switch network (#11353); tooling/beta/beta-host.mjs HOSTED_TEST_NETWORK_HOSTS lists it.
+ */
+export const HL_TESTNET_WALLET_NODE = Object.freeze({ chainId: 421614, url: 'https://sepolia-rollup.arbitrum.io/rpc' });
+
+/**
+ * The other chains' nodes the TEST embedded-wallet provider reads, as `TEST_WALLET_PROVIDER_RPC_URLS` JSON: the venue's
+ * network's on the live test network (the hosted beta), none elsewhere, so a builder's stack reaches no outside node.
+ */
+export function walletProviderNodes(kind, env) {
+  if (kind !== 'hl-testnet' || liveTestNetworkRefusal(kind, env)) return '';
+  return JSON.stringify({ [HL_TESTNET_WALLET_NODE.chainId]: HL_TESTNET_WALLET_NODE.url });
+}
+
+/** Why this venue kind may not start with this environment, or null: `hl-testnet` needs the switch exactly `on`. */
+export function liveTestNetworkRefusal(kind, env) {
+  if (kind !== 'hl-testnet' || (env[LIVE_TEST_NETWORK_SWITCH] ?? '').trim() === 'on') return null;
+  return (
+    `LOCAL_STACK_USER_VENUE=hl-testnet reaches the live Hyperliquid test network, which only the hosted beta and the ` +
+    `daily live run read from this box: set ${LIVE_TEST_NETWORK_SWITCH}=on beside it only there; elsewhere use hl-recorded (#11061)`
+  );
 }
 
 /**
@@ -212,6 +297,14 @@ export function testVenueKind(raw) {
  * gets the recorded answer of its kind, and a read it has no kind for is the venue down. `hl-testnet` reaches the live
  * test network (api.hyperliquid-testnet.xyz); the customer's own wallet signs, so the venue holds no key.
  */
+/** What the Hyperliquid adapter refuses `not_offered` (packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), from its build. */
+async function hyperliquidNotOffered() {
+  if (!fs.existsSync(VENUE_HL_DIST)) {
+    throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
+  }
+  return (await import(pathToFileURL(VENUE_HL_DIST).href)).HYPERLIQUID_NOT_OFFERED;
+}
+
 async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, recording = null, trader = null }) {
   if (!fs.existsSync(VENUE_HL_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
@@ -242,12 +335,30 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     };
   }
   const source = { kind, recording, trader, misses: () => misses() };
-  const started = await hl.startHyperliquidVenueServer({ host, port, appEnv, betaPosture, source, ...(fetch ? { fetch } : {}) });
+  // On the live test network the venue also lists the HIP-3 DEX that carries its stock, index and gold
+  // perpetuals (`xyz`, the one such DEX the test network trades). A recording holds no answer for its reads, so a
+  // replay lists the main DEX only.
+  const perpDexs = kind === 'hl-testnet' ? HL_TESTNET_PERP_DEXS : [];
+  // Live, also while recording, reads are shared: the venue limits this one address by weight a minute.
+  const live = kind === 'hl-testnet';
+  const started = await hl.startHyperliquidVenueServer({
+    host,
+    port,
+    appEnv,
+    betaPosture,
+    source,
+    perpDexs,
+    live,
+    ...(fetch ? { fetch } : {}),
+  });
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', label: 'TEST', url: started.url, venue: started.venue.venue.id, kind, recording, trader })}\n`,
   );
   return started;
 }
+
+/** The HIP-3 perp DEXs the live test network venue lists beside the main one. */
+const HL_TESTNET_PERP_DEXS = Object.freeze(['xyz']);
 
 /** Where the Hyperliquid recordings live: one per journey file, `<name>.json`. */
 const HL_RECORDINGS_DIR = path.join(REPO, 'packages', 'venue-hyperliquid', 'recordings');
@@ -287,6 +398,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     depositToken: process.env.TEST_VENUE_DEPOSIT_TOKEN,
     id: testVenueId(process.env.TEST_VENUE_ID),
     kind: testVenueKind(process.env.TEST_VENUE_KIND),
+    strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
     hl: hlSource(process.env),
   }).catch((err) => {
     process.stderr.write(`test-venue: ${err instanceof Error ? err.message : String(err)}\n`);

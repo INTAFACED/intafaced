@@ -8,15 +8,16 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { envReadsDuring } from './testing/module-fence.js';
 import { MemoryLedger, userAvailable } from '@intafaced/ledger-client';
 import { parseAmount } from '@intafaced/ledger-client';
 import { registerPublicRest, fakeMarket, type PublicRestDeps } from '../public-rest.js';
 import { PositionService } from './position-service.js';
-import { parseConfiguredMaxLeverage } from './initial-margin.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { memoryMarkBook } from './mark-source.js';
 import { StubEmailProof } from '../spot/testing.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 interface FuturesTestSeed {
   SeedRefusal: new (message: string) => Error;
@@ -27,6 +28,7 @@ interface FuturesTestSeed {
     fixtureText?: string | null;
     cli?: Record<string, string | undefined>;
   }): { listing: { displayName: string; leverageCap: string; markFeed: string; liquidationPolicy: string } };
+  insertFuturesTestListing(sql: unknown, listing: unknown): Promise<unknown>;
 }
 
 async function loadFuturesTestSeed(): Promise<FuturesTestSeed> {
@@ -91,27 +93,6 @@ describe('TEST futures seed', () => {
     expect(refused.stderr).toMatch(/does not look like a local or test database/);
     expect(refused.stderr).not.toMatch(/ECONNREFUSED|connect/i);
   });
-
-  it('accepts the TEST fixture without touching the production leverage cap', async () => {
-    const { evaluateSeedRequest } = await loadFuturesTestSeed();
-    const decision = evaluateSeedRequest({
-      env: { TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' },
-      fixturePath,
-      fixtureText,
-    });
-    expect(decision.listing.displayName).toContain('TEST');
-    expect(decision.listing.leverageCap).toBe('5');
-    expect(decision.listing.markFeed).toBe('TEST-mark-feed');
-    expect(decision.listing.liquidationPolicy).toBe('TEST-liquidation-policy');
-    expect(parseConfiguredMaxLeverage('')).toBeNull();
-    const envSrc = readFileSync(join(here, '..', 'env.ts'), 'utf8');
-    expect(envSrc).toMatch(/TRADE_FUTURES_MAX_LEVERAGE:\s*z\.string\(\)\.default\(''\)/);
-    expect(envSrc).toMatch(/TRADE_FUTURES_TEST_SEED:[\s\S]*?\.default\(false\)/);
-    expect(envSrc).toMatch(/TRADE_FUTURES_ENABLED:[\s\S]*?\.default\(false\)/);
-    const seedSrc = readFileSync(script, 'utf8');
-    expect(seedSrc).not.toMatch(/TRADE_FUTURES_ENABLED\s*=/);
-    expect(seedSrc).not.toMatch(/TRADE_FUTURES_MAX_LEVERAGE\s*=/);
-  });
 });
 
 describe('GET /api/v1/markets TEST listing', () => {
@@ -162,7 +143,7 @@ describe('open with a blank leverage cap', () => {
       throw new Error(`unexpected sql ${text}`);
     }) as ConstructorParameters<typeof PositionService>[0];
     const ledger = new MemoryLedger();
-    const positions = new PositionService(sql, ledger, {
+    const positions = new PositionService(sql, tradeLedgerOver(ledger), {
       emailProof: new StubEmailProof(),
       marks: memoryMarkBook().source(),
       profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
@@ -179,5 +160,41 @@ describe('open with a blank leverage cap', () => {
       }),
     ).rejects.toMatchObject({ code: 'trade.leverage_cap_unset', status: 503 });
     expect((await ledger.balance(userAvailable('11111111-1111-4111-8111-111111111111', 'USDT'))).amount).toBe(0n);
+  });
+});
+
+describe('the TEST seed never turns futures on or sets the cap, on any of its paths', () => {
+  it('loading, deciding and inserting write neither TRADE_FUTURES_ENABLED nor TRADE_FUTURES_MAX_LEVERAGE', async () => {
+    const keys = ['TRADE_FUTURES_ENABLED', 'TRADE_FUTURES_MAX_LEVERAGE', 'TRADE_FUTURES_TEST_SEED'];
+    const inserts: string[] = [];
+    const sql = Object.assign(
+      async (strings: TemplateStringsArray) => {
+        inserts.push(strings.join('?'));
+        return [{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', symbol: 'BTC/USDT:USDT', display_name: 'BTC/USDT:USDT TEST' }];
+      },
+      { json: (value: unknown) => value },
+    );
+    const run = await envReadsDuring(
+      keys,
+      async () => {
+        // A fresh load, so the script's own top level runs inside the watch; main() gets process.env itself.
+        vi.resetModules();
+        const seed = await loadFuturesTestSeed();
+        const decision = seed.evaluateSeedRequest({ env: process.env, fixturePath, fixtureText });
+        await seed.insertFuturesTestListing(sql, decision.listing);
+        return decision;
+      },
+      {
+        TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test',
+        NODE_ENV: 'test',
+        TRADE_FUTURES_ENABLED: undefined,
+        TRADE_FUTURES_MAX_LEVERAGE: undefined,
+      },
+    );
+    expect(run.writes).toEqual([]);
+    expect(run.reads.filter((r) => r.file.includes('seed-futures-test-listing'))).toEqual([]);
+    expect(run.result.listing.leverageCap).toBe('5');
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]).not.toMatch(/TRADE_FUTURES|futures_enabled|max_leverage/i);
   });
 });

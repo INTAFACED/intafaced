@@ -1,9 +1,12 @@
+// volt-room: /pay/notifications
 // volt-room: /pay/settings/notifications
+// volt-room: portal:notifications
 // volt-room: portal:settings-notifications
 import { extensionCopy as c, portalCopy } from './copy';
 import { useUnsavedForm } from '../useUnsavedForm';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useResource, type Resource } from '../../../../shared/resource';
+import { useLifetime } from '../../../../shared/lifetime';
 import { DateTime } from '../ui/DateTime';
 import { useCursorList, useMemberNames, useUrlParam, type ListState } from '../hooks';
 import { useSession } from '../../../session';
@@ -11,6 +14,7 @@ import { useOptionalMerchantAccess } from '../access/MerchantAccess';
 import { actorName } from './account/actors';
 import { accountCopy } from './account/copy';
 import { SettingsRoom } from '../volt/SettingsRoom';
+import { RecordListRoom } from '../volt/RecordListRoom';
 import { isDecimalThreshold } from './model';
 import { refusalText } from '../refusal';
 import type { PortalApi } from '../api';
@@ -20,8 +24,13 @@ import { Button, Checkbox, Field, Segmented } from '@intafaced/ui/lit';
 
 type View = 'feed' | 'preferences';
 
+/** `/pay/notifications` on the record-list template: the feed and its filters, once the business is known. */
+export function NotificationsRoom({ portal }: { portal: PortalApi }) {
+  return <RecordListRoom>{() => ({ list: <Notifications portal={portal} /> })}</RecordListRoom>;
+}
+
 /** `/pay/notifications`: what needs your attention, and which kinds you want to see. In-app only: nothing is emailed or texted. */
-export function Notifications({ portal, preferencesOnly = false }: { portal: PortalApi; preferencesOnly?: boolean }) {
+function Notifications({ portal, preferencesOnly = false }: { portal: PortalApi; preferencesOnly?: boolean }) {
   const [view, setView] = useUrlParam('view', 'feed');
   const [kind, setKind] = useUrlParam('kind', '');
   const [unread, setUnread] = useUrlParam('unread', '');
@@ -306,11 +315,14 @@ function PrefRow({
   const [state, setState] = useState<'idle' | 'busy' | 'saved' | string>('idle');
   const hasThreshold = pref.kind === 'limit_threshold';
   const invalid = hasThreshold && threshold.trim() !== '' && !isDecimalThreshold(threshold);
-  const dirty = on !== saved.inApp || (hasThreshold && threshold.trim() !== (saved.threshold ?? ''));
-  useEffect(() => {
-    onDirty(pref.kind, dirty);
-    return () => onDirty(pref.kind, false);
-  }, [pref.kind, dirty, onDirty]);
+  const dirtyWith = (next: { on: boolean; threshold: string; saved: Preference }) =>
+    next.on !== next.saved.inApp || (hasThreshold && next.threshold.trim() !== (next.saved.threshold ?? ''));
+  const dirty = dirtyWith({ on, threshold, saved });
+  const shown = useRef({ on, threshold, saved });
+  shown.current = { on, threshold, saved };
+  const changed = (next: Partial<{ on: boolean; threshold: string; saved: Preference }>) =>
+    onDirty(pref.kind, dirtyWith({ ...shown.current, ...next }));
+  useLifetime(() => onDirty(pref.kind, false));
   const kind: NotificationKind = pref.kind;
   return (
     <li data-testid="pp-pref" aria-disabled={lockedReason ? true : undefined}>
@@ -328,7 +340,10 @@ function PrefRow({
             label={t('fThreshold')}
             inputMode="decimal"
             value={threshold}
-            onChange={(e) => setThreshold(e.target.value)}
+            onChange={(e) => {
+              setThreshold(e.target.value);
+              changed({ threshold: e.target.value });
+            }}
             disabled={lockedReason !== null}
             hint={t('hThreshold')}
             error={invalid ? t('err_threshold') : undefined}
@@ -347,7 +362,10 @@ function PrefRow({
             checked={on}
             disabled={lockedReason !== null}
             aria-describedby={lockedReason ? `pp-pref-locked-${kind}` : undefined}
-            onChange={(e) => setOn(e.target.checked)}
+            onChange={(e) => {
+              setOn(e.target.checked);
+              changed({ on: e.target.checked });
+            }}
           />
           {t('inApp')}
         </label>
@@ -363,6 +381,7 @@ function PrefRow({
             });
             if (result.ok) {
               setSaved(result.data);
+              changed({ saved: result.data });
               onSaved();
             }
             setState(result.ok ? 'saved' : refusalText(result));

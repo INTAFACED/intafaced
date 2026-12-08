@@ -37,6 +37,7 @@ const POLICY = {
   maxAttempts: 3,
   requestMax: 5,
   requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
   subjectKey: 'test-only-flow-subject-key-0123456789abcdef',
   notifyUnknown: false,
 } as const;

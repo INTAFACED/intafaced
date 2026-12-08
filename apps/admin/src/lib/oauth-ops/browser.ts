@@ -38,7 +38,7 @@ const UNKNOWN: Extract<ReviewReply, { ok: false }> = {
   },
 };
 
-export function readReviewReply(raw: unknown): ReviewReply {
+function readReviewReply(raw: unknown): ReviewReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (
     raw.ok === true &&

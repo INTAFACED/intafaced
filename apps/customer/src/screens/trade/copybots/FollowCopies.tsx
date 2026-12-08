@@ -1,32 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  EmptyState,
-  Field,
-  Input,
-  Table,
-  type TableColumn,
-} from '@intafaced/ui';
+import { useRef, useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
+import { EmptyState, Table, type TableColumn } from './kit';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
+import { useTimeout } from '../../../shared/outside';
 import type { CopiedMarket, CopiedPosition, CopySkip, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 const POSITION_STATE: Record<CopiedPosition['status'], string> = {
   buying: 'Buying',
@@ -47,7 +31,9 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
   const [closing, setClosing] = useState<CopiedPosition | null>(null);
   const [part, setPart] = useState<CopiedPosition | null>(null);
   const [amount, setAmount] = useState('');
-  const [tooMuch, setTooMuch] = useState(false);
+  // The part the service refused as more than is open: what was asked, of which position, and what was open then.
+  const [tooMuch, setTooMuch] = useState<{ position: CopiedPosition; qty: string } | null>(null);
+  const asked = useRef<{ position: CopiedPosition; qty: string } | null>(null);
   // A re-read keeps the last list on screen instead of blanking it while it loads.
   const last = useRef<CopiedPosition[] | null>(null);
   const lastMarkets = useRef<CopiedMarket[] | null>(null);
@@ -59,43 +45,47 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
   const marketRows = lastMarkets.current;
   const settling = resource.status === 'ready' && resource.data.positions.some((p) => p.status === 'buying' || p.status === 'closing');
   // A close whose outcome stays unknown stops the re-reads after a while; its Close sends the same order again.
-  const rereads = useRef(0);
-  useEffect(() => {
-    if (!settling) {
-      rereads.current = 0;
-      return;
-    }
-    if (rereads.current >= SETTLING_REREADS) return;
-    const timer = window.setTimeout(() => {
-      rereads.current += 1;
+  const [rereads, setRereads] = useState(0);
+  if (!settling && rereads !== 0) setRereads(0);
+  useTimeout(
+    () => {
+      setRereads((n) => n + 1);
       reload();
-    }, SETTLING_REREAD_MS);
-    return () => window.clearTimeout(timer);
-  }, [settling, resource, reload]);
+    },
+    settling && rereads < SETTLING_REREADS ? SETTLING_REREAD_MS : null,
+    resource,
+  );
 
   const close = (position: CopiedPosition, qty?: string) => {
     setClosing(null);
     setPart(null);
-    setTooMuch(false);
-    rereads.current = 0;
+    setTooMuch(null);
+    asked.current = qty ? { position, qty } : null;
+    setRereads(0);
+    // The service's own check: more than is open is refused by its code and nothing is closed. That refusal is said
+    // here, beside the part asked for, in place of the guard's general one.
+    let tooMuchRefused = false;
     void guard
       .run(
         { kind: 'copy', id: `${follow.followId}:${position.positionId}`, symbol: position.market, operation: qty ? 'close-part' : 'close' },
-        () => api.closePosition(follow.followId, position.positionId, qty),
+        async () => {
+          const result = await api.closePosition(follow.followId, position.positionId, qty);
+          tooMuchRefused = !result.ok && result.code === 'trade.copy_close_qty_exceeds';
+          return result;
+        },
         () => undefined,
       )
-      .then(() => reload());
+      .then(() => {
+        if (tooMuchRefused) {
+          setTooMuch(asked.current);
+          guard.setFailure(null);
+        }
+        reload();
+      });
   };
-  // The service's own check: more than is open is refused by its code and nothing is closed.
-  const { failure, setFailure } = guard;
-  useEffect(() => {
-    if (failure?.code !== 'trade.copy_close_qty_exceeds') return;
-    setTooMuch(true);
-    setFailure(null);
-  }, [failure, setFailure]);
 
   const columns: TableColumn<CopiedPosition>[] = [
-    { id: 'market', header: t('Market'), value: (r) => r.market, pin: 'start' },
+    { id: 'market', header: t('Market'), value: (r) => r.market },
     { id: 'bought', header: t('Amount'), value: (r) => r.bought, numeric: true, cell: (r) => displayAmount(r.bought) },
     { id: 'open', header: t('Open'), value: (r) => r.open, numeric: true, cell: (r) => displayAmount(r.open) },
     { id: 'status', header: t('State'), value: (r) => t(POSITION_STATE[r.status] as 'Open') },
@@ -104,7 +94,6 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
       id: 'actions',
       header: t('Action'),
       value: () => '',
-      width: 200,
       cell: (r) => {
         const busy = guard.busy || guard.locked;
         // A close still settling can be sent again: the service resends that same order, never a second sell.
@@ -112,12 +101,11 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
         const partOff = busy || isZero(r.open);
         return (
           <span className="lt-actions">
-            <Button variant="secondary" size={32} disabled={closeOff} onClick={() => setClosing(r)}>
+            <Button size="sm" disabled={closeOff} onClick={() => setClosing(r)}>
               {t('Close')}
             </Button>
             <Button
-              variant="secondary"
-              size={32}
+              size="sm"
               disabled={partOff}
               onClick={() => {
                 setAmount('');
@@ -133,7 +121,7 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
   ];
   // One market's position by average entry: what all its copied buys' fills paid over what they filled (sells never move it).
   const marketColumns: TableColumn<CopiedMarket>[] = [
-    { id: 'market', header: t('Market'), value: (r) => r.market, pin: 'start' },
+    { id: 'market', header: t('Market'), value: (r) => r.market },
     { id: 'fills', header: t('Fills'), numeric: true, value: (r) => (r.fills === null ? t('Not known') : String(r.fills)) },
     {
       id: 'filled',
@@ -162,20 +150,27 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
         rows={marketRows ?? []}
         getRowId={(r) => r.market}
         status={marketRows === null ? 'loading' : 'ready'}
-        minWidth={640}
-        emptyState={
-          <EmptyState size="inline" title={t('No copied positions')} reason={t('A position appears here when a copied buy fills.')} />
-        }
+        scroll
+        emptyState={<EmptyState title={t('No copied positions')} reason={t('A position appears here when a copied buy fills.')} />}
       />
-      {tooMuch ? <InfoNote tone="warn">{t('That is more than is open.')}</InfoNote> : null}
       {reportedBy ? (
         <InfoNote>
           <span data-testid="copied-positions-source">
             {t(reportedBy.test ? 'TEST · As {venue} reports them, at {time}.' : 'As {venue} reports them, at {time}.', {
               venue: reportedBy.venue,
-              time: new Date(reportedBy.asOf).toLocaleTimeString(),
+              time: localeTime(new Date(reportedBy.asOf)),
             })}
           </span>
+        </InfoNote>
+      ) : null}
+      {tooMuch ? (
+        <InfoNote tone="warn">
+          {t('That is more than is open.')}{' '}
+          {t('You asked to close {qty} of {market}; {open} is open. Nothing was sent.', {
+            qty: displayAmount(tooMuch.qty),
+            market: tooMuch.position.market,
+            open: displayAmount(tooMuch.position.open),
+          })}
         </InfoNote>
       ) : null}
       <Table
@@ -184,71 +179,67 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
         rows={rows ?? []}
         getRowId={(r) => r.positionId}
         status={rows === null ? 'loading' : 'ready'}
-        minWidth={760}
-        emptyState={
-          <EmptyState size="inline" title={t('No copied positions')} reason={t('A position appears here when a copied buy fills.')} />
-        }
+        scroll
+        emptyState={<EmptyState title={t('No copied positions')} reason={t('A position appears here when a copied buy fills.')} />}
       />
       <InfoNote>{t('A close sells at the market price, within your slippage limit. Prices can move and fees apply.')}</InfoNote>
-      <AlertDialog open={closing !== null} onOpenChange={(open) => !open && setClosing(null)}>
-        <AlertDialogContent>
-          {closing ? (
-            <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t('Close this position?')}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {isZero(closing.open)
-                    ? t('The close of {amount} in {market} is still settling. Closing again sends that same order, never a second one.', {
-                        amount: displayAmount(closing.closing),
-                        market: closing.market,
-                      })
-                    : t('Sells the {amount} still open in {market} at the market price. The follow carries on.', {
-                        amount: displayAmount(closing.open),
-                        market: closing.market,
-                      })}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogClose render={<Button variant="secondary" />}>{t('Not now')}</AlertDialogClose>
-                <Button onClick={() => close(closing)}>{t('Close')}</Button>
-              </AlertDialogFooter>
-            </>
-          ) : null}
-        </AlertDialogContent>
-      </AlertDialog>
-      <Dialog open={part !== null} onOpenChange={(open) => !open && setPart(null)}>
-        <DialogContent showCloseButton={false}>
-          {part ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (amount.trim()) close(part, amount.trim());
-              }}
-            >
-              <DialogHeader>
-                <DialogTitle>{t('Close part of this position')}</DialogTitle>
-                <DialogDescription>
-                  {t('{amount} is open in {market}. The part you close is sold at the market price.', {
-                    amount: displayAmount(part.open),
-                    market: part.market,
-                  })}
-                </DialogDescription>
-              </DialogHeader>
-              <Field label={t('Amount')} required>
-                <Input kind="decimal" value={amount} onValueChange={setAmount} precision={18} autoComplete="off" />
-              </Field>
-              <DialogFooter>
-                <Button type="button" variant="secondary" onClick={() => setPart(null)}>
-                  {t('Not now')}
-                </Button>
-                <Button type="submit" disabled={!amount.trim()}>
-                  {t('Close')}
-                </Button>
-              </DialogFooter>
-            </form>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      {closing ? (
+        <Sheet
+          open
+          role="alertdialog"
+          title={t('Close this position?')}
+          description={
+            isZero(closing.open)
+              ? t('The close of {amount} in {market} is still settling. Closing again sends that same order, never a second one.', {
+                  amount: displayAmount(closing.closing),
+                  market: closing.market,
+                })
+              : t('Sells the {amount} still open in {market} at the market price. The follow carries on.', {
+                  amount: displayAmount(closing.open),
+                  market: closing.market,
+                })
+          }
+          onClose={() => setClosing(null)}
+          footer={
+            <div className="lt-toolbar">
+              <Button onClick={() => setClosing(null)}>{t('Not now')}</Button>
+              <Button tone="primary" onClick={() => close(closing)}>
+                {t('Close')}
+              </Button>
+            </div>
+          }
+        >
+          {null}
+        </Sheet>
+      ) : null}
+      {part ? (
+        <Sheet
+          open
+          closeButton={false}
+          title={t('Close part of this position')}
+          description={t('{amount} is open in {market}. The part you close is sold at the market price.', {
+            amount: displayAmount(part.open),
+            market: part.market,
+          })}
+          onClose={() => setPart(null)}
+        >
+          <form
+            className="lt-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (amount.trim()) close(part, amount.trim());
+            }}
+          >
+            <DecimalInput label={t('Amount')} value={amount} onValueChange={setAmount} precision={18} autoComplete="off" required />
+            <div className="lt-toolbar">
+              <Button onClick={() => setPart(null)}>{t('Not now')}</Button>
+              <Button type="submit" tone="primary" disabled={!amount.trim()}>
+                {t('Close')}
+              </Button>
+            </div>
+          </form>
+        </Sheet>
+      ) : null}
     </>
   );
 }
@@ -269,14 +260,14 @@ const SKIP_WORDS: Record<string, string> = {
   refused: 'The copy was refused',
 };
 /** The words for a skip reason id; an id this screen does not know reads as a plain refusal, never as the id. */
-export const skipWords = (reason: string) => SKIP_WORDS[reason] ?? 'The copy was refused';
+const skipWords = (reason: string) => SKIP_WORDS[reason] ?? 'The copy was refused';
 
 /** Leader trades this follow did not copy, newest first, each with its reason in words (CB-copy-11). */
 export function SkippedCopies({ follow, api }: { follow: Follow; api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.skipLog(follow.followId, signal), `skips:${follow.followId}`);
   const columns: TableColumn<CopySkip>[] = [
-    { id: 'at', header: t('When'), value: (r) => new Date(r.at).toLocaleString(), width: 200, pin: 'start' },
+    { id: 'at', header: t('When'), value: (r) => localeDateTime(new Date(r.at)) },
     { id: 'reason', header: t('Why it was not copied'), value: (r) => t(skipWords(r.reason) as 'Open') },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
@@ -287,8 +278,8 @@ export function SkippedCopies({ follow, api }: { follow: Follow; api: RoomApi })
       rows={resource.status === 'ready' ? resource.data.items : []}
       getRowId={(r) => r.leaderFillId}
       status={resource.status === 'loading' ? 'loading' : 'ready'}
-      minWidth={560}
-      emptyState={<EmptyState size="inline" title={t('Nothing skipped')} reason={t('Every leader trade so far was copied.')} />}
+      scroll
+      emptyState={<EmptyState title={t('Nothing skipped')} reason={t('Every leader trade so far was copied.')} />}
     />
   );
 }

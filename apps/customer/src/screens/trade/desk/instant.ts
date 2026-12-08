@@ -18,6 +18,8 @@ import {
   type TradeInstantValue,
 } from '@intafaced/contracts/trade-instant-preferences';
 import { useSession } from '../../../features/session/session';
+import { callAs } from '../../../shared/api';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 export type InstantState =
   { status: 'signed-out' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: TradeInstantValue };
@@ -27,7 +29,7 @@ export type InstantWrite = 'saved' | 'not-saved' | 'unknown';
 const storedSchema = tradeInstantPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 /** Instant placement is on only when the account's record says so, with the current agreement. */
-export const instantOn = (state: InstantState): boolean =>
+const instantOn = (state: InstantState): boolean =>
   state.status === 'ready' && state.value.on && state.value.agreement === TRADE_INSTANT_AGREEMENT;
 
 export function useInstantPlacement() {
@@ -38,7 +40,7 @@ export function useInstantPlacement() {
 
   const read = useCallback(
     async (signal?: AbortSignal) => {
-      const result = await api.query('identity', 'preferences.get', { namespace: TRADE_INSTANT_NAMESPACE }, tradeInstantPreferenceSchema, {
+      const result = await callAs(api, IDENTITY_PREFERENCES_GET, { namespace: TRADE_INSTANT_NAMESPACE }, tradeInstantPreferenceSchema, {
         signal,
       });
       if (signal?.aborted) return;
@@ -71,9 +73,9 @@ export function useInstantPlacement() {
       if (!userId || ifVersion === null || busy.current) return 'not-saved';
       busy.current = true;
       try {
-        const result = await api.mutate(
-          'identity',
-          'preferences.set',
+        const result = await callAs(
+          api,
+          IDENTITY_PREFERENCES_SET,
           { namespace: TRADE_INSTANT_NAMESPACE, value, ifVersion, clientRequestId: tradeInstantRequestId(userId, ifVersion, value) },
           storedSchema,
         );

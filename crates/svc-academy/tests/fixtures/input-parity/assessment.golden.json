@@ -924,7 +924,7 @@
     [
       "admin.saveGradingPolicy",
       "{\"courseId\":\"33333333-3333-4333-8333-333333333333\",\"revision\":0,\"types\":[{\"name\":\"placeholder\",\"weight\":\"placeholder\",\"dropLowest\":0,\"itemIds\":[\"33333333-3333-4333-8333-333333333333\"]}],\"reason\":\"placeholder\"}",
-      379
+      922
     ],
     [
       "admin.saveGradingPolicy",
@@ -944,13 +944,13 @@
     ["admin.saveGradingPolicy", [85, ["types", 0, "itemIds"], "null"], 380],
     ["admin.saveGradingPolicy", [85, ["types", 0, "dropLowest"], "-0.5"], 381],
     ["admin.saveGradingPolicy", [85, ["reason"], "\"7\""], 6],
-    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"placeholder\""], 379],
+    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"placeholder\""], 922],
     ["admin.saveGradingPolicy", [85, ["types", 0, "name"], "\" \""], 382],
     ["admin.saveGradingPolicy", [85, ["reason"], "\"1.00\""], 6],
     ["admin.saveGradingPolicy", [85, ["reason"], "\"33333333-3333-4333-8333-333333333333\""], 6],
-    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"  padded  \""], 379],
+    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"  padded  \""], 922],
     ["admin.saveGradingPolicy", [85, ["types", 0, "itemIds", 0], "\"1.5\""], 383],
-    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"2026-01-01T00:00:00+08:00\""], 379],
+    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"2026-01-01T00:00:00+08:00\""], 922],
     ["admin.saveGradingPolicy", [85, ["courseId"], "\"custom:33333333-3333-4333-8333-333333333333\""], 50],
     ["admin.saveGradingPolicy", [85, ["reason"], "\"1.234\""], 6],
     ["admin.saveGradingPolicy", [85, ["types", 0, "itemIds", 0], "\"-1\""], 383],
@@ -958,12 +958,12 @@
     ["admin.saveGradingPolicy", [85, ["reason"], "\"﻿bom﻿\""], 384],
     ["admin.saveGradingPolicy", [85, ["types", 0], "null"], 385],
     ["admin.saveGradingPolicy", [85, ["revision"], "\"x\""], 316],
-    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"1000000\""], 379],
+    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"1000000\""], 922],
     ["admin.saveGradingPolicy", [85, ["types", 0, "name"], "\"2001:db8::/32\""], 6],
     ["admin.saveGradingPolicy", [85, ["reason"], "\"0\""], 6],
-    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"2026-02-30T00:00:00Z\""], 379],
+    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"2026-02-30T00:00:00Z\""], 922],
     ["admin.saveGradingPolicy", [85, ["types", 0, "itemIds", 0], "\"placeholder\""], 383],
-    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"https://example.com/a\""], 379],
+    ["admin.saveGradingPolicy", [85, ["types", 0, "weight"], "\"https://example.com/a\""], 922],
     ["admin.saveGradingPolicy", [85, ["types", 0, "name"], "\"2026-01-01T00:00:00.000Z\""], 6],
     ["admin.saveGradingPolicy", [85, ["reason"], "\"not-a-uuid\""], 6],
     ["admin.saveGradingPolicy", [85, ["revision"], "9007199254740992"], 42],
@@ -985,7 +985,7 @@
     [
       "admin.saveLatePolicy",
       "{\"courseId\":\"33333333-3333-4333-8333-333333333333\",\"revision\":0,\"policy\":{\"graceHours\":\"placeholder\",\"deductionPerDay\":\"placeholder\"},\"reason\":\"placeholder\"}",
-      387
+      923
     ],
     [
       "admin.saveLatePolicy",
@@ -1007,9 +1007,9 @@
     ["admin.saveLatePolicy", [86, ["policy", "graceHours"], "\"1.00\""], 6],
     ["admin.saveLatePolicy", [86, ["reason"], "{}"], 26],
     ["admin.saveLatePolicy", [86, ["reason"], "\"2026-01-01T00:00:00.000Z\""], 6],
-    ["admin.saveLatePolicy", [86, ["policy", "deductionPerDay"], "\"1.5\""], 388],
-    ["admin.saveLatePolicy", [86, ["policy", "deductionPerDay"], "\"33333333-3333-4333-8333-33333333333\""], 388],
-    ["admin.saveLatePolicy", [86, ["policy", "deductionPerDay"], "\"2026/01/05\""], 388],
+    ["admin.saveLatePolicy", [86, ["policy", "deductionPerDay"], "\"1.5\""], 924],
+    ["admin.saveLatePolicy", [86, ["policy", "deductionPerDay"], "\"33333333-3333-4333-8333-33333333333\""], 924],
+    ["admin.saveLatePolicy", [86, ["policy", "deductionPerDay"], "\"2026/01/05\""], 924],
     ["admin.saveLatePolicy", [86, ["reason"], "\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\""], 6],
     ["admin.saveLatePolicy", [86, ["reason"], "\"192.168.0.0/24\""], 6],
     ["admin.saveLatePolicy", [86, ["courseId"], "\"zh-Hant\""], 50],

@@ -25,9 +25,7 @@ import { getJson, parseLevels, trimBaseUrl, type HttpVenueOptions } from './wire
  * to wire: _"Wiring it to svc-indexer read models and the internal book is the
  * next PR."_
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE PLANE PROBLEM, AND WHY THE ANSWER IS DISCLOSURE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * svc-matching is the FIAT PLANE engine. Its depth is public market data — the
  * matrix says so out loud (`DEFAULT_MODULE_RULES.matching` is `minTier: 'none'`,
@@ -48,7 +46,7 @@ import { getJson, parseLevels, trimBaseUrl, type HttpVenueOptions } from './wire
  * wants only sovereign liquidity filters on one field.
  * `DEX_INTERNAL_BOOK_ENABLED` turns it off wholesale.
  *
- * ── What this returns today ─────────────────────────────────────────────────
+ * ── What this returns today
  *
  * Whatever svc-matching actually has. The engine is real and in-memory, so on a
  * running stack with a seeded book this venue answers with live depth — it is

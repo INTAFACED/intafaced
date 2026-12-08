@@ -16,6 +16,7 @@ import { startFeeTierJobs } from './fee-tier-jobs.js';
 import { copyFlattenClientOrderId, copyMirrorClientOrderId } from '../copy/index.js';
 import type { SubAccountOwnership } from '@intafaced/contracts';
 import type { FeeTierProgram } from './fee-tiers.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * Fee tiers by 30-day volume, on Postgres and the ledger (SP-fees-vip-03, J-cex-spot-10 #5-#6).
@@ -107,7 +108,7 @@ describe('svc-trade fee tiers money', () => {
     };
   };
   const service = (feeSchedule: OwnerFeeSchedule) =>
-    new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    new TradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       feeSchedule,

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportTicketEvent } from '@intafaced/contracts';
 import { SUPPORT_SIGNATURE_MAX, supportMacroUnfilled, type SupportMacro } from '@intafaced/contracts/support-macros';
 import type { Part } from '@/lib/part';
@@ -47,7 +48,7 @@ import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 export type ActionKind = 'reply' | 'note' | 'status' | 'escalate' | 'signature';
 
 /** What the composer writes: a public reply the customer sees, or an internal note only staff see. */
-export type ComposeMode = 'reply' | 'note';
+type ComposeMode = 'reply' | 'note';
 
 export interface ActionForm {
   readonly replyBody: string;
@@ -64,7 +65,7 @@ export interface ActionForm {
   readonly signatureDraft: string | null;
 }
 
-export const emptyForm = (ticket: { status: string }): ActionForm => ({
+const emptyForm = (ticket: { status: string }): ActionForm => ({
   replyBody: '',
   compose: 'reply',
   noteBody: '',
@@ -77,16 +78,16 @@ export const emptyForm = (ticket: { status: string }): ActionForm => ({
 });
 
 /** The status the select shows: the one chosen if the ticket can still go there, else the first it can go to. */
-export function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
+function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
   const next = allowedNextStatuses(ticket.status);
   return next.includes(form.statusNext as 'open') ? form.statusNext : (next[0] ?? '');
 }
 
-export function citedIds(text: string): string[] {
+function citedIds(text: string): string[] {
   return [...new Set(text.split(/[\s,]+/).filter((id) => id !== ''))];
 }
 
-export function buildRequest(
+function buildRequest(
   kind: ActionKind,
   ticket: { id: string; status: string },
   form: ActionForm,
@@ -160,18 +161,18 @@ export interface TicketActionsViewProps {
 const macroLabel = (m: SupportMacro) => `${m.folder === null ? m.title : `${m.folder} / ${m.title}`} (${m.shortcode})`;
 
 /** What a fresh public reply's draft holds: the agent's signature under room to write, or nothing without one. */
-export function signatureBlock(signature: string | null): string {
+function signatureBlock(signature: string | null): string {
   return signature === null ? '' : `\n\n${signature}`;
 }
 
 /** The agent's own words in a draft: the draft less the signature block at its end, if it is still there. */
-export function draftWords(body: string, signature: string | null): string {
+function draftWords(body: string, signature: string | null): string {
   const block = signatureBlock(signature);
   return block !== '' && body.endsWith(block) ? body.slice(0, body.length - block.length) : body;
 }
 
 /** A macro's text put into a draft: under what the agent already wrote, above their signature. */
-export function withMacro(body: string, text: string, signature: string | null): string {
+function withMacro(body: string, text: string, signature: string | null): string {
   const words = draftWords(body, signature).trimEnd();
   const filled = words.trim() === '' ? text : `${words}\n\n${text}`;
   const block = signatureBlock(signature);
@@ -199,7 +200,7 @@ function Gated({ gate, label, onClick }: { gate: ActionGate; label: string; onCl
   );
 }
 
-export function TicketActionsView(p: TicketActionsViewProps) {
+function TicketActionsView(p: TicketActionsViewProps) {
   const { ticket, form } = p;
   const next = allowedNextStatuses(ticket.status);
   const signed = signatureOf(p.macros);
@@ -573,28 +574,25 @@ export function TicketActions({
   const signature = macros?.signature.kind === 'ok' ? macros.signature.data.signature : null;
   // The signature goes into the draft when the reply is composed: an untouched draft follows the signature as read.
   const drafted = useRef('');
-  useEffect(() => {
-    if (macros?.signature.kind !== 'ok') return;
-    const block = signatureBlock(signature);
-    const before = drafted.current;
-    drafted.current = block;
-    setForm((f) => (f.replyBody === '' || f.replyBody === before ? { ...f, replyBody: block } : f));
-  }, [macros, signature]);
-
-  useEffect(() => {
-    const abort = new AbortController();
-    void fetchMacros(abort.signal).then((view) => {
-      if (abort.signal.aborted) return;
-      setMacros(
-        view ?? {
-          asOf: new Date().toISOString(),
-          macros: { kind: 'failed', message: 'The macros could not be read.', code: null, notBuilt: false, forbidden: false },
-          signature: { kind: 'failed', message: 'Your signature could not be read.', code: null, notBuilt: false, forbidden: false },
-        },
-      );
-    });
-    return () => abort.abort();
-  }, [macrosRead]);
+  useResource(
+    (signal) =>
+      fetchMacros(signal).then((view) => {
+        if (signal.aborted) return;
+        setMacros(
+          view ?? {
+            asOf: new Date().toISOString(),
+            macros: { kind: 'failed', message: 'The macros could not be read.', code: null, notBuilt: false, forbidden: false },
+            signature: { kind: 'failed', message: 'Your signature could not be read.', code: null, notBuilt: false, forbidden: false },
+          },
+        );
+        if (view?.signature.kind !== 'ok') return;
+        const block = signatureBlock(view.signature.data.signature);
+        const before = drafted.current;
+        drafted.current = block;
+        setForm((f) => (f.replyBody === '' || f.replyBody === before ? { ...f, replyBody: block } : f));
+      }),
+    `support-macros:${macrosRead}`,
+  );
 
   async function applyMacro(macroId: string) {
     if (lock.current) return;

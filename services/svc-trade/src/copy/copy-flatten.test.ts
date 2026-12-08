@@ -4,9 +4,6 @@ import { CopyService } from '../controls/test-admission.js';
  *
  * One door. Pause/stop/detach never call it. Missing follow refuses.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -16,9 +13,7 @@ import type { TradeService } from '../spot/trade-service.js';
 import type { PlaceFollowerOrderPort } from './auto-mirror-place.js';
 
 import { MemoryCopyFollowStore } from './follow-store.js';
-import { applyCopyFlatten, flattenFollowerCopyPosition, presentCopyFlattenAck } from './copy-flatten.js';
 import type { FlattenCopyPositionPort } from './copy-flatten.js';
-import type { CopyFollow } from './follows.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
 import type { StepUpCheck } from '@intafaced/contracts';
 
@@ -29,7 +24,7 @@ const SECRET = 'copy-flatten-edge-secret-32bytes-xx';
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
 const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
 
@@ -100,43 +95,7 @@ async function openFollow(copy: CopyService) {
   });
 }
 
-const sampleFollow: CopyFollow = {
-  followId: 'follow-1',
-  followerId: FOLLOWER,
-  leaderId: LEADER,
-  envelope: {
-    permittedMarkets: ['BTC-USDT'],
-    maxNotionalPerOrder: parseAmount('100'),
-    maxAggregateExposure: parseAmount('1000'),
-    expiresAt: new Date(futureExpiry),
-  },
-  region: 'SG',
-  createdAt: new Date('2026-08-14T00:00:00.000Z'),
-  feeShareKilled: false,
-};
-
 describe('trade.copy flatten (PTX-M26-R05)', () => {
-  it('flattenFollowerCopyPosition is the one door and refuses when unwired', async () => {
-    await expect(flattenFollowerCopyPosition(principal(), sampleFollow, null)).rejects.toMatchObject({
-      code: 'trade.copy_flatten_refused',
-    });
-    const closed = await flattenFollowerCopyPosition(principal(), sampleFollow, async () => ({
-      orderIds: ['ord-flat-1'],
-    }));
-    expect(closed.orderIds).toEqual(['ord-flat-1']);
-    const next = applyCopyFlatten(sampleFollow);
-    expect(presentCopyFlattenAck(next, closed.orderIds)).toEqual({
-      followId: 'follow-1',
-      relationshipState: 'DETACHED',
-      disposition: 'DETACH_FLATTEN',
-      newIntentFenced: true,
-      flattenChosen: true,
-      flattenInvented: false,
-      sessionKeyRevoked: true,
-      orderIds: ['ord-flat-1'],
-    });
-  });
-
   it('missing follow id or unknown follow refuses flatten', async () => {
     const flattenCalls: string[] = [];
     const copy = wiredCopy({
@@ -224,19 +183,34 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
     });
   });
 
-  it('pause/stop/detach source never calls flattenFollowerCopyPosition', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'copy-service.ts'), 'utf8');
-    const pause = src.slice(src.indexOf('async pause('), src.indexOf('async resume('));
-    const stop = src.slice(src.indexOf('async stop('), src.indexOf('async detach('));
-    const detach = src.slice(src.indexOf('async detach('), src.indexOf('async flatten('));
-    for (const body of [pause, stop, detach]) {
-      expect(body).not.toMatch(/flattenFollowerCopyPosition/);
-      expect(body).not.toMatch(/flattenCopyPosition/);
-      expect(body).not.toMatch(/this\.flatten\(/);
+  it('pause/stop/detach source never calls flattenFollowerCopyPosition', async () => {
+    const flattened: string[] = [];
+    const fresh = () =>
+      wiredCopy({
+        flatten: async (_p, input) => {
+          flattened.push(input.followId);
+          return { orderIds: ['ord-flat'] };
+        },
+      });
+    // Pause, resume, stop, stop close-only and detach each end with no close of the follower's position.
+    for (const control of [
+      async (copy: CopyService, followId: string) => {
+        await copy.pause(principal(), { followId });
+        await copy.resume(principal(), { followId });
+      },
+      (copy: CopyService, followId: string) => copy.stop(principal(), { followId }),
+      (copy: CopyService, followId: string) => copy.stop(principal(), { followId, closeOnly: true }),
+      (copy: CopyService, followId: string) => copy.detach(principal(), { followId }),
+    ]) {
+      const copy = fresh();
+      await control(copy, (await openFollow(copy)).followId);
     }
-    expect(src).toMatch(/async flatten\(/);
-    expect(src).toMatch(/flattenFollowerCopyPosition/);
+    expect(flattened).toEqual([]);
+    // Only the flatten door itself closes, once, for the follow it names.
+    const copy = fresh();
+    const chosen = await openFollow(copy);
+    await copy.flatten(principal(), { followId: chosen.followId, requestId: 'flatten-only', stepUpApprovalId: 'appr-test' });
+    expect(flattened).toEqual([chosen.followId]);
   });
 
   it('product mount: copy.flatten is the door; missing follow is NOT_FOUND', async () => {
@@ -284,26 +258,6 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
     await copy.planMirrorForFollow(principal(), {
       followId: follow.followId,
       fillId: 'fill-after-drift-refuse',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.01',
-      notional: '50',
-    });
-  });
-
-  it('copy flatten unavailable refuses and does not invent a flatten', async () => {
-    const copy = wiredCopy({
-      flatten: async () => ({ orderIds: [], refuse: 'unavailable' }),
-    });
-    const follow = await openFollow(copy);
-    await expect(
-      copy.flatten(principal(), { followId: follow.followId, requestId: 'flatten-0001', stepUpApprovalId: 'appr-test' }),
-    ).rejects.toMatchObject({
-      code: 'trade.copy_flatten_unavailable',
-    });
-    await copy.planMirrorForFollow(principal(), {
-      followId: follow.followId,
-      fillId: 'fill-after-unavailable-refuse',
       marketId: 'BTC-USDT',
       side: 'buy',
       qty: '0.01',

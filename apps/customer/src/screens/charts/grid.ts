@@ -28,7 +28,7 @@ export interface SyncSet {
   range: boolean;
 }
 /** By default only symbol and interval link (spec C-workspace-04). */
-export const DEFAULT_SYNC: SyncSet = { symbol: true, interval: true, crosshair: false, range: false };
+const DEFAULT_SYNC: SyncSet = { symbol: true, interval: true, crosshair: false, range: false };
 
 export interface CellSetting {
   symbol: string;
@@ -77,7 +77,7 @@ export const isGridSetting = (value: unknown): value is GridSetting =>
 export const gridKey = (userId: string | null, id: string): string => `charts-grid:${userId ?? 'guest'}:${id}`;
 
 /** Why a layout cannot be used: the owner limit is blank, or the layout holds more charts than it allows. */
-export function layoutRefusal(layout: LayoutId, limit: number | null): 'unset' | 'over' | null {
+function layoutRefusal(layout: LayoutId, limit: number | null): 'unset' | 'over' | null {
   if (chartCount(layout) === 1) return null;
   if (limit === null) return 'unset';
   return chartCount(layout) > limit ? 'over' : null;

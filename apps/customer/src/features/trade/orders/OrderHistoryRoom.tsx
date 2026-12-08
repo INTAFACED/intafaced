@@ -1,10 +1,12 @@
 // volt-room: /trade/orders
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, DateInput } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
 import { FailureNote } from '../../../shared/failure-note';
+import { held, useResource } from '../../../shared/resource';
 import { useDeskMarkets } from '../../../screens/trade/desk/data';
 import { OrdersTable, precisionOf } from '../../../screens/trade/desk/OrderTables';
 import { useSession } from '../../session';
@@ -34,8 +36,14 @@ const FILTER_CODES: Record<string, 'filter' | 'from' | 'to' | 'range' | 'cursor'
   'trade.invalid_cursor': 'cursor',
 };
 
+/** The spot half's address: `?product=spot` once the plain address may open the venue half. */
+function spotAddress(path: string, query: string): string {
+  if (new URL(path, location.origin).searchParams.get('product') !== 'spot') return `/trade/orders${query}`;
+  return query === '' ? '/trade/orders?product=spot' : `/trade/orders?product=spot&${query.slice(1)}`;
+}
+
 /**
- * Order history (`/trade/orders`): the orders that have ended, filtered by side, state, type and dates by the service
+ * Order history (`/trade/orders`, `/trade/orders?product=spot`): the orders that have ended, filtered by side, state, type and dates by the service
  * itself, a page at a time. The filters live in the address, so a link keeps them and a mistyped one is refused in words.
  */
 export function OrderHistoryRoom({ path }: { path: string }) {
@@ -48,36 +56,46 @@ export function OrderHistoryRoom({ path }: { path: string }) {
   const precision = useMemo(() => precisionOf(marketList ?? []), [marketList]);
   const search = new URL(path, location.origin).search;
   const params = useMemo(() => readParams(search), [search]);
-  const [state, setState] = useState<State>({ status: 'loading' });
   const [olderBusy, setOlderBusy] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const reads = useRef(0);
 
   const key = `${writeParams(params)}:${revision}:${userId ?? 'out'}`;
-  useEffect(() => {
-    if (!userId) return;
-    const ticket = ++reads.current;
-    const outcome = toQuery(params);
-    setOlderFailed(false);
-    if (!outcome.ok) {
-      setState({ status: 'refused', problem: outcome.problem });
-      return;
-    }
-    setState({ status: 'loading' });
-    const controller = new AbortController();
+  const outcome = useMemo(() => toQuery(params), [params]);
+  const { resource } = useResource((signal): Promise<ApiResult<Extract<State, { status: 'ready' | 'refused' }>>> => {
+    if (!userId) return held();
+    reads.current += 1;
+    if (!outcome.ok) return held();
     env.poller.recordExternalRequest();
-    void tradeApi.orderHistory(outcome.query, controller.signal).then((result) => {
-      if (ticket !== reads.current) return;
-      if (result.ok) setState({ status: 'ready', rows: result.data, more: result.data.length === params.size, repeated: 0 });
-      else if (result.code && FILTER_CODES[result.code]) setState({ status: 'refused', problem: FILTER_CODES[result.code]! });
-      else setState({ status: 'failed', failure: result });
+    return tradeApi.orderHistory(outcome.query, signal).then((result) => {
+      if (result.ok)
+        return { ok: true, data: { status: 'ready', rows: result.data, more: result.data.length === params.size, repeated: 0 } };
+      if (result.code && FILTER_CODES[result.code]) return { ok: true, data: { status: 'refused', problem: FILTER_CODES[result.code]! } };
+      return result;
     });
-    return () => controller.abort();
-  }, [key]);
+  }, `order-history:${key}`);
+  // Older pages read onto this read's first page; a new read (filters, refresh) starts from its own.
+  const [paged, setPaged] = useState<{ key: string; state: State } | null>(null);
+  const [readKey, setReadKey] = useState(key);
+  if (readKey !== key) {
+    setReadKey(key);
+    setPaged(null);
+    setOlderFailed(false);
+  }
+  const state: State =
+    paged?.key === key
+      ? paged.state
+      : !outcome.ok
+        ? { status: 'refused', problem: outcome.problem }
+        : resource.status === 'ready'
+          ? resource.data
+          : resource.status === 'failed'
+            ? { status: 'failed', failure: resource.failure }
+            : resource;
 
   function setParams(next: HistoryParams) {
-    navigate(`/trade/orders${writeParams(next)}`, true);
+    navigate(spotAddress(path, writeParams(next)), true);
   }
 
   async function older() {
@@ -86,6 +104,7 @@ export function OrderHistoryRoom({ path }: { path: string }) {
     const outcome = toQuery(params, last?.id);
     if (!outcome.ok || !last) return;
     const ticket = reads.current;
+    const asked = key;
     setOlderBusy(true);
     setOlderFailed(false);
     env.poller.recordExternalRequest();
@@ -93,12 +112,15 @@ export function OrderHistoryRoom({ path }: { path: string }) {
     setOlderBusy(false);
     if (ticket !== reads.current) return;
     if (!result.ok) {
-      if (result.code === 'trade.invalid_cursor') setState({ status: 'refused', problem: 'cursor' });
+      if (result.code === 'trade.invalid_cursor') setPaged({ key: asked, state: { status: 'refused', problem: 'cursor' } });
       else setOlderFailed(true);
       return;
     }
     const { rows, repeated } = appendPage(state.rows, result.data);
-    setState({ status: 'ready', rows, more: result.data.length === params.size, repeated: state.repeated + repeated });
+    setPaged({
+      key: asked,
+      state: { status: 'ready', rows, more: result.data.length === params.size, repeated: state.repeated + repeated },
+    });
   }
 
   if (!userId)
@@ -160,16 +182,12 @@ export function OrderHistoryRoom({ path }: { path: string }) {
               <span>{t('filterTo')}</span>
               <DateInput type="date" value={params.to} onChange={(event) => setParams({ ...params, to: event.target.value })} />
             </label>
-            <label className="lt-field">
-              <span>{t('filterSize')}</span>
-              <select value={String(params.size)} onChange={(event) => setParams({ ...params, size: Number(event.target.value) })}>
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={String(size)}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label={t('filterSize')}
+              value={String(params.size)}
+              onChange={(picked) => setParams({ ...params, size: PAGE_SIZES.find((size) => String(size) === picked) ?? params.size })}
+              options={PAGE_SIZES.map(String)}
+            />
             {filtering ? <Button onClick={() => setParams({ ...NO_PARAMS, size: params.size })}>{t('filterClear')}</Button> : null}
           </form>
           <p className="lt-hint">

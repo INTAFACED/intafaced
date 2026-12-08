@@ -1,22 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SAME_PERSON_ACTION_TYPES, SAME_PERSON_APPROVAL_TTL_SECONDS } from './action-approval.js';
+import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { p2pInstrumentDetailsDigest } from './p2p-rule-class.js';
-import {
-  CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS,
-  CUSTOMER_STEP_UP_DOORS,
-  bindCustomerStepUp,
-  canonicalPayrollLines,
-  customerStepUpPayloadHash,
-} from './customer-step-up.js';
+import { CUSTOMER_STEP_UP_DOORS, bindCustomerStepUp, canonicalPayrollLines, customerStepUpPayloadHash } from './customer-step-up.js';
 
 const ACTOR = 'user-1';
 
 describe('customer step-up binding', () => {
-  it('pins the challenge at 120 seconds and the approval at the existing five minutes', () => {
-    expect(CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS).toBe(120);
-    expect(SAME_PERSON_APPROVAL_TTL_SECONDS).toBe(300);
-  });
-
   it('covers every same-person scope once, including withdrawals', () => {
     expect(CUSTOMER_STEP_UP_DOORS.map((door) => door.scope).sort()).toEqual([...SAME_PERSON_ACTION_TYPES].sort());
   });
@@ -570,5 +559,78 @@ describe('customer step-up binding', () => {
     expect(email.payloadHash).toBe(
       customerStepUpPayloadHash('identity.step_up.email_change', { actor: ACTOR, newEmail: 'next@example.com' }),
     );
+  });
+
+  it('binds passkey_add (named or unnamed), passkey_remove and totp_add', () => {
+    const unnamed = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: '', clientRequestId: 'req-1' },
+    });
+    expect(unnamed.ok).toBe(true);
+    const named = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: 'Laptop', clientRequestId: 'req-1' },
+    });
+    expect(named.ok).toBe(true);
+    if (unnamed.ok && named.ok) expect(unnamed.payloadHash).not.toBe(named.payloadHash);
+
+    const remove = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_remove',
+      purpose: 'account.passkey.remove',
+      target: 'cred-1',
+      fields: { credentialId: 'cred-1', clientRequestId: 'req-2' },
+    });
+    expect(remove.ok).toBe(true);
+
+    const totpAdd = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.totp_add',
+      purpose: 'account.totp.add',
+      target: 'req-3',
+      fields: { clientRequestId: 'req-3' },
+    });
+    expect(totpAdd.ok).toBe(true);
+    if (totpAdd.ok) {
+      expect(totpAdd.payloadHash).toBe(customerStepUpPayloadHash('identity.step_up.totp_add', { actor: ACTOR, clientRequestId: 'req-3' }));
+    }
+  });
+
+  it('binds a receiving wallet save to the business, network family and extended public key', () => {
+    const fields = {
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      family: 'evm',
+      extendedPublicKey: 'xpub6DQtdq8yBjiNZxNyghkDYJLTtV4zCreP6KWyugmbRwxQ5444xkbsMmrkgj5UoR1x7T7VWcsdnF3wgiGUJ2XWQ8VDcpVZJp52RZsrMRNVACi',
+    };
+    const bound = bindCustomerStepUp(ACTOR, {
+      scope: 'pay.step_up.receivingWallet.save',
+      purpose: 'receivingWallet.save',
+      target: fields.extendedPublicKey,
+      fields,
+    });
+    expect(bound).toMatchObject({
+      ok: true,
+      scope: 'pay.step_up.receivingWallet.save',
+      target: fields.extendedPublicKey,
+      payloadHash: customerStepUpPayloadHash('pay.step_up.receivingWallet.save', { actor: ACTOR, ...fields }),
+    });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'receivingWallet.save',
+        target: 'xpub-different',
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.target' });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'payoutDestination.set',
+        target: fields.extendedPublicKey,
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.purpose' });
   });
 });

@@ -38,12 +38,16 @@ import { partsFor } from './guard-check.mjs';
 import { fanBranch, fanIn } from './fan.mjs';
 import { wrapperBranch, wrapperIn } from './wrapper.mjs';
 import { findSites } from './sites.mjs';
+import { droppedFields, recordOutput, softlyParsed } from './narrow.mjs';
 import { BUSINESS_FORMS, businessCall } from './pay-business.mjs';
 import { checkedTool, toolCall, toolChecked, toolFormsIn, toolInput, toolItem, toolSchema, toolShape } from './tool-forms.mjs';
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const CONTRACTS = join(REPO, 'packages/contracts/src');
-const MARK = '// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
+// A file the codemod wrote says so in its first doc comment; a file an earlier run marked with a line comment is read by
+// the same words.
+const MARK_WORDS = 'Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
+const MARK = `/** ${MARK_WORDS} */`;
 
 export const recordName = (mod, path) =>
   [mod, ...path.split('.').filter((seg, i) => !(i === 0 && seg === mod && path.includes('.')))]
@@ -68,6 +72,7 @@ function args(argv) {
     else if (a === '--router-fn') out.routerFn = argv[++i];
     else if (a === '--json') out.json = argv[++i];
     else if (a === '--skip-file') out.skip = JSON.parse(readFileSync(argv[++i], 'utf8'));
+    else if (a === '--keep-file') out.keep = JSON.parse(readFileSync(argv[++i], 'utf8'));
     else if (a === '--door') out.door = argv[++i];
     else if (a === '--from-rev') out.fromRev = argv[++i];
     else if (a === '--callers-only') out.callersOnly = true;
@@ -90,6 +95,7 @@ function refusalReaders(serviceDir) {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src'], {
     cwd: serviceDir,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
@@ -155,6 +161,11 @@ function plan(opts) {
       hand.push({ site: s, why: s.problem });
       continue;
     }
+    // A soft read (RECORD_FORMS) has no sign-in form: founderEdgeRecordRead takes no browser.
+    if (s.shape === 'founderEdgeCall' && s.node.arguments[6] && softlyParsed(load(s.file), s.node)) {
+      hand.push({ site: s, why: 'a sign-in call whose answer is read with .safeParse(): founderEdgeRecordRead takes no browser' });
+      continue;
+    }
     const arg = schemaArgOf(s);
     // A portal list's item schema is one row of the answer: what it checks is lost with it all the same.
     const checked = arg ?? (toolShape(s) ? toolChecked(s) : undefined);
@@ -162,6 +173,9 @@ function plan(opts) {
     // A customer query or mutate whose schema only checks the answer (no transform) keeps that schema: the call goes to its
     // record through `callAs`, which holds the answer to it and returns what it parses (apps/customer/src/shared/api.ts).
     if (checks.length && checkedCall(s, arg, checks)) s.checked = text(load(s.file), arg);
+    // A call whose callers' types disagreed with its record on an earlier round (run.mjs, `--keep-file`) keeps the schema
+    // it parsed with, so the screens hold the very type they held before; only where it can't is it left by name.
+    else if (opts.keep?.[s.path] && checkedCall(s, arg, checks)) s.checked = text(load(s.file), arg);
     // A portal tool's caller keeps its checking schema the same way, in the tool's checked form (tool-forms.mjs).
     else if (checks.length && checked && checkedToolCall(s, checks)) s.checked = text(load(s.file), checked);
     else if (checks.length) {
@@ -205,7 +219,14 @@ function plan(opts) {
       const name = b?.kind === 'import' ? b.imported : recArg?.name;
       const file = name ? exportsIndex.get(name) : undefined;
       if (!file) for (const s of list) hand.push({ site: s, why: `${path} is mounted from a record the codemod can't find` });
-      else existing.push({ path, name, file, sites: list, kind: proc.node.callee?.property?.name });
+      else
+        existing.push({
+          path,
+          name,
+          file,
+          sites: keepNarrowing(list, recordOutput(file, name), hand),
+          kind: proc.node.callee?.property?.name,
+        });
       continue;
     }
     const chain = chainOf(proc);
@@ -251,7 +272,13 @@ function plan(opts) {
     const name = recordName(opts.module, path);
     if (exportsIndex.has(name) && door && recordOfPath(exportsIndex.get(name), name, path)) {
       // A door call with its record already written: the callers move to it.
-      existing.push({ path, name, file: exportsIndex.get(name), sites: list, kind: chain.kind });
+      existing.push({
+        path,
+        name,
+        file: exportsIndex.get(name),
+        sites: keepNarrowing(list, recordOutput(exportsIndex.get(name), name), hand),
+        kind: chain.kind,
+      });
       continue;
     }
     if (exportsIndex.has(name)) {
@@ -261,10 +288,38 @@ function plan(opts) {
     // A call that takes no input is sent none: `{}` or `undefined` from the caller is the same request today.
     const badInput = chain.input ? [] : list.filter((s) => !kindMismatch.includes(s) && !noInput(s));
     for (const s of badInput) hand.push({ site: s, why: `${path} takes no input, but the caller sends one` });
-    records.push({ path, name, proc, chain, reader, sites: list.filter((s) => !kindMismatch.includes(s) && !badInput.includes(s)) });
+    const answer = chain.outputPage ? undefined : [chain.outputP ?? proc.p, chain.output];
+    const kept = keepNarrowing(
+      list.filter((s) => !kindMismatch.includes(s) && !badInput.includes(s)),
+      answer,
+      hand,
+    );
+    records.push({ path, name, proc, chain, reader, sites: kept });
     for (const s of kindMismatch) hand.push({ site: s, why: `calls ${path} as a ${s.kind}, but the service mounts a ${chain.kind}` });
   }
   return { serviceDir, procs, unread, sites, records, existing, hand };
+}
+
+/**
+ * A caller whose schema names fewer fields than the answer (`answer`: [parsed file, the record's or router's output])
+ * reads only those today: zod drops the rest. Through its record it would get the whole answer, so it keeps its schema
+ * (`callAs`, which returns what the schema parses), or stays by name with the fields it drops named. The sites left to move.
+ */
+export function keepNarrowing(list, answer, hand) {
+  if (!answer) return list;
+  return list.filter((s) => {
+    if (s.checked) return true;
+    const arg = schemaArgOf(s);
+    if (!arg) return true;
+    const dropped = droppedFields(load(s.file), arg, answer[0], answer[1]);
+    if (!dropped.length) return true;
+    if (checkedCall(s, arg, [])) {
+      s.checked = text(load(s.file), arg);
+      return true;
+    }
+    hand.push({ site: s, why: `its own schema drops ${dropped.join(', ')} from the answer, which its record would hand back` });
+    return false;
+  });
 }
 
 /** The kind a record already written in contracts `file` declares: `query` or `mutation`. */
@@ -316,7 +371,7 @@ function recordFile(opts, path, depth = 1) {
   const seg =
     depth > 1 && segs.length <= depth ? `${kebab(segs[0])}-${depth - segs.length + 2}` : segs.slice(0, depth).map(kebab).join('-');
   const primary = join(CONTRACTS, `${opts.module}-${seg}-procedures.ts`);
-  if (!existsSync(primary) || readFileSync(primary, 'utf8').includes(MARK)) return primary;
+  if (!existsSync(primary) || readFileSync(primary, 'utf8').includes(MARK_WORDS)) return primary;
   return join(CONTRACTS, `${opts.module}-${seg}-records.ts`);
 }
 
@@ -725,7 +780,14 @@ export function schemaArgOf(s) {
 
 /** Each wrapper's record form, and what it keeps of the call after its record and input. */
 const RECORD_FORMS = {
-  founderEdgeCall: (s, a) => ({ fn: 'founderEdgeRecordCall', head: [a[0]], tail: a.slice(5) }),
+  // A founder call whose answer is read with `.safeParse()` decides what an unreadable answer means (a staff check reads it
+  // as "not staff"): `founderEdgeRecordRead` hands it `undefined` for an answer its record refuses, where
+  // `founderEdgeRecordCall` would throw a 502.
+  founderEdgeCall: (s, a) => ({
+    fn: softlyParsed(load(s.file), s.node) ? 'founderEdgeRecordRead' : 'founderEdgeRecordCall',
+    head: [a[0]],
+    tail: a.slice(5),
+  }),
   payCall: (s, a) => (s.reader ? { fn: 'payRecordRead', head: [a[0]], tail: [a[4]] } : { fn: 'payRecordCall', head: [a[0]], tail: [] }),
   useBankRead: (s, a) => ({ fn: 'useBankRecord', head: [], tail: a.slice(2) }),
 };
@@ -878,6 +940,8 @@ export function rewriteSite(changes, s, name, spec, takesNone) {
   }
   if (s.shape === 'write-spec') {
     // `procedure: 'x.y'` becomes `record: RECORD`: the dialog sends a spec by its record (features/money/write-flow.ts).
+    // One picked by a `? :` becomes `record: t ? A : B` once each value has its record (`fanIn`).
+    if (s.fan) return fanBranch(changes, s, name, spec, takesNone);
     changes.edit(s.file, n.start, n.end, `record: ${name}`);
     changes.imp(s.file, spec, name);
     return;
@@ -1154,7 +1218,16 @@ export function importsFile(from, file, stem, name) {
         ? resolveRelative(join(app, 'src', 'x.ts'), `./${spec.slice(2)}`) === file
         : new RegExp(`/${stem}(\\.js)?$`).test(spec);
   forget(from);
-  const p = load(from);
+  try {
+    return importsBy(load(from), isFile, name);
+  } finally {
+    // Read once and let go: a common name is in thousands of files, and keeping each parse took the run past 2.5 GB
+    // (project-state#3674). Nothing holds this parse's nodes; a later load parses the file again.
+    forget(from);
+  }
+}
+
+function importsBy(p, isFile, name) {
   for (const stmt of p.program.body) {
     if (!stmt.source || !isFile(stmt.source.value)) continue;
     if (stmt.type === 'ExportAllDeclaration') return true;
@@ -1527,6 +1600,7 @@ function report(opts) {
     // Each moved call's path and the files its callers are in (run.mjs leaves a path whose caller then fails the typecheck).
     moved: [...result.done, ...planned.existing].map((r) => ({
       path: r.path,
+      record: r.name,
       files: [...new Set(r.sites.map((s) => relative(REPO, s.file)))],
     })),
     hand: planned.hand.map((h) => ({

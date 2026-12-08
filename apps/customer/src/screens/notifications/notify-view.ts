@@ -5,12 +5,12 @@
  * (fills, ended orders, verification, rank) the text is written here from the structured `params`, because the service's
  * body names a market by its internal id ("buy 0.00015 on 0f7bf12e-... at 64733.35"), which a person can't read.
  */
-import { customerRoomHref, normalizePair } from '../../app/navigation';
+import { inboxRoomHref, normalizePair } from '../../app/navigation';
 import { isHiddenPath } from '../../app/feature-registry';
 import { dec } from '../../data/decimal';
 import { fmtAmount, fmtPrice } from '../../data/format';
 import type { Preferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import type { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 
@@ -49,7 +49,19 @@ const TERMINAL_TITLE = {
   expired: 'Order expired',
 } as const;
 
-export function describe(item: Notification, markets: ReadonlyMap<string, NotifyMarket>, copy: Copy): Described {
+export function bodyInZone(item: Pick<Notification, 'body' | 'params'>, zone: Preferences['timeZone']): string {
+  const body = item.body.trim();
+  const fired = text(item.params.firedAt);
+  const utc = fired && /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/.exec(fired);
+  return utc ? body.replace(utc[0], stamp(`${utc[1]}T${utc[2]}Z`, zone)) : body;
+}
+
+export function describe(
+  item: Notification,
+  markets: ReadonlyMap<string, NotifyMarket>,
+  copy: Copy,
+  zone: Preferences['timeZone'],
+): Described {
   const { t } = copy;
   const market = markets.get(text(item.params.marketId) ?? '');
   const side = item.params.side === 'sell' ? 'sell' : 'buy';
@@ -96,7 +108,7 @@ export function describe(item: Notification, markets: ReadonlyMap<string, Notify
 
   return {
     title: plain(item.title) ? item.title.trim() : t('Account update'),
-    body: plain(item.body) ? item.body.trim() : '',
+    body: plain(item.body) ? bodyInZone(item, zone) : '',
     icon: 'bell',
   };
 }
@@ -146,15 +158,15 @@ const DOT_SEGMENT = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i;
 const marketDesk = (market: NotifyMarket | undefined) =>
   market ? `/trade/spot/${normalizePair(`${market.base}-${market.quote}`)}` : '/trade';
 
-/** The stored link's fallback room when it has one, else its own address if that is a customer room. */
+/** The stored link's fallback room when it has one, else its own address if that is a room a message may lead to. */
 function storedLink(href: string | null | undefined, markets?: ReadonlyMap<string, NotifyMarket>): string | undefined {
   // A `.` or `..` segment, plain or escaped, would fold into another room: no link at all.
   if (!href || DOT_SEGMENT.test(href.split(/[?#]/)[0] ?? href)) return undefined;
   for (const [pattern, to] of STORED_LINK) {
     const match = pattern.exec(href);
-    if (match) return customerRoomHref(to(match[1] ?? '', markets));
+    if (match) return inboxRoomHref(to(match[1] ?? '', markets));
   }
-  return customerRoomHref(href);
+  return inboxRoomHref(href);
 }
 
 /** A live customer screen for this notification, or null (the row then just marks itself read). Never a hidden feature. */

@@ -375,6 +375,23 @@ export class StubMatching implements MatchingClient {
       };
     }
     const previous = parseAmount(this.liveRemaining.get(orderId) ?? '0');
+    if (request.expectedRemaining !== undefined && parseAmount(request.expectedRemaining) !== previous) {
+      return {
+        accepted: false,
+        orderId,
+        sequence: null,
+        version: expected,
+        priority: null,
+        fills: [],
+        resting: null,
+        rejected: {
+          code: 'remaining_mismatch',
+          message: `order ${orderId} has remaining ${this.liveRemaining.get(orderId) ?? '0'}`,
+        },
+        cancellations: [],
+        triggered: [],
+      };
+    }
     const remaining = request.qty ?? this.liveRemaining.get(orderId) ?? '0';
     const next = parseAmount(remaining);
     const version = expected + 1;

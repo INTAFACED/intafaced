@@ -16,17 +16,39 @@ import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 export interface PreparedPaymentOperation {
   paymentId: string;
   merchantId: string;
-  kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
+  kind: 'payment.create' | 'payment.authorize' | 'payment.capture' | 'payment.refund';
+  /** Required for `payment.refund` so each refund has its own durable admission key. */
+  businessId?: string;
   payload: Record<string, unknown>;
   authority?: IdentityOperationIntent['authority'];
 }
+
+export type PreparedLifecyclePaymentOperation = PreparedPaymentOperation & {
+  kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
+};
+
+/** Fixed-width admission business id for one `(paymentId, refundId)` pair (always <= 128 chars, preserves exact whitespace). */
+export function refundAdmissionBusinessId(paymentId: string, refundId: string): string {
+  const digest = createHash('sha256').update(refundId).digest('hex').slice(0, 32);
+  return `payment.refund:${paymentId.toLowerCase()}:${digest}`;
+}
+
+function admissionBusinessId(input: PreparedPaymentOperation): string {
+  if (input.kind === 'payment.refund') {
+    const raw = input.businessId;
+    if (!raw || !raw.trim()) throw new PayoutAdmissionError('pay.identity_admission_denied');
+    return raw;
+  }
+  return `${input.kind}:${input.paymentId.toLowerCase()}`;
+}
+
 export async function preparePaymentAdmission(
   tx: Queryable,
   input: PreparedPaymentOperation,
   guard: (tx: Queryable) => Promise<void>,
   authorityPort?: OwnerIdentityAuthorityPort,
 ): Promise<IdentityOperationIntent> {
-  const businessId = `${input.kind}:${input.paymentId.toLowerCase()}`;
+  const businessId = admissionBusinessId(input);
   const rows = await tx`SELECT user_id,operations_control_version FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
   if (!rows[0]) throw new Error('pay.merchant_not_found');
   const previous = await tx`SELECT payload,intent FROM pay.payment_admissions WHERE business_id=${businessId}`;
@@ -59,7 +81,7 @@ export async function withPaymentAdmission<T>(
 ): Promise<T> {
   if (!identity) return transaction(sql, (tx) => effect(tx, false), { isolation: 'read committed', maxAttempts: 5 });
   return withPayoutLock(sql, input.paymentId, async (connection) => {
-    const businessId = `${input.kind}:${input.paymentId.toLowerCase()}`;
+    const businessId = admissionBusinessId(input);
     const intent = await payoutTransaction(connection, (tx) => preparePaymentAdmission(tx, input, guard, authorityPort));
     const accepted = await payoutTransaction(connection, async (tx) => {
       await tx`SELECT id FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;

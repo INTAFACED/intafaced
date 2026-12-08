@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { displayAmount } from '../../shared/money';
-import { PayFailure } from './components';
-import { Button } from '@intafaced/ui/lit';
+import { Field, PayFailure } from './volt/parts';
+import { Button, Radio } from '@intafaced/ui/lit';
 import type { PersonalPayApi } from './pay-api';
 import { mismatchCopy } from './p2p-mismatch-copy';
 import type { Trade, TradeMismatch } from './schemas';
-import { Field } from './ui-kit';
 
 const KINDS = ['under', 'over', 'partial'] as const;
 
@@ -22,7 +21,11 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [answered, setAnswered] = useState<TradeMismatch | null>(null);
-  useEffect(() => setAnswered(null), [trade.id, trade.mismatch]);
+  const [order, setOrder] = useState({ id: trade.id, mismatch: trade.mismatch });
+  if (order.id !== trade.id || order.mismatch !== trade.mismatch) {
+    setOrder({ id: trade.id, mismatch: trade.mismatch });
+    setAnswered(null);
+  }
   const report = answered ?? trade.mismatch ?? null;
   if (report) return <MismatchResult report={report} currency={trade.fiatCurrency} />;
   // A decimal comma reads as the point svc-p2p takes; anything else that is not a plain decimal is refused here.
@@ -31,16 +34,15 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   const refusal =
     failure?.code === 'p2p.mismatch_report_exists' ? t('exists') : failure?.code === 'p2p.invalid_amount' ? t('invalid') : null;
   return (
-    <details className="p2p-order-other" data-testid="order-mismatch">
+    <details className="lt-stack" data-testid="order-mismatch">
       <summary>{t('title')}</summary>
       <p className="lt-muted">{t('why')}</p>
       <fieldset>
         <legend>{t('kind')}</legend>
         {KINDS.map((option) => (
-          <label key={option}>
-            <input type="radio" name={`mismatch-${trade.id}`} checked={kind === option} onChange={() => setKind(option)} />
-            <span>{t(option)}</span>
-          </label>
+          <Radio key={option} name={`mismatch-${trade.id}`} checked={kind === option} onSelect={() => setKind(option)}>
+            {t(option)}
+          </Radio>
         ))}
       </fieldset>
       <Field

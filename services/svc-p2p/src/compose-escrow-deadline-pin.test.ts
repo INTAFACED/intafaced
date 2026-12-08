@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { loadP2pEnv } from './testing/env-load-fixture.js';
 
 /**
  * Unit card — compose stack passes escrow clocks into svc-p2p
@@ -37,41 +38,22 @@ function p2pComposeBlock(): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-function countAssignments(source: string, name: string): number {
-  const re = new RegExp(`^\\s*${name}:`, 'gm');
-  return source.match(re)?.length ?? 0;
-}
-
 describe('compose passes p2p.escrow clocks into svc-p2p', () => {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const envTs = readFileSync(join(ROOT, 'services/svc-p2p/src/env.ts'), 'utf8');
   const block = p2pComposeBlock();
 
-  it('env.ts still declares the clocks this pin tracks', () => {
-    expect(envTs).not.toMatch(/P2P_ESCROW_DEADLINE_SECONDS:[\s\S]{0,200}?\.default\(\s*120\s*\)/);
-    expect(envTs).not.toMatch(/P2P_PAYMENT_DEADLINE_SECONDS:[\s\S]{0,200}?\.default\(\s*15\s*\*\s*60\s*\)/);
-    expect(envTs).not.toMatch(/P2P_RELEASE_DEADLINE_SECONDS:[\s\S]{0,200}?\.default\(\s*30\s*\*\s*60\s*\)/);
-    expect(envTs).not.toMatch(/P2P_SWEEP_INTERVAL_SECONDS:[\s\S]{0,200}?\.default\(\s*30\s*\)/);
-  });
-
-  it('compose svc-p2p block passes each clock from the host empty — never baked hours', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-p2p/);
-    for (const [name, baked] of OWNER_EMPTY) {
-      expect(block, `${name} missing from svc-p2p compose environment`).toMatch(new RegExp(`${name}:\\s*\\$\\{${name}:-\\}`));
-      expect(block).not.toMatch(new RegExp(`${name}:\\s*\\$\\{${name}:-${baked}\\}`));
+  it('env.ts leaves the four clocks unset when the host gives none, and reads a published value', async () => {
+    const names = OWNER_EMPTY.map(([name]) => name);
+    for (const host of [{}, Object.fromEntries(names.map((name) => [name, '']))]) {
+      const env = await loadP2pEnv(host);
+      for (const name of names) expect(env[name], name).toBeNull();
     }
+    const published = await loadP2pEnv(Object.fromEntries(OWNER_EMPTY));
+    for (const [name, value] of OWNER_EMPTY) expect(published[name], name).toBe(Number(value));
   });
 
-  it('names each deadline key once in compose (no duplicate assignments)', () => {
-    for (const [name] of OWNER_EMPTY) {
-      expect(countAssignments(compose, name), `${name} must appear once`).toBe(1);
-      expect(countAssignments(block, name), `${name} must appear once on svc-p2p`).toBe(1);
-    }
-  });
-
-  it('passes house take empty — never a baked 30', () => {
+  it('passes house take empty — never a baked 30', async () => {
     expect(block).toMatch(/P2P_FEE_BPS:\s*\$\{P2P_FEE_BPS:-\}/);
     expect(block).not.toMatch(/P2P_FEE_BPS:\s*\$\{P2P_FEE_BPS:-30\}/);
-    expect(envTs).not.toMatch(/P2P_FEE_BPS:[\s\S]{0,120}\.default\(\s*30\s*\)/);
+    expect((await loadP2pEnv()).P2P_FEE_BPS).toBeNull();
   });
 });

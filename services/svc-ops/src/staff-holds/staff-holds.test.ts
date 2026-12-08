@@ -16,12 +16,13 @@ import {
   formatAmount,
   parseAmount,
   recipes,
+  stampPostAttempts,
   staffHoldAccount,
   staffHoldConfirmAccount,
   userAvailable,
   type LedgerTx,
-  type PostRequest,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { approvalPayloadHash } from '../operator-desks.js';
 import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
@@ -115,6 +116,8 @@ class TestLedger implements StaffHoldLedger {
   timeouts = 0;
   /** Refuse the next post with this engine code. */
   refuseNext: string | null = null;
+  /** Refuse the next post with this engine code on the transport's second attempt: its first may still book. */
+  refuseRetried: string | null = null;
   /** Fail this many times with a connection that was never made (the request never left the process). */
   unsent = 0;
   /** Reads by key that fail, by key. */
@@ -123,7 +126,7 @@ class TestLedger implements StaffHoldLedger {
   reads: string[] = [];
   posts = 0;
 
-  async post(request: PostRequest): Promise<LedgerTx> {
+  async postRecipe(call: PostRecipeCall): Promise<LedgerTx> {
     this.posts += 1;
     if (this.unsent > 0) {
       this.unsent -= 1;
@@ -134,12 +137,18 @@ class TestLedger implements StaffHoldLedger {
       throw new Error('svc-ledger timed out');
     }
     if (this.frozen) throw new LedgerError('ledger is frozen', 'ledger.frozen');
+    if (this.refuseRetried) {
+      const err = new LedgerError('refused', this.refuseRetried);
+      this.refuseRetried = null;
+      stampPostAttempts(err, 2);
+      throw err;
+    }
     if (this.refuseNext) {
       const code = this.refuseNext;
       this.refuseNext = null;
       throw new LedgerError('refused', code);
     }
-    const tx = await this.book.post(request);
+    const tx = await this.book.post(postRecipeRequest(call).request);
     if (this.loseReplies > 0) {
       this.loseReplies -= 1;
       throw new Error('socket hang up');
@@ -387,6 +396,17 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     const [hold] = (await c.staffHolds.list({ userId: CUSTOMER })).holds;
     expect(hold).toMatchObject({ state: 'refused', movements: [{ status: 'refused', code: 'ledger.post_lost' }] });
     expect(await ledger.balance(available())).toBe('100');
+  });
+
+  it('a funds refusal after the transport retried proves nothing: the hold stays in doubt, never refused', async () => {
+    const { caller, ledger } = await build();
+    ledger.refuseRetried = 'ledger.insufficient_funds';
+    const c = await caller();
+    expect(await c.staffHolds.place(place())).toMatchObject({ outcome: 'settling' });
+    expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({
+      state: 'placing',
+      movements: [{ status: 'settling' }],
+    });
   });
 
   it('a post in doubt is never sent again: resolving every 5 seconds reads its key and settles it lost at the bound', async () => {

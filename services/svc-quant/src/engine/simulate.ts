@@ -285,6 +285,8 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         applied.add('take_profit_without_slippage');
         fill(i, 'sell', 'take_profit', bar.open >= target ? bar.open : target, false);
       }
+      // As after the venue's close: the position is closed, so a sell the strategy queued for it is dropped.
+      if ((stopHit || targetHit) && pending?.side === 'sell') pending = null;
     }
     // The equity stop, against the bar's low (the worst equity reached): recorded once. A queued entry is dropped; under
     // close-out one sell closes the position at the price where equity reached the floor, or at the open when it opened

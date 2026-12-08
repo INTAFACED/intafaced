@@ -18,7 +18,7 @@ export interface ViewScale {
   fitContent(): void;
 }
 
-export const PAN_BARS = 10;
+const PAN_BARS = 10;
 const VIEW_KEYS = new Set(['ArrowLeft', 'ArrowRight', '+', '=', '-', '_', 'Home']);
 
 /** The range a view key asks for from `range`; null for any other key. */

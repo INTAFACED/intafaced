@@ -28,7 +28,7 @@ export interface MetricsRuntimeOptions {
   settlementAssets?: readonly string[] | null;
 }
 
-export const railHealthRows = (rails: MetricsRuntimeDeps['rails']): RailHealthRow[] =>
+const railHealthRows = (rails: MetricsRuntimeDeps['rails']): RailHealthRow[] =>
   rails.health().map((h) => ({ railId: h.id, ok: h.usable && h.healthy, detail: h.reason ?? null }));
 
 export function createMetricsRuntime(deps: MetricsRuntimeDeps, options: MetricsRuntimeOptions = {}): MetricsRuntime {

@@ -5,7 +5,7 @@ import { founderRecordCall, type FounderCallContext, partFrom, type Part, type P
 import { SUPPORT_OPS_FORBIDDEN, SUPPORT_OPS_FORBIDDEN_BODY } from './refusal';
 
 /** How many article-version × language rows the desk reads in one page. A page size of this screen, not an owner value. */
-export const HELP_CENTRE_TRANSLATION_PAGE = 100;
+const HELP_CENTRE_TRANSLATION_PAGE = 100;
 
 export interface HelpCentreDeskView {
   readonly asOf: string;

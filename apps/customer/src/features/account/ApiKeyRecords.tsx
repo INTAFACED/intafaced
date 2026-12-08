@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { currentReturnLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
@@ -7,11 +7,14 @@ import { Button } from '@intafaced/ui/lit';
 import { Loading } from './kit-parts';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { useSession } from '../session';
-import { currentRoute as currentReadRoute, subscribeRoute as subscribeReadRoute } from '../../shared/route-watch';
+import { currentRoute as currentReadRoute } from '../../shared/route-watch';
+import { useMounted } from '../../shared/outside';
+import { useRouteDeparture } from '../../shared/route-departure';
 import { readApiKeyRecords, type ApiKeyReadWindow, type ApiKeyRecord } from './api-key-records-api';
 import { copy } from './copy';
 import { ApiKeyRevocation, useApiKeyRevocation } from './ApiKeyRevocation';
 import { canReviewApiKeyRevoke } from './api-key-revoke-contract';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Lease = Readonly<{
   api: ApiClient;
@@ -31,15 +34,15 @@ export function ApiKeyRecords() {
   const { api, userId: owner, session } = useSession();
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
   const dateTime = useMemo(() => {
-    const formatter = new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+    const formatter = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale);
     return { formatter, language: formatter.resolvedOptions().locale };
   }, [requestedLocale]);
   const heading = useId();
   const [limit, setLimit] = useState<ApiKeyReadWindow>(50);
   const [view, setView] = useState<View>({ status: 'idle' });
   const [, refresh] = useState(0);
-  const mounted = useRef(false),
-    leaseRef = useRef<Lease | null>(null),
+  const mounted = useMounted();
+  const leaseRef = useRef<Lease | null>(null),
     requestRef = useRef<Request | null>(null),
     viewRef = useRef(view);
   function discard() {
@@ -75,9 +78,8 @@ export function ApiKeyRecords() {
     admits() && requestRef.current === request && request.lease === lease && !request.controller.signal.aborted;
   const rendered: View = view.status === 'idle' || requestCurrent(view.request) ? view : { status: 'idle' };
   const actionCurrent = () => admits() && viewRef.current === view;
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const release = subscribeReadRoute(() => {
+  useRouteDeparture(
+    () => {
       discard();
       leaseRef.current = null;
       // Retire private DOM and retained callbacks at the observed departure,
@@ -86,17 +88,13 @@ export function ApiKeyRecords() {
         show({ status: 'idle' });
         refresh((value) => value + 1);
       });
-    });
-    return () => {
-      mounted.current = false;
+    },
+    () => {
       leaseRef.current = null;
       discard();
-      release();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
-  }, [lease]);
+    },
+  );
+  if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
 
   async function read() {
     if (!actionCurrent() || rendered.status === 'loading') return;

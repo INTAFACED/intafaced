@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { Field, Select } from '@intafaced/ui/lit';
 import { Button, Loading } from '../../shared/ui';
-import type { ApiResult } from '../../shared/api';
+import { isVerifyFirst, type ApiResult } from '../../shared/api';
+import { VerifyFirstNote } from '../../shared/verify-first';
 import { amount, bps, date, positiveMoney, type ActionSpec, useBankRecord } from './components';
 import { LOAN_ELIGIBILITY_KEYS, type LoanEligibility, type LoanFees, type LoanQuote } from './contracts';
 import { DepthPanel, DisabledAction } from './DepthParts';
@@ -9,6 +11,7 @@ import './bank-depth.css';
 import { BANK_LOANS_PRODUCTS, BANK_LOANS_ELIGIBILITY } from '@intafaced/contracts/bank-loans-procedures';
 import { BANK_LOANS_QUOTE, BANK_LOANS_FEES } from '@intafaced/contracts/bank-loans-2-procedures';
 import { BANK_LOANS_OPEN } from '@intafaced/contracts/bank-loans-3-procedures';
+import { shownCode, withCode } from '../../shared/reference';
 
 /**
  * `/bank/loans/apply?product=<id>` (J-bank-09 #1 to #4, BK-loan-01): choose a loan, see its limits, work out the
@@ -22,7 +25,7 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
 /** What a refused application read says, by the bank's code, with the code as a reference. */
-export function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): string {
+function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): string {
   const words: Record<string, string> = {
     'bank.loans_disabled': t('disabled'),
     'bank.mark_missing': t('markMissing'),
@@ -36,11 +39,12 @@ export function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>)
   };
   const code = failure.code ?? '';
   const said = words[code] ?? failure.message;
-  return code.includes('.') ? `${said} ${t('reference', { code })}` : said;
+  return code.includes('.') ? withCode(said, code, (shown) => t('reference', { code: shown })) : said;
 }
 
 function Refused({ failure, retry }: { failure: Failed; retry: () => void }) {
   const { t } = loanApplyCopy.useCopy();
+  if (isVerifyFirst(failure)) return <VerifyFirstNote code={failure.code} />;
   return (
     <div role="alert" className="error-text" data-code={failure.code ?? ''}>
       <p>{applyRefusal(t, failure)}</p>
@@ -104,7 +108,7 @@ function EligibilityList({ eligibility }: { eligibility: LoanEligibility }) {
               <dt>{t(`elig_${key}`)}</dt>
               <dd>
                 {t(`state_${reason.state}`)}
-                {reason.code ? ` ${t('reference', { code: reason.code })}` : ''}
+                {shownCode(reason.code) ? ` ${t('reference', { code: reason.code! })}` : ''}
               </dd>
             </div>
           );
@@ -223,10 +227,13 @@ function ProductApplication({ productId, open }: { productId: string; open: (spe
       </DepthPanel>
       <DepthPanel title={t('calcTitle')} lead={t('calcLead')}>
         <form className="lt-stack" onSubmit={show} noValidate>
-          <label className="lt-field">
-            <span>{t('calcAmount', { asset: product.debtAssetId })}</span>
-            <input name="principal" value={typed} inputMode="decimal" onChange={(event) => setTyped(event.target.value)} />
-          </label>
+          <Field
+            label={t('calcAmount', { asset: product.debtAssetId })}
+            name="principal"
+            value={typed}
+            inputMode="decimal"
+            onChange={(event) => setTyped(event.target.value)}
+          />
           <div className="lt-actions">
             <Button type="submit" variant="secondary">
               {t('calcShow')}
@@ -309,22 +316,25 @@ export function LoanApply({ productId, open }: { productId: string | null; open:
           (products.resource.data.length === 0 ? (
             <p>{t('chooseNone')}</p>
           ) : (
-            <label className="lt-field">
-              <span>{t('chooseLabel')}</span>
-              <select value={chosen ?? ''} onChange={(event) => setChosen(event.target.value === '' ? null : event.target.value)}>
-                <option value="">{t('choosePlaceholder')}</option>
-                {products.resource.data.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('chooseLabel')}
+              value={chosen ?? ''}
+              onChange={(value) => setChosen(value === '' ? null : value)}
+              options={[
+                { value: '', label: t('choosePlaceholder') },
+                ...products.resource.data.map((one) => ({ value: one.id, label: one.name })),
+              ]}
+            />
           ))}
         {products.resource.status === 'ready' && products.resource.data.length > 0 && !chosen && (
-          <p className="lt-muted" data-testid="loan-apply-hint">
-            {t('chooseHint')}
-          </p>
+          <>
+            <p className="lt-muted" data-testid="loan-apply-hint">
+              {t('chooseHint')}
+            </p>
+            <p className="lt-muted" data-testid="loan-apply-terms-unset">
+              {t('termsUnset')}
+            </p>
+          </>
         )}
       </DepthPanel>
       {chosen && <ProductApplication key={chosen} productId={chosen} open={open} />}
