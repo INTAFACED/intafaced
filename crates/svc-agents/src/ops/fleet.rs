@@ -245,7 +245,7 @@ pub fn read_fleet(p: &Pool) -> Result<Vec<FleetRow>, StoreError> {
                 reference.clone(),
                 r.try_get(1)?,
                 "product",
-                assigned.get(&reference).cloned(),
+                assigned.get(&id).cloned(),
                 // A product agent's publisher and channels are not stored yet: "not set", never an invented value.
                 None,
                 None,
