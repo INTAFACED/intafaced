@@ -1269,6 +1269,7 @@ export class SupportService implements SupportContract {
     const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
     if (query.version === undefined) {
       const article = await this.store.getPublishedKb(query.id);
+      if (article?.audience === 'staff' && !viewer.staff) throw new SupportError('KB article is staff-only', 'support.kb_staff_only');
       return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
     }
     // An unpublished article is hidden whichever version is named, so no version of it is served or refused by name.
