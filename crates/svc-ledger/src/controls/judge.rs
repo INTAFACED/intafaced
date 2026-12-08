@@ -182,7 +182,7 @@ pub fn asset_row(
         missing: None,
     };
     match (expected, tolerance, judged) {
-        (Some(e), Some(_), true) => Ok(row(Some(e), Some(minus(observed, e)?))),
+        (Some(e), Some(_), true) => Ok(row(Some(e), Some(minus(e, observed)?))),
         _ => Ok(row(None, None)),
     }
 }
