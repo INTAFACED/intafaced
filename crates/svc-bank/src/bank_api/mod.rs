@@ -1013,7 +1013,7 @@ pub fn reported(d: &Deps<'_>, row: &PaymentRow, payment: &Payment) -> Result<Pay
                     &row.user_id,
                     &row.id,
                     &version,
-                    &payment.previous,
+                    &payment.state,
                     &payment.state,
                     &payment.changed_at.0,
                 ],
