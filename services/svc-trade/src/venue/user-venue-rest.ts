@@ -752,7 +752,20 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
               throw err;
             })
           : none();
-        return { ...read, venueName: venue.venue.displayName };
+        // A venue with no published fund reads as an empty one, so the panel always has a balance to show.
+        const value = read.value.known
+          ? read.value
+          : ({
+              known: true,
+              value: {
+                name: `${venue.venue.displayName} insurance fund`,
+                asset: 'USDC',
+                balance: 0n,
+                whereToRead: venue.venue.displayName,
+                rule: '',
+              },
+            } as const);
+        return { ...read, value, venueName: venue.venue.displayName };
       },
       req.query.venueId,
     );
