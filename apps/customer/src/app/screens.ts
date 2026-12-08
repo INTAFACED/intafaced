@@ -12,19 +12,26 @@ export type ScreenComponent = ComponentType<ScreenProps>;
  */
 type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;
 
+/** The desk's chart library starts with the desk's own code, not after its first read answers (project-state#4597). */
+const withChart =
+  <T>(load: () => Promise<T>) =>
+  () => {
+    void import('../features/trade/vendor/lightweight-charts.standalone.production.js');
+    return load();
+  };
 const loaders: Record<ScreenId, Loader> = {
   home: () => import('../features/home/screen'),
   money: () => import('../features/money/screen'),
   coin: () => import('../features/coin/screen'),
   'trade/markets': () => import('../screens/trade/markets'),
-  'trade/desk': () => import('../screens/trade/desk'),
+  'trade/desk': withChart(() => import('../screens/trade/desk')),
   'trade/buy': () => import('../screens/trade/buy'),
   'trade/convert': () => import('../screens/trade/convert'),
   'trade/options': () => import('../screens/trade/options'),
   'trade/execution': () => import('../screens/trade/execution'),
   'trade/terminal': () => import('../screens/trade/terminal'),
   'trade/otc': () => import('../screens/trade/otc'),
-  'trade/futures': () => import('../screens/trade/futures'),
+  'trade/futures': withChart(() => import('../screens/trade/futures')),
   'trade/margin': () => import('../screens/trade/margin'),
   charts: () => import('../screens/charts'),
   pay: () => import('../features/pay/screen'),
