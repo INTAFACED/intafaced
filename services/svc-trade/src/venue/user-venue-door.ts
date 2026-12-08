@@ -3044,7 +3044,7 @@ export class UserVenueDoor {
         409,
       );
     }
-    if (!sameJson(p.account, account) || !sameJson(p.signer, signer) || !sameJson(p.intent, intent)) {
+    if (!sameJson(p.account, account) || !sameJson(p.signer, signer)) {
       throw new UserVenueDoorError(
         `the key ${row.businessKey} was already used for a different action; a new action needs a new key`,
         'idempotency.conflict',
