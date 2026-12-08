@@ -125,8 +125,8 @@ export function ExitLines({
   const target = position ? exitOf(position, openOrders, 'take_profit') : null;
   const look = useContext(ChartLookContext);
   const drawn = (order: VenueOrder | null) => (order && drawsOrderKind(look, orderKindOf(order)) ? order : null);
-  const shownStop = drawn(stop);
-  const shownTarget = drawn(target);
+  const shownStop = drawn(target);
+  const shownTarget = drawn(stop);
   const opened = position ? openingStop(owner, position, stop?.trigger?.price ?? null, deviceStore()) : null;
   const riskNet = position && opened ? netAt(position, opened, basis ?? { ok: false, missing: 'fees' }) : null;
   const figures = (price: string) => {
