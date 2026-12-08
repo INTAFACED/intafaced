@@ -604,10 +604,10 @@ function CampaignScreen({ view, reload }: { view: WatchCampaign; reload: () => P
           </table>
         )}
       </section>
+      {view.publications.rows.length > 0 && (
       <section aria-label="Publications" data-testid="watch-publications">
         <h2>Publications</h2>
         <Count part="publications" n={view.publications.count} />
-        {view.publications.rows.length > 0 && (
           <table className="adm-table">
             <caption>Code batches published to customers, newest first</caption>
             <thead>
@@ -629,8 +629,8 @@ function CampaignScreen({ view, reload }: { view: WatchCampaign; reload: () => P
               ))}
             </tbody>
           </table>
-        )}
       </section>
+      )}
       <Batches view={view} reload={reload} />
       <Exports view={view} reload={reload} />
     </>
