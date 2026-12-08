@@ -46,7 +46,7 @@ export function openingFees(p: VenuePosition, fills: readonly VenueFill[]): stri
   let fees = ZERO;
   for (const f of mine) {
     const amount = num(f.amount);
-    const paid = add(num(f.venueFee), num(f.builderFee));
+    const paid = num(f.venueFee);
     if (f.realisedPnl === null) {
       size = add(size, amount);
       fees = add(fees, paid);
