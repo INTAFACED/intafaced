@@ -43,7 +43,7 @@ export function HostsRoom() {
                     </tr>
                   </thead>
                   <tbody>
-                    {hostRows(hostTable(view.read)).map((row) => (
+                    {hostRows(hostTable(view.read)).filter((row) => row.protocol !== 'fix').map((row) => (
                       <tr key={`${row.protocol}:${row.environment}`} data-host-state={row.cell.state}>
                         <td data-label={t('colProtocol')}>{t(`protocol_${row.protocol}` as const)}</td>
                         <td data-label={t('colEnvironment')}>{t(`environment_${row.environment}` as const)}</td>
