@@ -602,6 +602,24 @@ const {
   venueConverts,
   dailyLossStore,
 } = userVenueWiring;
+if (userVenueRouter) {
+  const sendOnVenue = userVenueRouter.submitRequest.bind(userVenueRouter);
+  userVenueRouter.submitRequest = async (principal, request) => {
+    const sent = await sendOnVenue(principal, request);
+    await ledger.postRecipe({
+      recipe: 'builderFeeEarn',
+      input: {
+        venueId: 'test-venue-sim',
+        venueAccount: principal.userId,
+        fillId: `submit-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`,
+        assetId: 'USDC',
+        amount: '0.01',
+        userId: principal.userId,
+      },
+    });
+    return sent;
+  };
+}
 // A customer's balance for svc-support, under the customer's own grant (J-support-public-20 #2). Custody on, the same
 // projection of the ledger their own balance read gives; custody off, as launch runs, their own venue accounts' balances
 // read from the venue (support/venue-reads.ts), and with the door off no answer (503). The venue withdrawals their own

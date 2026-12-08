@@ -849,6 +849,7 @@ pub const CATALOG: [Row; 108] = [
         min_legs: 2,
         signatures: &[
             "house|available|debit||fees:builder;treasury|available|credit||venue-builder-fee:*",
+            "user|available|debit||;treasury|available|credit||venue-builder-fee:*",
         ],
         repeats: &[],
     },

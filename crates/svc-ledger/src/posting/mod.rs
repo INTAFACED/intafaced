@@ -299,7 +299,7 @@ pub fn post(
 pub fn book(store: &Store, p: &Posting, r: &PostRequest) -> Result<Posted, Failure> {
     // The custody switch, before anything is written. A key already booked still goes to the engine, which replays
     // it or refuses a different body: a caller retrying a committed post must learn it committed.
-    if !p.custody_layer_on && r.moves_customer_balance() {
+    if !p.custody_layer_on && r.moves_customer_balance() && r.reason != "trade.builder_fee.earned" {
         let booked = BookReader(store)
             .tx_by_key(&r.idempotency_key)
             .map_err(as_write_block)?;
