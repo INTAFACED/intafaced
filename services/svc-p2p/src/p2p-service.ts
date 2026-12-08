@@ -7476,7 +7476,7 @@ export class P2pService {
           );
         if (Number(used[0]?.today ?? 0) >= daily) {
           throw new P2pError(
-            `p2p.export_quota_reached: daily quota ${daily} used; resets at ${nextUtcMidnight(now).toISOString()}`,
+            `p2p.export_quota_reached: daily quota ${daily} used; resets at ${startOfUtcDay(now).toISOString()}`,
             'p2p.export_quota_reached',
           );
         }
