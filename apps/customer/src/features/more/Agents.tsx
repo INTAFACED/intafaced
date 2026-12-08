@@ -1170,7 +1170,7 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
             </div>
             <div>
               <dt>{sessionCopy.t('output')}</dt>
-              <dd lang="zxx">{row.outputTokens}</dd>
+              <dd lang="zxx">{row.inputTokens}</dd>
             </div>
             <div>
               <dt>{copyText('agents.cost')}</dt>
