@@ -284,7 +284,7 @@ export function standing(
         values.push(value);
         return { ...row, priceUsd: formatAmount(resolved.priced.price), valueUsd: formatAmount(value), share: null };
       });
-    priced.push(...values);
+    if (part.id !== 'partner') priced.push(...values);
     return { ...base, asOf: part.read.asOf, rows, valueUsd: values.length > 0 ? formatAmount(sum(values)) : null };
   });
   const total = priced.length > 0 ? sum(priced) : null;
