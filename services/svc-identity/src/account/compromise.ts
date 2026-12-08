@@ -71,7 +71,7 @@ export async function readCompromiseCase(sql: Sql, userId: string): Promise<Comp
   // (a removal alone never ticks it: taking the authenticator off weakens the account, it does not review it).
   const [seen] = await sql<Array<{ password: Date | null; second_factor: Date | null }>>`
     SELECT
-      min(changed_at) FILTER (WHERE change = 'password_changed') AS password,
+      min(changed_at) FILTER (WHERE change = 'password_reset') AS password,
       min(changed_at) FILTER (WHERE change IN ('totp_added', 'totp_replaced', 'passkey_added')) AS second_factor
     FROM security_factor_events WHERE user_id = ${userId} AND changed_at >= ${row.opened_at}`;
   // Every key ended when the case opened; a key made since (live now) puts the item back to be done.
