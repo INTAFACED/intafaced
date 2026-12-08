@@ -709,7 +709,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
       fill: null,
       fromHold: false,
     });
-    if (order.status === 'canceled' && parseAmount(order.remaining) > 0n)
+    if (order.status === 'cancelled' && parseAmount(order.remaining) > 0n)
       out.push({
         part: 'released',
         up: true,
