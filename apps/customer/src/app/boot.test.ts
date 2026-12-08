@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, VIEW_KEY, homeBoot } from './boot';
+import { BOOT_SCRIPT, VIEW_KEY, deskFiles, deskPreloadScript, homeBoot } from './boot';
 import { savePreferences } from '../shared/preferences';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -179,5 +179,41 @@ describe('the build plugin', () => {
     expect(bundle['index.html']!.source).toMatch(
       new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
     );
+  });
+
+  it("names the desk screen's own files, less the entry's, and preloads them only on the desk's addresses", () => {
+    const chunk = (fileName: string, more: Record<string, unknown> = {}) => ({ type: 'chunk', fileName, imports: [], ...more });
+    const bundle = {
+      'index.js': chunk('assets/index.js', { isEntry: true, imports: ['assets/react.js'] }),
+      'react.js': chunk('assets/react.js'),
+      'futures.js': chunk('assets/futures.js', {
+        facadeModuleId: '/repo/apps/customer/src/screens/trade/futures/index.tsx',
+        imports: ['assets/react.js', 'assets/DeskShell.js'],
+        viteMetadata: { importedCss: new Set(['assets/futures.css']) },
+      }),
+      'DeskShell.js': chunk('assets/DeskShell.js', {
+        imports: ['assets/react.js'],
+        viteMetadata: { importedCss: new Set(['assets/DeskShell.css']) },
+      }),
+      'home.js': chunk('assets/home.js', { facadeModuleId: '/repo/apps/customer/src/features/home/screen/index.tsx' }),
+    };
+    const files = deskFiles(bundle);
+    expect(files).toEqual(['assets/futures.js', 'assets/DeskShell.js', 'assets/futures.css', 'assets/DeskShell.css']);
+    expect(deskFiles({ 'index.js': bundle['index.js'] })).toEqual([]);
+    expect(deskPreloadScript('/', [])).toBe('');
+
+    const preloaded = (pathname: string) => {
+      document.head.innerHTML = '';
+      window.history.replaceState(null, '', pathname);
+      new Function(deskPreloadScript('/', files))();
+      return [...document.head.querySelectorAll('link')].map((l) => `${l.rel} ${l.getAttribute('href')}`);
+    };
+    expect(preloaded('/trade/futures')).toEqual([
+      'modulepreload /assets/futures.js',
+      'modulepreload /assets/DeskShell.js',
+      'preload /assets/futures.css',
+      'preload /assets/DeskShell.css',
+    ]);
+    expect(preloaded('/home')).toEqual([]);
   });
 });
