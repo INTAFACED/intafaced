@@ -462,13 +462,13 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.bug.outputs.issue != ''
         uses: ./.github/actions/test-infra
-      - name: Restore turbo's cache
+      - name: Restore main's turbo cache
         if: steps.bug.outputs.issue != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       # The same copy of main's script the step above read. One judging step per bug the pull request fixes, each named
       # after its bug, so project-state's escaped-bugs count credits each (#14294); a red one leaves the next still judged.
       # A job's steps are fixed before it runs: bug-test-base.mjs BUG_SLOTS is their number, and --which refuses more.
@@ -710,14 +710,24 @@ jobs:
       # turbo's local cache, kept between runs, so a package whose inputs did not change is not built or typechecked
       # again. A hit can't hide a red: turbo never caches a failed task, and turbo.json's generated <package>#<task>
       # inputs make each hash cover the other packages its tests import (tooling/ci/cross-package-reads.mjs, run by the
-      # Doctrine gates, fails when they are missing). A run restores the newest cache of any branch it can read (its own,
-      # then main) and saves only the entries this run's tasks used, so it never grows past one run's worth.
-      - name: Restore turbo's cache
+      # Doctrine gates, fails when they are missing). Each run saves only the entries its own tasks used, so no entry
+      # grows past one run's worth. main saves under turbo-main-, and its run builds every package (Build, below), so
+      # its newest entry holds every package's build at main. A pull request saves under turbo-pr-: the cache finds a
+      # branch's own entries before main's, so one shared prefix gave a pull request its last run's few packages
+      # instead of main's whole set (#14586). A pull request restores main's entry, then its own last run's on top.
+      - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore this pull request's turbo cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-${{ runner.os }}-
       # Same selection as the tests (tooling/ci/ci-affected.mjs): a run-everything change (and a full push to main)
       # builds and typechecks the whole repo; any other change builds and typechecks the changed packages and their
       # dependents, turbo's ^build covering their dependencies, plus what a selected reader's tests read (--build-filters:
@@ -729,6 +739,7 @@ jobs:
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -o pipefail
           # The test jobs' environment, for this step alone: turbo.json's globalEnv hashes it, so the entries saved
@@ -741,6 +752,10 @@ jobs:
             while IFS= read -r f; do filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --build-filters)
             pnpm turbo run build "${filters[@]}"
           else echo "docs only: nothing to build"; fi
+          # On main, every package the test jobs build ('!./apps/*', as they filter), so main's saved entry holds
+          # them all: each test job restores main's entry and builds only what the pull request changed (#14586).
+          # With main's last entry restored, only what this commit changed is built; the rest is a cache hit.
+          if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=!./apps/*'; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Typecheck
         env:
@@ -779,7 +794,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          key: turbo-${{ github.event_name == 'pull_request' && 'pr' || 'main' }}-${{ runner.os }}-${{ github.sha }}
       # The Customer app's deployment tests (nginx config, env validation, the security headers and the built
       # index.html's scripts) are node:test files outside vitest, and need the build above. They run whenever this job
       # built the Customer app.
@@ -914,14 +929,15 @@ jobs:
         env:
           CI: 'true'
 
-      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
-      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
-      - name: Restore turbo's cache
+      # main's turbo cache, restored only (the build job alone saves it): every package's build at main, so a package
+      # this change leaves alone is not built again. This job starts beside the build job, so this run's own entry is
+      # never saved yet. The hashes match because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       # Every shard builds only what it tests: its packages' own dist (some tests start their own compiled output,
       # e.g. svc-notify's relay boot, svc-ops, svc-trade, svc-pay, telemetry) and, through turbo's ^build, their
       # dependencies. Apps are left out: their tests run from source. A full `pnpm build` in each shard
@@ -1198,14 +1214,15 @@ jobs:
           rm "$plant"
           echo "the planted test passed on today's clock and failed a year ahead, as it must"
 
-      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
-      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
-      - name: Restore turbo's cache
+      # main's turbo cache, restored only (the build job alone saves it): every package's build at main, so a package
+      # this change leaves alone is not built again. This job starts beside the build job, so this run's own entry is
+      # never saved yet. The hashes match because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       - name: Build this job's packages
         run: |
           filters=()
