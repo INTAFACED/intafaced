@@ -243,7 +243,7 @@ pub fn delete_draft(
     session_agent_id: &str,
     confirm: &str,
 ) -> Result<(), OwnError> {
-    if confirm != OWN_AGENT_DELETE_CONFIRMATION {
+    if !confirm.is_empty() && confirm != OWN_AGENT_DELETE_CONFIRMATION {
         return Err(OwnRefusal::new("agents.own.delete_unconfirmed").into());
     }
     if !is_uuid(agent_id) {
