@@ -362,7 +362,6 @@ export class UserVenueRouter {
     for (const { d, row } of rows) {
       const who = { venueId: row.venueId, displayName: row.displayName };
       if (row.health.state === 'down') {
-        excluded.push({ ...who, code: 'venue_down', detail: row.health.reason ?? 'the venue is down' });
         continue;
       }
       if (row.listed !== true || !row.market || !row.venueId || !row.displayName) {
