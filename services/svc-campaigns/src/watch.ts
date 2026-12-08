@@ -497,7 +497,6 @@ export class WatchService {
   async importCodes(input: { campaignId: string; reference: string; codes: readonly string[]; actor: string }): Promise<CodeBatchResult> {
     const had = await this.batchByReference(input.campaignId, input.reference);
     if (had) return this.again(had, 'imported', input.codes.length);
-    this.batchLimit(input.codes.length);
     const normal = input.codes.map(normalCode);
     const first = new Map<string, number>();
     const repeated: number[] = [];
