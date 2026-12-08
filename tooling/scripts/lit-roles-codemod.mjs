@@ -162,7 +162,7 @@ export function transform(text, map) {
 
 const SKIP = new Set(['node_modules', 'dist', 'test-results', 'playwright-report']);
 /** The tests that guard against the old names: they name them on purpose, as what must not come back. */
-const GUARDS = [
+export const GUARDS = [
   'apps/customer/src/app/frame-sheet.test.ts',
   'apps/customer/src/app/kit-vars-declared.test.ts',
   'apps/customer/src/app/pay-room-frame.render.test.tsx',
@@ -178,7 +178,7 @@ function files(path, out = []) {
 }
 
 /** The map as the repository holds it today. */
-function repoRenames() {
+export function repoRenames() {
   const app = files(join(root, 'apps/customer/src')).filter((f) => !/\.(test|render\.test)\.tsx?$|\.pw\.mjs$/.test(f));
   return renames(readFileSync(join(root, 'packages/ui/src/lit/lit.css'), 'utf8'), overriddenRoles(app.map((f) => readFileSync(f, 'utf8'))));
 }

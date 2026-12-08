@@ -20,7 +20,7 @@ const parse = (value: string): bigint | null => {
 };
 
 /** The decimal places a tick is written with: "0.01" gives 2, "1" gives 0, "0.5" gives 1. */
-function tickPlaces(tick: string): number {
+export function tickPlaces(tick: string): number {
   const dot = tick.indexOf('.');
   return dot < 0 ? 0 : tick.length - dot - 1;
 }
@@ -63,7 +63,7 @@ export type ProtectionCheck =
   | { kind: 'beyond'; distance: string; limit: string };
 
 /** Basis points as a percent with two places: 725 gives "7.25%". */
-function bpsText(bps: bigint): string {
+export function bpsText(bps: bigint): string {
   const whole = bps / 100n;
   const frac = (bps % 100n).toString().padStart(2, '0');
   return `${whole}.${frac}%`;

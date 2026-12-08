@@ -17,7 +17,7 @@ import {
 const PRICE_MAX = 64;
 
 /** A positive decimal as the service accepts it: digits, one optional fraction, at least one non-zero digit. No signs, exponents or separators. */
-function validPrice(raw: string): boolean {
+export function validPrice(raw: string): boolean {
   const text = raw.trim();
   return text.length > 0 && text.length <= PRICE_MAX && /^\d+(\.\d+)?$/.test(text) && /[1-9]/.test(text);
 }
@@ -226,7 +226,7 @@ export function visibleAlerts(rows: readonly PriceAlert[], view: AlertView, labe
 }
 
 /** The price as typed, without changing a digit; only the spelling of leading and trailing zeros is ignored when comparing. */
-const samePrice = (a: string, b: string): boolean => canonicalPrice(a) === canonicalPrice(b);
+export const samePrice = (a: string, b: string): boolean => canonicalPrice(a) === canonicalPrice(b);
 
 /**
  * Lets one change through at a time. A second click that lands before the screen has redrawn is turned away here, not by a

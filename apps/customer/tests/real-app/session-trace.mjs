@@ -7,7 +7,7 @@
  */
 
 /** The session id an access token names (its `sid` claim), first 8 characters, or `none`. Never the token itself. */
-function tokenSession(token) {
+export function tokenSession(token) {
   if (typeof token !== 'string' || token.length === 0) return 'none';
   try {
     const sid = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')).sid;
@@ -18,7 +18,7 @@ function tokenSession(token) {
 }
 
 /** The typed code a refusal body carries, as the app reads it (`shared/api.ts`), or `-`. */
-function refusalCode(body) {
+export function refusalCode(body) {
   const error = typeof body?.error === 'object' && body.error !== null ? body.error : undefined;
   const code =
     error?.data?.intafacedCode ?? body?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code ?? body?.code ?? undefined;
@@ -34,7 +34,7 @@ function answeredToken(text) {
  * One line for one answer worth keeping, or null: `+<ms> <page path> <request path> <status> <code> sent:<sid> got:<sid>
  * id:<request id>`. `sent` is the session of the token the request carried; `got`, on a refresh, the session it answered.
  */
-function traceLine({ at, page, path, status, authorization, text, requestId }) {
+export function traceLine({ at, page, path, status, authorization, text, requestId }) {
   const refresh = path.endsWith('/auth.refresh');
   if (!refresh && status !== 401) return null;
   let body;
@@ -53,7 +53,7 @@ function traceLine({ at, page, path, status, authorization, text, requestId }) {
  * its token without a refresh answer of its own only when another tab shares one (`ifc-session`) or a 401 heals: this
  * names that change and the request that first carried it.
  */
-function tokenChangeLine({ at, page, path, before, now }) {
+export function tokenChangeLine({ at, page, path, before, now }) {
   return before === now ? null : `+${at}ms ${page} ${path} token ${before}->${now}`;
 }
 

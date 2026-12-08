@@ -58,7 +58,7 @@ export function contractsAllowed(market: Pick<FuturesListing, 'linear' | 'contra
 }
 
 /** Contracts to base amount by exact multiplication. Null when the unit is not allowed or either number is not a decimal. */
-function contractsToBase(contracts: string, market: Pick<FuturesListing, 'linear' | 'contractSize'>): string | null {
+export function contractsToBase(contracts: string, market: Pick<FuturesListing, 'linear' | 'contractSize'>): string | null {
   if (!contractsAllowed(market)) return null;
   const n = dec(contracts);
   const unit = dec(market.contractSize);
@@ -128,7 +128,7 @@ function missingFigures(preview: PositionPreview): boolean {
 }
 
 /** Leverage above the published cap would be refused; saying so before sending saves a round trip. Unknown cap is not over. */
-const overCap = (leverage: string, cap: string | null): boolean => {
+export const overCap = (leverage: string, cap: string | null): boolean => {
   const l = dec(leverage);
   const c = dec(cap);
   return l !== null && c !== null && compare(l, c) > 0;

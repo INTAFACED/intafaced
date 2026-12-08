@@ -24,7 +24,7 @@ export type SupportContact = {
  * The details to show a visitor. The owner-set value from the support service wins; the build-time address is used only
  * when the service holds none or could not be read. A value that is not an address is "not set", never a guess.
  */
-function mergeSupportContact(
+export function mergeSupportContact(
   read: { ok: true; email: string | null; phone: string | null; chatHours: string | null } | { ok: false },
   build: string | null,
 ): SupportContact {

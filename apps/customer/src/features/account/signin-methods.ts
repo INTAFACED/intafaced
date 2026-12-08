@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { StepUpBegin } from './security-step-up';
 
 /** The ways an account signs in (svc-identity `signinMethods`, I-account-lifecycle-07). */
-const signinMethods = z.object({
+export const signinMethods = z.object({
   password: z.boolean(),
   emailCode: z.object({ on: z.boolean(), address: z.string().nullable(), proved: z.boolean() }),
   passkeys: z.number().int().min(0),

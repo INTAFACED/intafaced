@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { passwordProblem, type PasswordIssue, type PasswordProblem } from '../../shared/password';
 import { limitsSchema } from '@intafaced/contracts/customer-public-password-recovery';
+export { requestedSchema, completedSchema } from '@intafaced/contracts/customer-public-password-recovery';
 
 /**
  * Password recovery, as a journey: ask for a code, enter the code with a new password, done.

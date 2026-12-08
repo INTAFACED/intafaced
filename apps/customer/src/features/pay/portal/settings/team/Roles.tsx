@@ -8,7 +8,7 @@ type T = ReturnType<typeof portalCopy.useCopy>['t'];
 const ROLES = ['owner', ...teamRoles] as const;
 
 /** A permission's plain name; a key the service added before this page learnt it shows as itself, never hidden. */
-function permissionName(key: string, t: T): string {
+export function permissionName(key: string, t: T): string {
   const id = `perm_${key.replace('.', '_')}`;
   return id in settingsMessages ? t(id as 'perm_team_read') : t('permUnknown', { key });
 }

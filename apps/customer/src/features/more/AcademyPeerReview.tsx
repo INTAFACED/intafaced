@@ -16,7 +16,7 @@ type Failure = Extract<ApiResult<never>, { ok: false }>;
 type T = (typeof copy)['t'];
 
 /** The count line: peer reviews done of those due, the self review still to do, or all done. Pure. */
-function reviewCountLine(state: AcademyReviewState, t: T): string {
+export function reviewCountLine(state: AcademyReviewState, t: T): string {
   if (state.stage === 'done') return t('rvDone');
   if (state.stage === 'off') return t('rvOff');
   if (state.peer && state.peerCount !== null) return t('rvCount', { done: state.peerDone, count: state.peerCount });
@@ -24,7 +24,7 @@ function reviewCountLine(state: AcademyReviewState, t: T): string {
 }
 
 /** The file of a review task as the browser opens it: a classmate's under a neutral name, never their own. */
-function reviewFileName(task: AcademyReviewTask, contentType: string): string {
+export function reviewFileName(task: AcademyReviewTask, contentType: string): string {
   const extension = contentType === 'application/pdf' ? 'pdf' : contentType === 'image/png' ? 'png' : 'bin';
   return task.kind === 'self' && task.file?.fileName ? task.file.fileName : `classmate-${task.ordinal ?? 1}.${extension}`;
 }
@@ -33,7 +33,7 @@ function reviewFileName(task: AcademyReviewTask, contentType: string): string {
  * The work under review and one radio group per criterion of its rubric. A criterion left open is named here and
  * nothing is sent; the page never guesses a level. Pure but for the chosen levels.
  */
-function ReviewForm({
+export function ReviewForm({
   task,
   sending,
   onSend,

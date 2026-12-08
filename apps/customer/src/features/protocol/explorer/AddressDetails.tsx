@@ -197,7 +197,7 @@ function TraceGaps({ gaps, t }: { gaps: ExplorerAddressInternalPage['gaps']; t: 
 }
 
 /** Value moved to or from the address inside transactions, newest first, one row per move. */
-function AddressInternal({ address }: { address: string }) {
+export function AddressInternal({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);
   const { api, chain, chainId } = useExplorer(address);
@@ -306,7 +306,7 @@ export function AddressActivity({ address }: { address: string }) {
 type PastPoint = { height: number } | { date: string };
 
 /** What the reader typed, as a block height or a UTC date; null when it is neither. */
-function parsePastPoint(text: string): PastPoint | null {
+export function parsePastPoint(text: string): PastPoint | null {
   const value = text.trim();
   if (/^\d{1,15}$/.test(value)) return { height: Number(value) };
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

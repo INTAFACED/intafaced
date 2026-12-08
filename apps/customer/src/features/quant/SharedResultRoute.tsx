@@ -1,7 +1,7 @@
 import { SharedResult } from './shared-result/SharedResultRoom';
 
 /** The token in a share link's path (`/quant/share/<token>`, AL-report-03), or null for any other path. */
-function shareToken(path: string): string | null {
+export function shareToken(path: string): string | null {
   const segment = /^\/quant\/share\/([^/]+)$/.exec(path)?.[1];
   if (!segment) return null;
   try {

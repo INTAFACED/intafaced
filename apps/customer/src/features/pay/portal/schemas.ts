@@ -148,3 +148,4 @@ export type HaltStatus = PayHaltStatus;
 export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
 export { disputeSummarySchema, disputeStatuses };
+export { permissionCatalogueSchema };

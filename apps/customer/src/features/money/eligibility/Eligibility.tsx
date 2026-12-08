@@ -13,7 +13,7 @@ import { Failure, Loading, Panel } from '../bank-settings/parts';
  * refuses in words and nothing is listed in its place.
  */
 
-function EligibilityView({ data }: { data: Eligibility }) {
+export function EligibilityView({ data }: { data: Eligibility }) {
   const { t } = accountDetailsCopy.useCopy();
   const { rules, verdict } = data;
   const verdictKey = { open: 'verdictOpen', restricted: 'verdictRestricted', blocked: 'verdictBlocked' } as const;
@@ -53,13 +53,13 @@ function EligibilityView({ data }: { data: Eligibility }) {
   );
 }
 
-function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
+export function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <EligibilityView data={resource.data} />;
 }
 
-const isRegion = (value: string) => /^[A-Za-z]{2}$/.test(value.trim());
+export const isRegion = (value: string) => /^[A-Za-z]{2}$/.test(value.trim());
 
 export function EligibilityStatement() {
   const { t } = accountDetailsCopy.useCopy();

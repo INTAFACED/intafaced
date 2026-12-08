@@ -75,7 +75,7 @@ export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuse
 }
 
 /** One live update from svc-ws as the contract's market-data frames (none for an update the contract has no frame for). */
-function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
+export function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
   const frames: unknown[] =
     update.ch === 'book'
       ? [

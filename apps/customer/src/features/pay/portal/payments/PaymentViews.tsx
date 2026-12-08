@@ -26,7 +26,7 @@ export function usePaymentColumns(): [PaymentViewColumn[], (next: readonly Payme
   return [parseColumns(raw), (next) => setRaw(next.join(','))];
 }
 
-function parseColumns(raw: string): PaymentViewColumn[] {
+export function parseColumns(raw: string): PaymentViewColumn[] {
   const picked = raw
     .split(',')
     .map((name) => paymentViewColumnSchema.safeParse(name.trim()))
@@ -36,7 +36,7 @@ function parseColumns(raw: string): PaymentViewColumn[] {
 }
 
 /** The list's filters as a view keeps them. A custom date range is not kept: a view holds a rolling window or none. */
-function viewFiltersOf(filters: ListFilters): PaymentViewFilters {
+export function viewFiltersOf(filters: ListFilters): PaymentViewFilters {
   const parsed = paymentViewFiltersSchema.safeParse({
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.search.trim() ? { search: filters.search.trim() } : {}),

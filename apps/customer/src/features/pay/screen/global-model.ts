@@ -53,7 +53,7 @@ export const askedField = (code: string | undefined): ComplianceField | null => 
  * The `compliance` map exactly as the service canonicalises it for the step-up hash: keys sorted, values trimmed, empty
  * values dropped, and an empty map is the empty string. The confirmation and the send must carry the same bytes.
  */
-function canonicalCompliance(fields: Readonly<Record<string, string>>): string {
+export function canonicalCompliance(fields: Readonly<Record<string, string>>): string {
   const sorted: Record<string, string> = {};
   for (const key of Object.keys(fields).sort()) {
     const value = fields[key]?.trim() ?? '';
@@ -61,7 +61,7 @@ function canonicalCompliance(fields: Readonly<Record<string, string>>): string {
   }
   return Object.keys(sorted).length === 0 ? '' : JSON.stringify(sorted);
 }
-function complianceMap(fields: Readonly<Record<string, string>>): Record<string, string> | undefined {
+export function complianceMap(fields: Readonly<Record<string, string>>): Record<string, string> | undefined {
   const text = canonicalCompliance(fields);
   return text ? (JSON.parse(text) as Record<string, string>) : undefined;
 }
@@ -156,7 +156,7 @@ const scaled = (text: string): bigint => {
   return BigInt(whole + fraction.padEnd(18, '0'));
 };
 /** Compares two decimal strings without a float: -1, 0 or 1. */
-const compareAmounts = (a: string, b: string): number => (scaled(a) < scaled(b) ? -1 : scaled(a) > scaled(b) ? 1 : 0);
+export const compareAmounts = (a: string, b: string): number => (scaled(a) < scaled(b) ? -1 : scaled(a) > scaled(b) ? 1 : 0);
 
 /** What is wrong with an amount for a destination, or null when it is inside the destination's published limits. */
 export function amountProblem(text: string, corridor: Corridor | null): 'empty' | 'belowMinimum' | 'aboveMaximum' | null {

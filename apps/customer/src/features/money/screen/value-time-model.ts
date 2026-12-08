@@ -12,6 +12,7 @@ export {
   BANK_VALUE_HISTORY_UNAVAILABLE,
   BANK_VALUE_RANGE_INVALID,
   BANK_VALUE_RANGE_TOO_LONG,
+  bankValueOverTimeSchema,
 } from '@intafaced/contracts/bank-value-history';
 /** The bank's code for prices it cannot read now, shared with the Money total. */
 export const VALUE_PRICES_DOWN = 'bank.prices_unavailable';

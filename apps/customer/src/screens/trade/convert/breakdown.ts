@@ -26,7 +26,7 @@ export function spreadPercent(bps: number | null | undefined): string | null {
 }
 
 /** Names of the figures that are blank or unreadable. Empty means the quote may be accepted. */
-function blankParts(quote: BreakdownQuote | null | undefined): Array<'pay' | 'get' | 'spread'> {
+export function blankParts(quote: BreakdownQuote | null | undefined): Array<'pay' | 'get' | 'spread'> {
   const missing: Array<'pay' | 'get' | 'spread'> = [];
   if (!quote || isBlankAmount(quote.inAmount)) missing.push('pay');
   if (!quote || isBlankAmount(quote.outAmount)) missing.push('get');

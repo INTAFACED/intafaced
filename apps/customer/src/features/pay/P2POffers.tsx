@@ -65,7 +65,7 @@ function OfferLimits({ offer }: { offer: Offer }) {
     </span>
   );
 }
-function OfferPrice({ offer }: { offer: Offer }) {
+export function OfferPrice({ offer }: { offer: Offer }) {
   const { Copy, t } = offerCopy.useCopy();
   return (
     <div data-testid="p2p-offer-price">
@@ -118,7 +118,7 @@ const PAGE = 50;
 const FIAT_AMOUNT = /^\d{1,18}(\.\d{1,18})?$/;
 
 /** The board's pages under one query: the first page from the read, then "Show more" continues with the cursor. */
-function BoardPages({
+export function BoardPages({
   pay,
   first,
   query,

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Reply of the Growth agent's `propose` door. A proposal is a draft for a
  * person to read; it is never published, and returns or budgets are refused. */
-const proposalResult = z.discriminatedUnion('status', [
+export const proposalResult = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('refuse'),
     reason: z.enum(['warehouse_dark', 'autonomous_publish', 'returns_claim', 'budget_undecided', 'inputs_missing']),

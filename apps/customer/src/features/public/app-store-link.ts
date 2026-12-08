@@ -11,7 +11,7 @@ import { useApi } from '../session';
  * set, the desk has not answered yet, or it could not be read. Nothing is built in, so `null` means the page says there is
  * no store app. A value the contract would refuse is never linked.
  */
-function appStoreHref(read: { ok: true; appStoreUrl: string | null } | { ok: false }): string | null {
+export function appStoreHref(read: { ok: true; appStoreUrl: string | null } | { ok: false }): string | null {
   if (!read.ok || read.appStoreUrl === null) return null;
   return outreachPublicProblem('appStoreUrl', read.appStoreUrl) === null ? read.appStoreUrl.trim() : null;
 }

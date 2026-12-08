@@ -82,7 +82,7 @@ function install(button, channelName) {
 }
 
 /** The session channel's name, as the app opens it (`SESSION_CHANNEL` in apps/customer/src/features/session/session-restore.ts). */
-const SESSION_CHANNEL = 'ifc-session';
+export const SESSION_CHANNEL = 'ifc-session';
 
 /** Starts recording around the button `locator` finds; `read()` gives the lines so far, `stop()` stops. Never throws. */
 export async function traceSheet(locator) {
@@ -104,3 +104,5 @@ export async function traceSheet(locator) {
     },
   };
 }
+
+export { install as installSheetTrace };

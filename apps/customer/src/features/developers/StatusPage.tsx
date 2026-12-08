@@ -38,7 +38,7 @@ export function StatusPage() {
   );
 }
 
-function StatusView({ feed }: { feed: StatusFeed }) {
+export function StatusView({ feed }: { feed: StatusFeed }) {
   const { t } = liveCopy.useCopy();
   const historyDays = feed.history.days.filter((entry) => entry.components.some((c) => c.incidentMinutes > 0));
   return (

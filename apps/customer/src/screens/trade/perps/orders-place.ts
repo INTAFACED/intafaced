@@ -29,7 +29,7 @@ export function ordersPlaceOf(path: string): OrdersPlace {
 }
 
 /** The Orders layout: the Orders panel across the desk, the order ticket (and its wallet) in the column at its end. */
-function ordersDesk(markets: Markets): DeskWorkspaceV2 {
+export function ordersDesk(markets: Markets): DeskWorkspaceV2 {
   return {
     v: 2,
     columns: DESK_GRID_COLUMNS,

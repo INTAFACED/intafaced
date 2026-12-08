@@ -37,7 +37,7 @@ export function AcademyMyLearning() {
 }
 
 /** Pure: the sections as data says them. Continue appears only once something in the course was opened or completed. */
-function MyLearningView({ courses }: { courses: readonly AcademyMyCourse[] }) {
+export function MyLearningView({ courses }: { courses: readonly AcademyMyCourse[] }) {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();
   if (courses.length === 0) return <EmptyNote title={t('myNoCourses')} />;

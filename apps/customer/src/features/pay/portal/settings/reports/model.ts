@@ -3,7 +3,7 @@ import { exportKinds } from './schemas';
 import { portalCopy } from '../../copy';
 
 /** The columns each report can carry. This mirrors the service's allowlist: anything else is refused there. */
-const kindColumns: Record<ExportKind, readonly string[]> = {
+export const kindColumns: Record<ExportKind, readonly string[]> = {
   payments: [
     'payment_id',
     'created_at',

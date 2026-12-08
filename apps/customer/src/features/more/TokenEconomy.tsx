@@ -66,7 +66,7 @@ export function TokenEconomyPanels() {
  * does not report reads "not reported" with no number: no service publishes a distribution schedule, and a blank owner
  * value is not filled in.
  */
-function SupplyView({
+export function SupplyView({
   schedule,
   minted,
   buyback,
@@ -109,7 +109,7 @@ function SupplyView({
 }
 
 /** A blank owner value reads "not set" with no figure; an unreadable one is not called blank. */
-function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<EmissionScheduleRead>; minted: Loaded<MintedRead> }) {
+export function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<EmissionScheduleRead>; minted: Loaded<MintedRead> }) {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenEconomyCopy.useCopy();
   const shown = (value: string) => (hideBalances ? t('hidden') : displayAmount(value));
@@ -212,7 +212,7 @@ function YieldHistory() {
 }
 
 /** A payout whose ledger posting cannot be read shows no amount and no asset; nothing is taken from the payout table. */
-function YieldHistoryView({
+export function YieldHistoryView({
   read,
   more,
 }: {

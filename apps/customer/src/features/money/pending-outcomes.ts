@@ -57,7 +57,7 @@ function requireRecovery(result: { ok: true } | { ok: false; reason: RecoveryPro
 
 /** Bank supplies its metadata codec and definitive-response proof. The shared
  * journal supplies verified storage and cooperative cross-tab serialization. */
-function createBankOriginalRecovery(userId: string, ports: JournalPorts = browserPorts) {
+export function createBankOriginalRecovery(userId: string, ports: JournalPorts = browserPorts) {
   const journal = createMinimalOriginalJournal(pendingKey(userId), (raw) => z.array(pendingSchema).parse(JSON.parse(raw)), ports);
   return {
     read(): PendingOutcome[] {

@@ -1,6 +1,6 @@
 /** Spreadsheet-safe CSV for records the customer already loaded. A cell that a
  * spreadsheet would run as a formula is prefixed with an apostrophe. */
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;

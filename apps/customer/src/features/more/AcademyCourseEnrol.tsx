@@ -126,7 +126,7 @@ export function AcademyCourseEnrol({
 }
 
 /** The enrol block as data says it. Pure: state arrives as props. */
-function CourseEnrolView({
+export function CourseEnrolView({
   terms,
   sending,
   refusal,

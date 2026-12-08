@@ -112,7 +112,7 @@ export interface DataStatus {
 }
 
 /** Two polls and a second of slack: a single missed poll is not yet stale. */
-const feedStaleAfterMs = (pollIntervalMs: number): number => pollIntervalMs * 2 + 1_000;
+export const feedStaleAfterMs = (pollIntervalMs: number): number => pollIntervalMs * 2 + 1_000;
 
 /** A poll that was read, but whose last good read is older than the state poll allows, is not current. */
 const isCurrent = <T>(read: Loadable<T>, now: number): read is Extract<Loadable<T>, { status: 'ready' }> =>

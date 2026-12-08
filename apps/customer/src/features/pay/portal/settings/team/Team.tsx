@@ -78,7 +78,7 @@ function Team({ portal }: { portal: PortalApi }) {
   );
 }
 
-function TeamView(props: {
+export function TeamView(props: {
   portal: PortalApi;
   me: Resource<TeamMe>;
   myUserId: string | null;
@@ -434,7 +434,7 @@ function MemberPanel({
  * What an invite will do. An email invite shows the address exactly as it will be sent, after trimming and
  * lower-casing; an account-id invite shows the full account ID. A label is only a name beside it, never instead of it.
  */
-function InviteReview({ userId = '', email, label, role }: { userId?: string; email?: string; label: string; role: TeamRole }) {
+export function InviteReview({ userId = '', email, label, role }: { userId?: string; email?: string; label: string; role: TeamRole }) {
   const { t } = portalCopy.useCopy();
   const id = userId.trim();
   const address = email === undefined ? null : (normaliseInviteEmail(email) ?? email.trim());

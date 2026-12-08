@@ -42,7 +42,7 @@ const tone: Record<ExportStatus, StatusTone> = {
   failed: 'failed',
   expired: 'progress',
 };
-function JobChip({ status }: { status: ExportStatus }) {
+export function JobChip({ status }: { status: ExportStatus }) {
   const { t } = c.useCopy();
   return <ToneChip tone={tone[status]} label={t(`job_${status}`)} tip={t(`jobTip_${status}`)} />;
 }
@@ -243,7 +243,7 @@ export function Covers({ job }: { job: { kind: ExportJob['kind']; filters: JobFi
   return <>{[range, p.status ? statusWord(job.kind, p.status) : null, p.asset].filter(Boolean).join(' · ')}</>;
 }
 
-function JobActions({
+export function JobActions({
   api,
   job,
   onDone,
@@ -306,7 +306,7 @@ function JobActions({
   );
 }
 
-function RequestForm({
+export function RequestForm({
   api,
   role,
   onRequested,

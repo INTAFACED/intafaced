@@ -36,7 +36,7 @@ export function AcademyAccessGrants() {
   );
 }
 
-function AccessGrantsView({ grants }: { grants: readonly AcademyAccessGrant[] }) {
+export function AccessGrantsView({ grants }: { grants: readonly AcademyAccessGrant[] }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   if (grants.length === 0) return <EmptyNote title={t('accessNone')} />;

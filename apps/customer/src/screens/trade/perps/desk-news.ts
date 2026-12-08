@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { DESK_NEWS, type DeskNewsEntry } from './news-copy';
 
 /** This device's note of the newest entry in the what's-new list it has opened: the entry's id. */
-const NEWS_SEEN_KEY = 'intafaced.desk.news-seen';
+export const NEWS_SEEN_KEY = 'intafaced.desk.news-seen';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -19,7 +19,7 @@ function safeStorage(): Storage | null {
 }
 
 /** The id of the newest entry opened on this device, or null when none has been. */
-function readNewsSeen(storage: Store | null = safeStorage()): string | null {
+export function readNewsSeen(storage: Store | null = safeStorage()): string | null {
   try {
     return storage?.getItem(NEWS_SEEN_KEY) ?? unkept;
   } catch {
@@ -28,7 +28,7 @@ function readNewsSeen(storage: Store | null = safeStorage()): string | null {
 }
 
 /** Whether the list holds an entry newer than the one last opened on this device. */
-function newsUnseen(list: readonly DeskNewsEntry[] = DESK_NEWS, seen: string | null = readNewsSeen()): boolean {
+export function newsUnseen(list: readonly DeskNewsEntry[] = DESK_NEWS, seen: string | null = readNewsSeen()): boolean {
   return list.length > 0 && list[0]!.id !== seen;
 }
 

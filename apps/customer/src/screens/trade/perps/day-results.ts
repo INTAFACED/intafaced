@@ -3,7 +3,7 @@ import { fillResultOf } from '@intafaced/venue-contracts';
 import type { VenueFill, VenueMarket } from '../../../features/trade/venue-api';
 
 /** The venue keeps only an account's 10,000 most recent fills: a read that returns that many may have lost older ones. */
-const VENUE_FILLS_KEPT = 10_000;
+export const VENUE_FILLS_KEPT = 10_000;
 const DAY_MS = 86_400_000;
 
 /** The UTC day a moment falls on, `2026-12-04`: a day ends at 00:00 UTC, as the daily loss limit's does. */

@@ -8,7 +8,7 @@ import { BANK_PORTFOLIO_BALANCE_ENTRIES } from '@intafaced/contracts/bank-portfo
 const MISMATCH = 'portfolio.entries_do_not_sum';
 
 /** The bank's sentence naming the gap, without the trailing code. Null if it does not look like one: nothing is made up. */
-function gapSentence(message: string): string | null {
+export function gapSentence(message: string): string | null {
   const text = message.replace(/\s*\(portfolio\.entries_do_not_sum\)\s*$/, '').trim();
   return /^The entries add up to .+ a gap of \S+$/.test(text) ? text : null;
 }

@@ -7,9 +7,9 @@
  */
 import type { ConvertHistoryRow } from '../../../features/trade/tool-api';
 
-const RECENT_WINDOW_DAYS = 30;
+export const RECENT_WINDOW_DAYS = 30;
 /** Quotes fetched per read: most stored quotes are never taken up, so the list asks for more than it shows. */
-const RECENT_FETCH = 100;
+export const RECENT_FETCH = 100;
 export const RECENT_SHOWN = 10;
 
 const DAY_MS = 24 * 60 * 60 * 1000;

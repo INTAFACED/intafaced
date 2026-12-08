@@ -24,6 +24,10 @@ export function legsOf(orders: readonly ConditionalOrder[], positionId: string |
   return positionId === null ? { take_profit: null, stop_loss: null } : { take_profit: pick('take_profit'), stop_loss: pick('stop_loss') };
 }
 
+export function isLive(order: ConditionalOrder | null): boolean {
+  return order !== null && LIVE.has(order.status);
+}
+
 /**
  * The result if the position (or `quantity` of it) closed at `price`, before fees: (price − entry) × size, negated for
  * a short. A position's size is in the base asset, as its notional and unrealised PnL are worked out. Null when any

@@ -30,7 +30,7 @@ export async function seedOwnRecord(reporter, place, asset, amount, ref, { ledge
  * Renew a kept founder session before a step starts once fewer than 6 minutes remain before its 15-minute access token
  * expires, so a long serial journey never crosses the founder console's session expiry mid-step.
  */
-const SESSION_RENEW_BUFFER_MS = 6 * 60_000;
+export const SESSION_RENEW_BUFFER_MS = 6 * 60_000;
 
 export const runId = (answer) => answer.match(/Run ([0-9a-f-]{36}): /)?.[1] ?? null;
 
@@ -40,7 +40,13 @@ export const runId = (answer) => answer.match(/Run ([0-9a-f-]{36}): /)?.[1] ?? n
  * once it passes. Before each step starts, any session within `renewBeforeMs` of its `expiresAt` is signed in fresh on
  * the same page; a refused or unreadable sign-in fails immediately.
  */
-function createFounderSessionPool({ openPage, signIn, readSession, now = () => Date.now(), renewBeforeMs = SESSION_RENEW_BUFFER_MS }) {
+export function createFounderSessionPool({
+  openPage,
+  signIn,
+  readSession,
+  now = () => Date.now(),
+  renewBeforeMs = SESSION_RENEW_BUFFER_MS,
+}) {
   const slots = { a: null, b: null };
 
   async function readExpiry(page, key) {

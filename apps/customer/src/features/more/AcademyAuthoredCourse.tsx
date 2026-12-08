@@ -238,7 +238,7 @@ export function AcademyLinkedCourse({ slug, linkKey }: { slug: string; linkKey: 
  * Enrolment on a linked course's page: a published course enrols on its public page, reached by its plain address, so
  * the private link's `#key=` never rides into a URL a server would see and log.
  */
-function LinkedCourseEnrol({ slug, state }: { slug: string; state: string }) {
+export function LinkedCourseEnrol({ slug, state }: { slug: string; state: string }) {
   const { t } = copy.useCopy();
   if (state !== 'published') return <p className="lt-hint">{t('linkedNotPublished')}</p>;
   return (

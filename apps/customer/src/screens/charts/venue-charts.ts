@@ -27,7 +27,7 @@ export type VenueMarketsRead =
 type ProbeResult = { readonly kind: 'off' } | { readonly kind: 'venue'; readonly read: VenueChartMarketsRead };
 
 /** The chart lifecycle state word for one venue market, combining our listing routing and the venue's own status. */
-function venueLifecycleState(market: VenueChartMarket | undefined): string | null {
+export function venueLifecycleState(market: VenueChartMarket | undefined): string | null {
   if (!market) return null;
   if (market.listing?.delisted || market.status === 'delisted') return 'DELISTED';
   if (market.status === 'halted' || market.listing?.routing === 'stop') return 'HALTED';
@@ -36,7 +36,7 @@ function venueLifecycleState(market: VenueChartMarket | undefined): string | nul
   return 'OPEN';
 }
 
-function toVenueDeskMarket(market: VenueChartMarket): DeskMarket {
+export function toVenueDeskMarket(market: VenueChartMarket): DeskMarket {
   const state = venueLifecycleState(market);
   return {
     symbol: market.symbol,

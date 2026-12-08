@@ -219,7 +219,7 @@ function remembered<T extends string>(search: string, param: string, key: string
 }
 
 /** `light` only when the light preview (`?scheme=light`) was asked for on this device; dark otherwise. */
-function resolvePreviewScheme(search: string = typeof location === 'undefined' ? '' : location.search): 'light' | 'dark' {
+export function resolvePreviewScheme(search: string = typeof location === 'undefined' ? '' : location.search): 'light' | 'dark' {
   return remembered(search, 'scheme', SCHEME_KEY, ['light'] as const, 'dark') ?? 'dark';
 }
 

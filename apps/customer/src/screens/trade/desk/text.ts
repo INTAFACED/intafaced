@@ -15,7 +15,7 @@ export function dollarPrice(value: string | null, market: Pick<DeskMarket, 'quot
 }
 
 /** "+153.50" / "−153.50": a signed price change in the market's price decimals. */
-function signedPrice(change: string | null, tickSize: string): string {
+export function signedPrice(change: string | null, tickSize: string): string {
   const text = fmtPrice(change, tickSize);
   const value = dec(change);
   return value !== null && value > 0n ? `+${text}` : text;

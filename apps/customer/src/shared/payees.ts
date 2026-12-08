@@ -21,7 +21,7 @@ const browserStorage = (): PayeeStorage | null => {
   }
 };
 
-function parsePayees(raw: string | null): Payee[] {
+export function parsePayees(raw: string | null): Payee[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);

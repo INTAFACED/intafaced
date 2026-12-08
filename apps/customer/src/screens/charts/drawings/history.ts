@@ -3,7 +3,7 @@
  * drawing, one drag, one deletion), so undo brings back the drawing with its original points.
  */
 /** The undo depth: a UI default (not a money or owner value). */
-const UNDO_DEPTH = 50;
+export const UNDO_DEPTH = 50;
 
 export interface History<T> {
   past: readonly T[];

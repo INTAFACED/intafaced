@@ -24,7 +24,7 @@ import {
  * refused with `pay.team_builtin_role_immutable`.
  */
 
-const PERMISSION_AREAS = ['payments', 'money_out', 'team', 'developer', 'reports', 'risk', 'account'] as const;
+export const PERMISSION_AREAS = ['payments', 'money_out', 'team', 'developer', 'reports', 'risk', 'account'] as const;
 export type PermissionArea = (typeof PERMISSION_AREAS)[number];
 
 /** Which area of the Roles page a permission is listed under. */
@@ -76,7 +76,7 @@ const REQUIRES: Partial<Record<MerchantPermission, readonly MerchantPermission[]
   'payments.unmask': ['payments.read'],
 };
 
-const BUILT_IN_ROLES = ['owner', ...TEAM_ROLES] as const satisfies readonly MerchantRole[];
+export const BUILT_IN_ROLES = ['owner', ...TEAM_ROLES] as const satisfies readonly MerchantRole[];
 
 /** One plain sentence per built-in role: what it can and cannot do. */
 const ROLE_DESCRIPTION = {

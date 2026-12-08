@@ -47,7 +47,7 @@ export const replayBars = (bars: readonly Candle[], replay: Replay | null): read
   replay ? replay.bars.slice(0, replay.position + 1) : bars;
 
 /** One step of the clock: forward one bar, stopping at the newest bar of the frozen set. */
-function advance(now: Replay): Replay {
+export function advance(now: Replay): Replay {
   const position = Math.min(now.bars.length - 1, now.position + 1);
   return { ...now, position, playing: position < now.bars.length - 1 };
 }

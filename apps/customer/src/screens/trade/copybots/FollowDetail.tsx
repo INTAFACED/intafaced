@@ -47,10 +47,10 @@ export function stateWord(state: string): string {
   };
   return word[state.toUpperCase()] ?? 'Unknown state';
 }
-const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
+export const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
 
 /** Which actions the follow's state allows, and the reason for the ones it does not (kept on screen, never hidden). */
-function allowedActions(follow: Follow): Record<FollowAction, string | null> {
+export function allowedActions(follow: Follow): Record<FollowAction, string | null> {
   const state = follow.relationshipState.toUpperCase();
   const live = state === 'ACTIVE';
   const paused = state === 'PAUSED';
@@ -194,7 +194,7 @@ function FollowActions({
 }
 
 /** Whether this follow can have automatic copying turned on or off, and the reason when it cannot. */
-function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
+export function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
   const on = follow.sessionKeyGranted && !follow.sessionKeyRevoked;
   const state = follow.relationshipState.toUpperCase();
   if (on) return { on, blocked: null };

@@ -41,7 +41,7 @@ function useExplorer() {
 }
 
 /** Exact share used, to two places, with no float: gas used and the limit are whole numbers as decimal strings. */
-function percentOf(used: bigint, limit: bigint): string | null {
+export function percentOf(used: bigint, limit: bigint): string | null {
   if (limit <= 0n) return null;
   const scaled = (used * 10_000n) / limit;
   return `${scaled / 100n}.${(scaled % 100n).toString().padStart(2, '0')}`;

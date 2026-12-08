@@ -11,7 +11,7 @@ const KNOWN_INPUTS = ['available', 'usedMargin', 'maintenanceMargin', 'initialMa
 type KnownInput = (typeof KNOWN_INPUTS)[number];
 
 /** Why figures are blank, as the service says it: one reason per kind, inputs in the order named, unknown inputs once. */
-function blankReasons(summary: MarginSummary): { mixed: boolean; equityNotPositive: boolean; inputs: (KnownInput | 'other')[] } {
+export function blankReasons(summary: MarginSummary): { mixed: boolean; equityNotPositive: boolean; inputs: (KnownInput | 'other')[] } {
   const codes = new Set(summary.missing.map((m) => m.code));
   const inputs = [
     ...new Set(

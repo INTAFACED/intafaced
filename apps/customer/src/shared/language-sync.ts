@@ -18,7 +18,7 @@ const storedSchema = displaySchema.extend({ outcome: z.literal('stored') });
 type Stored = z.infer<typeof displaySchema>['value'];
 
 /** One id per (person, version read): a retry after a lost reply returns the first result, a write after another device's uses a new id. */
-function accountDisplayRequestId(userId: string, ifVersion: number): string {
+export function accountDisplayRequestId(userId: string, ifVersion: number): string {
   return `account-display:${userId.toLowerCase()}:${ifVersion}`;
 }
 
