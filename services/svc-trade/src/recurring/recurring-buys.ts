@@ -210,7 +210,7 @@ function checkRecurringFields(input: RecurringCreateInput) {
     }
     const lowestPrice = optionalAmount(row.lowestPrice, `Lowest price ${n}`);
     const highestPrice = optionalAmount(row.highestPrice, `Highest price ${n}`);
-    if (lowestPrice !== null && highestPrice !== null && compare(lowestPrice, highestPrice) >= 0) {
+    if (lowestPrice !== null && highestPrice !== null && compare(highestPrice, lowestPrice) >= 0) {
       throw new RecurringError(`Coin ${n}: the lowest price must be below the highest price`, 'trade.recurring_price_range_inverted', {
         field: `Lowest price ${n}`,
       });
