@@ -32,6 +32,10 @@ import { renamesOf } from './test-catches.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
+// tooling/'s node:test files stay: they hold the merge checks' planted-fault proofs, and the scorer (vitest's own count,
+// project-state tooling/board/tests.mjs) does not read them, so cutting one moves no number.
+/** Whether a freed test is the snap's to cut: product tests only, never a journey or a tooling test. */
+export const snappable = (f) => !f.startsWith('tooling/') && !JOURNEY.test(f);
 
 function parse(file, src) {
   const r = parseSync(file, src, { sourceType: 'module' });
@@ -557,7 +561,7 @@ function main() {
   const root = process.cwd();
   // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
-  const listed = list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  const listed = list.filter((f) => snappable(f) && existsSync(f) && !keeperTests.has(f));
   const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   // A test whose bug the list missed but its text or history shows in the window stays.
   const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));
