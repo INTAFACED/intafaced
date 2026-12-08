@@ -223,10 +223,6 @@ export class SqlGroupBook implements GroupBook {
         ON CONFLICT (group_id, user_id) DO NOTHING RETURNING user_id
       `;
       if (inserted.length === 0) return 'duplicate' as const;
-      await tx`
-        INSERT INTO support.group_log (group_id, action, subject, "by", "at")
-        VALUES (${input.groupId}, 'member_added', ${input.userId}, ${input.by}, ${input.at})
-      `;
       return 'added' as const;
     });
   }
