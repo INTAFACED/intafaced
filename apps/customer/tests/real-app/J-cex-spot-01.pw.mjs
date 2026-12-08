@@ -923,7 +923,8 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
   expect(shownUnits(col(/^Price$/))).toBe(toUnits(venueBuy.price));
   expect(shownUnits(col(/^(Amount|Size|Filled)$/))).toBe(filled);
   expect(shownUnits(col(/venue.?s fee|^Fee$/i))).toBe(fills.reduce((s, f) => s + wireUnits(f.venueFee), 0n));
-  expect(col(/builder fee/i)).toMatch(/none|^0(\.0+)?/i);
+  // Exactly zero, not merely a number that starts with 0: the venue's own 1 bp maker fee on this 0.1 BTC buy would pass that.
+  expect(shownUnits(col(/builder fee/i)), 'no builder fee on this buy').toBe(0n);
   // Filled on the desk, read by this order's own client id: its Trade history rows are exactly the venue's fills of it,
   // each a Buy as Maker at the order's price, adding up to the whole order; and its order row reads Filled.
   const history = page.getByTestId('venue-fills');
@@ -935,6 +936,7 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     const r = own.nth(i);
     await expect(r).toContainText('Buy');
     await expect(r.locator('[data-cell="role"]')).toHaveText('Maker');
+    await expect.poll(async () => shownUnits(await r.locator('[data-cell="builder-fee"]').innerText()), 'no builder fee on this buy').toBe(0n);
     await expect.poll(async () => shownUnits(await r.locator('[data-cell="price"]').innerText())).toBe(toUnits(venueBuy.price));
     shownFilled += shownUnits(await r.locator('[data-cell="amount"]').innerText());
   }
