@@ -168,7 +168,6 @@ export class KycPoaDesk {
     now = new Date(),
   ): Promise<KycPoaSubmission> {
     const maxAgeDays = this.settings.maxAgeDays;
-    if (!maxAgeDays) throw new KycPoaError('No recency rule is published for proof of address', 'kyc.poa_rule_unset');
     const list = this.settings.types?.get(input.country);
     if (!list)
       throw new KycPoaError(`No proof-of-address list is published for ${input.country}`, 'kyc.poa_types_unset', {
@@ -188,7 +187,7 @@ export class KycPoaDesk {
       throw new KycPoaError('The date issued is not a real date in the past', 'kyc.poa_date_invalid');
     // And today on the person's own calendar may still be yesterday in UTC (down to UTC-12): counted from that calendar.
     const ageDays = Math.max(0, Math.floor((now.getTime() - 12 * HOUR - issued.getTime()) / DAY));
-    if (ageDays > maxAgeDays) throw new KycPoaError(`The document is older than ${maxAgeDays} days`, 'kyc.poa_too_old', { maxAgeDays });
+    if (maxAgeDays && ageDays > maxAgeDays) throw new KycPoaError(`The document is older than ${maxAgeDays} days`, 'kyc.poa_too_old', { maxAgeDays });
     const contentType = assertWithinUploadCaps(this.settings.uploadCaps, input.contentType, input.bytes);
     const vault = this.settings.vault;
     if (!vault) throw new KycPoaError('The document vault is not configured', 'kyc.poa_unconfigured');
