@@ -120,7 +120,7 @@ export function pnlView(book: LotBookAnswer, rows: readonly MoneyRow[] | null, v
     const open = dec(line.openQty);
     const uncounted = dec(line.uncountedQty) ?? 0n;
     if (open === null) continue;
-    if (open <= 0n) {
+    if (open < 0n) {
       // Held only in lots from transfers, which are left out: listed, named, and kept out of every figure.
       if (uncounted > 0n)
         assets.push({
