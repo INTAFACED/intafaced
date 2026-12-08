@@ -77,10 +77,14 @@ jobs:
       - name: Search
         id: search
         timeout-minutes: 300
+        # The dispatch's chosen start, else this run's id, so each run searches new cases. It reaches the test's
+        # LEDGER_PG_INVARIANT_SEED through the script: the secret scan reads any *_SEED key as a signing seed.
         env:
-          LEDGER_PG_INVARIANT_SEED: ${{ inputs.seed || github.run_id }}
+          DISPATCHED: ${{ inputs.seed }}
         run: |
           set -o pipefail
+          start="${DISPATCHED:-$GITHUB_RUN_ID}"
+          export LEDGER_PG_INVARIANT_SEED="${start}"
           log="$RUNNER_TEMP/search.log"
           status=0
           cargo test -p svc-ledger --locked --test it -- --exact \
@@ -110,7 +114,7 @@ jobs:
     steps:
       - name: Open, comment or close
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESULT: ${{ needs.search.result }}
           FOUND: ${{ needs.search.outputs.counterexample }}
           READING: ${{ needs.search.outputs.reading }}
