@@ -187,7 +187,7 @@ export function tabSpecs(_layoutMode: 'simple' | 'pro', signedIn = true): TabSpe
   return all.flatMap((tab) => {
     const items = tab.items.filter((item) => !isHiddenPath(item.href));
     if (!isHiddenPath(tab.href)) return [{ ...tab, items }];
-    return items[0] ? [{ ...tab, href: items[0].href, items }] : [];
+    return items[0] ? [{ ...tab, items }] : [];
   });
 }
 
