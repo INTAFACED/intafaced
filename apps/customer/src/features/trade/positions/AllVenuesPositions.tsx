@@ -778,8 +778,7 @@ function IsolatedMargin({
     if (!keepsDraft(answer)) draft.current = null;
     setResult(answer);
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
-      const back = await venue.isolatedMargin(owner, { symbol: p.symbol, venueId: row.venue.id });
-      if (back.ok) setAfter(back.data.value);
+      if (now) setAfter(now.value);
     }
     read.reload();
     onDone();
