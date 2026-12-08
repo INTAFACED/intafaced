@@ -501,7 +501,7 @@ fn invite_fields(r: &Row) -> Result<Vec<(String, Json)>, Refusal> {
         ("reason".to_owned(), Json::str(col::<String>(r, 3)?)),
         ("invitedBy".to_owned(), Json::str(col::<String>(r, 4)?)),
         ("at".to_owned(), iso(at(r, 5)?)),
-        ("mail".to_owned(), Json::str("vendor.email")),
+        ("mail".to_owned(), Json::str("none")),
     ])
 }
 
