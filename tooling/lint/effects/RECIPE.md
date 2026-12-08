@@ -5,7 +5,7 @@ file. You do not edit this page, the classifier or the rule; a case they get wro
 files, with the site and why.
 
 The desk (`DESK` in `classify.mjs`: `screens/trade`, `screens/charts`, `screens/notifications`, `features/trade`,
-`features/watchlists`) is rebuilt by the new front end's integration; leave its effects to it.
+`features/watchlists`) is counted apart (`--desk`); its effects move by this page like every other.
 
 ## 1. Sort the site
 

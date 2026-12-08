@@ -192,7 +192,10 @@ vi.mock('./desk-settings', async (original) => ({
   ...(await original<typeof import('./desk-settings')>()),
   useDeskSettings: () => settings,
 }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: () => undefined }) }));
+vi.mock('../../../shared/resource', async (original) => ({
+  ...(await original<typeof import('../../../shared/resource')>()),
+  useResource: () => ({ resource: { status: 'loading' }, reload: () => undefined }),
+}));
 
 let host: HTMLDivElement;
 let root: Root | null = null;

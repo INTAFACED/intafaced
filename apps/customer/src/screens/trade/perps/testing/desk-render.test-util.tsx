@@ -287,14 +287,14 @@ vi.mock('../desk-settings', async (original) => ({
   }),
 }));
 
-vi.mock('../../../../shared/resource', () => ({
+vi.mock('../../../../shared/resource', async (original) => ({
+  ...(await original<typeof import('../../../../shared/resource')>()),
   useResource: (_load: unknown, key: string) => {
     mockState.resources.push(key);
     const rows = Object.entries(mockState.contractCandles).find(([at]) => key.startsWith(`contract-candles:${at}`))?.[1];
     return { resource: rows ? { status: 'ready', data: rows } : { status: 'loading' }, reload: vi.fn() };
   },
 }));
-
 vi.mock('../../options/data', async (original) => {
   const real = await original<typeof import('../../options/data')>();
   return {
