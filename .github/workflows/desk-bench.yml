@@ -89,7 +89,7 @@ jobs:
       - name: Desk open bench, phone and computer
         env:
           PROBE_DIR: ${{ runner.temp }}/bench
-        run: mkdir -p "$RUNNER_TEMP/bench" && node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 3 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
+        run: mkdir -p "$RUNNER_TEMP/bench" && node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
 
       # The load runs measure our own services' CPU and latency at 1x and 10x, so the TEST venue's per-minute weight cap
       # (strict real-venue mode, #12367) is lifted for them: at 10x the app spends more than the cap, and the runs would
