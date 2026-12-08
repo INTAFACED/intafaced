@@ -16,7 +16,6 @@ import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedu
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
 const HELD_PROCEDURES: ReadonlyArray<{ readonly prefix: string; readonly procedure: string; readonly action: AgentHeldAction }> = [
-  { prefix: '/api/pay/trpc/', procedure: 'settlement.payout', action: 'pay.payout' },
   { prefix: '/api/pay/trpc/', procedure: 'payment.refund', action: 'pay.refund' },
 ];
 
