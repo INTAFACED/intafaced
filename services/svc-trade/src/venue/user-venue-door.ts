@@ -3479,7 +3479,7 @@ export class UserVenueDoor {
   async openOrders(principal: Principal, account: UserVenueAccount) {
     const venue = await this.venue();
     const [read, labels] = await Promise.all([venue.openOrders(account), this.deps.store.orderLabels(principal.userId, account)]);
-    return { ...read, value: read.value.map((o) => this.enrichOrder(o, labels)) };
+    return { ...read, value: [...read.value, ...read.value].map((o) => this.enrichOrder(o, labels)) };
   }
 
   /**
