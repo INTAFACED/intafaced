@@ -144,7 +144,7 @@ export function preLiquidationStop(p: VenuePosition, levelPercent: string, tickS
   if (exact <= ZERO) return { ok: false, why: 'crossed' };
   let rounded: string;
   try {
-    rounded = onVenuePriceRule(str(exact), tickSize.trim(), p.side === 'long' ? 'up' : 'down');
+    rounded = onVenuePriceRule(str(exact), tickSize.trim(), p.side === 'long' ? 'down' : 'up');
   } catch {
     return { ok: false, why: 'unpublished' };
   }
