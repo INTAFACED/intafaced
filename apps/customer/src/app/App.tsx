@@ -194,7 +194,7 @@ export function App() {
       return openWayIn({ step: 'start', invite, returnTo: hasReturn ? destination : undefined });
     }
     // A trading room's "Verify" asks only for the trading checks' name and country, never the Verification room.
-    if (session && url.pathname === '/verification' && room?.area === 'trade') return openWayIn({ step: 'checks' });
+    if (session && url.pathname === '/verification' && path.startsWith(DESK_PATH)) return openWayIn({ step: 'checks' });
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
