@@ -97,7 +97,7 @@ export function studioRoutes(core: QuantCore) {
       QUANT_STUDIO_LIST,
       async ({ input, ctx }) => {
         try {
-          const accountId = accountOf(ctx, input?.accountId);
+          const accountId = input?.accountId ?? accountOf(ctx, input?.accountId);
           const limit = assertStudioListLimit(input?.limit);
           const page = await strategies.list({ accountId, limit, cursor: input?.cursor });
           return { strategies: page.strategies.slice(0, limit), nextCursor: page.nextCursor };
