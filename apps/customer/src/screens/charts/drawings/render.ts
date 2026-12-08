@@ -180,7 +180,7 @@ const bodyOps = (d: Drawing, view: View, xy: Xy[]): { ops: Op[]; note: string | 
       const base = ray(p0!, p1!);
       ops.push(line(p0!, base));
       const dx = p1!.x - p0!.x;
-      const dy = p1!.y - p0!.y;
+      const dy = p2.y - p0!.y;
       const far = extendFrom(p2, { x: p2.x + dx, y: p2.y + dy }, W, H) ?? p2;
       ops.push(line(p2, far));
       ops.push(line(p0!, p2, 0.5, true));
