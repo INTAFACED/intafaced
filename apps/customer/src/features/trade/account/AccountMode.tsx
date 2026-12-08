@@ -651,7 +651,7 @@ export function SpotShortOffer({
       setBusy(true);
       const again = await run(moveIntent({ key: sent.key, amount: sent.amount, direction: 'perps_to_spot' }));
       setBusy(false);
-      setSent({ ...sent, again });
+      setSent({ ...sent, again, after: null });
       onLanded();
     };
     return (
