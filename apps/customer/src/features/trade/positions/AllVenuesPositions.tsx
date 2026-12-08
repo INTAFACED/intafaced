@@ -368,7 +368,7 @@ function AllPositions({
         ) : null,
       )}
       {reads === null ? <Waiting label={t('allTitle')} /> : null}
-      {reads !== null && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
+      {reads === null && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
       {rows.length > 0 ? (
         <ScrollTable label={t('allTitle')} headers={[...headers, '']}>
           {rows.map((row) => (
