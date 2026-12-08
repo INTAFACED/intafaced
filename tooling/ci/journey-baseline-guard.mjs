@@ -13,7 +13,7 @@
  *      runbook's "test ahead of code": an entry that names `strengthenedBy` (a full sha), `blocker`, `lane` and
  *      `lastPassedRun`, plus `priorTestProof` when that commit changes product code, may stand when `strengthenedBy` is
  *      on main and every pass the guard sees came from a run whose commit does not contain it. A stricter TEST venue
- *      counts as a stricter test (Nino's yes on project-state#4562, 8 Dec 2026): an entry that also names
+ *      counts as a stricter test (Nino, 8 Dec 2026, project-state decision PR #4573): an entry that also names
  *      `realVenueLacks` (the issues showing the real venue serves no such data) may name a `strengthenedBy` that changes
  *      the TEST venue (TEST_VENUE) instead of the step's file, and needs no `priorTestProof`, since its passes came from
  *      the TEST venue answering what the real venue cannot.
@@ -61,7 +61,7 @@ export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 export const JOURNEYS_WORKFLOW_PATH = '.github/workflows/real-app-journeys.yml';
 const FULL_SHA = /^[0-9a-f]{40}$/;
-/** The TEST venue every venue journey trades on in CI (project-state#4562: its passes stand in for the real venue's). */
+/** The TEST venue every venue journey trades on in CI (project-state decision PR #4573: its passes stood in for the real venue's). */
 export const TEST_VENUE = 'packages/venue-sim/';
 const PRODUCT_ROOTS = /^(apps|services|packages)\//;
 const TEST_PATH = [/(^|\/)(test|tests|__tests__|testing)\//, /\.(test|spec)\.[^/]*$/, /\.pw\.mjs$/, /\.journey\.ts$/];
@@ -169,7 +169,7 @@ export function judgeBaselineChange({
       }
       const missing = ['blocker', 'lane', 'lastPassedRun'].filter((k) => e[k] === undefined || e[k] === '');
       if (missing.length) no(`${what} after a stricter test, without ${missing.join(', ')}`, step);
-      // A stricter TEST venue (project-state#4562): named by the issues that show the real venue lacks the data.
+      // A stricter TEST venue (project-state decision PR #4573): named by the issues that show the real venue lacks the data.
       const venue = e.realVenueLacks !== undefined;
       if (
         venue &&
