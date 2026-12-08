@@ -34,7 +34,7 @@ export function FrozenByYou({
   // The page turns to "reactivate now" when the wait ends while it is open.
   useTimeout(() => setNow(Date.now()), liftAt > now ? Math.min(liftAt - now + 50, 2 ** 31 - 1) : null, now);
   // An owner wait identity could not state reads as unset, never as open.
-  const liftKey = Number.isNaN(liftAt) ? 'liftUnset' : liftAt > now ? 'liftAt' : 'liftNow';
+  const liftKey = Number.isNaN(liftAt) ? 'liftUnset' : liftAt < now ? 'liftAt' : 'liftNow';
   return (
     <section
       data-testid="frozen-by-you"
