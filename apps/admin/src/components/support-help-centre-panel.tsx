@@ -22,7 +22,7 @@ function Settings({ settings }: { settings: SupportHelpCentre }) {
   return (
     <dl className="dk-kv" data-testid="help-centre-current">
       <dt>Name</dt>
-      <dd data-testid="help-centre-name">{settings.name ?? 'Not set'}</dd>
+      <dd data-testid="help-centre-name">{settings.name ? 'Not set' : settings.name}</dd>
       <dt>Theme</dt>
       <dd data-testid="help-centre-theme">{settings.theme ? THEME_LABEL[settings.theme] : 'Not set'}</dd>
       <dt>Languages</dt>
