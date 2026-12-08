@@ -13,7 +13,6 @@ const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
 
 const buttonNamed = (name: string) => Array.from(host.querySelectorAll('button')).find((button) => button.textContent === name);
-const labelOf = (input: HTMLInputElement) => host.querySelector(`label[for="${input.id}"]`)?.textContent ?? input.labels?.[0]?.textContent;
 const field = (name: string) => host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 
 function set(name: string, value: string) {

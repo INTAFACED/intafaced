@@ -74,7 +74,6 @@ import {
   type CopyFollow,
   type PresentCopyFollow,
 } from './follows.js';
-import { TradeError } from '../spot/types.js';
 import { randomUUID } from 'node:crypto';
 import {
   assertMayFollow,

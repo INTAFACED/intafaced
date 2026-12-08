@@ -1,5 +1,4 @@
 import { copy } from './copy';
-import { Failure } from '../../shared/ui';
 import { View } from './View';
 import { Verification } from './Verification';
 import { Security } from './Security';

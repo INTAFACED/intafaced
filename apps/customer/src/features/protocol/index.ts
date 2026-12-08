@@ -32,19 +32,16 @@ export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wal
 export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnouncer';
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
 export { EMBEDDED_WALLET_RDNS } from './embedded-wallet/embedded-provider';
+export { answerSessionKeyAsks, heldKey, type HeldKey, type KeyChannel } from './embedded-wallet/session-key-channel';
 export {
-  answerSessionKeyAsks,
   bindLiveKey,
   createTradingSessionApi,
   freshKey,
-  heldKey,
   joinLiveSession,
   keyFor,
   keyFromOtherTab,
   orderKey,
   signWithSessionKey,
-  type HeldKey,
-  type KeyChannel,
   type SessionView,
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';

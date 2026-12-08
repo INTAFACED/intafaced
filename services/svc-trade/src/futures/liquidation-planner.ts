@@ -13,8 +13,6 @@ import { formatAmount, mul, mulBps, parseAmount, type Amount } from '@intafaced/
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 
-const SCALE = 10n ** 18n;
-
 export interface LiquidationPosition {
   positionId: string;
   userId: string;

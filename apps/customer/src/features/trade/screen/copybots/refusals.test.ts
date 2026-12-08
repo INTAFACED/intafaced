@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import {
   MARKET_SIGNALS_ARCHIVE,
   MARKET_SIGNALS_CRITERIA,

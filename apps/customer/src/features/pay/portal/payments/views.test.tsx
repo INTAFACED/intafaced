@@ -64,15 +64,6 @@ const series: p.Series = {
     { day: '2026-10-15', assetCode: 'USDT', volume: '1200.25', feeRevenue: '12.0025' },
   ],
 };
-const merchantRecord: p.MerchantRecord = {
-  id: '11111111-1111-4111-8111-111111111111',
-  userId: '22222222-2222-4222-8222-222222222222',
-  mode: 'gateway',
-  status: 'active',
-  kybStatus: 'approved',
-  kybRef: 'ref-1',
-  feeBps: 150,
-};
 describe('dashboard', () => {
   const data = (o: Partial<DashboardData> = {}): DashboardData => ({
     today: ready(snapshot()),
