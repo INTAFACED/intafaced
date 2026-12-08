@@ -35,7 +35,7 @@ export type AuditRecord = {
 
 export type InternalAuditRecord = AuditRecord & { readonly kind: 'internal'; readonly audited: false };
 
-export function hashPackageContents(contents: string): `0x${string}` {
+function hashPackageContents(contents: string): `0x${string}` {
   const normalised = contents.replace(/\r\n/g, '\n');
   return `0x${createHash('sha256').update(normalised, 'utf8').digest('hex')}`;
 }

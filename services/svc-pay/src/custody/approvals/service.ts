@@ -103,7 +103,7 @@ const stable = (value: unknown): string =>
   );
 
 /** A digest of exactly what the task would run. A changed payload, kind or scope is a different hash and so a new task. */
-export function payloadHashOf(kind: TaskKind, scope: ConfigScope | null, payload: Record<string, unknown>): string {
+function payloadHashOf(kind: TaskKind, scope: ConfigScope | null, payload: Record<string, unknown>): string {
   return createHash('sha256')
     .update(stable([kind, scope, payload]))
     .digest('hex');

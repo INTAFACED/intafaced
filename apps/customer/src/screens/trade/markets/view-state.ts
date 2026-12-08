@@ -7,10 +7,10 @@
  */
 import type { Chip, Tab } from './select';
 
-export type StatusFilter = 'open' | 'all';
+type StatusFilter = 'open' | 'all';
 export type Density = 'comfortable' | 'compact';
 /** Same shape as the kit's sort state, so it goes straight to the Table. */
-export interface ViewSort {
+interface ViewSort {
   columnId: SortColumnId;
   direction: 'asc' | 'desc';
 }

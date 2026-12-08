@@ -6,7 +6,7 @@ import {
   PROTOCOL_FEE_POLICY_UNSET,
   PROTOCOL_NOT_FACTORY_POOL,
 } from '@intafaced/contracts/protocol-fees';
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import { PROTOCOL_AMM_POOL_FEES, PROTOCOL_AMM_REQUEST_PROTOCOL_FEE } from '@intafaced/contracts/protocol-amm-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
 import { chainRefusal, classifyChainError, isZeroAddress } from '../chain/availability.js';
@@ -101,7 +101,7 @@ export function poolFeesChain(client: () => PublicClient, rpcUrl: () => string, 
  * whole fee is the LPs' and there is no third share. An address the factory did not create gets no claim at all: it
  * refuses `protocol.not_factory_pool`, since any contract can answer `feeBps()`.
  */
-export async function readPoolFees(chain: PoolFeesChain, factory: Address, pool: Address): Promise<ProtocolPoolFees> {
+async function readPoolFees(chain: PoolFeesChain, factory: Address, pool: Address): Promise<ProtocolPoolFees> {
   const blockNumber = await chain.headBlock();
   const fields = await chain.poolFields(pool, blockNumber);
   const listed = fields ? await chain.factoryPool(factory, fields.token0, fields.token1, fields.feeBps, blockNumber) : null;
@@ -162,6 +162,3 @@ export function createPoolFeesProcedures(deps: PoolFeesRouterDeps) {
     }),
   };
 }
-
-/** The same procedures as a router, for tests that call them alone. */
-export const createPoolFeesRouter = (deps: PoolFeesRouterDeps) => router(createPoolFeesProcedures(deps));

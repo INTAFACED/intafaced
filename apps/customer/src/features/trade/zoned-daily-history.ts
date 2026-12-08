@@ -37,7 +37,7 @@ export class ZonedDailyError extends Error {
     this.name = 'ZonedDailyError';
   }
 }
-export function canonicalDailyZone(input: string): string {
+function canonicalDailyZone(input: string): string {
   try {
     if (typeof input !== 'string' || input.length > 100 || !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(input.trim()))
       throw new Error();

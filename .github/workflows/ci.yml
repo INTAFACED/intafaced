@@ -362,7 +362,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, main-base.mjs) and
+          # reads the head's own tree, never an older file. Main's whole history is a 464 MiB pack; without the older
+          # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -700,7 +704,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # fetch-depth: 0 — an affected run diffs against its merge-base with main (turbo --filter '...[<merge-base>]').
+          # Names only, so the older files stay on GitHub (blob:none), as in the Affected tests job (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -731,6 +737,9 @@ jobs:
           AFFECTED: ${{ needs.changes.outputs.affected }}
         run: |
           set -o pipefail
+          # The test jobs' environment, for this step alone: turbo.json's globalEnv hashes it, so the entries saved
+          # below are the ones a test job's build restores (tooling/ci/test-env.sh).
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
           if [ "$FULL" = true ]; then pnpm build
           elif [ "$AFFECTED" = true ]; then
@@ -747,6 +756,7 @@ jobs:
           AFFECTED: ${{ needs.changes.outputs.affected }}
         run: |
           set -o pipefail
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
           if [ "$FULL" = true ]; then pnpm typecheck
           elif [ "$AFFECTED" = true ]; then
@@ -863,10 +873,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # fetch-depth: 0 — the diff-based steps read origin/main history.
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
       # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
       - run: bash tooling/ci/prepull-images.sh
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -910,6 +926,14 @@ jobs:
         env:
           CI: 'true'
 
+      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       # Every shard builds only what it tests: its packages' own dist (some tests start their own compiled output,
       # e.g. svc-notify's relay boot, svc-ops, svc-trade, svc-pay, telemetry) and, through turbo's ^build, their
       # dependencies. Apps are left out: their tests run from source. A full `pnpm build` in each shard
@@ -1128,9 +1152,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
       # The year-ahead Postgres and anvil images pull while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
       - run: bash tooling/ci/prepull-images.sh --ahead
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -1186,6 +1217,14 @@ jobs:
           rm "$plant"
           echo "the planted test passed on today's clock and failed a year ahead, as it must"
 
+      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       - name: Build this job's packages
         run: |
           filters=()

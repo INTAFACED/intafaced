@@ -1,4 +1,4 @@
-export const FEATURES = ['spot', 'convert', 'futures', 'algo', 'copy'] as const;
+const FEATURES = ['spot', 'convert', 'futures', 'algo', 'copy'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** Typed refusals the card words itself; any other code falls through to the shared failure view. */

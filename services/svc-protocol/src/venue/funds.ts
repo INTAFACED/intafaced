@@ -149,7 +149,7 @@ export async function venueBalances(deps: VenueFundsDeps, accountInput: string):
  * The amount in the venue's 18 decimals, and the same amount in the token's own units (what moves between the wallet and
  * the contract). Refuses zero, and an amount finer than the token's decimals: the contract would revert `BadAmount`.
  */
-export function venueAmount(amount: string, tokenDecimals: number): { wad: bigint; units: bigint } {
+function venueAmount(amount: string, tokenDecimals: number): { wad: bigint; units: bigint } {
   const wad = parseUnits(amount, VENUE_DECIMALS);
   if (wad <= 0n) throw new VenueFundsRefusal(VENUE_BAD_AMOUNT, 'the amount must be more than zero.');
   if (tokenDecimals !== 18 && tokenDecimals !== 6)

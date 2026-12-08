@@ -20,7 +20,7 @@ type Translate = ReturnType<typeof copy.forLocale>['t'];
 type ProtocolApi = ReturnType<typeof createProtocolApi>;
 
 /** What a tab's own parts read: the room's words, the protocol client, the network and the indexer's and DEX's answers. */
-export interface TabRoomData {
+interface TabRoomData {
   t: Translate;
   api: ProtocolApi;
   transport: ReturnType<typeof useApi>;

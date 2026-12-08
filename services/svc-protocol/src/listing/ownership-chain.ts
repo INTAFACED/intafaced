@@ -23,8 +23,8 @@ const erc1271Abi = [
  * The most gas an ownership read may burn on the node. `owner()` and `isValidSignature` are views on contracts anyone can
  * write, so an unbounded call could spend the node's whole call gas cap on every public request.
  */
-export const OWNER_READ_GAS = 100_000n;
-export const ERC1271_READ_GAS = 300_000n;
+const OWNER_READ_GAS = 100_000n;
+const ERC1271_READ_GAS = 300_000n;
 
 /**
  * A call the contract answered by reverting: it has no such function, which is an answer, not an outage. A node error

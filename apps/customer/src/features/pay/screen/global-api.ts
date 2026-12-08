@@ -49,4 +49,3 @@ export function createGlobalApi(api: ApiClient) {
     stepUpRequest: sendStepUpRequest,
   };
 }
-export type GlobalApi = ReturnType<typeof createGlobalApi>;

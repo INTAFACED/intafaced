@@ -1,5 +1,5 @@
 // volt-room: /trade/convert
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ChevronDown, History, Info } from 'lucide-react';
 import { AssetIcon, Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@intafaced/ui/lit';
 import {
@@ -21,6 +21,7 @@ import { createToolApi } from '../../../features/trade/tool-api';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
 import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { shownCode } from '../../../shared/reference';
+import { useMounted } from '../../../shared/outside';
 import { AssetPicker, type PickerItem } from '../buy/AssetPicker';
 import { usePendingNote } from '../buy/order-flow';
 import { useAvailable, useMarketLimits } from '../buy/quote-flow';
@@ -253,14 +254,8 @@ function ConvertCard({
   const swappedAt = useRef(0);
   const [rechecking, setRechecking] = useState(false);
   const [checkNote, setCheckNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   const sending = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const pairs = useConvertPairs(tools);
   const ticker = useTicker(market.symbol);

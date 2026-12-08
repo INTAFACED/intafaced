@@ -44,7 +44,7 @@ export type OtcMakerDirectory =
 export const UNPUBLISHED_OTC_MAKER_DIRECTORY: OtcMakerDirectory = { published: false };
 
 /** Customer text for the blank provider list. */
-export const OTC_MAKERS_UNSET_RESIDUAL = 'No providers set';
+const OTC_MAKERS_UNSET_RESIDUAL = 'No providers set';
 
 /** Customer text for a provider whose spread is blank. */
 export const OTC_PROVIDER_SPREAD_UNSET_RESIDUAL = "This provider's spread is not set, so it cannot quote.";

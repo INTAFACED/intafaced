@@ -98,15 +98,16 @@
   background-image: var(--pd-press);
 }
 /* Where the redesign's control changes nothing under the pointer or pressed (no rule of its stylesheets draws a change),
-   ours takes no layer either (issue 14433, and the desk-parity reading of his stylesheets): the trading-kind tabs, the chart foot's interval and
-   auto-scale keys, the book's Flatten, the account's range segments, the scanner's tabs, a panel's head (the handle it is
+   ours takes no layer either (issue 14433, and the desk-parity reading of his stylesheets): the trading-kind tabs, the chart foot's favourites star and
+   auto-scale key, the book's Flatten, the account's range segments, the scanner's tabs, a panel's head (the handle it is
    dragged by), the panel gallery's cards, a moving dialog's title and the indicators' icon keys. A narrow chart's Range
-   menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays. */
+   menu and the Interval menu key still react, as his range picker and interval_select do; Flatten's hold ring, how long
+   until it acts, stays. */
 .pd
   .rd
   :is(
     .tab-main,
-    .interval-btn:not([data-testid='perps-chart-range-menu']),
+    .interval-btn:not([data-testid='perps-chart-range-menu'], [data-testid='perps-chart-interval']),
     .autoscale,
     [data-testid='perps-book-head-flatten'],
     .account-timeframes button[aria-label],

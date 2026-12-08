@@ -11,7 +11,7 @@ import path from 'node:path';
  */
 
 export const LOCAL_SMS_TRANSPORT = 'local-outbox';
-export const SMS_TRANSPORT_REFUSED = 'auth.sms_transport_refused';
+const SMS_TRANSPORT_REFUSED = 'auth.sms_transport_refused';
 
 export type SmsPurpose = 'phone-signin-link';
 
@@ -41,7 +41,7 @@ export function openIdentitySms(input: IdentitySmsBoot): SmsTransport | undefine
 }
 
 /** One LOCAL-TEST line: the purpose, the number, when the code runs out, and the six digits the person would read. */
-export function localSmsLine(message: Parameters<SmsTransport['send']>[0]): string {
+function localSmsLine(message: Parameters<SmsTransport['send']>[0]): string {
   const phone = message.phone.replace(/[^+0-9]/g, '');
   return `LOCAL-TEST purpose=${message.purpose} phone=${phone} expires=${message.expiresAt.toISOString()} code=${message.code.replace(/\D/g, '')}\n`;
 }

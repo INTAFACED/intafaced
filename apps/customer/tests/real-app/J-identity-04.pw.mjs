@@ -551,7 +551,8 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   const signedIn = await read();
   expect(signedIn.status()).toBe(200);
   expect(await signedIn.text()).toContain(code);
-  await page.goto('/home');
+  // Signed out from this same page: any full page load before it refreshes the session, which retires this token by
+  // itself, and the refusal below would then hold even if signing out ended nothing.
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
@@ -560,6 +561,8 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   await expect(card).toHaveCount(0);
   expect(await page.content()).not.toContain(code);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).not.toContain(code);
+  // The edge may keep identity's yes for up to a second (EDGE_AUTHORITY_POSITIVE_CACHE_MS).
+  await expect.poll(async () => (await read()).status(), { timeout: 10_000 }).toBe(401);
   const afterSignOut = await read();
   expect(afterSignOut.status()).toBe(401);
   expect(await afterSignOut.text()).not.toContain(code);

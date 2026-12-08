@@ -15,7 +15,7 @@
  *     CI's jobs print (`--filters`, `--build-filters`);
  *   · Node: the major in .node-version (CI's setup-node), taken when the default node differs from CI_NODE_BIN, else
  *     Homebrew's /opt/homebrew/opt/node@<major> (macOS), else nvm's newest v<major> (Linux) (Node 25+ has a global localStorage that breaks jsdom suites CI passes);
- *   · the database: the `Test environment` step of .github/actions/test-infra/action.yml (TEST_DATABASE_URL and the
+ *   · the database: tooling/ci/test-env.sh, the environment the test-infra action writes (TEST_DATABASE_URL and the
  *     per-service URLs, REQUIRE_POSTGRES=1, so a database suite fails instead of skipping), CI's bootstrap script, its
  *     schema count and tooling/ci/assert-test-db-env.mjs;
  *   · the jobs, each with CI's command: gates (`node tooling/ci/gates.mjs --changed`), format (`format:check`'s prettier
@@ -44,6 +44,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = process.cwd();
 const ACTION = '.github/actions/test-infra/action.yml';
+const TEST_ENV = 'tooling/ci/test-env.sh';
 const BOOTSTRAP = 'tooling/infra/postgres-init/02-intafaced-test-db.sh';
 
 /** A test that walks a directory and reads the source files it finds: no file imports it, so `related` never picks it.
@@ -58,22 +59,20 @@ export const ruleTest = (path, text) => IS_VITEST_FILE.test(path) && WALKS.test(
 export const LOCAL_KEYS = /^(REQUIRE_POSTGRES|TEST_DATABASE_URL(_[A-Z0-9_]+)?)$/;
 
 /**
- * CI's test environment, read from the `Test environment` step of the test-infra action: each `echo 'K=V'` line and
- * the per-service loop. Returns { env, skipped } with only LOCAL_KEYS in env. Throws when the step can't be read, so a
- * changed action is a red here, never a run against a guessed database.
+ * CI's test environment, read from tooling/ci/test-env.sh (what the test-infra action writes): each `echo 'K=V'` line
+ * and the per-service loop. Returns { env, skipped } with only LOCAL_KEYS in env. Throws when the script can't be read,
+ * so a changed script is a red here, never a run against a guessed database.
  */
-export function ciTestEnv(actionText) {
-  const step = actionText.split(/- name: /).find((s) => s.startsWith('Test environment'));
-  if (!step) throw new Error(`${ACTION}: no "Test environment" step`);
+export function ciTestEnv(step) {
   const env = {};
   for (const m of step.matchAll(/echo '([A-Z0-9_]+)=([^']*)'/g)) env[m[1]] = m[2];
   const loop = step.match(/for pair in ([^;]+);\s*do\s+echo "TEST_DATABASE_URL_\$\{pair%%:\*\}=([^"]+)"/);
-  if (!loop) throw new Error(`${ACTION}: the per-service TEST_DATABASE_URL loop changed shape`);
+  if (!loop) throw new Error(`${TEST_ENV}: the per-service TEST_DATABASE_URL loop changed shape`);
   for (const pair of loop[1].replace(/\\\n/g, ' ').trim().split(/\s+/)) {
     const [key, role] = pair.split(':');
     env[`TEST_DATABASE_URL_${key}`] = loop[2].replaceAll('${pair##*:}', role);
   }
-  if (!env.TEST_DATABASE_URL || env.REQUIRE_POSTGRES !== '1') throw new Error(`${ACTION}: no TEST_DATABASE_URL or REQUIRE_POSTGRES`);
+  if (!env.TEST_DATABASE_URL || env.REQUIRE_POSTGRES !== '1') throw new Error(`${TEST_ENV}: no TEST_DATABASE_URL or REQUIRE_POSTGRES`);
   const local = {};
   const skipped = [];
   for (const [k, v] of Object.entries(env))
@@ -326,7 +325,7 @@ function prepareDatabase(env, actionText, run, cleanEnv, log) {
         `the test database at ${url.host} is not reachable or could not be made (${String(boot.stderr ?? '')
           .trim()
           .slice(0, 200)}). ` +
-        `CI's tests need Postgres 16 there with the role ${pg.PGUSER} (CI's test credentials, in ${ACTION}); on the Mac: brew services start postgresql@16`,
+        `CI's tests need Postgres 16 there with the role ${pg.PGUSER} (CI's test credentials, in ${TEST_ENV}); on the Mac: brew services start postgresql@16`,
     };
   }
   log(`  test database: ${db} (this run's own, made by ${BOOTSTRAP}; dropped at the end)`);
@@ -391,7 +390,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
   const filters = affectedFilters(files, edges, mergeBase).map((f) => `--filter=${f}`);
   const buildArgs = buildFilters(files, edges, mergeBase).map((f) => `--filter=${f}`);
   const actionText = readFileSync(join(ROOT, ACTION), 'utf8');
-  const { env, skipped } = ciTestEnv(actionText);
+  const { env, skipped } = ciTestEnv(readFileSync(join(ROOT, TEST_ENV), 'utf8'));
   log(`  CI's checks on Node ${node.want}: ${filters.join(' ')}`);
   log(
     `  left to CI: ${skipped.join(', ')}; the tests of the packages that hold no changed file (built and typechecked here); the test files no change reaches; the guards that read the pull request (test-diff, journey baseline, journey list, reach map); the deployment tests and the tooling tests that need a full build`,

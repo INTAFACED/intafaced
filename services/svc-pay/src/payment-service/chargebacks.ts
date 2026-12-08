@@ -888,7 +888,7 @@ export async function throwUnfundedChargebackShortfall(
  * (no `partnerTerms`), or a partner whose terms say INTAFACED covers it (`who: 'house'`, the "Later (OWNER 226)" path).
  */
 export type ShortfallCover = 'not_known' | 'merchant' | 'partner';
-export function shortfallCoverOf(svc: Pick<PayServiceInternal, 'rails'>, railId: string, merchantId: string): ShortfallCover | null {
+function shortfallCoverOf(svc: Pick<PayServiceInternal, 'rails'>, railId: string, merchantId: string): ShortfallCover | null {
   const adapter = svc.rails.has(railId) ? svc.rails.get(railId) : null;
   if (!adapter?.partnerTerms) return null;
   // Outside dev and test the TEST partner's terms are never an answer (`testAcquirerSwitchesAllowed`): not known.

@@ -19,7 +19,7 @@ export interface StampAnswer {
   readonly recordedAt: string;
 }
 
-export function readStampAnswer(raw: unknown): StampAnswer | null {
+function readStampAnswer(raw: unknown): StampAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { service, kind, watermark, recordedAt } = raw as Record<string, unknown>;
   if (typeof service !== 'string' || typeof kind !== 'string' || typeof watermark !== 'string' || typeof recordedAt !== 'string')
@@ -27,7 +27,7 @@ export function readStampAnswer(raw: unknown): StampAnswer | null {
   return { service, kind, watermark, recordedAt };
 }
 
-export interface FinalizeAnswer {
+interface FinalizeAnswer {
   readonly restoreNo: string;
   readonly restored: boolean;
 }

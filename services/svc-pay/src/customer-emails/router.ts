@@ -89,7 +89,7 @@ function customerEmailParts(deps: { readonly sql?: Sql }) {
 }
 
 /** Both doors, for a caller that mounts this router by itself. */
-export function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
+function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
   const { customerEmails, payments } = customerEmailParts(deps);
   return router({ merchant: router({ customerEmails }), payments });
 }
