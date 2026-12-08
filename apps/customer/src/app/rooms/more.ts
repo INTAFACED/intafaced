@@ -314,7 +314,21 @@ export const moreCopy = areaCopy({
 
 /** The more area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 /** The More index rooms below that draw only with the desk's kit parts, so render outside the old wrapper (issue 14327). */
-const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set(['agents', 'mining']);
+const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set([
+  'agents',
+  'agents/team',
+  'agents/approvals',
+  'mining',
+  'launch',
+  'market',
+  'market/mine',
+  'predict',
+  'token',
+  'blueprint',
+  'campaigns',
+  'campaigns/drops',
+  'campaigns/mine',
+]);
 
 export const moreRooms = areaRooms('more', moreCopy, [
   { path: '/more', title: 'More', description: 'Explore the rest of Intafaced', door: 'More', area: 'more', screen: 'more' },
