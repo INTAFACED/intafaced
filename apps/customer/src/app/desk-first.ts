@@ -30,8 +30,8 @@ html[data-first]{background:rgb(15 17 23)}
  * app. On the desk's addresses it
  *   1. draws the desk's frame, the chart's legend and a candle chart from two public reads (the venue's chart markets,
  *      then the first perpetual's 5 minute candles), 240 of them, as the desk's own first view asks;
- *   2. only then loads the app (its stylesheet, entry and preloads, taken out of index.html by `deskFirst` below), so the
- *      app's 400 KiB does not share the phone's link with the two reads;
+ *   2. starts the app's files downloading at once at low priority, and runs them only once the first view is drawn
+ *      (its stylesheet, entry and preloads, taken out of index.html by `deskFirst` below);
  *   3. takes the first view away once the app's own chart shows a live candle (or after COVER_CAP_MS).
  * On every other address it loads the app at once. Nothing it reads is private and it keeps and writes nothing.
  */
@@ -75,6 +75,20 @@ function firstScript(parts: string[][][]): string {
   var path = location.pathname;
   if (${JSON.stringify(DESK_PATHS)}.indexOf(path) < 0 || typeof fetch !== 'function') return release();
   html.setAttribute('data-first', '');
+  // the app's files start downloading now, at low priority, beside the first view's two reads (the link sits idle
+  // during their round trips); they only run once the first view is drawn (release() appends the real tags)
+  var early = function (tag, attrs) {
+    var get = function (k) { for (var j = 0; j < attrs.length; j++) if (attrs[j][0] === k) return attrs[j][1]; return null; };
+    var el = document.createElement('link');
+    if (tag === 'script') { el.rel = 'modulepreload'; el.href = get('src'); }
+    else if (get('rel') === 'stylesheet') { el.rel = 'preload'; el.as = 'style'; el.href = get('href'); }
+    else { el.rel = 'modulepreload'; el.href = get('href'); }
+    var co = get('crossorigin');
+    if (co !== null) el.setAttribute('crossorigin', co);
+    el.setAttribute('fetchpriority', 'low');
+    document.head.appendChild(el);
+  };
+  for (var e = 0; e < parts.length; e++) early(parts[e][0][0], parts[e].slice(1));
   var put = function (parent, tag, attrs, text) {
     var el = document.createElement(tag);
     for (var k in attrs || {}) el.setAttribute(k, attrs[k]);
@@ -98,7 +112,7 @@ function firstScript(parts: string[][][]): string {
   var timed = function (url) {
     var stop = new AbortController();
     var wait = setTimeout(function () { stop.abort(); }, ${READ_CAP_MS});
-    return fetch(url, { credentials: 'same-origin', signal: stop.signal }).then(
+    return fetch(url, { credentials: 'same-origin', signal: stop.signal, priority: 'high' }).then(
       function (answer) { clearTimeout(wait); return answer.ok ? answer.json() : null; },
       function () { clearTimeout(wait); return null; }
     );
