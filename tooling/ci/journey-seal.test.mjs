@@ -897,6 +897,9 @@ test('sealPull holds a pull request to the browser-kept pick its run was given (
   });
   assert.equal(short.ok, false, 'a run without the journey its title names fails');
   assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
+  // It asks for no browser-kept file outside its pick, and never a below-browser one.
+  assert.doesNotMatch(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
+  assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
