@@ -88,7 +88,7 @@ export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: Rea
   const ageMs = Number.isFinite(createdMs) ? Math.max(0, now.getTime() - createdMs) : 0;
   const ageHours = Math.floor(ageMs / 3_600_000);
   const category = CATEGORY_WEIGHT[ticket.category] ?? CATEGORY_WEIGHT.other ?? 10;
-  const cat = recovery.has(ticket.id) ? Math.max(category, RECOVERY_LINK_WEIGHT) : category;
+  const cat = recovery.has(ticket.userId) ? Math.max(category, RECOVERY_LINK_WEIGHT) : category;
   return cat + Math.min(ageHours, 72);
 }
 const NO_RECOVERY: ReadonlySet<string> = new Set();
