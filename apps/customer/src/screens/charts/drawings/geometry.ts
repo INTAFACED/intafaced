@@ -149,7 +149,7 @@ export function measureFigures(a: Pt, b: Pt, tick: Decimal, indexOf: (time: numb
   const ib = indexOf(b.time);
   if (ia === null || ib === null) return 'outside-bars';
   return {
-    bars: Math.abs(ib - ia),
+    bars: Math.abs(ib - ia) + 1,
     priceDiff: diff,
     pct: percentChange(a.price, b.price),
     span: formatSpan(Math.abs(b.time - a.time)),
