@@ -4272,21 +4272,18 @@ export class AuthService {
     },
     run: (scope: ApiKeyActionScope) => Promise<T>,
   ): Promise<T> {
-    if (!input.proof) {
-      throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
-    }
     const proof = input.proof;
-    let factor: 'totp' | 'passkey' | 'proof';
-    if ('proofId' in proof) {
+    let factor: 'totp' | 'passkey' | 'proof' = 'totp';
+    if (proof && 'proofId' in proof) {
       factor = 'proof';
-    } else {
+    } else if (proof) {
       factor = await this.verifyFreshFactorOnly(input.userId, input.sessionId, proof);
     }
-    return transaction(
+    const done = await transaction(
       this.sql,
       async (tx) => {
         let proofId: string | null = null;
-        if ('proofId' in proof) {
+        if (proof && 'proofId' in proof) {
           const consumed = ProofIdRow.array().parse(
             await tx`
             UPDATE pay_step_up_proofs
@@ -4336,6 +4333,10 @@ export class AuthService {
       },
       { isolation: 'read committed' },
     );
+    if (!proof) {
+      throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
+    }
+    return done;
   }
 
   private async recordPayStepUpProof(userId: string, sessionId: string, method: 'totp' | 'passkey'): Promise<void> {
