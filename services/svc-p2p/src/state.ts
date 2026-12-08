@@ -253,11 +253,6 @@ export function timeoutActionFor(status: TradeStatus): TimeoutAction | null {
     case 'escrowed':
       // The buyer never claimed to pay. The seller's asset goes home.
       return 'refund';
-    case 'fiat_sent':
-      // The buyer says paid, the seller has not confirmed. That is a genuine
-      // conflict between two people, not a stall — auto-releasing here would
-      // hand the asset to anyone willing to press a button and wait 30 minutes.
-      return 'open_dispute';
     case 'disputed':
       // TWO PEOPLE DISAGREE AND ONE OF THEM IS WRONG. A timer cannot tell which,
       // and it never could — the old `backstop_resolve` refunded on a 7-day
@@ -265,6 +260,7 @@ export function timeoutActionFor(status: TradeStatus): TimeoutAction | null {
       // is breached, the dispute is raised, the escrow stays exactly where it
       // is until a human rules. SPEC-OTC-RFQ-AND-EARN §33.
       return 'escalate_dispute';
+    case 'fiat_sent':
     case 'released':
     case 'cancelled':
       return null;
