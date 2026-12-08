@@ -55,7 +55,7 @@ export interface AnnouncementContent {
  * (`basis`). A lost reply sent again finds the same announcement; the same words written again after the desk moved on are
  * a new one.
  */
-export function announcementKey(founder: string, basis: string | null, content: AnnouncementContent, publish: boolean): string {
+function announcementKey(founder: string, basis: string | null, content: AnnouncementContent, publish: boolean): string {
   const fields = [basis, content.kind, content.title, content.body, content.action, content.startsAt, content.endsAt, publish];
   return `announcement:${createHash('sha256')
     .update(JSON.stringify([founder, fields]))

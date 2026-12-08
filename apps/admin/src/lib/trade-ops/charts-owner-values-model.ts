@@ -73,7 +73,7 @@ export const CHART_DATA_CLASS_ACTION_TYPE = 'trade.chart_data_class_set';
 export const CHART_DATA_CLASS_TARGET_SERVICE = 'svc-trade';
 export const CHART_DATA_CLASS_POLICY_VERSION = 'trade-chart-data-class-v1';
 
-export interface ChartScalarsView {
+interface ChartScalarsView {
   /** Null until the first write. */
   readonly version: string | null;
   readonly values: Readonly<Record<ChartScalarKey, number | null>>;

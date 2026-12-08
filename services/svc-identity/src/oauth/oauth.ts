@@ -161,7 +161,7 @@ function fingerprintOf(input: {
 }
 
 /** The challenge a verifier produces: unpadded base64url of its SHA-256 (RFC 7636 S256). */
-export function s256(verifier: string): string {
+function s256(verifier: string): string {
   return createHash('sha256').update(verifier).digest('base64url');
 }
 

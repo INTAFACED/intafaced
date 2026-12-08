@@ -17,7 +17,7 @@ import {
   parseExecutionVenueIds,
 } from './venue-adapters.js';
 
-export type ExecutionVenueAccountWire = {
+type ExecutionVenueAccountWire = {
   readonly balances: OmsBalancesFn;
   readonly positions: OmsPositionsFn;
   readonly rails: OmsRailsFn;
@@ -37,7 +37,7 @@ export type BuildExecutionVenueAccountMapsOptions = {
   readonly createAdapter?: typeof createVenueAccountAdapter;
 };
 
-export function wireAccountAdapter(adapter: AccountAdapter): ExecutionVenueAccountWire {
+function wireAccountAdapter(adapter: AccountAdapter): ExecutionVenueAccountWire {
   return {
     balances: accountAdapterBalances(adapter),
     positions: accountAdapterPositions(adapter),
@@ -45,7 +45,7 @@ export function wireAccountAdapter(adapter: AccountAdapter): ExecutionVenueAccou
   };
 }
 
-export function wireExecutionVenueAccountAdapter(
+function wireExecutionVenueAccountAdapter(
   venueId: string,
   credentials: VenueCredentials | null,
   options: Pick<BuildExecutionVenueAccountMapsOptions, 'createAdapter'> = {},
@@ -69,7 +69,7 @@ export function wireExecutionVenueAccountAdapter(
   return wireAccountAdapter(adapter);
 }
 
-export function buildExecutionVenueAccountMaps(
+function buildExecutionVenueAccountMaps(
   venueIds: readonly string[],
   options: BuildExecutionVenueAccountMapsOptions = {},
 ): ExecutionVenueAccountMaps {

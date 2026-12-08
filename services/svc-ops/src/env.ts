@@ -18,7 +18,7 @@ import { opsTestVenueSettingSchema } from './capital/test-venue.js';
 const blankAsAbsent = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
 
-export const opsEnvSchema = baseEnvSchema
+const opsEnvSchema = baseEnvSchema
   .merge(otelEnvSchema)
   .merge(httpEnvSchema)
   .merge(edgeEnvSchema)
