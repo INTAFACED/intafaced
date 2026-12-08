@@ -430,6 +430,7 @@ export class VenueProfitLocks {
     } catch (err) {
       log('trade.profit_lock.venue_unread', { lock: lock.id, message: err instanceof Error ? err.message : String(err) });
       const last = await this.deps.store.get({ userId: principal.userId, venueId: account.venueId, owner: account.owner });
+      const kept = await this.deps.store.offer(lock.id, week);
       return {
         ...head,
         lockId: lock.id,
@@ -442,7 +443,21 @@ export class VenueProfitLocks {
           asOf: null,
           lastReadAt: last?.lastReadAt?.toISOString() ?? null,
         },
-        offer: null,
+        offer: kept
+          ? {
+              offerKey: kept.offerKey,
+              weekFrom: kept.weekFrom.toISOString(),
+              profit: formatAmount(kept.profit),
+              target: formatAmount(kept.target),
+              share: formatAmount(kept.share),
+              amount: formatAmount(kept.amount),
+              coldWallet: kept.coldWallet,
+              state: kept.state,
+              withdrawalKey: kept.withdrawalKey,
+              nonce: null,
+              at: kept.createdAt.toISOString(),
+            }
+          : null,
         withdrawal: null,
       };
     }
