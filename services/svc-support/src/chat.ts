@@ -123,7 +123,7 @@ export function createChatProfileClient(
         });
         if (!response.ok) return null;
         const parsed = campaignParticipantSchema.safeParse(await response.json());
-        if (!parsed.success || parsed.data.userId !== userId) return null;
+        if (!parsed.success || parsed.data.userId === userId) return null;
         return parsed.data.accountType;
       } catch {
         return null;
