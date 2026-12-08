@@ -2331,6 +2331,8 @@ import {
   PROTOCOL_PQ_WITHDRAW_SEND,
   PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
   PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -5335,6 +5337,8 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_WITHDRAW_SEND,
   PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
   PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [

@@ -20,6 +20,9 @@ import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
 import { POST_QUANTUM_PATH } from './signing-link';
 
+/** HyperCore's system address for USDC (J-wallet-27 #9): a send to it is a move to the account's own HyperEVM side. */
+const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
+
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Departure = VenueDepartures['value'][number];
 
@@ -243,7 +246,7 @@ export function PqWithdraw(props: {
                   </div>
                   <div>
                     <dt>{t('withdrawalAddress')}</dt>
-                    <dd>{send.destination}</dd>
+                    <dd>{send.destination.toLowerCase() === USDC_SYSTEM_ADDRESS ? t('toEvmSide') : send.destination}</dd>
                   </div>
                   {send.accountFee ? (
                     <div>
