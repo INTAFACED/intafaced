@@ -22,11 +22,13 @@ const MIN_BYTES = 1024;
 /**
  * Brotli quality 9 first: within 10% of quality 11's size at a thirteenth of its time (1.9 MB of JS: 301 ms, against
  * 3,955), so the cache is warm seconds after start. Then, one file at a time, each warmed file is compressed again at 11
- * and its answer swapped: the files are built once and their names carry their hash, so this costs one core for about a
- * minute per start and every later answer is about 8% smaller (the desk's first open on a phone is bound by its bytes).
+ * and its answer swapped, the largest first and BEST_AT_ONCE at a time (the desk bench opens the desk soon after the
+ * stack starts): the files are built once and their names carry their hash, so this costs about a minute of CPU per
+ * start and every later answer is about 8% smaller (the desk's first open on a phone is bound by its bytes).
  */
 const BROTLI_FIRST = 9;
 const BROTLI_BEST = 11;
+const BEST_AT_ONCE = 3;
 
 /** Whether a file of this name and size is sent compressed at all, and so whether its answer varies by Accept-Encoding. */
 function compressible(file, size) {
@@ -96,7 +98,7 @@ export function encodedFiles() {
 
   /**
    * Compresses a folder's files with brotli one after another, so a browser's first open finds them ready; then, unless
-   * `bestAfter` is false, again at the best quality, one after another, without holding the returned count.
+   * `bestAfter` is false, again at the best quality, the largest first, without holding the returned count.
    */
   async function warm(dir, { bestAfter = true } = {}) {
     let names = [];
@@ -114,7 +116,20 @@ export function encodedFiles() {
         /* gone or unreadable: its first request reads it as built */
       }
     }
-    if (bestAfter) void names.reduce((chain, name) => chain.then(() => best(path.join(dir, name))), Promise.resolve());
+    if (bestAfter) {
+      const sizeOf = (file) => {
+        try {
+          return fs.statSync(file).size;
+        } catch {
+          return 0;
+        }
+      };
+      const queue = names.map((name) => path.join(dir, name)).sort((a, b) => sizeOf(b) - sizeOf(a));
+      const lane = async () => {
+        for (let file = queue.shift(); file; file = queue.shift()) await best(file);
+      };
+      for (let i = 0; i < BEST_AT_ONCE; i++) void lane();
+    }
     return done;
   }
 
