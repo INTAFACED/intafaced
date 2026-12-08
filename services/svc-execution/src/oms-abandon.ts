@@ -8,7 +8,7 @@
  */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsAbandonOk = {
+type OmsAbandonOk = {
   readonly ok: true;
   readonly abandoned: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -17,7 +17,7 @@ export type OmsAbandonOk = {
   readonly children: readonly [];
 };
 
-export type OmsAbandonRefuse =
+type OmsAbandonRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

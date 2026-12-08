@@ -20,8 +20,8 @@ export type OmsSnapshotInput = {
   readonly snapshotByVenue?: Readonly<Record<string, OmsSnapshotFn>>;
 };
 
-export type OmsSnapshotOk = { readonly ok: true; readonly snapshot: VenueBookSnapshot };
-export type OmsSnapshotRefuse =
+type OmsSnapshotOk = { readonly ok: true; readonly snapshot: VenueBookSnapshot };
+type OmsSnapshotRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

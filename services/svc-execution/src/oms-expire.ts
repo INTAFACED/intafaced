@@ -9,7 +9,7 @@
  */
 import type { AlgoKind, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
-export type OmsExpireOk = {
+type OmsExpireOk = {
   readonly ok: true;
   readonly expired: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -18,7 +18,7 @@ export type OmsExpireOk = {
   readonly expireAt: string;
 };
 
-export type OmsExpireRefuse =
+type OmsExpireRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

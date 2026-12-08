@@ -5,7 +5,7 @@
  */
 import { parseAmount } from '@intafaced/ledger-client';
 
-export type OmsIcebergDisplayRefuseReason = 'not_matching_iceberg';
+type OmsIcebergDisplayRefuseReason = 'not_matching_iceberg';
 
 export type OmsIcebergDisplayRefusal = {
   readonly ok: false;
