@@ -201,7 +201,7 @@ pub fn gate_tool_call(
     if choice == "hand_off" {
         return Err(OwnRefusal::with("agents.rule_hand_off", [("tool", tool.to_owned())]).into());
     }
-    if choice == "ask_before" {
+    if choice == "ask_before" && rule.is_none() {
         return Ok(Gate::Ask {
             data_class,
             rule_id: rule.filter(|r| r.choice == choice).map(|r| r.id),
