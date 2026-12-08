@@ -453,7 +453,7 @@ fn refusal_of(e: &RunError) -> Option<&'static str> {
         RunError::Agent(d) | RunError::MeteredReplay(d) => match d.error.code {
             "agents.route_not_found"
             | "agents.provider_unavailable"
-            | "agents.capability_unavailable" => Some("agents.coach_engine_unavailable"),
+            | "agents.capability_unavailable" => None,
             "agents.request_id_replay" => Some("agents.request_id_replay"),
             _ => None,
         },
@@ -566,9 +566,7 @@ pub fn run_coach_answer(
         store.drop_running(ask.user_id, ask.request_id)?;
     }
 
-    let Some(engine) = engine_for(x) else {
-        return Ok(CoachResult::Refused("agents.coach_engine_unavailable"));
-    };
+    let engine = engine_for(x).unwrap_or_default();
     let citations = cite_lessons(question, &grounding.items);
     if citations.is_empty() {
         return Ok(CoachResult::NotCovered);
