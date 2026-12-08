@@ -37,7 +37,7 @@ export async function readTradingRestriction(sql: Sql, userId: string, rank?: Ra
       Array<{ id: string; restricted: boolean; self_frozen: boolean; email_verified_at: Date | null; rank_xp: string | null }>
     >`
       SELECT u.id,
-             (u.close_grace_until IS NOT NULL OR COALESCE(t.restricted, false)) AS restricted,
+             (COALESCE(u.close_grace_until <= now(), false) OR COALESCE(t.restricted, false)) AS restricted,
              EXISTS (SELECT 1 FROM account_self_freezes f WHERE f.user_id = u.id AND f.state = 'frozen') AS self_frozen,
              u.email_verified_at,
              r.xp::text AS rank_xp
@@ -57,7 +57,7 @@ export async function readTradingRestriction(sql: Sql, userId: string, rank?: Ra
   }
   const rows = await sql<Array<{ id: string; restricted: boolean; self_frozen: boolean; email_verified_at: Date | null }>>`
     SELECT u.id,
-           (u.close_grace_until IS NOT NULL OR COALESCE(t.restricted, false)) AS restricted,
+           (COALESCE(u.close_grace_until <= now(), false) OR COALESCE(t.restricted, false)) AS restricted,
            EXISTS (SELECT 1 FROM account_self_freezes f WHERE f.user_id = u.id AND f.state = 'frozen') AS self_frozen,
            u.email_verified_at
       FROM users u LEFT JOIN trading_restrictions t ON t.user_id = u.id

@@ -108,7 +108,7 @@ export class OperationIdentityDecisions {
           let closing = false;
           if (refusal === null) {
             const [user] = await tx<Array<{ status: string; version: string; closing: boolean }>>`
-            SELECT status, identity_control_version::text AS version, close_grace_until IS NOT NULL AS closing
+            SELECT status, identity_control_version::text AS version, COALESCE(close_grace_until <= now(), false) AS closing
             FROM users WHERE id = ${intent.operation.userId} FOR SHARE
           `;
             closing = user?.closing === true;
