@@ -121,7 +121,7 @@ export function NoticeRow({ notice, banner, all = !banner }: { notice: HomeNotic
         {notice.title}
       </p>
       {banner ? <p className="lt-hint">{until ? t('Notice until {time}', { time: until }) : t('Notice no end')}</p> : null}
-      <a className="lt-link" href={`/notice/${notice.id}`}>
+      <a className="lt-link" href={banner ? `/notice/${notice.id}` : '/notice'}>
         {t('Notice read')}
         <ChevronRight size={14} aria-hidden="true" />
       </a>
