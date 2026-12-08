@@ -12,6 +12,7 @@ import {
   needsHistory,
   runsToRead,
   TEST_VENUE,
+  VENUE_STEPS,
 } from '../ci/journey-baseline-guard.mjs';
 
 const SHA_A = 'a'.repeat(40);
@@ -205,8 +206,9 @@ test('a stricter TEST venue (project-state#4562): a step whose only passes came 
   // 7 Dec 2026: #14444 made the TEST venue refuse what the real Hyperliquid adapter refuses. It changed no journey file,
   // and product code beside the venue, so before #4562 the guard refused J-derivatives-07 #6 on both counts.
   const venueCommit = [`${TEST_VENUE}src/simulator.ts`, 'packages/venue-hyperliquid/src/refuses.ts'];
-  const strict = unbuilt('J-x-01#1', { strengthenedBy: SHA_S, blocker: 'b', lane: 'L', lastPassedRun: 11, money: true });
-  const reports2 = new Map([...reports, [12, states({ 'J-x-01#1': 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  const D7 = 'J-derivatives-07#6';
+  const strict = unbuilt(D7, { strengthenedBy: SHA_S, blocker: 'b', lane: 'L', lastPassedRun: 11, money: true });
+  const reports2 = new Map([...reports, [12, states({ [D7]: 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
   const why = (e, over = {}) =>
     judge(
       { run: run(12, SHA_B), steps: [e, unbuilt('J-x-01#2'), unbuilt('J-x-01#3')] },
@@ -219,13 +221,17 @@ test('a stricter TEST venue (project-state#4562): a step whose only passes came 
   const venue = { ...strict, realVenueLacks: [14514] };
   assert.equal(why(venue), '');
   // Still refused: the venue's own pass after the commit, no issue named, a commit that leaves the venue alone, off main.
-  const passed12 = new Map([...reports, [12, states({ 'J-x-01#1': 'passed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  const passed12 = new Map([...reports, [12, states({ [D7]: 'passed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
   assert.match(why(venue, { reports: passed12 }), /passed on main in run 12/);
   assert.match(why({ ...strict, realVenueLacks: [] }), /realVenueLacks names no issue number/);
   assert.match(why({ ...strict, realVenueLacks: ['#14514'] }), /realVenueLacks names no issue number/);
   assert.match(why(venue, { commitFiles: () => ['packages/venue-hyperliquid/src/refuses.ts'] }), /doesn't change the TEST venue/);
   assert.match(why(venue, { onMain: () => false, contains: () => false }), /which is not on main/);
   assert.match(why({ ...venue, lane: undefined }), /without lane/);
+  // The decision names four steps and no other: any other step after a stricter venue is refused.
+  assert.deepEqual(VENUE_STEPS, ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10']);
+  const reports3 = new Map([...reports, [12, states({ 'J-x-01#1': 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  assert.match(why({ ...venue, step: 'J-x-01#1' }, { reports: reports3 }), /names only J-derivatives-07#6/);
 });
 
 test('runs read for an entry added after a stricter test start at that commit; any other change reads every run', () => {
