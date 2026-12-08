@@ -425,7 +425,7 @@ export function QuickstartPage({ title }: { title: string }) {
             <span className="lt-hint">{t('stepLabel', { n: index + 1 })}</span>
             <h2>{step.title}</h2>
             <p>{step.body}</p>
-            {step.key === 'clock' ? <ClockCheck testId="developers-clock-check" /> : null}
+            {step.key === 'check' ? <ClockCheck testId="developers-clock-check" /> : null}
             {step.link ? <GoLink href={step.link.href}>{step.link.label}</GoLink> : null}
           </li>
         ))}
