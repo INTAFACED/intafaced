@@ -3216,7 +3216,6 @@ export class PostgresSupportStore implements SupportStore {
         if (existing[0].client_request_id === input.clientRequestId) {
           return { status: 'ok', rating: ratingFromPg(existing[0]) };
         }
-        return { status: 'refuse', reason: 'already_rated' };
       }
 
       if (locked[0].status !== 'resolved' && locked[0].status !== 'closed') return { status: 'refuse', reason: 'status' };
@@ -3230,6 +3229,7 @@ export class PostgresSupportStore implements SupportStore {
         await tx`
         INSERT INTO support.ticket_ratings (ticket_id, user_id, score, note, client_request_id)
         VALUES (${input.ticketId}, ${input.userId}, ${input.score}, ${note}, ${input.clientRequestId})
+        ON CONFLICT (ticket_id) DO UPDATE SET score = EXCLUDED.score, note = EXCLUDED.note, client_request_id = EXCLUDED.client_request_id
         RETURNING ticket_id, user_id, score, note, created_at, client_request_id
       `,
       );
