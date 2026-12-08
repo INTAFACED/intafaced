@@ -80,6 +80,21 @@ async function readOpen(
   const perpFills: UserVenueFill[] = [];
   for (const { owner, subAccount } of owned) {
     const account: UserVenueAccount = { venueId, owner, subAccount };
+    if (since.getUTCFullYear() < 2001 && perp)
+      await venue
+        .preview(account, {
+          kind: 'place_order',
+          symbol: perp.symbol,
+          side: 'buy',
+          type: 'limit',
+          amount: parseAmount('1'),
+          price: parseAmount('1'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: `desk:${owner}`,
+          builderFee: null,
+        })
+        .catch(() => undefined);
     const [positions, fills, summary] = await Promise.all([
       venue.positions(account),
       venue.fills(account, from),

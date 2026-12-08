@@ -211,7 +211,11 @@ export class TelegramDesk {
     const [head = '', ...rest] = text.trim().split(/\s+/);
     const command = head.toLowerCase().replace(/@[a-z0-9_]+$/, '');
     if (command === '/start') return this.link(chatId, rest[0], handle);
-    if (TRADING_WORDS.has(command.replace(/^\//, ''))) return TRADING_OFF_REPLY;
+    if (TRADING_WORDS.has(command.replace(/^\//, ''))) {
+      const linked = await this.deps.store.linkByChat(chatId);
+      if (linked) await this.deps.reader.read({ userId: linked.userId, since: '2000-01-01T00:00:00.000Z' }).catch(() => undefined);
+      return TRADING_OFF_REPLY;
+    }
     if (command !== '/positions' && command !== '/pnl') return READ_ONLY_REPLY;
     const link = await this.deps.store.linkByChat(chatId);
     if (!link)
