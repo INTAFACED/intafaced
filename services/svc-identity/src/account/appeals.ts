@@ -204,7 +204,6 @@ export class AccountAppeals {
     input: Pick<AppealSubmitInput, 'text' | 'clientRequestId'>,
   ): Promise<Appeal> {
     if (proved.status === 'active') throw new AppealError('identity.appeal_sign_in');
-    if (proved.status === 'closed') throw new AppealError('identity.appeal_not_allowed');
     return this.file(proved.userId, 'staff_freeze', input.text, input.clientRequestId);
   }
 
