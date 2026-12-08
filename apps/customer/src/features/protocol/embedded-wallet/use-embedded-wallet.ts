@@ -39,7 +39,7 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
   });
   switch (code) {
     case 'wallet.embedded_provider_unset':
-      return said('unsetTitle', 'unsetBody');
+      return { ...said('unsetTitle', 'unsetBody'), reference: 'wallet.embedded_provider_unwired' };
     case 'wallet.embedded_provider_unwired':
       return said('unwiredTitle', 'unwiredBody');
     case 'wallet.embedded_provider_down':
