@@ -7,7 +7,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_STORE, FRESH_STORE, addStudy, storeKey } from '../../charts/studies/model';
 import type { DeskMarket } from '../desk/market';
-import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
+import { DeskChartTools } from './DeskChartTools';
+import type { DeskChartMenu } from './chart-menus';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 

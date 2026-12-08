@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
@@ -65,7 +65,10 @@ import { DeskIcon } from './desk-icons';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
-import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './chart-menus';
+
+/** The chart's studies, drawings and comparisons draw over it once the price is up: their code is not on the first paint's path. */
+const DeskChartTools = lazy(() => import('./DeskChartTools').then((m) => ({ default: m.DeskChartTools })));
 import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
@@ -722,18 +725,20 @@ export function PerpsChart({
             {replayOpen && loaded !== null && loaded.length > 0 ? (
               <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
-            <DeskChartTools
-              idPrefix={menuId}
-              root={menus}
-              host={chart !== null && chart.length > 0 ? host : null}
-              bars={chart ?? NO_BARS}
-              market={deskMarketOf(market, compareMarkets)}
-              markets={compareMarkets}
-              interval={chartInterval}
-              open={menu}
-              onClose={closeMenu}
-              own={own}
-            />
+            <Suspense fallback={null}>
+              <DeskChartTools
+                idPrefix={menuId}
+                root={menus}
+                host={chart !== null && chart.length > 0 ? host : null}
+                bars={chart ?? NO_BARS}
+                market={deskMarketOf(market, compareMarkets)}
+                markets={compareMarkets}
+                interval={chartInterval}
+                open={menu}
+                onClose={closeMenu}
+                own={own}
+              />
+            </Suspense>
             {/* A replay shows past bars, not the market now: the chart's order entry and alerts are off while it runs. */}
             {layers.orders?.(chart !== null && chart.length > 0 && !replaying ? host : null)}
             <DeskChartAlerts

@@ -13,7 +13,6 @@ import { drawingsCopy, type drawingsMessages } from '../../charts/drawings/copy'
 import type { DrawingLimits } from '../../charts/drawings/model';
 import { TOOL_GROUPS, type ToolId } from '../../charts/drawings/tools';
 import type { DrawingsApi } from '../../charts/drawings/useDrawings';
-import { FEATURESETS } from '../../charts/featureset';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { StudiesBar } from '../../charts/studies/StudiesBar';
 import { storeKey } from '../../charts/studies/model';
@@ -40,16 +39,12 @@ import { useDeskStudies } from './desk-studies';
 import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
+import { PERP_DESK, type DeskChartMenu } from './chart-menus';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
 
-/** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
-export const PERP_DESK = FEATURESETS['perp-desk'];
 /** The key the desk's studies are kept under on this device (signed out), beside the workbenches' own. */
 const STUDIES_AT = 'perp-desk';
 
-export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
-/** Each menu's width, as `redesign/chart-menus.css` draws it. */
-export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 12.428571429, studies: 25.142857143, compare: 25.142857143 };
 /** How many markets the comparisons search lists at once. */
 const FOUND_MAX = 8;
 
