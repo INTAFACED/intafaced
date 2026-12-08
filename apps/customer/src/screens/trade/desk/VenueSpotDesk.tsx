@@ -141,7 +141,7 @@ export function VenueSpotDesk({
   const spreadSet = best.data?.spreadLimitBps?.known === true;
   const capSet = cap?.known === true && spreadSet;
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;
-  const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs > Date.now();
+  const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs < Date.now();
   const higherRisk = market.zone === 'higher_risk';
   const maintenance = maintenanceOf(market.upcomingMaintenance);
   const marketDisabledReason =
