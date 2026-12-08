@@ -333,9 +333,6 @@ export function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate[
   if (budgetRequired(row) && (!row.budget_asset || row.budget_limit === null))
     missing.push({ code: 'campaigns.budget_unset', field: 'budget' });
   if (!row.participation) missing.push({ code: 'campaigns.rules_unset', field: 'participation' });
-  else if (row.participation.regionScope === 'listed' && !row.participation.restrictedRegions?.length) {
-    missing.push({ code: 'campaigns.region_list_unset', field: 'restrictedRegions' });
-  }
   if (!row.starts_at || !row.ends_at) missing.push({ code: 'campaigns.time_frame_unset', field: 'timeFrame' });
   if (!timeZone || row.time_zone_blank) missing.push({ code: 'campaigns.timezone_unset', field: 'timeZone' });
   if (!row.limits?.perCustomer?.count || !row.limits.perCustomer.periodSeconds) {
