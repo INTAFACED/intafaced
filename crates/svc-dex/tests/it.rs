@@ -8,12 +8,19 @@ mod boot;
 mod env_refuse;
 #[path = "indexer_venue.rs"]
 mod indexer_venue;
+#[path = "keeper.rs"]
+mod keeper;
 #[path = "order_journal.rs"]
 mod order_journal;
+#[path = "order_session.rs"]
+mod order_session;
 #[path = "procedure_records.rs"]
 mod procedure_records;
 #[path = "wire_replay.rs"]
 mod wire_replay;
+
+// The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
+mod wallet;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
 #[test]
