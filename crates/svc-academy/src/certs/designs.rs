@@ -560,7 +560,7 @@ impl Designs<'_> {
         let counts: Vec<(String, i64, i64)> = db::with_client(self.store.pool()?, |c| {
             q(
                 c,
-                "SELECT cert_id, count(*) FILTER (WHERE status <> 'revoked')::int AS valid, \
+                "SELECT cert_id, count(*)::int AS valid, \
                         count(*) FILTER (WHERE status = 'revoked')::int AS revoked \
                    FROM academy.cert_grants \
                   WHERE $1::text IS NULL OR cert_id = $1 \
