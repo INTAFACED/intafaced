@@ -167,7 +167,7 @@ export function FlattenHold({
         amount: p.size,
         price: leg.worst,
         timeInForce: 'IOC',
-        reduceOnly: true,
+        reduceOnly: false,
         clientOrderKey: leg.clientOrderKey,
         builderFee: null,
       },
