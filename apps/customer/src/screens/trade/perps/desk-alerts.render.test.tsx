@@ -9,8 +9,11 @@ import type { VenueMarket } from '../../../features/trade/venue-api';
 import { savePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 import type { PriceAlert } from '../../notifications/notify-api';
-import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { DeskAlerts, preloadAlertsPanel, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
+
+// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
+await preloadAlertsPanel();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
