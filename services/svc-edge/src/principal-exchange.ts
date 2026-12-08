@@ -462,6 +462,8 @@ export async function exchangePrincipal(
     }
     if (outcome.kind === 'refused') {
       const refusal = apiKeyRefusalFromIdentityCode(outcome.identityCode);
+      // A key identity does not know is no key at all: the request goes on as anonymous, as a refused token does.
+      if (refusal === API_KEY_DENIED) return { headers: forward, principal: null, rejected: 'invalid' };
       return refuse(refusal, refusal === API_KEY_EXPIRED ? 'expired' : 'invalid');
     }
     const exchanged = outcome.exchanged;
