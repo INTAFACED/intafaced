@@ -1555,7 +1555,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         return labelled(onVenue, sent).catch(() => sent);
       },
       null,
-      (v) => (v as { replayed?: boolean }).replayed === true,
+      (v) => (v as { reused?: boolean }).reused === true,
     );
   });
 
