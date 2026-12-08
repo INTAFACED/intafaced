@@ -10,6 +10,7 @@ import {
   namedTests,
   dropClockReaders,
   keptTargets,
+  carrySubjects,
   prune,
   reachers,
   readsBuildOf,
@@ -351,4 +352,18 @@ test('a name a kept test reads through a mock or a dynamic import counts as read
     dynamicReads('a/src/partner-settings.ts', ['mergePartnerSettings'], ['a/src/other.test.ts'], (f) => text[f], isFile),
     [],
   );
+});
+
+test('a fix commit that touched a test before it moved is still its evidence; a file it never was gets none', () => {
+  const by = new Map([
+    ['a/screens/x.test.ts', ['fix(charts): the scale holds (#13388)']],
+    ['a/other.test.ts', ['docs: words']],
+  ]);
+  const out = carrySubjects(by, [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+  ]);
+  assert.deepEqual(out.get('a/features/z/x.test.ts'), ['fix(charts): the scale holds (#13388)']);
+  assert.ok(bugEvidence('', out.get('a/features/z/x.test.ts'), 1).startsWith('touched by'));
+  assert.equal(out.get('a/new.test.ts'), undefined);
 });

@@ -28,6 +28,7 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
+import { renamesOf } from './test-catches.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
@@ -401,6 +402,14 @@ export function subjectsSince(log) {
   return by;
 }
 
+/** `by` (subjectsSince) with each file's commits under its former names added: `renames` is `[old, new]` pairs, oldest
+ *  first. A fix commit that touched a test before it moved (customer's screens/ to features/) is still its evidence. */
+export function carrySubjects(by, renames) {
+  const out = new Map(by);
+  for (const [from, to] of renames) if (out.has(from)) out.set(to, [...(out.get(to) ?? []), ...out.get(from)]);
+  return out;
+}
+
 /** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
  *  evidence, a source-text verdict's guard) or imports: deleting one turns that file red. `files`: the tracked files. */
 export function namedTests(tests, files, read, isFile = existsSync) {
@@ -492,7 +501,10 @@ function main() {
   // A test whose bug the list missed but its text or history shows in the window stays.
   const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));
   const runMin = Math.min(...Object.values(catches.catches).flatMap((v) => [...String(v).matchAll(/run (\d+)/g)].map((m) => Number(m[1]))));
-  const subjects = subjectsSince(git(['log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout);
+  const subjects = carrySubjects(
+    subjectsSince(git(['log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout),
+    renamesOf(git(['log', '--reverse', '-M', '--diff-filter=R', '--name-status', '--format=', `--since=${catches.since}`]).stdout),
+  );
   const shown = new Map();
   for (const f of listed) {
     if (named.has(f)) continue;
