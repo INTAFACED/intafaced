@@ -631,7 +631,7 @@ export class VenueSpotConditionals {
    * which releases its lock. Null when the row has no such order resting; else true once the venue answered the cancel.
    */
   private async cancelFiredOrder(row: SpotConditional): Promise<boolean | null> {
-    if (row.status !== 'fired' || (row.kind !== 'stop_limit' && row.kind !== 'oto')) return null;
+    if (row.status !== 'fired' || row.kind !== 'oto') return null;
     const key = row.kind === 'oto' ? this.exitKey(row) : spotKeys.fire(row);
     const sent = await this.orderOf(row, key);
     if (sent?.state !== 'accepted' || !sent.order || VENUE_ORDER_FINAL[sent.order.status]) return null;
