@@ -569,7 +569,8 @@ export const addedAfterStricterTest = (e) => e?.state === 'unbuilt' && (e.streng
  * Rules from main, has judged that entry on this exact head, and the seal needs that job green (ci-jobs-seal.mjs). Its
  * money flag must be the head's rule's. A stricter test and its baseline then land in one pull request (#14444, 7 Dec
  * 2026: alone it turned main red, and its entries first would have read "called unbuilt, but passed on main"); the
- * other half, that such a step fails on the head, is judgeOwn's.
+ * other half, that such a step fails on the head, is judgeOwn's. Nino's word for this narrowing of the proof count's hold:
+ * project-state decision PR #4591.
  */
 export function judge({
   newest,

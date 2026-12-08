@@ -23,7 +23,7 @@
  *      the steps the decision names), and no `priorTestProof` stands in for that, so a red it lists can't be a product
  *      break it carries (CI review on 8c4391f53d). No run on main can hold a change that isn't merged, so main's passes
  *      are all from before it; the merge seal holds the other half, that each such step fails on the head
- *      (journey-verdict.mjs judgeOwn).
+ *      (journey-verdict.mjs judgeOwn). Nino's word for narrowing the proof count this way: project-state decision PR #4591.
  *      Without it a stricter test could never land with its baseline: alone it turns main red, and the baseline first
  *      reads "called unbuilt, but passed on main" (#14444, 7 Dec 2026; project-state#4535).
  *   3. Only a pass on main takes a step off. An entry the PR removes must have passed in a run the guard reads after the
