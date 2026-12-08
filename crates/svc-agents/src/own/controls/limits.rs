@@ -160,7 +160,7 @@ pub fn set(
             return Ok(Err(OwnRefusal::new("agents.spend.cap_unset").into()));
         };
         let cap = amount(&cap)?;
-        if per_session > cap || per_call > cap {
+        if per_call > cap {
             return Ok(Err(OwnRefusal::with(
                 "agents.spend.above_agent_cap",
                 [("cap", format_amount(cap))],
