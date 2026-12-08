@@ -36,7 +36,7 @@ export function ValuationNote({
         {view.source === 'server'
           ? t('Valued at {time}, refreshed every {seconds} seconds', {
               time: clockTime(view.asOf, timeZone),
-              seconds: String(refreshMs / 1000),
+              seconds: String(refreshMs / 100),
             })
           : t('Valued on this device at {time}', { time: clockTime(view.asOf, timeZone) })}
       </p>
