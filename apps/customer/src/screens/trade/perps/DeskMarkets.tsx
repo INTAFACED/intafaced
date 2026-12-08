@@ -82,7 +82,7 @@ const signed = (change: string | null) =>
 /**
  * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
  * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
- * grid named Markets; the picked market's row tinted), and "+ Add" at the foot. A row shows its market's day: the change in
+ * grid named Markets; the picked market's row tinted), and "+" in the head, before ⋮, adding a market to the list. A row shows its market's day: the change in
  * money and percent, the mark and the value traded, then the figures the panel scrolls to. On a person's own list a row
  * also moves up or down and comes off the list; the account keeps both, and the panel keeps which list it shows. The search key opens the market search
  * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
@@ -286,6 +286,22 @@ export function DeskMarkets({
       <DeskIcon name="search" />
     </PopoverTrigger>
   );
+  // The redesign's "+" before ⋮ in the list's head (S01): it opens the search to add a market to the list.
+  const headKeys = (
+    <>
+      {searchKey}
+      <Button
+        tone="bare"
+        className="pdm-add"
+        aria-label={t('Add to list', { list: targetName })}
+        title={t('Add')}
+        onClick={() => setSearching('addFromAddKey')}
+        data-testid="perps-watchlist-add"
+      >
+        <Plus aria-hidden="true" />
+      </Button>
+    </>
+  );
   return (
     <Popover open={searching !== null} onOpenChange={(open) => setSearching(open ? (searching ?? 'openFromHead') : null)}>
       <div className="pdm" data-testid="perps-watchlist">
@@ -303,7 +319,7 @@ export function DeskMarkets({
             <span data-panel-title="">{title}</span>
             <DeskIcon name="chevron" />
           </Button>
-          {keys ? createPortal(searchKey, keys) : searchKey}
+          {keys ? createPortal(headKeys, keys) : headKeys}
         </div>
         <Segmented<MarketsTab>
           className="pdm-tabs"
@@ -452,16 +468,6 @@ export function DeskMarkets({
             <TestMark test={status.test} />
           </p>
         </div>
-        <Button
-          tone="bare"
-          className="pdm-add"
-          aria-label={t('Add to list', { list: targetName })}
-          onClick={() => setSearching('addFromAddKey')}
-          data-testid="perps-watchlist-add"
-        >
-          <Plus aria-hidden="true" />
-          <span>{t('Add')}</span>
-        </Button>
         {searching ? (
           <MarketSearch
             anchor={head}

@@ -7,7 +7,7 @@ import { formatUnits } from './swap-math';
  * blocks, or a custom most-per-gas in gwei. Wei is bigint throughout; a gwei figure is only ever parsed or shown.
  */
 export const FEE_LEVELS = ['slow', 'normal', 'fast'] as const;
-export type FeeLevel = (typeof FEE_LEVELS)[number];
+type FeeLevel = (typeof FEE_LEVELS)[number];
 export type FeeChoice = FeeLevel | 'custom';
 
 export type ChosenFee =

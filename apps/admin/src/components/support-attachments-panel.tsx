@@ -41,7 +41,7 @@ interface AttachmentsForm {
   readonly reason: string;
 }
 
-export interface AttachmentsPanelViewProps {
+interface AttachmentsPanelViewProps {
   readonly view: AttachmentsDeskView | null;
   readonly loading: boolean;
   readonly form: AttachmentsForm;
@@ -86,7 +86,7 @@ function currentValue(status: AttachmentStatus | null, s: AttachmentSetting): st
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
 
-export function AttachmentsPanelView(p: AttachmentsPanelViewProps) {
+function AttachmentsPanelView(p: AttachmentsPanelViewProps) {
   const status = p.view?.status.kind === 'ok' ? p.view.status.data : null;
   const current = status?.limits ?? null;
   const gate = current

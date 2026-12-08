@@ -21,7 +21,7 @@ const STEP_MS: Readonly<Record<string, number>> = {
   '1w': 604_800_000,
 };
 
-export type ReplayMarkKind = 'entry' | 'stop' | 'stop-moved' | 'exit';
+type ReplayMarkKind = 'entry' | 'stop' | 'stop-moved' | 'exit';
 
 export interface ReplayMark {
   readonly kind: ReplayMarkKind;

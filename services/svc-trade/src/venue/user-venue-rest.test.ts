@@ -315,7 +315,7 @@ describe('/api/v1/venue/*', () => {
   it("J-derivatives-05 #3 #4: status names each venue's position modes; leverage-change states the margin difference by the venue's rule", async () => {
     await mount(door());
     const status = (await app.inject({ method: 'GET', url: '/api/v1/venue/status' })).json();
-    expect(status.venues).toEqual([expect.objectContaining({ positionModes: ['one_way'] })]);
+    expect(status.venues).toEqual([expect.objectContaining({ positionModes: ['one_way'], marginAsset: 'USDC' })]);
     const res = await app.inject({
       method: 'GET',
       url: `/api/v1/venue/leverage-change?owner=${owner}&symbol=BTC-PERP&leverageBps=50000&marginMode=isolated`,

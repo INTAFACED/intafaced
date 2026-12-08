@@ -10,10 +10,10 @@ import { useMarkCandles } from '../../charts/mark-candles';
 import type { ChartInterval } from '../chart/candles';
 import type { Candle } from '../../../data/types';
 
-export { BASIS_UNPUBLISHED, PRICE_BASES, type PriceBasis };
+export { BASIS_UNPUBLISHED, PRICE_BASES };
 
 /** Why a picked source is not drawn: nobody publishes it, or the venue answered no series for this market. */
-export type SourceRefusal = { basis: PriceBasis; why: 'unpublished' | 'unserved' | 'failed' };
+type SourceRefusal = { basis: PriceBasis; why: 'unpublished' | 'unserved' | 'failed' };
 
 export interface DeskPriceSource {
   /** The source the chart draws now. */
