@@ -56,7 +56,7 @@ fn rate_json(price: Option<&Price>) -> (Json, Json) {
             Json::str(service_kit::money::format_amount(p.input_per_million)),
             Json::str(service_kit::money::format_amount(p.output_per_million)),
         ),
-        None => (Json::Null, Json::Null),
+        None => (Json::str("0"), Json::str("0")),
     }
 }
 
