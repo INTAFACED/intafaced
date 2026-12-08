@@ -177,7 +177,7 @@ function groupOf(room: Room): ServiceGroupId | undefined {
   if (room.alias || room.hidden || room.area === 'team' || /[:*]/.test(room.path)) return undefined;
   // Business-only pages belong to the merchant portal's own menu; its Merchant home and Business bank are the way in.
   if (room.business && room.path !== '/pay/merchant' && room.path !== '/bank/business') return undefined;
-  if (room.area === 'public') return 'Information';
+  if (room.area === 'public') return undefined;
   if (room.area === 'web3') return 'Web3';
   if (room.area === 'person') return 'Account';
   return room.door;
