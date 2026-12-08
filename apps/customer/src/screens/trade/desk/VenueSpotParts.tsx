@@ -148,7 +148,7 @@ export function SpotTables({
         <OrdersTable orders={null} test={status.test} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
-        <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
+        <p data-testid="venue-positions-na">{v('No open orders')}</p>
       </TabPanel>
     </div>
   );
