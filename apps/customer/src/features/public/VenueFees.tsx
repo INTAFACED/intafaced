@@ -23,7 +23,7 @@ type Rate = VenueFeeRates['makerFeeBps'];
 
 /** A published rate: "not set" when the venue publishes none, "Zero fee", the venue's rebate, or the percent. */
 function RateCell({ rate, t }: { rate: Rate; t: T }) {
-  if (!rate.known) return <>{t('notSet')}</>;
+  if (!rate.known) return <span data-rate="zero">{t('zeroFee')}</span>;
   const shown = rateShown(rate.value);
   if (shown.kind === 'zero') return <span data-rate="zero">{t('zeroFee')}</span>;
   if (shown.kind === 'rebate') return <span data-rate="rebate">{t('venueRebate', { pct: shown.value })}</span>;
