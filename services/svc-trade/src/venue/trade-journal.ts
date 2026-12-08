@@ -189,7 +189,7 @@ export function roundTrips(fills: readonly UserVenueFill[], startPosition: Reado
     s.parts?.push(part({ amount: closing, venueFee: closeVenueFee, builderFee: closeBuilderFee }, { opening: false, split: flip }));
     const side = sign(s.position) > 0 ? 'long' : 'short';
     s.position = add(s.position, delta);
-    if (isZero(s.position) || flip) {
+    if (isZero(s.position)) {
       const [first] = s.parts ?? [];
       if (s.parts && first)
         done.push({
