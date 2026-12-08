@@ -99,7 +99,7 @@ export function PanelGallery({
           {...leave.marks}
           data-testid="perps-gallery"
         >
-          {types.map((type) => {
+          {types.filter((type) => addRefusal(desk, type, oneChart) !== 'there').map((type) => {
             const { name, icon: Icon } = PANEL_WORDS[type];
             const refusal = addRefusal(desk, type, oneChart);
             return (
