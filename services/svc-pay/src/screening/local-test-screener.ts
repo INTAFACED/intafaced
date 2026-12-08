@@ -19,7 +19,7 @@ import {
  * itself. It screens nothing real, and it is refused unless APP_ENV is exactly `dev` or `test`.
  */
 export const SCREENING_SCREENER_ENV = 'PAY_SCREENING_SCREENER';
-export const LOCAL_TEST_SCREENER = 'local-test';
+const LOCAL_TEST_SCREENER = 'local-test';
 
 /** Blank installs nothing. A named screener this build does not have, or the test one outside dev and test, throws. */
 export function openScreeningScreener(input: {

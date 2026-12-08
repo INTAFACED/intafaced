@@ -27,7 +27,7 @@ function powMod(base: bigint, exp: bigint): bigint {
 }
 
 /** The uncompressed point of a compressed secp256k1 public key (y² = x³ + 7), as `0x04…`. */
-export function uncompressedPublicKey(compressed: Uint8Array): `0x04${string}` {
+function uncompressedPublicKey(compressed: Uint8Array): `0x04${string}` {
   if (compressed.length !== 33 || (compressed[0] !== 2 && compressed[0] !== 3)) throw new Error('not a compressed public key');
   const x = BigInt(`0x${Buffer.from(compressed.subarray(1)).toString('hex')}`);
   const rhs = mod(x ** 3n + 7n);

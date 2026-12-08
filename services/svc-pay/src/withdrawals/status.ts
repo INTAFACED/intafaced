@@ -1,7 +1,7 @@
 export type WithdrawalStateErrorCode = 'wallet.withdrawal_transition_refused' | 'wallet.withdrawal_status_unknown';
 
 /** A refused move or an unreadable stored value. Both are bugs in the caller, never user input, so they are not mapped to a client code. */
-export class WithdrawalStateError extends Error {
+class WithdrawalStateError extends Error {
   constructor(
     message: string,
     readonly code: WithdrawalStateErrorCode,
@@ -71,7 +71,7 @@ export function customerStatus(stored: string, failureCode?: string | null): Wit
  * Stored values a customer-vocabulary status matches today. A status no stored value can mean yet matches nothing
  * (an empty list), so a filter on it returns an empty page and never a wrong row.
  */
-export function storedStatusesFor(status: WithdrawalStatus): StoredWithdrawalStatus[] {
+function storedStatusesFor(status: WithdrawalStatus): StoredWithdrawalStatus[] {
   // A cancelled row is a `failed` row with the cancel code; the caller adds that code to the filter.
   if (status === 'canceled') return ['failed'];
   return (Object.entries(FROM_STORED) as Array<[StoredWithdrawalStatus, WithdrawalStatus]>).filter(([, v]) => v === status).map(([k]) => k);
@@ -101,7 +101,7 @@ const TRANSITIONS: Record<WithdrawalStatus, readonly WithdrawalStatus[]> = {
   canceled: [],
 };
 
-export function isLegalTransition(from: WithdrawalStatus, to: WithdrawalStatus): boolean {
+function isLegalTransition(from: WithdrawalStatus, to: WithdrawalStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }
 
@@ -133,21 +133,6 @@ export function assertStoredTransition(from: StoredWithdrawalStatus, to: StoredW
 export function assertStoredInternalTransition(from: StoredWithdrawalStatus, to: StoredWithdrawalStatus): void {
   if (from === 'pending' && (to === 'sent' || to === 'failed')) return;
   assertStoredTransition(from, to);
-}
-
-/** True once a transaction may have left: the hold must never be released from these states (ENGINE W-3). */
-export function broadcastPossible(status: WithdrawalStatus): boolean {
-  return status === 'dispatching' || status === 'broadcast' || status === 'confirming' || status === 'needs_review' || status === 'settled';
-}
-
-/** The hold may be released only where no broadcast can have happened. */
-export function mayReleaseHold(status: WithdrawalStatus): boolean {
-  return !broadcastPossible(status);
-}
-
-/** Final: nothing moves out of it. */
-export function isTerminal(status: WithdrawalStatus): boolean {
-  return TRANSITIONS[status].length === 0;
 }
 
 /**
