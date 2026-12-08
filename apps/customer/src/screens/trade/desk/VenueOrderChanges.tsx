@@ -230,9 +230,11 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
       setNote(null);
       draft.current ??= draftId();
       const intent = replacementOf(draft.current);
+      const key = keys.replace(owner, draft.current);
       const answer = await venue.preview(owner, intent);
       if (!answer.ok) return setNote({ tone: 'bad', text: t('Change refused', { detail: answer.message }), code: answer.code });
-      setReview({ intent, key: keys.replace(owner, draft.current), preview: answer.data.value });
+      setReview({ intent, key, preview: answer.data.value });
+      if (!split) await ask({ kind: 'replace_order', symbol: order.symbol, venueClientOrderId: cloid, order: intent }, { actionKey: key });
     });
 
   const confirm = () =>
