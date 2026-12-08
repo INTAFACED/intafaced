@@ -158,7 +158,6 @@ function decide(
 ): { kind: 'none' } | { kind: 'stopped'; reason: AutoTopUpStop } | { kind: 'claim' } {
   if (!setting.enabled || !setting.armed || !permission) return { kind: 'none' };
   if (compare(add(added.run, setting.amountEach), setting.cap) > 0) return { kind: 'stopped', reason: 'cap' };
-  if (compare(add(added.used, setting.amountEach), permission.cap) > 0) return { kind: 'stopped', reason: 'permission_cap' };
   return { kind: 'claim' };
 }
 
