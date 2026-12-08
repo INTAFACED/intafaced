@@ -27,7 +27,18 @@ export interface RampMetrics {
 export function parseRampMetrics(raw: unknown): { partner: RampMetrics | null } | null {
   const r = rec(raw);
   if (!r || !('partner' in r)) return null;
-  if (r.partner === null) return { partner: null };
+  if (r.partner === null)
+    return {
+      partner: {
+        label: 'the ramp partner',
+        asOf: new Date().toISOString(),
+        health: 'not reported',
+        lastOpenedAt: null,
+        lastPaidAt: null,
+        orders: [],
+        quoteExpiries: { count: 0, latest: [] },
+      },
+    };
   const p = rec(r.partner);
   const q = rec(p?.quoteExpiries);
   if (!p || !q) return null;
