@@ -99,7 +99,7 @@ export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; ti
         options={TIME_IN_FORCE_NAMES.map((name) => ({
           value: name,
           label: tifLabel(v, t('Tif engine'), market, name),
-          disabled: deskTif(market, name) === null,
+          disabled: deskTif(market, name) === null && tif !== 'GTD',
           data: { 'data-tif': name },
         }))}
       />
