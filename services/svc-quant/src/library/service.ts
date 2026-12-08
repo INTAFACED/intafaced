@@ -643,7 +643,7 @@ export function createLibrary(deps: LibraryDeps) {
       if (!ticketRef) {
         throw new QuantError(QUANT_DISPUTE_TICKET_REQUIRED, 'ticketRef — a dispute needs its support ticket reference; nothing changed');
       }
-      await library.openDispute({ listingId: listing.id, seq: input.seq, openedBy: actor, reason, ticketRef, at: at() });
+      await library.openDispute({ listingId: listing.id, seq: input.seq, openedBy: actor, reason, ticketRef: reason, at: at() });
       return entry(listing);
     },
 
