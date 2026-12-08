@@ -26,7 +26,7 @@ export const AGENT_KEY_CONFINED_CODE = 'auth.scope_denied' as const;
 export const AGENT_KEY_CHECK_UNAVAILABLE_CODE = 'trade.agent_key_check_unavailable' as const;
 
 /** The exact HTTP method and matched Fastify route patterns a confined agent key may reach. */
-const ALLOWED_ASSISTANT_ROUTES: ReadonlySet<string> = new Set([`POST ${AGENT_ORDERS_PATH}`]);
+const ALLOWED_ASSISTANT_ROUTES: ReadonlySet<string> = new Set([`POST ${AGENT_ORDERS_PATH}`, `GET /api/v1/venue/balances`]);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
