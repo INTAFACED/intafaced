@@ -705,7 +705,16 @@ export function Ticket({
       const room = now ? roomLeft(now) : null;
       const refused = v('Outcome refused', { detail: preview.message });
       setProblemCode(preview.code ?? null);
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      // Past the cap with room left: place what fits at once, so the person need not retype the size.
+      if (preview.code === 'trade.venue.open_interest_above_cap' && room !== null && parseAmount(room) > 0n) {
+        const placed = await run({ ...intent, amount: room });
+        hold(placed, intent);
+        setResult(placed);
+        answered(placed);
+        account.reload();
+      }
+      return;
     }
     setTierAccepted(false);
     setReview({
