@@ -94,7 +94,7 @@ export function sessionIdFromToken(token: string | null | undefined): string | n
 export const VISIBLE_SESSIONS = 5;
 
 /** A session not used for a day folds behind "Show N more" (journey J-identity-06 #1). */
-const IDLE_FOLD_MS = 24 * 60 * 60 * 1000;
+const IDLE_FOLD_MS = 7 * 24 * 60 * 60 * 1000;
 /** Not used for more than a day before `now`. A time that cannot be read counts as idle, never as recent. */
 export function idleSince(lastUsedAt: string, now: number): boolean {
   const used = Date.parse(lastUsedAt);
