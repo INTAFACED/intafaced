@@ -6,7 +6,7 @@ import { sealFromRow, sealSnapshot } from './governance-vote.js';
 import { TokenError, type ProposalKind, type ProposalRecord, type ProposalStatus } from './token-service.js';
 
 /** The only governance space. Further spaces are not this slice. */
-export const GOVERNANCE_SPACE_ID = 'ifc';
+const GOVERNANCE_SPACE_ID = 'ifc';
 
 const HANDLE_MAX = 200;
 
@@ -136,7 +136,7 @@ function gateFromParts(input: {
 }
 
 /** Env is used only when the stored row has not been published. Blank is unset. */
-export function proposerGateFromEnv(env: {
+function proposerGateFromEnv(env: {
   TOKEN_PROPOSER_RULE?: string;
   TOKEN_PROPOSAL_LIMIT?: string;
 }): { ok: true; gate: ProposerGate } | { ok: false; code: 'token.proposer_rule_unset' | 'token.proposal_limit_unset' } {
@@ -213,10 +213,7 @@ async function loadGate(
   return proposerGateFromEnv(process.env);
 }
 
-export function decideProposer(
-  gate: ProposerGate,
-  input: { userId: string; staked: Amount; asAdmin: boolean; existing: number },
-): ProposalAccess {
+function decideProposer(gate: ProposerGate, input: { userId: string; staked: Amount; asAdmin: boolean; existing: number }): ProposalAccess {
   const minStake = gate.kind === 'stake' && gate.minStake != null ? formatAmount(gate.minStake) : null;
   if (!input.asAdmin) {
     if (gate.kind === 'stake') {
@@ -319,14 +316,14 @@ const COUNTS_JOIN = `
   ) c ON c.proposal_id = p.id
 `;
 
-export function proposalSearchPattern(q: string | undefined): string | null {
+function proposalSearchPattern(q: string | undefined): string | null {
   if (q === undefined) return null;
   const trimmed = q.trim();
   if (trimmed === '') return null;
   return `%${trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-export function normalizeProposalTitle(title: string | undefined): string | null {
+function normalizeProposalTitle(title: string | undefined): string | null {
   if (title === undefined) return null;
   const trimmed = title.trim();
   if (trimmed === '') throw new TokenError('Proposal title is empty', 'token.proposal_title_invalid');

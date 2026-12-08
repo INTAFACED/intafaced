@@ -266,7 +266,7 @@ function identityUnavailable(status: number): boolean {
   return status >= 500 || status === 408 || status === 429;
 }
 
-export async function exchangeApiKeyOutcome(
+async function exchangeApiKeyOutcome(
   key: string,
   identityUrl: string,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,

@@ -130,7 +130,7 @@ export function publishedPublicTapeLimit(value: number | undefined | null): numb
 /** Blank / non-integer / out of 1..500 fills.mine / myFills limit refuse. Never invent 100. */
 export const TRADE_FILLS_MINE_LIMIT_UNSET = 'trade.fills_mine_limit_unset' as const;
 
-export const FILLS_MINE_LIMIT_MAX = 500;
+const FILLS_MINE_LIMIT_MAX = 500;
 
 export class FillsMineLimitUnsetError extends Error {
   constructor(
@@ -153,7 +153,7 @@ export function publishedFillsMineLimit(value: number | undefined | null): numbe
 /** Blank / non-integer / out of 1..500 orders.history / orderHistory limit refuse. Never invent 100. */
 export const TRADE_ORDER_HISTORY_LIMIT_UNSET = 'trade.order_history_limit_unset' as const;
 
-export const ORDER_HISTORY_LIMIT_MAX = 500;
+const ORDER_HISTORY_LIMIT_MAX = 500;
 
 export class OrderHistoryLimitUnsetError extends Error {
   constructor(

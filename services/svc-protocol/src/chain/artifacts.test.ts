@@ -637,7 +637,7 @@ describe('committed post-quantum account artefacts match the Solidity in this tr
   });
 });
 
-describe('the committed post-quantum account can approve a trading key, keep waited withdrawal addresses and send to them, and only that (J-wallet-27 #4, #5, #6)', () => {
+describe('the committed post-quantum account can approve a trading key, keep waited withdrawal addresses, send to them and remove a passkey, and only that (J-wallet-27 #4, #5, #6, #8)', () => {
   // Read from the committed file itself, so the check holds whatever names the artefact list carries.
   const committed = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
@@ -650,7 +650,20 @@ describe('the committed post-quantum account can approve a trading key, keep wai
     expect(approve?.inputs?.map((i) => i.type)).toEqual(['address', 'string', 'uint256', 'bool', 'bytes']);
     expect(approve?.stateMutability).toBe('nonpayable');
     const writes = abi.filter((e) => e.type === 'function' && !['view', 'pure'].includes(e.stateMutability ?? ''));
-    expect(writes.map((e) => e.name).sort()).toEqual(['addWithdrawalAddress', 'approveTradingKey', 'cancelWithdrawalAddress', 'withdraw']);
+    expect(writes.map((e) => e.name).sort()).toEqual([
+      'addWithdrawalAddress',
+      'approveTradingKey',
+      'cancelWithdrawalAddress',
+      'removePasskey',
+      'withdraw',
+    ]);
+  });
+
+  it('removes a passkey only with which one, a deadline and the other passkey’s signature; it adds no key and takes no payment', () => {
+    const abi = committed('PqAccount').abi;
+    const remove = abi.find((e) => e.type === 'function' && e.name === 'removePasskey');
+    expect(remove?.inputs?.map((i) => i.type)).toEqual(['bool', 'uint256', 'bytes']);
+    expect(remove?.stateMutability).toBe('nonpayable');
   });
 
   it('sends money out only with the address, an amount, a deadline, which passkey signed and the signature; it takes no payment', () => {

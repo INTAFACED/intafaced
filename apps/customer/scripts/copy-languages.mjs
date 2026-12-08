@@ -67,7 +67,7 @@ function walk(node, visit) {
  * One copy file's languages and the edits that take them out: `{ namespace, languages: { es: {...} }, late, edits }` for
  * each `defineCopy` whose languages can move. Edits are `[start, end, text]` in the source's own offsets.
  */
-export function splitCopy(file, code) {
+function splitCopy(file, code) {
   const { program, errors } = parseSync(file, code);
   if (errors.length) return [];
   const consts = new Map();
@@ -120,7 +120,7 @@ export function splitCopy(file, code) {
  * The copy file with its movable languages taken out. Each cut keeps its line breaks, so every line after it keeps its
  * number and the build's source maps (the journeys' reach recorder reads them) still point at the right lines.
  */
-export function withoutLanguages(code, splits) {
+function withoutLanguages(code, splits) {
   const edits = splits.flatMap((one) => one.edits).sort((a, b) => b[0] - a[0]);
   for (const [start, end, text] of edits) {
     const breaks = code.slice(start, end).split('\n').length - 1;
@@ -143,7 +143,7 @@ function copyFiles(dir) {
 }
 
 /** Each copy file under `src` whose languages can move, by its path. */
-export function copySplits(src) {
+function copySplits(src) {
   const splits = new Map();
   if (!existsSync(src)) return splits;
   for (const file of copyFiles(src)) {
@@ -159,7 +159,7 @@ export function copySplits(src) {
  * The language files for one script file, from the copy files in it: `{ files: { es: [name, source] }, namespaces }`, or
  * null when it holds no copy that moved. A file's name carries a hash of its text, as the build's own files do.
  */
-export function languageFiles(moduleIds, splits) {
+function languageFiles(moduleIds, splits) {
   const tables = {};
   const namespaces = [];
   for (const id of moduleIds) {
@@ -181,7 +181,7 @@ export function languageFiles(moduleIds, splits) {
  * The line a script file ends with: each language's file, beside it, with a loader that names it in plain text (so no
  * file of the app's own source holds an import of a computed address), and the catalogs it holds.
  */
-export function languageLine({ files, namespaces }) {
+function languageLine({ files, namespaces }) {
   const loaders = Object.entries(files).map(
     ([language, [name]]) => `${JSON.stringify(language)}: [${JSON.stringify(name)}, () => import(${JSON.stringify('./' + name)})]`,
   );

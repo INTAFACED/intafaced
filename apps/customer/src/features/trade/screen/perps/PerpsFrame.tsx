@@ -16,7 +16,7 @@ import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
 import { accountSheetAsked } from './account-sheet-address';
-import { useDeskOptions } from './options-state';
+import { drawsContract, useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
@@ -240,7 +240,7 @@ export function PerpsFrame(parts: DeskParts) {
     if (!wide && order) return void setPicked('order');
     ticket.show();
   });
-  const chartPair = !(options.contract !== null && holdsOptions(desk));
+  const chartPair = !(drawsContract(options) && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
   // The option ticket keeps its own foot (Review order, Cancel): the perpetual's Long/Short bar is not drawn over it.

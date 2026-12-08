@@ -5,7 +5,7 @@
 import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
 
 export { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider };
-export { discoverWallets, type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
+export { type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
 
 /** The chain the Web3 rooms work on until the owner says otherwise: Base Sepolia, which is not INTACHAIN. */
 export const APP_CHAIN_ID = 84532;

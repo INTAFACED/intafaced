@@ -4,6 +4,7 @@ import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { FlowTemplate, type Refusal } from '@intafaced/ui/lit/templates';
 import { approvalDigest, approvalOf, expiryOf, signedReturnLink, signerOf, type PqApproval, type PqSigner } from '../pq-approval';
 import { addressApprovalDigest, addressApprovalOf, type PqAddressApproval } from '../pq-address-approval';
+import { passkeyApprovalDigest, passkeyApprovalOf, type PqPasskeyApproval } from '../pq-passkey-approval';
 import { withdrawApprovalDigest, withdrawApprovalOf, type PqWithdrawApproval } from '../pq-withdraw-approval';
 import { postQuantumCopy, waitText } from '../post-quantum-copy';
 import { returnLink, visitOf } from '../signing-link';
@@ -35,8 +36,10 @@ function PqSigning(props: {
   title: string;
   what: string;
   rows: ReactNode;
+  /** A signer this approval can't take, named before anything goes back to the app. */
+  refuseSigner?: (by: PqSigner) => Refusal | null;
 }) {
-  const { visit, keys, digest, panel, title, what, rows } = props;
+  const { visit, keys, digest, panel, title, what, rows, refuseSigner } = props;
   const { t } = postQuantumCopy.useCopy();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -56,6 +59,8 @@ function PqSigning(props: {
         body: t('notThisAccountBody'),
         reference: 'not_this_account',
       });
+    const wrong = refuseSigner?.(by);
+    if (wrong) return setRefusal(wrong);
     setSigned({ by, href: signedReturnLink(window.location.href, visit, by, result.signature) });
   }
 
@@ -186,23 +191,56 @@ function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithd
   );
 }
 
+/** Removing one of the post-quantum account's two passkeys, signed by the other one (J-wallet-27 #8). */
+function PasskeySigning({ visit, approval }: { visit: string; approval: PqPasskeyApproval }) {
+  const { t } = postQuantumCopy.useCopy();
+  return (
+    <PqSigning
+      visit={visit}
+      keys={approval}
+      digest={passkeyApprovalDigest(approval)}
+      panel="pq-passkey-approve"
+      title={t('removeSignTitle')}
+      what={t('removeWhat')}
+      refuseSigner={(by) =>
+        by === approval.remove
+          ? { variant: 'refused', title: t('selfRemoveTitle'), body: t('selfRemoveBody'), reference: 'own_removal' }
+          : null
+      }
+      rows={
+        <>
+          <Row label={t('removedPasskey')} field="remove" value={approval.remove === 'main' ? t('main') : t('backup')} />
+          <Row label={t('passkeyKey')} field="key" value={approval.key} />
+          <Row label={t('address')} field="account" value={approval.account} />
+          <Row label={t('network')} field="chain" value={String(approval.chainId)} />
+          <Row label={t('approvalNumber')} field="nonce" value={approval.nonce} />
+          <Row label={t('approvalUntil')} field="deadline" value={localeDateTime(new Date(Number(approval.deadline) * 1000))} />
+        </>
+      }
+    />
+  );
+}
+
 interface Made {
   id: ArrayBuffer;
   publicKey: string;
 }
 
 /**
- * The separate signing page (J-wallet-27 #2, #4, #5, #6), on the app's `sign.` host: the person makes the passkey and the
+ * The separate signing page (J-wallet-27 #2, #4, #5, #6, #8), on the app's `sign.` host: the person makes the passkey and the
  * backup passkey of their post-quantum account here, and goes back to the app with the two public keys; later, one of them
- * approves what the account does: a trading key, adding or cancelling a withdrawal address, or a withdrawal.
+ * approves what the account does: a trading key, adding or cancelling a withdrawal address, a withdrawal, or
+ * removing the other passkey.
  */
 export function SigningPage() {
   const [asked] = useState(() => approvalOf(window.location.href));
   const [address] = useState(() => addressApprovalOf(window.location.href));
   const [withdrawal] = useState(() => withdrawApprovalOf(window.location.href));
+  const [passkey] = useState(() => passkeyApprovalOf(window.location.href));
   if (asked) return <ApprovalSigning visit={asked.visit} approval={asked.approval} />;
   if (address) return <AddressSigning visit={address.visit} approval={address.approval} />;
   if (withdrawal) return <WithdrawSigning visit={withdrawal.visit} approval={withdrawal.approval} />;
+  if (passkey) return <PasskeySigning visit={passkey.visit} approval={passkey.approval} />;
   return <TurnOnSigning />;
 }
 

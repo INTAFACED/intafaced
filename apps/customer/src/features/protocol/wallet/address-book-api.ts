@@ -63,12 +63,6 @@ export function forgetWalletSession(address: string): void {
   sessions.delete(address.toLowerCase());
 }
 
-/** Test seam: clears every remembered session. */
-export function resetWalletSessions(): void {
-  sessions.clear();
-  opening.clear();
-}
-
 /**
  * The session for `address`: the remembered one while it lasts, else a new one. The sign-in message goes through
  * `sign`, the wallet provider's own path: the plain-words sheet first, then the wallet, only after the person continues.

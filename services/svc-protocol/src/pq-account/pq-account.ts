@@ -64,6 +64,10 @@ const ACCOUNT_ABI = parseAbi([
   'function withdrawDigest(address to, uint64 amount, uint256 nonce, uint256 deadline) view returns (bytes32)',
   'function withdraw(address to, uint64 amount, uint256 deadline, bool byBackup, bytes signature)',
   'event Withdrawn(address indexed to, uint64 amount, uint256 nonce, bool byBackup)',
+  'function removePasskeyDigest(bytes32 key, bool backup, uint256 nonce, uint256 deadline) view returns (bytes32)',
+  'function removePasskey(bool backup, uint256 deadline, bytes signature)',
+  'event PasskeyRemoved(bytes32 indexed key, bool wasBackup, uint256 nonce)',
+  'error PasskeyGone()',
   'error AddressWaiting()',
   'error NoAmount()',
   'error OverDayLimit()',
@@ -94,6 +98,11 @@ const sameKey = () =>
 export async function readPqAccount(chain: PqAccountChain, factory: Address, owner: Address): Promise<ProtocolPqAccount | null> {
   const account = await chain.readContract({ address: factory, abi: PQ_FACTORY_ABI, functionName: 'accountOf', args: [owner] });
   if (account === zeroAddress) return null;
+  return readPqKeys(chain, account);
+}
+
+/** The account's two keys as the chain reports them; a removed one reads as 32 zero bytes. */
+async function readPqKeys(chain: PqAccountChain, account: Address): Promise<ProtocolPqAccount> {
   const [mainKey, backupKey] = await Promise.all([
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'mainKey' }),
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'backupKey' }),
@@ -249,6 +258,13 @@ export async function tradingKeyToSign({ chain, chainId, account, key, validUnti
   return { account, chainId, key: getAddress(key), name, nonce: String(nonce), deadline: String(deadline), digest: digest.toLowerCase() };
 }
 
+const passkeyRemoved = () =>
+  pqRefusal(
+    'FORBIDDEN',
+    'protocol.pq_passkey_removed',
+    'that passkey was removed from your account and approves nothing now; nothing was sent.',
+  );
+
 const PQ_REVERTED: Record<string, () => TRPCError> = {
   NotPqSignature: () =>
     pqRefusal(
@@ -258,6 +274,7 @@ const PQ_REVERTED: Record<string, () => TRPCError> = {
     ),
   Expired: () =>
     pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_expired', 'the signature’s time has passed; sign again. Nothing was sent.'),
+  PasskeyGone: () => passkeyRemoved(),
 };
 
 /**
@@ -563,4 +580,73 @@ export async function sendPqWithdrawal(
     txHash: receipt.transactionHash.toLowerCase(),
     sentAt: String(block.timestamp),
   };
+}
+
+/** A removed key reads as 32 zero bytes (PqAccount.removePasskey). */
+const REMOVED_KEY = `0x${'0'.repeat(64)}`;
+export type PqPasskey = 'main' | 'backup';
+const other = (which: PqPasskey): PqPasskey => (which === 'main' ? 'backup' : 'main');
+
+/**
+ * What the account's other passkey signs to remove one of its two passkeys (J-wallet-27 #8): the digest the account itself
+ * computes over the removed key, which one it is, this chain, the account, its next nonce and a deadline. Refused before
+ * anything is signed when that passkey is already removed, or the other one is, which leaves nothing to sign it.
+ */
+export async function removePasskeyToSign(prepare: { chain: PqAccountChain; chainId: number; account: Address; remove: PqPasskey }) {
+  const { chain, chainId, account, remove } = prepare;
+  const [keys, nonce, block] = await Promise.all([
+    readPqKeys(chain, account),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'nonce' }),
+    chain.getBlock(),
+  ]);
+  const key = remove === 'main' ? keys.mainKey : keys.backupKey;
+  const signer = remove === 'main' ? keys.backupKey : keys.mainKey;
+  if (key === REMOVED_KEY || signer === REMOVED_KEY) throw passkeyRemoved();
+  const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
+  const digest = await chain.readContract({
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'removePasskeyDigest',
+    args: [hex(key), remove === 'backup', nonce, deadline],
+  });
+  return { account, chainId, remove, key, nonce: String(nonce), deadline: String(deadline), digest: digest.toLowerCase() };
+}
+
+/**
+ * Hands the other passkey's post-quantum signature over removing one passkey to the relayer, and answers the account's
+ * keys as the chain then reports them, once the account's own PasskeyRemoved is in the receipt. The account checks the
+ * signature as the other passkey's and spends its nonce, so a second send of the same signature reverts and changes nothing.
+ */
+export async function sendRemovePasskey(
+  relayDeps: Relay,
+  account: Address,
+  input: { remove: PqPasskey; deadline: string; by: PqPasskey; signature: string },
+): Promise<ProtocolPqAccount> {
+  const { chain } = relayDeps;
+  if (input.by !== other(input.remove))
+    throw pqRefusal(
+      'BAD_REQUEST',
+      'protocol.pq_passkey_self',
+      'a passkey can’t approve its own removal; the other one does. Nothing was sent.',
+    );
+  const call = {
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'removePasskey',
+    args: [input.remove === 'backup', BigInt(input.deadline), hex(input.signature)],
+  } as const;
+  try {
+    await chain.simulateContract(call);
+  } catch (err) {
+    throw PQ_REVERTED[revertName(err) ?? '']?.() ?? err;
+  }
+  const sent = await relay(relayDeps, account, encodeFunctionData(call));
+  const receipt = await chain.waitForTransactionReceipt({ hash: sent, timeout: RECEIPT_MS }).catch(() => null);
+  const removed = receipt
+    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName: 'PasskeyRemoved', logs: receipt.logs }).some(
+        (log) => log.address.toLowerCase() === account.toLowerCase() && log.args.wasBackup === (input.remove === 'backup'),
+      )
+    : false;
+  if (!removed) throw pqRefusal('CONFLICT', 'protocol.pq_account_pending', 'it was sent and the chain has not reported it yet.');
+  return readPqKeys(chain, account);
 }

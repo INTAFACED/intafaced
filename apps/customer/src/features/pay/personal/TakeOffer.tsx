@@ -319,7 +319,7 @@ const clock = (at: Date) => localeTime(at, { hour: '2-digit', minute: '2-digit',
  * How long the service holds the reviewed quote, to the second. Once it ends the order cannot be placed from it: the
  * service would refuse `p2p.quote_expired`, so the button is off and a new quote is one click.
  */
-export function QuoteCountdown({
+function QuoteCountdown({
   endsAt,
   renewing,
   onRenew,

@@ -10,7 +10,7 @@ export const box = (testId: string) => ticket().querySelector<HTMLInputElement>(
 
 export const press = (name: string) => act(() => button(name)!.click());
 
-export const types = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
+const types = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 export const chooseType = (name: 'Limit' | 'Market') => {
   act(() => types().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
@@ -22,7 +22,3 @@ export const type = (el: HTMLInputElement, value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-
-export const NEW_PARTS = ['perps-ticket-size', 'perps-ticket-price', 'perps-ticket-estimate', 'perps-ticket-clear'];
-
-export const NEW_KEYS = ['Increase size', 'Decrease size', 'Increase price', 'Decrease price', 'Clear'];

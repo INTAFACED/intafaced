@@ -562,3 +562,30 @@ test('check 8: no list, a stale list, or a list that drops a live entry main hol
   assert.match(stillCatching(['c.test.ts'], edited, main, now)[0].why, /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/);
   assert.deepEqual(stillCatching([], null, null, now), []);
 });
+
+// A caught test renamed since its catch stays caught under its name now, and a list regenerated after the rename (which
+// names the file as it is now) does not read as dropping main's entry under the former name (project-state#4594).
+test('check 8: a catch follows its file through renames, and a regenerated list keeps it under its name now', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+  ];
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  const got = stillCatching(['a/features/z/x.test.ts', 'a/other.test.ts'], main, main, now, renames);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a/features/z/x.test.ts'],
+  );
+  assert.deepEqual(stillCatching(['a/features/z/x.test.ts'], main, main, now), []);
+  const regenerated = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/features/z/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
+  assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
+});

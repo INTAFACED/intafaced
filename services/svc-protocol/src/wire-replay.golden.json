@@ -91,6 +91,8 @@
     { "path": "networks.list", "type": "query", "caller": "public" },
     { "path": "portfolio.read", "type": "query", "caller": "jurisdiction" },
     { "path": "pqAccount.of", "type": "mutation", "caller": "service" },
+    { "path": "pqAccount.passkeyRemovePrepare", "type": "mutation", "caller": "scope" },
+    { "path": "pqAccount.passkeyRemoveSend", "type": "mutation", "caller": "scope" },
     { "path": "pqAccount.prepare", "type": "mutation", "caller": "scope" },
     { "path": "pqAccount.status", "type": "query", "caller": "scope" },
     { "path": "pqAccount.tradingKeyApprove", "type": "mutation", "caller": "scope" },

@@ -4,6 +4,8 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
@@ -23,6 +25,8 @@ import {
   pqRefusal,
   readPqAccount,
   readWithdrawalAddresses,
+  removePasskeyToSign,
+  sendRemovePasskey,
   sendPqWithdrawal,
   sendWithdrawalAddress,
   tradingKeyToSign,
@@ -182,6 +186,22 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
         const chain = deps.chain();
         const account = await ownPqAccount(chain, setting.factory, owner);
         return sendPqWithdrawal({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
+      });
+    }),
+    passkeyRemovePrepare: mountProtocolRecord(PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.passkeyRemovePrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return removePasskeyToSign({ chain, chainId: deps.chainId(), account: getAddress(account.address), remove: input.remove });
+      });
+    }),
+    passkeyRemoveSend: mountProtocolRecord(PROTOCOL_PQ_PASSKEY_REMOVE_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.passkeyRemoveSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendRemovePasskey({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
       });
     }),
   });

@@ -16,7 +16,7 @@
 
 export const IDENTITY_GROUNDING_UNWIRED = 'support.identity_grounding_unwired' as const;
 export const IDENTITY_GROUNDING_UNPROBED = 'support.identity_grounding_unprobed' as const;
-export const SUPPORT_STORE_UNPROBED = 'support.store_unprobed' as const;
+const SUPPORT_STORE_UNPROBED = 'support.store_unprobed' as const;
 
 export class IdentityGroundingUnwiredError extends Error {
   readonly code = IDENTITY_GROUNDING_UNWIRED;
@@ -72,15 +72,4 @@ export function supportHealthHonesty(input: {
     identityGroundingRefuse: identity.status === 'absent' ? identity.code : null,
     identity,
   };
-}
-
-/**
- * True when a svc-support compose block claims the identity grounding loop
- * (IDENTITY_URL) but does not pass the S2S secret. Tests must fail the real
- * file when this is true.
- */
-export function composePretendsGroundingLoopServing(svcSupportBlock: string): boolean {
-  const claimsIdentityLoop = /^\s+IDENTITY_URL\s*:/m.test(svcSupportBlock);
-  const hasSecret = /\*internal-secret/.test(svcSupportBlock) || /^\s+INTERNAL_SERVICE_SECRET\s*:/m.test(svcSupportBlock);
-  return claimsIdentityLoop && !hasSecret;
 }
