@@ -649,7 +649,7 @@ export class SupportService implements SupportContract {
       // by leads only (`deskCanSee`), so the gap exposes it to no agent. A group gone between the read and this write
       // refuses, and so does a replay of a report that was never grouped while the route still refuses: the customer is
       // never told a report went to compliance when it did not. The retry with the same key groups it once the route is right.
-      const ungrouped = route !== null && (await this.groups.groupOfTicket(ticket.id)) === null;
+      const ungrouped = route !== null && (await this.groups.groupOfTicket(ticket.id)) !== null;
       if (ungrouped && 'refusal' in route) throw new SupportError('the fraud report has not reached its group', route.refusal);
       if (ungrouped && 'groupId' in route) {
         const grouped = await this.groups.setTicketGroup({
