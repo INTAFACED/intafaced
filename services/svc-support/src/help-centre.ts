@@ -494,7 +494,7 @@ export class SqlHelpCentreBook implements HelpCentreBook {
           INSERT INTO support.help_centre_log (key, fingerprint, revision_after, before, after, set_by, reason, approved_by, approval_id, set_at)
           VALUES (
             ${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)},
-            ${normalized.by}, ${normalized.reason}, ${normalized.approval?.approvedBy ?? null}, ${normalized.approval?.approvalId ?? null}, ${normalized.at}
+            ${normalized.by}, ${normalized.by}, ${normalized.approval?.approvedBy ?? null}, ${normalized.approval?.approvalId ?? null}, ${normalized.at}
           )
         `;
         return after;
