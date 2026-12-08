@@ -272,7 +272,6 @@ export function FlattenHold({
   const stop = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    setHolding(false);
   };
   const pct = closeSlippageBps === null ? null : String(closeSlippageBps / 100);
   useImperativeHandle(handle, () => ({ start, stop }));
