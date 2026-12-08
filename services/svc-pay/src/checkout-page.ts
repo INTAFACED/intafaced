@@ -140,7 +140,7 @@ export type CheckoutPageState =
   | { kind: 'error'; message?: string };
 
 /** What the payer typed into the form, sent back into it when the page asks for one more answer. */
-export type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
+type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
 
 const METHOD_LABELS: Readonly<Record<(typeof CHECKOUT_METHODS)[number], string>> = {
   crypto: 'Crypto',
