@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
+import { IDENTITY_AUTH_REFRESH } from '@intafaced/contracts/identity-auth-procedures';
+import { callUrl } from '../shared/api-address';
+import { BOOT_READS_GLOBAL, DESK_PATH_LIST, SYMBOL_SLOT, bootReadUrls } from './early-reads';
 
 /** Where the layout preference lives (shared/preferences.ts, held equal by boot.test.ts); Simple unless it says Pro. */
 export const VIEW_KEY = 'intafaced.customer.view.v1';
@@ -69,6 +72,77 @@ export const BOOT_SCRIPT = `(function () {
 })();
 `;
 
+/** The session refresh's cross-tab lock and the page's globals (session-restore.ts, shared/api.ts), held equal by boot.test.ts. */
+export const REFRESH_LOCK = 'ifc-session-refresh';
+export const EARLY_REFRESH_GLOBAL = '__ifcEarlyRefresh';
+export const PRIMED_GLOBAL = '__ifcPrimed';
+/** How long the boot script waits for an answer to begin, as the app's refresh does (session-restore.ts REFRESH_TIMEOUT_MS). */
+const BOOT_WAIT_MS = 5000;
+
+/**
+ * On the desk's addresses, the boot script sends the page's boot refresh itself, then, with its token, the desk's
+ * opening reads (app/early-reads.ts): measured on the desk bench's phone, the refresh waited behind the desk's 80 files
+ * and the reads behind the app's start, about 2 s warm and 3.7 s cold. It sends what the app would: the refresh under
+ * the same cross-tab lock, which the app's first refresh then takes (EARLY_REFRESH_GLOBAL); each read keyed as the API
+ * client keys it, so the one part that asks for it takes it once, within the client's 10 s (PRIMED_GLOBAL). It keeps no
+ * token beyond those calls, writes nothing, and on any error of its own sends nothing more: the app sends as always.
+ */
+export function deskReadsScript(): string {
+  const urls = bootReadUrls();
+  return `(function () {
+  try {
+    if (${JSON.stringify(DESK_PATH_LIST)}.indexOf(location.pathname) < 0 || typeof fetch !== 'function' || typeof Map !== 'function') return;
+    var page = window;
+    var primed = page[${JSON.stringify(PRIMED_GLOBAL)}] || (page[${JSON.stringify(PRIMED_GLOBAL)}] = new Map());
+    var timed = function (url, init) {
+      var stop = new AbortController();
+      var wait = setTimeout(function () { stop.abort(); }, ${BOOT_WAIT_MS});
+      init.signal = stop.signal;
+      return fetch(url, init).then(
+        function (answer) { clearTimeout(wait); return answer; },
+        function () { clearTimeout(wait); return null; }
+      );
+    };
+    var send = function () {
+      return timed(${JSON.stringify(callUrl(IDENTITY_AUTH_REFRESH, undefined))}, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
+    };
+    var locks = navigator.locks;
+    var refresh = locks && typeof locks.request === 'function'
+      ? new Promise(function (resolve) {
+          var ran = false;
+          locks.request(${JSON.stringify(REFRESH_LOCK)}, function () { ran = true; var answer = send(); resolve(answer); return answer; })
+            .catch(function () { if (!ran) resolve(send()); });
+        })
+      : send();
+    page[${JSON.stringify(EARLY_REFRESH_GLOBAL)}] = refresh;
+    refresh.then(function (answer) { return answer && answer.ok ? answer.clone().json() : null; }).then(function (body) {
+      var token = body && body.result && body.result.data && body.result.data.accessToken;
+      if (typeof token !== 'string' || token === '') return;
+      var get = function (url) {
+        var answer = timed(url, { method: 'GET', credentials: 'same-origin', headers: { authorization: 'Bearer ' + token } });
+        primed.set('same-origin ' + token + ' ' + url, { at: performance.now(), response: answer });
+        return answer;
+      };
+      page[${JSON.stringify(BOOT_READS_GLOBAL)}] = true;
+      get(${JSON.stringify(urls.markets)}).then(function (answer) { return answer && answer.ok ? answer.clone().json() : null; }).then(function (list) {
+        var rows = list && Array.isArray(list.value) ? list.value : [];
+        var wanted = new URLSearchParams(location.search).get('symbol');
+        var perps = rows.filter(function (m) { return m && m.kind === 'perpetual' && typeof m.symbol === 'string'; });
+        var pick = perps.filter(function (m) { return m.symbol === wanted; })[0] || perps[0];
+        if (!pick) return;
+        var slot = new URLSearchParams({ s: pick.symbol }).toString().slice(2);
+        var market = ${JSON.stringify(urls.market)};
+        for (var j = 0; j < market.length; j++) get(market[j].split(${JSON.stringify(SYMBOL_SLOT)}).join(slot));
+      }).catch(function () {});
+      // The venue's markets went first: the market's own reads wait on its answer (early-reads.ts).
+      var reads = ${JSON.stringify(urls.reads)};
+      for (var i = 0; i < reads.length; i++) get(reads[i]);
+    }).catch(function () {});
+  } catch (e) {}
+})();
+`;
+}
+
 /**
  * Publishes the boot script under /assets/ with its own content hash (immutable like every asset, and index.html's only
  * script outside the module graph is still a same-origin /assets/ file) and loads it in index.html's head, after the
@@ -84,8 +158,9 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const fileName = `assets/boot-${createHash('sha256').update(BOOT_SCRIPT).digest('hex').slice(0, 10)}.js`;
-      this.emitFile({ type: 'asset', fileName, source: BOOT_SCRIPT });
+      const source = BOOT_SCRIPT + deskReadsScript();
+      const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
+      this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');

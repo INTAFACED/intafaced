@@ -15,6 +15,9 @@ import {
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
 import { uiMessage, type UiMessage } from './ui-copy';
+import { callUrl, primeUrl, restUrl, type PrimeRead } from './api-address';
+
+export type { PrimeRead };
 
 export type RefusalReason =
   'unauthorized' | 'forbidden' | 'not_mounted' | 'not_supported' | 'unreachable' | 'invalid_response' | 'aborted' | 'error' | 'uncertain';
@@ -99,7 +102,13 @@ export function authoredRefusal(reason: RefusalReason, messageCopy: UiMessage, s
  * aged is sent again. Nothing reads a primed answer but that one caller, so what a page shows is what it would have read.
  */
 const PRIMED_MS = 10_000;
-const primed = new Map<string, { at: number; response: Promise<Response | null> }>();
+type Primed = Map<string, { at: number; response: Promise<Response | null> }>;
+/**
+ * Where primed answers wait: one map on the page, shared with the boot script (app/boot.ts deskReadsScript), which sends
+ * the desk's reads before this file has even loaded. Its keys are `primedKey`'s.
+ */
+export const PRIMED_GLOBAL = '__ifcPrimed';
+const primed = ((globalThis as Record<string, unknown>)[PRIMED_GLOBAL] ??= new Map()) as Primed;
 const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
 function takePrimed(key: string): Promise<Response | null> | undefined {
   const kept = primed.get(key);
@@ -116,15 +125,6 @@ function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
     answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
   });
 }
-/** A procedure's GET address, as `call` sends a query. */
-const callUrl = (record: AppProcedure, input: unknown) =>
-  `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
-/** A REST read's address, as `rest` sends it. */
-const restUrl = (path: string, query: RestOptions['query'] = {}) => {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
-  return `/api/v1${path}${params.size ? `?${params}` : ''}`;
-};
 
 /** Picks a bearer for one call by procedure name. Set by the feature that holds such tokens; none by default. */
 export type ScopedBearer = (module: string, procedure: string) => string | undefined;
@@ -350,8 +350,8 @@ export function createApiClient(
      * (`{ record, input }`) or a REST read (`{ path, query }`), addressed exactly as `call` and `rest` address it. Resolves
      * to the raw response (null when it failed), which the primer may read only through `clone()`, before it settles.
      */
-    prime(read: { record: AppProcedure; input?: unknown } | { path: string; query?: RestOptions['query'] }): Promise<Response | null> {
-      const url = 'record' in read ? callUrl(read.record, read.input) : restUrl(read.path, read.query);
+    prime(read: PrimeRead): Promise<Response | null> {
+      const url = primeUrl(read);
       const token = options.token?.();
       const credentials = options.credentials ?? 'same-origin';
       const key = primedKey(url, token, credentials);
