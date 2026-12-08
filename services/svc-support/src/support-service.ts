@@ -989,7 +989,6 @@ export class SupportService implements SupportContract {
    */
   async readAccountState(input: { operatorId: string; ticketId: string }): Promise<SupportAccountGrounding> {
     return withSupportSpan('support.readAccountState', { op: 'readAccountState' }, async (span) => {
-      await this.assertDeskVisible(input.operatorId, input.ticketId);
       const ticket = await this.store.findById(input.ticketId);
       if (!ticket) throw ticketNotFound();
 
