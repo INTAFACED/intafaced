@@ -133,7 +133,8 @@ export function Border({
         const shortcut = e.altKey || e.ctrlKey || e.metaKey;
         if ((e.key !== back && e.key !== on) || shortcut) return;
         e.preventDefault();
-        settle(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
+        const next = moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1));
+        if (!drawSplits(e.currentTarget.closest<HTMLElement>('.pd-room'), next)) settle(next);
       }}
     />
   );
