@@ -12,7 +12,17 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, runsAlone, runsFirst, testFiles } from './tooling-tests.mjs';
+import {
+  NEEDS_BUILD,
+  RUN_CONTEXT,
+  failedTests,
+  failureSummary,
+  runFiles,
+  runsAlone,
+  runsFirst,
+  testFiles,
+  untilExists,
+} from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -187,6 +197,35 @@ test('a planted hang (a server left listening) is stopped at its own limit and n
     assert.notEqual(hang.status, 0);
     assert.equal(fine.status, 0, fine.output);
     assert.match(fine.output, /^# pass 1$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file marked alone waits for aloneAfter (gates.mjs: the gates beside the tooling tests have ended)', async () => {
+  const dir = plant({ 'a.test.mjs': logged('a', 0), 'b.test.mjs': logged('b', 0) });
+  try {
+    const marker = join(dir, 'beside-done');
+    const opts = { cwd: dir, env, alone: ['b.test.mjs'], atOnce: 2 };
+    // The marker never comes: b waits past the whole run's limit and is reported not run, never run beside the gates.
+    const held = await runFiles(['a.test.mjs', 'b.test.mjs'], { ...opts, timeoutMs: 3000, aloneAfter: untilExists(marker, 60_000, 50) });
+    assert.deepEqual(
+      held.map((r) => [r.file, r.status, Boolean(r.notRun)]),
+      [
+        ['a.test.mjs', 0, false],
+        ['b.test.mjs', null, true],
+      ],
+    );
+    // Once it is there, b runs.
+    writeFileSync(marker, '');
+    const freed = await runFiles(['a.test.mjs', 'b.test.mjs'], { ...opts, aloneAfter: untilExists(marker, 60_000, 50) });
+    assert.deepEqual(
+      freed.map((r) => [r.file, r.status]),
+      [
+        ['a.test.mjs', 0],
+        ['b.test.mjs', 0],
+      ],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -41,7 +41,8 @@
  *        another ref (a stacked branch). An unreadable diff runs everything. CI and main never pass the flag: they
  *        keep the full run (U4, project-state #1574).
  */
-import { readdirSync, existsSync, readFileSync } from 'node:fs';
+import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
@@ -580,17 +581,49 @@ export const GATE_OUTPUT_MAX = 64 * 1024 * 1024;
 
 const RUN_AS_SCRIPT = process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 
+/** The gate that runs beside the rest, and those that run after it (runGates). */
+export const BESIDE = 'tooling-tests';
+export const AFTER_TOOLING_TESTS = new Set(['money-property-mutation']);
+
 if (RUN_AS_SCRIPT) await main();
 
+/**
+ * The tooling tests take most of the step (220 of 270 s on main run 48079778796, project-state#4566), so the other gates
+ * run one at a time beside them, not after. Two things keep them apart. A gate in AFTER_TOOLING_TESTS writes into the
+ * checkout (money-property-mutation rewrites packages/ledger-client/src/money.ts while it runs), so it runs once the
+ * tooling tests have ended. And the tooling tests' alone files (they take the checkout's index.lock or fetch into its
+ * .git) wait for the gates beside them to end: gates.mjs writes the file TOOLING_TESTS_ALONE_AFTER names.
+ */
+export async function runGates(gates, run = runGate) {
+  const results = Array.from({ length: gates.length });
+  const at = (g) => gates.indexOf(g);
+  const pole = gates.find((g) => g.id === BESIDE);
+  const dir = mkdtempSync(join(tmpdir(), 'gates-'));
+  const marker = join(dir, 'beside-done');
+  try {
+    const poleRun = pole ? run(pole, { TOOLING_TESTS_ALONE_AFTER: marker }) : null;
+    try {
+      for (const g of gates) if (g !== pole && !AFTER_TOOLING_TESTS.has(g.id)) results[at(g)] = await run(g);
+    } finally {
+      writeFileSync(marker, '');
+    }
+    if (pole) results[at(pole)] = await poleRun;
+    for (const g of gates) if (AFTER_TOOLING_TESTS.has(g.id)) results[at(g)] = await run(g);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return results;
+}
+
 /** One gate as its own process: whether it passed, what it printed and how long it took. */
-export function runGate(gate) {
+export function runGate(gate, env = undefined) {
   const started = process.hrtime.bigint();
   return new Promise((done) => {
     // The default 1 MB cut the tooling tests' output before its `not ok` lines (CI run 43623577056, 14 Nov).
     execFile(
       process.execPath,
       [join(ROOT, gate.script), ...(gate.args ?? [])],
-      { encoding: 'utf8', cwd: ROOT, maxBuffer: GATE_OUTPUT_MAX },
+      { encoding: 'utf8', cwd: ROOT, maxBuffer: GATE_OUTPUT_MAX, env: env && { ...process.env, ...env } },
       (err, stdout, stderr) => {
         if (!err && stderr) process.stderr.write(stderr);
         done({
@@ -632,9 +665,9 @@ async function main() {
   const advisoryNoise = [];
   let totalMs = 0;
 
-  // One gate at a time.
-  const results = [];
-  for (const gate of gates) results.push(await runGate(gate));
+  const began = Date.now();
+  const results = await runGates(gates);
+  const wallMs = Date.now() - began;
 
   for (const [i, gate] of gates.entries()) {
     const { ok, output, ms } = results[i];
@@ -682,5 +715,5 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${totalMs}ms total\n`);
+  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${totalMs}ms total, ${wallMs}ms wall (the tooling tests beside the rest)\n`);
 }

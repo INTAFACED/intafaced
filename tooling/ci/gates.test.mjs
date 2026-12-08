@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { GATES, NOT_GATES, gateAnnotation, gatesToRun, changedSinceMain } from './gates.mjs';
+import { GATES, NOT_GATES, gateAnnotation, gatesToRun, changedSinceMain, runGates, AFTER_TOOLING_TESTS, BESIDE } from './gates.mjs';
+import { existsSync } from 'node:fs';
 
 const ids = (gates) => gates.map((g) => g.id);
 const allButTooling = ids(GATES).filter((id) => id !== 'tooling-tests');
@@ -135,4 +136,35 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
   } finally {
     r.done();
   }
+});
+
+test('the tooling tests run beside the other gates; a gate writing the checkout runs after them; results keep the list order (project-state#4566)', async () => {
+  for (const id of [BESIDE, ...AFTER_TOOLING_TESTS])
+    assert.ok(
+      GATES.some((g) => g.id === id),
+      `${id} is a gate`,
+    );
+  const gates = [{ id: 'a' }, { id: BESIDE }, { id: 'money-property-mutation' }, { id: 'b' }];
+  const log = [];
+  let marker = null;
+  const run = async (g, env) => {
+    log.push(`start ${g.id}`);
+    if (g.id === BESIDE) {
+      marker = env.TOOLING_TESTS_ALONE_AFTER;
+      // Its alone files wait for the marker: the gates beside it have all ended by then.
+      while (!existsSync(marker)) await new Promise((r) => setImmediate(r));
+      log.push('marker seen');
+    } else await new Promise((r) => setImmediate(r));
+    log.push(`end ${g.id}`);
+    return { ok: true, output: g.id, ms: 1 };
+  };
+  const results = await runGates(gates, run);
+  assert.deepEqual(
+    results.map((r) => r.output),
+    ['a', BESIDE, 'money-property-mutation', 'b'],
+  );
+  assert.deepEqual(log.slice(0, 2), ['start tooling-tests', 'start a'], 'the tooling tests start first, the rest beside them');
+  assert.ok(log.indexOf('end b') < log.indexOf('marker seen'), log.join(', '));
+  assert.ok(log.indexOf('end tooling-tests') < log.indexOf('start money-property-mutation'), log.join(', '));
+  assert.ok(!existsSync(marker), 'its marker folder is removed');
 });

@@ -255,7 +255,16 @@ function runFile(file, { cwd = ROOT, timeoutMs = FILE_TIMEOUT_MS, env = process.
  */
 export async function runFiles(
   files,
-  { alone = [], first = [], atOnce = AT_ONCE, timeoutMs = TIMEOUT_MS, fileTimeoutMs = FILE_TIMEOUT_MS, cwd = ROOT, env } = {},
+  {
+    alone = [],
+    first = [],
+    atOnce = AT_ONCE,
+    timeoutMs = TIMEOUT_MS,
+    fileTimeoutMs = FILE_TIMEOUT_MS,
+    cwd = ROOT,
+    env,
+    aloneAfter = null,
+  } = {},
 ) {
   const deadline = Date.now() + timeoutMs;
   const results = new Map();
@@ -274,8 +283,22 @@ export async function runFiles(
       while (queue.length) await one(queue.shift());
     }),
   );
+  if (aloneAfter && files.some((f) => alone.includes(f))) await aloneAfter;
   for (const f of files.filter((f) => alone.includes(f))) await one(f);
   return files.map((f) => results.get(f));
+}
+
+/**
+ * TOOLING_TESTS_ALONE_AFTER names a file the alone files wait for (gates.mjs writes it once the gates it runs beside
+ * this one have ended: they run git in the checkout, and an alone file takes its index.lock or fetches into its .git).
+ * The wait ends at the whole run's limit at the latest, which then reports the alone files not run.
+ */
+export function untilExists(file, ms = TIMEOUT_MS, everyMs = 200) {
+  const end = Date.now() + ms;
+  return new Promise((done) => {
+    const look = () => (existsSync(file) || Date.now() >= end ? done() : setTimeout(look, everyMs));
+    look();
+  });
 }
 
 /** One file's verdict line: what stopped it, or its counts. */
@@ -303,7 +326,8 @@ async function main() {
   const started = Date.now();
   const alone = files.filter((f) => runsAlone(readFileSync(join(ROOT, f), 'utf8')));
   const first = files.filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
-  const results = await runFiles(files, { alone, first });
+  const after = process.env.TOOLING_TESTS_ALONE_AFTER;
+  const results = await runFiles(files, { alone, first, aloneAfter: after ? untilExists(after) : null });
   const seconds = Math.round((Date.now() - started) / 1000);
   const total = { pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
   const bad = [];
