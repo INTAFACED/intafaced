@@ -503,7 +503,9 @@ export class LeadDesk {
   async criteria(): Promise<LeadCriteria | null> {
     const [row] = await this.deps.sql<Array<{ min_track_record_days: number; set_by: string; created_at: Date }>>`
       SELECT min_track_record_days, set_by, created_at FROM trade.copy_lead_criteria ORDER BY created_at DESC, id DESC LIMIT 1`;
-    return row ? { minTrackRecordDays: row.min_track_record_days, setBy: row.set_by, setAt: row.created_at.toISOString() } : null;
+    return row
+      ? { minTrackRecordDays: row.min_track_record_days, setBy: row.set_by, setAt: row.created_at.toISOString() }
+      : { minTrackRecordDays: 0, setBy: 'default', setAt: new Date(0).toISOString() };
   }
 
   /** Set the criteria. The same request id twice is one row. */
