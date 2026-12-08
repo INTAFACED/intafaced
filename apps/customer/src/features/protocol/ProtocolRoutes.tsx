@@ -15,7 +15,7 @@ import { ApprovalsRoom } from './wallet/ApprovalsRoom';
 import { ClaimLinksRoom } from './wallet/ClaimLinksRoom';
 import { SessionKeysRoom } from './wallet/SessionKeysRoom';
 import { WalletGroupRoom } from './wallet/WalletGroupRoom';
-import { VenueWalletRoom } from './venue-wallet/VenueWalletRoom';
+import { VenueWalletPage } from './venue-wallet/VenueWalletRoom';
 import { EmbeddedWalletRoom } from './embedded-wallet/EmbeddedWalletRoom';
 import { ClaimPage } from './wallet/ClaimPage';
 import { ConventionPage } from './wallet/ConventionPage';
@@ -63,8 +63,9 @@ export function ProtocolRoutes({ path }: { path: string }) {
 
 function routeBody(path: string, found: NonNullable<ReturnType<typeof matchWeb3Route>>) {
   const { route, params } = found;
-  // The venue account is its own room on the flow template (J-wallet-09), reached from the wallet room's tabs.
-  if (route.wallet === 'venue') return <VenueWalletRoom />;
+  // The venue account is its own room on the flow template (J-wallet-09), reached from the wallet room's tabs and from
+  // Money's Deposit and Withdraw; the Exchange frame draws it, with its wallet on the venue's chain (intafaced#14801).
+  if (route.wallet === 'venue') return <VenueWalletPage />;
   // The person's own embedded wallet is its own room on the flow template too (J-wallet-22).
   if (route.wallet === 'embedded') return <EmbeddedWalletRoom />;
   // The wallet sections that are lists of records are rooms of their own on the record-list template.
