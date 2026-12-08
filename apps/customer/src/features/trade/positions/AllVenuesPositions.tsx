@@ -1350,7 +1350,7 @@ function SubAccountCard({
   const venue = useVenueApi();
   const headers = useHeaders();
   const positions = usePolled(
-    (signal) => venue.positions(owner, signal, { venueId: v.id, subAccount: id }),
+    (signal) => venue.positions(owner, signal, { venueId: v.id }),
     `sub-p:${owner}:${v.id}:${id}`,
     VENUE_POLL_MS,
   );
