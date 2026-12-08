@@ -259,7 +259,7 @@ export class GuestRequests {
     const origin = this.origin();
     if (!this.door.configured || origin === null) {
       await this.settle(row, 'pending_delivery', 'vendor.email');
-      throw notConnected();
+      throw new SupportError('the verification email could not be sent', SUPPORT_GUEST_DELIVERY_UNKNOWN);
     }
     let status: Row['status'] = 'delivery_unknown';
     let code: string | null = SUPPORT_GUEST_DELIVERY_UNKNOWN;
