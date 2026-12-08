@@ -69,7 +69,6 @@ const isLineOrder = (order: VenueOrder, symbol: string) =>
  */
 export function chartOrderRefusal(market: VenueMarket, venueName: string, t: T): string | null {
   const at = { symbol: market.symbol, venue: venueName };
-  if (market.status === 'halted') return t('Off halted', at);
   if (market.status === 'cancel_only') return t('Off cancel only', at);
   if (market.status === 'delisted') return t('Off delisted', at);
   if (market.listing?.routing === 'stop') return t('Off routing stopped', at);
