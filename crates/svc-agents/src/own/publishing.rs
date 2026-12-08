@@ -67,9 +67,6 @@ pub fn check_surfaces(names: &[&str]) -> Result<Vec<&'static str>, OwnRefusal> {
                 [("surface", (*name).to_owned())],
             ));
         };
-        if let Some(code) = forbidden_code(surface) {
-            return Err(OwnRefusal::with(code, [("surface", (*surface).to_owned())]));
-        }
         if !chosen.contains(surface) {
             chosen.push(surface);
         }
