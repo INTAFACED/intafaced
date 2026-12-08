@@ -70,7 +70,7 @@ export async function revokeAllApiKeys(
         `
         : await sql<Array<{ id: string }>>`
           UPDATE api_keys
-          SET revoked = true, revoked_at = now(), revoked_cause = 'owner'
+          SET revoked_at = now(), revoked_cause = 'owner'
           WHERE user_id = ${named} AND revoked = false
           RETURNING id
         `;
