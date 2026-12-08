@@ -786,7 +786,7 @@ fn dispose(
         picked = open
             .iter()
             .copied()
-            .find(|i| book.lot(*i).is_some_and(|l| l.lot.id == want));
+            .find(|i| book.lot(*i).is_some_and(|l| l.lot.acquire_tx_id == want));
         if picked.is_none() {
             residuals.push(TAX_LOT_PICK_UNUSABLE);
         }
