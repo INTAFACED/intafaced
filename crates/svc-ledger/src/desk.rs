@@ -375,8 +375,9 @@ pub fn operator_tx_get(store: &Store, actor: Actor<'_>, tx_id: &str) -> Result<J
     record_lookup(store, actor, "transaction", tx_id, "transaction.read")?;
     let pool = store.pool()?;
     Ok(with_client(pool, |c| {
-        let tx = book(tx_by_id(c, tx_id))?
-            .ok_or_else(|| ledger(TX_NOT_FOUND, format!("no transaction {tx_id}")))?;
+        let Some(tx) = book(tx_by_id(c, tx_id))? else {
+            return Ok(obj(vec![("found", Json::Bool(false)), ("txId", Json::str(tx_id))]));
+        };
         let booking = booking_of(c, &tx)?;
         let (reversed_by, reverses) = reversal_links(c, &tx)?;
         let mut body = vec![
