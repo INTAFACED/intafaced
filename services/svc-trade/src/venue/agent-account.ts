@@ -778,7 +778,7 @@ export class AgentAccounts {
           409,
         );
       }
-      if (direction === 'into_sub_account') {
+      if (direction === 'out_of_sub_account') {
         const { movedIn, movedOut } = netFunding(moves);
         try {
           assertAgentFundingWithinCap(this.capOf(locked), movedIn, movedOut, amount);
