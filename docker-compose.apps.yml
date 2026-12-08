@@ -281,10 +281,16 @@ services:
   # no DATABASE_URL (a position we hold is custody) and no
   # INTERNAL_SERVICE_SECRET (that secret is what reaches ledger.post).
   # custody-scan covers the source; this covers the deployment.
+  # The Rust binary (crates/svc-dex), its own image, like svc-tax's. Its orders, spent nonces and sign-outs are files
+  # in the container's temporary directory (DEX_ORDER_STORE_DIR unset), as the TypeScript service kept them.
   svc-dex:
-    <<: *app
+    image: intafaced/svc-dex:dev
+    build:
+      context: .
+      dockerfile: crates/svc-dex/Dockerfile
+    restart: unless-stopped
     container_name: intafaced-svc-dex
-    command: ['node', 'services/svc-dex/dist/index.js']
+    command: ['/app/svc-dex']
     environment:
       <<: [*service-env, *edge-secret]
       SERVICE_NAME: svc-dex
@@ -318,7 +324,9 @@ services:
       DEX_EXTERNAL_VENUES: '${DEX_EXTERNAL_VENUES:-[]}'
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4010']
-    healthcheck: *healthcheck
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4010/health']
     # No schema and no bus: it reads projections and quotes. Depending on
     # svc-matching would be wrong — a DEX whose front door needs the CENTRALISED
     # engine alive to answer is not much of a DEX.
