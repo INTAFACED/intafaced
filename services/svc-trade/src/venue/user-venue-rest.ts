@@ -1128,7 +1128,10 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: `${venue.venue.displayName} reads no market margin account`,
         });
-      return venue.marketMargin(a, q.symbol);
+      const mm = await venue.marketMargin(a, q.symbol);
+      // The figures of the collateral asset as the account holds it, so the panel matches the balances page.
+      const held = (await venue.balances(a)).value.find((b) => b.asset === mm.value.collateralAsset);
+      return held ? { ...mm, value: { ...mm.value, free: held.free, locked: held.locked, total: held.total } } : mm;
     },
     // J-derivatives-27 #9 #10: the person's settlements in a market deployer's halt or a split, as the venue records them.
     '/api/v1/venue/settlements': async (d, q, { account: a }) => {
