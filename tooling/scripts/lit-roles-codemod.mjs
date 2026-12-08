@@ -27,12 +27,12 @@ import { KIT_CONFIG } from '../ci/look-gate/kit-set.mjs';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 /** The old names (kit-set.mjs OLD_NAMES), as a regular expression's source. */
-export const OLD_NAMES = KIT_CONFIG.oldNames;
+const OLD_NAMES = KIT_CONFIG.oldNames;
 const OLD = new RegExp(`^${OLD_NAMES}$`);
 const REM_PX = 14;
 
 /** The declarations of one block of a stylesheet, by its exact header. */
-export function blockVars(css, header) {
+function blockVars(css, header) {
   const at = css.indexOf(`${header} {\n`);
   if (at < 0) throw new Error(`no block ${header}`);
   const body = css.slice(at + header.length + 3, css.indexOf('\n}', at));
@@ -76,7 +76,7 @@ const MARKET = {
  * Every rename, from the generated lit.css: `{ [oldName]: replacement }`, the replacement a CSS value. `overridden` is
  * the set of `--lit-*` roles some room re-values, which a rename to a root value must not read.
  */
-export function renames(litCss, overridden) {
+function renames(litCss, overridden) {
   const today = blockVars(litCss, ":root[data-look='lit']");
   const look = blockVars(litCss, ":root:where([data-look='lit'])");
   const out = {};
@@ -110,7 +110,7 @@ export function renames(litCss, overridden) {
 }
 
 /** The `--lit-*` roles the app re-values in a scope: a stylesheet's declaration, a style object's key or `setProperty`. */
-export function overriddenRoles(texts) {
+function overriddenRoles(texts) {
   const out = new Set();
   for (const t of texts)
     for (const m of t.matchAll(/(--lit-[a-z0-9-]+)['"]?\s*:(?!:)|setProperty\(\s*['"](--lit-[a-z0-9-]+)/g)) out.add(m[1] ?? m[2]);
