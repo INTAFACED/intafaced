@@ -17,7 +17,6 @@ const FOUND = [
   ['tooling/scripts/mvn-run.mjs', 'svc-fix'],
   ['tooling/ci/journey-seal.mjs', 'svc-wallet'],
   ['tooling/ci/cross-package-reads.mjs', 'svc-bar'],
-  ['services/svc-dex/src/quote/market-data-source.ts', 'svc-connect'],
   ['apps/admin/src/lib/ops-desk/catalog.ts', 'svc-predict'],
 ];
 

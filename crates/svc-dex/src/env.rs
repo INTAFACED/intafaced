@@ -58,7 +58,7 @@ pub struct DexEnv {
 fn optional_int(f: &mut Fields<'_>, name: &str, lo: i64, hi: i64) -> Option<i64> {
     let v = f
         .blank(name)
-        .map(|v| coerce_int(v, Some((lo, true)), Some(hi)))
+        .map(|v| coerce_int(v, Some((lo, false)), Some(hi)))
         .transpose();
     f.field(name, v, None)
 }

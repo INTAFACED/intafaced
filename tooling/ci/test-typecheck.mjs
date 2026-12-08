@@ -127,9 +127,6 @@ const PINNED = {
   // 1 — packages/db
   'packages/db': [[1, "src/db.test.ts | TS2339 | Property 'dbCredentials' does not exist on type 'Config'."]],
 
-  // 1 — services/svc-dex
-  'services/svc-dex': [[1, "src/quote/adapters.test.ts | TS2552 | Cannot find name 'RequestInfo'. Did you mean 'RequestInit'?"]],
-
   // 4 — services/svc-identity
   'services/svc-identity': [
     [

@@ -1,7 +1,7 @@
-//! The wire replay (`services/svc-dex/src/wire-replay.test.ts`): every call the TypeScript router mounts, each with its
+//! The wire replay (the TypeScript service's `wire-replay.test.ts`): every call the TypeScript router mounted, each with its
 //! own inputs and six generic ones, five callers and two set-ups (every owner value blank; every owner value set, with
 //! one live fake venue, a read hide list and the internal book on), answered by this door and held byte for byte to the
-//! TypeScript's recording, `services/svc-dex/src/wire-replay.golden/`. The clock and the screening list are the
+//! TypeScript's recording, `tests/fixtures/wire-replay.golden/`. The clock and the screening list are the
 //! recording's. Recorded error bodies carry `"stack":"<stack>"`, dropped on reading as the TypeScript test drops it; a
 //! venue's `latencyMs` is the wall-clock time its read took, set to 0 on both sides.
 
@@ -39,7 +39,7 @@ fn now() -> Instant {
 }
 
 fn golden_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../services/svc-dex/src/wire-replay.golden")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wire-replay.golden")
 }
 
 fn amt(s: &str) -> Amount {

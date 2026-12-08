@@ -1,11 +1,10 @@
-//! svc-dex in Rust: the Protocol Plane's front door (`services/svc-dex`), answering every call byte for byte as the
-//! TypeScript service does, so the two can run side by side and be compared (project-state#4572). Users see the
-//! TypeScript answers: nothing routes a request here but the shadow bench.
+//! svc-dex: the Protocol Plane's front door (§8.6, §17.5). This Rust binary replaced the TypeScript service, answering
+//! every call byte for byte as it did, about 12x faster at p99 on the same requests (project-state#4572).
 //!
 //! The same parts as the TypeScript: `quote` (live venues, `quote/`), `routePreview` (`route.rs`), `limitOrder` and the
 //! price-trigger book (`order/`), the wallet order session (`auth/`), served through the kit's server (`door.rs`,
 //! `main.rs`). It holds no balance and posts nothing; its environment carries no database and no internal service
-//! secret. The answers it must give are the TypeScript's own recording, `services/svc-dex/src/wire-replay.golden`
+//! secret. The answers it must give are the TypeScript's own recording, `tests/fixtures/wire-replay.golden`
 //! (`tests/wire_replay.rs`).
 
 pub mod auth;

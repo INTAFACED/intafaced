@@ -1,6 +1,5 @@
-//! The svc-dex process (`index.ts`): reads its environment, opens the order book and the session store beside it,
-//! starts the keeper when its interval is published, and serves `/health`, `/ready` and `/trpc` until SIGTERM or
-//! SIGINT. Only the shadow bench routes a request here (project-state#4572).
+//! The svc-dex process: reads its environment, opens the order book and the session store beside it, starts the keeper
+//! when its interval is published, and serves `/health`, `/ready` and `/trpc` until SIGTERM or SIGINT.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

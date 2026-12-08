@@ -7,17 +7,16 @@
  *    finalized = H - finalityDepth; the adapter rightly refuses any book above
  *    finalized, so every healthy head was refused as reorg_unconfirmed and the
  *    protocol DEX could never quote.
- * 3. Done bar: real Indexer + router (memory chain, finalityDepth 1) composed
- *    with the real IndexerQuoteVenue returns depth from a finalized book. The
- *    adapter's refusal of unfinalized books stays (svc-dex is not touched).
- *    The book is as of finalizedHeight, never includes a block above it, and a
- *    reorg above finalized leaves it unchanged.
+ * 3. Done bar: the real Indexer + router (memory chain, finalityDepth 1)
+ *    serve the book as of finalizedHeight, never include a block above it, and
+ *    a reorg above finalized leaves it unchanged. svc-dex's side, that its venue
+ *    prices a book at finalizedHeight and refuses one above it, is
+ *    crates/svc-dex/tests/indexer_venue.rs.
  * 4. Class M
  * 5. Paths: services/svc-indexer/src/router.ts, projection stores;
- *    services/svc-dex/src/quote/indexer-venue.ts
+ *    crates/svc-dex/src/quote/venue.rs
  * 6. RED on 94403f7a: indexedHeight 2, finalizedHeight 1, book asOfHeight 2 → reorg_unconfirmed
  */
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryProjectionStore } from './projection/memory-store.js';
@@ -25,26 +24,6 @@ import { MemoryChainSource } from './chain/memory-source.js';
 import { Indexer } from './indexer.js';
 import { createIndexerRouter } from './router.js';
 import type { ChainEvent } from './chain/source.js';
-
-/**
- * svc-dex's REAL adapter, loaded by path at run time. A static import would put
- * svc-dex sources under this package's `rootDir` and fail the tests' typecheck
- * (TS6059), and svc-indexer must not take a package dependency on its consumer.
- * Only the slice of the adapter this file calls is typed.
- */
-interface QuoteVenue {
-  depth(symbol: string, limit: number): Promise<{ asks: readonly unknown[]; bids: readonly unknown[] }>;
-}
-type QuoteVenueCtor = new (opts: {
-  baseUrl: string;
-  timeoutMs: number;
-  quoteTtlMs: number;
-  feeBps: number;
-  settlementCost: bigint;
-  fetch: (url: string | URL | Request) => Promise<Response>;
-}) => QuoteVenue;
-const venueModule = fileURLToPath(new URL('../../svc-dex/src/quote/indexer-venue.ts', import.meta.url));
-const { IndexerQuoteVenue } = (await import(/* @vite-ignore */ venueModule)) as { IndexerQuoteVenue: QuoteVenueCtor };
 
 process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
 
@@ -67,31 +46,16 @@ async function harness(finalityDepth: number) {
     id: 'fixture',
   } as never);
   const caller = router.createCaller(ctx);
-  const fetcher = async (url: string | URL | Request) => {
-    const data = String(url).includes('/status') ? await caller.status() : await caller.book({ market: 'IFC-USD', depth: 10 });
-    return new Response(JSON.stringify({ result: { data } }), { status: 200, headers: { 'content-type': 'application/json' } });
-  };
-  const venue = new IndexerQuoteVenue({
-    baseUrl: 'http://memory-fixture',
-    timeoutMs: 2000,
-    quoteTtlMs: 2000,
-    feeBps: 0,
-    settlementCost: 0n,
-    fetch: fetcher,
-  });
-  return { source, indexer, caller, venue };
+  return { source, indexer, caller };
 }
 
 describe('DEX quote over a healthy indexer', () => {
   it('prices from a synced, unhalted indexer with finalized blocks', async () => {
-    const { source, indexer, caller, venue } = await harness(1);
+    const { source, indexer, caller } = await harness(1);
     source.append([ask('101', '2')]);
     source.append([]);
     source.append([]);
     await indexer.sync();
-
-    const depth = await venue.depth('IFC-USD', 10);
-    expect(depth.asks.length).toBeGreaterThan(0);
 
     const status = await caller.status();
     const book = await caller.book({ market: 'IFC-USD', depth: 10 });
@@ -102,7 +66,7 @@ describe('DEX quote over a healthy indexer', () => {
   });
 
   it('never serves a block above finalized: head-only liquidity is absent from the quote', async () => {
-    const { source, indexer, caller, venue } = await harness(1);
+    const { source, indexer, caller } = await harness(1);
     source.append([ask('101', '2')]); // 0
     source.append([ask('101', '5')]); // 1 — finalized
     source.append([ask('101', '9'), ask('102', '4', 1)]); // 2 — head, not final
@@ -111,13 +75,10 @@ describe('DEX quote over a healthy indexer', () => {
     const book = await caller.book({ market: 'IFC-USD', depth: 10 });
     expect(book.asOfHeight).toBe(1);
     expect(book.asks).toEqual([['101', '5']]);
-
-    const depth = await venue.depth('IFC-USD', 10);
-    expect(depth.asks).toHaveLength(1);
   });
 
   it('a reorg above finalized leaves the finalized book unchanged', async () => {
-    const { source, indexer, caller, venue } = await harness(2);
+    const { source, indexer, caller } = await harness(2);
     source.append([ask('101', '1')]); // 0
     source.append([ask('101', '2')]); // 1
     source.append([ask('101', '3')]); // 2 — finalized (head 4, depth 2)
@@ -136,13 +97,11 @@ describe('DEX quote over a healthy indexer', () => {
     const after = await caller.book({ market: 'IFC-USD', depth: 10 });
     expect(after).toMatchObject({ asOfHeight: 2, asOfHash: before.asOfHash });
     expect(after.asks).toEqual(before.asks);
-    expect((await venue.depth('IFC-USD', 10)).asks).toHaveLength(1);
   });
 
-  it('with no finalized block yet it stays honestly empty and the adapter refuses', async () => {
-    const { caller, venue } = await harness(1);
+  it('with no finalized block yet it stays honestly empty', async () => {
+    const { caller } = await harness(1);
     const book = await caller.book({ market: 'IFC-USD', depth: 10 });
     expect(book).toMatchObject({ asOfHeight: null, asOfHash: null, bids: [], asks: [] });
-    await expect(venue.depth('IFC-USD', 10)).rejects.toMatchObject({ reason: 'not_ready' });
   });
 });
