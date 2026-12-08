@@ -7,8 +7,8 @@ import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeR
 import { VENUE_POLL_MS } from '../venue/poll';
 import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
-import { useBalance, useDeskView } from '../../../screens/trade/futures/desk-view';
-import { accountSheetHref } from '../../../screens/trade/perps/account-sheet-address';
+import { useBalance, useDeskView } from '../screen/futures/desk-view';
+import { accountSheetHref } from '../screen/perps/account-sheet-address';
 import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 /**

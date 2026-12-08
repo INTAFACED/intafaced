@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // The candle chart's engine reads resolved colours from the page, which happy-dom cannot give (it throws "Failed to parse
 // color" after the test); here the chart is its labelled frame with its candles counted. The drawn chart is in the pictures.
-vi.mock('../../screens/trade/chart/PriceChart', () => ({
+vi.mock('../../features/trade/screen/chart/PriceChart', () => ({
   PriceChart: ({ candles, labels }: { candles: readonly unknown[]; labels: { chart: string } }) => (
     <div className="pc-root" role="img" aria-label={labels.chart} data-candles={candles.length} />
   ),

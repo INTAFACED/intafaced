@@ -25,8 +25,8 @@ vi.mock('../../session/session', () => ({
 // The user-venue door is off unless a test says otherwise: the room reads our own book (the venue room is J-home-ia-12's, in the running app).
 vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../../screens/trade/futures/data', async (original) => {
-  const real = await original<typeof import('../../../screens/trade/futures/data')>();
+vi.mock('../screen/futures/data', async (original) => {
+  const real = await original<typeof import('../screen/futures/data')>();
   return { ...real, useOpenPositions: () => world.positions };
 });
 vi.mock('../../../shared/notify-reads', async (original) => {

@@ -40,7 +40,7 @@ test('no-number-money: the i18n formatter has no Number(), parseFloat() or parse
 });
 
 test('no-random-request-key: a random client order id fires; a business key does not', skip, () => {
-  const D = 'apps/customer/src/screens/trade/desk/';
+  const D = 'apps/customer/src/features/trade/screen/desk/';
   const { files } = countPlanted('garden/no-random-request-key', {
     [`${D}Place.tsx`]: 'export const draft = (m) => ({ symbol: m, clientOrderId: crypto.randomUUID() });\n',
     [`${D}Edit.tsx`]:
@@ -53,7 +53,7 @@ test('no-random-request-key: a random client order id fires; a business key does
 });
 
 test('no-random-request-key { anyRandomUUID }: in the desk place and replace any randomUUID fires; elsewhere only a key', skip, () => {
-  const D = 'apps/customer/src/screens/trade/desk/';
+  const D = 'apps/customer/src/features/trade/screen/desk/';
   const callback = 'export const send = (f) => f(() => crypto.randomUUID());\nexport const o = { cloid: crypto.randomUUID() };\n';
   const { files } = countPlanted('garden/no-random-request-key', {
     [`${D}OrderForm.tsx`]: callback,
