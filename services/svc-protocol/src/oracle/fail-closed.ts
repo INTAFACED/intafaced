@@ -4,7 +4,7 @@
  */
 export type Report = { priceWad: bigint; updatedAt: number };
 
-export class OracleRefuseError extends Error {
+class OracleRefuseError extends Error {
   constructor(
     message: string,
     readonly code: 'oracle.missing' | 'oracle.stale' | 'oracle.disagreement' | 'oracle.bad_price',

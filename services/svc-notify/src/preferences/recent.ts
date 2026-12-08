@@ -6,7 +6,7 @@
 
 import type { DeliveryRecord, DeliveryStatus } from '../channel-store.js';
 
-export const RECENT_DELIVERIES_LIMIT_MAX = 50;
+const RECENT_DELIVERIES_LIMIT_MAX = 50;
 
 export type RecentOutcome = 'sent' | 'refused' | 'failed';
 

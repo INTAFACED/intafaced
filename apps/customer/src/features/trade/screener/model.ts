@@ -119,7 +119,7 @@ export function orderRows(rows: readonly Row[], sort: ScreenSort | undefined, ki
 }
 
 /** The filter steps in the order they are applied; the empty state names the first that leaves nothing. */
-export type FilterStep = 'universe' | 'quote' | 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
+type FilterStep = 'universe' | 'quote' | 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
 const STEPS: readonly FilterStep[] = ['universe', 'quote', 'changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
 
 /** A 24 h change ratio ("0.0512") in percent points as a scaled bigint, so it compares with a typed "5". */

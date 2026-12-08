@@ -99,6 +99,8 @@
     { "path": "pqAccount.withdrawalAddresses", "type": "query", "caller": "scope" },
     { "path": "pqAccount.withdrawalAddressPrepare", "type": "mutation", "caller": "scope" },
     { "path": "pqAccount.withdrawalAddressSend", "type": "mutation", "caller": "scope" },
+    { "path": "pqAccount.withdrawPrepare", "type": "mutation", "caller": "scope" },
+    { "path": "pqAccount.withdrawSend", "type": "mutation", "caller": "scope" },
     { "path": "predictAddress", "type": "query", "caller": "jurisdiction" },
     { "path": "representation.accept", "type": "mutation", "caller": "jurisdiction" },
     { "path": "representation.status", "type": "query", "caller": "jurisdiction" },

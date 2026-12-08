@@ -43,7 +43,7 @@ export function optionalUserStatusFromExchange(body: unknown): IdentityUserStatu
 }
 
 /** Frozen or closed cannot open a session. Missing / active stay open. */
-export function userStatusFrozen(status: string | null | undefined): boolean {
+function userStatusFrozen(status: string | null | undefined): boolean {
   const value = typeof status === 'string' ? status.trim().toLowerCase() : '';
   return value === 'frozen' || value === 'closed';
 }

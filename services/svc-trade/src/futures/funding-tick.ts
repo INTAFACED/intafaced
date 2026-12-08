@@ -501,7 +501,7 @@ async function postLegs(
 }
 
 /** Net paid per position: positive = paid out of collateral, negative = received to available. */
-export function netFundingPaid(legs: readonly FundingLeg[]): { positionId: string; paid: Amount }[] {
+function netFundingPaid(legs: readonly FundingLeg[]): { positionId: string; paid: Amount }[] {
   const byId = new Map<string, Amount>();
   for (const leg of legs) {
     byId.set(leg.payerPositionId, (byId.get(leg.payerPositionId) ?? 0n) + leg.amount);
@@ -515,19 +515,12 @@ export function netFundingPaid(legs: readonly FundingLeg[]): { positionId: strin
  * Sum of per-position nets MUST be 0 — otherwise the tick would mint or burn
  * collateral. Called on the real tick path before margin apply.
  */
-export function assertFundingNetsZero(nets: readonly { positionId: string; paid: Amount }[]): void {
+function assertFundingNetsZero(nets: readonly { positionId: string; paid: Amount }[]): void {
   let sum = 0n;
   for (const n of nets) sum += n.paid;
   if (sum !== 0n) {
     throw new Error(`funding nets must sum to zero (long/short conservation); got sum=${sum} across ${nets.length} position(s)`);
   }
-}
-
-/** Sum of paid nets — 0n when the book conserves (MVP-6). */
-export function sumFundingNets(nets: readonly { positionId: string; paid: Amount }[]): Amount {
-  let sum = 0n;
-  for (const n of nets) sum += n.paid;
-  return sum;
 }
 
 /** In-memory period store for unit tests and single-process dev. */

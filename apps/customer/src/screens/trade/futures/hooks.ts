@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useEventListener, useMounted, useWhenSet } from '../../../shared/outside';
 import { useSession } from '../../../features/session/session';
 import type { Pending, PendingState } from '../buy/write-lock';
 import { useFuturesApi } from './data';
@@ -7,16 +8,11 @@ import { checkPending, readPending, runIntent, type Intent, type WriteOutcome } 
 /** The device note of an unresolved trade write (any kind), kept in step with other tabs and other screens. */
 export function usePendingNote(userId: string | null): PendingState {
   const [state, setState] = useState<PendingState>(() => readPending(userId));
-  useEffect(() => {
-    const refresh = () => setState(readPending(userId));
-    refresh();
-    window.addEventListener('trade-pending-change', refresh);
-    window.addEventListener('storage', refresh);
-    return () => {
-      window.removeEventListener('trade-pending-change', refresh);
-      window.removeEventListener('storage', refresh);
-    };
-  }, [userId]);
+  const refresh = () => setState(readPending(userId));
+  useEventListener(window, 'trade-pending-change', refresh);
+  useEventListener(window, 'storage', refresh);
+  // Read again once listening, and for another person: a change made before the listeners were on is not missed.
+  useWhenSet(`user:${userId ?? ''}`, refresh);
   return state;
 }
 
@@ -42,20 +38,17 @@ export function useFuturesWriter(onDone?: () => void): Writer {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<WriteOutcome | null>(null);
   const inflight = useRef(false);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   const done = useRef(onDone);
   done.current = onDone;
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const finish = useCallback((result: WriteOutcome) => {
-    if (mounted.current) setOutcome(result);
-    if (result.kind === 'done') done.current?.();
-    return result;
-  }, []);
+  const finish = useCallback(
+    (result: WriteOutcome) => {
+      if (mounted.current) setOutcome(result);
+      if (result.kind === 'done') done.current?.();
+      return result;
+    },
+    [mounted],
+  );
   const run = useCallback(
     async (intent: Intent): Promise<WriteOutcome> => {
       if (inflight.current) return { kind: 'blocked', reason: 'otherTab' };
@@ -68,7 +61,7 @@ export function useFuturesWriter(onDone?: () => void): Writer {
         if (mounted.current) setBusy(false);
       }
     },
-    [api, userId, finish],
+    [api, userId, finish, mounted],
   );
   const check = useCallback(
     async (pending: Pending, options?: { resend?: boolean }): Promise<WriteOutcome> => {
@@ -82,7 +75,7 @@ export function useFuturesWriter(onDone?: () => void): Writer {
         if (mounted.current) setBusy(false);
       }
     },
-    [api, userId, finish],
+    [api, userId, finish, mounted],
   );
   const dismiss = useCallback(() => setOutcome(null), []);
   return { busy, outcome, note, locked: busy || note.state !== 'none', run, check, dismiss };

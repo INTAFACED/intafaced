@@ -11,7 +11,7 @@ export type ApiKeyReadWindow = (typeof apiKeyReadWindows)[number];
 // a finite, renderable date or reject a calendar rollover.
 export type ApiKeyRecord = z.infer<typeof record>;
 
-export function apiKeyRecordsFor(limit: number) {
+function apiKeyRecordsFor(limit: number) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new RangeError('Invalid API-key read window');
   return z
     .array(record)

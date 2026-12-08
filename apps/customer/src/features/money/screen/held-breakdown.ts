@@ -13,7 +13,7 @@ import type { LockSplit, NamedAccount } from './portfolio-source';
  * known: the bank returned the spaces list. waiting: still loading. unavailable: the bank did not return it.
  * not-in-amount: the Amount was worked out on this device and leaves named spaces out, so none of it is in the Amount.
  */
-export type SpacesState = 'known' | 'waiting' | 'unavailable' | 'not-in-amount';
+type SpacesState = 'known' | 'waiting' | 'unavailable' | 'not-in-amount';
 
 export interface Spaces {
   state: SpacesState;

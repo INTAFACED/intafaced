@@ -29,7 +29,7 @@ function edgeHeaders(session: Session): Record<string, string> {
   };
 }
 
-export type FetchLog = { method: string; path: string; status: number }[];
+type FetchLog = { method: string; path: string; status: number }[];
 
 /**
  * A fetch for the customer's own ApiClient. The client asks for `/api/v1/...` on its own origin; this sends that call to

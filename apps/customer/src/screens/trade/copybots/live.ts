@@ -1,7 +1,9 @@
 // A read that refreshes itself and remembers when it last succeeded, so a screen can show a freshness chip and keep
 // old rows on screen (marked) while a refresh is under way or has failed.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ApiResult } from '../../../shared/api';
+import { useTimeout } from '../../../shared/outside';
+import { useResource } from '../../../shared/resource';
 import type { Failure } from './guard';
 
 export type Live<T> = {
@@ -13,55 +15,36 @@ export type Live<T> = {
   reload: () => void;
 };
 
+type Answer<T> = { result: ApiResult<T>; at: number };
+type Shown<T> = { key: string; answer: Answer<T> | null; data: T | null; asOf: number | null; failure: Failure | null; settled: boolean };
+
+const fresh = <T>(key: string): Shown<T> => ({ key, answer: null, data: null, asOf: null, failure: null, settled: false });
+
 export function useLive<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>>, key: string, intervalMs: number | null): Live<T> {
   // No room renders before the boot refresh has answered (App, issue 8658), so the first read already carries the session's
   // token; a read sent without one drew UNAUTHORIZED until the next refresh (issue 7355).
-  const [state, setState] = useState<{
-    data: T | null;
-    asOf: number | null;
-    failure: Failure | null;
-    settled: boolean;
-    refreshing: boolean;
-  }>({
-    data: null,
-    asOf: null,
-    failure: null,
-    settled: false,
-    refreshing: true,
-  });
+  // Each read is one revision of the key: a reload, the next poll, or a new cadence (which reads at once).
   const [revision, setRevision] = useState(0);
-  const loader = useRef(load);
-  loader.current = load;
-  const shownKey = useRef<string | null>(null);
+  const readKey = `${key}\u0000${revision}\u0000${intervalMs}`;
+  const read = useResource(
+    async (signal): Promise<ApiResult<Answer<T>>> => ({ ok: true, data: { result: await load(signal), at: Date.now() } }),
+    readKey,
+  );
+  const answer = read.resource.status === 'ready' ? read.resource.data : null;
 
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let controller = new AbortController();
-    const tick = async () => {
-      controller = new AbortController();
-      setState((previous) => ({ ...previous, refreshing: true }));
-      const result = await loader.current(controller.signal);
-      if (stopped || controller.signal.aborted) return;
-      setState((previous) =>
-        result.ok
-          ? { data: result.data, asOf: Date.now(), failure: null, settled: true, refreshing: false }
-          : { ...previous, failure: result, settled: true, refreshing: false },
-      );
-      if (intervalMs !== null) timer = setTimeout(() => void tick(), intervalMs);
-    };
-    // A new key is a different read, so its old rows go; a reload of the same key keeps them on screen while it runs.
-    if (shownKey.current !== key) setState({ data: null, asOf: null, failure: null, settled: false, refreshing: true });
-    shownKey.current = key;
-    void tick();
-    return () => {
-      stopped = true;
-      controller.abort();
-      if (timer) clearTimeout(timer);
-    };
-  }, [key, revision, intervalMs]);
+  // A new key is a different read, so its old rows go; a reload of the same key keeps them on screen while it runs.
+  const [shown, setShown] = useState<Shown<T>>(() => fresh(key));
+  let next = shown.key === key ? shown : fresh<T>(key);
+  if (answer && answer !== next.answer)
+    next = answer.result.ok
+      ? { key, answer, data: answer.result.data, asOf: answer.at, failure: null, settled: true }
+      : { ...next, answer, failure: answer.result, settled: true };
+  if (next !== shown) setShown(next);
+
+  // The next poll is due `intervalMs` after this read answered.
+  useTimeout(() => setRevision((value) => value + 1), answer && intervalMs !== null ? intervalMs : null, readKey);
 
   const reload = useCallback(() => setRevision((value) => value + 1), []);
-  const status = !state.settled ? 'loading' : state.data === null && state.failure ? 'error' : 'ready';
-  return { status, data: state.data, asOf: state.asOf, failure: state.failure, refreshing: state.refreshing, reload };
+  const status = !next.settled ? 'loading' : next.data === null && next.failure ? 'error' : 'ready';
+  return { status, data: next.data, asOf: next.asOf, failure: next.failure, refreshing: answer === null, reload };
 }

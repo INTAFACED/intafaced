@@ -25,7 +25,7 @@ import { IDENTITY_ACCOUNT_CONTROLS_CLOSURE } from '@intafaced/contracts/identity
 type ClosureRequest = Extract<DeskRequest, { kind: 'identity.account.close' | 'identity.account.reopen' }>;
 
 /** What identity answered, as the desk shows it. Only a changed account counts as done. */
-export function closureReply(request: ClosureRequest, result: AccountClosureResult): ExecuteReply {
+function closureReply(request: ClosureRequest, result: AccountClosureResult): ExecuteReply {
   const action = request.kind === 'identity.account.close' ? 'close' : 'reopen';
   if (result.userId !== request.userId || result.action !== action)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };

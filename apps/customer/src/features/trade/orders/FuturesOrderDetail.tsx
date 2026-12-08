@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { EmptyState } from '@intafaced/ui/lit';
+import { useState, type ReactNode } from 'react';
+import { EmptyState, Text } from '@intafaced/ui/lit';
 import { fmtAmount, fmtPrice } from '../../../data/format';
 import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
+import { held, useResource } from '../../../shared/resource';
 import { dayTime } from '../../../screens/trade/desk/time';
 import type { FuturesExecution, FuturesOrder } from '../../../screens/trade/futures/api';
 import { useFuturesApi } from '../../../screens/trade/futures/data';
@@ -45,29 +46,21 @@ export function FuturesOrderDetail({ orderId }: { orderId: string }) {
   const { userId } = useSession();
   const api = useFuturesApi();
   const { timeZone } = usePreferences();
-  const [order, setOrder] = useState<Read<FuturesOrder>>({ status: 'loading' });
-  const [fills, setFills] = useState<Read<FuturesExecution[]>>({ status: 'loading' });
-  const [moreFills, setMoreFills] = useState(false);
   const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    setOrder({ status: 'loading' });
-    setFills({ status: 'loading' });
-    void api.order(orderId, controller.signal).then((result) => {
-      if (result.ok) setOrder({ status: 'ready', data: result.data });
-      else if (result.code === 'trade.futures_order_not_found') setOrder({ status: 'missing' });
-      else setOrder({ status: 'failed', failure: result });
-    });
-    void api.executions({ limit: FILLS_SHOWN, orderId }, controller.signal).then((result) => {
-      if (result.ok) {
-        setFills({ status: 'ready', data: result.data.executions });
-        setMoreFills(result.data.next !== null);
-      } else setFills({ status: 'failed', failure: result });
-    });
-    return () => controller.abort();
-  }, [orderId, userId, revision]);
+  const key = `${orderId}:${userId ?? ''}:${revision}`;
+  const orderRead = useResource((signal) => (userId ? api.order(orderId, signal) : held<never>()), `futures-order:${key}`).resource;
+  const fillsRead = useResource(
+    (signal) => (userId ? api.executions({ limit: FILLS_SHOWN, orderId }, signal) : held<never>()),
+    `futures-order-fills:${key}`,
+  ).resource;
+  const order: Read<FuturesOrder> =
+    orderRead.status !== 'failed'
+      ? orderRead
+      : orderRead.failure.code === 'trade.futures_order_not_found'
+        ? { status: 'missing' }
+        : { status: 'failed', failure: orderRead.failure };
+  const fills: Read<FuturesExecution[]> = fillsRead.status === 'ready' ? { status: 'ready', data: fillsRead.data.executions } : fillsRead;
+  const moreFills = fillsRead.status === 'ready' && fillsRead.data.next !== null;
 
   const back = (
     <a className="lt-link" href="/trade/orders?product=futures">
@@ -142,7 +135,9 @@ export function FuturesOrderDetail({ orderId }: { orderId: string }) {
           {o.clientOrderId ? <Row label={t('fieldClientId')}>{o.clientOrderId}</Row> : null}
         </dl>
         <section className="lt-stack" aria-label={t('executionsHeading')}>
-          <h3>{t('executionsHeading')}</h3>
+          <Text as="h3" variant="label">
+            {t('executionsHeading')}
+          </Text>
           {fills.status === 'loading' ? <WaitingRows label={t('executionsHeading')} /> : null}
           {fills.status === 'failed' ? <p role="alert">{t('executionsFailed')}</p> : null}
           {fills.status === 'ready' && fills.data.length === 0 ? <p className="lt-muted">{t('executionsNone')}</p> : null}

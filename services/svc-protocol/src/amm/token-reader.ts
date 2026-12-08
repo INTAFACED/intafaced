@@ -29,7 +29,7 @@ const RPC_BATCH = 16;
 /** Block times kept per process; past this the oldest are dropped and read again if asked. */
 const BLOCK_TIMES_KEPT = 100_000;
 /** A token's name or symbol is shown up to this many characters; a longer one is cut, never rejected. */
-export const TOKEN_TEXT_LIMIT = 64;
+const TOKEN_TEXT_LIMIT = 64;
 /** The most decimals the wire takes; a token claiming more is left out of the pages with its pools. */
 const MAX_DECIMALS = 36;
 
@@ -164,7 +164,7 @@ export function shapeToken<T extends TokenBasics>(token: T): T | null {
 }
 
 /** Every pool, its history and its tokens at one block. */
-export async function readMarket(chain: TokenLogsChain, factory: Address, block: bigint): Promise<MarketSnapshot> {
+async function readMarket(chain: TokenLogsChain, factory: Address, block: bigint): Promise<MarketSnapshot> {
   const [pairs, created] = await Promise.all([listPairs(chain, factory, block), chain.poolCreatedLogs(factory, block)]);
   // The pairs read stops at PAIRS_READ_LIMIT pools; past that, a list would answer from part of the market, so refuse.
   if (created.length > PAIRS_READ_LIMIT)

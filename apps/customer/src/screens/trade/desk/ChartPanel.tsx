@@ -1,9 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import type { Order } from '../../../features/trade/trade-api';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { usePreferences } from '../../../shared/preferences';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { CHART_INTERVALS, MORE_INTERVALS, useChartCandles, type ChartInterval } from '../chart/candles';
 import { PriceChart, type ChartOrderLine } from '../chart/PriceChart';
 import { deskCopy } from './copy';
@@ -51,19 +52,13 @@ export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, 
   const { timeZone } = usePreferences();
   const [setting, setSetting] = useDeviceSetting<ChartSetting>(CHART_SETTING_KEY, CHART_SETTING_DEFAULT, isChartSetting);
   const { interval, mode } = setting;
-  useEffect(() => {
-    if (requestedInterval) setSetting((current) => ({ ...current, interval: requestedInterval.interval }));
-  }, [requestedInterval?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  useWhenSet(requestedInterval ?? null, (requested) => setSetting((current) => ({ ...current, interval: requested.interval })));
   const [tab, setTab] = useState<'chart' | 'info'>('chart');
   const [full, setFull] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const candles = useChartCandles(market.symbol, interval);
 
-  useEffect(() => {
-    const onChange = () => setFull(document.fullscreenElement === panel.current);
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
+  useEventListener(document, 'fullscreenchange', () => setFull(document.fullscreenElement === panel.current));
 
   const orderLines = useMemo<ChartOrderLine[]>(
     () =>

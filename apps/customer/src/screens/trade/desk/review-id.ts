@@ -44,8 +44,3 @@ export function reviewIdFor(userId: string, draft: Unnumbered, mint: () => strin
 export function forgetReviewId(id: string): void {
   for (const [key, value] of minted) if (value === id) minted.delete(key);
 }
-
-/** For tests. */
-export function resetReviewIds(): void {
-  minted.clear();
-}

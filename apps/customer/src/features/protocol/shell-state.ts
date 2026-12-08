@@ -6,9 +6,9 @@ import { isWeb3Path } from './routes';
  */
 export type ShellName = 'exchange' | 'web3';
 const keys: Record<ShellName, string> = { exchange: 'if.shell.exchange', web3: 'if.shell.web3' };
-export const SHELL_DEFAULT: Record<ShellName, string> = { exchange: '/', web3: '/dex' };
+const SHELL_DEFAULT: Record<ShellName, string> = { exchange: '/', web3: '/dex' };
 
-export function shellOf(path: string): ShellName {
+function shellOf(path: string): ShellName {
   return isWeb3Path(path) ? 'web3' : 'exchange';
 }
 

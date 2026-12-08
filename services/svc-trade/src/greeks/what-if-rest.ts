@@ -12,8 +12,6 @@ import { GREEKS_WHAT_IF_PATH, whatIfVanillaGreeks } from './what-if.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
-export { GREEKS_WHAT_IF_PATH };
-
 export interface GreeksWhatIfRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
