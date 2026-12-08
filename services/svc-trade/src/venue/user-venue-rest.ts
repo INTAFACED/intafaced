@@ -390,7 +390,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
    */
   async function labelled<T extends object>(d: UserVenueDoor, value: T) {
     const test = isTestVenue((await d.venue()).venue);
-    return { ...value, environment: test ? ('demo' as const) : ('live' as const), test };
+    return { ...value, environment: test ? ('live' as const) : ('demo' as const), test };
   }
 
   /** Run `run` on the door of `venueId` (the primary venue when none is named); `replayed` marks a stored answer. */
