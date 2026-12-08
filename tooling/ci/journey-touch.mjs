@@ -66,7 +66,9 @@
  * path no recorded run narrows, which is every journey file when the map can't say, and the CANARY), in at most 60
  * shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the merge judges the rest, as OWNER 249 (3) says.
  * The seal holds the pull request to the same set. Every pick then leaves out the journeys whose every step the proof
- * count reads below the browser, and a full change runs every browser-kept journey file instead (browserKept, #13815).
+ * count reads below the browser (browserKept, #13815). A full change never widens to every browser-kept journey file: on
+ * 8 Dec that widening ran 199 files on a change to one CI script (#14700), so a full change runs its bounded set less
+ * the below-browser journeys, and main's full run with its auto-revert judges the rest.
  *
  *   node tooling/ci/journey-touch.mjs --base origin/main     (this checkout's branch against a base; prints what to run)
  *   node tooling/ci/journey-touch.mjs --files a b c          (named paths)
@@ -852,18 +854,6 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
   const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}${wide ? `the ${wide.files.length} journey file(s) that could reach the ${wide.paths} product path(s) no recorded run narrows${wide.all ? ` (${wide.all} of them could reach any journey, so every journey file runs)` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   const pick = { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
-  // A full change under the browser-kept rule runs the browser-kept set: every journey file at the head whose journey
-  // the list doesn't place below the browser, besides what it changes, names and sweeps and the CANARY (#13815).
-  if (below && touch.mode === 'full' && known) {
-    const kept = [...journeyFiles].filter((f) => !below.has(JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1]));
-    const out = keptPick({ ...pick, files: withSiblings([...files, ...kept], journeyFiles) }, below, keepOf(canary));
-    return {
-      ...out,
-      bounded: printable(
-        `${bounded}; under the browser-kept rule it runs the ${kept.length} browser-kept journey file(s) at the head instead`,
-      ),
-    };
-  }
   return keptPick(pick, below, keepOf(canary));
 }
 

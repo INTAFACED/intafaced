@@ -884,13 +884,19 @@ test('sealPull holds a pull request to the browser-kept pick its run was given (
   // No list: the bounded set (its named journey and the CANARY), as before.
   const before = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(undefined) });
   assert.equal(before.ok, true, before.lines.join('\n'));
-  // With it, a full change runs every browser-kept journey file at the head: J-wallet-01 too, never J-lend-02.
-  const short = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02'])) });
-  assert.equal(short.ok, false, 'a run without a browser-kept journey of its pick fails');
-  assert.match(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
-  assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
-  const whole = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02']), ['J-wallet-01.pw.mjs']) });
-  assert.equal(whole.ok, true, whole.lines.join('\n'));
+  // With it, a full change runs the same bounded set less the below-browser journeys: J-wallet-01 is never asked for
+  // (8 Dec 2026: asking every browser-kept file ran 199 on one CI script, #14700).
+  const kept = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02'])) });
+  assert.equal(kept.ok, true, kept.lines.join('\n'));
+  // Planted: a run missing its named journey still fails.
+  const short = await sealPull({
+    repo: REPO,
+    number: 7,
+    sha: HEAD,
+    io: { ...io(new Set(['J-lend-02'])), reportOf: reports({ 1: { states: green.states, ran: [...CANARY] } }) },
+  });
+  assert.equal(short.ok, false, 'a run without the journey its title names fails');
+  assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
