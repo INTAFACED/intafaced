@@ -96,7 +96,7 @@ export function RequestEntry({ query = '', found = true, contact = false }: { qu
           <h2>{t('requestSignInTitle')}</h2>
           <p className="lt-hint">{t('requestSignInBody')}</p>
           <div className="lt-actions">
-            <a className="lt-button lt-button-primary" href={`/login?redirect=${encodeURIComponent(destination)}`}>
+            <a className="lt-button lt-button-primary" href={`/login?redirect=${encodeURIComponent(supportDeskHref(query))}`}>
               {t('requestSignIn')}
             </a>
             <Button tone="secondary" onClick={() => setAsking(false)}>
