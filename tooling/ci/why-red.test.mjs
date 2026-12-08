@@ -446,13 +446,13 @@ test("project-state#4141 planted: a draft or unarmed PR is told to merge main af
   }
 });
 
-test("project-state#4141 planted: a step the PR touches, or a money step, never prints MAIN'S", () => {
+test("project-state#4141 planted: a step the PR touches never prints MAIN'S; a money step main has red does (project-state decision PR #4578)", () => {
   const touched = { journeys: new Set(['J-wallet-05']), paths: new Set(['services/svc-wallet/src/x.ts']), shared: false };
   const tests = { journeys: new Set(), paths: new Set(['apps/customer/tests/real-app/J-x-01.pw.mjs']), shared: false };
   for (const [why, blocking, touches] of [
     ['the PR touches its journey', [wallet], touched],
     ['the PR touches a test file', [wallet], tests],
-    ['a money step', [bankMoney], untouched],
+    ["the PR touches a money step's test file", [bankMoney], tests],
   ]) {
     const notices = sealNotices({ blocking, touches });
     assert.equal(notices.length, 0, `${why}: the seal leaves no main's notice`);
@@ -460,9 +460,15 @@ test("project-state#4141 planted: a step the PR touches, or a money step, never 
     check(!out.some((l) => l.startsWith("MAIN'S")), `${why}: no MAIN'S line`);
     assert.match(last(out), /^RED: /, why);
   }
+  // A money step main has red, outside this PR's area, is main's like any other (project-state decision PR #4578).
+  const money = sealNotices({ blocking: [bankMoney], touches: untouched });
+  assert.equal(money.length, 1, "a money step main has red: the seal leaves a main's notice");
+  const moneyOut = mainsRun({ notices: money, steps: ['J-bank-13#1'] });
+  assert.equal(moneyOut.filter((l) => l.startsWith("MAIN'S   J-bank-13#1")).length, 1);
+  assert.match(last(moneyOut), /^MAIN'S: /);
   // One main's step beside one of the PR's own: the main's one is named, the verdict stays RED.
   const mixed = mainsRun({
-    notices: sealNotices({ blocking: [wallet, bankMoney], touches: untouched }),
+    notices: sealNotices({ blocking: [wallet], touches: untouched }),
     steps: ['J-wallet-05#3', 'J-bank-13#1'],
   });
   assert.equal(mixed.filter((l) => l.startsWith("MAIN'S   ")).length, 1);

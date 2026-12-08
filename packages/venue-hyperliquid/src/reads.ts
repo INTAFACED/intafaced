@@ -1,9 +1,13 @@
+import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,
+  type UserVenueAdlRules,
+  type UserVenueInsuranceFund,
+  type UserVenueLiquidationStatus,
   type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueAccountMode,
@@ -24,6 +28,7 @@ import {
   type UserVenueTransfer,
   type UserVenueFunding,
   type UserVenueMarket,
+  type UserVenueMarketMargin,
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
@@ -171,6 +176,19 @@ function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amo
 }
 
 /**
+ * The margin account a HIP-3 market draws on: its DEX's own, apart from the main account, in the collateral its deployer
+ * set, isolated where the market takes isolated margin only (`onlyIsolated`). Not known on the main DEX and spot, and on
+ * a DEX whose collateral token the listing does not name.
+ */
+export function marginAccountOf(m: HlMarket): UserVenueMarket['marginAccount'] {
+  if (m.kind !== 'perpetual' || m.dex === null || m.dex.collateral === null) return { known: false };
+  return {
+    known: true,
+    value: { name: `${m.dex.fullName} margin`, collateralAsset: m.dex.collateral.name, marginMode: m.onlyIsolated ? 'isolated' : 'cross' },
+  };
+}
+
+/**
  * A position's `liquidationPx` as the venue reports it: `null` is the venue saying the account's money covers the position
  * at this size, so none; a field it leaves out is not known.
  */
@@ -243,11 +261,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         marginTiers: known(m.marginTiers ?? undefined),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
-      // with the listing: the DEX's own name for itself (`perpDexs` fullName).
+      // with the listing: the DEX's own name for itself (`perpDexs` fullName); so is the DEX's own margin account.
       const listedBy: UserVenueMarket['listedBy'] = m.dex
         ? { known: true, value: { kind: 'hip3', name: m.dex.fullName } }
         : { known: false };
-      return { ...read, ...unreadMarketTerms(), listedBy };
+      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m) };
     });
     return this.asOf(list);
   }
@@ -1730,6 +1748,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
+   * The owner's balance in a HIP-3 market's own margin account (J-derivatives-27 #7): its DEX's `clearinghouseState`,
+   * read on the main account, as `balances` reads the main one: its value is the total and what can be withdrawn is free.
+   * A market on the main DEX, or spot, has none and refuses `not_offered`.
+   */
+  async marketMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>> {
+    if (account.subAccount !== null) throw refusal(this.venue.id, 'not_offered', 'a market margin account is read on the main account');
+    const m = await this.market(symbol);
+    const rule = marginAccountOf(m);
+    if (!rule.known || m.dex === null)
+      throw refusal(this.venue.id, 'not_offered', `${symbol} has no margin account of its own on this venue: it uses the main account`);
+    const state = obj(await this.info({ type: 'clearinghouseState', user: this.user(account), dex: m.dex.name }), 'clearinghouseState');
+    const total = amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue');
+    const free = amt(state.withdrawable, 'withdrawable');
+    return this.asOf(
+      { symbol, ...rule.value, free, locked: sub(total, free), total },
+      typeof state.time === 'number' ? state.time : undefined,
+    );
+  }
+
+  /**
    * The open isolated position's margin on `symbol` and how much of it may be taken out (J-derivatives-06 #2 #3), from
    * `clearinghouseState`: the position's `marginUsed` (its margin with its unrealised result: `rawUsd` plus its value),
    * its `positionValue` at the mark and its leverage, and the account's `withdrawable` as what an addition may draw on.
@@ -1776,7 +1814,73 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     throw refusal(this.venue.id, 'venue_rejected', `no isolated position is open on ${symbol}`);
   }
+
+  /**
+   * The position's liquidation state on `symbol` and the venue's rules for it (J-derivatives-07 #1 #3): the venue's latest
+   * liquidation there, read from the account's own fills as `liquidations` reads it, and its price and fee rules in its own
+   * words (`HL_LIQUIDATION_PRICE_RULE`, `HL_LIQUIDATION_FEE_RULE`). The venue reports a liquidation only once it has
+   * filled, so one it reports is done; none is `none`. A spot market has no position to liquidate and refuses.
+   */
+  async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is spot: it has no position to liquidate`);
+    const all = await this.liquidations(account, new Date(0));
+    const latest = all.value.filter((l) => l.symbol === symbol).at(-1) ?? null;
+    return this.asOf({
+      symbol,
+      state: latest ? latest.state : 'none',
+      liquidationId: latest ? latest.liquidationId : null,
+      priceRule: HL_LIQUIDATION_PRICE_RULE,
+      feeRule: HL_LIQUIDATION_FEE_RULE,
+    });
+  }
+
+  /**
+   * The venue's insurance fund: Hyperliquid publishes none. Its documents name no insurance fund; what backstops a
+   * liquidation is the liquidator vault, "a component strategy of HLP" (Hyperliquid's liquidations page, read 7 Dec 2026).
+   * So `known: false`, which the app reads as "not published by this venue", never a zero.
+   */
+  async insuranceFund(): Promise<AsOf<MaybeKnown<UserVenueInsuranceFund>>> {
+    return this.asOf({ known: false });
+  }
+
+  /**
+   * The venue's auto-deleveraging rules, in its own words (`HL_ADL_RULES_TEXT`), with a version a person acknowledges: the
+   * venue numbers none, so the version is the words' own digest, and a change to the words is a new version.
+   */
+  async adlRules(): Promise<AsOf<UserVenueAdlRules | null>> {
+    return this.asOf({ version: HL_ADL_RULES_VERSION, text: HL_ADL_RULES_TEXT });
+  }
 }
+
+const HL_LIQUIDATIONS_PAGE = 'https://hyperliquid.gitbook.io/hyperliquid-docs/trading/liquidations';
+const HL_ADL_PAGE = 'https://hyperliquid.gitbook.io/hyperliquid-docs/trading/auto-deleveraging';
+
+/** Hyperliquid's price rule for a liquidation, quoted from its liquidations page (read 7 Dec 2026). */
+const HL_LIQUIDATION_PRICE_RULE =
+  `As Hyperliquid's liquidations page (${HL_LIQUIDATIONS_PAGE}) says: "Liquidations use the mark price, which combines ` +
+  `external CEX prices with Hyperliquid's book state." A position is liquidated when "the account equity falls below the ` +
+  `maintenance margin", and "the positions are first attempted to be entirely closed by sending market orders to the book".`;
+
+/** Hyperliquid's fee rule for a liquidation, quoted from the same page: the fee on each part is its ordinary trading fee. */
+const HL_LIQUIDATION_FEE_RULE =
+  `As Hyperliquid's liquidations page (${HL_LIQUIDATIONS_PAGE}) says: "Unlike CEXs there is no clearance fee on liquidations." ` +
+  `The fee on each part is the trading fee the venue charged on that fill.`;
+
+/** Hyperliquid's auto-deleveraging rules, quoted from its auto-deleveraging page (read 7 Dec 2026). */
+const HL_ADL_RULES_TEXT =
+  `As Hyperliquid's auto-deleveraging page (${HL_ADL_PAGE}) says: "Auto-deleveraging strictly ensures that the platform ` +
+  `stays solvent." "If a user's account value or isolated position value becomes negative, the users on the opposite side ` +
+  `of the position" "are ranked by unrealized pnl and leverage used." The ranking is ` +
+  `"(mark_price / entry_price) * (notional_position / account_value)". "Those traders' positions are closed at the ` +
+  `previous mark price against the now underwater user". "Backstop liquidated positions have no special treatment in the ` +
+  `ADL queue logic." "Auto-deleveraging is an important final safeguard on the solvency of the platform."`;
+
+/**
+ * The version of `HL_ADL_RULES_TEXT`: the venue numbers none, so its words' digest; new words are a new version. viem's
+ * keccak256, never `node:crypto`: this file reaches the customer app's browser bundle through `./wallet-reads`.
+ */
+const HL_ADL_RULES_VERSION = `hyperliquid-adl-${keccak256(toHex(HL_ADL_RULES_TEXT)).slice(2, 14)}`;
 
 /** Exact digest of a book's full resting levels, so same-ms reads at different depths share one sequence. */
 function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]): string {
