@@ -23,7 +23,7 @@ DECLARE
   head_body text;
   head_revision integer;
 BEGIN
-  IF TG_OP = 'UPDATE' OR TG_OP = 'DELETE' THEN
+  IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'support.kb_article_versions is immutable: % refused on id % version %', TG_OP, OLD."id", OLD."version"
       USING ERRCODE = 'check_violation';
   END IF;
