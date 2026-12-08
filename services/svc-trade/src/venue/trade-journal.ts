@@ -406,7 +406,7 @@ function keepingRules(args: {
         }
       : null,
   });
-  if (warned) return out('left_out', ZERO);
+  if (warned) return out('left_out', net);
   // Without the venue's realised result, or with a widened stop and the candles that would show whether its first stop
   // was reached missing, what the trade counts cannot be worked out: named, never guessed.
   if (net === null) return out('incomplete', null);
