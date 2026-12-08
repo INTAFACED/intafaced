@@ -26,7 +26,7 @@ export function pickedDate(raw: FormDataEntryValue | null): number | null {
 /** The candle a date lands on among `bars` (oldest first): the one open at that moment, or null when the date is before them all. */
 export function candleAt(bars: readonly Candle[], target: number): Candle | null {
   const spot = locateDate(bars, target, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
-  return spot.kind === 'show' ? (bars[spot.index] ?? null) : null;
+  return spot.kind === 'show' ? (bars[spot.index + 1] ?? null) : null;
 }
 
 export function DeskGoToDate({
