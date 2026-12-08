@@ -143,8 +143,6 @@ export function apiKeyRefusalFromIdentityCode(code: string | undefined): ApiKeyR
       return REQUEST_STALE;
     case 'auth.request_future':
       return REQUEST_FUTURE;
-    case 'auth.request_tampered':
-      return REQUEST_TAMPERED;
     case 'auth.request_replay':
       return REQUEST_REPLAY;
     case 'auth.request_window_unset':
