@@ -68,7 +68,7 @@ export function closedPositionsOf(fills: readonly VenueFill[]): ClosedPosition[]
         open.builderFee += builderFee;
         continue;
       }
-      open.realised += realised;
+      open.realised = realised;
       if (amount <= size) {
         open.held += move;
         open.venueFee += venueFee;
