@@ -905,7 +905,7 @@ impl Learning<'_> {
         now: i64,
     ) -> Result<Json, Refusal> {
         let slug = js_trim(item_slug).to_owned();
-        let reason = require_reason(reason)?;
+        let reason = js_trim(reason).to_owned();
         if !spine::has(&slug) {
             return Err(curriculum_not_found());
         }
