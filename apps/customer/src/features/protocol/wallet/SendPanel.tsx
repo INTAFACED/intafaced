@@ -245,7 +245,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           <Field label={t('sendTo')} hint={t('sendToHint')} value={to} onChange={edit(setTo)} autoComplete="off" spellCheck={false} />
           {destination.kind === 'name' && (
             <>
-              <p role="alert">{t('sendNameUnresolved')}</p>
+              <p role="alert">{t('sendInvalidTo')}</p>
               <p className="lt-muted">{t('sendNameWhy')}</p>
             </>
           )}
