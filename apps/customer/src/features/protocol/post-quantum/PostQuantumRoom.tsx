@@ -19,6 +19,7 @@ import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
 
 // The trading panel reads the venue through the trade feature, which the route table must not load with this room.
 const PqTrading = lazyRoom(() => import('./PqTrading').then((m) => ({ default: m.PqTrading })));
+const PqWithdraw = lazyRoom(() => import('./PqWithdraw').then((m) => ({ default: m.PqWithdraw })));
 
 const VISIT_KEY = 'intafaced.post-quantum-visit';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -58,8 +59,8 @@ export function PostQuantumLink() {
 }
 
 /**
- * /uc/safe/post-quantum (J-wallet-27 #1 to #5): what the account does, turning it on, moving money into it, trading from it,
- * and its waited withdrawal addresses. The passkeys and their post-quantum
+ * /uc/safe/post-quantum (J-wallet-27 #1 to #6): what the account does, turning it on, moving money into it, trading from it,
+ * its waited withdrawal addresses, and withdrawing to them. The passkeys and their post-quantum
  * keys are made on the separate signing page; it comes back with two public keys, the person's own wallet approves them, and
  * the chain says the account is theirs.
  */
@@ -77,6 +78,8 @@ export function PostQuantumRoom() {
   const [made, setMade] = useState<ProtocolPqAccount | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Counts the withdrawals the venue reported, so the balance is read again after each. */
+  const [moved, setMoved] = useState(0);
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const account = made ?? read?.account ?? null;
 
@@ -183,13 +186,18 @@ export function PostQuantumRoom() {
                   <dd data-pq-approver={account.backupKey}>{t('canApprove')}</dd>
                 </div>
               </dl>
-              {userId ? <PqMoneyIn api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
+              {userId ? <PqMoneyIn api={api} userId={userId} account={account} moved={moved} onRefusal={setRefusal} /> : null}
               {userId ? (
                 <Suspense fallback={null}>
                   <PqTrading api={api} userId={userId} account={account} onRefusal={setRefusal} />
                 </Suspense>
               ) : null}
               {userId ? <PqAddresses api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
+              {userId ? (
+                <Suspense fallback={null}>
+                  <PqWithdraw api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
+                </Suspense>
+              ) : null}
             </>
           ) : keys ? (
             <p role="status">{t('ready')}</p>
