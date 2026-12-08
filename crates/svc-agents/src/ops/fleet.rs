@@ -643,7 +643,7 @@ fn restore(p: &Pool, op: &str, reference: &str, request: &str) -> Result<&'stati
             return Err(OpsError::Refused("agents.fleet_not_quarantined"));
         };
         let requested: Option<String> = current.try_get(0)?;
-        if requested.as_deref().is_none_or(|r| r == op) {
+        if requested.is_none() {
             let rec = Record {
                 key: fleet_key("restore_request", op, request),
                 operator_id: op,
