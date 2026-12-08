@@ -16,7 +16,6 @@ const bankOriginalRaw = ` [ ${JSON.stringify({ reference: originalReference, tit
 const main = (page) => page.locator('#main');
 const currentURL = (page) => page.evaluate(() => location.pathname + location.search + location.hash);
 const absentProgramme = { id: 'none', simulated: true, displayName: 'No card programme' };
-const simulatedProgramme = { id: 'card-sim', simulated: true, displayName: 'Simulated card (no card programme)' };
 
 function cardRows(principal = ownerA, count = 20, assetId = 'USDT') {
   return Array.from({ length: count }, (_, index) => {

@@ -9,7 +9,7 @@ import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
-import { AlertPopups } from '../screens/notifications/AlertPopups';
+import { AlertPopups } from '../features/notifications/screen/AlertPopups';
 
 /**
  * The rooms whose panels are the desk's flat tiles, as the redesign draws them (issue 14306): Home, Activity, Notifications

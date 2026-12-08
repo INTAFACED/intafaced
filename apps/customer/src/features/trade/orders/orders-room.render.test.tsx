@@ -32,8 +32,8 @@ vi.mock('../../../data/hooks', async (original) => ({
   useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
 }));
 
-vi.mock('../../../screens/trade/desk/data', async (original) => ({
-  ...(await original<typeof import('../../../screens/trade/desk/data')>()),
+vi.mock('../screen/desk/data', async (original) => ({
+  ...(await original<typeof import('../screen/desk/data')>()),
   useDeskMarkets: () => ({ status: 'ready' as const, data: [] }),
 }));
 

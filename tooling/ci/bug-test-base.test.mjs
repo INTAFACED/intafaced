@@ -206,8 +206,8 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
     // Shared helpers only tests import (#13448's fix renamed an export in one): kept at the head, never run.
-    'apps/customer/src/screens/trade/perps/testing/desk-render.test-util.tsx',
-    'apps/customer/src/screens/trade/perps/testing/desk-fit.test-util.mjs',
+    'apps/customer/src/features/trade/screen/perps/testing/desk-render.test-util.tsx',
+    'apps/customer/src/features/trade/screen/perps/testing/desk-fit.test-util.mjs',
     'apps/customer/src/shared/recorded-venue.testkit.ts',
   ])
     assert.equal(isTestPath(p), true, p);

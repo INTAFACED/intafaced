@@ -3,7 +3,7 @@ import { preparedStep, type KeptSignature, type PreparedAnswer } from '../venue-
 import { keepsDraft, type ActionResult } from './VenueKit';
 import { builderApprovalLine, carriesBuilderFee } from './VenueReview';
 import { venueCopy } from './venue-copy';
-import * as spotGate from '../../../screens/trade/desk/VenueSpotGate';
+import * as spotGate from '../screen/desk/VenueSpotGate';
 
 const { pickVenueSpotMarket, spotGateChoice } = spotGate;
 /** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */

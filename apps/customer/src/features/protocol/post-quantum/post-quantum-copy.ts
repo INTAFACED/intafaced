@@ -164,6 +164,15 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   withdrawAmountTitle: 'Enter an amount',
   withdrawAmountBody: 'Enter how much USDC to withdraw, above zero, to at most 8 decimals. Nothing was sent.',
   withdrawRefusedTitle: 'Nothing was withdrawn',
+  withdrawOther: 'Another address',
+  withdrawToOther: 'Withdraw to another address',
+  withdrawNotListedBody:
+    'That address is not on your withdrawal list. Money leaves this account only to an address on it, once its wait is over. Nothing moved.',
+  withdrawWaitingBody: 'That address is still waiting out its delay. It can receive money once its wait is over. Nothing moved.',
+  withdrawOverLimitBody: 'That is more than is left of today’s limit ({left} left). Nothing moved.',
+  withdrawSignatureBody:
+    'The post-quantum signature is not one of your passkeys’ over this withdrawal, so your account refused it. Nothing moved.',
+  withdrawExpiredBody: 'The signature’s time passed before it reached your account. Withdraw again. Nothing moved.',
   departuresUnread: 'The venue’s list of what left this account could not be read, so nothing was prepared. Try again.',
   withdrawPending: 'Pending',
   withdrawPendingBody: 'Your account asked the venue to send it, as the chain reports. Waiting for the venue to report it…',

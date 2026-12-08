@@ -18,7 +18,7 @@ import { useResource } from '../../shared/resource';
 import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
-import { channelStatus } from '../../screens/notifications/notify-api';
+import { channelStatus } from '../notifications';
 import { agentRunCopy } from './agent-run-copy';
 import { agentRefusal } from './AgentsCatalogue';
 import { RefusalReference } from '../../shared/refusal-reference';

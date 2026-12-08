@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -107,8 +106,6 @@ async function login(page, path = originalPath) {
   await page.locator('form:has(input[name="identifier"]) button[type="submit"]').click();
   await expect(page).toHaveURL(base + path);
 }
-const receipt = (page) => page.getByRole('region', { name: 'Lesson completion receipt', exact: true });
-const pathPanel = (page) => page.getByRole('heading', { name: 'Your learning path', exact: true }).locator('xpath=ancestor::section[1]');
 async function marker(page) {
   return page.evaluate((key) => localStorage.getItem(key), markerKey);
 }

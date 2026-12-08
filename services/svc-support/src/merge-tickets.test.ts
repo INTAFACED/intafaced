@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createSupportRouter } from './router.js';
-import { SupportService } from './support-service.js';
 import { MemorySupportStore } from './store.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
 

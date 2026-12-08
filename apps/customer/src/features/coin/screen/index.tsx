@@ -37,7 +37,7 @@ import { KeyStats, holdingOf } from './KeyStats';
 import { PriceCard } from './PriceCard';
 import { RecentActivity } from './RecentActivity';
 import { YourCoin } from './YourCoin';
-import { RecurringBuyButton } from '../../../screens/trade/copybots/RecurringBuy';
+import { RecurringBuyButton } from '../../trade';
 import './coin-room.css';
 
 const ASSET = /^[A-Z0-9]{2,12}$/;

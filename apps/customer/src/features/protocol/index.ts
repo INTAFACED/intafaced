@@ -14,7 +14,14 @@ export {
 } from './venue-wallet/venue-account-api';
 export { WalletAccountLink } from './venue-wallet/AccountLink';
 export { useConnectWallet, type WalletConnected } from './venue-wallet/connect-wallet';
-export { APP_CHAIN_ID, refuseReason, shortAddress, type Eip1193Provider, type TypedDataDocument } from './wallet/eip1193';
+export {
+  APP_CHAIN_ID,
+  refuseReason,
+  shortAddress,
+  type Eip1193Provider,
+  type TypedDataDocument,
+  type DiscoveredWallet,
+} from './wallet/eip1193';
 export { TabList } from './tokens/TabList';
 export { RepresentationPanel } from './wallet/RepresentationPanel';
 export { transferCalldata, nativeCurrency } from './wallet/transfer';
@@ -46,3 +53,4 @@ export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
 export { PostQuantumLink, PostQuantumRoom } from './post-quantum/PostQuantumRoom';
+export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';

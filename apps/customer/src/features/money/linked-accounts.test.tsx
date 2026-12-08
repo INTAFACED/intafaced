@@ -4,7 +4,7 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { draftProblems, ibanOk, LinkedAccountTable } from './LinkedAccounts';
+import { draftProblems, ibanOk, LinkedAccountTable } from './linked-accounts/LinkedAccountsRoom';
 import { type LinkedAccount } from './contracts';
 
 /** BK-acct-02 screen half (J-bank-02 #6): linked bank accounts with their state, and the link form's checks. */

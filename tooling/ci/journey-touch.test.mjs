@@ -2009,21 +2009,21 @@ test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the jou
 });
 
 test('pullPick: a change that draws a Customer room runs every journey the map records reaching what it changes, past the bound (#9960)', () => {
-  // Planted, the past mistake: #9960 changed a shared order table and a render record. The record is a path the map
-  // can't narrow, so the change was full and ran its bounded set, which left out J-home-ia-05, a journey the map records
+  // Planted, the past mistake: #9960 changed a shared order table and a render record. The record was a path the map
+  // can't narrow (since #14764 a look-harness path that runs no journeys, so kit-ceilings.json, another, stands in), so the change was full and ran its bounded set, which left out J-home-ia-05, a journey the map records
   // reaching the table; it broke on main (revert #10027).
   const head = new Set([...BOUND_HEAD, 'J-home-ia-05.pw.mjs', 'J-other-01.pw.mjs']);
   const journeys = [...BOUND_MAP.journeys, 'J-home-ia-05.pw.mjs', 'J-other-01.pw.mjs'];
-  const table = 'apps/customer/src/screens/trade/desk/OrderTables.tsx';
+  const table = 'apps/customer/src/features/trade/screen/desk/OrderTables.tsx';
   const map = { ...BOUND_MAP, journeys, customer: { [table]: [journeys.indexOf('J-home-ia-05.pw.mjs')] } };
   const reach = { ...boundReach, map, journeyFiles: head };
-  const paths = [table, 'apps/customer/render-record/trade__orders.html'];
+  const paths = [table, 'apps/customer/kit-ceilings.json'];
   const touch = journeyTouch(paths, () => true, reach);
-  assert.equal(touch.mode, 'full', 'the render record still makes it full');
+  assert.equal(touch.mode, 'full', 'the kit ceilings still make it full');
   const pick = pullPick(paths, touch, { reach });
   assert.ok(pick.files.includes('J-home-ia-05.pw.mjs'), 'the journey the map records reaching the table runs');
-  // The render record is a product path the map can't speak for, so every journey file could reach it (#14444).
-  assert.ok(pick.files.includes('J-other-01.pw.mjs'), 'the render record could reach any journey');
+  // The kit ceilings are a product path the map can't speak for, so every journey file could reach them (#14444).
+  assert.ok(pick.files.includes('J-other-01.pw.mjs'), 'the kit ceilings could reach any journey');
   // The table alone, which the map narrows: a journey nothing it changes reaches does not run.
   assert.ok(
     !pullPick(
@@ -2055,6 +2055,51 @@ test('pullPick: a change that draws a Customer room runs every journey the map r
   assert.equal(pullPick(['services/svc-bank/src/a.ts'], over, { reach: wide }).files.length, wide.journeyFiles.size);
   // A test of the room draws nothing: a journey test or a unit test beside a full path keeps the bounded set.
   assert.equal(roomReach(['apps/customer/src/app/beta-volt.test.ts', 'Cargo.lock'], reach), null);
+});
+
+// #14764, 8 Dec 2026: run 48105123648 read apps/customer/render-record/otc.html as "a product path the map does not
+// cover", and 48109320712 src/screens/notifications/harness/main.tsx as product code no record covers; each ran all 50
+// shards. A look-harness path runs no journeys, and a product file beside it still picks its own.
+test('journeyTouch: a render record or a screen harness file runs no journeys; a product file beside it keeps its pick (#14764)', () => {
+  const harness = [
+    'apps/customer/render-record/otc.html',
+    'apps/customer/render-record/trade__orders--empty.html',
+    'apps/customer/src/screens/notifications/harness/main.tsx',
+    'apps/customer/src/screens/notifications/harness/index.html',
+    'apps/customer/src/screens/notifications/harness/harness-tokens.css',
+    'apps/customer/src/features/home/screen/harness/pro.tsx',
+  ];
+  for (const p of harness) assert.deepEqual(pathKind(p), { kind: 'none' }, p);
+  assert.deepEqual(journeyTouch(harness), { mode: 'none', full: [], files: [] });
+  // Product code stays product: a planted file beside them, the screen the harness mounts, the render recorder.
+  for (const p of [
+    'apps/customer/src/screens/notifications/BellPopover.tsx',
+    'apps/customer/src/screens/notifications/harness.tsx',
+    'apps/customer/src/app/render-record/compare-parts.tsx',
+    'apps/customer/render-record/otc.tsx',
+    'apps/customer/kit-ceilings.json',
+  ])
+    assert.equal(pathKind(p).product, true, p);
+  // Run 48105123648's render records beside a screen the map records: the map's journeys run, not every journey file.
+  const head = new Set([...BOUND_HEAD, 'J-otc-01.pw.mjs', 'J-other-01.pw.mjs']);
+  const journeys = [...BOUND_MAP.journeys, 'J-otc-01.pw.mjs', 'J-other-01.pw.mjs'];
+  const screen = 'apps/customer/src/screens/otc/Otc.tsx';
+  const map = { ...BOUND_MAP, journeys, customer: { [screen]: [journeys.indexOf('J-otc-01.pw.mjs')] } };
+  const reach = { ...boundReach, map, journeyFiles: head };
+  const touch = journeyTouch([screen, ...harness], () => true, reach);
+  assert.equal(touch.mode, 'files');
+  assert.ok(touch.files.includes('J-otc-01.pw.mjs'), 'the screen picks its journey');
+  assert.ok(!touch.files.includes('J-other-01.pw.mjs'), 'no render record could reach any journey');
+  assert.equal(unnarrowed([screen, ...harness], reach, true), null);
+  // No product file imports a harness file, so changing one changes nothing a journey loads.
+  const grep = spawnSync('git', ['grep', '-lE', String.raw`from ['"][^'"]*/harness/`, '--', 'apps/customer', 'packages'], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  assert.ok(grep.status === 0 || grep.status === 1, grep.stderr);
+  // Any file that imports one must itself be a look-harness path or a test.
+  const imports = grep.stdout.split('\n').filter(Boolean);
+  for (const f of imports) assert.ok(/\/harness\//.test(f) || isTest(f), `${f} imports a harness file`);
 });
 
 // #12793 changed svc-identity's enroll-passkey.ts (run by 61 of 410 journeys on main's runs of 4 Dec 2026) and
@@ -2114,7 +2159,7 @@ test('pullPick: a bounded set also runs the journeys recorded running each file 
 test("a Playwright file added inside the customer source runs no journeys and leaves the change's own pick (#13110)", () => {
   // Replayed: PR #13110's changed files. Its new test was read as product code no record covers, so the whole change was
   // full and the seal asked for 49 journey files instead of those its style sheets reach.
-  const dir = 'apps/customer/src/screens/trade/perps';
+  const dir = 'apps/customer/src/features/trade/screen/perps';
   const added = `${dir}/desk-fit/options-chain-asset-scanner-take-redesign-sizes.pw.mjs`;
   const css = ['options.css', 'redesign-panels.css', 'scanner.css'].map((f) => `${dir}/${f}`);
   const at = (f) => BOUND_MAP.journeys.indexOf(f);

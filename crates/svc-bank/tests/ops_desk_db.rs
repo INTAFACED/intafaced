@@ -387,8 +387,7 @@ fn door_for(db: &TestDb, b: &Book, desk: &Desk, handles: bool, freeze: FreezeAs)
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let desk = Desk::default();
     let door = door_for(&db, &ledger, &desk, true, FreezeAs(Some(None)));

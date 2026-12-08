@@ -3,7 +3,7 @@ import { QUANT_NOTIFY_GET, QUANT_NOTIFY_SET } from '@intafaced/contracts/quant-s
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { channelStatus } from '../../screens/notifications/notify-api';
+import { channelStatus } from '../notifications';
 import { EmptyNote, FailureNote, KitRead, ScrollTable, Waiting } from '../more';
 import { useApi } from '../session';
 import { notifyCopy } from './notify-copy';
