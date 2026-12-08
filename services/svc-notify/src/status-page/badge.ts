@@ -28,11 +28,12 @@ export function statusBadge(page: StatusPage, componentId: string | null): Statu
     };
   const component = page.components.find((c) => c.id === componentId);
   if (!component) return null;
+  const state = component.reading?.state ?? component.state;
   return {
     componentId,
     name: component.name,
-    state: component.state,
-    label: STATUS_BADGE_LABELS[component.state],
+    state,
+    label: STATUS_BADGE_LABELS[state],
     maxAgeSeconds: cap(left(component)),
     asOf: page.asOf,
   };
