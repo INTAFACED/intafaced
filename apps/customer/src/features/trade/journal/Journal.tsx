@@ -246,7 +246,7 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
     ['one-r', t('fOneR'), r.oneR === null ? t('none_') : a(r.oneR)],
     ['fees', t('fFees'), a(feesOf(trade))],
     ['net', t('fNet'), a(trade.netPnl)],
-    ['rules', t('fRules'), a(r.netPnl)],
+    ['rules', t('fRules'), a(r.verdict === 'left_out' ? trade.netPnl : r.netPnl)],
     ...(r.dailyLoss
       ? ([
           ['limit', t('fLimit'), args.limit],
