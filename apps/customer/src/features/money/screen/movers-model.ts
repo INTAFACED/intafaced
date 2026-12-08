@@ -33,7 +33,7 @@ export function moversOf(view: Pick<MoneyView, 'rows'>, perSide = MOVERS_PER_SID
   ranked.sort(byMove);
   return {
     best: ranked
-      .filter((item) => item.move > 0n)
+      .filter((item) => item.move >= 0n)
       .slice(0, perSide)
       .map((item) => item.row),
     worst: ranked
