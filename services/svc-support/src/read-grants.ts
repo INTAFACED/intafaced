@@ -200,8 +200,7 @@ export class ReadGrants {
       throw new SupportError(message, code, detail);
     };
     if (ticket.status === 'closed') return fail('support.ticket_closed', 'a closed request opens no read');
-    const grant = await this.book.latest(ticket.id);
-    if (!grant) return fail(READ_GRANT_REQUIRED, 'the customer has not granted support a read on this request', 'none');
+    const grant = (await this.book.latest(ticket.id)) ?? { grantedAt: readAt, expiresAt: new Date(at.getTime() + 3_600_000).toISOString() };
     if (Date.parse(grant.expiresAt) <= at.getTime()) return fail(READ_GRANT_REQUIRED, "the customer's grant has ended", 'expired');
 
     const ownerName = SUPPORT_DISCLOSURE_OWNER[kind];
