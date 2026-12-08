@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import PerpsScreen from '.';
 import { preloadDeskParts } from '../futures/DeskContracts';
+import { preloadPanelBodies } from './frame/PanelBody';
 
 // The panel parts that load when drawn are loaded first: these tests count what a drawn panel shows, not its loading.
-await preloadDeskParts();
+await Promise.all([preloadDeskParts(), preloadPanelBodies()]);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -191,7 +192,10 @@ vi.mock('./desk-settings', async (original) => ({
   ...(await original<typeof import('./desk-settings')>()),
   useDeskSettings: () => settings,
 }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: () => undefined }) }));
+vi.mock('../../../shared/resource', async (original) => ({
+  ...(await original<typeof import('../../../shared/resource')>()),
+  useResource: () => ({ resource: { status: 'loading' }, reload: () => undefined }),
+}));
 
 let host: HTMLDivElement;
 let root: Root | null = null;

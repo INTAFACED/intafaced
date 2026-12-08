@@ -169,7 +169,7 @@ function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   );
 }
 
-export interface TaskPanelProps {
+interface TaskPanelProps {
   readonly task: CustodyTaskDetail;
   readonly userId: string;
   readonly now: Date;
@@ -179,7 +179,7 @@ export interface TaskPanelProps {
   readonly onClose: () => void;
 }
 
-export function TaskPanel({ task, userId, now, busy, reply, onDecide, onClose }: TaskPanelProps) {
+function TaskPanel({ task, userId, now, busy, reply, onDecide, onClose }: TaskPanelProps) {
   const [typed, setTyped] = useState('');
   const [decision, setDecision] = useState<Decision | null>(null);
   const gates = (['approve', 'reject', 'cancel'] as const).map((d) => [d, decisionGate(d, task, userId, now)] as const);
@@ -308,7 +308,7 @@ function Refusal({ refusal }: { refusal: RefusalView }) {
   );
 }
 
-export interface CustodyOpsViewProps {
+interface CustodyOpsViewProps {
   readonly read: CustodyOpsRead;
   readonly userId: string;
   readonly now: Date;
@@ -318,7 +318,7 @@ export interface CustodyOpsViewProps {
   readonly detail: React.ReactNode;
 }
 
-export function CustodyOpsView({ read, userId: _userId, now, pickedId, onPick, onRefresh, detail }: CustodyOpsViewProps) {
+function CustodyOpsView({ read, userId: _userId, now, pickedId, onPick, onRefresh, detail }: CustodyOpsViewProps) {
   return (
     <div className="co-page">
       <header className="co-row">

@@ -10,7 +10,7 @@
  *   action   runs something because a value changed (a callback, a write, a navigation): into the event handler that
  *            changed the value
  * The sort reads the effect's own text and is a first reading, never a verdict: the part reads each site and may find it
- * another kind. Desk paths the redesign rebuilds are listed apart (`--desk`) and left to it.
+ * another kind. The desk's paths are counted apart (`--desk`).
  *
  * Usage: node tooling/lint/effects/classify.mjs [path…] [--json] [--summary] [--desk]
  *   path       what to lint (default: apps/customer/src apps/admin/src)
@@ -28,7 +28,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
 const SCOPE = ['apps/customer/src', 'apps/admin/src'];
 
-/** The trading desk, which the new front end's integration rebuilds: its effects go with it, not by this recipe. */
+/** The trading desk (its screens, charts, alerts and watchlists), counted apart so its effects read as their own part. */
 export const DESK = /^apps\/customer\/src\/(?:screens\/(?:trade|charts|notifications)|features\/(?:trade|watchlists))\//;
 
 export const KINDS = ['load', 'sync', 'reset', 'derived', 'action'];

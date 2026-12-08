@@ -99,7 +99,7 @@ function StripUnset() {
   );
 }
 
-export function NoticeRow({ notice, banner, all = !banner }: { notice: HomeNotice; banner: boolean; all?: boolean }) {
+function NoticeRow({ notice, banner, all = !banner }: { notice: HomeNotice; banner: boolean; all?: boolean }) {
   const { t } = homeCopy.useCopy();
   const { timeZone } = usePreferences();
   const kind = KIND[notice.kind];

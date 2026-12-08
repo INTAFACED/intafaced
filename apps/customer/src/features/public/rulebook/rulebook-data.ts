@@ -10,8 +10,8 @@ import { rulebookCurrentSchema, rulebookHistorySchema } from '@intafaced/contrac
 export { rulebookCurrentSchema, rulebookHistorySchema } from '@intafaced/contracts/customer-public-rulebook-rulebook-data';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-export type RulebookCurrent = z.infer<typeof rulebookCurrentSchema>;
-export type RulebookHistory = z.infer<typeof rulebookHistorySchema>;
+type RulebookCurrent = z.infer<typeof rulebookCurrentSchema>;
+type RulebookHistory = z.infer<typeof rulebookHistorySchema>;
 export interface Rulebook {
   readonly current: RulebookCurrent;
   readonly history: RulebookHistory;

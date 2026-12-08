@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-export type FollowedEvent = 'pointermove' | 'pointerup' | 'pointercancel';
+type FollowedEvent = 'pointermove' | 'pointerup' | 'pointercancel';
 const FOLLOWED: readonly FollowedEvent[] = ['pointermove', 'pointerup', 'pointercancel'];
 
 /** What each handler is given: the element and owner it was subscribed for, the gesture state, and the following switch. */

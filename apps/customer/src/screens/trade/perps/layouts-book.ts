@@ -107,7 +107,7 @@ function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, s
   return preset !== null && name === names[preset];
 }
 
-export interface LayoutsView {
+interface LayoutsView {
   /** Null: nothing is kept anywhere, so the desk shows its first layouts. */
   layouts: PerpLayouts | null;
   /** The market the shown layout was left on when the desk opened; a symbol in the address wins over it. */

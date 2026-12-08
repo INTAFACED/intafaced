@@ -33,10 +33,10 @@ type PlaceWithCombo = PlaceOrderInput & {
   legs?: readonly ComboLegInput[] | null;
 };
 
-export const COMBO_LEGS_MISSING = 'missing_combo_legs' as const;
-export const RATIO_MISSING = 'missing_ratio' as const;
-export const COMBO_DISAGREES = 'combo_disagrees' as const;
-export const COMBO_UNSUPPORTED = 'combo_unsupported' as const;
+const COMBO_LEGS_MISSING = 'missing_combo_legs' as const;
+const RATIO_MISSING = 'missing_ratio' as const;
+const COMBO_DISAGREES = 'combo_disagrees' as const;
+const COMBO_UNSUPPORTED = 'combo_unsupported' as const;
 
 const MISSING_LEGS_MESSAGE = 'a combo requires named legs; trade does not invent a combo book';
 const MISSING_RATIO_MESSAGE = 'a combo leg requires a ratio; trade does not invent a combo book';
@@ -118,19 +118,14 @@ function moneyPresent(value: unknown): boolean {
   return true;
 }
 
-/** Caller combo. Missing, null, or false is not set. */
-export function readCombo(order: { readonly combo?: boolean | null }): boolean {
-  return order.combo === true;
-}
-
 /** Caller legs. Missing is not a combo. */
-export function readLegs(order: { readonly legs?: readonly ComboLegInput[] | null }): readonly ComboLegInput[] | null {
+function readLegs(order: { readonly legs?: readonly ComboLegInput[] | null }): readonly ComboLegInput[] | null {
   if (order.legs === undefined) return null;
   if (order.legs === null) return [];
   return order.legs;
 }
 
-export function comboLegsRefuse(legs: readonly ComboLegInput[] | null | undefined): TradeError | null {
+function comboLegsRefuse(legs: readonly ComboLegInput[] | null | undefined): TradeError | null {
   if (legs == null || legs.length < 2) {
     return new TradeError(MISSING_LEGS_MESSAGE, 'trade.missing_combo_legs');
   }
@@ -148,7 +143,7 @@ export function comboLegsRefuse(legs: readonly ComboLegInput[] | null | undefine
   return null;
 }
 
-export function comboDoubleHoldRefuse(legs: readonly ComboLegInput[]): TradeError | null {
+function comboDoubleHoldRefuse(legs: readonly ComboLegInput[]): TradeError | null {
   for (const [index, leg] of legs.entries()) {
     const rec = leg as Record<string, unknown>;
     for (const key of LEG_MONEY_KEYS) {
@@ -160,10 +155,7 @@ export function comboDoubleHoldRefuse(legs: readonly ComboLegInput[]): TradeErro
   return null;
 }
 
-export function comboIntentRefuse(order: {
-  readonly combo?: boolean | null;
-  readonly legs?: readonly ComboLegInput[] | null;
-}): TradeError | null {
+function comboIntentRefuse(order: { readonly combo?: boolean | null; readonly legs?: readonly ComboLegInput[] | null }): TradeError | null {
   if (!wantsCombo(order)) return null;
   const legs = readLegs(order);
   const missingLegs = comboLegsRefuse(legs);
@@ -179,7 +171,7 @@ export function comboIntentRefuse(order: {
   return null;
 }
 
-export function matchingComboRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
+function matchingComboRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
   if (rejected?.code === COMBO_LEGS_MISSING) {
     return new TradeError(
       rejected.message && rejected.message.length > 0 ? rejected.message : MISSING_LEGS_MESSAGE,
@@ -204,7 +196,7 @@ export function matchingComboRefuse(rejected: { readonly code: string; readonly 
   return null;
 }
 
-export function matchingSubmitComboRefuse(
+function matchingSubmitComboRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;

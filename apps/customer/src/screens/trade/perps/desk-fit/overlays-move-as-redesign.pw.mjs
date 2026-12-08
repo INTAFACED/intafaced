@@ -170,9 +170,10 @@ test.describe('the desk moves as the redesign does', () => {
     await expect.poll(() => page.getByTestId('dialog').isVisible(), { timeout: 2000 }).toBe(false);
   });
 
-  test('a toggle’s knob slides over 200ms on the medium curve', async ({ browser }) => {
+  test('a toggle’s knob slides over 200ms on the medium curve, moving only its transform as the redesign’s', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
-    expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
+    expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s', curve: MEDIUM });
+    expect(await page.getByTestId('switch').evaluate((el) => getComputedStyle(el, '::after').transitionProperty)).toBe('transform');
     // The desk's knob moves its transform alone, as the redesign's does: not its inset, not its colour.
     const deskKnob = page.getByTestId('desk-knob');
     const motion = () =>
@@ -273,7 +274,7 @@ test.describe('the desk moves as the redesign does', () => {
       'table-cell',
     ])
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
-    expect((await read(page, 'switch', '::after')).duration).toBe('0s, 0s');
+    expect((await read(page, 'switch', '::after')).duration).toBe('0s');
     for (const id of ['desk-popover', 'desk-drawings', 'desk-drawings-leaving']) expect((await readAnimation(page, id)).name).toBe('none');
     const open = await dialogMotion(page, 'open');
     expect(open.running).toEqual([]);

@@ -167,7 +167,7 @@ async function resolveNamed(
  * refuses, last trade / mark are never read. Blank law stamp or blank
  * settlement asset refuses `trade.options_settlement_law_unset`.
  */
-export async function runOptionsExerciseScan(input: {
+async function runOptionsExerciseScan(input: {
   readonly now: Date;
   readonly settlementAssetLawConfigured: string | null | undefined;
   readonly settlementFixingConfigured: string | null | undefined;

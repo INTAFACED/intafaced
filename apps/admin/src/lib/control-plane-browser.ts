@@ -9,7 +9,7 @@ import {
   type ToggleInput,
   type ToggleResult,
 } from './control-plane-contract';
-export type { AuditEntry, ControlPlaneState, ControlPlaneStatus, KillSwitchSnapshot, ToggleResult } from './control-plane-contract';
+export type { ControlPlaneState, KillSwitchSnapshot, ToggleResult } from './control-plane-contract';
 
 export async function fetchKillSwitches(options: { signal?: AbortSignal } = {}): Promise<ControlPlaneState> {
   try {

@@ -362,7 +362,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, main-base.mjs) and
+          # reads the head's own tree, never an older file. Main's whole history is a 464 MiB pack; without the older
+          # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -700,7 +704,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # fetch-depth: 0 — an affected run diffs against its merge-base with main (turbo --filter '...[<merge-base>]').
+          # Names only, so the older files stay on GitHub (blob:none), as in the Affected tests job (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -867,10 +873,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # fetch-depth: 0 — the diff-based steps read origin/main history.
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
       # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
       - run: bash tooling/ci/prepull-images.sh
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -1140,9 +1152,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
       # The year-ahead Postgres and anvil images pull while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
       - run: bash tooling/ci/prepull-images.sh --ahead
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

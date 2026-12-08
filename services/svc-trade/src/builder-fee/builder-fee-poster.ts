@@ -74,7 +74,7 @@ export function ledgerRefusalCode(error: unknown): string | null {
 }
 
 /** A poster run that stopped, with where it stopped. The original failure is its `cause`. */
-export class BuilderFeePosterStopped extends Error {
+class BuilderFeePosterStopped extends Error {
   constructor(
     readonly stop: BuilderFeeStop,
     options: { cause: unknown },

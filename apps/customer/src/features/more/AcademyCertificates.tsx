@@ -453,7 +453,7 @@ type Lookup =
   { status: 'idle' } | { status: 'checking'; code: string } | { status: 'done'; code: string; result: ApiResult<VerifiedCertificate> };
 
 /** What Academy says about one verification code. Every field is the service's answer. */
-export function VerifyResult({ code, certificate }: { code: string; certificate: VerifiedCertificate }) {
+function VerifyResult({ code, certificate }: { code: string; certificate: VerifiedCertificate }) {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();
   const revoked = certificate.status === 'revoked';

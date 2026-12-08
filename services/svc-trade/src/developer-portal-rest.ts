@@ -16,11 +16,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-export const DEVELOPER_HOSTS_PATH = '/developer-portal/hosts';
-export const DEVELOPER_DATA_TERMS_PATH = '/developer-portal/data-terms';
-export const DEVELOPER_REGIONAL_RULE_PATH = '/developer-portal/regional-rule';
-export const DEVELOPER_BOT_POLICY_PATH = '/developer-portal/bot-policy';
-export const DEVELOPER_STREAM_HOSTS_PATH = '/developer-portal/stream-hosts';
+const DEVELOPER_HOSTS_PATH = '/developer-portal/hosts';
+const DEVELOPER_DATA_TERMS_PATH = '/developer-portal/data-terms';
+const DEVELOPER_REGIONAL_RULE_PATH = '/developer-portal/regional-rule';
+const DEVELOPER_BOT_POLICY_PATH = '/developer-portal/bot-policy';
+const DEVELOPER_STREAM_HOSTS_PATH = '/developer-portal/stream-hosts';
 
 export const DEVELOPER_PROTOCOLS = ['rest', 'websocket', 'fix'] as const;
 export const DEVELOPER_ENVIRONMENTS = ['production', 'sandbox', 'regional'] as const;

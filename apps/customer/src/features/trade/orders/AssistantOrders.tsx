@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { EmptyState } from '@intafaced/ui/lit';
 import { FailureNote } from '../../../shared/failure-note';
+import { held, useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import { WaitingRows } from './orders-parts';
 import { useSession } from '../../session';
 import { venueApi, type VenueKeptOrder } from '../venue-api';
@@ -17,6 +19,7 @@ type State =
   | { status: 'off' }
   | { status: 'failed'; failure: Refusal }
   | { status: 'ready'; rows: VenueKeptOrder[]; partial: number | null };
+type Read = Extract<State, { status: 'off' | 'ready' }>;
 
 /** The assistant's orders among what the door kept on one wallet's accounts: those whose origin names an agent key, newest first. */
 export function assistantOrders(kept: readonly VenueKeptOrder[]): VenueKeptOrder[] {
@@ -44,6 +47,33 @@ function statusWords(row: VenueKeptOrder, t: OrdersT): string {
   return key ? t(key) : (row.order?.status ?? t('keptUnknown'));
 }
 
+/** Every wallet's kept orders through the door, wallet by wallet, each wallet's newest first; `off` when the door is off. */
+async function readAssistantOrders(venue: ReturnType<typeof venueApi>, signal: AbortSignal): Promise<ApiResult<Read>> {
+  const accounts = await venue.agentAccounts(signal);
+  if (!accounts.ok) return accounts.code === 'trade.user_venue_off' ? { ok: true, data: { status: 'off' } } : accounts;
+  const owners = [...new Set(accounts.data.accounts.map((a) => a.owner.toLowerCase()))];
+  // Wallet by wallet, each wallet's newest first: the door's record gives an order's keep order, not a time to merge by.
+  const rows: VenueKeptOrder[] = [];
+  let partial: number | null = null;
+  for (const owner of owners) {
+    const kept: VenueKeptOrder[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; ; page += 1) {
+      if (page === ASSISTANT_ORDER_PAGES) {
+        partial = (partial ?? 0) + kept.length;
+        break;
+      }
+      const read = await venue.keptOrders(owner, cursor, signal);
+      if (!read.ok) return read;
+      kept.push(...read.data.orders);
+      if (!read.data.nextCursor) break;
+      cursor = read.data.nextCursor;
+    }
+    rows.push(...assistantOrders(kept));
+  }
+  return { ok: true, data: { status: 'ready', rows, partial } };
+}
+
 /**
  * Orders by your assistant, on `/trade/orders` (J-agents-21 #7): every order the person's own outside assistant placed
  * with its agent key on its agent account, read from the venue through the person's door and tagged "by your
@@ -52,41 +82,12 @@ function statusWords(row: VenueKeptOrder, t: OrdersT): string {
 export function AssistantOrders({ t, revision }: { t: OrdersT; revision: number }) {
   const { api, userId } = useSession();
   const venue = useMemo(() => venueApi(api), [api]);
-  const [state, setState] = useState<State>({ status: 'loading' });
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    setState({ status: 'loading' });
-    void (async (): Promise<State> => {
-      const accounts = await venue.agentAccounts(controller.signal);
-      if (!accounts.ok) return accounts.code === 'trade.user_venue_off' ? { status: 'off' } : { status: 'failed', failure: accounts };
-      const owners = [...new Set(accounts.data.accounts.map((a) => a.owner.toLowerCase()))];
-      // Wallet by wallet, each wallet's newest first: the door's record gives an order's keep order, not a time to merge by.
-      const rows: VenueKeptOrder[] = [];
-      let partial: number | null = null;
-      for (const owner of owners) {
-        const kept: VenueKeptOrder[] = [];
-        let cursor: string | undefined;
-        for (let page = 0; ; page += 1) {
-          if (page === ASSISTANT_ORDER_PAGES) {
-            partial = (partial ?? 0) + kept.length;
-            break;
-          }
-          const read = await venue.keptOrders(owner, cursor, controller.signal);
-          if (!read.ok) return { status: 'failed', failure: read };
-          kept.push(...read.data.orders);
-          if (!read.data.nextCursor) break;
-          cursor = read.data.nextCursor;
-        }
-        rows.push(...assistantOrders(kept));
-      }
-      return { status: 'ready', rows, partial };
-    })().then((next) => {
-      if (!controller.signal.aborted) setState(next);
-    });
-    return () => controller.abort();
-  }, [venue, userId, revision]);
+  const { resource } = useResource(
+    (signal): Promise<ApiResult<Read>> => (userId ? readAssistantOrders(venue, signal) : held()),
+    `assistant-orders:${keyOf(venue, userId, revision)}`,
+  );
+  const state: State =
+    resource.status === 'ready' ? resource.data : resource.status === 'failed' ? { status: 'failed', failure: resource.failure } : resource;
 
   return (
     <section data-testid="assistant-orders" aria-labelledby="assistant-orders-title" className="lt-stack">
