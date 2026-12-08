@@ -71,9 +71,6 @@ export function evaluateEarning(
   return rules.map((rule): EarningEvaluationResult => {
     const effect = rule.effect ?? 'incentive';
     if (rule.trigger !== trigger) return { outcome: 'nothing', rule: rule.name, effect, reason: 'other_trigger' };
-    if (effect === 'points') {
-      return { outcome: 'refused', rule: rule.name, effect: 'points', code: 'owner.decision', question: POINTS_OWNER_QUESTION };
-    }
     if (rule.minAmount !== null && values.amount! < parseAmount(rule.minAmount)) {
       return { outcome: 'nothing', rule: rule.name, effect, reason: 'below_condition' };
     }
