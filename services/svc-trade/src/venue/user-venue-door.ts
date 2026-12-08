@@ -2908,6 +2908,17 @@ export class UserVenueDoor {
     // account's, whose funding is held to the person's cap.
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
+    // A batch cancel names only orders that rest: one that doesn't is refused before the wallet is asked.
+    if (finalIntent.kind === 'cancel_orders') {
+      for (const o of finalIntent.orders) {
+        if (!(await venue.orderByClientId(account, o.venueClientOrderId)).value)
+          throw new UserVenueDoorError(
+            `no resting order ${o.venueClientOrderId} on ${o.symbol} on ${venue.venue.displayName}: nothing was cancelled`,
+            'trade.venue_order_not_resting',
+            409,
+          );
+      }
+    }
     await this.assertOneWholeClose(venue, account, {
       intent: finalIntent,
       replacesClose: finalIntent.kind === 'place_order' ? (opts.replacesClose ?? null) : null,
