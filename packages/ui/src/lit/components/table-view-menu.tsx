@@ -49,7 +49,7 @@ export interface TableViewWords {
 export type ColumnFilterKind = 'text' | 'range';
 
 /** A column as the menu lists it. */
-export interface ViewColumn {
+interface ViewColumn {
   key: string;
   label: string;
   fixed?: 'start' | 'end';
