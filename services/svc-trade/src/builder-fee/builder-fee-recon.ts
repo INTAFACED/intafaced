@@ -232,7 +232,7 @@ export const BUILDER_FEE_RECON_MAX_DAYS = 31;
 
 /** The fee the ledger records as earned in a `builderFeeEarn` transaction: its one debit, to house builder-fee revenue. */
 export function earnedAmount(tx: LedgerTx): Amount {
-  return tx.entries.filter((e) => e.direction === 'debit').reduce((sum, e) => sum + e.amount, 0n);
+  return tx.entries.reduce((sum, e) => sum + e.amount, 0n);
 }
 
 /** The asset of a `builderFeeEarn` transaction: its debit's. */
