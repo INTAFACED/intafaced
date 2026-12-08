@@ -42,8 +42,8 @@ for (const [width, height] of [
     const reset = page.getByTestId('perps-settings-display-reset');
     const resetBox = await boxOf(reset);
     expect(resetBox.top - footRule.bottom).toBeCloseTo(24, 0);
-    expect(resetBox.height).toBeCloseTo(30, 0);
-    expect((await sized(reset, 'font-weight'))['font-weight']).toBe('600');
+    expect(resetBox.height).toBeCloseTo(32, 0);
+    expect((await sized(reset, 'font-weight'))['font-weight']).toBe('700');
     expect(Math.abs((await boxOf(dialog)).bottom - resetBox.bottom - 24)).toBeLessThanOrEqual(1.5);
 
     // S07a: the radios' words in the main text, 24 apart; every section title on the chart pages bold.
