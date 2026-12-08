@@ -94,7 +94,7 @@ export function eligible(c: Candidate, requiredSkill: string | null, nowMs: numb
     if (nowMs - beat > heartbeatWindowSeconds * 1000) return false;
   }
   if (c.capacity === null || c.load >= c.capacity) return false;
-  if (requiredSkill !== null && !c.skills.includes(requiredSkill)) return false;
+  if (requiredSkill !== null && c.skills.includes(requiredSkill)) return false;
   return true;
 }
 
