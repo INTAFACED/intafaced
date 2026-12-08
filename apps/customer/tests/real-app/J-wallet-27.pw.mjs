@@ -613,7 +613,9 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
     sessionStorage.clear();
   });
   await page.goto('/uc/safe/post-quantum');
-  await expect(page.getByText('Sign in first', { exact: true })).toBeVisible({ timeout: 30_000 });
+  // Signed out: the room asks them to sign in and shows no account.
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(account(page).locator('[data-pq-address]')).toHaveCount(0);
   await signIn(page, who);
   await openPostQuantum(page);
   await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
