@@ -349,7 +349,7 @@ function MoveForm({
     // The venue's own figure for the source balance, as it last reported it: a move above it is refused, nothing signed.
     const free = freeOf(direction === 'perps_to_spot' ? mode.read.perps : mode.read.spot, USDC);
     if (value > units(free))
-      return setProblem(t('moveTooMuch', { venue: venue.name, free, from: from(direction), amount: formatAmount(value) }));
+      setProblem(t('moveTooMuch', { venue: venue.name, free, from: from(direction), amount: formatAmount(value) }));
     setStage({ at: 'review', direction, amount: formatAmount(value), key: keys.spotPerpsMove(owner, direction, draftId()) });
   };
 
