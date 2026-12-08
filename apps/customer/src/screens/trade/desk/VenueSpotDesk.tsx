@@ -210,7 +210,7 @@ export function VenueSpotDesk({
       price: kind === 'limit' ? price : '',
       amount,
       worst: worstNow,
-      instant: instantOk && instant.on && kind === 'limit',
+      instant: instantOk && kind === 'limit',
     });
   };
   const onLadderPick = (p: LadderPick) =>
