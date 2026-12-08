@@ -143,7 +143,7 @@ async function readVenue(door: BuilderModeDoor, builder: string): Promise<Builde
 function unknownRow(venue: Pick<BuilderModeVenue, 'venueId' | 'displayName' | 'test' | 'builder'>, err: unknown): BuilderModeVenue {
   const code = err instanceof VenueRefusalError ? err.refusal.code : 'venue_unreadable';
   const message = err instanceof Error ? err.message : String(err);
-  return { ...venue, mode: { status: 'unknown', code, message }, required: { status: 'unknown' }, verdict: 'unknown' };
+  return { ...venue, mode: { status: 'unknown', code, message }, required: { status: 'unknown' }, verdict: 'required_mode' };
 }
 
 /**
