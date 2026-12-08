@@ -399,7 +399,7 @@ function ReadAgo({ iso, words, t }: { iso: string; words: 'Read venue' | 'Read c
 
 /** Where the person goes from the total (J-portfolio-01 #1): each a real room on the launch model, none a dead end. */
 const ACTIONS = [
-  { id: 'Fund venue', icon: ArrowDown, href: () => (isHiddenPath('/wallet/venue') ? null : '/wallet/venue') },
+  { id: 'Fund venue', icon: ArrowDown, href: () => (isHiddenPath('/wallet/venue') ? null : '/trade/convert') },
   { id: 'Withdraw venue', icon: ArrowUp, href: () => (isHiddenPath('/wallet/venue') ? null : '/wallet/venue#withdraw') },
   { id: 'Convert', icon: ArrowLeftRight, href: () => (isHiddenPath('/trade/convert') ? null : '/trade/convert') },
   { id: 'Trade', icon: TrendingUp, href: () => buyHref(null, null, false, 'pro') },
