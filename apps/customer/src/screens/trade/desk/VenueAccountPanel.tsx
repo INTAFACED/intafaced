@@ -173,7 +173,7 @@ export function VenueAccountPanel({
                     <dt>{t('Used')}</dt>
                     <dd data-cell="used">
                       <span>
-                        <span className="lt-num">{balance(displayAmount(row?.locked ?? '0'))}</span> {asset}
+                        <span className="lt-num">{balance(displayAmount(row?.total ?? '0'))}</span> {asset}
                       </span>
                     </dd>
                   </div>
