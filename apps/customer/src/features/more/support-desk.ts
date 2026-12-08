@@ -4,8 +4,11 @@
  */
 import type { SupportTicketCategory } from '@intafaced/contracts/support-categories';
 
-/** Help articles that describe features this release does not offer (Deposits and withdrawals, Paper vs live). */
-export const HIDDEN_FEATURE_ARTICLES: ReadonlySet<string> = new Set(['kb-deposit-withdraw-honest', 'kb-paper-vs-live']);
+/**
+ * Help articles that describe features this release does not offer (Paper vs live). Deposits and withdrawals is not one:
+ * the person moves USDC between their own wallet and their own venue account, and the article shows the venue's terms.
+ */
+export const HIDDEN_FEATURE_ARTICLES: ReadonlySet<string> = new Set(['kb-paper-vs-live']);
 
 export type TicketStatus = 'open' | 'pending' | 'on_hold' | 'resolved' | 'closed';
 export type TicketCategory = SupportTicketCategory;
