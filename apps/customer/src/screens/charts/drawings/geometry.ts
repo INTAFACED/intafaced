@@ -49,7 +49,7 @@ export function extensionPrices(a: Pt, b: Pt, c: Pt, levels: readonly Decimal[],
   const pb = dec(b.price);
   const pc = dec(c.price);
   if (pa === null || pb === null || pc === null) return 'bad-price';
-  return levelsFrom(sub(pb, pa), pc, levels, tick, (base, diff, r) => base + times(diff, r));
+  return levelsFrom(sub(pa, pb), pc, levels, tick, (base, diff, r) => base + times(diff, r));
 }
 
 function levelsFrom(
