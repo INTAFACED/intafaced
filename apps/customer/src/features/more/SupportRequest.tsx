@@ -107,7 +107,6 @@ export function propertyRows(
   if (props.status !== 'ok') return [[t('propertiesRow'), t('propertiesUnset')]];
   const rows: [string, string][] = [];
   if (props.priority) rows.push([t('priorityRow'), props.priority.value ? t(`priority_${props.priority.value}`) : t('propertyNone')]);
-  if (props.ticketType) rows.push([t('typeRow'), props.ticketType.value ? t(`type_${props.ticketType.value}`) : t('propertyNone')]);
   return rows;
 }
 
