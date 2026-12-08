@@ -2121,7 +2121,7 @@ export class PostgresSupportStore implements SupportStore {
         RETURNING id, ticket_id, author_id, author_role, visibility, body, created_at
       `,
       );
-      if (input.clientRequestId !== undefined) {
+      if (input.clientRequestId !== undefined && input.visibility === 'internal') {
         const receipt: CommentReceipt = { fingerprint, comment: commentFromPg(comments[0]!) };
         await tx`
           INSERT INTO support.write_receipts (procedure, actor_id, client_request_id, result)
