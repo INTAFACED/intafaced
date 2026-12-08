@@ -781,7 +781,7 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
             if amount > own.per_call {
                 return Err(own_cap_exceeded(own.per_call, asset_id, "call"));
             }
-            if session_used + amount > own.per_session {
+            if session_used > own.per_session {
                 return Err(own_cap_exceeded(own.per_session, asset_id, "session"));
             }
             let month_used = own_agent_used(
