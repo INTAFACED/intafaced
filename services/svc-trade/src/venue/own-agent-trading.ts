@@ -405,7 +405,7 @@ export class OwnAgentTrading {
         }
       }
     }
-    if (a.status === 'revoked' && onVenue) {
+    if (a.status === 'revoked' && !onVenue) {
       next = await this.prepare(principal, a, { kind: 'revoke_agent', agentAddress: a.agentAddress }, allowanceRevokeKey(a.allowanceId));
     }
     const draws = await this.deps.store.draws(a.userId, a.allowanceId);
