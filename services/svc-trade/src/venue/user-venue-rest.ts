@@ -1301,7 +1301,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   /** Refuse the retail price improvement flag on any venue preview or prepare (J-cex-spot-14 #11). */
   function checkNoRpi(req: FastifyRequest, reply: FastifyReply): boolean {
     try {
-      refuseRetailPriceImprovement(req.body);
       if (typeof req.body === 'object' && req.body !== null && 'intent' in req.body) {
         refuseRetailPriceImprovement(req.body.intent);
       }
