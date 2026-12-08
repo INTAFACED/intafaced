@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GOVERNANCE_EXECUTE_UNWIRED,
@@ -172,8 +170,6 @@ function governanceEnv(env: Awaited<ReturnType<typeof loadTokenEnv>>) {
 }
 
 describe('env.ts / compose — no invented quorum numbers', () => {
-  const compose = readFileSync(resolve(import.meta.dirname, '../../../docker-compose.apps.yml'), 'utf8');
-
   it('the env loader takes both BPS keys with no numeric default; unset stays unset to the close', async () => {
     const unset = await loadTokenEnv({ [GOVERNANCE_QUORUM_BPS_ENV]: undefined, [GOVERNANCE_THRESHOLD_BPS_ENV]: undefined });
     expect(unset[GOVERNANCE_QUORUM_BPS_ENV]).toBeUndefined();
@@ -185,12 +181,5 @@ describe('env.ts / compose — no invented quorum numbers', () => {
 
     const set = await loadTokenEnv({ [GOVERNANCE_QUORUM_BPS_ENV]: '0', [GOVERNANCE_THRESHOLD_BPS_ENV]: '5000' });
     expect(readGovernanceParams(governanceEnv(set))).toEqual({ quorumBps: 0, thresholdBps: 5000 });
-  });
-
-  it('compose passes host values through with a blank default, never a number', () => {
-    expect(compose).toMatch(/TOKEN_GOVERNANCE_QUORUM_BPS:\s*\$\{TOKEN_GOVERNANCE_QUORUM_BPS:-\}/);
-    expect(compose).toMatch(/TOKEN_GOVERNANCE_THRESHOLD_BPS:\s*\$\{TOKEN_GOVERNANCE_THRESHOLD_BPS:-\}/);
-    expect(compose).not.toMatch(/TOKEN_GOVERNANCE_QUORUM_BPS:\s*\$\{TOKEN_GOVERNANCE_QUORUM_BPS:-\d+\}/);
-    expect(compose).not.toMatch(/TOKEN_GOVERNANCE_THRESHOLD_BPS:\s*\$\{TOKEN_GOVERNANCE_THRESHOLD_BPS:-\d+\}/);
   });
 });

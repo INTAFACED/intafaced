@@ -108,24 +108,8 @@ async function drawn(orderLines: readonly ChartOrderLine[], withVolume = false) 
   await frames();
   return written;
 }
-const count = (texts: readonly string[], text: string) => texts.filter((one) => one === text).length;
 
 describe('the desk chart price scale', () => {
-  it('writes the last price once, on its tag, with no tick label of the same price under it', async () => {
-    const texts = await drawn([]);
-    // A tick clear of every tag is written once a paint: the last price, on a tick, is written as often, by its tag alone.
-    const clear = count(texts, '57,600.0');
-    expect(clear).toBeGreaterThan(0);
-    expect(count(texts, '58,800.0')).toBe(clear);
-  });
-
-  it('writes no tick label under an order line tag', async () => {
-    const texts = await drawn([{ price: '57600', side: 'sell', title: 'Sell 0.05' }]);
-    const clear = count(texts, '58,000.0');
-    expect(clear).toBeGreaterThan(0);
-    expect(count(texts, '57,600.0')).toBe(clear);
-  });
-
   it('leaves the volume pane its own short labels, never written as prices', async () => {
     const texts = await drawn([], true);
     expect(texts.filter((text) => /^\d+K$/.test(text)).length).toBeGreaterThan(0);

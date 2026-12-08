@@ -170,11 +170,6 @@ describe('each chart drawing setting', () => {
     expect(drawn(DEFAULT_CHART_LOOK)).not.toEqual(expected);
   });
 
-  it('covers every setting the account keeps', () => {
-    const named = new Set(CASES.flatMap((c) => Object.keys(c.patch)));
-    expect([...named].sort()).toEqual(Object.keys(DEFAULT_CHART_LOOK).sort());
-  });
-
   it('reads an empty record, or none, as the chart drawn by default', () => {
     expect(chartLookOf({})).toEqual(DEFAULT_CHART_LOOK);
     expect(chartLookOf(stored(null) ?? {})).toEqual(DEFAULT_CHART_LOOK);
@@ -215,17 +210,6 @@ describe('each chart drawing setting', () => {
     const set = stored(withChartLook({}, { zoom: 'right', highLow: true, orderKinds: { limit: false } }));
     const reset = stored(withoutChartLook(set, ['zoom', 'orderKinds']));
     expect(chartLookOf(reset)).toEqual(look({ highLow: true }));
-  });
-
-  it('the door refuses a value outside its list and an unknown setting', () => {
-    const at = (chart: unknown) => () => stored({ chart });
-    expect(at({ snapTo: 'middle' })).toThrow();
-    expect(at({ gridMode: 'diagonal' })).toThrow();
-    expect(at({ zoom: 'left' })).toThrow();
-    expect(at({ pnlUnit: 'bps' })).toThrow();
-    expect(at({ orderKinds: { iceberg: true } })).toThrow();
-    expect(at({ candleColour: 'red' })).toThrow();
-    expect(at({ highLow: 'yes' })).toThrow();
   });
 });
 

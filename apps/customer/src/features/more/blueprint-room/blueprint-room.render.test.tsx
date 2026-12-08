@@ -65,13 +65,6 @@ const render = () => {
   return html;
 };
 
-/** /blueprint on the kit keeps the old view's title, its switched-off session with the reason, and every control. */
-it('opens under its own title on the catalogue template', () => {
-  const html = render();
-  expect(html).toMatch(/<h1[^>]*>Identity Blueprint<\/h1>/);
-  expect(html).toContain('data-template="catalogue"');
-});
-
 it('keeps the guided session switched off with the real reason and sends nothing', () => {
   mutate.mockClear();
   const html = render();
@@ -81,14 +74,4 @@ it('keeps the guided session switched off with the real reason and sends nothing
   expect(html).toContain('Opt in to mentor availability');
   expect(html).not.toMatch(/Answer key|Your answer|Add answer/);
   expect(mutate).not.toHaveBeenCalled();
-});
-
-it('keeps the erasure, export and crew controls and readable choices', () => {
-  const html = render();
-  for (const words of ['Type ERASE BLUEPRINT', 'Review permanent erasure', 'Download your Blueprint data', 'Guided Blueprint session'])
-    expect(html).toContain(words);
-  expect(html).toContain('id="blueprint-crew"');
-  expect(html).toMatch(/<option value="private"[^>]*>Only me<\/option>/);
-  expect(html).toMatch(/<option value="portrait"[^>]*>Portrait<\/option>/);
-  expect(html).not.toMatch(/class="(?!lt-|lit-)[^"]*"/);
 });

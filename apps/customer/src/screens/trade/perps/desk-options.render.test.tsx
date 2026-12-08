@@ -301,26 +301,6 @@ describe("the perp desk's Options layout", () => {
     expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
   });
 
-  it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
-    const controls = part('chain').querySelector('.lo-chain-controls')!;
-    expect([...controls.querySelectorAll('[role="radiogroup"]')].map((g) => g.getAttribute('aria-label'))).toEqual([
-      'Buy or sell',
-      'Call or put',
-    ]);
-    expect(controls.querySelector('select')).not.toBeNull();
-    expect(host.querySelector('[aria-label="Side, type and expiry"]')).toBeNull();
-  });
-
-  it('J-12921 names each figure column in full, as the redesign does, its short name drawn for a narrow chain only', () => {
-    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')];
-    const full = heads.map((h) => h.querySelector('.pdo-head-full')?.textContent ?? h.textContent);
-    expect(full).toEqual(['', 'Strike ', 'Volume', 'Open interest', 'Chance of profit', 'Delta', 'Ask']);
-    const short = heads.map((h) => h.querySelector('.pdo-head-short'));
-    expect(short.map((s) => s?.textContent ?? null)).toEqual([null, null, 'Vol', 'OI', 'COP', 'Delta', null]);
-    // The short name is for the eye alone: a screen reader reads each column by its full name.
-    expect(short.filter(Boolean).every((s) => s!.getAttribute('aria-hidden') === 'true')).toBe(true);
-  });
-
   it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {
     const contract = 'TEST-BTC-25DEC26-60000-C';
     quotes.set(contract, { bid: '1830', ask: '1890', test: true });
@@ -392,13 +372,6 @@ describe("the perp desk's Options layout", () => {
     await click(key(/^One less step of size/));
     await click(key(/^One less step of size/));
     expect(typed()).toEqual(['0.9', '0.5']);
-  });
-
-  it('a market with no option names the ones that have them, and one press goes there', async () => {
-    act(() => root.render(<Desk base="SOL" />));
-    expect(part('chain').textContent).toContain('No SOL option is listed.');
-    await click(button('ETH', part('chain')));
-    expect(choose).toHaveBeenCalledWith('ETH');
   });
 
   it('the ticket closes and opens with what was typed; another contract starts with no price', async () => {

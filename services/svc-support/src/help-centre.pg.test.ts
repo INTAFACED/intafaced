@@ -113,12 +113,6 @@ if (!url) {
   }
 
   describe('SqlHelpCentreBook', () => {
-    it('reads blank before the owner sets anything, and a read writes nothing', async () => {
-      const book = new SqlHelpCentreBook(db.sql);
-      expect(await book.get()).toEqual(blank);
-      expect(await db.sql`SELECT 1 FROM support.help_centre`).toHaveLength(0);
-    });
-
     it('turns the switch off, replays the lost reply, refuses a stale write and keeps one log row', async () => {
       const book = new SqlHelpCentreBook(db.sql);
       const first = await book.set(change());

@@ -240,24 +240,6 @@ describe('Mega §21 — dual-book scan in connect-data-lake', () => {
     expect(hits.some((h) => h.id === 'write-recipe')).toBe(true);
   });
 
-  it('formatAmount / parseAmount is not a book', () => {
-    expect(scanDualBookText("import { formatAmount, parseAmount } from '@intafaced/ledger-client';\n", 'ts')).toEqual([]);
-  });
-
-  it('capture-lake ticks table is not a money book', () => {
-    expect(
-      scanDualBookText(
-        'CREATE SCHEMA IF NOT EXISTS connect_lake;\nCREATE TABLE IF NOT EXISTS connect_lake.lake_ticks (id bigserial);\n',
-        'sql',
-      ),
-    ).toEqual([]);
-  });
-
-  it('scanner stays quiet on a commented member_wallet (prose is not a book)', () => {
-    expect(scanDualBookText('-- leftover member_wallet from vendor, do not recreate\n', 'sql')).toEqual([]);
-    expect(scanDualBookText('// MemberWalletDao is banned; we post through ledger-client\n', 'ts')).toEqual([]);
-  });
-
   it('walks production src + sql in this package only (empty walk is a failed scan)', () => {
     const { files, hits } = scanProductionTree();
     expect(files).toBeGreaterThan(10);

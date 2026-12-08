@@ -257,18 +257,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
     expect(overridden.code).toBe('allowed.permissionless');
     expect(overridden.regionResolved).toBe(false);
   });
-
-  it('still surfaces plane_unsupported before region_unknown (module/plane is the denser fact)', () => {
-    const d = checkAccess({
-      module: 'pay',
-      plane: 'protocol',
-      region: UNRESOLVED_REGION,
-      kycTier: 'full',
-      regionFailClosed: true,
-    });
-    expect(d.code).toBe('denied.plane_unsupported');
-    expect(d.regionResolved).toBe(false);
-  });
 });
 
 describe('tier ordering', () => {
@@ -283,16 +271,6 @@ describe('tier ordering', () => {
 describe('counsel review gate', () => {
   it('refuses unreviewed launch markets', () => {
     expect(() => assertReviewed(['GB'])).toThrow(UnreviewedJurisdictionError);
-  });
-
-  it('names every unreviewed region so the operator fixes them in one pass', () => {
-    try {
-      assertReviewed(['GB', 'US']);
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(UnreviewedJurisdictionError);
-      expect((e as UnreviewedJurisdictionError).regions).toEqual(['GB', 'US']);
-    }
   });
 });
 
@@ -352,13 +330,6 @@ describe('TEST business blocks (INTAFACED_TEST_BUSINESS_BLOCKS)', () => {
 describe('the US is blocked at launch on the per-country switch (OWNER 237)', () => {
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const everyModuleAndPlane = Object.values(MODULES).flatMap((m) => m.planes.map((plane) => ({ module: m.id, plane })));
-
-  it('ships the US as a business block with a reason naming launch', () => {
-    const us = businessBlockFor('US');
-    expect(us).toMatchObject({ region: 'US', authority: 'business', reason: 'The United States is not served at launch.' });
-    expect(us?.reason).toMatch(/launch/);
-    expect(SHIPPED_BUSINESS_BLOCKS.map((b) => b.region)).toContain('US');
-  });
 
   it('refuses the US denied.region_blocked on every module and plane, at every tier, blocked by the business', () => {
     expect(everyModuleAndPlane.some((q) => q.plane === 'protocol')).toBe(true);

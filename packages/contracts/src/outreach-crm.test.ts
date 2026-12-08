@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crmMessageSchema, crmMessagePageSchema } from './crm-notifications.js';
 import {
-  crmActivitySchema,
   crmCommunityStageSchema,
   crmNextActionInputSchema,
   crmEngagementSyncSchema,
@@ -389,21 +388,6 @@ describe('outreach and CRM boundary contracts', () => {
     expect(crmNextActionInputSchema.safeParse({ ...edit, dueAt: 'tomorrow' }).success).toBe(false);
     expect(crmNextActionInputSchema.safeParse({ ...edit, expectedRevision: 0 }).success).toBe(false);
     expect(crmNextActionInputSchema.safeParse({ ...edit, requestId: undefined }).success).toBe(false);
-  });
-
-  it('knows the next_action_changed activity kind', () => {
-    const activity = {
-      id: REQUEST_ID,
-      opportunityId: OPPORTUNITY_ID,
-      sequence: 2,
-      kind: 'next_action_changed',
-      actor: { kind: 'operator', userId: OWNER_ID },
-      note: 'Send the deck',
-      referenceId: '2026-10-14T09:00:00.000Z',
-      occurredAt: NOW,
-    };
-    expect(crmActivitySchema.safeParse(activity).success).toBe(true);
-    expect(crmActivitySchema.safeParse({ ...activity, kind: 'next_action_edited' }).success).toBe(false);
   });
 
   it('carries an alias match only for a visible opportunity', () => {

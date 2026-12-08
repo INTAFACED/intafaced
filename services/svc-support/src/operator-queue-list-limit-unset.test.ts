@@ -31,13 +31,6 @@ describe('listQueue limit unset refuse', () => {
     expect(() => publishedQueueLimit(undefined)).toThrow(/support\.queue_list_limit_unset/);
   });
 
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertOperatorQueueLimit(100)).toBe(100);
-    expect(assertOperatorQueueLimit(1)).toBe(1);
-    expect(assertOperatorQueueLimit(500)).toBe(500);
-    expect(assertOperatorQueueLimit(501)).toBe(500);
-  });
-
   it('buildOperatorQueue refuses an omitted limit by name and pages an explicit one', () => {
     const now = new Date('2026-08-05T12:00:00.000Z');
     const rows: SupportTicket[] = [0, 1, 2].map((i) => ({

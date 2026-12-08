@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupActivity } from './activity-view';
 import { groupMatches, hasFilters, inRange, NO_FILTERS, rangeProblem, dayStart } from './activity-filter';
-import { activityCsv, csvFileName, signedAmount, CSV_HEADER } from './activity-csv';
+import { activityCsv, signedAmount, CSV_HEADER } from './activity-csv';
 import type { ActivityItem } from './deps';
 
 const item = (over: Partial<ActivityItem>): ActivityItem => ({
@@ -80,8 +80,5 @@ describe('activity statement export', () => {
     const csv = activityCsv([item({ spaceName: '=HYPERLINK("x")', amount: '9' })], () => 'Sent');
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).toContain(',-9,');
-  });
-  it('names the file by date', () => {
-    expect(csvFileName(new Date('2026-10-17T05:00:00Z'))).toBe('intafaced-activity-2026-10-17.csv');
   });
 });

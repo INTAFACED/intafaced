@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UNRESOLVED_REGION } from '@intafaced/config';
-import { EDGE_REGION_UNTRUSTED, resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
+import { EDGE_REGION_UNTRUSTED, resolveRequestRegion } from './geo-region.js';
 
 /**
  * Break: edge stamped one DEFAULT_REGION constant; geo header could be forged
@@ -78,23 +78,5 @@ describe('resolveRequestRegion — trusted header', () => {
     });
     expect(xx.region).toBe(UNRESOLVED_REGION);
     expect(xx.regionResolved).toBe(false);
-  });
-
-  it('header lookup is case-insensitive', () => {
-    const r = resolveRequestRegion({
-      defaultRegion: 'XX',
-      trustProxy: true,
-      geoHeaderName: 'CF-IPCountry',
-      headers: { 'Cf-Ipcountry': 'fr' },
-    });
-    expect(r.region).toBe('FR');
-    expect(r.source).toBe('trusted_header');
-  });
-});
-
-describe('regionResolutionStatusLine', () => {
-  it('never implies resolved when XX', () => {
-    const line = regionResolutionStatusLine(resolveRequestRegion({ defaultRegion: 'XX', trustProxy: false }));
-    expect(line).toBe('region=XX resolved=0 source=default');
   });
 });

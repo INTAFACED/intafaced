@@ -20,6 +20,7 @@ import {
   type AsOf,
   type OrderIntent,
   type VenueMarket,
+  type VenuePosition,
   type VenuePreview,
   type VenueUp,
 } from '../../../features/trade/venue-api';
@@ -306,6 +307,9 @@ export function Ticket({
   const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
   const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
+  // The leverage and margin mode this order takes: the open position's, else the setting on the venue. The ticket shows
+  // it at its head and its "Margin at" line uses it, one number (issue 14641).
+  const inForce = heldPosition ?? leverageSet.data?.value ?? undefined;
   const summary = ticketSummary({
     market,
     side,
@@ -313,7 +317,7 @@ export function Ticket({
     book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
-    position: heldPosition ?? leverageSet.data?.value ?? undefined,
+    position: inForce,
     held: heldPosition,
     reduceOnly,
     builderFeeBps: status.builder?.feeBps ?? null,
@@ -1002,6 +1006,7 @@ export function Ticket({
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
+        <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />
         {!review && attached ? <AttachedLine attached={attached} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         <Segmented
@@ -1285,7 +1290,14 @@ export function Ticket({
                         : t('Opening fee'),
                   value: summary.feeRole === null ? t('At review') : summary.fee === null ? t('Not published') : quoted(summary.fee),
                 },
-                { label: t('Line liquidation'), value: quoted(summary.liquidation) },
+                {
+                  label: t('Line liquidation'),
+                  value:
+                    summary.liquidationGap !== null
+                      ? t(`Liquidation gap ${summary.liquidationGap}`)
+                      : quoted(summary.liquidation ?? summary.liquidationMarginAlone),
+                  note: summary.liquidationMarginAlone === null ? undefined : t('Liquidation margin alone'),
+                },
               ]}
             />
           </div>
@@ -1841,6 +1853,43 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
 
 export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {
   return commitBreakdown(p, opens)?.total ?? null;
+}
+
+/**
+ * The margin mode and leverage this order takes, at the ticket's head (issue 14641): the same figure its "Margin at"
+ * line uses, with one key to the setting. Nothing until the venue answers.
+ */
+function LeverageInForce({
+  symbol,
+  inForce,
+  read,
+}: {
+  symbol: string;
+  inForce: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | null;
+  read: boolean;
+}) {
+  const { t } = futuresVenueCopy.useCopy();
+  if (!inForce && !read) return null;
+  return (
+    <div
+      className="lt-row lt-row-between"
+      role="group"
+      aria-label={t('Margin step')}
+      data-testid="venue-ticket-leverage"
+      data-lit-part="leverage"
+      data-leverage={inForce ? String(leverageTimes(inForce.leverageBps)) : undefined}
+      data-mode={inForce?.marginMode}
+    >
+      <span className="lt-strong lt-num">
+        {inForce
+          ? t('Leverage in force', { mode: t(`mode_${inForce.marginMode}`), times: String(leverageTimes(inForce.leverageBps)) })
+          : t('Leverage in force none')}
+      </span>
+      <Button tone="quiet" size="sm" data-testid="venue-ticket-leverage-change" onClick={() => goToLeverage(symbol)}>
+        {inForce ? t('Change leverage') : t('Go to leverage')}
+      </Button>
+    </div>
+  );
 }
 
 /** The venue's refusal of a perp order on a market with no leverage set for the account. */

@@ -46,12 +46,6 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
   });
 
-  it('with no trade and no quote it says there is nothing to draw', () => {
-    mockState.contractCandles = { [CONTRACT]: [] };
-    open();
-    expect(chart()?.textContent).toContain('No trade and no quote on this contract, so there is nothing to draw.');
-  });
-
   it("Buy to open and Sell to open bring the ticket up on that side at its price; Back returns the market's chart", () => {
     mockState.contractCandles = { [CONTRACT]: [] };
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));

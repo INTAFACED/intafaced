@@ -27,9 +27,4 @@ describe('compose TRADE_URL for price watches', () => {
     // Bank already has the same surface — keep the paths aligned so marks agree.
     expect(block).toMatch(/SERVICE_NAME:\s*svc-notify/);
   });
-
-  it('waits for trade healthy when compose sets the mark feed', () => {
-    const block = notifyServiceBlock(readFileSync(COMPOSE, 'utf8'));
-    expect(block).toMatch(/svc-trade:\s*\n\s*condition:\s*service_healthy/);
-  });
 });

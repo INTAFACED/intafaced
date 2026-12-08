@@ -575,4 +575,42 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(summary).toContain('Margin at 5x118 USDC');
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
   });
+
+  // A cross account (the venue's default) gets its liquidation price in the ticket, never only behind a review it may not reach.
+  it('J-derivatives-01 #6: typing a size on a cross market shows a liquidation price in the ticket, before any review', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    mockState.positions = [];
+    mockState.markets = mockState.markets.map((m) => ({
+      ...m,
+      marginModes: ['cross', 'isolated'],
+      maintenanceMarginRate: { known: true, value: '0.025' },
+    }));
+    mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'cross' };
+    render(perps());
+    chooseType('Limit');
+    type(box('perps-ticket-size'), '0.01');
+    type(box('perps-ticket-price'), '59000');
+    const row = [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] [data-slot="key-value-row"]')].find((r) =>
+      r.textContent?.startsWith('Liquidation, est.'),
+    );
+    // 0.01 at 59,000 is 590; at 5x, 118 of margin; maintenance 2.5% is 14.75; (118 - 14.75) / 0.01 = 10,325 under the entry.
+    expect(row?.querySelector('dd bdi')?.textContent).toBe('48,675 USDC');
+    expect(row?.querySelector('.lt-kv-note')?.textContent).toBe(
+      'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
+    );
+    expect(row?.textContent).not.toContain('At review');
+  });
+
+  it('#14642: with no maintenance rate published, the ticket names that gap rather than a review it cannot reach', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    mockState.positions = [];
+    mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'cross' };
+    render(perps());
+    chooseType('Limit');
+    type(box('perps-ticket-size'), '0.01');
+    type(box('perps-ticket-price'), '59000');
+    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent).toContain(
+      'Liquidation, est.Not published: the venue gives no maintenance rate',
+    );
+  });
 });
