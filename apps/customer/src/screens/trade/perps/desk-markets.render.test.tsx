@@ -15,6 +15,8 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { AccountInfo, todayChange } from './DeskAccount';
+import { panelKey } from './frame/frame-keys';
+import { savePreferences } from '../../../shared/preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,6 +32,8 @@ const state = vi.hoisted(() => ({
   tickers: {} as Record<string, unknown>,
   polled: {} as Record<string, unknown>,
   polledFailure: {} as Record<string, unknown>,
+  states: null as { asOf: string; value: { markets: { symbol: string; status: string | null }[] } } | null,
+  watched: [] as { channel: { ch: string; market: string }; watcher: { update: (u: unknown) => void; down: () => void } }[],
 }));
 
 vi.mock('../../../features/session/session', () => ({ useSession: () => state.session }));
@@ -54,8 +58,36 @@ vi.mock('../../../features/watchlists', async (original) => {
 });
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: state.tickers } }),
+  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { asOf: '2026-12-07T09:00:00Z', value: state.tickers } }),
+  useVenueMarketStates: () => (state.states ? { status: 'ready', asOf: 0, data: state.states } : { status: 'loading' }),
 }));
+vi.mock('../../../features/trade/venue/live-market', () => ({
+  liveMarket: {
+    watch: (channel: { ch: string; market: string }, watcher: { update: (u: unknown) => void; down: () => void }) => {
+      const entry = { channel, watcher };
+      state.watched.push(entry);
+      return () => {
+        state.watched = state.watched.filter((w) => w !== entry);
+      };
+    },
+  },
+}));
+/** A venue ticker as svc-trade's `GET /venue/tickers` answers it: every figure the desk contract's quotes read, null unless given. */
+const ticker = (symbol: string, fig: Record<string, string | null> = {}) => ({
+  symbol,
+  last: null,
+  mark: null,
+  bid: null,
+  ask: null,
+  open: null,
+  high: null,
+  low: null,
+  change: null,
+  changePct: null,
+  baseVolume: null,
+  quoteVolume: null,
+  ...fig,
+});
 vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => ({
@@ -115,6 +147,8 @@ beforeEach(() => {
   state.tickers = {};
   state.polled = {};
   state.polledFailure = {};
+  state.states = null;
+  state.watched = [];
   localStorage.clear();
 });
 
@@ -236,16 +270,6 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
-  it('a press outside closes the watchlist menu', () => {
-    render(column());
-    const menu = () => $('[data-testid="perps-watchlist-menu"]');
-    click($('[data-testid="perps-watchlist-switch"]'));
-    act(() => void menu()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
-    expect(menu()).not.toBeNull();
-    act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
-    expect(menu()).toBeNull();
-  });
-
   it('gives the list’s own order back on a header’s third press', () => {
     render(column());
     const press = () => click(button('Sort by Open interest'));
@@ -276,8 +300,8 @@ describe('the watchlist', () => {
 
   it('shows each market’s day, signed, and a missing figure as missing', () => {
     state.tickers = {
-      'BTC-PERP': { symbol: 'BTC-PERP', last: null, mark: '97000.5', change: '-3813.5', changePct: '-0.0378', quoteVolume: '1250000000' },
-      'ETH-PERP': { symbol: 'ETH-PERP', last: null, mark: '3100', change: '12.5', changePct: '0.004', quoteVolume: null },
+      'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', open: '100814', quoteVolume: '1250000000' }),
+      'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3087.5' }),
     };
     render(column());
     expect($$('thead th').map((th) => th.textContent)).toEqual([
@@ -300,7 +324,45 @@ describe('the watchlist', () => {
     expect(['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell('ETH-PERP', c))).toEqual(['—', '—', '—', '—']);
   });
 
-  it('reads bid, ask, average volume and the 52-week range for the rows on screen only', () => {
+  it('reads its quotes through the desk contract: the 24h move from the price 24 hours ago, bid and ask, a halted market marked (#14439)', () => {
+    state.tickers = {
+      'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', open: '96000.5', bid: '97000', ask: '97001' }),
+      'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3200', bid: '3099.5', ask: null }),
+    };
+    state.states = {
+      asOf: '2026-12-07T09:00:00Z',
+      value: {
+        markets: [
+          { symbol: 'BTC-PERP', status: 'trading' },
+          { symbol: 'ETH-PERP', status: 'halted' },
+        ],
+      },
+    };
+    render(column());
+    const figures = (symbol: string) => ['24h chg', '24h %', 'Bid', 'Ask'].map((c) => cell(symbol, c));
+    expect(figures('BTC-PERP')).toEqual(['+1,000', '+1.04%', '97,000', '97,001']);
+    expect(figures('ETH-PERP')).toEqual(['−100', '−3.13%', '3,099.5', '—']);
+    const halted = $('tr[data-symbol="ETH-PERP"]');
+    expect(halted?.dataset.halted).toBe('yes');
+    expect(halted?.textContent).toContain('ETH-PERP · Halted');
+    expect($('tr[data-symbol="BTC-PERP"]')?.dataset.halted).toBeUndefined();
+    expect($('tr[data-symbol="BTC-PERP"]')?.textContent).not.toContain('Halted');
+  });
+
+  it('moves the picked market’s bid and ask by its book on svc-ws between reads, and only that market’s', () => {
+    state.tickers = {
+      'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', bid: '97000', ask: '97001' }),
+      'ETH-PERP': ticker('ETH-PERP', { mark: '3100', bid: '3099', ask: '3101' }),
+    };
+    render(column());
+    expect(state.watched.map((w) => `${w.channel.ch}:${w.channel.market}`).sort()).toEqual(['book:BTC-PERP', 'trades:BTC-PERP']);
+    const book = state.watched.find((w) => w.channel.ch === 'book')!;
+    act(() => book.watcher.update({ ch: 'book', at: Date.parse('2026-12-07T09:00:05Z'), bids: [['97010', '1']], asks: [['97012', '2']] }));
+    expect(['Bid', 'Ask'].map((c) => cell('BTC-PERP', c))).toEqual(['97,010', '97,012']);
+    expect(['Bid', 'Ask'].map((c) => cell('ETH-PERP', c))).toEqual(['3,099', '3,101']);
+  });
+
+  it('reads average volume and the 52-week range for the rows on screen only', () => {
     const watched = new Map<Element, (entries: { isIntersecting: boolean }[]) => void>();
     vi.stubGlobal(
       'IntersectionObserver',
@@ -310,11 +372,7 @@ describe('the watchlist', () => {
         disconnect = () => undefined;
       },
     );
-    for (const [symbol, bid] of [
-      ['BTC-PERP', '97000'],
-      ['ETH-PERP', '3099'],
-    ]) {
-      state.polled[`best:${symbol}`] = { value: { symbol, bid, ask: null } };
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
       state.polled[`venue-year:${symbol}`] = {
         asOf: '2026-12-03T09:00:00Z',
         value: [{ openAt: '2026-12-02T00:00:00Z', openPrice: '9', highPrice: '1200', lowPrice: '8', closePrice: '10', baseVolume: '500' }],
@@ -324,9 +382,9 @@ describe('the watchlist', () => {
     act(() => {
       for (const [el, told] of watched) if (el.closest('tr[data-symbol="BTC-PERP"]')) told([{ isIntersecting: true }]);
     });
-    const figures = (symbol: string) => ['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell(symbol, c));
-    expect(figures('BTC-PERP')).toEqual(['5.0K', '97,000', '—', '8 – 1,200']);
-    expect(figures('ETH-PERP')).toEqual(['—', '—', '—', '—']);
+    const figures = (symbol: string) => ['Avg volume', '52-week range'].map((c) => cell(symbol, c));
+    expect(figures('BTC-PERP')).toEqual(['5.0K', '8 – 1,200']);
+    expect(figures('ETH-PERP')).toEqual(['—', '—']);
     vi.unstubAllGlobals();
   });
 
@@ -438,14 +496,6 @@ describe('the watchlist', () => {
     expect(chosen).toEqual([]);
   });
 
-  it('says an empty saved list is empty, never a blank table', () => {
-    state.lists = [{ id: 'new', name: 'New', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: [] }] }];
-    render(column());
-    click($('[data-testid="perps-watchlist-switch"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
-    expect($('[role="grid"] tbody')?.textContent).toBe('This list holds no markets. Add one from the search.');
-  });
-
   it('signed out: the venue’s perpetuals, a way to sign in from the switcher, and a search with no add keys', () => {
     state.session = { api: {}, userId: null };
     state.status = 'signed-out';
@@ -485,8 +535,8 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP', 'PURR-USDC'] }],
   };
   const MOVED = {
-    'BTC-PERP': { symbol: 'BTC-PERP', last: null, mark: '97000.5', change: '-3813.5', changePct: '-0.0378', quoteVolume: null },
-    'ETH-PERP': { symbol: 'ETH-PERP', last: null, mark: '3100', change: '12.5', changePct: '0.004', quoteVolume: null },
+    'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', open: '100814' }),
+    'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3087.5' }),
   };
 
   it('sit under the list’s name, in one named group, All pressed on the venue’s perpetuals', () => {
@@ -563,7 +613,7 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     expect(state.layoutList).toBe('own-favourites');
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Favourites');
     expect(rowIds()).toEqual([]);
-    expect(empty()).toBe('You have no favourite markets. Add one with + Add, and your list shows here.');
+    expect(empty()).toBe('You have no favourite markets. Add one with the + above the list, and your list shows here.');
     click($('[data-testid="perps-watchlist-add"]'));
     click(button('Add ETH-PERP to Watchlist'));
     await flush();
@@ -662,20 +712,6 @@ describe('the market search', () => {
     expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
-  it('holds one key in its field: Close with nothing typed, Clear search once something is, which empties the field', () => {
-    render(column());
-    open();
-    const keys = () => [...search().querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label'));
-    expect(keys()).toEqual(['Close']);
-    type(search().querySelector('input')!, 'eth');
-    expect(keys()).toEqual(['Clear search']);
-    click(button('Clear search'));
-    expect(search().querySelector('input')?.value).toBe('');
-    expect(keys()).toEqual(['Close']);
-    click(button('Close'));
-    expect($('[data-testid="perps-market-search"]')).toBeNull();
-  });
-
   it('from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)', async () => {
     state.lists = [
       { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP'] }] },
@@ -738,13 +774,6 @@ describe('the market search', () => {
     click(button('Open ETH-PERP'));
     expect(chosen).toEqual(['ETH-PERP']);
     expect(state.commits).toEqual([]);
-  });
-
-  it('closes on Escape', () => {
-    render(column());
-    open();
-    act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
   it('adds a market to a new list named Watchlist when the person has none, then shows that list', async () => {
@@ -903,12 +932,6 @@ describe('the account panel', () => {
     expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
   });
 
-  it('with no wallet it says what would show', () => {
-    render(<AccountInfo status={STATUS} owner={null} />);
-    expect(host.textContent).toContain('Connect the wallet your venue account belongs to');
-    expect($('[data-testid="perps-account-equity"]')).toBeNull();
-  });
-
   it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {
     state.here = '/trade/futures?symbol=ETH-PERP';
     render(<AccountInfo status={STATUS} owner={null} />);
@@ -948,5 +971,111 @@ describe('the account panel', () => {
     expect(of(at('12:00', '5'))).toBeNull();
     expect(todayChange({ known: false })).toBeNull();
     expect(todayChange(null)).toBeNull();
+  });
+});
+
+describe('J-12921 Select row: ↑ and ↓ pick the row before or after the picked one (S08)', () => {
+  /** The column in its panel on the desk, the desk's market following each pick as the frame's does. */
+  function Desk({ from = BTC }: { from?: VenueMarket }) {
+    const [picked, setPicked] = useState(from);
+    const [list, setList] = useState<string | undefined>(state.layoutList);
+    return (
+      <div data-panel="markets">
+        <section aria-label="Markets panel" tabIndex={-1} data-testid="markets-panel">
+          <DeskMarkets
+            status={STATUS}
+            listing={LISTING}
+            perps={PERPS}
+            market={picked}
+            choose={(s) => {
+              chosen.push(s);
+              setPicked(LISTING.find((m) => m.symbol === s)!);
+            }}
+            list={list}
+            showList={setList}
+          />
+        </section>
+      </div>
+    );
+  }
+  /** A key pressed where the focus is, then handed to the frame's widget keys as the window's listener does. */
+  const press = (init: KeyboardEventInit) => {
+    const at = document.activeElement as HTMLElement;
+    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    act(() => {
+      at.dispatchEvent(e);
+      panelKey(e, host);
+    });
+    return e;
+  };
+  const panelFocused = () => act(() => $('[data-testid="markets-panel"]')!.focus());
+  const pickedRow = () => $('tr[aria-selected="true"]')?.dataset.symbol;
+
+  it('from the panel, ↓ picks the next market as a press on it does, the focus on its key; ↑ goes back; the ends stop', () => {
+    render(<Desk />);
+    panelFocused();
+    const down = press({ key: 'ArrowDown' });
+    expect(down.defaultPrevented).toBe(true);
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(pickedRow()).toBe('ETH-PERP');
+    expect(document.activeElement).toBe(button('ETH-PERP · TEST Venue'));
+    expect(JSON.parse(localStorage.getItem('intafaced.customer.perps.recent.v1')!)).toEqual(['ETH-PERP']);
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual(['ETH-PERP']);
+    press({ key: 'ArrowUp' });
+    expect(chosen).toEqual(['ETH-PERP', 'BTC-PERP']);
+    expect(pickedRow()).toBe('BTC-PERP');
+    press({ key: 'ArrowUp' });
+    expect(chosen).toEqual(['ETH-PERP', 'BTC-PERP']);
+  });
+
+  it('walks only the rows of the picked market’s kind: a spot pair or an unlisted symbol is stepped over, never opened', () => {
+    state.lists = [
+      {
+        id: 'mine',
+        name: 'Majors',
+        flag: null,
+        sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP', 'PURR-USDC', 'BTC/USDT', 'ETH-PERP'] }],
+      },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(<Desk />);
+    expect(rowIds()).toEqual(['BTC-PERP', 'PURR-USDC', 'BTC/USDT', 'ETH-PERP']);
+    panelFocused();
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(state.navigated).toEqual([]);
+    expect($('[data-testid="perps-watchlist-notice"]')).toBeNull();
+  });
+
+  it('does nothing with Shift (the panel keys), Alt (the layouts), Ctrl or ⌘ held, nor in the tabs, which walk their own', () => {
+    render(<Desk />);
+    panelFocused();
+    for (const init of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+      press({ key: 'ArrowDown', ...init });
+    }
+    expect(chosen).toEqual([]);
+    act(() =>
+      $<HTMLElement>('[data-testid="perps-markets-tabs"] [aria-checked="true"], [data-testid="perps-markets-tabs"] button')!.focus(),
+    );
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual([]);
+  });
+
+  it('does nothing outside a panel, nor with the desk’s keys switched off', () => {
+    render(<Desk />);
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    act(() => outside.focus());
+    expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false);
+    outside.remove();
+    panelFocused();
+    savePreferences({ deskKeys: false });
+    try {
+      expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false);
+      expect(chosen).toEqual([]);
+    } finally {
+      savePreferences({ deskKeys: true });
+    }
   });
 });

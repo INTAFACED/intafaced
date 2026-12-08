@@ -7,8 +7,7 @@ import { displayAmount } from '../../../shared/money';
 import { deskMarketsCopy } from './markets-copy';
 import { dailyFigures } from './markets-logic';
 
-/** How often a watchlist row on screen reads its best prices, and its daily candles. */
-const BEST_MS = 10_000;
+/** How often a watchlist row on screen reads its daily candles. */
 const DAILY_MS = 300_000;
 const WEEKS_52 = 365;
 
@@ -28,18 +27,6 @@ function Seen({ children }: { children: ReactNode }) {
       {seen ? children : '—'}
     </span>
   );
-}
-
-type Side = 'bid' | 'ask';
-export const BestPrice = (props: { symbol: string; side: Side }) => (
-  <Seen>
-    <BestPriceRead {...props} />
-  </Seen>
-);
-function BestPriceRead({ symbol, side }: { symbol: string; side: Side }) {
-  const venue = useVenueApi();
-  const { data, failure } = useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, BEST_MS);
-  return displayAmount(failure ? null : data?.value[side]);
 }
 
 type Figure = 'averageVolume' | 'range';

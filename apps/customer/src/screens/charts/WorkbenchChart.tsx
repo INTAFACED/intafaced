@@ -5,7 +5,7 @@
  * and hands a `ChartHost` to the add-ons drawn on top (studies, drawings).
  *
  * TradingView attribution stays on (`layout.attributionLogo: true`), as the licence asks. Colours come from the app's
- * tokens (`--if-*`), never from literals here.
+ * role tokens (`--lit-*`, and `--market-*` for gain and loss), never from literals here.
  */
 import { useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCentredBar, useChartOptionsInPlace, useChartStage, useMainSeriesBars, useMainSeriesLines } from '../../shared/chart-stage';
@@ -49,10 +49,10 @@ function readColors(scheme: ColourScheme, box: Element | null) {
   const v = boxColours(box);
   const tokens = SCHEME_TOKENS[scheme];
   return {
-    bg: v('--if-bg'),
-    text: v('--if-fg-2'),
-    grid: v('--if-grid'),
-    border: v('--if-line'),
+    bg: v('--lit-page'),
+    text: v('--lit-text-2'),
+    grid: v('--lit-line'),
+    border: v('--lit-line-strong'),
     series: { up: v(tokens.up), down: v(tokens.down), line: v(tokens.line) } satisfies SchemeColors,
   };
 }
@@ -245,7 +245,7 @@ export function WorkbenchChart({
         { price: at(extremes.high), title: labels.high },
         { price: at(extremes.low), title: labels.low },
       ].flatMap((line) =>
-        line.price === null ? [] : [{ price: line.price, token: '--if-fg-2', lineWidth: 1, lineStyle: 1, title: line.title }],
+        line.price === null ? [] : [{ price: line.price, token: '--lit-text-2', lineWidth: 1, lineStyle: 1, title: line.title }],
       )
     : [];
 
@@ -259,7 +259,13 @@ export function WorkbenchChart({
     stage.main,
     host,
     [
-      ...priceLines.map((line) => ({ price: chartValue(line.price), token: '--if-fg-2', lineWidth: 1, lineStyle: 2, title: line.label })),
+      ...priceLines.map((line) => ({
+        price: chartValue(line.price),
+        token: '--lit-text-2',
+        lineWidth: 1,
+        lineStyle: 2,
+        title: line.label,
+      })),
       ...extremeLines,
     ],
     lineKey,

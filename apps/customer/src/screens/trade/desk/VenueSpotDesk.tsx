@@ -548,6 +548,7 @@ export function VenueSpotDesk({
           tools: (
             <>
               {chartMarket}
+              <WorkbenchLink symbol={market.symbol} />
               {domKey}
             </>
           ),

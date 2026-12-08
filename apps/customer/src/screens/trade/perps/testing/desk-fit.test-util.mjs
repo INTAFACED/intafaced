@@ -11,8 +11,24 @@ export const LEAST_PLOT = 12 * 16;
  * headers, are what widen the table.
  */
 const LIVE_FIGURES = {
-  'BTC-PERP': { mark: '59990', rate: '0.0000125', openInterest: '28412.53', change: '-3813', changePct: '-0.0598', volume: '2845123456.7' },
-  'ETH-PERP': { mark: '3000', rate: '-0.0000125', openInterest: '612345.8', change: '112.35', changePct: '0.0389', volume: '912345678.9' },
+  'BTC-PERP': {
+    mark: '59990',
+    rate: '0.0000125',
+    openInterest: '28412.53',
+    open: '63803',
+    change: '-3813',
+    changePct: '-0.0598',
+    volume: '2845123456.7',
+  },
+  'ETH-PERP': {
+    mark: '3000',
+    rate: '-0.0000125',
+    openInterest: '612345.8',
+    open: '2887.65',
+    change: '112.35',
+    changePct: '0.0389',
+    volume: '912345678.9',
+  },
 };
 
 /**
@@ -25,6 +41,7 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
   mark: '100',
   rate: '0.0000125',
   openInterest: '1500',
+  open: '87.5',
   change: '12.5',
   changePct: '0.1429',
   volume: '123456.7',
@@ -42,6 +59,8 @@ export async function publishLiveFigures(page, overrides = {}) {
       ...Object.fromEntries(['last', 'high', 'low', 'baseVolume', 'bid', 'ask', 'spread'].map((none) => [none, null])),
       quoteVolume: live.volume,
       mark: live.mark,
+      // As svc-trade publishes a day's move: the price 24 hours ago beside the change from it (user-venue-door.ts dayMove).
+      open: live.open,
       change: live.change,
       changePct: live.changePct,
     },
@@ -183,8 +202,11 @@ export async function routeDayTicker(page) {
         ask: null,
         spread: null,
         mark: '58847',
+        // As svc-trade publishes a day's move (user-venue-door.ts dayMove): the price 24 hours ago, the change from it, and
+        // their exact ratio.
+        open: '62660',
         change: '-3813',
-        changePct: '-0.0608',
+        changePct: '-0.060852218321097989',
       },
     };
     await route.fulfill({ status: answer.status ?? 200, json: body });

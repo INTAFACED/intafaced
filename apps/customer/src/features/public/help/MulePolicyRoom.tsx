@@ -5,14 +5,18 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
 import { FailureNote } from '../../more';
+import { betaDropsLink } from '../../../app/beta-links';
 import { SUPPORT_SAFETY_MULE_POLICY } from '@intafaced/contracts/support-safety-procedures';
+
+const SCAM_REPORT = '/bank/safety/scam';
 
 const copy = defineCopy('public.mule-policy', {
   title: 'Money mule policy',
   intro: 'A money mule is someone who receives money and passes it on for someone else. This page holds our policy on it.',
   unpublished: 'The owner has not published the money mule policy.',
   reportTitle: 'Report a suspected mule account',
-  reportBody: 'Tell us through a support request. If you sent money because of a scam, report the scam with the transfer it went out on.',
+  reportBody: 'Tell us through a support request.',
+  reportScamBody: 'If you sent money because of a scam, report the scam with the transfer it went out on.',
   reportScam: 'Report a scam',
   contactSupport: 'Contact support',
 });
@@ -23,6 +27,7 @@ const copy = defineCopy('public.mule-policy', {
  * stay either way.
  */
 export function MulePolicyRoom() {
+  const scamReport = !betaDropsLink(SCAM_REPORT);
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();
   const { resource, reload } = useResource((signal) => api.call(SUPPORT_SAFETY_MULE_POLICY, undefined, { signal }), 'mule-policy');
@@ -49,13 +54,16 @@ export function MulePolicyRoom() {
         related={
           <section aria-labelledby="mule-report" className="lt-stack">
             <h2 id="mule-report">{t('reportTitle')}</h2>
-            <p>{t('reportBody')}</p>
+            {/* The beta leaves the scam report out (app/beta-links.ts): its sentence and its bullet go with the link. */}
+            <p>{scamReport ? `${t('reportBody')} ${t('reportScamBody')}` : t('reportBody')}</p>
             <ul>
-              <li>
-                <a className="lt-link lt-link-alone" href="/bank/safety/scam">
-                  {t('reportScam')}
-                </a>
-              </li>
+              {scamReport && (
+                <li>
+                  <a className="lt-link lt-link-alone" href={SCAM_REPORT}>
+                    {t('reportScam')}
+                  </a>
+                </li>
+              )}
               <li>
                 <a className="lt-link lt-link-alone" href="/support/new">
                   {t('contactSupport')}

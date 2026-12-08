@@ -17,6 +17,8 @@ import {
   toRelease,
   windowRuns,
   RELEASE_PAGE,
+  RELEASE_WINDOW_MS,
+  strandedWhy,
 } from './main-first.mjs';
 
 const touch = (status, marked, deferred = false) => [
@@ -203,6 +205,14 @@ test('the release: the newest deferred run per branch and event, completed, rece
   };
   const refused = await toRelease([...runs, big], refusedOf, now).catch(() => 'stopped');
   assert.equal(refused, 'stopped', 'a 429 did not stop the release');
+  // Each deferred run goes as it is found, and once the deadline passes nothing more is read (main's run 48039996650,
+  // 8 Dec 2026: the release timed out reading, let nothing go, and ended main's green run `cancelled`).
+  const gone = [];
+  let t = 0;
+  const slowOf = async (id) => ((t += 60_000), rjobs[id]);
+  const got = await toRelease(runs, slowOf, now, { release: async (id) => gone.push(id), deadline: 90_000, clock: () => t });
+  assert.deepEqual(gone, [27, 21], 'each run found went before the time ran out, and none was read after');
+  assert.deepEqual(got, gone);
 });
 
 test('the release reads every run in its window, page by page, not the newest 100 alone (project-state#2548, 5 Dec 2026)', async () => {
@@ -254,4 +264,26 @@ test("a pull request's run whose pick met a spent API budget is deferred, target
   // Any other answer is not the budget: the run goes on as before.
   for (const ok of [answer(200, '900'), answer(403, '900'), answer(502, '')])
     assert.equal(await deferWhy({ targeted: true, main: async () => null, budget: () => budgetSpent(ok) }), null);
+});
+
+test('strandedWhy: a deferred run past the release window is let go when main is not waiting (#13221)', async () => {
+  const now = Date.parse('2026-12-06T16:09:00Z');
+  const run = { id: 47382776475, created_at: '2026-12-04T17:03:16Z' };
+  // The fault: toRelease, main's release, never lets it go (created 47 h before the release).
+  assert.deepEqual(
+    await toRelease(
+      [{ ...run, head_branch: 'fix/13181', event: 'pull_request', status: 'completed' }],
+      async () => assert.fail('not read'),
+      now,
+    ),
+    [],
+  );
+  assert.match(await strandedWhy(run, async () => null, now), /deferred run 47382776475 was created 47 h ago/);
+  // Planted: main waiting, or a run main's release still reads, or an unreadable date: left alone.
+  assert.equal(await strandedWhy(run, async () => "main's run 9 is queued for a runner", now), null);
+  let asked = false;
+  const young = { id: 1, created_at: new Date(now - RELEASE_WINDOW_MS + 60_000).toISOString() };
+  assert.equal(await strandedWhy(young, async () => ((asked = true), null), now), null);
+  assert.equal(asked, false, 'a run in the window costs no read of main');
+  assert.equal(await strandedWhy({ id: 2 }, async () => null, now), null);
 });

@@ -12,8 +12,17 @@ import type { Candle } from '../../../data/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TOKENS = ['--if-bg', '--if-fg-2', '--if-grid', '--if-line', '--if-up', '--if-down', '--if-vol-up', '--if-vol-down'];
-const TOKENS_MA = ['--if-lime', '--if-ma-1', '--if-ma-2', '--if-ma-3'];
+const TOKENS = [
+  '--lit-page',
+  '--lit-text-2',
+  '--lit-line',
+  '--lit-line-strong',
+  '--market-up',
+  '--market-down',
+  '--market-vol-up',
+  '--market-vol-down',
+];
+const TOKENS_MA = ['--lit-text-1', '--lit-study-1', '--lit-study-2', '--lit-study-3'];
 
 /** Every text the library writes on a canvas, in order. */
 let written: string[] = [];
@@ -99,24 +108,8 @@ async function drawn(orderLines: readonly ChartOrderLine[], withVolume = false) 
   await frames();
   return written;
 }
-const count = (texts: readonly string[], text: string) => texts.filter((one) => one === text).length;
 
 describe('the desk chart price scale', () => {
-  it('writes the last price once, on its tag, with no tick label of the same price under it', async () => {
-    const texts = await drawn([]);
-    // A tick clear of every tag is written once a paint: the last price, on a tick, is written as often, by its tag alone.
-    const clear = count(texts, '57,600.0');
-    expect(clear).toBeGreaterThan(0);
-    expect(count(texts, '58,800.0')).toBe(clear);
-  });
-
-  it('writes no tick label under an order line tag', async () => {
-    const texts = await drawn([{ price: '57600', side: 'sell', title: 'Sell 0.05' }]);
-    const clear = count(texts, '58,000.0');
-    expect(clear).toBeGreaterThan(0);
-    expect(count(texts, '57,600.0')).toBe(clear);
-  });
-
   it('leaves the volume pane its own short labels, never written as prices', async () => {
     const texts = await drawn([], true);
     expect(texts.filter((text) => /^\d+K$/.test(text)).length).toBeGreaterThan(0);

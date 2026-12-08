@@ -1,5 +1,6 @@
 import { parseAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../charts/chart-look';
 import { ExitLines } from './ExitLines';
 import { positionLines, restingLines } from './risk-strip';
@@ -20,13 +21,17 @@ interface LayersDesk {
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'];
   toTicketOn: DeskParts['toTicketOn'];
   keys: DeskKeys;
+  /** The side the ticket is on now. */
+  side: 'buy' | 'sell';
+  /** The time in force a limit on a market starts on (ChartLayers.limitTif). */
+  limitTifOn: (shown: VenueMarket) => VenueTimeInForce;
 }
 
 /** The layers a chart on `shown` draws (ChartLayers), from the account's record as it is `now`. */
 export function chartLayersOf(
   shown: VenueMarket,
   { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
-  { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys }: LayersDesk,
+  { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn }: LayersDesk,
 ): ChartLayers {
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
@@ -68,6 +73,8 @@ export function chartLayersOf(
     positionUnread: !positionsAnswered,
     openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
     toTicket: toTicketOn(shown),
+    ticketSide: side,
+    limitTif: limitTifOn(shown),
     flatten: { hold: () => keys.holdFlatten(shown.symbol), letGo: keys.letGoFlatten },
   };
 }

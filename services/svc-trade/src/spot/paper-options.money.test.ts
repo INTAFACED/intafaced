@@ -182,7 +182,13 @@ describe('the paper options book (PG-hard)', () => {
             openInterest: '440.5',
             volume: '11.3',
             delta: '0.04',
-            source: { name: 'Deribit', instrument: 'BTC-TEST-65000-C', url: 'https://www.deribit.com/', at: new Date(0).toISOString() },
+            source: {
+              name: 'Deribit',
+              instrument: 'BTC-TEST-65000-C',
+              url: 'https://www.deribit.com/',
+              at: new Date(0).toISOString(),
+              stale: false,
+            },
           },
         });
       },

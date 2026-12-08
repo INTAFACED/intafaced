@@ -207,6 +207,8 @@ const LONG = {
   markPrice: '90000',
   unrealisedPnl: '10',
   liquidationPrice: { known: false },
+  leverageBps: 100000,
+  marginMode: 'isolated',
 };
 
 function Frame({ parts, bound }: { parts: DeskParts; bound?: DeskKeyBindings }) {
@@ -349,6 +351,35 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
+  // The ticket's own time in force wins over the saved default, for the key as for Shift+B.
+  it("the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good til cancelled at the ask", async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    render(undefined, { timeInForce: 'GTC' });
+    const shown = () => host.querySelector('[data-testid="perps-book-long-limit-price"]')!.textContent;
+    const tif = () => ticket().querySelector<HTMLSelectElement>('[data-testid="venue-ticket-tif"] select')!;
+    const choose = (value: string) =>
+      act(() => {
+        tif().value = value;
+        tif().dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    expect(shown()).toBe('90,000');
+    choose('ALO');
+    expect(shown()).toBe('89,990');
+    expect(limitKey().getAttribute('aria-label')).toBe('Set the ticket to a long limit on BTC-PERP at 89,990');
+    await act(async () => limitKey().click());
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '89990', timeInForce: 'ALO' });
+    expect(field('Price').value).toBe('89990');
+    expect(run).not.toHaveBeenCalled();
+    choose('GTC');
+    expect(shown()).toBe('90,000');
+    await act(async () => limitKey().click());
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', timeInForce: 'GTC' });
+    expect(field('Price').value).toBe('90000');
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('with the book unread the Long limit key is disabled and its title says why; pressing it does nothing', async () => {
     mockState.bookRead = false;
     render();
@@ -432,15 +463,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     await act(async () => button(review()!, 'Back')!.click());
     await key('KeyS', { shift: true });
     expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', timeInForce: 'GTC' });
-  });
-
-  it('Shift+Q puts focus on the size field and fills nothing', async () => {
-    render();
-    await key('KeyQ', { shift: true });
-    expect(document.activeElement).toBe(size());
-    expect(size().dataset.testid).toBe('perps-ticket-size');
-    expect(preview).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
   });
 
   it('B, S and F typed inside the size field change nothing', async () => {

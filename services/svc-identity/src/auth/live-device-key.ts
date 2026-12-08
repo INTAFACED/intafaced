@@ -29,3 +29,11 @@ export async function liveDeviceKeyOfSession(
   );
   return row ? { id: row.id, alg: row.alg, publicKey: row.public_key } : null;
 }
+
+/**
+ * Whether an approval names this key. A key id is a uuid, so its case carries nothing: every confirmation this key
+ * signs judges an upper-case spelling the same.
+ */
+export function namesDeviceKey(key: LiveDeviceKey, keyId: string): boolean {
+  return keyId.toLowerCase() === key.id.toLowerCase();
+}

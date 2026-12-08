@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="desk-room">
 <div lang="en" class="more-density">
 <div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -113,7 +113,7 @@
 <div class="lt-grid lt-grid-list-detail">
 <section class="lt-region" data-region="list" aria-label="Records">
 <section class="lt-stack">
-<h2>Your shares</h2>
+<h2 class="lt-heading">Your shares</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -125,7 +125,7 @@
 </section>
 <section class="lt-region" data-region="detail" aria-label="Details">
 <section class="lt-stack">
-<h2>How shares count</h2>
+<h2 class="lt-heading">How shares count</h2>
 <p class="lt-muted">
 <span lang="en" dir="ltr" data-i18n="more.mining.depth.sharesRule">A share counts only when the pool accepts it. The pool refuses a share when it is malformed, names an unknown job, has an invalid nonce or is below the target difficulty.</span>
 </p>

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
-import { BookLadder, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { fractionDigits } from '../../../data/decimal';
@@ -207,9 +207,9 @@ export function VenueMarketPanel({
             <div className="lt-row lt-row-between">
               <div className="lt-chips" role="group" aria-label={d('Chart intervals')}>
                 {CHART_INTERVALS.map((id) => (
-                  <button key={id} type="button" aria-pressed={interval === id} onClick={() => setChartInterval(id)}>
+                  <Button tone="bare" key={id} type="button" aria-pressed={interval === id} onClick={() => setChartInterval(id)}>
                     {intervalLabel(id)}
-                  </button>
+                  </Button>
                 ))}
               </div>
               {chartTools}

@@ -61,6 +61,10 @@ export interface ChartApi {
   removePane(index: number): void;
   timeScale(): {
     fitContent(): void;
+    /** Sets the time scale's own options (its `barSpacing`, the space from one bar to the next, among them). */
+    applyOptions(options: Record<string, unknown>): void;
+    /** Scrolls the newest bar into view at the scale's end. */
+    scrollToRealTime(): void;
     timeToCoordinate(time: number): number | null;
     coordinateToTime(x: number): number | null;
     /** The bar number a time sits at on the chart's shared scale, which counts from the earliest bar of any series on it. */
@@ -115,6 +119,3 @@ export interface ChartHost {
  * (J-charts-desk-15): the library's chart, its main price series, the element it draws in and the market's tick.
  */
 export type ChartOrderHost = Pick<ChartHost, 'chart' | 'main' | 'element' | 'tickSize'>;
-
-/** An add-on draws on the host and returns the function that removes all it added. */
-export type ChartAddon = (host: ChartHost, bars: readonly Candle[]) => () => void;

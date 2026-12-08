@@ -1,12 +1,12 @@
-import { venueBound } from '@intafaced/contracts/venue-price';
 import { useBalance, useDeskView } from './desk-view';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
+import { fmtPct, fmtPrice } from '../../../data';
+import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { usePreferences, type Preferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -18,7 +18,6 @@ import {
   partOf,
   type AsOf,
   type VenueFill,
-  type VenueBestPrices,
   type VenueMarket,
   type OrderIntent,
   type VenueOrder,
@@ -55,7 +54,7 @@ import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
 import { useDeskTable, type DeskColumnKeys } from '../../../features/trade/venue/table-view';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
-import { slippageLimit } from '../desk/venue-desk';
+import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { spotVenueCopy } from '../desk/venue-copy';
@@ -71,6 +70,8 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
+import { WIDE } from '../perps/frame/frame-fit';
+import { useMediaQuery } from '../../../shared/outside';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -137,34 +138,6 @@ export interface BlotterDesk {
   allVenues?: React.ReactNode;
 }
 
-/**
- * A market close's worst price: the owner's close tolerance (`/venue/status` `closeSlippageBps`, svc-trade's
- * TRADE_CLOSE_SLIPPAGE_BPS) from the venue's best price on the side the close meets, else from the mark. With the
- * tolerance blank svc-trade refuses the close by name (`trade.close_slippage_unset`); never a tolerance of our own.
- */
-export function closeMarketPrice(
-  position: VenuePosition,
-  tick: string,
-  read: { value: VenueBestPrices } | null,
-  closeSlippageBps: number | null,
-): string {
-  const side = position.side === 'long' ? 'sell' : 'buy';
-  const bound = read && closeSlippageBps !== null ? slippageLimit(side, read.value, String(closeSlippageBps), tick) : null;
-  return bound ?? closeWorstPrice(position, tick, closeSlippageBps);
-}
-
-/**
- * A close's worst price: the owner's close tolerance from the mark, against the position, on the venue's price rule
- * rounded toward the mark (a long's sell up, a short's buy down; `venueBound`). Blank sends the mark itself, which
- * svc-trade refuses by name (`trade.close_slippage_unset`) before anything is signed.
- */
-export function closeWorstPrice(position: VenuePosition, tick: string, closeSlippageBps: number | null): string {
-  const mark = parseAmount(position.markPrice);
-  const bps = BigInt(closeSlippageBps ?? 0);
-  const raw = position.side === 'long' ? (mark * (10_000n - bps)) / 10_000n : (mark * (10_000n + bps)) / 10_000n;
-  return venueBound(position.side === 'long' ? 'sell' : 'buy', { moved: formatAmount(raw), reference: formatAmount(mark), tick });
-}
-
 export function Blotter({
   status,
   market,
@@ -214,6 +187,7 @@ export function Blotter({
   const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
+  const docked = useMediaQuery(WIDE);
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"
@@ -229,7 +203,18 @@ export function Blotter({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
   });
   return (
-    <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="title">
+    <section
+      className="lt-panel pd-blotter"
+      data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
+      data-lit-segmented={docked ? 'tabs-line' : 'title'}
+    >
+      {/* On the docked desk the panel's plain title, as every desk panel's (issue 14361), its lists' tabs under it; on a
+          phone the tabs are the title's line. */}
+      {only || !docked ? null : (
+        <h2 className="widget-title" data-panel-title="">
+          {t('Positions')}
+        </h2>
+      )}
       {only ? null : (
         <Segmented
           options={[
@@ -281,6 +266,7 @@ export function Blotter({
         <>
           <OrdersTable
             orders={shownOrders}
+            read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
             test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
@@ -499,7 +485,7 @@ function PositionsTable({
       key: 'last',
       label: t('Last price'),
       align: 'end',
-      cell: (row) => <LastPrice symbol={row.symbol} tick={tickOf(row.symbol)} />,
+      cell: (row) => <PositionLast symbol={row.symbol} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'last' }),
     },
     {
@@ -600,12 +586,6 @@ function MarketPrice({ value, tick, hide }: { value: string; tick: string | null
 }
 
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
-function LastPrice({ symbol, tick }: { symbol: string; tick: string | null }) {
-  const read = useVenueTickers();
-  const last = read.status === 'ready' ? (read.data.value[symbol]?.last ?? null) : null;
-  return <>{fmtPrice(last, tick)}</>;
-}
-
 /** The redesign's tables open sorted by their first column, A to Z, with its arrow showing (issue 12900). */
 const OPENING_SORT: SortState = { columnId: 'market', direction: 'asc' };
 

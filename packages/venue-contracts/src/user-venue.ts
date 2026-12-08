@@ -641,6 +641,13 @@ export interface PreparedVenueAction {
   /** Builder fee attached to an order, as the venue will charge it; `null` when none. */
   readonly builderFee: { readonly builder: string; /** Scaled decimal bps, as `maxFeeBps`. */ readonly feeBps: Amount } | null;
   readonly preparedAt: Date;
+  /**
+   * The instant, in milliseconds since 1970 on the venue's own clock, from which the venue never applies these signed
+   * bytes: the end of its nonce window (Hyperliquid: a nonce more than two days older than the block is refused). So a
+   * signed action with no answer that the venue has no record of once this has passed can never land, and is read as
+   * refused. Absent where the venue declares no such window: such an action is never ended by age.
+   */
+  readonly expiresAtMs?: number;
 }
 
 export interface VenueSignature {
@@ -1560,6 +1567,28 @@ export interface UserVenueArrival {
   readonly accountFee?: Amount;
 }
 
+/**
+ * One send of coins out of an account to another address, as the venue records it (J-wallet-27 #6): the post-quantum
+ * account's withdrawal to one of its waited addresses. INTAFACED keeps no copy and the ledger posts nothing.
+ */
+export interface UserVenueDeparture {
+  /** The venue's own id for the send: the same send always has the same id. */
+  readonly departureId: string;
+  readonly kind: 'transfer_out';
+  readonly asset: string;
+  /** What left for the destination, the fee apart. */
+  readonly amount: Amount;
+  /** The address it went to. */
+  readonly destination: string;
+  /** The venue's own time for the send. */
+  readonly leftAt: Date;
+  /**
+   * On a send that opened the destination's account: the one-time fee the venue took from this account on top of
+   * `amount`. Absent on every other send.
+   */
+  readonly accountFee?: Amount;
+}
+
 /** The venue's id for one on-chain deposit: the same transfer always gives the same id, so a replay credits nothing. */
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
   if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`deposit chain id must be a positive integer, got ${chainId}`);
@@ -2342,6 +2371,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
   /**
+   * The venue's own name for an asset a `sub_account_transfer` moves, where it names it apart from what the caller counts
+   * in (Hyperliquid moves only its perpetual account's USDC between a main account and a sub-account, `USDC-PERP`). A venue that declares none takes the caller's asset as it is (`subAccountTransferAssetOf`).
+   */
+  readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
+  /**
    * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
    * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
    * arrived to a pay-in on another chain is refused before anything is signed. A venue that declares none has no payout
@@ -2364,7 +2398,15 @@ export function tradesSignedByOf(venue: Pick<UserVenueDescriptor, 'tradesSignedB
 }
 
 export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAssets'>, asset: string): string {
-  const map = venue.withdrawalAssets;
+  return venueAssetOf(venue.withdrawalAssets, asset);
+}
+
+/** The asset `venue` moves in a `sub_account_transfer` for the caller's `asset`: what it declares, else `asset` itself. */
+export function subAccountTransferAssetOf(venue: Pick<UserVenueDescriptor, 'subAccountTransferAssets'>, asset: string): string {
+  return venueAssetOf(venue.subAccountTransferAssets, asset);
+}
+
+function venueAssetOf(map: Readonly<Record<string, string>> | undefined, asset: string): string {
   if (!map || !Object.hasOwn(map, asset)) return asset;
   const mapped = map[asset];
   return typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;
@@ -2611,6 +2653,12 @@ export interface UserVenue {
    * venue whose adapter does not read them leaves it out, and a coin that arrived that way stays unknown in the lot book.
    */
   arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
+  /**
+   * The coins this account sent out to another address, oldest first, as the venue records them (J-wallet-27 #6). Not a
+   * withdrawal to a chain and not a move between the person's own accounts. Optional: a venue whose adapter does not read
+   * them leaves it out, and the door refuses the read `not_offered`.
+   */
+  departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
   /**
    * The owner's balance in the margin account a market's deployer keeps for it (`UserVenueMarket.marginAccount`), read on
    * the main account. A market with none refuses `not_offered`. Absent on an adapter that does not read it.

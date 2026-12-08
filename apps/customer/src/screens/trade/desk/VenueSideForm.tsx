@@ -1,6 +1,8 @@
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
+import { useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { displayAmount, parseAmount } from '../../../shared/money';
+import { useBackoffPoll } from '../../../shared/backoff-poll';
+import { keyOf } from '../../../shared/resource-key';
 import {
   draftId,
   keys,
@@ -199,7 +201,6 @@ export function VenueSideForm({
   const [tag, setTag] = useState('');
   const [ownId, setOwnId] = useState('');
   const [sent, setSent] = useState<OrderIntent | null>(null);
-  const [live, setLive] = useState<Live | null>(null);
   type Review = { intent: OrderIntent; preview: AsOf<VenuePreview>; unsold?: string | null };
   const [review, setShownReview] = useState<Review | null>(null);
   const reviewTurn = useRef(0);
@@ -222,7 +223,10 @@ export function VenueSideForm({
     sending.current = true;
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: requiredBps },
-      { actionKey: keys.builderApproval(owner ?? '', status.builder.address, requiredBps, undefined, approvalDraft) },
+      {
+        actionKey: keys.builderApproval(owner ?? '', status.builder.address, requiredBps, undefined, approvalDraft),
+        resendLostWithSameSignature: true,
+      },
     );
     sending.current = false;
     setApproving(answer);
@@ -262,36 +266,42 @@ export function VenueSideForm({
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
-  // The venue's preview as the order is typed, asked again while the venue is busy or down; the latest answer kept.
-  useEffect(() => {
-    if (!owner || !intent || !signature) {
-      setLive(null);
-      return;
-    }
-    setLive({ signature, state: 'checking' });
-    let gone = false;
-    const stop = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const ask = (attempt: number) => {
-      void venue.preview(owner, intent, { signal: stop.signal }).then((answer) => {
-        if (gone) return;
-        setLive(
-          answer.ok
-            ? { signature, state: 'ok', preview: answer.data }
-            : { signature, state: 'refused', message: answer.message, ...(answer.code ? { code: answer.code } : {}) },
-        );
-        if (previewMayAnswerLater(answer)) timer = setTimeout(() => ask(attempt + 1), previewRetryDelayMs(answer, attempt));
+  // The venue's preview as the order is typed, asked again while the venue is busy or down; the latest answer kept. A new
+  // order (owner, signature or venue client) shows "checking" at once and is asked once the typing has settled.
+  const previewKey = owner && intent && signature ? `${keyOf(venue)}|${owner}|${signature}` : null;
+  const [answered, setAnswered] = useState<{ key: string; live: Live; done: boolean } | null>(null);
+  const live: Live | null =
+    previewKey === null || signature === null ? null : answered?.key === previewKey ? answered.live : { signature, state: 'checking' };
+  // Each run of asks (one per key) waits out the typing first, then asks again only while the venue may answer later.
+  const previewRuns = useRef(new WeakMap<AbortSignal, { asked: number; wait: number; done: boolean }>());
+  const previewRun = useRef<{ wait: number } | null>(null);
+  useBackoffPoll(
+    previewKey !== null && !(answered?.key === previewKey && answered.done) ? previewKey : null,
+    async (signal) => {
+      let run = previewRuns.current.get(signal);
+      if (!run) {
+        previewRuns.current.set(signal, (run = { asked: 0, wait: PREVIEW_DEBOUNCE_MS, done: false }));
+        previewRun.current = run;
+        return;
+      }
+      previewRun.current = run;
+      if (run.done || !owner || !intent || !signature || previewKey === null) return;
+      const answer = await venue.preview(owner, intent, { signal });
+      if (signal.aborted) return;
+      const later = previewMayAnswerLater(answer);
+      setAnswered({
+        key: previewKey,
+        live: answer.ok
+          ? { signature, state: 'ok', preview: answer.data }
+          : { signature, state: 'refused', message: answer.message, ...(answer.code ? { code: answer.code } : {}) },
+        done: !later,
       });
-    };
-    timer = setTimeout(() => ask(0), PREVIEW_DEBOUNCE_MS);
-    return () => {
-      gone = true;
-      stop.abort();
-      clearTimeout(timer);
-    };
-    // The signature names every part of the intent.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, signature, venue]);
+      if (later) run.wait = previewRetryDelayMs(answer, run.asked);
+      else run.done = true;
+      run.asked += 1;
+    },
+    () => previewRun.current?.wait ?? PREVIEW_DEBOUNCE_MS,
+  );
 
   const notEnoughFree = useNotEnoughFree();
   const verb = side === 'buy' ? d('Buy asset', { asset: market.baseAsset }) : d('Sell asset', { asset: market.baseAsset });
@@ -640,20 +650,15 @@ export function VenueSideForm({
         hint={sizedLine}
         aria-label={valueLabel}
       />
-      <label className="lt-field">
-        <span className="lt-label">{t('Tag label')}</span>
-        <input
-          type="text"
-          value={tag}
-          maxLength={32}
-          onChange={(event) => edit(() => setTag(event.target.value))}
-          aria-label={t('Tag label')}
-          aria-describedby={`dk-tag-note-${side}`}
-        />
-        <span className="lt-note" id={`dk-tag-note-${side}`}>
-          {t('Tag note')}
-        </span>
-      </label>
+      <Field
+        label={t('Tag label')}
+        hint={t('Tag note')}
+        type="text"
+        value={tag}
+        maxLength={32}
+        onChange={(event) => edit(() => setTag(event.target.value))}
+        aria-label={t('Tag label')}
+      />
       <Field
         label={t('Own client id label')}
         hint={t('Own client id note')}
@@ -689,8 +694,8 @@ export function VenueSideForm({
           <p className="lt-note lt-note-bad" role="alert">
             {t('Session closed note')}
           </p>
-        ) : access === 'verify' ? (
-          <VerifyNote />
+        ) : access === 'verify' || access === 'review' ? (
+          <VerifyNote review={access === 'review'} />
         ) : access === 'loading' ? (
           <p className="lt-note">{t('Checking verification')}</p>
         ) : access === 'unread' ? (

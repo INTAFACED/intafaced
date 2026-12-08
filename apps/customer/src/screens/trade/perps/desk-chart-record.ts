@@ -86,22 +86,41 @@ export function withComparisons(
   return { ...value, chart: { ...value.chart, compare } };
 }
 
-/** The drawings on this market's desk chart, as the drawing tools read them: the chart's own, else the shared ones (an empty set when none are kept). */
-export function drawingsOf(value: DeskSettingsValue, symbol: string, chart: string | null = null): DrawingDoc {
+/**
+ * The drawings on this market's desk chart, as the drawing tools read them: the chart's own, else the shared ones, else the
+ * ones this device keeps for the market from the Charts room (`room`, carried over until the account keeps a set for it, so
+ * a person's room drawings show on the desk), else an empty set.
+ */
+export function drawingsOf(
+  value: DeskSettingsValue,
+  symbol: string,
+  chart: string | null = null,
+  room: DrawingDoc = EMPTY_DOC,
+): DrawingDoc {
   const own = ownOf(value, chart)?.drawings;
-  const kept = own && Object.hasOwn(own, symbol) ? own[symbol] : value.chart?.drawings?.[symbol];
-  return parseDoc(kept ?? null) ?? EMPTY_DOC;
+  const shared = value.chart?.drawings;
+  const kept = own && Object.hasOwn(own, symbol) ? own[symbol] : shared && Object.hasOwn(shared, symbol) ? shared[symbol] : undefined;
+  if (kept === undefined) return room;
+  return parseDoc(kept) ?? EMPTY_DOC;
 }
+
+const isEmptyDoc = (doc: DrawingDoc): boolean => doc.drawings.length === 0 && doc.groups.length === 0 && !doc.hiddenAll;
 
 /**
  * The record with this market's drawings set: the chart's own (`chart`), where an empty set is kept, since it means "none
- * here"; else the shared ones, where a chart with none drops the market's entry.
+ * here"; else the shared ones, where a chart with none drops the market's entry, unless the Charts room's drawings for the
+ * market (`room`) would then show again: there the empty set is kept, so a set cleared on the desk stays cleared.
  */
-export function withDrawings(value: DeskSettingsValue, symbol: string, doc: DrawingDoc, chart?: ChartPlace): DeskSettingsValue {
+export function withDrawings(
+  value: DeskSettingsValue,
+  symbol: string,
+  doc: DrawingDoc,
+  chart?: ChartPlace,
+  room: DrawingDoc = EMPTY_DOC,
+): DeskSettingsValue {
   if (chart) return withPanel(value, chart, { drawings: { ...ownOf(value, chart.id)?.drawings, [symbol]: doc as DeskDrawingDoc } });
   const { [symbol]: _old, ...others } = value.chart?.drawings ?? {};
-  const empty = doc.drawings.length === 0 && doc.groups.length === 0 && !doc.hiddenAll;
-  const drawings = empty ? others : { ...others, [symbol]: doc as DeskDrawingDoc };
+  const drawings = isEmptyDoc(doc) && isEmptyDoc(room) ? others : { ...others, [symbol]: doc as DeskDrawingDoc };
   return { ...value, chart: { ...value.chart, drawings } };
 }
 

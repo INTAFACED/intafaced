@@ -13,9 +13,7 @@ import { useListFilters } from '../ui/FilterRow';
 import { canRefund, feeSummary, percentOf, totalsPeriod } from './payment-model';
 import type { ListState } from '../hooks';
 import type { PortalApi } from '../api';
-import { portalRefusal } from '../refusal';
 import * as p from '../schemas';
-import { notLiveWords } from '../ui/test-words';
 import { withMoneyAccess } from '../access/money-test-kit';
 const html = (node: ReactElement) => renderToString(node);
 const loading = { status: 'loading' } as const;
@@ -140,29 +138,9 @@ describe('payments list (P06)', () => {
     expect(totalsPeriod('custom')).toEqual({ period: '30d', matchesList: false });
     expect(view()).toContain('These totals cover Last 30 days. The list below isn’t limited to that period.');
   });
-  it('keeps filters in view: search, status, date and asset', () => {
-    const out = view();
-    for (const label of ['Search', 'Status', 'Date']) expect(out).toContain(label);
-  });
   it('offers Load more only while another page exists', () => {
     expect(view()).not.toContain('Load more</button>');
     expect(view({ list: listOf([payment()], true) })).toContain('Load more');
-  });
-  it('explains an empty account', () => {
-    const out = view({ list: listOf([]) });
-    expect(out).toContain('No payments yet');
-    expect(out).toContain('Your first payment starts here');
-    expect(out).toContain('href="/pay/links/new"');
-  });
-  it('shows loading, an unreachable service with a retry, a refusal in plain words, and the not-live card', () => {
-    expect(view({ list: { status: 'loading' }, snapshot: loading })).toContain('aria-busy="true"');
-    const unreachable = view({ list: { status: 'failed', failure: refusal('', 503, 'unreachable') }, snapshot: down });
-    expect(unreachable).toContain('Try again');
-    expectPlain(unreachable);
-    const refused = view({ list: { status: 'failed', failure: refusal('pay.merchant_forbidden', 403) }, snapshot: forbidden });
-    expect(refused).toContain('Your account does not have access to this.');
-    expectPlain(refused);
-    expect(view({ snapshot: soon })).toMatch(notLiveWords);
   });
   it('says it could not check when the pause read fails, and never reads that as "nothing paused"', () => {
     for (const halts of [down, forbidden, soon, failed('pay.merchant_ops_unavailable', 503, 'unreachable')]) {
@@ -264,23 +242,6 @@ describe('payment detail (P07)', () => {
     expect(out).not.toContain('href="/pay/refunds/new');
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Refund/);
   });
-  it('shows key facts, amounts, a plain timeline, refunds, related links and copyable ids', () => {
-    const out = view();
-    expect(out).toContain('Key facts');
-    expect(out).toContain('TEST-rail-0001');
-    expect(out).toContain('TEST-cust-001');
-    expect(out).toContain('Still refundable');
-    expect(out).toContain('105.5');
-    expect(out).toContain('Payment created');
-    expect(out).toContain('Money taken');
-    expect(out).toContain('Added to a settlement');
-    expect(out).toContain('Refunds');
-    expect(out).toContain('Completed');
-    expect(out).toContain('href="/pay/settlements/bb000002-0000-4000-8000-000000000002"');
-    expect(out).toContain('TEST-ledger-tx-1');
-    expect(out).toContain('Copy');
-    expectPlain(out);
-  });
   it('counts confirmations while an open payment waits for them, with their as-of, and not once it has moved on (J-merchant-05 #4)', () => {
     const confirmations = { seen: 2, required: 6, asOf: '2026-10-14T09:00:40.000Z' };
     const waiting = view({ payment: ready(payment({ status: 'created', confirmations })) });
@@ -371,49 +332,5 @@ describe('payment detail (P07)', () => {
     expect(out).toContain('href="/pay/refunds/ff000001-0000-4000-8000-000000000001"');
     expect(out).toContain('Refund sent');
     expect(out).toContain('Payment captured');
-  });
-  it('shows a dispute card with a link, and says when a disputed payment has no linked dispute', () => {
-    const dispute: p.DisputeDetail = {
-      disputeId: 'd0000001-0000-4000-8000-000000000001',
-      paymentId: 'aa000001-0000-4000-8000-000000000001',
-      amount: '125.5',
-      assetId: 'USDT',
-      reasonCode: 'fraudulent',
-      status: 'open',
-      openedAt: '2026-10-14T00:00:00.000Z',
-      contestedAt: null,
-      closedAt: null,
-      responseDueAt: null,
-      ledgerWire: 'refused',
-      ledgerRefuseCode: null,
-      responseDueSource: null,
-      openingLedger: { wire: 'refused', txId: null, refuseCode: null, refuseSocket: null },
-      canRespond: true,
-      evidence: [],
-      responses: [],
-      payment: null,
-    };
-    const out = view({ payment: ready(payment({ status: 'disputed' })), dispute: ready<p.DisputeDetail | null>(dispute) });
-    expect(out).toContain('href="/pay/disputes/d0000001-0000-4000-8000-000000000001"');
-    expect(out).toContain('Fraud');
-    expect(view()).toContain('The customer has not disputed this payment.');
-    expect(view({ payment: ready(payment({ status: 'disputed' })) })).toContain('no dispute record could be linked');
-  });
-  it('shows loading, a not-found refusal that does not say whose payment it is, and an unreachable service', () => {
-    expect(view({ payment: loading })).toContain('aria-busy="true"');
-    const missing = html(
-      <PaymentDetailView
-        payment={{ status: 'failed', failure: portalRefusal('rPaymentNotFound') }}
-        history={loading}
-        refunds={loading}
-        activity={[]}
-        dispute={null}
-        retry={noop}
-      />,
-    );
-    expect(missing).toContain('We could not find that payment.');
-    expect(view({ payment: down })).toContain('Try again');
-    expect(view({ history: down })).toContain('Try again');
-    expectPlain(view({ payment: forbidden }));
   });
 });

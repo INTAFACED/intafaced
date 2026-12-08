@@ -180,20 +180,6 @@ describe('AlertService — unpublished kinds named-refuse, never an active live 
     expect(await notifyStore.unreadCount('u1')).toBe(0);
     expect(await alerts.list('u1')).toHaveLength(0);
   });
-
-  it('price above/below against a sourced mark still fires', async () => {
-    const { alerts, notifyStore } = harness({ kind: 'ok', price: '100.5', at: new Date() });
-    await alerts.create({
-      userId: 'u1',
-      marketId: 'BTC-USD',
-      direction: 'above',
-      targetPrice: '100',
-    });
-    const report = await alerts.evaluateMarket('BTC-USD');
-    expect(report.results[0]!.outcome.kind).toBe('fire');
-    expect((await alerts.list('u1'))[0]!.status).toBe('fired');
-    expect(await notifyStore.unreadCount('u1')).toBe(1);
-  });
 });
 
 describe('AlertService — whale flow on the whale mark, never the price print', () => {

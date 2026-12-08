@@ -80,6 +80,98 @@
 .pd-box {
   block-size: 100%;
 }
+
+/* How the workspace moves, as the redesign's does, each 0ms under reduced motion: the desk fades in over 600ms
+   and a panel, wherever it is placed, over 200ms, both on the medium curve; the chart's canvas fades in over 300ms and a
+   table's columns change width over 250ms, both easing in and out; the equity's digits roll over 300ms (DeskAccount). */
+.pd[data-screen='perps'] {
+  transition: opacity var(--if-dur-600) var(--if-ease-medium);
+}
+.pd-box,
+.pd .account-line {
+  transition: opacity var(--if-dur-200) var(--if-ease-medium);
+}
+.pd [data-panel='chart'] canvas {
+  transition: opacity var(--if-dur-300) var(--if-ease-in-out);
+}
+@starting-style {
+  .pd[data-screen='perps'],
+  .pd-box,
+  .pd .account-line,
+  .pd [data-panel='chart'] canvas {
+    opacity: 0;
+  }
+}
+.pd .lt-table :is(th, td) {
+  transition: width var(--if-dur-250) var(--if-ease-in-out);
+}
+.pd-roll {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  /* The digit itself stays in the text (read aloud, copied, matched); the column above draws it. */
+  -webkit-text-fill-color: transparent;
+}
+.pd-roll::before {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+  transform: translateY(calc(var(--pd-roll) * -1lh));
+  transition: transform var(--if-dur-300) var(--if-ease-standard);
+}
+/* The redesign's aura: the room's glow over its ground, drawn under the panels, rising in over 3.4s while its colour
+   fades up over 1s. The room leaves its own background to it on a computer's desk; a phone keeps its flat page. The
+   desk holds its own layers there, so the glow sits over the app's ground yet under the panels; never on a phone, where
+   the desk's flyouts must rise over the phone's door bar. */
+@media (width >= 1024px) {
+  .pd {
+    isolation: isolate;
+  }
+}
+@container room (min-width: 1024px) {
+  .pd-room.rd {
+    background: transparent;
+  }
+}
+.pd-aura {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+.pd-aura-in,
+.pd-aura-glow {
+  inline-size: 100%;
+  block-size: 100%;
+  transform-origin: top center;
+}
+.pd-aura-in {
+  transition:
+    scale 3400ms var(--if-ease-medium),
+    opacity 3400ms var(--if-ease-medium);
+  @starting-style {
+    opacity: 0;
+  }
+}
+.pd-aura-glow {
+  background: radial-gradient(175rem 60.7143rem at 50% 0, var(--lit-top-glow), transparent);
+  transition: opacity 1000ms var(--if-ease-medium);
+  @starting-style {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-aura-in,
+  .pd-aura-glow {
+    transition: none;
+  }
+}
 /* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one
    (PerpsFrame's restWhole), so the ticket's keys at its foot are never left just under the window. Not a scroll snap: one
    turn of a wheel sprang back, and the ticket was out of its reach. */
@@ -145,6 +237,28 @@
 .workspace-tabs {
   overflow-x: auto;
   padding-inline-end: 0.0714rem;
+}
+/* No layout's name shows cut (issue 14309): a tab is never wider than the strip, its name ending in an ellipsis when it
+   would be, and a tab the strip's edge cuts (`data-cut`, LayoutTabs.tsx) is hidden until it is scrolled whole into view.
+   Hidden, it stays in the strip and takes its press, so a finger, keys and screen readers still reach it the moment it
+   scrolls into view, before the scroll's own event shows it again. */
+.workspace-tabs > .tab-pill {
+  flex: none;
+  max-inline-size: 100%;
+}
+.workspace-tabs > .tab-pill > .tab-main {
+  min-inline-size: 0;
+}
+.workspace-tabs > .tab-pill > :not(.tab-main) {
+  flex: none;
+}
+.workspace-tabs > .tab-pill > .tab-main > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-tabs > .tab-pill[data-cut] {
+  opacity: 0;
 }
 /* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
    shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
@@ -227,7 +341,7 @@
 }
 .pd-room > .bmq-strip h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--lit-type-menu-size);
 }
 .pd-room > .bmq-strip form {
   flex-direction: row;
@@ -247,7 +361,7 @@
   padding-block: 0.25rem;
   padding-inline: 1rem;
   color: var(--lit-warn-text);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 
 /* A panel: the redesign's thin row, its title, then its body scrolling on its own. */
@@ -268,6 +382,38 @@
 [data-type='order-entry'] > .widget-title,
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5714rem;
+}
+/* A panel's title, one rule for every docked desk panel (issue 14361), as the redesign's S01 draws each: the pane's type,
+   21 on a 27 line at 400, its box 16 under the panel's head, whether the panel draws its name (orders, ticket), opens on
+   its own heading (account, positions) or on its list's switch (markets, whose 28px switch holds its 27px line half a
+   pixel down). A phone's stacked parts keep their own heads. */
+@container room (min-width: 1024px) {
+  .pd-panel [data-panel-title] {
+    font-size: var(--lit-type-pane-size);
+    font-weight: 400;
+    line-height: 1.928571429rem;
+    letter-spacing: -0.007142857rem;
+    padding-block: 0;
+  }
+  .pd-panel .widget-title,
+  .pd-panel .account-head {
+    margin-block-start: 1.142857143rem;
+  }
+  .pd-panel .pdm-head {
+    min-block-size: 0;
+    margin-block-start: calc(1.142857143rem - 0.5px);
+  }
+  .pd-panel .pdm .watchlist-title {
+    padding: 0;
+  }
+  /* The positions' list draws its panel's edge 1px above its title: the title comes that much nearer. */
+  .pd-panel .pd-blotter > .widget-title {
+    margin-block-start: calc(1.142857143rem - 1px);
+    margin-inline: 0;
+  }
+  .pd-panel .account-head > h2 {
+    margin: 0;
+  }
 }
 /* The orders title's TEST mark hangs a pixel below its line: room enough to keep it off the note under it, the table
    still starting where chart-fills-panel-until-book-fits expects it. */
@@ -319,7 +465,7 @@
 .pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
   padding: 0;
   color: var(--text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pd .pd-panel-search:focus-within [data-part='box'] {
@@ -365,7 +511,7 @@
 /* A panel's own TEST mark, small enough to sit between its title and its figures. */
 .pd-room [data-testid='venue-test'] {
   padding: 0 0.4286rem;
-  font-size: 0.7143rem;
+  font-size: var(--lit-type-caption-size);
   line-height: 1.0714rem;
 }
 
@@ -417,6 +563,51 @@
   }
   .pd-phone-part[hidden] {
     display: none !important;
+  }
+  /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
+     as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
+     chart and the dock (issue 13514). */
+  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
+    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
+  }
+  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
+    padding-block-end: 0;
+  }
+  .pd-phone-part[data-tab='chart']:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot > .pd-box:has(> .chart-panel),
+  .pd-phone-part[data-tab='chart'] .chart-panel,
+  .pd-phone-part[data-tab='chart'] .chart-panel .pdc-main {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  /* Every other part but Order (whose ticket foot rests over the dock) scrolls in its own box, which ends where the bars
+     over the window's foot begin (the app's dock, as the page measures it, and Long and Short): nothing in the part is
+     ever drawn, or pressed, under them: the Scanner layout's Markets part keeps its headlines clear of the dock's keys
+     (issue 14753). The measure counts Long and Short, so the room keeps no foot of its own for them. */
+  .pd-room:has(> .pd-phone > .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden])) {
+    block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
+    padding-block-end: 0;
+  }
+  .pd-room > .pd-phone:has(> .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden])) {
+    padding-block-end: 0;
+  }
+  .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden]) {
+    flex: 1 1 0;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* A control scrolled to rests a little in from the part's edges, whole, never a fraction of a pixel under them. */
+    scroll-padding-block: 0.5rem;
   }
   /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
   .pd-room > .pd-phone-ticker {
@@ -501,6 +692,10 @@
     height: auto;
     flex-wrap: wrap;
   }
+  /* Stacked panels are not dragged here, as the chart's grip is hidden: the head's keys wrap with no handle under them. */
+  .pd-panel-head > .pd-panel-grip {
+    display: none;
+  }
   /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
     position: sticky;
@@ -575,4 +770,39 @@
   background-color: transparent;
   color: inherit;
   transition: none;
+}
+/* The handle the panel is dragged by (PanelGrip), as the redesign's head: the head's whole box, its foot's line too, under
+   the head's keys and figures, so it takes no room from them; the panel's name in its words' type, 12 at its end
+   (issue 13829, `header`). It is the head's first part and every later part is positioned too, so each paints over it;
+   nothing here makes a stacking context, so the head's own lists and keys still rise over the panel's body. */
+.pd-panel-head:has(> .pd-panel-grip) {
+  position: relative;
+}
+:where(.pd-panel-head:has(> .pd-panel-grip)) > :where(:not(.pd-panel-grip)) {
+  position: relative;
+}
+.pd-panel-head > .pd-panel-grip {
+  position: absolute;
+  inset: 0 0 -0.0714rem;
+  padding-inline: 0 0.8571rem;
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+}
+.pd-panel-head > .pd-panel-grip:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
+}
+
+/* The desk's own secondary keys are filled, as the kit's (data-lit-secondary="filled" on the desk) and the redesign's S01
+   draw them (issue 14361): the chart's Short key's fill and no edge, a lift on hover. */
+.pd .account-head .deposit,
+.pd .lo-btn,
+.pd .lo-reset {
+  border: 0;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  box-shadow: none;
+}
+.pd .lo-btn:hover:not(:disabled),
+.pd .lo-reset:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
 }

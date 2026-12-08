@@ -1,3 +1,4 @@
+// tooling-tests: first. It takes about 100 s on CI (#14528).
 // The look gate's in-page checks on planted pages: each check still catches its fault on text and controls a person
 // sees, and none judges what the browser never draws (a closed <details>, display: none; #9596's false red).
 // Run: node --test tooling/ci/look-gate/look-gate.test.mjs (also by the tooling-tests gate). It needs a Chromium:

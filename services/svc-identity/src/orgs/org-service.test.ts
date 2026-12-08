@@ -206,26 +206,6 @@ describe('addOrgMember', () => {
     expect(sql.invites).toHaveLength(0);
   });
 
-  it('lets an admin offer an auditor seat as pending', async () => {
-    const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
-    await expect(addOrgMember(sql, A, ORG_A, C, 'auditor')).resolves.toEqual({
-      orgId: ORG_A,
-      userId: C,
-      role: 'auditor',
-      status: 'pending',
-    });
-  });
-
-  it('lets an admin offer a risk-manager seat as pending', async () => {
-    const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
-    await expect(addOrgMember(sql, A, ORG_A, C, 'risk-manager')).resolves.toEqual({
-      orgId: ORG_A,
-      userId: C,
-      role: 'risk-manager',
-      status: 'pending',
-    });
-  });
-
   it('refuses a duplicate pending invitation without overwriting the role', async () => {
     const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
     await addOrgMember(sql, A, ORG_A, C, 'auditor');

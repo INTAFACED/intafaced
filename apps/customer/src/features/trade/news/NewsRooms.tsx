@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { CheckField, ReadingTemplate, SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { newsCopy } from './news-copy';
+import { FeedNotice } from './FeedNotice';
 import {
   allEvents,
   allNews,
@@ -27,20 +28,6 @@ import {
  */
 const STORED_NEWS: readonly NewsItem[] = [];
 const STORED_EVENTS: readonly CalendarEvent[] = [];
-
-/** The feed.news notice the rooms open with: its sentence and its allowlist code, in one status. */
-function FeedNotice({ text }: { text: string }) {
-  const { t } = newsCopy.useCopy();
-  return (
-    <div className="lt-refusal" data-refusal="parked" role="status">
-      <p className="lt-refusal-title">{t('noticeTitle')}</p>
-      <p className="lt-refusal-body">{text}</p>
-      <p className="lt-ref">
-        {t('code')}: <code>{t('feedCode')}</code>
-      </p>
-    </div>
-  );
-}
 
 function Choice({
   label,

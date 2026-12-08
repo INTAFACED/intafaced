@@ -17,7 +17,7 @@ import { useResource } from '../../shared/resource';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, Field, Select, Text } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Details, Limit } from './catalogue-parts';
 import { EmptyNote, KitRead, ScrollTable, Section } from './volt-parts';
@@ -189,7 +189,9 @@ export function GovernanceProposals({
   return (
     <Section className="lt-stack">
       <div className="lt-toolbar">
-        <h2>{t('proposals')}</h2>
+        <Text as="h2" variant="heading">
+          {t('proposals')}
+        </Text>
         <Button tone="secondary" onClick={() => setComposing((open) => !open)} aria-expanded={composing}>
           {t('newProposal')}
         </Button>
@@ -247,7 +249,9 @@ export function GovernanceProposals({
                       {row.cancel ? (
                         <>
                           <br />
-                          <small data-testid="proposal-cancel-reason">{t('cancelled_reason', { reason: row.cancel.reason })}</small>
+                          <Text as="small" variant="label" data-testid="proposal-cancel-reason">
+                            {t('cancelled_reason', { reason: row.cancel.reason })}
+                          </Text>
                         </>
                       ) : null}
                     </td>
@@ -323,7 +327,9 @@ function SpaceCard({ home, t, onChanged }: { home: Home; t: T; onChanged: () => 
         {home.following ? t('following') : t('follow')}
       </Button>
       <p>
-        <small>{t('followHint')}</small>
+        <Text as="small" variant="label">
+          {t('followHint')}
+        </Text>
       </p>
       {failure && <p role="alert">{refusalWords(failure, t)}</p>}
     </>
@@ -420,32 +426,26 @@ function ProposalForm({
   }
   return (
     <form aria-label={name} onSubmit={(e) => void submit(e)} className="lt-stack">
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       {access && <p role="note">{accessNote(access, t)}</p>}
       {!editing && (
-        <label className="lt-field">
-          <span>{t('kind')}</span>
-          <select value={kind} onChange={(e) => setKind(KINDS.find((k) => k === e.target.value) ?? '')} required>
-            <option value="">{t('chooseKind')}</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(k)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('kind')}
+          value={kind}
+          onChange={(value) => setKind(KINDS.find((k) => k === value) ?? '')}
+          required
+          options={[{ value: '', label: t('chooseKind') }, ...KINDS.map((k) => ({ value: k, label: t(k) }))]}
+        />
       )}
       {!editing && (
-        <label className="lt-field">
-          <span>{t('votingType')}</span>
-          <select value={votingType} onChange={(e) => setVotingType(TOKEN_VOTING_TYPES.find((v) => v === e.target.value) ?? 'basic')}>
-            {TOKEN_VOTING_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t(type)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('votingType')}
+          value={votingType}
+          onChange={(value) => setVotingType(TOKEN_VOTING_TYPES.find((v) => v === value) ?? 'basic')}
+          options={TOKEN_VOTING_TYPES.map((type) => ({ value: type, label: t(type) }))}
+        />
       )}
       {!editing && votingType !== 'basic' && (
         <>
@@ -496,7 +496,9 @@ function CancelForm({ t, proposal, onDone, onClose }: { t: T; proposal: Proposal
   const name = t('cancelFor', { title: proposal.title ?? t('untitled') });
   return (
     <form aria-label={name} onSubmit={(e) => void submit(e)} className="lt-stack">
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       <p role="note">{t('cancelNote')}</p>
       <TextAreaField label={t('cancelReason')} value={reason} onChange={setReason} />
       <p className="lt-muted">{t('cancelReasonHint')}</p>

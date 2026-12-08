@@ -22,7 +22,7 @@ import {
 } from '../../protocol';
 import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
-import { depositRoute, moveInRefusal, routeOf } from './move-route';
+import { depositRoute, moveInRefusal, routeOf, type PartnerFree } from './move-route';
 
 /**
  * The move from spending to trading (J-derivatives-25 #2 #3), two legs, each sent once: the partner's transfer from the
@@ -113,7 +113,7 @@ export function MoveIn({
   venue: { id: string | undefined; name: string };
   partner: string | null;
   /** The partner's own free figure for the move's asset, from the spending group's read; null when not known here. */
-  spending: { partner: string; free: string | null } | null;
+  spending: PartnerFree | null;
   onMoved: () => void;
 }) {
   const { t } = tradingAccountCopy.useCopy();
@@ -125,6 +125,7 @@ export function MoveIn({
   const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
+  /** A refusal's words and its code when it has one. */
   const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
   const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
   const inFlight = useRef(false);
@@ -157,6 +158,12 @@ export function MoveIn({
       return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
     // Above what the partner reports free (#3): refused here with its figure, before the second factor or the wallet is asked.
     const over = moveInRefusal(sent, spending);
+    // The partner holds the money in another asset only: say which, in plain words. No link to Convert: it converts what
+    // the venue holds, never the partner's money, so it can't turn this money into the venue's deposit asset.
+    if (over === 'other_asset' && spending)
+      return setRefusal({
+        body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),
+      });
     if (over && spending)
       return setRefusal({
         body:

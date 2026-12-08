@@ -52,6 +52,7 @@ export function DeskShell({
       data-lit-segmented="fold"
       data-lit-react="layer"
       data-lit-down="dark"
+      data-lit-secondary="filled"
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
     >

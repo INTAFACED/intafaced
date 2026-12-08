@@ -19,7 +19,6 @@ import { draftId, keys, type VenueAccountSummary } from '../venue-api';
 import { useVenueActions } from '../venue/VenueKit';
 import { moveOutCopy } from './move-out-copy';
 import {
-  aheadOf,
   dropWithdrawal,
   followWithdrawal,
   keepWithdrawal,
@@ -27,6 +26,7 @@ import {
   moveOutRefusal,
   moveOutWithdrawal,
   parseKeptWithdrawals,
+  paidToWallet,
   payoutChainRefusal,
   type KeptWithdrawal,
 } from './move-out';
@@ -41,10 +41,11 @@ import {
  *
  * The withdrawal is asked in the asset the venue's own summary names for its `withdrawable` figure, and kept by its nonce
  * as soon as the venue takes it: what reached the wallet is the venue's paid amount less its network fee where
- * it reports both, else the rise in the wallet's own balance of the pay-in token on its chain since before the signature.
+ * it reports both, else what the payout transaction the venue names paid the wallet in the pay-in token, read from that
+ * transaction's receipt on the wallet's chain. Nothing else reaching the wallet is taken as the payout.
  * When the room's wait ends first, the withdrawal stays on its way, kept, and is followed again from its own "Check again",
  * after a reload too: never dropped. A second move out while one is on its way is kept beside it, each followed
- * to its own send: the wallet's rise counts for the older ones first, so one arrival is never sent on twice.
+ * by its own payout to its own send, so one arrival is never sent on twice.
  *
  * Before anything is signed: the amount is at most what the venue reports can leave (its `withdrawable` figure, its fee
  * and any cross loss already counted), the partner publishes a pay-in on the wallet's chain, and the venue names that
@@ -77,10 +78,6 @@ function feeText(t: T, fee: { known: true; value: string } | { known: false }, a
   return fee.known ? t('fee', { fee: `${displayAmount(fee.value, 2)} ${asset}` }) : t('feeUnknown');
 }
 
-/** `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
-const balanceOfData = (owner: string) => `0x70a08231${owner.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
-const word = (answer: string | null): bigint | null => (answer && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null);
-
 function readKept(owner: string): KeptWithdrawal[] {
   try {
     return parseKeptWithdrawals(localStorage.getItem(keptWithdrawalKey(owner)));
@@ -96,13 +93,6 @@ function store(owner: string, list: readonly KeptWithdrawal[]): void {
     return;
   }
 }
-const wasSent = (nonce: string) => {
-  try {
-    return localStorage.getItem(sentKey(nonce)) !== null;
-  } catch {
-    return false;
-  }
-};
 
 export function MoveOut({
   owner,
@@ -224,20 +214,20 @@ export function MoveOut({
     payYourself.reload();
     onMoved();
     if (available) drop(nonce);
-    // The withdrawal leg shows the venue's latest record: a payout followed on the chain may have reached the wallet before
-    // the venue marked it paid with its transaction.
+    // The withdrawal leg shows the venue's latest record: the venue may mark it done after its payout reached the wallet.
     const latest = await account.withdrawal(owner, w.nonce);
     const shown = latest.ok && latest.data.value ? latest.data.value : w;
     setStage({ at: available ? 'done' : 'unconfirmed', w: shown, arrived: left, tx, nonce });
   };
 
-  const payInBalance = async (): Promise<bigint | null> =>
-    payIn && !('unset' in payIn) ? word(await wallet.call(payIn.token, balanceOfData(owner))) : null;
+  /** What the venue's payout transaction paid the wallet in the pay-in token, from its receipt; null until it is seen. */
+  const paidByPayout = async (txHash: string): Promise<bigint | null> =>
+    payIn && !('unset' in payIn) ? paidToWallet(await wallet.read('eth_getTransactionReceipt', [txHash]), payIn.token, owner) : null;
 
   const arrive = async (k: KeptWithdrawal) => {
     setRefusal(null);
     setStage({ at: 'paying', kept: k });
-    // Already sent on: the wallet's balance no longer shows the arrival, so the move is followed by its send.
+    // Already sent on: the move is followed by its send.
     const tx = localStorage.getItem(sentKey(k.nonce));
     if (tx && k.arrived) {
       const read = await account.withdrawal(owner, k.nonce);
@@ -249,9 +239,7 @@ export function MoveOut({
         const read = await account.withdrawal(owner, k.nonce);
         return read.ok ? read.data.value : null;
       },
-      balance: payInBalance,
-      before: k.before,
-      ahead: aheadOf(listRef.current, k.nonce, wasSent),
+      paid: paidByPayout,
       tokenDecimals: payIn && !('unset' in payIn) ? payIn.tokenDecimals : 0,
       pause,
       waitMs: FOLLOW_MS,
@@ -271,7 +259,6 @@ export function MoveOut({
     if (stage.at !== 'review') return;
     const { amount: asked, withdrawalKey, asset } = stage;
     setStage({ at: 'signing', amount: asked, withdrawalKey });
-    const before = await payInBalance();
     const answer = await run(moveOutWithdrawal(asset, asked, owner, withdrawalKey).intent, {
       stepUpApprovalId,
       ...(venue.id ? { venueId: venue.id } : {}),
@@ -285,7 +272,7 @@ export function MoveOut({
     }
     // A new move after this one is a new withdrawal, under a new key; this one is kept by its nonce until it is done.
     draft.current = draftId();
-    keep({ nonce, amount: asked, before: before === null ? null : before.toString() });
+    keep({ nonce, amount: asked });
     onMoved();
     await arrive(listRef.current.find((k) => k.nonce === nonce)!);
   };

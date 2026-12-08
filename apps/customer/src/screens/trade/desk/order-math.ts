@@ -351,6 +351,18 @@ export function scaleStep(step: string, places: number): string {
 }
 
 /** Cut an amount down to a whole number of lots (a book click must never fill an off-step amount). */
+/**
+ * What a Flatten of `free` sells and what it leaves: `sell` is every whole lot in it, `left` the part under one lot, which
+ * the market can't take (null when `free` is whole lots). Null when less than one lot is free: nothing to sell.
+ */
+export function flattenSplit(free: string, lotSize: string): { sell: string; left: string | null } | null {
+  const value = positive(free);
+  const lot = positive(lotSize);
+  if (value === null || lot === null) return null;
+  const sold = (value / lot) * lot;
+  return sold <= 0n ? null : { sell: formatAmount(sold), left: value > sold ? formatAmount(value - sold) : null };
+}
+
 export function floorToLot(amount: string, lotSize: string): string | null {
   const value = positive(amount);
   const lot = positive(lotSize);

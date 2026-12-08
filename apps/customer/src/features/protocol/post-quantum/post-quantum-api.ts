@@ -4,6 +4,11 @@ import {
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 } from '@intafaced/contracts/protocol-pq-account-procedures';
 import { venueArrivalsSchema, venueBalancesSchema } from '@intafaced/contracts/protocol-venue-account';
 import type { ApiClient } from '../../../shared/api';
@@ -23,6 +28,16 @@ export function createPostQuantumApi(api: ApiClient) {
       api.call(PROTOCOL_PQ_TRADING_KEY_PREPARE, { key, validUntil: String(validUntil) }),
     tradingKeyApprove: (signed: { key: string; name: string; deadline: string; by: 'main' | 'backup'; signature: string }) =>
       api.call(PROTOCOL_PQ_TRADING_KEY_APPROVE, signed, { keepSessionFor }),
+    /** The account's withdrawal addresses and when each becomes usable (J-wallet-27 #5), as the chain reports them. */
+    withdrawalAddresses: (signal?: AbortSignal) => api.call(PROTOCOL_PQ_WITHDRAWAL_ADDRESSES, undefined, { signal }),
+    /** What a passkey signs to add or cancel a withdrawal address. */
+    withdrawalAddressPrepare: (action: 'add' | 'cancel', to: string) => api.call(PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE, { action, to }),
+    withdrawalAddressSend: (signed: { action: 'add' | 'cancel'; to: string; deadline: string; by: 'main' | 'backup'; signature: string }) =>
+      api.call(PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND, signed, { keepSessionFor }),
+    /** What a passkey signs to send USDC to a waited withdrawal address (J-wallet-27 #6). */
+    withdrawPrepare: (to: string, amount: string) => api.call(PROTOCOL_PQ_WITHDRAW_PREPARE, { to, amount }),
+    withdrawSend: (signed: { to: string; amount: string; deadline: string; by: 'main' | 'backup'; signature: string }) =>
+      api.call(PROTOCOL_PQ_WITHDRAW_SEND, signed, { keepSessionFor }),
   };
 }
 

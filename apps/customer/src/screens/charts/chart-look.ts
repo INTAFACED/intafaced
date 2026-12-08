@@ -20,21 +20,21 @@ import type { Candle } from '../../data/types';
 import { parseAmount } from '../../shared/money';
 
 export type SnapTarget = NonNullable<DeskChartLook['snapTo']>;
-export type GridMode = NonNullable<DeskChartLook['gridMode']>;
-export type ZoomAnchor = NonNullable<DeskChartLook['zoom']>;
+type GridMode = NonNullable<DeskChartLook['gridMode']>;
+type ZoomAnchor = NonNullable<DeskChartLook['zoom']>;
 export type PnlUnit = NonNullable<DeskChartLook['pnlUnit']>;
 export type OrderKind = (typeof DESK_CHART_ORDER_KINDS)[number];
 export const ORDER_KINDS = DESK_CHART_ORDER_KINDS;
 
 export type DeskChartMode = NonNullable<DeskChartLook['mode']>;
-export type ChartColour = NonNullable<DeskChartLook['lineColour']>;
-export type BarColour = NonNullable<DeskChartLook['barColour']>;
+type ChartColour = NonNullable<DeskChartLook['lineColour']>;
+type BarColour = NonNullable<DeskChartLook['barColour']>;
 export type CandleColour = (typeof DESK_CANDLE_COLOURS)[number];
 export type CandlePart = (typeof DESK_CANDLE_PARTS)[number];
 export const CANDLE_COLOURS = DESK_CANDLE_COLOURS;
 const CANDLE_PARTS = DESK_CANDLE_PARTS;
 /** A part's up and down colour. */
-export interface CandlePair {
+interface CandlePair {
   up: CandleColour;
   down: CandleColour;
 }
@@ -116,7 +116,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   },
 };
 
-export type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds' | 'candleColours'>;
+type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds' | 'candleColours'>;
 const FLAT_KEYS = (Object.keys(DEFAULT_CHART_LOOK) as (keyof ChartLook)[]).filter(
   (key): key is ChartLookKey => key !== 'orderKinds' && key !== 'candleColours',
 );
@@ -199,25 +199,35 @@ export function chartLookOptions(look: ChartLook, gridLines: boolean): Record<st
 
 /** The app's role token behind each colour a chart type can be drawn in. */
 const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
-  lime: '--if-lime',
-  white: '--if-fg',
-  amber: '--if-ma-1',
-  pink: '--if-ma-2',
-  cyan: '--if-ma-3',
+  lime: '--lit-text-1',
+  white: '--lit-text-1',
+  amber: '--lit-study-1',
+  pink: '--lit-study-2',
+  cyan: '--lit-study-3',
 };
 
-/** The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). */
-export function chartColourToken(look: ChartLook): string | null {
-  if (look.mode === 'line') return CHART_COLOUR_TOKEN[look.lineColour];
-  if (look.mode === 'area') return CHART_COLOUR_TOKEN[look.areaColour];
+/**
+ * The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). A line
+ * or an area left in its own default colour takes the "All other chart types" up colour once one is picked there (the
+ * redesign's C65): a colour picked for the type itself wins. With Accessible colours on (`accessible`) that pick
+ * is set aside, as candleColoursIn sets aside every part's.
+ */
+export function chartColourToken(look: ChartLook, accessible = false): string | null {
+  const otherUp = accessible ? DEFAULT_CHART_LOOK.candleColours.other.up : look.candleColours.other.up;
+  const single = (colour: ChartColour, unpicked: ChartColour) =>
+    colour === unpicked && otherUp !== DEFAULT_CHART_LOOK.candleColours.other.up
+      ? CANDLE_COLOUR_TOKEN[otherUp]
+      : CHART_COLOUR_TOKEN[colour];
+  if (look.mode === 'line') return single(look.lineColour, DEFAULT_CHART_LOOK.lineColour);
+  if (look.mode === 'area') return single(look.areaColour, DEFAULT_CHART_LOOK.areaColour);
   if (look.mode === 'bars' && look.barColour !== 'updown') return CHART_COLOUR_TOKEN[look.barColour];
   return null;
 }
 
 /** The app's role token behind each colour a candle part can be picked in. */
 export const CANDLE_COLOUR_TOKEN: Readonly<Record<CandleColour, string>> = {
-  up: '--if-up',
-  down: '--if-down',
+  up: '--market-up',
+  down: '--market-down',
   ...CHART_COLOUR_TOKEN,
 };
 

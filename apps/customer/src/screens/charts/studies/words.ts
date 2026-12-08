@@ -4,7 +4,7 @@
  */
 import { studiesCopy, isWord } from './copy';
 
-export type StudiesTranslate = ReturnType<typeof studiesCopy.useCopy>['t'];
+type StudiesTranslate = ReturnType<typeof studiesCopy.useCopy>['t'];
 export interface StudiesWords {
   t: StudiesTranslate;
   word: (text: string) => string;

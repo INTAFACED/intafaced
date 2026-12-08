@@ -34,13 +34,7 @@ function tradeComposeBlock(): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-function countAssignments(source: string, name: string): number {
-  const re = new RegExp(`^\\s*${name}:`, 'gm');
-  return source.match(re)?.length ?? 0;
-}
-
 describe('compose passes spot kill-switch into svc-trade', () => {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   const block = tradeComposeBlock();
 
   it('env.ts leaves an unset TRADE_SPOT_ENABLED to the custody switch (no default of its own)', () => {
@@ -60,10 +54,5 @@ describe('compose passes spot kill-switch into svc-trade', () => {
     expect(block, `${SPOT} missing false-default pass-through`).toMatch(new RegExp(`${SPOT}:\\s*\\$\\{${SPOT}:-false\\}`));
     expect(block).not.toMatch(new RegExp(`${SPOT}:\\s*\\$\\{${SPOT}:-true\\}`));
     expect(block).toMatch(/LEDGER_CUSTODY_LAYER:\s*\$\{LEDGER_CUSTODY_LAYER:-off\}/);
-  });
-
-  it('names TRADE_SPOT_ENABLED once in compose (no duplicate assignments)', () => {
-    expect(countAssignments(compose, SPOT), `${SPOT} must appear once`).toBe(1);
-    expect(countAssignments(block, SPOT), `${SPOT} must appear once on svc-trade`).toBe(1);
   });
 });

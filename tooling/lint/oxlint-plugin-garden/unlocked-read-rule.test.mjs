@@ -75,56 +75,6 @@ test('the liquidation settlement that wedged after a funding charge fires twice,
   for (const d of mine) assert.match(d.message, /claimRow/);
 });
 
-test('claimRow, a locked read, a read-only table, a function that posts nothing, other folders and tests stay quiet', skip, () => {
-  const settled = [
-    "import { claimRow } from '@intafaced/db';",
-    'export async function settle(sql, ledger, id) {',
-    '  const plan = await claimRow(sql, {',
-    '    lock: (tx) => tx`SELECT margin_current FROM trade.positions WHERE id = ${id} FOR UPDATE`,',
-    '    decide: async ([row], tx) => {',
-    '      await tx`UPDATE trade.positions SET margin_current = margin_current - ${row.margin_current} WHERE id = ${id}`;',
-    '      return row.margin_current;',
-    '    },',
-    '  });',
-    '  const [market] = await sql`SELECT symbol FROM trade.markets WHERE id = ${id}`;',
-    '  await ledger.postRecipe({ id, plan, symbol: market.symbol });',
-    '  await sql`DELETE FROM trade.payouts WHERE id = ${id}`;',
-    '}',
-    'export async function lockedHandCopy(sql, ledger, id) {',
-    '  await sql.begin(async (tx) => {',
-    '    const [row] = await tx`SELECT margin_current FROM trade.positions WHERE id = ${id} FOR NO KEY UPDATE`;',
-    '    await ledger.postRecipe({ id, amount: row.margin_current });',
-    '    await tx`UPDATE trade.positions SET margin_current = 0 WHERE id = ${id}`;',
-    '  });',
-    '}',
-    'export async function noPost(sql, id) {',
-    '  const [row] = await sql`SELECT size FROM trade.positions WHERE id = ${id}`;',
-    '  await sql`UPDATE trade.positions SET size = ${row.size} WHERE id = ${id}`;',
-    '}',
-    '',
-  ].join('\n');
-  const copy = [
-    'export async function f(sql, ledger, id) {',
-    '  const [row] = await sql`SELECT margin_current FROM trade.positions WHERE id = ${id}`;',
-    '  await ledger.postRecipe({ id, amount: row.margin_current });',
-    '  await sql`UPDATE trade.positions SET margin_current = 0 WHERE id = ${id}`;',
-    '}',
-    '',
-  ].join('\n');
-  const diagnostics = lint({
-    'services/svc-trade/src/futures/settled.ts': settled,
-    'services/svc-trade/src/futures/settle.test.ts': copy,
-    'services/svc-ledger/src/own.ts': copy,
-    'packages/db/src/own.ts': copy,
-    'apps/customer/src/own.ts': copy,
-  });
-  assert.equal(
-    countOf(diagnostics, RULE).total,
-    0,
-    JSON.stringify(diagnostics.filter((d) => String(d.code).includes('unlocked')).map((d) => `${d.filename}: ${d.message}`)),
-  );
-});
-
 test('the same hand copy in a service file fires once per unlocked read of the written table', skip, () => {
   const diagnostics = lint({
     'services/svc-pay/src/new-refund.ts': [

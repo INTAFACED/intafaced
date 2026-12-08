@@ -286,6 +286,19 @@
   border-color: var(--lit-text-1);
   background: radial-gradient(circle, var(--lit-text-1) 0 0.2143rem, transparent 0.2857rem);
 }
+/* The kit's Radio holds a card's title and its hint in one span: they stack, as they did on the card, from the card's
+   top beside its mark. The kit lays a radio's field out as one centred row; a card keeps its own column, so a short
+   card in a row of tall ones keeps its title level with its mark. */
+.bd-choice.lt-field:has(> input[type='radio']) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--if-space-1);
+}
+.bd-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--if-space-1);
+}
 .bd-choice--off {
   opacity: 0.7;
 }

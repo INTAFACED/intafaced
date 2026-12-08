@@ -29,3 +29,14 @@ export function looseWords(html: string): string[] {
     return words ? [`${marker.getAttribute(DROPPED)}: ${words}`] : [];
   });
 }
+
+/** Each dropped link that was all its element held, so a bullet or a line is left drawn with nothing in it: `<href>: empty <tag>`. */
+export function emptyShells(html: string): string[] {
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  return [...page.querySelectorAll(`[${DROPPED}]`)].flatMap((marker) => {
+    const holder = marker.parentElement;
+    if (!holder || holder === page.body) return [];
+    const others = [...holder.childNodes].filter((node) => node !== marker && (node.nodeType === 1 || (node.textContent ?? '').trim()));
+    return others.length === 0 ? [`${marker.getAttribute(DROPPED)}: empty ${holder.tagName.toLowerCase()}`] : [];
+  });
+}

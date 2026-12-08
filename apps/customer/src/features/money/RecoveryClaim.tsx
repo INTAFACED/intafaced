@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { recoveryClaimMessage } from '@intafaced/contracts/identity-recovery';
+import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Button, EmptyState, Failure, Loading } from '../../shared/ui';
 import { useSession } from '../session';
 import { readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from '../account';
@@ -201,18 +202,16 @@ function ClaimForm({ estate, onDone }: { estate: RecoveryEstate; onDone: (done: 
         const hint = `${formId}-key-${index}`;
         return (
           <div className="lt-field" key={index}>
-            <label>
-              <span>{t('keyField', { n })}</span>
-              <textarea
-                value={text}
-                rows={2}
-                spellCheck={false}
-                autoComplete="off"
-                aria-invalid={Boolean(problem)}
-                aria-describedby={problem ? hint : undefined}
-                onChange={(event) => setKeys(keys.map((old, at) => (at === index ? event.target.value : old)))}
-              />
-            </label>
+            <TextAreaField
+              label={t('keyField', { n })}
+              value={text}
+              rows={2}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={Boolean(problem)}
+              aria-describedby={problem ? hint : undefined}
+              onChange={(value) => setKeys(keys.map((old, at) => (at === index ? value : old)))}
+            />
             {problem && (
               <small className="error-text" id={hint}>
                 {problem}

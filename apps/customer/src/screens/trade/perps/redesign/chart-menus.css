@@ -14,6 +14,11 @@
   -webkit-backdrop-filter: blur(1.428571429rem);
   backdrop-filter: blur(1.428571429rem);
 }
+/* The chart's three flyovers (indicators, comparisons, drawing tools) come and go on the kit's ease-out curve, as the
+   redesign's do, where its other menus take the medium one. */
+:where(.pd) :is(.lo-indicators, .lo-comparisons, .lo-drawing-menu).lo-menu {
+  animation-timing-function: var(--lit-ease);
+}
 :where(.rd) .lo-fly-head {
   flex: 0 0 3.428571429rem;
   height: 3.428571429rem;
@@ -24,8 +29,8 @@
 :where(.rd) .lo-fly-title {
   margin: 0;
   color: var(--lo-text, var(--lit-text-1));
-  font-size: 1.071428571rem;
-  font-weight: 600;
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
 }
 :where(.rd) .lo-fly-icon {
   margin-inline-start: auto;
@@ -62,9 +67,13 @@
   background: none;
   color: var(--lo-text, var(--lit-text-1));
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--lit-type-menu-size);
   text-align: start;
   cursor: pointer;
+}
+:where(.rd) .cc-percent-row {
+  padding-block-start: 0.285714286rem;
+  padding-inline: 1.142857143rem;
 }
 :where(.rd) .lo-fly-label {
   flex: 1;
@@ -73,6 +82,11 @@
 :where(.rd) .lo-fly-chev {
   margin-inline-start: auto;
   color: var(--lo-muted, var(--lit-text-3));
+}
+/* The drawing tools come in and leave as the redesign's do: the desk popover's fade and drop over 100ms, on the
+   kit's ease-out curve rather than the medium one. */
+:where(.pd) .lo-drawing-menu:is(.lo-menu, [data-leaving]) {
+  animation-timing-function: var(--lit-ease);
 }
 :where(.rd) .lo-drawing-menu {
   width: 12.428571429rem;
@@ -90,7 +104,7 @@
   background: none;
   color: var(--lo-text, var(--lit-text-1));
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--lit-type-menu-size);
   text-align: start;
   cursor: pointer;
 }
@@ -123,7 +137,7 @@
     0 0.142857143rem 0.571428571rem color-mix(in srgb, var(--lit-page) 40%, transparent);
   color: var(--text, var(--lit-text-1));
   font-family: var(--lit-font-ui);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
   /* The chart's menu moves as the kit's menu does: it fades in while it drops the enter distance into place and
      leaves the same way, over 200ms on the medium curve (0ms under reduced motion). */
@@ -153,7 +167,7 @@
 }
 :where(.rd) .cc-interval-option[aria-checked='true']::after {
   content: '✓';
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .cc-comp-picker {
   display: flex;
@@ -197,12 +211,8 @@
   flex-basis: 3.357142857rem;
   height: 3.357142857rem;
 }
-:where(.rd) .lo-indicators .lo-fly-title {
-  font-size: 0.928571429rem;
-  font-weight: 700;
-}
 :where(.rd) .lo-indicators .lo-fly-row {
-  min-height: 2.5rem;
-  font-size: 0.928571429rem;
+  min-height: 2.857142857rem;
+  font-size: var(--lit-type-menu-size);
   font-weight: 400;
 }

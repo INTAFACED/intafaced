@@ -2201,6 +2201,10 @@ console.log('local-test-stack: customer folder override checks passed');
     put('services/svc-trade/.data/mm-seed-last-run.json', '{"runs":1}');
     put('services/svc-edge/.data/edge-reconcile-last.json', '{}');
     assert.equal(worktreeEdits(SOURCE, [], repo), stamp.stampEdits, 'a service state file is no source edit');
+    // The live Hyperliquid venue rewrites its recording after each call (#13608): no source edit either, new or changed.
+    put('packages/venue-hyperliquid/recordings/J-cex-spot-01-hl-venue.json', '{"calls":[]}');
+    put('packages/venue-hyperliquid/recordings/J-cex-spot-01-hl-venue.json.tmp', '{"calls":[1]}');
+    assert.equal(worktreeEdits(SOURCE, [], repo), stamp.stampEdits, 'a recording the live venue writes is no source edit');
     put('services/svc-trade/.data/mm-seed-last-run.json', '{"runs":2}');
     assert.ok(buildStillFresh(stamp, now(), same), 'the stamp stays fresh while the seed job rewrites its state');
 
@@ -2211,6 +2215,7 @@ console.log('local-test-stack: customer folder override checks passed');
       ['a .data folder deeper in a service', () => put('services/svc-trade/src/.data/x.ts', 'x\n')],
       ['a .data folder in a package', () => put('packages/money/.data/x.json', '{}')],
       ['a file named .data at the service root', () => put('services/svc-trade/.data.json', '{}')],
+      ['a venue-hyperliquid source file', () => put('packages/venue-hyperliquid/src/x.ts', 'export const d = 4;\n')],
     ];
     for (const [what, change] of stale) {
       change();
@@ -2220,11 +2225,17 @@ console.log('local-test-stack: customer folder override checks passed');
       put('services/svc-trade/.data/mm-seed-last-run.json', '{"runs":3}');
       assert.ok(buildStillFresh(stamp, now(), same), `back to fresh after undoing ${what}`);
     }
-    assert.deepEqual(RUNTIME_STATE, ['services/*/.data/**'], 'only the services’ own state folder is left out');
+    assert.deepEqual(
+      RUNTIME_STATE,
+      ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'],
+      'only the services’ own state folder and the live venue’s recordings are left out',
+    );
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
-  console.log('local-test-stack: a service state file never stales the build stamp; a real source change still does');
+  console.log(
+    'local-test-stack: a service state file or a live venue recording never stales the build stamp; a real source change still does',
+  );
 }
 
 // The services that write state files get a path in the stack's own state folder, never their checkout-relative default.
@@ -2863,12 +2874,14 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
     if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
     if (routePath === '/uc/account') return at('features/account/Account.tsx');
+    if (routePath === '/account/investing') return at('features/account/overview/AccountOverview.tsx');
     if (routePath === '/uc/safe') return at('features/account/Security.tsx');
     if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
     if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
     if (routePath === '/uc/safe/api-keys/:keyId') return at('features/account/ApiKeyDetail.tsx');
     if (routePath === '/uc/safe/compromised') return at('features/account/Compromised.tsx');
     if (routePath === '/uc/safe/staff-access') return at('features/account/StaffAccess.tsx');
+    if (routePath === '/uc/safe/post-quantum') return at('features/protocol/post-quantum/PostQuantumRoom.tsx');
     if (routePath === '/verification') return at('features/account/Verification.tsx');
     if (routePath === '/view') return at('features/account/View.tsx');
     if (routePath === '/identbusiness') return at('features/account/BusinessVerification.tsx');
@@ -2878,10 +2891,13 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/wallet/venue') return at('features/protocol/venue-wallet/VenueWalletRoom.tsx');
     if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
     if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
+    if (routePath === '/bank/cards') return at('features/money/cards-room/CardsRoom.tsx');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
     if (routePath === '/trade/account') return at('features/trade/account/TradingAccountSheet.tsx');
     if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
-    if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
+    // The old Trade address forwards to the room under Developers (issue 14349).
+    if (routePath === '/developers/downloads' || routePath === '/trade/markets/downloads')
+      return at('features/developers/data-downloads/DataDownloadsRoom.tsx');
     if (routePath === '/trade/orders')
       return at(
         'features/trade/orders/OrderHistoryRoom.tsx',
@@ -2900,9 +2916,11 @@ console.log('local-test-stack: customer folder override checks passed');
         'screens/trade/futures/VenueBlotter.tsx',
         'screens/trade/perps/PerpsFrame.tsx',
       );
-    if (routePath === '/trade/screener') return at('features/trade/screener/ScreenerRoom.tsx');
+    if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
+    if (routePath === '/learn') return at('features/more/learn/LearnRoom.tsx');
+    if (routePath === '/academy/:slug') return at('features/more/academy-reader/AcademyReaderRoom.tsx');
     if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');
     if (routePath === '/agents/:agentId') return at('features/more/agent-room/OwnAgentRoom.tsx');
     if (routePath === '/agents/connect') return at('features/more/AgentConnect.tsx');
@@ -3309,15 +3327,16 @@ console.log('local-test-stack: customer folder override checks passed');
       `planted fault: removing ${dropped} from launch-desk must fail`,
     );
   }
-  const plantedAcademy = join(custSrc, 'features', 'home', 'screen', 'index.tsx');
-  const academyFault = checkBetaModulesAgainstProfile(
+  // An off-profile service's call (market's: academy is on the beta's profile) from a beta room fails.
+  const plantedOff = join(custSrc, 'features', 'home', 'screen', 'index.tsx');
+  const offFault = checkBetaModulesAgainstProfile(
     betaRoots,
     PROFILES['launch-desk'],
-    new Map([[plantedAcademy, `export default function Home() { return fetch('/api/academy/trpc/courses.list'); }`]]),
+    new Map([[plantedOff, `export default function Home() { return fetch('/api/market/trpc/listings.list'); }`]]),
   );
   assert.ok(
-    academyFault.missing.some((x) => x.module === 'academy'),
-    'planted fault: an /api/academy call from a beta room must fail',
+    offFault.missing.some((x) => x.module === 'market'),
+    'planted fault: an /api/market call from a beta room must fail',
   );
   const roomStateFile = join(custSrc, 'features', 'more', 'screen', 'room-state.ts');
   const unguardedMarketFault = checkBetaModulesAgainstProfile(

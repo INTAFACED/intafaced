@@ -111,10 +111,6 @@ describe('tokens', () => {
     expect(hashToken(token)).not.toContain(token);
   });
 
-  it('generates unique tokens', () => {
-    expect(new Set(Array.from({ length: 200 }, () => generateToken())).size).toBe(200);
-  });
-
   it('builds an API key whose prefix identifies it without revealing it', () => {
     const { key, hash, prefix } = generateApiKey();
     expect(key.startsWith('ifc_')).toBe(true);

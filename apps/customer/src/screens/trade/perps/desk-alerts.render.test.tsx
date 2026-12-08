@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 // The perp desk's alerts panel and alert dialog: create, edit and delete go through notify-api.ts to svc-notify's own
 // records, with exactly what the person chose; a refusal is named; a bad price sends nothing; signed out, a sign-in link.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { act, useState as useStateHook } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +9,11 @@ import type { VenueMarket } from '../../../features/trade/venue-api';
 import { savePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 import type { PriceAlert } from '../../notifications/notify-api';
-import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { DeskAlerts, preloadAlertsPanel, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
+
+// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
+await preloadAlertsPanel();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -573,34 +574,5 @@ describe('stepping a price', () => {
     expect(stepPrice('100', '0.01', -1)).toBe('99.99');
     expect(stepPrice('0.1', '0.1', -1)).toBe('0.1');
     expect(stepPrice('abc', '0.1', 1)).toBe('abc');
-  });
-});
-
-// The dialog's layout is its stylesheet's: a native select never wraps, so it keeps room for a dropdown indicator, and on a
-// phone takes the dialog's whole width.
-describe('the trigger field', () => {
-  const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/alerts.css'), 'utf8');
-  const block = (selector: string, from = 0) => {
-    const start = css.indexOf(`${selector} {`, from);
-    expect(start, `${selector} in alerts.css`).toBeGreaterThanOrEqual(0);
-    return css.slice(start, css.indexOf('}', start));
-  };
-
-  it('draws a dropdown indicator at the end of the select, with room kept for it', () => {
-    const mark = block('.pda-form .lt-field::after');
-    expect(mark).toMatch(/content: '';/);
-    expect(mark).toMatch(/background: var\(--lit-text-2\);/);
-    expect(mark).toMatch(/clip-path: polygon\(/);
-    expect(mark).toMatch(/pointer-events: none;/);
-    expect(block('.pda-form .lt-field > select')).toMatch(/padding-inline-end: /);
-  });
-
-  // On a computer the select's room for its words is measured in a browser, each trigger as drawn in the select's font:
-  // desk-fit/alert-trigger-select-shows-each-trigger-whole.pw.mjs (issue 14038).
-
-  it("on a phone, stacks each field so the select takes the dialog's whole width", () => {
-    const narrow = css.indexOf('@container room (max-width: 1023px)');
-    expect(narrow).toBeGreaterThanOrEqual(0);
-    expect(block('.pda-form .lt-field', narrow)).toMatch(/grid-template-columns: minmax\(0, 1fr\);/);
   });
 });

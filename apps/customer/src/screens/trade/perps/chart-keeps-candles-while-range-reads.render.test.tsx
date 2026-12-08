@@ -161,6 +161,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   positionUnread: false,
   openOrders: 2,
   toTicket: vi.fn(),
+  limitTif: 'GTC',
   ...patch,
 });
 

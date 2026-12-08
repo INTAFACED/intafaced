@@ -3,7 +3,8 @@ import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
 import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
 import { VenueReconnecting } from '../../../features/trade/venue-loading';
-import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
+import type { VenueMarketStates } from '../../../data';
+import { SignedOutVenueDesk, VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 // The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
 import { PerpsFrame } from './PerpsFrame';
 import { DeskShell } from './DeskShell';
@@ -15,9 +16,21 @@ import { perpsCopy } from './copy';
  * no order, as while the account's layouts are; on, the venue desk; off, an honest refusal. There is no house desk here. The desk's settings (DeskSettings.tsx)
  * reach the venue widgets through `DeskViewProvider` (DeskShell.tsx, the shell Spot shares): privacy mode masks their balances, and the account's perpetual
  * order defaults set the ticket's time in force and size unit; each table's columns, sort and filters are kept with the layout (table-views.ts). Accessible colours re-value the loss colour (desk-settings.css).
+ * `signedOut`: a person who is not signed in, given the venue's public market list: the same desk, drawn from it.
  */
-export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps & { venue?: VenueMode }) {
-  const ownRead = useVenueMode(readByOpener !== undefined);
+export default function PerpsScreen({
+  search,
+  venue: readByOpener,
+  signedOut,
+}: ScreenProps & { venue?: VenueMode; signedOut?: VenueMarketStates }) {
+  const ownRead = useVenueMode(readByOpener !== undefined || signedOut !== undefined);
+  const symbol = new URLSearchParams(search).get('symbol');
+  if (signedOut)
+    return (
+      <DeskShell list="perps">
+        {(opening) => <SignedOutVenueDesk states={signedOut} requested={symbol ?? opening} frame={PerpsFrame} />}
+      </DeskShell>
+    );
   const venue = readByOpener ?? ownRead;
   return (
     <DeskShell
@@ -26,11 +39,7 @@ export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps
       off={venue.mode === 'off' ? <Off /> : undefined}
       waiting={<VenueReconnecting mode={venue} />}
     >
-      {(opening) =>
-        venue.mode === 'on' ? (
-          <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol') ?? opening} frame={PerpsFrame} />
-        ) : null
-      }
+      {(opening) => (venue.mode === 'on' ? <VenueFuturesDesk mode={venue} symbol={symbol ?? opening} frame={PerpsFrame} /> : null)}
     </DeskShell>
   );
 }

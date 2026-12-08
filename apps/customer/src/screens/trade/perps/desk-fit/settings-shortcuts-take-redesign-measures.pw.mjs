@@ -18,7 +18,7 @@ for (const [width, height] of [
     await key.click();
     const menu = page.locator('.lt-menu').filter({ has: page.getByTestId('perps-menu-settings') });
     await expect(menu).toBeVisible();
-    // S04: glass with no edge, 4 under its key with their end edges lined up; rows 36; its switch 32 by 16.
+    // S04: glass with no edge, 4 under its key with their end edges lined up; rows 32 (issue 14334); its switch 32 by 16.
     const [keyBox, menuBox] = [await boxOf(key), await boxOf(menu)];
     expect(menuBox.top - keyBox.bottom).toBeCloseTo(4, 0);
     expect(Math.abs(menuBox.right - keyBox.right)).toBeLessThanOrEqual(1);
@@ -27,7 +27,7 @@ for (const [width, height] of [
       'border-top-left-radius': '8px',
     });
     expect((await sized(menu, 'backdrop-filter'))['backdrop-filter']).toContain('blur');
-    expect((await boxOf(page.getByTestId('perps-menu-settings'))).height).toBeCloseTo(36, 0);
+    expect((await boxOf(page.getByTestId('perps-menu-settings'))).height).toBeCloseTo(32, 0);
     const toggle = (await boxOf(menu.locator('.lt-menu-switch'))) ?? {};
     expect([Math.round(toggle.width), Math.round(toggle.height)]).toEqual([32, 16]);
     expect(await cutIn(menu)).toEqual([]);
@@ -68,11 +68,11 @@ for (const [width, height] of [
     expect((await boxOf(accessible.locator('.lo-switch-track'))).left - words.right).toBeCloseTo(12, 0);
     expect(await cutIn(dialog)).toEqual([]);
 
-    // S07: a tick box 18, a radio 16, the switch 32 by 16; each page whole.
+    // S07: a tick box 16 (issue 14334), a radio 16, the switch 32 by 16; each page whole.
     await page.getByTestId('perps-settings-tab-chart-display').click();
     await expect(page.getByTestId('perps-settings-chart-display')).toBeVisible();
     const tick = await boxOf(page.getByTestId('perps-settings-chart-candleBody'));
-    expect([Math.round(tick.width), Math.round(tick.height)]).toEqual([18, 18]);
+    expect([Math.round(tick.width), Math.round(tick.height)]).toEqual([16, 16]);
     const radio = await boxOf(page.getByTestId('perps-settings-chart-zoom-right'));
     expect([Math.round(radio.width), Math.round(radio.height)]).toEqual([16, 16]);
     const track = await boxOf(page.getByTestId('perps-settings-chart-gridLines').locator('.lo-switch-track'));

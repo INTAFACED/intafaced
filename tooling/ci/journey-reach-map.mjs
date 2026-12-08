@@ -435,10 +435,17 @@ function resolveImport(root, p) {
 
 const CUSTOMER_DIR = 'apps/customer/src/';
 /** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test) or a helper only unit
- *  tests import (`*.test-util.ts`), and a Playwright file or config inside the customer source (each run by its own
- *  config; the journeys' config runs tests/real-app). */
+ *  tests import (`*.test-util.ts`, `*.testkit.ts`: the lint's TEST_FILE counts both), and a Playwright file or config
+ *  inside the customer source (each run by its own config; the journeys' config runs tests/real-app). */
 export const isTest = (f) =>
-  /\.(test|spec|test-util)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
+  /\.(test|spec|test-util|testkit)\.[cm]?[jt]sx?$/.test(f) ||
+  (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f)) ||
+  RUST_TEST.test(f);
+/** A crate's integration test, bench or example (`crates/svc-ledger/tests/it.rs`): Cargo builds each as its own binary
+ *  for `cargo test`, `cargo bench` or `cargo run --example`, never into the service's binary, so no journey runs it. Only
+ *  a crate's `src/` (and its build files) ships. (#14591, 7 Dec 2026: three crates/svc-ledger/tests files were read as
+ *  svc-ledger's product code, and the seal asked for all 414 journey files.) */
+export const RUST_TEST = /^crates\/[^/]+\/(?:tests|benches|examples)\//;
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 /**

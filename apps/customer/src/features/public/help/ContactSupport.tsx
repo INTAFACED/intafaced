@@ -3,8 +3,8 @@ import { chatCopy, supportMailto, useSupportContact } from '../../more';
 import { contactCopy } from '../contact-copy';
 
 /**
- * How to reach a person without signing in. The support service only takes requests from a signed-in account and has no public
- * intake, so a signed-out visitor gets the honest path: a plain email address and a prepared draft. Signed in, the same card
+ * How to reach a person without signing in: a signed-out visitor gets the guest request form (`/support/new`, verified by an
+ * emailed link) and, where one is published, a plain email address and a prepared draft. Signed in, the same card
  * points at the real desk. It never sits behind a sign-in wall itself.
  * Drawn from the kit: it sits in a reading room's contact slot, or on its own in an older room.
  */
@@ -30,6 +30,11 @@ export function ContactSupport({ context = 'general' }: { context?: 'general' | 
     <aside data-testid="contact-card" className="lt-stack" aria-labelledby="contact-title">
       <h2 id="contact-title">{copy.t(context === 'recovery' ? 'titleRecovery' : 'titleSignedOut')}</h2>
       <p className="lt-hint">{copy.t(context === 'recovery' ? 'bodyRecovery' : 'bodySignedOut')}</p>
+      <p>
+        <a className="lt-link" href="/support/new" data-testid="support-guest-link">
+          {copy.t('guestRequest')}
+        </a>
+      </p>
       <p data-testid="support-chat-link">
         <a className="lt-link" href="/support/chat">
           <chatCopy.Copy k="openChat" />

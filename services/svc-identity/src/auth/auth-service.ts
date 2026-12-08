@@ -3,9 +3,14 @@ import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
+import {
+  type DeviceApprovalBinding,
+  deviceApprovalMessage,
+  WITHDRAW_TOKEN_APPROVAL,
+  type WithdrawTokenApproval,
+} from '@intafaced/contracts/device-signature';
 import { verifyHybrid } from './hybrid-signature.js';
-import { liveDeviceKeyOfSession } from './live-device-key.js';
+import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
 import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import {
@@ -4048,6 +4053,8 @@ export class AuthService {
     totpCode?: string;
     webauthn?: AuthenticationResponseJSON;
     deviceApproval?: WithdrawTokenApproval;
+    /** What the device's signature binds; the withdrawal token's own binding unless the caller approves one payload. */
+    deviceBinding?: DeviceApprovalBinding;
   }): Promise<{ accessToken: string; expiresAt: Date; scopes: Scope[] }> {
     const hasTotp = typeof input.totpCode === 'string' && input.totpCode.length > 0;
     const hasWebauthn = input.webauthn !== undefined && input.webauthn !== null;
@@ -4117,14 +4124,23 @@ export class AuthService {
     userId: string;
     sessionId: string;
     deviceApproval?: WithdrawTokenApproval;
+    deviceBinding?: DeviceApprovalBinding;
   }): Promise<void> {
     const key = await liveDeviceKeyOfSession(this.sql, { userId: input.userId, sessionId: input.sessionId, now: new Date() });
     if (!key) return;
     const approval = input.deviceApproval;
     if (!approval) throw new AuthError('This device must sign this confirmation', 'auth.device_signature_required');
     const held = await this.challenges.take(approval.challengeId, 'device-approval');
-    const message = deviceApprovalMessage({ keyId: key.id, challengeId: approval.challengeId, ...WITHDRAW_TOKEN_APPROVAL });
-    if (held?.userId !== input.userId || approval.keyId !== key.id || !verifyHybrid(key.publicKey, message, approval.signature)) {
+    const message = deviceApprovalMessage({
+      keyId: key.id,
+      challengeId: approval.challengeId,
+      ...(input.deviceBinding ?? WITHDRAW_TOKEN_APPROVAL),
+    });
+    if (
+      held?.userId !== input.userId ||
+      !namesDeviceKey(key, approval.keyId) ||
+      !verifyHybrid(key.publicKey, message, approval.signature)
+    ) {
       throw new AuthError('This device’s signature did not verify', 'auth.device_signature_invalid');
     }
   }

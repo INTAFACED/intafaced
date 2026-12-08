@@ -6,7 +6,7 @@ import { test, expect } from './journey.mjs';
 import { ORIGIN, ROOT, mailedLines, signUpInBrowser, stackFile } from './stack.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { askCode, usePassword } from './way-in.mjs';
+import { askCode, openSignUp, usePassword } from './way-in.mjs';
 
 // J-identity-04, in the running app (docs/roadmap/journeys.json): I turn on two-factor sign-in and check my Security
 // centre. Tests titled "J-identity-04 #<n>" prove a whole step; the others prove part of one and say which.
@@ -516,7 +516,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   async function noticeMail() {
     const before = mailedLines(who.email, 'login-code').length;
     const other = await page.context().browser().newPage({ baseURL: PASSKEY_ORIGIN });
-    await other.goto('/register');
+    await openSignUp(other);
     await askCode(other, who.email);
     await other.getByRole('dialog', { name: 'Enter the code', exact: true }).waitFor();
     await other.close();
@@ -551,7 +551,8 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   const signedIn = await read();
   expect(signedIn.status()).toBe(200);
   expect(await signedIn.text()).toContain(code);
-  await page.goto('/home');
+  // Signed out from this same page: any full page load before it refreshes the session, which retires this token by
+  // itself, and the refusal below would then hold even if signing out ended nothing.
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
@@ -560,6 +561,8 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   await expect(card).toHaveCount(0);
   expect(await page.content()).not.toContain(code);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).not.toContain(code);
+  // The edge may keep identity's yes for up to a second (EDGE_AUTHORITY_POSITIVE_CACHE_MS).
+  await expect.poll(async () => (await read()).status(), { timeout: 10_000 }).toBe(401);
   const afterSignOut = await read();
   expect(afterSignOut.status()).toBe(401);
   expect(await afterSignOut.text()).not.toContain(code);

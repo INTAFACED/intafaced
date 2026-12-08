@@ -1442,6 +1442,8 @@ import { IDENTITY_SET_PASSKEY_SECOND_STEP } from './identity-set-passkey-second-
 
 import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js';
 
+import { IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST } from './identity-social-procedures.js';
+
 import {
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -1637,6 +1639,8 @@ import {
 } from './notify-procedures.js';
 
 import { NOTIFY_RECONCILIATION_ALERT_FEED_LIST } from './notify-reconciliation-alert-feed-procedures.js';
+
+import { NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD } from './notify-security-page-procedures.js';
 
 import {
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
@@ -2320,6 +2324,11 @@ import {
   PROTOCOL_PQ_ACCOUNT_OF,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -4400,6 +4409,8 @@ const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [IDENTITY_SIGNIN_METHODS];
 
+const part_identity_social_procedures: readonly ProcedureRecord[] = [IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST];
+
 const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -4599,6 +4610,8 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [NOTIFY_RECONCILIATION_ALERT_FEED_LIST];
+
+const part_notify_security_page_procedures: readonly ProcedureRecord[] = [NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
@@ -5313,6 +5326,11 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_ACCOUNT_OF,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [
@@ -6121,6 +6139,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
+  ...part_identity_social_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
   ...part_identity_step_up_procedures,
@@ -6144,6 +6163,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
+  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alert_rules_procedures,

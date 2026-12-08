@@ -10,3 +10,4 @@ export { VerificationTradingChecks } from './VerificationTradingChecks';
 export { EmailProofNotice } from './EmailProofNotice';
 export { CopyButton } from './screen/CopyButton';
 export { accountScreenCopy } from './screen/copy';
+export { ConnectDevice } from './ConnectDevice';

@@ -9,14 +9,12 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { EDGE, ORIGIN, api, bestPrices, fund, journeyState, signOutBrowser, signUpInBrowser, stepState, toUnits, tool } from './stack.mjs';
 import { agePast } from './test-age.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID } from './dex.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
-import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
+import { venueBalance, venueForThisFile } from './venue.mjs';
 import { call, data, openHub, operatorPair, potFunding } from './campaign-desk.mjs';
-import { chainUsd, mineBlocks } from './chain-node.mjs';
-import { sumDecimal } from './reward-funds.mjs';
-import { ownerDoor } from './venue-room.mjs';
+import { chainUsd } from './chain-node.mjs';
+import { rewardFunds, sumDecimal } from './reward-funds.mjs';
 import { testPasskey } from './p2p.mjs';
 import { REQUOTE_WAIT_MS } from './book-wait.mjs';
 
@@ -142,113 +140,9 @@ const total = (hub, status) => hub.locator(`[data-testid="rewards-total"][data-s
 // ── Builder fees to fund the pot: a TEST trader of this file sells through our venue door into a TEST bid ─────────────
 
 venueForThisFile(test);
-const traderKey = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue journey trader ${J} ${RUN}`)));
-const traderOwner = traderKey.address.toLowerCase();
-const door = ownerDoor(traderKey);
-
-/**
- * Builder fees the TEST venue credits us on this file's own sells: `who` approves our builder fee, sells SELL_SIZE BTC
- * into a TEST bid `sells` times, and the venue's own fills say what each earned us. Returns their sum, the amount the pot
- * may be funded with once svc-trade has posted them. At the stack's TEST 0.5 bps, three sells of 0.5 BTC earn about 4.5
- * TEST USDC: above the TEST float (2) and the TEST venue's withdrawal fee (1), so a sweep has something to move.
- */
-const SELL_SIZE = 0.5;
-let orders = 0;
-async function earnBuilderFees(who, sells) {
-  const since = new Date(Date.now() - 1000);
-  const account = { venueId: (await testVenue('/venue')).body.venue.id, owner: traderOwner, subAccount: null };
-  for (const [asset, amount] of [
-    ['USDC', '10000'],
-    ['BTC', String(SELL_SIZE * sells + 0.5)],
-  ]) {
-    const ref = `84532:${keccak256(toHex(`${J} ${RUN} ${traderOwner} ${asset}`))}:0`;
-    const funded = await testVenue('/test/deposit', { account, asset, amount, depositRef: ref });
-    expect(funded.status, JSON.stringify(funded.body)).toBe(200);
-  }
-  const status = (await (await api(who)).get('/api/v1/venue/status')).body;
-  expect(status, JSON.stringify(status).slice(0, 300)).toMatchObject({ enabled: true, test: true });
-  run.write({ builder: status.builder.address });
-  const markets = await testVenue('/markets', { account: null });
-  const cap = markets.body.value.find((m) => m.symbol === 'BTC-USDC').builderFeeCapBps.value;
-  await door(who, { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: cap }, `approve-builder:${traderOwner}:${J}`);
-  const buyer = `${J}-buyer-${RUN}`;
-  await testDeposit(otherTraderKey(buyer).address, 'USDC', '200000', `seed:${buyer}:USDC`);
-  const bid = await otherTraderRun(buyer, {
-    kind: 'place_order',
-    symbol: 'BTC-USDC',
-    side: 'buy',
-    type: 'limit',
-    amount: String(SELL_SIZE * sells),
-    price: '59990',
-    timeInForce: 'GTC',
-    reduceOnly: false,
-    clientOrderKey: `order:${buyer}:bid:${Date.now()}`,
-    builderFee: null,
-  });
-  expect(bid, JSON.stringify(bid).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
-  for (let i = 0; i < sells; i += 1) {
-    await door(who, {
-      kind: 'place_order',
-      symbol: 'BTC-USDC',
-      side: 'sell',
-      type: 'limit',
-      amount: String(SELL_SIZE),
-      price: '59990',
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: `order:${J}:${RUN}:${(orders += 1)}`,
-      builderFee: null,
-    });
-  }
-  let fees = [];
-  await expect
-    .poll(
-      async () => {
-        const body = await venueRecord(traderOwner, '/fills', { since: since.toISOString() });
-        fees = body.value.filter((f) => f.feeAsset === ASSET && !/^0(\.0+)?$/.test(f.builderFee)).map((f) => f.builderFee);
-        return fees.length;
-      },
-      { timeout: 30_000 },
-    )
-    .toBeGreaterThanOrEqual(sells);
-  return sumDecimal(fees);
-}
-
-const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
-
-/**
- * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees, as the launch money model moves them: this file's
- * TEST trader sends 10 TEST USD to the TEST venue's deposit address on the chain (so the venue holds tokens to pay a
- * withdrawal from), then the TEST venue records a claim of our unclaimed builder fees (its TEST claim control). svc-trade
- * books the claim collected and sweeps what our builder account holds above the TEST float to the rewards wallet; nothing
- * here moves our money itself.
- */
-async function claimOurBuilderFees() {
-  expect(testChain().chain, 'this journey needs the stack TEST chain').toBe('running');
-  const { builder } = state('builder');
-  fundOnTestChain(traderOwner, 'venue');
-  const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
-  const chain = {
-    id: CHAIN_ID,
-    name: 'TEST chain',
-    nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [GATE_URL] } },
-  };
-  const before = await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS);
-  const wallet = createWalletClient({ account: traderKey, chain, transport: http(GATE_URL) });
-  await wallet.sendTransaction({
-    to: TOKEN_USD.address,
-    data: encodeFunctionData({
-      abi: [parseAbiItem(TRANSFER_FN)],
-      functionName: 'transfer',
-      args: [TEST_VENUE_DEPOSIT_ADDRESS, 10_000_000n],
-    }),
-  });
-  await mineBlocks(4);
-  expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + 10_000_000n);
-  const claimed = await testVenue('/test/builder-claim', { builder });
-  expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
-}
+// The file's TEST trader, its sells and the claim of our fees are reward-funds.mjs's: the claim covers every unclaimed
+// fee, a retry's earlier attempt included (claim-cover.mjs), never a fixed amount.
+const funds = rewardFunds({ J, RUN, operators });
 
 /** Connects the person's own TEST wallet to their account (svc-protocol's record, as J-wallet-09 #2 does it). */
 async function connectOwnWallet(page, who, privateKey) {
@@ -408,7 +302,7 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
   test.setTimeout(420_000);
   const { me } = state('me');
   // The pot's USDC comes from builder fees this file earns on the TEST venue: enough for #2 to #5's rewards.
-  const fees = await earnBuilderFees(me, 3);
+  const fees = await funds.earnBuilderFees(me, 3);
   await fundPotFromFees(`TEST-${J}-2-${tag}`, fees);
   run.write({ fees });
 
@@ -475,7 +369,7 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
 
   // Paid: once our builder fees are claimed and moved to our TEST rewards wallet, a reward with no hold is paid to the
   // connected wallet, and its row carries that payment's chain transaction, the same one its record names.
-  await claimOurBuilderFees();
+  await funds.claimOurBuilderFees();
   await expect.poll(async () => (await progressOf(me, owed.id)).reward.state, { timeout: 120_000 }).toBe('paid');
   const payout = (await progressOf(me, owed.id)).reward.payout;
   expect(payout?.chainTx, JSON.stringify(payout)).toMatch(/^0x[0-9a-f]{64}$/);

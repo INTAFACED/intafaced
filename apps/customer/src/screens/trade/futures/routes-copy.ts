@@ -59,7 +59,8 @@ export const futuresRoutesCopy = defineCopy('trade.futures.routes', {
   Excluded: '{venue}: {detail}',
   'Other venues': 'The other venues',
   'Other venue': '{venue}: fills {fills} of {size} now, {total} in all',
-  'Client id held': 'Client order id held for retry',
+  'Sent once': 'Sent once',
+  'Sent once line': 'Held under one order id: a retry can’t place it twice',
   'Approve builder fee': 'Approve our builder fee',
   'Approval words':
     'Before your first order on {venue}, your own wallet signs one approval that lets {venue} charge our builder fee on your orders there: at most {bps} bps of each order. You sign it once for this venue. Declining sends no order.',

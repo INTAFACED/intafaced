@@ -22,25 +22,14 @@ import { DEFAULT_FUTURES_MARK_POLICY, acceptableForLiquidation, type FuturesQuot
 export const MARK_CONSTRUCTIONS = ['index_plus_basis', 'median_of_three'] as const;
 export type MarkConstruction = (typeof MARK_CONSTRUCTIONS)[number];
 
-/**
- * Parse an owner selection. Blank (undefined, null, empty) is `null`: keep today's mark. Anything else that is not a
- * known construction throws, so a typo cannot silently fall back to a different mark.
- */
-export function parseMarkConstruction(raw: string | null | undefined): MarkConstruction | null {
-  const text = (raw ?? '').trim();
-  if (text === '') return null;
-  if ((MARK_CONSTRUCTIONS as readonly string[]).includes(text)) return text as MarkConstruction;
-  throw new Error(`mark construction must be one of ${MARK_CONSTRUCTIONS.join(', ')} or blank, got "${raw}"`);
-}
-
 /** Index plus basis. `basis` is signed. A non-positive result is not a price and is null. */
-export function indexPlusBasis(index: Amount, basis: Amount): Amount | null {
+function indexPlusBasis(index: Amount, basis: Amount): Amount | null {
   const mark = index + basis;
   return mark > 0n ? mark : null;
 }
 
 /** The middle of three prices. */
-export function medianOfThree(a: Amount, b: Amount, c: Amount): Amount {
+function medianOfThree(a: Amount, b: Amount, c: Amount): Amount {
   const sorted = [a, b, c].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
   return sorted[1]!;
 }
@@ -57,7 +46,7 @@ export interface MarkConstructionInputs {
 }
 
 /** Build one mark. Null when the selected construction is missing an input. */
-export function constructMark(selection: MarkConstruction, inputs: MarkConstructionInputs): Amount | null {
+function constructMark(selection: MarkConstruction, inputs: MarkConstructionInputs): Amount | null {
   if (inputs.index == null || inputs.basis == null || inputs.index <= 0n) return null;
   const anchored = indexPlusBasis(inputs.index, inputs.basis);
   if (anchored == null) return null;

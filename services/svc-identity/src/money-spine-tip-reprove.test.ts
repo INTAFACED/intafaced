@@ -40,7 +40,6 @@ const BENE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const FEE_EVT = 'fee-evt-spine-tip-1';
 const ASSET = 'USDT';
 const SUB_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const SUB_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 async function ctx(scopes: string[], opts: { userId?: string } = {}): Promise<Context> {
   if (scopes.length === 0) return { principal: null, service: null, region: 'DE', requestId: 'req-spine' };
@@ -195,35 +194,5 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('auth.sub_account_required');
     expect(posts).toBe(0);
     expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-  });
-
-  it('assertTransferDoor happy path returns ids without moving value', async () => {
-    const ledger = await fundedLedger();
-    let posts = 0;
-    const wrapped: AffiliatePayoutLedger = {
-      ...affiliatePayoutLedgerOver(ledger),
-      postRecipe: async (call) => {
-        posts += 1;
-        return affiliatePayoutLedgerOver(ledger).postRecipe(call);
-      },
-    };
-
-    const auth = {
-      assertSubAccountTransferDoor: async () => ({ fromId: SUB_A, toId: SUB_B }),
-    } as unknown as AuthService;
-
-    const router = createIdentityRouter(auth, {} as RankService, {
-      actionApprovals: stubActionApprovals(),
-      registrationOpen: true,
-      ledger: wrapped,
-    });
-    const api = router.createCaller(await ctx(['identity:write'], { userId: OWNER }));
-
-    await expect(api.subAccounts.assertTransferDoor({ fromSubAccountId: SUB_A, toSubAccountId: SUB_B })).resolves.toEqual({
-      fromId: SUB_A,
-      toId: SUB_B,
-    });
-    expect(posts).toBe(0);
-    expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
   });
 });

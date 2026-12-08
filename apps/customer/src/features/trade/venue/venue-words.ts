@@ -104,6 +104,7 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
     case 'wallet_failed':
       return t('Outcome wallet failed', { message: result.message });
     case 'unknown':
+      if (approval) return t('Outcome fee unknown');
       return t(result.cancel ? 'Outcome unknown cancel' : 'Outcome unknown');
     case 'refused':
       // The same client order id with a changed order (J-cex-spot-02 #5): refused at prepare, so nothing was signed.

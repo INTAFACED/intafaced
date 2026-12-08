@@ -17,7 +17,7 @@ import type {
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
-import { flatFrame } from '../../futures/flat-frame.test-util';
+import { flatFrame } from './panel-bodies.test-util';
 import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
@@ -255,7 +255,7 @@ vi.mock('../../../../data', async (original) => ({
   useVenueMarketStates: () => mockState.publicStates ?? { status: 'empty' },
 }));
 
-vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null, useLiveBook: () => ({ status: 'loading' }) }));
 vi.mock('../../../../features/trade/use-venue-mode', async () => {
   const { useState } = await import('react');
   return {
@@ -287,14 +287,14 @@ vi.mock('../desk-settings', async (original) => ({
   }),
 }));
 
-vi.mock('../../../../shared/resource', () => ({
+vi.mock('../../../../shared/resource', async (original) => ({
+  ...(await original<typeof import('../../../../shared/resource')>()),
   useResource: (_load: unknown, key: string) => {
     mockState.resources.push(key);
     const rows = Object.entries(mockState.contractCandles).find(([at]) => key.startsWith(`contract-candles:${at}`))?.[1];
     return { resource: rows ? { status: 'ready', data: rows } : { status: 'loading' }, reload: vi.fn() };
   },
 }));
-
 vi.mock('../../options/data', async (original) => {
   const real = await original<typeof import('../../options/data')>();
   return {

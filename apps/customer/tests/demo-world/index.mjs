@@ -8,6 +8,9 @@
  *      notices, and their venue wallet;
  *   4. last, a module's own read the recording's tester made (verification levels, deposit assets, notices) where the
  *      TEST account has no fixture; never a sign-in, session or key call.
+ * Over all four, the options world (options.mjs): paper TEST option contracts after the recorded markets, the options
+ * policy and, signed in, the catalogue's TEST figures, so the desk's Options layout draws a chain; and the TEST headlines
+ * (headlines.mjs), so the asset panel's Recent headlines lists some.
  * A read the recording has under the same path with another query (a desk polled at another depth) answers from it, so
  * a room asking a little differently still gets the venue's figures. A call neither layer answers is refused, so a room
  * with no data says so honestly. The person's account records (`preferences.get` and `.set`) are the exception: each
@@ -15,6 +18,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
+import { headlinesAnswer } from './headlines.mjs';
+import { optionsAnswer } from './options.mjs';
 import { seededAccount } from './seed.mjs';
 
 /**
@@ -146,6 +151,10 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
+  const options = optionsAnswer(url, method, { signedIn, recorded: () => recordedAnswer(href, method, { signedIn }) });
+  if (options) return options;
+  const headlines = headlinesAnswer(url, method, { now });
+  if (headlines) return headlines;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
@@ -157,11 +166,32 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     const told = recordedTrpc(href, method);
     if (told) return told;
   }
+  const chart = chartCandlesAnswer(url, method, { signedIn });
+  if (chart) return chart;
   return (
     recordedAnswer(href, method, { signedIn }) ??
     fixtureAnswer(href, method, body, { signedIn, now }) ??
     (signedIn ? recordedTrpc(href, method) : null)
   );
+}
+
+/** The most candles a chart read may ask for, as svc-trade's door answers it (UserVenueDoor.CHART_CANDLE_DEPTH). */
+const CHART_CANDLE_DEPTH = 720;
+
+/**
+ * `/venue/chart-candles`, the chart's read the recording predates: the venue's candles for that market and interval, as the
+ * door serves them (svc-trade's chartCandles is the same market read with its depth), so the asset panel's day and year
+ * ranges and the watchlist's day lines draw from the recorded venue. The newest `limit` candles, as the venue answers.
+ */
+function chartCandlesAnswer(url, method, { signedIn }) {
+  if (method !== 'GET' || url.pathname !== '/api/v1/venue/chart-candles') return null;
+  const read = new URL(url);
+  read.pathname = '/api/v1/venue/candles';
+  const recorded = recordedAnswer(`${read.pathname}${read.search}`, method, { signedIn });
+  if (!recorded?.json || !Array.isArray(recorded.json.value)) return null;
+  const limit = Number(url.searchParams.get('limit') ?? 240);
+  const value = Number.isInteger(limit) && limit > 0 ? recorded.json.value.slice(-limit) : recorded.json.value;
+  return { ...recorded, json: { ...recorded.json, value, depth: CHART_CANDLE_DEPTH } };
 }
 
 /** The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. */

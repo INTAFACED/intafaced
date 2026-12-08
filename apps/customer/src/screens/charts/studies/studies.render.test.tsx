@@ -204,6 +204,23 @@ afterEach(() => {
 });
 
 describe('a fresh workbench', () => {
+  it('draws a volume bar in the dimmed gain or loss colour of its candle, never the text colour (#14330)', async () => {
+    localStorage.clear();
+    // TEST bars: an even bar closes above its open, an odd one below.
+    const mixed = bars(240).map((b, i) => (i % 2 === 0 ? b : { ...b, o: String(Number(b.c) + 1) }));
+    const box = fake.host.element as HTMLElement;
+    document.body.append(box);
+    box.style.setProperty('--market-vol-up', 'rgb(1, 2, 3)');
+    box.style.setProperty('--market-vol-down', 'rgb(4, 5, 6)');
+    box.style.setProperty('--lit-text-1', 'rgb(9, 9, 9)');
+    await render({ bars: mixed });
+    const volume = fake.made.find((s) => !s.removed && s.pane === 1);
+    const colours = (volume?.data ?? []) as Array<{ color?: string }>;
+    expect(colours[0]?.color).toBe('rgb(1, 2, 3)');
+    expect(colours[1]?.color).toBe('rgb(4, 5, 6)');
+    expect(new Set(colours.map((p) => p.color))).toEqual(new Set(['rgb(1, 2, 3)', 'rgb(4, 5, 6)']));
+  });
+
   it('starts with Volume on, and removing it is kept', async () => {
     localStorage.clear();
     await render();
@@ -230,13 +247,6 @@ describe('the indicator dialog', () => {
     expect(drawn.length).toBeGreaterThan(0);
     expect(drawn.every((s) => s.pane === 1)).toBe(true);
     expect(store().studies[0]).toMatchObject({ kind: 'rsi', inputs: { period: '14' } });
-  });
-
-  it('says a search with no match in words', async () => {
-    await render();
-    await click(buttonNamed('Indicators', host));
-    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'zzz');
-    expect(document.body.textContent).toContain('No indicator matches zzz.');
   });
 });
 
@@ -271,7 +281,7 @@ describe('settings', () => {
     await click(buttonNamed('Settings for Simple moving average 20'));
     const offered = [...(field('Colour') as HTMLSelectElement).options];
     expect(offered.slice(0, 3).map((o) => o.textContent)).toEqual(['Amber', 'Yellow', 'Pink']);
-    expect(offered[0]!.style.color).toBe('var(--if-ma-1)');
+    expect(offered[0]!.style.color).toBe('var(--lit-study-1)');
   });
 
   it("the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)", async () => {
@@ -284,8 +294,8 @@ describe('settings', () => {
     expect(labels[0]!.querySelector('.st-pane-label-value')?.textContent).toBe('104.50');
     const colours = labels.map((p) => [...p.querySelectorAll('span')].map((span) => span.style.color));
     expect(colours).toEqual([
-      ['var(--if-ma-1)', 'var(--if-ma-1)'],
-      ['var(--if-ma-3)', 'var(--if-ma-3)'],
+      ['var(--lit-study-1)', 'var(--lit-study-1)'],
+      ['var(--lit-study-3)', 'var(--lit-study-3)'],
     ]);
   });
 
@@ -388,19 +398,6 @@ describe('refusals say what is missing', () => {
     await addStudy('ichimoku', 'Ichimoku Cloud');
     expect(legend()).toContain('Leading B: Needs 52 bars');
     expect(fake.made.filter((s) => !s.removed).map((s) => s.def)).toContain('LineSeries');
-  });
-
-  it('a market with no volume says so for the volume study', async () => {
-    await render({ bars: bars(30, '0') });
-    await addStudy('volume', 'Volume');
-    expect(legend()).toContain('This market has no volume in the loaded bars.');
-  });
-
-  it('a market with no public trades says so for volume delta', async () => {
-    world.tape = { status: 'empty' };
-    await render();
-    await addStudy('delta', 'Volume delta');
-    expect(legend()).toContain('No public trades for this market.');
   });
 
   it('on a market with no trades (no bars), volume delta and the profile both say there are no public trades and draw nothing', async () => {

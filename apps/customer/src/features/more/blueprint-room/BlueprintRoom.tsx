@@ -1,6 +1,6 @@
 // volt-room: /blueprint
 import { useRef, useState } from 'react';
-import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { BLUEPRINT_ERASE, BLUEPRINT_EXPORT, BLUEPRINT_SET_VISIBILITY } from '@intafaced/contracts/blueprint-procedures';
 import { useApi, useSession } from '../../session';
@@ -221,9 +221,9 @@ export function BlueprintBody({ path, focusCrew = false }: { path: string; focus
             </div>
             {exportError && <p role="alert">{exportError}</p>}
             <div className="lt-stack">
-              <h3>
+              <KitText as="h3" variant="label">
                 <Text k="blueprint.erase.your.blueprint" />
-              </h3>
+              </KitText>
               <p>
                 <Text k="blueprint.hard.delete.the.profile.crew.membership.match" />
               </p>

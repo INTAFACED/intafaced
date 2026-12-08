@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { dec, str } from './deps';
+import { dec } from './deps';
 
 /** `bank.portfolio.balanceEntries`: the ledger entries behind one coin's spendable balance, newest first, with the sum check. */
-export const balanceEntriesSchema = z.object({
+const balanceEntriesSchema = z.object({
   assetId: z.string(),
   entries: z.array(
     z.object({
@@ -50,20 +50,6 @@ export function signedOf(row: Pick<BalanceEntryRow, 'amount' | 'direction'>): bi
   const value = dec(row.amount);
   if (value === null) return null;
   return row.direction === 'debit' ? value : -value;
-}
-
-/**
- * The sum of the rows shown so far, so the page can say how much of the check it is looking at. Exact (scaled integers).
- * Null if any row does not parse: an unknown figure is never turned into a shown zero.
- */
-export function shownSum(rows: readonly BalanceEntryRow[]): string | null {
-  let total = 0n;
-  for (const row of rows) {
-    const value = signedOf(row);
-    if (value === null) return null;
-    total += value;
-  }
-  return str(total);
 }
 
 /** True only for a fee the bank answered as exactly zero; an unreadable figure is never read as zero. */

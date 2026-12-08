@@ -3,6 +3,7 @@ import { type CampaignView, type PoolBoard } from '@intafaced/contracts/campaign
 import { CAMPAIGNS_POOL_BOARD } from '@intafaced/contracts/campaigns-procedures';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
+import { Text } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignPoolCopy } from './campaign-pool-copy';
@@ -94,7 +95,9 @@ export function CampaignPool({ campaign, version }: { campaign: CampaignView; ve
             },
           ]}
         />
-        <h3>{t('howTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('howTitle')}
+        </Text>
         <p className="lt-hint">{t('how', { asset: b.activityAsset })}</p>
       </Section>
       <Section title={t('todayTitle')}>

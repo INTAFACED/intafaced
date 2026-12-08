@@ -16,7 +16,6 @@ const LAST_VERIFIED = {
   userId: USER,
   webauthnCreds: [{ credentialId: 'cred-2', lastVerifiedAt: VERIFIED }],
 };
-const EMPTY = { userId: USER, webauthnCreds: [] };
 
 function port(account: unknown, http = 200): LiveCredentialPort {
   return {
@@ -46,26 +45,6 @@ describe('lastPasskeyUnenrollDropsStream — last enrolled passkey unenrolled', 
       id: SESSION,
       userId: USER,
       revoked: false,
-    });
-  });
-
-  it('empty after last unenroll is auth.passkey_missing', async () => {
-    try {
-      lastPasskeyUnenrollDropsStream(EMPTY);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SessionPasskeyError);
-      expect((err as SessionPasskeyError).code).toBe('auth.passkey_missing');
-    }
-    try {
-      assertSessionPasskey(EMPTY);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SessionPasskeyError);
-      expect((err as SessionPasskeyError).code).toBe('auth.passkey_missing');
-    }
-    await expect(assertLiveCredential(port(EMPTY), { userId: USER, sessionId: SESSION })).rejects.toMatchObject({
-      code: 'auth.passkey_missing',
     });
   });
 

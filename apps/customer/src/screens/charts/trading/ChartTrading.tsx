@@ -14,7 +14,7 @@
  *   anything is sent; while the owner has not set the distance, a drag refuses and nothing is sent.
  * - While the market is halted, not open or unreadable, every order control on the chart is disabled and names why.
  */
-import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../shared/chart-value';
 import { createPortal } from 'react-dom';
 import { useDataEnv } from '../../../data/hooks';
@@ -33,8 +33,7 @@ import { OWNER_VALUE_UNSET } from '../owner-values';
 import { ChartLookContext, drawsOrderKind } from '../chart-look';
 import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 import './chart-trading.css';
-import { boxColours } from '../../../shared/box-colours';
-import { pricePane, useChartOverlay, type PricePaneHost } from '../../../shared/chart-overlay';
+import { pricePane, useChartOverlay, useChartPriceLines, type PricePaneHost } from '../../../shared/chart-overlay';
 import { Button, Field, Select } from '../deps';
 
 type Side = 'buy' | 'sell';
@@ -134,53 +133,34 @@ export function ChartTrading({
 
   const projected = open && signedIn && !locked && onTick(price, market.tickSize) ? price : null;
 
-  // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size.
+  // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size. The
+  // price scale takes in every line, so an order far from the bars is still on the chart to read and to drag.
   const lineKey = `${projected ?? ''}|${side}|${lineOrders.map((o) => `${o.id}:${o.price}:${o.remaining}`).join(',')}`;
-  useEffect(() => {
-    if (!host) return;
-    const read = boxColours(host.element);
-    const colour = (s: Side) => read(s === 'buy' ? '--if-up' : '--if-down');
-    const lines: unknown[] = [];
-    if (projected)
-      lines.push(
-        host.main.createPriceLine({
-          price: chartValue(projected),
-          color: colour(side),
-          lineWidth: 1,
-          lineStyle: 2,
-          axisLabelVisible: true,
-          title: t(side === 'buy' ? 'Chart preview buy' : 'Chart preview sell'),
-        }),
-      );
-    for (const order of lineOrders)
-      lines.push(
-        host.main.createPriceLine({
-          price: chartValue(order.price),
-          color: colour(order.side),
-          lineWidth: 2,
-          lineStyle: 0,
-          axisLabelVisible: true,
-          title: `${t(order.side === 'buy' ? 'Buy' : 'Sell')} ${order.remaining}`,
-        }),
-      );
-    // The price scale takes in every line, so an order far from the bars is still on the chart to read and to drag.
-    const prices = [projected, ...lineOrders.map((order) => order.price)].filter((p): p is string => !!p).map((p) => chartValue(p));
-    if (prices.length > 0)
-      host.main.applyOptions({
-        autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
-          const base = original();
-          const low = Math.min(...prices, base?.priceRange.minValue ?? Infinity);
-          const high = Math.max(...prices, base?.priceRange.maxValue ?? -Infinity);
-          return { ...base, priceRange: { minValue: low, maxValue: high } };
-        },
-      });
-    return () => {
-      for (const line of lines) host.main.removePriceLine(line);
-      if (prices.length > 0) host.main.applyOptions({ autoscaleInfoProvider: undefined });
-    };
-    // The key carries every value the lines draw.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host, lineKey]);
+  const tone = (s: Side) => (s === 'buy' ? '--market-up' : '--market-down');
+  useChartPriceLines(
+    host,
+    [
+      ...(projected
+        ? [
+            {
+              price: chartValue(projected),
+              token: tone(side),
+              lineWidth: 1,
+              lineStyle: 2,
+              title: t(side === 'buy' ? 'Chart preview buy' : 'Chart preview sell'),
+            },
+          ]
+        : []),
+      ...lineOrders.map((order) => ({
+        price: chartValue(order.price),
+        token: tone(order.side),
+        lineWidth: 2,
+        lineStyle: 0,
+        title: `${t(order.side === 'buy' ? 'Buy' : 'Sell')} ${order.remaining}`,
+      })),
+    ],
+    lineKey,
+  );
 
   const openTicketAt = (at: string, as?: Side) => {
     if (locked) return;

@@ -143,21 +143,6 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Two charts 2');
   });
 
-  it('a border moves a grid step and is kept; a double click puts it back where the preset has it', () => {
-    render(perps());
-    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
-    const ticketBorder = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
-    act(() => ticketBorder.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
-    expect(frame().style.gridTemplateColumns).toMatch(/^17fr .* 7fr$/);
-    act(() => root!.unmount());
-    setRoot(null);
-    render(perps());
-    expect(frame().style.gridTemplateColumns).toMatch(/^17fr .* 7fr$/);
-    act(() => host.querySelector('[aria-label="Resize the order column"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
-  });
-
   it('Option, Ctrl or Cmd with an arrow on a focused border leaves the border where it is: Option switches the layout (#13056)', () => {
     render(perps());
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;

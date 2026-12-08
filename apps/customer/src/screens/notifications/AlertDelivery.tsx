@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../features/session/session';
+import { useKept } from '../../shared/kept';
+import { held, useResource, type Resource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { alertsCopy } from './alerts-copy';
 import { channelStatus, readWebhookPolicy, type AlertChannel, type ChannelRow, type WebhookPolicy } from './notify-api';
 
@@ -9,23 +11,23 @@ export const NO_DELIVERY_CHOICE: DeliveryChoice = { email: false, push: false, w
 
 type Loaded<T> = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 
+/** A read as the delivery choice draws it; a new session reads again and keeps what is on screen until it lands. */
+function useLoaded<T>(resource: Resource<T>): Loaded<T> {
+  const answer = useKept(resource.status === 'loading' ? null : resource);
+  return answer === null
+    ? { status: 'loading' }
+    : answer.status === 'ready'
+      ? { status: 'ready', value: answer.data }
+      : { status: 'failed' };
+}
+
 /** The channel status and the webhook policy the delivery choice is drawn from, read once with the page. */
 export function useDeliveryFacts() {
   const { api, userId } = useSession();
-  const [channels, setChannels] = useState<Loaded<ChannelRow[]>>({ status: 'loading' });
-  const [policy, setPolicy] = useState<Loaded<WebhookPolicy>>({ status: 'loading' });
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void channelStatus(api, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setChannels(result.ok ? { status: 'ready', value: result.data } : { status: 'failed' });
-    });
-    void readWebhookPolicy(api, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setPolicy(result.ok ? { status: 'ready', value: result.data } : { status: 'failed' });
-    });
-    return () => controller.abort();
-  }, [api, userId]);
-  return { channels, policy };
+  const key = keyOf(api, userId);
+  const channels = useResource<ChannelRow[]>(userId ? (signal) => channelStatus(api, signal) : held, `notify-channel-status:${key}`);
+  const policy = useResource<WebhookPolicy>(userId ? (signal) => readWebhookPolicy(api, signal) : held, `notify-webhook-policy:${key}`);
+  return { channels: useLoaded(channels.resource), policy: useLoaded(policy.resource) };
 }
 
 /** Why a chosen channel will not send, from the service's own status: no sender (`channel.not_configured`), or switched off. */

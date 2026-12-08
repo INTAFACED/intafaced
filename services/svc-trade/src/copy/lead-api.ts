@@ -18,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 /** What the lead API needs of a leader's listing. Null: the account has no listing. */
 export type LeadListingRead = (userId: string) => Promise<{ readonly state: string; readonly assets: readonly string[] } | null>;
 
-export const LEAD_CHECK_PATH = '/internal/copy/lead-check';
+const LEAD_CHECK_PATH = '/internal/copy/lead-check';
 
 function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode }): string | null {
   if (typeof secret !== 'string' || secret.length === 0) return null;
@@ -30,7 +30,7 @@ function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: Service
 }
 
 /** Whether the account is an approved lead now: its listing is in the `listed` state. */
-export async function isApprovedLead(read: LeadListingRead, userId: string): Promise<boolean> {
+async function isApprovedLead(read: LeadListingRead, userId: string): Promise<boolean> {
   return (await read(userId))?.state === 'listed';
 }
 
@@ -89,7 +89,7 @@ export function leadOrderGate(read: LeadListingRead) {
 export type LeadOrderGate = ReturnType<typeof leadOrderGate>;
 
 /** Edge's `scopeRefuseBody('trade', 'copy:lead')`: the body a key without the lead scope gets on the trade door. */
-export const LEAD_SCOPE_REFUSAL = {
+const LEAD_SCOPE_REFUSAL = {
   code: 'PermissionDenied',
   message: 'Scope "copy:lead" is required',
   intafacedCode: 'scope.denied',

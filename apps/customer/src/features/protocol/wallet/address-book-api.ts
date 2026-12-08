@@ -1,7 +1,6 @@
 import {
   PROTOCOL_WALLET_SESSION_REFUSALS,
   type ProtocolAddressBook,
-  type ProtocolContact,
   type ProtocolWalletGroup,
 } from '@intafaced/contracts/protocol-address-book';
 import {
@@ -18,7 +17,6 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { SignRequest, SignResult } from './eip1193';
 
 export type AddressBook = ProtocolAddressBook;
-export type Contact = ProtocolContact;
 export type WalletGroup = ProtocolWalletGroup;
 
 /**

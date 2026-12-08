@@ -394,3 +394,22 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     expect(createProtection).not.toHaveBeenCalled();
   });
 });
+
+describe('the routed review keeps the order key off the screen (#14084)', () => {
+  it('shows neither the order key nor the wallet address; the retry promise reads in plain words, and the order is sent under that key', async () => {
+    run.mockResolvedValue(RESTING);
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const sheet = routedReview()!;
+    expect(sheet.textContent).not.toContain('0x1111111111111111111111111111111111111111');
+    const line = row(sheet, 'client-id')!;
+    const key = line.dataset.orderKey!;
+    expect(key).toContain('0x1111111111111111111111111111111111111111');
+    expect(sheet.textContent).not.toContain(key);
+    expect(line.previousElementSibling?.textContent).toBe('Sent once');
+    expect(line.textContent).toBe('Held under one order id: a retry can’t place it twice');
+    await press(button(sheet, 'Open long'));
+    expect(run.mock.calls[0]![0].clientOrderKey).toBe(key);
+  });
+});

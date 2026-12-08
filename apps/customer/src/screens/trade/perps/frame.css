@@ -3,10 +3,28 @@
  * what it adds to them. `.rd` is the desk's root, whose short names are role tokens, re-valued to Lime A by the desk's
  * palette.
  */
+/* The least width the spot desk's chart panel keeps beside a column border (layouts.ts LEAST_PANEL_PROPERTY): its chart,
+   the ticket's strip and the book beside it run into each other narrower (issue 14563). A perpetual desk's chart panel
+   holds the chart alone and keeps MIN_CELLS, so a ladder docked beside it still widens (J-charts-desk-24 #2). Registered
+   as a length, so the border reads it in pixels from its own grid. */
+@property --pd-least-chart {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+.pd-room[data-desk='spot'] {
+  --pd-least-chart: 32rem;
+}
 :where(.rd) .topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.8571rem;
+}
+/* The bar and the menus it opens (the new-layout chooser) stand over every panel's own lifted parts: the chart's Long and
+   Short strip is lifted over its plot (chart.css), and under the chooser it took the press meant for a layout card
+   (issue 14032). A narrow room's bar takes the same layer (perps.css). */
+.pd-room > .pd-head > .topbar {
+  z-index: 45;
 }
 /* A bar too narrow for the venue's name at its middle beside every layout (or every key): the tabs take what room they
    need first, and the venue's name follows them (fitLayoutStrip in PerpsFrame.tsx measures and sets data-tabs-first). */
@@ -37,13 +55,14 @@
   border-radius: var(--lit-radius-chip);
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   transition: none;
 }
 :where(.rd) .tab-pill:not(.tab-pill--active) {
   gap: 0;
-  padding: 0 0.8571rem;
+  padding-block: 0;
+  padding-inline: 0 0.8571rem;
 }
 :where(.rd) .tab-pill:not(.tab-pill--active) .tab-sep,
 :where(.rd) .tab-pill:not(.tab-pill--active) .tab-glyph {
@@ -51,7 +70,8 @@
 }
 :where(.rd) .tab-pill:not(.tab-pill--active) .tab-main {
   gap: 0.5714rem;
-  padding: 0;
+  padding-block: 0;
+  padding-inline: 0.8571rem 0;
   color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
 }
 :where(.rd) .tab-pill:not(.tab-pill--active) .tab-main .icon {
@@ -67,6 +87,33 @@
 :where(.rd) .tab-pill--active .tab-main {
   padding-inline: 0.8571rem 0;
 }
+/* The layout tab's outer box draws no padding and no corners of its own, as the reference's outer tab does (issue 14333):
+   its end padding sits on the parts inside it, and the shown tab's fill and its 8px corners are drawn by a layer under
+   them, so the tab looks as before. */
+:where(.rd) .workspace-tabs > .tab-pill {
+  position: relative;
+  isolation: isolate;
+  padding-inline: 0;
+  border-radius: 0;
+}
+:where(.rd) .workspace-tabs > .tab-pill:not(.tab-pill--active) > .tab-main > span {
+  padding-inline-end: 0.8571rem;
+}
+:where(.rd) .workspace-tabs > .tab-pill--active {
+  background: none;
+}
+:where(.rd) .workspace-tabs > .tab-pill--active::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  z-index: -1;
+  border-radius: 0.571428571rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
+}
+:where(.rd) .workspace-tabs > .tab-pill--active > .tab-glyph {
+  margin-inline-end: 0.214285714rem;
+}
 :where(.rd) .tab-pill .tab-glyph {
   width: 1.7143rem;
   height: 1.7143rem;
@@ -77,6 +124,39 @@
   height: 2.2857rem;
   border-radius: 0.2857rem;
 }
+/* A Recent orders or Positions table's settings key (sliders) in its panel's head, before ⋮, as the redesign draws it
+   (S01): a 16px mark in the ⋮'s grey whose middle sits 28 before the ⋮'s, and as tall as the ⋮'s key. */
+:where(.rd) .pd-head-table-key {
+  display: contents;
+}
+:where(.rd) .widget-chrome .pd-head-table-key .lt-table-key {
+  inline-size: 1.7143rem;
+  block-size: 1.7143rem;
+  border-radius: 0.2857rem;
+  color: var(--muted);
+}
+:where(.rd) .widget-chrome .pd-head-table-key .lt-table-key svg {
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+}
+/* The Perpetuals list's "+" in its panel's head, last before ⋮, as the redesign draws it (S01 at 2×: + 735–758, ⋮
+   801–804): a 12px mark in the ⋮'s grey whose middle sits 28 before the ⋮'s, and as tall as the ⋮'s key. */
+:where(.rd) .widget-chrome .chrome-actions > span:has(> .pdm-add) {
+  display: contents;
+}
+:where(.rd) .widget-chrome .pdm-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.2857rem;
+  inline-size: 1.7143rem;
+  block-size: 2.2857rem;
+  color: var(--muted);
+}
+:where(.rd) .widget-chrome .pdm-add svg {
+  inline-size: 1.4286rem;
+  block-size: 1.4286rem;
+}
 :where(.rd) .topbar .add-widget {
   padding-inline: 0.8571rem;
   border-radius: 0.2857rem;
@@ -84,6 +164,12 @@
 /* A panel head's market search: the redesign's search key, sitting where the head puts it. */
 :where(.rd) .pdm-head .chrome-search {
   margin-inline-start: 0;
+}
+/* The market search key, 32 square with corners of 4 as the reference's symbol search (issue 14333). */
+:where(.rd) .chrome-search {
+  inline-size: 2.2857rem;
+  block-size: 2.2857rem;
+  border-radius: 0.2857rem;
 }
 
 /* What the desk adds to the redesign's parts. */
@@ -114,6 +200,15 @@
 :where(.rd) .topbar-account {
   display: flex;
   margin-inline-start: 4.2857rem;
+}
+/* Signed out, Log in and Sign up sit in the room the lone Log in and its lead had: the bar's end takes its width from the
+   layout tabs, so a wider pair would push the last tab under the strip's fade (issue 14462). */
+:where(.rd) .topbar-account:has(.tb-signup) {
+  gap: var(--if-space-1);
+  margin-inline-start: var(--if-space-1);
+}
+:where(.rd) .topbar .topbar-account :is(.tb-login, .tb-signup) {
+  padding-inline: var(--if-space-2);
 }
 :where(.rd) .topbar .topbar-account svg {
   inline-size: 1.4286rem;
@@ -207,7 +302,7 @@
 :where(.rd) .account-line .lt-timeline-empty {
   margin: 0;
   color: var(--muted);
-  font-size: 0.7857rem;
+  font-size: var(--lit-type-micro-size);
 }
 /* The risk totals as rows under the account's value, the flatten hold under them. */
 :where(.rd) .account-risk {
@@ -227,7 +322,7 @@
   justify-content: space-between;
   gap: 0.7143rem;
   min-height: 1.5714rem;
-  font-size: 0.8571rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .xd-risk dt {
   color: inherit;

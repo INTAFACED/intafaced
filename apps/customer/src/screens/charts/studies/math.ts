@@ -328,7 +328,7 @@ export function classicPivots(prior: PriorDay): PivotLevels {
   };
 }
 
-export type Signal = 1 | 0 | -1;
+type Signal = 1 | 0 | -1;
 export interface RatingSignal {
   id: string;
   label: string;
@@ -453,7 +453,7 @@ export function cumulative(values: readonly Maybe[]): Maybe[] {
   });
 }
 
-export interface ProfileBin {
+interface ProfileBin {
   low: number;
   high: number;
   buy: number;

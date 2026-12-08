@@ -27,6 +27,9 @@ import { PresetArt, ScratchArt } from './preset-art';
  * Centred, the tabs need more when the strip runs past its edge; given the room first, they take their whole width (a
  * fit-content column) plus whatever still runs past, so the choice never flips back and forth. A wheel turned up or down
  * over a strip that runs past its edge moves it sideways.
+ *
+ * A tab the strip's edge cuts is marked `data-cut` and hidden until it is scrolled whole into view, so no layout's name
+ * shows cut at either edge (issue 14309); the shade at the end edge still says the strip runs on (perps.css).
  */
 function fitLayoutStrip(strip: HTMLElement | null) {
   const bar = strip?.closest<HTMLElement>('.topbar');
@@ -36,7 +39,15 @@ function fitLayoutStrip(strip: HTMLElement | null) {
     const parts = [...box.children].filter((part) => part.getClientRects().length > 0).map((part) => part.getBoundingClientRect());
     return parts.length ? Math.max(...parts.map((one) => one.right)) - Math.min(...parts.map((one) => one.left)) : 0;
   };
+  const markCut = () => {
+    const box = strip.getBoundingClientRect();
+    for (const tab of strip.querySelectorAll<HTMLElement>(':scope > .tab-pill')) {
+      const at = tab.getBoundingClientRect();
+      tab.toggleAttribute('data-cut', at.left < box.left - 0.5 || at.right > box.right + 0.5);
+    }
+  };
   const fit = () => {
+    markCut();
     const style = getComputedStyle(bar);
     if (style.display !== 'grid') return void bar.removeAttribute('data-tabs-first');
     const name = bar.querySelector<HTMLElement>('.market-closed')?.offsetWidth ?? 0;
@@ -46,6 +57,7 @@ function fitLayoutStrip(strip: HTMLElement | null) {
     const past = strip.scrollWidth - strip.clientWidth;
     const tabs = bar.hasAttribute('data-tabs-first') ? left.getBoundingClientRect().width + past > half + 0.5 : past > 0.5;
     bar.toggleAttribute('data-tabs-first', tabs || (keys ? spanOfParts(keys) : 0) > half + 0.5);
+    markCut();
   };
   const wheel = (e: WheelEvent) => {
     if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || strip.scrollWidth <= strip.clientWidth) return;
@@ -56,6 +68,7 @@ function fitLayoutStrip(strip: HTMLElement | null) {
   };
   fit();
   strip.addEventListener('wheel', wheel, { passive: false });
+  strip.addEventListener('scroll', markCut, { passive: true });
   const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
   resized?.observe(bar);
   const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
@@ -63,6 +76,7 @@ function fitLayoutStrip(strip: HTMLElement | null) {
   document.fonts?.addEventListener?.('loadingdone', fit);
   return () => {
     strip.removeEventListener('wheel', wheel);
+    strip.removeEventListener('scroll', markCut);
     resized?.disconnect();
     changed?.disconnect();
     document.fonts?.removeEventListener?.('loadingdone', fit);

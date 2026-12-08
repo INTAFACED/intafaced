@@ -315,14 +315,21 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     expect(world.sends).toBe(0);
   });
 
-  it('the partner holds the person’s money in another asset only: refused, naming that it reports no figure in the move’s asset', async () => {
+  // The move carries USDC and the partner holds USDT only: the trader is told which asset in words, and is not sent to a
+  // Convert page that converts only what the venue holds and refuses USDT to USDC.
+  it('the partner holds the person’s money in another asset only: says which asset, links to no page that refuses back, and shows no raw code', async () => {
     world.spaces = [held('USDT', '1000')];
     const tab = await openTab();
-    await review(tab, '5000');
+    await review(tab, '100');
     expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toBe(
-      'TEST partner bank does not report a figure for USDC in your account, so 5000 USDC cannot move. Nothing was sent.',
+      'TEST partner bank holds your money in USDT, not USDC. A move to your trading account carries only USDC, the asset TEST venue simulator takes as a deposit, so only money TEST partner bank holds in USDC can move here. Nothing was sent.',
     );
+    expect(tab.querySelector('[data-testid="move-refusal"] code'), 'no raw code').toBeNull();
+    expect(tab.querySelector('[data-testid="move-refusal"] a'), 'no link to a Convert that refuses back').toBeNull();
+    expect(tab.querySelector('[data-testid="move-convert"]'), 'no Convert button').toBeNull();
+    expect(tab.querySelector('a[href^="/trade/convert"]'), 'nothing on the tab sends to Convert').toBeNull();
     expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
+    expect(world.sends).toBe(0);
   });
 
   it('exactly the free figure goes on to review', async () => {

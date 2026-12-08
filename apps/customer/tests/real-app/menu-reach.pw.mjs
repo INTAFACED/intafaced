@@ -29,8 +29,10 @@ test('menu reach: the links from the front page and Home', async ({ page }) => {
         }, path);
       } else await page.goto(path, { waitUntil: 'domcontentloaded', timeout: PAGE_MS });
       loaded = true;
-      await settled(page);
-      return new URL(page.url()).pathname.replace(/\/+$/, '') || '/';
+      // A room still loading at the bound is read as it stands, and named in the crawl's errors.
+      const problem = await settled(page);
+      const at = new URL(page.url()).pathname.replace(/\/+$/, '') || '/';
+      return problem ? { at, problem } : at;
     };
     // The top bar is on every page, so its menus are opened on a crawl's first page only.
     const crawl = (roots) => {

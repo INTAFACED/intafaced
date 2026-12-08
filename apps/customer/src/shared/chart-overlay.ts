@@ -131,7 +131,7 @@ export function useChartOverlay(
   return frame;
 }
 
-/** One line on the chart's canvas. `token` names the colour role (`--if-up`), read from the app's theme when drawn. */
+/** One line on the chart's canvas. `token` names the colour role (`--market-up`), read from the app's theme when drawn. */
 export interface PriceLineSpec {
   price: ChartValue;
   token: string;
@@ -141,10 +141,20 @@ export interface PriceLineSpec {
   title: string;
 }
 
-/** Draws `lines` on the chart's main series, again only when `key` changes (it must carry every value the lines draw). */
-export function useChartPriceLines(host: OverlayHost | null, lines: readonly PriceLineSpec[], key: string): void {
+/**
+ * Draws `lines` on the chart's main series, again only when `key` changes (it must carry every value the lines draw).
+ * `onDrawn`, when given, is handed the library's own lines just drawn, so what it holds can be read back from them.
+ */
+export function useChartPriceLines(
+  host: OverlayHost | null,
+  lines: readonly PriceLineSpec[],
+  key: string,
+  onDrawn?: (drawn: readonly unknown[]) => void,
+): void {
   const latest = useRef(lines);
   latest.current = lines;
+  const report = useRef(onDrawn);
+  report.current = onDrawn;
   useEffect(() => {
     if (!host) return;
     const specs = latest.current;
@@ -159,6 +169,7 @@ export function useChartPriceLines(host: OverlayHost | null, lines: readonly Pri
         title: line.title,
       }),
     );
+    report.current?.(drawn);
     return () => {
       for (const line of drawn) host.main.removePriceLine(line);
     };

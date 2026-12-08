@@ -159,7 +159,7 @@ export function useChartOptionsInPlace(
   }, [chart, ready, key]);
 }
 
-/** One labelled line. `token` names the colour role (`--if-fg-2`), read from the app's theme when drawn. */
+/** One labelled line. `token` names the colour role (`--lit-text-2`), read from the app's theme when drawn. */
 export interface SeriesLineSpec {
   price: number;
   token: string;
@@ -204,7 +204,7 @@ export function useMainSeriesLines<S extends StageSeries>(
   }, [main, host, key]);
 }
 
-export type BarsPlan = { kind: 'reset' } | { kind: 'update'; from: number };
+type BarsPlan = { kind: 'reset' } | { kind: 'update'; from: number };
 
 export interface MainSeriesBars<B, S, R> {
   /** Changes whenever the bars must be drawn again with the same array (a new style, a new scale). */

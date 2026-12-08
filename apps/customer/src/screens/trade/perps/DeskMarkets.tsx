@@ -1,14 +1,16 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { Button, ButtonLink, MarketTable, Menu, Pct, Popover, PopoverTrigger, Segmented, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
-import { fmtPct, useVenueTickers, venuePrices } from '../../../data';
+import { fmtPct, useDataEnv, useVenueMarketStates, useVenueTickers, venuePrices } from '../../../data';
 import { useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import { liveMarket } from '../../../features/trade/venue/live-market';
+import { useLiveMarketWatch } from '../../../shared/live-market-watch';
 import { useDeskTable } from '../../../features/trade/venue/table-view';
 import {
   addSymbol,
@@ -22,7 +24,9 @@ import {
   useWatchlists,
 } from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
-import { BestPrice, DailyFigure, shownValue } from './market-figures';
+import { DailyFigure, shownValue } from './market-figures';
+import { deskQuotesBackend, quotesFromVenue, watchDeskQuotes, type DeskQuotes } from './quotes/desk-quotes-adapter';
+import { liveReducer, quoteRows } from './quotes/desk-quotes-state';
 import { deskMarketsCopy } from './markets-copy';
 import { MarketSearch } from './market-search';
 import { usePopover } from './popover';
@@ -55,6 +59,22 @@ const TAB_WORDS = { all: 'All', favourites: 'Favourites', gainers: 'Gainers', lo
   MarketsTab,
   string
 >;
+/**
+ * The contract's quotes for `symbols` from the venue's two shared reads; none until the tickers answer. An answer the
+ * contract refuses leaves every quote unknown (a dash), never a made-up figure.
+ */
+function quotesOf(
+  tickers: Parameters<typeof quotesFromVenue>[0] | null,
+  states: Parameters<typeof quotesFromVenue>[1],
+  symbols: readonly string[],
+): DeskQuotes | null {
+  if (tickers === null) return null;
+  try {
+    return quotesFromVenue(tickers, states, symbols);
+  } catch {
+    return null;
+  }
+}
 /** A signed move in the price's own digits ("+12.5"); null when unknown. */
 const signed = (change: string | null) =>
   change === null ? null : change.startsWith('-') ? `−${displayAmount(change.slice(1))}` : `+${displayAmount(change)}`;
@@ -62,7 +82,7 @@ const signed = (change: string | null) =>
 /**
  * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
  * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
- * grid named Markets; the picked market's row tinted), and "+ Add" at the foot. A row shows its market's day: the change in
+ * grid named Markets; the picked market's row tinted), and "+" in the head, before ⋮, and "+ Add" at the foot, each adding a market to the list. A row shows its market's day: the change in
  * money and percent, the mark and the value traded, then the figures the panel scrolls to. On a person's own list a row
  * also moves up or down and comes off the list; the account keeps both, and the panel keeps which list it shows. The search key opens the market search
  * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
@@ -130,14 +150,38 @@ export function DeskMarkets({
     [shown, opening, noOwnList, perps],
   );
   const read = useVenueTickers();
+  const states = useVenueMarketStates();
   const tickers = useMemo(() => {
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
+  // The rows' quotes through the desk contract's one adapter: its `markets.quotes` answer from the venue's tickers and
+  // market states (the app's shared reads), moved between reads by the picked market's book and trades on svc-ws.
+  const snapshot = useMemo(
+    () => quotesOf(read.status === 'ready' ? read.data : null, states.status === 'ready' ? states.data : null, symbols),
+    [read, states, symbols],
+  );
+  const env = useDataEnv();
+  const backend = useMemo(() => deskQuotesBackend(env.api, liveMarket), [env]);
+  const [live, tell] = useReducer(liveReducer, {});
+  const streamed = symbols.includes(market.symbol) ? [market.symbol] : [];
+  useLiveMarketWatch(
+    () =>
+      watchDeskQuotes(
+        backend,
+        streamed,
+        (frame) => tell({ kind: 'frame', frame }),
+        (symbol) => tell({ kind: 'down', symbol }),
+      ),
+    streamed.join(','),
+  );
+  const quotes = useMemo(() => quoteRows(symbols, snapshot, live), [symbols, snapshot, live]);
   const listed = useMemo(() => {
-    const all = rowsOf(symbols, listing, tickers);
+    const all = rowsOf(symbols, listing, tickers, quotes).map((r) =>
+      r.halted ? { ...r, name: t('Halted name', { symbol: r.name ?? r.id }) } : r,
+    );
     return movers ? moversOf(all, movers) : all;
-  }, [symbols, listing, tickers, movers]);
+  }, [symbols, listing, tickers, quotes, movers, t]);
   const arranged = useDeskTable(
     `watchlist:${shown?.id ?? (movers ? listId : builtIn)}`,
     listed,
@@ -242,6 +286,22 @@ export function DeskMarkets({
       <DeskIcon name="search" />
     </PopoverTrigger>
   );
+  // The redesign's "+" before ⋮ in the list's head (S01): it opens the search to add a market to the list.
+  const headKeys = (
+    <>
+      {searchKey}
+      <Button
+        tone="bare"
+        className="pdm-add"
+        aria-label={t('Add to list', { list: targetName })}
+        title={t('Add')}
+        onClick={() => setSearching('addFromAddKey')}
+        data-testid="perps-watchlist-add"
+      >
+        <Plus aria-hidden="true" />
+      </Button>
+    </>
+  );
   return (
     <Popover open={searching !== null} onOpenChange={(open) => setSearching(open ? (searching ?? 'openFromHead') : null)}>
       <div className="pdm" data-testid="perps-watchlist">
@@ -256,10 +316,10 @@ export function DeskMarkets({
             onClick={() => setSwitching((open) => !open)}
             data-testid="perps-watchlist-switch"
           >
-            <span>{title}</span>
+            <span data-panel-title="">{title}</span>
             <DeskIcon name="chevron" />
           </Button>
-          {keys ? createPortal(searchKey, keys) : searchKey}
+          {keys ? createPortal(headKeys, keys) : headKeys}
         </div>
         <Segmented<MarketsTab>
           className="pdm-tabs"
@@ -344,8 +404,8 @@ export function DeskMarkets({
                 align: 'end',
                 cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="averageVolume" /> : '—'),
               },
-              { key: 'bid', label: t('Bid'), align: 'end', cell: (r) => (r.market ? <BestPrice symbol={r.id} side="bid" /> : '—') },
-              { key: 'ask', label: t('Ask'), align: 'end', cell: (r) => (r.market ? <BestPrice symbol={r.id} side="ask" /> : '—') },
+              { key: 'bid', label: t('Bid'), align: 'end', cell: (r) => <span className="lt-num">{displayAmount(r.bid)}</span> },
+              { key: 'ask', label: t('Ask'), align: 'end', cell: (r) => <span className="lt-num">{displayAmount(r.ask)}</span> },
               {
                 key: 'range',
                 label: t('Year range'),
@@ -398,7 +458,7 @@ export function DeskMarkets({
             selected={market.symbol}
             onSelect={pick}
             pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
-            rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind })}
+            rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind, 'data-halted': r.halted ? 'yes' : undefined })}
             empty={<p className="pdm-empty">{emptyNote}</p>}
             dense
             scroll
@@ -408,12 +468,13 @@ export function DeskMarkets({
             <TestMark test={status.test} />
           </p>
         </div>
+        {/* The redesign's list keeps "+ Add" at its foot too, a 40px row under its rows, beside the head's "+". */}
         <Button
           tone="bare"
-          className="pdm-add"
+          className="pdm-foot-add"
           aria-label={t('Add to list', { list: targetName })}
           onClick={() => setSearching('addFromAddKey')}
-          data-testid="perps-watchlist-add"
+          data-testid="perps-watchlist-add-foot"
         >
           <Plus aria-hidden="true" />
           <span>{t('Add')}</span>

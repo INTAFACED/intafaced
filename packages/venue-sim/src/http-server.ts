@@ -3,6 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  USER_VENUE_READS,
   VenueRefusalError,
   VenueWireError,
   decodeVenueWire,
@@ -16,6 +17,7 @@ import {
   type UserVenueAccount,
   type UserVenueDepositRoute,
   type UserVenueMarketStatus,
+  type UserVenueNotOffered,
   type VenueIntent,
   type VenueSignature,
   type VenueSubmitOutcome,
@@ -69,17 +71,19 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         reward paid, withdrawals queued up to the venue's limit)
  *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
  *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
+ *        /test/account-switches {owner,down?,loseAnswers?,dropAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
  *                                                         take the venue away from its own person and no one else's:
  *                                                         `down` refuses every call on that owner's account venue_down
  *                                                         (and the read of its account mode as a builder);
  *                                                         `loseAnswers` applies the next N submits and answers each
- *                                                         `definite: false` (timeout); `failAfterSend` applies the next N
+ *                                                         `definite: false` (timeout); `dropAnswers` answers the next N
+ *                                                         submits `definite: false` (timeout) and applies none of them;
+ *                                                         `failAfterSend` applies the next N
  *                                                         submits and answers each HTTP 500; `failBeforeApply` answers the
  *                                                         next N submits HTTP 500 and applies nothing (a venue at its
  *                                                         request limit: the answer is lost and the order rests as it
  *                                                         was); `submitDelayMs` holds each submit
- *                                                         that long (at most 10 s) before the venue applies it;
+ *                                                         that long (at most 30 s) before the venue applies it;
  *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
  *                                                         for this owner until switched back to `false`, stamping `asOf`
  *                                                         on release (and reports currently waiting counts in `heldReads`;
@@ -501,6 +505,8 @@ export interface AccountSwitches {
    */
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
+  /** The next N submits are answered `definite: false` (timeout) and never applied: the request never reached the venue. */
+  dropAnswers: number;
   failAfterSend: number;
   /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed. */
   failBeforeApply: number;
@@ -649,6 +655,7 @@ function setAccountSwitches(
     down: false,
     figures: 'live',
     loseAnswers: 0,
+    dropAnswers: 0,
     failAfterSend: 0,
     failBeforeApply: 0,
     submitDelayMs: 0,
@@ -671,16 +678,17 @@ function setAccountSwitches(
     s.holdAccountReads = body.holdAccountReads;
     if (!s.holdAccountReads) releaseAccountReads(sim, owner);
   }
-  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'failBeforeApply' | 'submitDelayMs', max: number) => {
+  const whole = (k: 'loseAnswers' | 'dropAnswers' | 'failAfterSend' | 'failBeforeApply' | 'submitDelayMs', max: number) => {
     const v = body[k];
     if (v === undefined) return;
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) throw new VenueWireError(`${k} is a whole number 0 to ${max}`);
     s[k] = v;
   };
   whole('loseAnswers', 100);
+  whole('dropAnswers', 100);
   whole('failAfterSend', 100);
   whole('failBeforeApply', 100);
-  whole('submitDelayMs', 10_000);
+  whole('submitDelayMs', 30_000);
   if (body.refuseTriggerMoves !== undefined) {
     const why = body.refuseTriggerMoves;
     if (why !== null && (typeof why !== 'string' || why.trim() === '' || why.length > 300))
@@ -758,6 +766,31 @@ export function weightCallerOf(header: string | readonly string[] | undefined): 
   return header === 'journey' ? 'journey' : 'app';
 }
 
+/** Each read's name by its path (`USER_VENUE_READS`), as a venue's HTTP server routes it. */
+const READ_NAME_BY_PATH: ReadonlyMap<string, string> = new Map(Object.entries(USER_VENUE_READS).map(([name, spec]) => [spec.path, name]));
+
+/**
+ * Strict real-venue mode: what the real venue's adapter refuses `not_offered` is refused here as its server refuses it
+ * (packages/venue-hyperliquid http-server.ts, 422 `{ refusal }`): an action kind it does not build, at `/prepare`, in its
+ * words; a read it has no method for, as "<venue> does not offer <read>". Refused at this door, where the app reaches
+ * the venue: the venue's own TEST setup (`seedTestVenue`, the TEST makers) runs in-process, and a journey's own call
+ * is the test runner checking the venue, not the app a tester uses, so neither is refused.
+ */
+function notOfferedAt(
+  sim: TestVenueSimulator,
+  { path, body, caller }: { readonly path: string; readonly body: Record<string, unknown>; readonly caller: WeightCaller },
+): VenueRefusalError | null {
+  if (!sim.notOffered || caller === 'journey') return null;
+  const refused = (detail: string) => new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail });
+  if (path === '/prepare') {
+    const kind = field(body.intent, 'kind');
+    const why = Object.entries(sim.notOffered.intents).find(([refusedKind]) => refusedKind === kind)?.[1];
+    return why === undefined ? null : refused(why);
+  }
+  const name = READ_NAME_BY_PATH.get(path);
+  return name && sim.notOffered.reads.some((read) => read === name) ? refused(`${sim.venue.displayName} does not offer ${name}`) : null;
+}
+
 /** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
@@ -799,6 +832,8 @@ export async function answerTestVenue(
     return [400, { error: (err as Error).message }];
   }
   try {
+    const notOffered = notOfferedAt(sim, { path, body, caller });
+    if (notOffered) throw notOffered;
     // A builder address's own mode read names it as `builder`, so its owner's `down` switch takes that read away too.
     const owner = path.startsWith('/test/')
       ? null
@@ -824,6 +859,10 @@ export async function answerTestVenue(
       // Applied, then the answer is lost, as a timeout after the bytes reached the venue.
       await route({ sim, deposit }, path, body);
       mine.loseAnswers -= 1;
+      return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
+    }
+    if (path === '/submit' && mine && mine.dropAnswers > 0) {
+      mine.dropAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
     if (path === '/submit' && mine && mine.failBeforeApply > 0) {
@@ -946,6 +985,8 @@ async function route(
       return sim.deposits(account(body));
     case '/arrivals':
       return sim.arrivals(account(body));
+    case '/departures':
+      return sim.departures(account(body));
     case '/builder-fee-approval':
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':
@@ -1806,8 +1847,8 @@ export interface StartTestVenueOptions {
   readonly positionMoves?: boolean;
   /** The deposit route `GET /venue` names (the TEST chain's watcher is started by the caller, chain-deposits.ts). */
   readonly deposit?: UserVenueDepositRoute | null;
-  /** Strict real-venue mode: Hyperliquid's rules on sig figs, unpublished bands/fees, not_offered arrivals, cancel lag, and 429 budget. */
-  readonly realVenue?: boolean;
+  /** Strict real-venue mode, given what the real venue's adapter refuses (`SimOptions.realVenue`). */
+  readonly realVenue?: UserVenueNotOffered;
   /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;
 }
@@ -1837,7 +1878,7 @@ export async function startTestVenueServer(
     ...(opts.scheduledCancelMinLeadMs !== undefined ? { scheduledCancelMinLeadMs: opts.scheduledCancelMinLeadMs } : {}),
     ...(opts.positionModes ? { positionModes: opts.positionModes } : {}),
     ...(opts.positionMoves ? { positionMoves: true } : {}),
-    ...(opts.realVenue ? { realVenue: true } : {}),
+    ...(opts.realVenue ? { realVenue: opts.realVenue } : {}),
     ...(opts.weightBudgetPerMinute !== undefined ? { weightBudgetPerMinute: opts.weightBudgetPerMinute } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);

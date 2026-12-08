@@ -24,10 +24,7 @@ export interface EligibilityRule {
   restrictedRegions: readonly string[];
 }
 
-export function parseEligibilityRule(env: {
-  TOKEN_LAUNCH_MIN_KYC_TIER?: string;
-  TOKEN_LAUNCH_RESTRICTED_REGIONS?: string;
-}): EligibilityRule {
+function parseEligibilityRule(env: { TOKEN_LAUNCH_MIN_KYC_TIER?: string; TOKEN_LAUNCH_RESTRICTED_REGIONS?: string }): EligibilityRule {
   const tier = env.TOKEN_LAUNCH_MIN_KYC_TIER?.trim() ?? '';
   const regions = env.TOKEN_LAUNCH_RESTRICTED_REGIONS?.trim() ?? '';
   // One typed code per owner value, so the refusal names which one is blank. A malformed value refuses as unset.
@@ -62,7 +59,7 @@ export interface Eligibility {
 }
 
 /** Every item is listed, met or not, so the page can say exactly what blocks the account. */
-export function decideEligibility(
+function decideEligibility(
   rule: EligibilityRule,
   event: Pick<LaunchEvent, 'id' | 'status' | 'issuer'>,
   participant: CampaignParticipant,

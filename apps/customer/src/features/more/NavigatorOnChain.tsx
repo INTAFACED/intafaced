@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { NAVIGATOR_ONCHAIN_TEST_CHAIN_ID, type NavigatorOnchainBinding } from '@intafaced/contracts/agents-onchain';
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
-import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Field, Select, Tag, Text } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
 import { useMounted, useTimeout, useWhenSet } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
@@ -34,7 +34,7 @@ type T = ReturnType<typeof navigatorOnchainCopy.forLocale>['t'];
 type Agents = ReturnType<typeof useApi>;
 
 /** The router's `swapExactIn(address,address,uint256,uint256,address)`: the Navigator's one default call. */
-export const NAVIGATOR_DEFAULT_SELECTOR = '0x7b32b50e';
+const NAVIGATOR_DEFAULT_SELECTOR = '0x7b32b50e';
 const SELECTOR = /^0x[0-9a-fA-F]{8}$/;
 const FOLLOW_MS = 120_000;
 const CATCH_UP_EVERY_MS = 1_000;
@@ -46,8 +46,8 @@ type Expiry = keyof typeof EXPIRY_SECONDS;
 const SERVICE_OFF = ['rail.crypto', 'audit.external'] as const;
 
 /** What the panel shows for the key, read from the chain, with the person's revoke request from the binding. */
-export type KeyStatus = 'none' | 'active' | 'later' | 'expired' | 'revoking' | 'revoked';
-export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSessionKey | null): KeyStatus {
+type KeyStatus = 'none' | 'active' | 'later' | 'expired' | 'revoking' | 'revoked';
+function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSessionKey | null): KeyStatus {
   if (!key) return 'none';
   if (key.status === 'revoked') return 'revoked';
   if (key.status === 'expired') return 'expired';
@@ -86,7 +86,9 @@ function OnChainPanel() {
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
     <section aria-label={t('title')} className="lt-stack">
-      <h4>{t('title')}</h4>
+      <Text as="h4" variant="label">
+        {t('title')}
+      </Text>
       <p className="lt-muted">{t('intro')}</p>
       <p role="note">
         <strong>{t('ceiling')}</strong> {t('ceilingRule')}

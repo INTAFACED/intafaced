@@ -61,13 +61,13 @@ const engineOf = (): Engine | undefined => (window as unknown as { LightweightCh
 function readColors(box: Element | null) {
   const v = boxColours(box);
   return {
-    panel: v('--if-panel'),
-    text: v('--if-fg-2'),
-    line: v('--if-line-stronger'),
-    label: v('--if-pill-active'),
-    fg: v('--if-fg'),
-    up: v('--if-up-text'),
-    down: v('--if-down-text'),
+    panel: v('--lit-solid-bg'),
+    text: v('--lit-text-2'),
+    line: v('--coin-chart-line'),
+    label: v('--coin-chart-label'),
+    fg: v('--lit-text-1'),
+    up: v('--market-up-text'),
+    down: v('--market-down-text'),
   };
 }
 

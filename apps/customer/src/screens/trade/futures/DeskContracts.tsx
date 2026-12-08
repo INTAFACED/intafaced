@@ -1,11 +1,13 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { navigate } from '../../../app/location';
+import { lazyPart } from '../../../shared/lazy-room';
 import { useWhenSet } from '../../../shared/outside';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { venueMarketNamed } from '../desk/market';
-import { useUnverified } from '../../../features/trade/venue/public-reads';
+import { usePublicStep } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import {
   DeskSigningContext,
   WalletBar,
@@ -19,7 +21,6 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
-import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { betaRooms } from '../../../app/beta-volt';
 import { ChartLookContext } from '../../charts/chart-look';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -28,13 +29,12 @@ import { futuresVenueCopy } from './venue-copy';
 import { VenueTiers } from './VenueRisk';
 import { withOwnRates, type FeeWait } from './own-rates';
 import { useBreakeven } from './use-breakeven';
-import { NextStep } from './NextStep';
+import { NextStep, SignInStep } from './NextStep';
+import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
-import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { EntryExits } from './EntryExits';
 import type { TicketFill } from './VenueTicket';
-import { useDeskView, type DeskEvents } from './desk-view';
-import { ContractStrip, MarketRules } from './VenueContractRules';
+import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
 import { FrameHost } from './desk-layers';
 import { GatedList } from './GatedList';
@@ -51,8 +51,22 @@ import {
   TicketRead,
   UnlistedNotice,
   type AccountRowBase,
+  preloadBlotter,
 } from './desk-reads';
 import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
+
+// Parts of panels a first open does not draw before the chart (the account, every venue's positions, the contract's
+// rules): each loads when its panel is drawn, behind the panel's Suspense (LayoutPanel).
+const AllVenuesPositions = lazyPart(() =>
+  import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })),
+);
+const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
+const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
+const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
+
+/** Loads every part above, so a test draws the desk as a browser does once they have arrived. */
+export const preloadDeskParts = () =>
+  Promise.all([...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules].map((part) => part.preload()), preloadBlotter()]);
 
 /** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
@@ -85,6 +99,7 @@ export function Contracts({
   ordersWait?: boolean;
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const desk = deskCopy.useCopy().t;
   const listed = (symbol: string | null) => venueMarketNamed(listedPerps, symbol)?.symbol;
   const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
   const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
@@ -116,12 +131,21 @@ export function Contracts({
   const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
   useWhenSet(requested !== null && listed(requested) !== requested ? shownSymbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
-  const unverified = useUnverified();
+  const step = usePublicStep();
+  const unverified = step !== null;
   const connected = useOwner();
   const owner = unverified ? null : connected;
   const { perps, feeWait } = useOwnRates(listedPerps, owner, status.venue.id);
   const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
-  const { hideBalances, events } = useDeskView();
+  const { hideBalances, events, orders: orderDefaults } = useDeskView();
+  // The time in force chosen on the ticket, kept for the market it was chosen on: the ticket (keyed by symbol) starts
+  // again from the saved default on another market, and the book's Long limit key reads the same one.
+  const [tifChoice, chooseTifOn] = useState<{ symbol: string; tif: VenueTimeInForce } | null>(null);
+  const chosenTif = tifChoice?.symbol === market.symbol ? tifChoice.tif : null;
+  const limitTifOn = (shown: VenueMarket) =>
+    shown.symbol === market.symbol
+      ? ticketTimeInForce(chosenTif, orderDefaults, shown.timeInForce)
+      : limitTimeInForce(orderDefaults, shown.timeInForce);
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
   useWhenSet(events ?? null, (desk) => desk.ready());
@@ -158,54 +182,63 @@ export function Contracts({
   };
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
-    chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys });
-  const ticket = unverified ? (
-    <div className="lt-stack" ref={ticketRef}>
-      <VerifyFirstNote />
-    </div>
-  ) : ordersWait ? (
-    <div className="lt-stack" ref={ticketRef} data-testid="venue-ticket-waits">
-      <p className="lt-quiet" ref={waitsWhy} tabIndex={-1}>
-        {t('Ticket waits for markets')}
-      </p>
-      <WalletBar />
-      {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
-    </div>
-  ) : (
-    <div className="lt-stack" ref={ticketRef}>
-      {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
+    chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
+  const ticket =
+    step === 'sign-in' ? (
+      <div className="lt-stack" ref={ticketRef}>
+        <SignInStep why={desk('Sign in ticket reason', { contract: market.symbol })} testId="venue-ticket-sign-in" />
+      </div>
+    ) : unverified ? (
+      <div className="lt-stack" ref={ticketRef}>
+        <VerifyFirstNote />
+      </div>
+    ) : ordersWait ? (
+      <div className="lt-stack" ref={ticketRef} data-testid="venue-ticket-waits">
+        <p className="lt-quiet" ref={waitsWhy} tabIndex={-1}>
+          {t('Ticket waits for markets')}
+        </p>
+        <WalletBar />
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+      </div>
+    ) : (
+      <div className="lt-stack" ref={ticketRef}>
+        {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
           comes first, the wallet and the trading session under it; with none live on a venue a session signs, the
           first order asks for it (ApproveDeskSheet). */}
-      {owner ? null : (
-        <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
-      )}
-      {owner ? null : <WalletBar />}
-      {owner ? (
-        <TicketRead
-          key={`t:${market.symbol}`}
-          status={status}
-          market={market}
-          owner={owner}
-          run={run}
-          resend={resend}
-          side={side}
-          setSide={setSide}
-          approval={
-            owner && needsSession ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} /> : null
-          }
-          feeWait={feeWait}
-          handle={takeTicket}
-        />
-      ) : null}
-      {owner ? <WalletBar /> : null}
-      {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
-      {owner && market.marginAccount?.known ? (
-        <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
-      ) : null}
-      {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
-      {owner ? <TicketBalances owner={owner} market={market} status={status} hidden={hideBalances} /> : null}
-    </div>
-  );
+        {owner ? null : (
+          <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+        )}
+        {owner ? null : <WalletBar />}
+        {owner ? (
+          <TicketRead
+            key={`t:${market.symbol}`}
+            status={status}
+            market={market}
+            owner={owner}
+            run={run}
+            resend={resend}
+            side={side}
+            setSide={setSide}
+            chosenTif={chosenTif}
+            chooseTif={(tif) => chooseTifOn({ symbol: market.symbol, tif })}
+            approval={
+              owner && needsSession
+                ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} />
+                : null
+            }
+            feeWait={feeWait}
+            handle={takeTicket}
+          />
+        ) : null}
+        {owner ? <WalletBar /> : null}
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+        {owner && market.marginAccount?.known ? (
+          <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
+        ) : null}
+        {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
+        {owner ? <TicketBalances owner={owner} market={market} status={status} hidden={hideBalances} /> : null}
+      </div>
+    );
   const blotterProps = (wallet: string) => ({
     status,
     market,

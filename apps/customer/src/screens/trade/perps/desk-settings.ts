@@ -11,7 +11,6 @@ import {
   deskSettingsRequestId,
   deskSettingsValueSchema,
   type DeskMarketKind,
-  type DeskOrderDefaults,
   type DeskSettingsValue,
 } from '@intafaced/contracts/desk-settings-preferences';
 import { createContext, useCallback, useContext, useRef } from 'react';
@@ -20,7 +19,7 @@ import { useAccountRecord, type AccountRecord, type RecordWrite } from '../../..
 import { useSession } from '../../../features/session';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 
-export type { DeskMarketKind, DeskOrderDefaults, DeskSettingsValue };
+export type { DeskSettingsValue };
 
 const storedSchema = deskSettingsPreferenceSchema.extend({ outcome: z.literal('stored') });
 const EMPTY: DeskSettingsValue = {};
@@ -108,3 +107,15 @@ export function useDeskSettingsRecord(): DeskSettingsRecord {
   if (!record) throw new Error('useDeskSettingsRecord outside DeskSettingsProvider');
   return record;
 }
+
+/**
+ * Every App Display choice as shipped, as the redesign's App Display page opens (`desk-defaults.test.ts`): Display's own
+ * Reset and Reset settings put these back.
+ */
+export const DISPLAY_DEFAULTS = {
+  accessibleColours: false,
+  hideBalances: false,
+  soundLoading: true,
+  soundTrading: false,
+  deskKeys: true,
+} as const;

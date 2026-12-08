@@ -26,6 +26,7 @@ import {
   type DeskKeyAction,
   type KeyRefusal,
 } from './desk-keys';
+import { MODIFIERS } from './modifier-keys';
 
 /** Every word without a value to fill in. */
 type Key = PlainSettingsKey;
@@ -41,18 +42,16 @@ interface Shortcut {
 }
 interface Group {
   title: Key;
-  note?: Key;
   keys: readonly Shortcut[];
 }
 
-const MOD = 'Ctrl or ⌘';
-const ALT = 'Option or Alt';
+const MOD = MODIFIERS.mod;
+const ALT = MODIFIERS.alt;
 
 const SHORTCUTS: Record<Tab, readonly Group[]> = {
   general: [
     {
       title: 'Section layout',
-      note: 'Layout note',
       keys: [
         { what: 'Key previous layout', ways: [], action: 'previousLayout' },
         { what: 'Key next layout', ways: [], action: 'nextLayout' },
@@ -62,9 +61,9 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     },
     {
       title: 'Section widgets',
-      note: 'Widgets note',
       keys: [
         { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
+        { what: 'Key select row', ways: [['↑'], ['↓']] },
         { what: 'Key search', ways: [['/'], [MOD, 'K']] },
       ],
     },
@@ -80,7 +79,6 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
   trading: [
     {
       title: 'Section orders',
-      note: 'Order keys note',
       keys: [
         { what: 'Key buy market', ways: [], action: 'buyMarket' },
         { what: 'Key sell market', ways: [], action: 'sellMarket' },
@@ -94,7 +92,6 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
   chart: [
     {
       title: 'Section drawings',
-      note: 'Drawings note',
       keys: [
         { what: 'Key delete', ways: [['Delete'], ['Backspace']] },
         { what: 'Key undo', ways: [[MOD, 'Z']] },
@@ -110,7 +107,6 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     },
     {
       title: 'Section full chart',
-      note: 'Full chart note',
       keys: [
         { what: 'Key pan', ways: [['←'], ['→']] },
         { what: 'Key zoom', ways: [['+'], ['−']] },
@@ -276,10 +272,8 @@ export function ShortcutsDialog({
                   </div>
                 ))}
               </dl>
-              {group.note ? <p className="lo-disclosure">{t(group.note)}</p> : null}
             </div>
           ))}
-          {tab === 'chart' ? null : <p className="lo-disclosure">{t('Keys fixed note')}</p>}
           {said ? (
             <p
               role={said.problem ? 'alert' : 'status'}

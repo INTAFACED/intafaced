@@ -1,6 +1,6 @@
 import { formatAmount, parseAmount, type LedgerClient, type LedgerTx } from '@intafaced/ledger-client';
 import { DISPUTE_FEE_NOTE } from '../chargeback-ledger.js';
-import type { DisputeCase, DisputeCaseStatus, DisputeCaseStore } from '../fraud/dispute-case.js';
+import type { DisputeCase, DisputeCaseStore } from '../fraud/dispute-case.js';
 import { MerchantOpsError } from './errors.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
@@ -28,10 +28,7 @@ import { assertPermission, type MerchantCaller } from './roles.js';
 
 export type DisputeFundsLedger = Pick<LedgerClient, 'getTxByKey'>;
 
-/** The full status set the case stores, in timeline order. */
-export const DISPUTE_FUNDS_STATUSES = ['open', 'contested', 'accepted', 'won', 'lost'] as const satisfies readonly DisputeCaseStatus[];
-
-export const disputeFundsKeys = (disputeId: string) =>
+const disputeFundsKeys = (disputeId: string) =>
   ({
     open: `pay.chargeback.open:${disputeId}`,
     shortfall: `pay.chargeback.shortfall:${disputeId}`,

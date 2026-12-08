@@ -23,19 +23,57 @@ export function usePanelBoxes() {
 
 /**
  * The column with a panel below the window rests on its docked panels or on that panel, never between them with a strip
- * of it at the window's edge: a scroll that ends between them goes on the way it was going.
+ * of it at the window's edge: a scroll that ends between them goes on the way it was going, unless what has the focus is
+ * in one of them (a form a key opened and focused, which the browser scrolled towards): then it rests on that one, so the
+ * focused field stays in view (issue 13830: Trade's positions sit just above its ticket below the window). While a
+ * pointer is pressed in the column it waits for the pointer to let go, so a key is never carried away from under a press
+ * (issue 14624).
  */
 function restWhole(column: HTMLDivElement | null) {
   if (!column) return;
   let rested = column.scrollTop;
+  // Whether the last move was the focus coming into the column rather than the person scrolling it.
+  let byFocus = false;
+  const focusIn = () => (byFocus = true);
+  const scrolled = () => (byFocus = false);
+  // A pointer held down in the column, and a rest owed for when it lets go.
+  let pressed = false;
+  let owed = false;
   const settle = () => {
+    if (pressed) return void (owed = true);
     const end = column.scrollHeight - column.clientHeight;
     const at = column.scrollTop;
-    if (at > 1 && at < end - 1) column.scrollTo({ top: at > rested ? end : 0 });
-    else rested = at;
+    if (at > 1 && at < end - 1) {
+      const focused = byFocus ? document.activeElement : null;
+      const [docked, under] = [...column.children];
+      const top = docked?.contains(focused) ? 0 : under?.contains(focused) ? end : at > rested ? end : 0;
+      column.scrollTo({ top });
+    } else rested = at;
+    byFocus = false;
+  };
+  const press = () => (pressed = true);
+  const letGo = () => {
+    pressed = false;
+    // After the press's click, which follows the pointer's release in the same turn.
+    if (owed) requestAnimationFrame(settle);
+    owed = false;
   };
   column.addEventListener('scrollend', settle);
-  return () => column.removeEventListener('scrollend', settle);
+  column.addEventListener('focusin', focusIn);
+  column.addEventListener('wheel', scrolled, { passive: true });
+  column.addEventListener('touchmove', scrolled, { passive: true });
+  column.addEventListener('pointerdown', press);
+  window.addEventListener('pointerup', letGo);
+  window.addEventListener('pointercancel', letGo);
+  return () => {
+    column.removeEventListener('scrollend', settle);
+    column.removeEventListener('focusin', focusIn);
+    column.removeEventListener('wheel', scrolled);
+    column.removeEventListener('touchmove', scrolled);
+    column.removeEventListener('pointerdown', press);
+    window.removeEventListener('pointerup', letGo);
+    window.removeEventListener('pointercancel', letGo);
+  };
 }
 
 /** One part of the tree: a panel's place, or two parts with the border between them. */

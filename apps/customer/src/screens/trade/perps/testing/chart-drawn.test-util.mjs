@@ -109,5 +109,5 @@ export function sameColour(page, a, b) {
   );
 }
 
-/** The colour a role token (`--if-ma-1`) has in the box the chart draws in. */
+/** The colour a role token (`--lit-study-1`) has in the box the chart draws in. */
 export const tokenIn = (host, token) => host.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name).trim(), token);

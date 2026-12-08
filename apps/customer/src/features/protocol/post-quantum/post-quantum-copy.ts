@@ -66,6 +66,9 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   sendTitle: 'It was not moved',
   sendUnknownTitle: 'Not confirmed yet',
   sendUnknownBody: 'The venue has not said whether it moved. Press Move into it again: it is the same move, never a second one.',
+  keyUnkeptTitle: 'Not sent',
+  keyUnkeptBody:
+    'This browser could not keep a note of the move, so a retry could not be matched to it. Nothing moved. Allow this site to store data and try again.',
   signTitle: 'Signing page',
   signDescription: 'This page is separate from the app. Your private post-quantum keys are made here, on your device, and never leave it.',
   signWhat: 'You are turning on your post-quantum account. Nothing moves.',
@@ -126,4 +129,68 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   notThisAccountBody: 'Use your passkey or your backup passkey for this account. Nothing was signed.',
   noVisitTitle: 'Open this page from Security',
   noVisitBody: 'This page works only when the Post-quantum account room opens it.',
+  addressesTitle: 'Withdrawal addresses',
+  addressesAbout:
+    'Money leaves this account only to an address on this list. A new address waits {wait} before it can be used, so you can cancel one you did not add.',
+  addressesNone: 'No withdrawal addresses yet.',
+  addressesUnread: 'Your list could not be read. Nothing changed.',
+  addressesTestWait: 'TEST: on this test network the wait is {wait}. Where money is real it is 48 hours.',
+  newAddress: 'Address to add',
+  addAddress: 'Add with my passkey',
+  addressWaiting: 'Waiting',
+  addressUsable: 'Usable',
+  usableFrom: 'Usable from',
+  cancelAddress: 'Cancel this address',
+  addressBadTitle: 'Enter an address',
+  addressBadBody: 'A withdrawal address is 0x and 40 letters or digits. Nothing was sent.',
+  addressRefusedTitle: 'The address was not added',
+  cancelAddressRefusedTitle: 'The address was not cancelled',
+  addressApproving: 'Your passkey approved it. Your account is updating its list…',
+  addAddressTitle: 'Add a withdrawal address',
+  addAddressWhat: 'Your post-quantum account may send money to this address once it has waited {wait}. Until then you can cancel it.',
+  cancelAddressTitle: 'Cancel a withdrawal address',
+  cancelAddressWhat: 'Your post-quantum account takes this address off its list. No money can be sent to it after this.',
+  withdrawalAddress: 'Withdrawal address',
+  addressWait: 'Usable after',
+  withdrawTitle: 'Withdraw',
+  withdrawAbout:
+    'Send USDC from this account to one of your withdrawal addresses whose wait is over, within the day’s limit. Your passkey approves each one.',
+  dayLimit: 'The day’s limit',
+  leftToday: 'Left today',
+  withdrawAmount: 'Amount to withdraw (USDC)',
+  withdrawDoorOff: 'Trading is not open on this network, so no money can leave the account from here.',
+  withdrawNoUsable: 'No withdrawal address has finished its wait yet.',
+  withdrawTo: 'Withdraw to this address',
+  withdrawAmountTitle: 'Enter an amount',
+  withdrawAmountBody: 'Enter how much USDC to withdraw, above zero, to at most 8 decimals. Nothing was sent.',
+  withdrawRefusedTitle: 'Nothing was withdrawn',
+  departuresUnread: 'The venue’s list of what left this account could not be read, so nothing was prepared. Try again.',
+  withdrawPending: 'Pending',
+  withdrawPendingBody: 'Your account asked the venue to send it, as the chain reports. Waiting for the venue to report it…',
+  withdrawUnreported:
+    'Your account asked the venue to send it, as the chain reports. The venue does not list the send, so it is not shown as done. Its list below is the venue’s own.',
+  withdrawDone: 'Done',
+  withdrawDoneBody: 'The venue reports it sent.',
+  chainTx: 'On the chain',
+  departuresTitle: 'Sent out, as the venue reports it',
+  sent: 'Sent',
+  sendFee: 'The venue’s one-time fee to open the receiving account, taken from this account',
+  sentAt: 'When',
+  withdrawSignTitle: 'Withdraw',
+  withdrawWhat: 'Your post-quantum account sends this amount of USDC from its venue account to this withdrawal address.',
+  withdrawAmountRow: 'Amount',
+  minute: '1 minute',
+  minutes: '{n} minutes',
+  hour: '1 hour',
+  hours: '{n} hours',
 });
+
+type Copy = ReturnType<typeof postQuantumCopy.useCopy>['t'];
+
+/** A withdrawal address's wait, in words: whole hours when it is whole hours, else minutes. */
+export function waitText(seconds: string | number, t: Copy): string {
+  const s = Number(seconds);
+  if (s >= 3600 && s % 3600 === 0) return s === 3600 ? t('hour') : t('hours', { n: String(s / 3600) });
+  const m = Math.max(1, Math.round(s / 60));
+  return m === 1 ? t('minute') : t('minutes', { n: String(m) });
+}

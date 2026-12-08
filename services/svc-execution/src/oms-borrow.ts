@@ -18,8 +18,8 @@ export type OmsBorrowInput = {
   readonly borrowByVenue?: Readonly<Record<string, OmsBorrowFn>>;
 };
 
-export type OmsBorrowOk = { readonly ok: true; readonly borrow: BorrowRate };
-export type OmsBorrowRefuse =
+type OmsBorrowOk = { readonly ok: true; readonly borrow: BorrowRate };
+type OmsBorrowRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

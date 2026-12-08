@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * One review round before a pull request opens (AGENTS.md, How work flows 5): writes the CI review's own inputs for this
+ * One review round before a pull request opens: writes the CI review's own inputs for this
  * branch, by the CI review's own diff step (tooling/ci/ci-review.mjs writeReviewInputs, the test part included when the
  * change touches a journey test or the code they run on), from local git instead of the compare API. One read-only agent
  * on the CI review's model answers `prompt.txt` by `schema.json`, reading the default branch as `reads.txt` says.

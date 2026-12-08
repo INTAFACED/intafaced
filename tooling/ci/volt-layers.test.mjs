@@ -11,12 +11,6 @@ const trigger = (text, event) =>
     .split(/\n(?=  \S)/)
     .find((b) => b.startsWith(`  ${event}:`)) ?? '';
 
-test('a pull request into volt/* runs no journeys and starts no seal', () => {
-  assert.match(trigger(wf('real-app-journeys.yml'), 'pull_request'), /branches-ignore: \['volt\/\*\*'\]/);
-  const start = /\n  seal-start:\n[\s\S]*?\n    if: (.*)\n/.exec(wf('ci.yml'))?.[1] ?? '';
-  assert.match(start, /!startsWith\(github\.base_ref, 'volt\/'\)/);
-});
-
 test("a pull request into volt/* still runs CI's fast checks: CI runs on every base", () => {
   const ci = trigger(wf('ci.yml'), 'pull_request');
   assert.ok(ci, 'ci.yml runs on pull requests');

@@ -5,22 +5,24 @@ import { RoomFrame } from '@intafaced/ui/lit/templates';
 import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
+import { useSyncedCharts, type SyncChartHost } from '../../../shared/chart-sync';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
-import { useVenueOrdersTitle } from '../../../features/trade/orders/VenueOrders';
+import { useVenueOrdersTitle } from '../../../features/trade/orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
 import { accountSheetAsked } from './account-sheet-address';
-import { useDeskOptions } from './DeskOptions';
+import { useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
-import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
+import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
@@ -28,9 +30,11 @@ import {
   activeLayout,
   addPanel,
   belowOf,
+  chartSyncOf,
   createLayout,
   firstLayouts,
-  firstTab,
+  shownTab,
+  type PickedPart,
   moveTo,
   panelTypesOf,
   phoneTabOf,
@@ -40,6 +44,7 @@ import {
   switchTo,
   treeOf,
   withDesk,
+  withSettings,
   holdsOptions,
   marketOf,
   type DeskPerpPresetId,
@@ -59,8 +64,8 @@ import { TopBar } from './frame/TopBar';
 
 /**
  * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
- * columns (`layouts.ts`). The presets are Trade (the account over the markets, the chart over the positions, the order
- * ticket over the recent orders), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
+ * columns (`layouts.ts`). The presets are Trade (the redesign's S01: the account over the markets, the chart the whole
+ * height, the recent orders over the positions, the order ticket below them, opened over the desk), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
  * Options (the chain, payoff and ticket, DeskOptions.tsx).
  * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
  * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and
@@ -129,20 +134,39 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
+  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
       desk,
       (update) => move(update, 'replace'),
       (held) => {
-        const preset = wanted === 'asset' ? 'scanner' : 'pnl';
+        const preset = wanted === 'asset' || wanted === 'scanner' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
         return typeof next === 'string' ? held : next;
       },
       deskMarket,
     ),
   );
+  // `?open=chart`: the Chart focus layout on the address's market, the person's own if they have one, else one made from
+  // the preset (where `/charts/:symbol` is to forward, issue 13043). With `&interval=`, its chart shows that interval.
+  const chartInterval = chartIntervalOf(path);
+  useWhenSet(place === 'chart' ? `chart-focus:${chartInterval ?? ''}` : null, () => {
+    if (isChartFocus(desk) && chartInterval === null) return;
+    move((held) => {
+      const shownNow = activeLayout(held);
+      const there = isChartFocus(shownNow.desk) ? shownNow : held.layouts.find((one) => isChartFocus(one.desk));
+      const made = there ? null : createLayout(held, 'chart-focus', names['chart-focus'], markets);
+      if (typeof made === 'string') return held;
+      const focus = made ?? (there && there.id !== held.active ? switchTo(held, there.id) : held);
+      return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
+    }, 'replace');
+  });
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
+  const onChartHost = useCallback(
+    (panelId: string, host: SyncChartHost | null) => setChartHosts((now) => (now[panelId] === host ? now : { ...now, [panelId]: host })),
+    [],
+  );
   const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
     setState((held) => withDesk(held, change(activeLayout(held).desk)));
   const applyLink = (change: LinkChange) => {
@@ -189,13 +213,21 @@ export function PerpsFrame(parts: DeskParts) {
   const stepFirst = useUnverified() || !parts.owner;
   const tree = treeOf(desk);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
-  const [picked, setPicked] = useState<PhoneTab | null>(null);
-  const tab = picked && tabs.some((one) => one.tab === picked) ? picked : firstTab(tabs);
+  // The part picked belongs to the layout it was picked in: another layout opens on its own part (issue 14541).
+  const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
+  const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
+  const tab = shownTab(pickedIn, layout.id, tabs, desk);
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
     window.scrollTo({ top: 0 });
   };
+  // Another layout opens on its own first part (the Scanner layout on its scanner), not on the part picked in the last one.
+  const [layoutSeen, setLayoutSeen] = useState(layout.id);
+  if (layoutSeen !== layout.id) {
+    setLayoutSeen(layout.id);
+    setPickedIn(null);
+  }
   const [symbolSeen, setSymbolSeen] = useState(parts.market.symbol);
   if (symbolSeen !== parts.market.symbol) {
     setSymbolSeen(parts.market.symbol);
@@ -208,7 +240,8 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
+  // The option ticket keeps its own foot (Review order, Cancel): the perpetual's Long/Short bar is not drawn over it.
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -279,7 +312,17 @@ export function PerpsFrame(parts: DeskParts) {
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
     liveCharts: () => liveChartIds(state),
+    onChartHost,
   };
+  // A link group's charts follow each other's crosshair and dates in view, each where its menu switches it on.
+  useSyncedCharts(
+    desk.panels
+      .filter((panel) => panel.type === 'chart')
+      .map((panel) => {
+        const sync = chartSyncOf(panel);
+        return { id: panel.id, host: chartHosts[panel.id] ?? null, group: desk.links?.members[panel.id] ?? null, ...sync };
+      }),
+  );
   return (
     <RoomFrame
       template="desk"
@@ -292,7 +335,12 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
-        <div className="pd-room rd" ref={fit}>
+        <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
+          <div className="pd-aura" aria-hidden="true">
+            <div className="pd-aura-in">
+              <div className="pd-aura-glow" />
+            </div>
+          </div>
           <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}
@@ -475,6 +523,17 @@ function showHolding(
     return showing(there ? switchTo(held, there.id) : made(held), deskMarket);
   });
 }
+
+/** The shown layout with its first chart at this interval, over the whole of its history (no range). */
+function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
+  const { desk } = activeLayout(held);
+  const chart = desk.panels.find((panel) => panel.type === 'chart');
+  if (!chart || (chart.settings.interval === interval && (chart.settings.range ?? null) === null)) return held;
+  return withDesk(held, withSettings(desk, chart.id, { interval, range: null }));
+}
+
+/** A layout made from the Chart focus preset that still holds a chart. */
+const isChartFocus = (desk: DeskWorkspaceV2) => desk.preset === 'chart-focus' && desk.panels.some((panel) => panel.type === 'chart');
 
 /** Each phone part's name on the bar that switches between them. */
 const TAB_WORDS = {

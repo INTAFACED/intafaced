@@ -39,7 +39,7 @@ export function writeParams(params: HistoryParams): string {
 }
 
 /** Midnight at the start of a `YYYY-MM-DD` day in the person's own time, or null when it names no real day. */
-export function dayStart(day: string): Date | null {
+function dayStart(day: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) return null;
   const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];

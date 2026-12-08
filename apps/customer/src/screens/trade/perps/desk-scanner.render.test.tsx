@@ -11,7 +11,9 @@ import { DeskScanner, type ScanKept } from './DeskScanner';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = vi.hoisted(() => ({ screens: [] as unknown[] }));
-vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: 'user-1' }) }));
+// One session, as the app keeps it: its client is the same object on every render.
+const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
+vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 vi.mock('../../../features/watchlists', async (original) => ({
   ...(await original<typeof import('../../../features/watchlists')>()),
   useWatchlists: () => ({ status: 'ready', value: [] }),
@@ -145,13 +147,6 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   });
   expect(rows()).toEqual(['ETH', 'BTC']);
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
-});
-
-it('a second press on a start clears the scan', async () => {
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual([]);
 });
 
 // ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.

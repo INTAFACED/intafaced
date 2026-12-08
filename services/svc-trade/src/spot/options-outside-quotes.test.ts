@@ -52,7 +52,13 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
         openInterest: '1579.4',
         volume: '1647.2',
         delta: '0.24465',
-        source: { name: 'Deribit', instrument: 'BTC-29JAN27-55000-C', url: 'https://www.deribit.com/', at: '2026-12-06T01:12:43.273Z' },
+        source: {
+          name: 'Deribit',
+          instrument: 'BTC-29JAN27-55000-C',
+          url: 'https://www.deribit.com/',
+          at: '2026-12-06T01:12:43.273Z',
+          stale: false,
+        },
       },
     });
   });
@@ -105,9 +111,39 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
     expect(first.kind).toBe('quoted');
     down = true;
     now += 60_000;
-    expect(await source.quote(terms)).toEqual(first);
+    // The last good quote stands in, marked stale, so the chain and the ticket say its time beside it.
+    const standIn = await source.quote(terms);
+    expect(standIn.kind === 'quoted' && standIn.quote).toEqual(
+      first.kind === 'quoted' && { ...first.quote, source: { ...first.quote.source, stale: true } },
+    );
+    expect(first.kind === 'quoted' && first.quote.source.stale).toBe(false);
     now += 4 * 60_000;
     expect(await source.quote(terms)).toEqual({ kind: 'unread' });
+  });
+
+  it('a first read of a 500-contract page keeps a fixed number of reads in flight, and every contract is quoted (#14030)', async () => {
+    let inFlight = 0;
+    let most = 0;
+    const asked = new Set<string>();
+    const fetch: OutsideFetch = async (url) => {
+      asked.add(new URL(url).searchParams.get('instrument_name') ?? '');
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      // The market answers a few turns later, so reads started together overlap.
+      for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
+      inFlight -= 1;
+      return new Response(tickers['BTC-29JAN27-55000-C']);
+    };
+    const source = deribitQuotes({ fetch });
+    const page = Array.from(
+      { length: 500 },
+      (_, i) => ({ underlying: 'BTC', expiry: JAN, strike: String(10_000 + i * 100), type: 'call' }) as const,
+    );
+    const reads = await Promise.all(page.map((terms) => source.quote(terms)));
+    // A fixed eight at once, however long the page.
+    expect(most).toBe(8);
+    expect(asked.size).toBe(500);
+    expect(reads.every((read) => read.kind === 'quoted')).toBe(true);
   });
 
   it('no source set: none', () => {
