@@ -147,5 +147,5 @@ export async function documentReviews(sql: Sql, userId: string, documentIds: rea
        AND provider_ref IN ${sql(documentIds)}
      ORDER BY provider_ref, created_at DESC
   `;
-  return new Map(rows.map((r) => [r.provider_ref, { recordId: r.id, tier: r.tier, status: r.status }]));
+  return new Map(rows.map((r) => [r.id, { recordId: r.id, tier: r.tier, status: r.status }]));
 }
