@@ -38,7 +38,7 @@ export function refusedTypes(
     return refused;
   }
   if (market.openingWindowEndsAt != null && now < market.openingWindowEndsAt) refuse(LIMIT_ONLY_TYPES, 'Type reason opening window');
-  if (market.zone === 'higher_risk') refuse(LIMIT_ONLY_TYPES, 'Type reason zone');
+  if (market.zone === 'higher_risk') refuse(LIMIT_ONLY_TYPES, 'Type reason opening window');
   if (market.state === 'LIMIT_ONLY') refuse(['market'], 'Type reason limit only');
   if (account.lead === true) refuse(['market', 'stop_market'], 'Type reason lead');
   return refused;
