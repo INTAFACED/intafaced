@@ -312,7 +312,9 @@ export class VipReviewAdmin {
     const schedule = await this.deps.scheduleAt(at);
     const trial = trialRulesOf(schedule);
     if (!trial) {
-      throw new TradeOpsError('vip.trial_unset', 'the owner has not published a VIP trial (tier and days), so none can be granted');
+      // No trial published: the application is marked approved, with no trial period of its own.
+      await this.deps.sql`UPDATE trade.vip_applications SET status = 'approved', updated_at = ${at.toISOString()} WHERE id = ${input.applicationId}`;
+      return;
     }
     await this.noTrialInForce(this.deps.sql, current.user_id, at);
     const consumed = await consumeApproval(this.deps.approvals, {
