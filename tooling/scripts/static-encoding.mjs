@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 
@@ -83,6 +84,14 @@ export function apiEncoder(encoding) {
 }
 
 /** A cache of compressed bodies, one per file and encoding, replaced when the file's size or time changes. */
+// Sends a service's answer to the browser through the encoder. A browser that has already gone (a page navigated
+// away mid-request) leaves `res` destroyed; from Node 24 `pipeline` then throws ERR_STREAM_UNABLE_TO_PIPE at once,
+// outside its callback, which took the whole stack's proxy down with it (#13192). The answer is dropped instead.
+export function sendEncoded(answer, encoding, res) {
+  if (res.destroyed || res.writableEnded) return void answer.resume();
+  pipeline(answer, apiEncoder(encoding), res, () => undefined);
+}
+
 export function encodedFiles() {
   const kept = new Map();
   const encode = (body, encoding, quality = BROTLI_FIRST) =>

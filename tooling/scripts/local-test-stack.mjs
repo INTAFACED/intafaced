@@ -76,7 +76,6 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
@@ -134,7 +133,7 @@ import {
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
-import { apiEncoder, apiEncoding, encodedFiles } from './static-encoding.mjs';
+import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
@@ -3881,7 +3880,7 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
           headers['content-encoding'] = encoding;
         }
         res.writeHead(status, headers);
-        if (encoding) pipeline(ur, apiEncoder(encoding), res, () => undefined);
+        if (encoding) sendEncoded(ur, encoding, res);
         else ur.pipe(res);
       });
       up.on('error', () =>

@@ -7,13 +7,14 @@
  * TradingView attribution stays on: `layout.attributionLogo: true` draws the logo link the licence asks for.
  * Colours come from the app's role tokens at mount (`--lit-*`, and `--market-*` for gain and loss), never from literals here.
  */
-import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useContext, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../../shared/chart-value';
 import { usePreferences } from '../../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../../shared/chart-stage';
 import { clearingTop } from '../../../../shared/chart-overlay';
-import { useRestart, useSeriesPriceLines } from '../../../../shared/chart-binding';
+import { useChartBinding, useRestart, useSeriesPriceLines } from '../../../../shared/chart-binding';
+import { useChartPart } from '../../../../shared/chart-part';
 import { useSeriesMarkers } from '../../../../shared/series-markers';
 import type { Candle } from '../../../../data/types';
 import type { ChartInterval } from './candles';
@@ -296,129 +297,135 @@ export function PriceChart({
   const opening = useRef({ bare, opensAt });
   opening.current = { bare, opensAt };
 
-  // One chart per mount.
-  useEffect(() => {
-    let closed = false;
-    let api: ChartApiLike | null = null;
-    let onMove: ((param: CrosshairParam) => void) | null = null;
-    let onRange: ((range: { from: number; to: number } | null) => void) | null = null;
-    void import('../../vendor/lightweight-charts.standalone.production.js').then(() => {
-      const lib = engineOf();
-      if (closed || !host.current || !lib) return;
-      const c = readColors(host.current);
-      // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
-      // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so the frame stays empty.
-      if (hasEmptyColour(c)) return;
-      api = lib.createChart(host.current, {
-        autoSize: true,
-        layout: {
-          background: { type: 'solid', color: c.bg },
-          textColor: c.text,
-          fontFamily: getComputedStyle(host.current).fontFamily,
-          fontSize: AXIS_TYPE,
-          attributionLogo: true,
-          panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
-        },
-        grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-        rightPriceScale: { borderVisible: false },
-        localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
-        timeScale: {
-          borderVisible: false,
-          timeVisible: true,
-          secondsVisible: false,
-          rightOffset: RIGHT_OFFSET,
-          tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
-        },
-        crosshair: { mode: 0 },
-      });
-      engine.current = lib;
-      chart.current = api;
-      volume.current = api.addSeries(
-        lib.HistogramSeries,
-        { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false, ...(opening.current.bare ? VOLUME_OVER : {}) },
-        opening.current.bare ? 0 : 1,
-      );
-      if (opening.current.bare) volume.current.priceScale().applyOptions?.(VOLUME_FOOT);
-      averages.current = (opening.current.bare ? [] : MA_PERIODS).map((_, i) =>
-        api!.addSeries(lib.LineSeries, {
-          color: c.ma[i],
-          lineWidth: 1,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        }),
-      );
-      const panes = api.panes();
-      panes[0]?.setStretchFactor(3);
-      panes[1]?.setStretchFactor(1);
-      onMove = (param) => setHover(param.time ?? null);
-      api.subscribeCrosshairMove(onMove);
-      // The bars in view, as logical bar indexes (0 is the first candle), written on the host as the Charts room's chart
-      // does, so a pan, a zoom or an interval switch keeping the right edge can be read back. Written, not rendered, so a
-      // pan doesn't re-render the chart each frame; no range, no attribute.
-      onRange = (range) => {
-        for (const [name, value] of [
-          ['data-view-from', range?.from],
-          ['data-view-to', range?.to],
-        ] as const) {
-          if (value === undefined) host.current?.removeAttribute(name);
-          else host.current?.setAttribute(name, String(value));
-        }
-      };
-      api.timeScale().subscribeVisibleLogicalRangeChange(onRange);
-      setReady((n) => n + 1);
+  // The pointer and the bars in view, followed while the chart is there.
+  const [follow] = useState(() => ({
+    move: (param: CrosshairParam) => setHover(param.time ?? null),
+    // The bars in view, as logical bar indexes (0 is the first candle), written on the host as the Charts room's chart
+    // does, so a pan, a zoom or an interval switch keeping the right edge can be read back. Written, not rendered, so a
+    // pan doesn't re-render the chart each frame; no range, no attribute.
+    range: (range: { from: number; to: number } | null) => {
+      for (const [name, value] of [
+        ['data-view-from', range?.from],
+        ['data-view-to', range?.to],
+      ] as const) {
+        if (value === undefined) host.current?.removeAttribute(name);
+        else host.current?.setAttribute(name, String(value));
+      }
+    },
+  }));
+
+  // One chart per mount. It is removed only after the parts drawn on it let go, so `dropChart` removes it, not the binding.
+  const buildChart = (lib: Engine, element: HTMLElement) => {
+    const c = readColors(element);
+    // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library
+    // throw "Failed to parse color" outside any caller; with no colours there is nothing honest to draw.
+    if (hasEmptyColour(c)) return;
+    const api = lib.createChart(element, {
+      autoSize: true,
+      layout: {
+        background: { type: 'solid', color: c.bg },
+        textColor: c.text,
+        fontFamily: getComputedStyle(element).fontFamily,
+        fontSize: AXIS_TYPE,
+        attributionLogo: true,
+        panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
+      },
+      grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+      rightPriceScale: { borderVisible: false },
+      localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
+      timeScale: {
+        borderVisible: false,
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: RIGHT_OFFSET,
+        tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
+      },
+      crosshair: { mode: 0 },
     });
-    return () => {
-      closed = true;
-      handHost.current?.(null);
-      if (api && onMove) api.unsubscribeCrosshairMove(onMove);
-      if (api && onRange) api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
-      if (api) removeAfterItsPartsLetGo(api);
-      chart.current = null;
-      engine.current = null;
-      main.current = null;
-      volume.current = null;
-      averages.current = [];
-      lines.current = [];
-      shown.current = null;
-    };
-  }, []);
+    engine.current = lib;
+    chart.current = api;
+    volume.current = api.addSeries(
+      lib.HistogramSeries,
+      {
+        priceFormat: { type: 'volume' },
+        priceLineVisible: false,
+        lastValueVisible: false,
+        ...(opening.current.bare ? VOLUME_OVER : {}),
+      },
+      opening.current.bare ? 0 : 1,
+    );
+    if (opening.current.bare) volume.current.priceScale().applyOptions?.(VOLUME_FOOT);
+    averages.current = (opening.current.bare ? [] : MA_PERIODS).map((_, i) =>
+      api!.addSeries(lib.LineSeries, {
+        color: c.ma[i],
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }),
+    );
+    const panes = api.panes();
+    panes[0]?.setStretchFactor(3);
+    panes[1]?.setStretchFactor(1);
+    api.subscribeCrosshairMove(follow.move);
+    api.timeScale().subscribeVisibleLogicalRangeChange(follow.range);
+    setReady((n) => n + 1);
+  };
+  const dropChart = () => {
+    handHost.current?.(null);
+    const api = chart.current;
+    api?.unsubscribeCrosshairMove(follow.move);
+    api?.timeScale().unsubscribeVisibleLogicalRangeChange(follow.range);
+    if (api) removeAfterItsPartsLetGo(api);
+    chart.current = null;
+    engine.current = null;
+    main.current = null;
+    volume.current = null;
+    averages.current = [];
+    lines.current = [];
+    shown.current = null;
+  };
+  const loadChart = () => import('../../vendor/lightweight-charts.standalone.production.js');
+  const binding = { load: loadChart, engine: engineOf, ready: () => true, admit: () => true, restyle: () => {} };
+  useChartBinding<Engine, ChartApiLike>(host, { ...binding, build: buildChart, teardown: dropChart }, 0, 0);
 
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
   // The main series follows the mode, and is made again when a preference re-values the up and down colours ("red for
   // up", accessible colours): the volume bars, lines, markers and add-ons drawn with it then read the new ones.
-  useEffect(() => {
-    const lib = engine.current;
-    const api = chart.current;
-    if (!lib || !api) return;
-    const c = readColors(host.current);
-    const replaced = main.current;
-    main.current = null;
-    if (replaced) api.removeSeries(replaced);
-    lines.current = [];
-    shown.current = null;
-    const format = priceFormat(tickSize, language);
-    let own: SeriesApi | null = null;
-    const clearance = tickClearance(
-      () => (own && main.current === own ? own : null),
-      AXIS_TYPE,
-      format.formatter,
-      (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
-    );
-    const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
-    own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
-      ...seriesColours(mode, c, ownColour()),
-      priceFormat: clearOfTags,
-      autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
-    });
-    own.attachPrimitive(clearance.primitive);
-    // The axis follows the first series on it (the averages were added first), so they carry the price format too.
-    averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
-    if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
-    setReady((n) => n + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, tickSize, language, symbol, upColor, accessibleColours, ready === 0]);
+  const seriesScene = useRestart([mode, tickSize, language, symbol, upColor, accessibleColours]);
+  useChartPart<ChartApiLike, SeriesApi>(ready > 0 ? chart.current : null, seriesScene, {
+    draw: (api, replaced) => {
+      const lib = engine.current;
+      if (!lib || !api) return replaced;
+      const c = readColors(host.current);
+      main.current = null;
+      if (replaced) api.removeSeries(replaced);
+      lines.current = [];
+      shown.current = null;
+      const format = priceFormat(tickSize, language);
+      let own: SeriesApi | null = null;
+      const clearance = tickClearance(
+        () => (own && main.current === own ? own : null),
+        AXIS_TYPE,
+        format.formatter,
+        (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
+      );
+      const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
+      own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
+        ...seriesColours(mode, c, ownColour()),
+        priceFormat: clearOfTags,
+        autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
+      });
+      own.attachPrimitive(clearance.primitive);
+      // The axis follows the first series on it (the averages were added first), so they carry the price format too.
+      averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
+      if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
+      setReady((n) => n + 1);
+      return own;
+    },
+    erase: () => {},
+  });
 
   const look = useContext(ChartLookContext);
   // Each column takes the "All other chart types" up or down colour (C65); a change of that pair draws every column again.
@@ -428,44 +435,48 @@ export function PriceChart({
   const fedPair = useRef(columnPair);
 
   // Feed candles: `update` for the newest ones, a full reset only when the window moved or the columns' colours changed.
-  useEffect(() => {
-    const series = main.current;
-    const vol = volume.current;
-    if (!series || !vol || candles.length === 0) return;
-    const c = readColors(host.current);
-    const recolour = fedPair.current !== columnPair;
-    fedPair.current = columnPair;
-    const plan = recolour ? ({ kind: 'reset' } as const) : planUpdate(shown.current, candles);
-    const volColors = { up: c.volUp, down: c.volDown };
-    const columnLook = {
-      ...DEFAULT_CHART_LOOK,
-      candleColours: { ...DEFAULT_CHART_LOOK.candleColours, other: { up: otherUp, down: otherDown } },
-    };
-    const pair = mode === 'columns' ? candleColoursIn(columnLook, boxColours(host.current), accessibleColours).other : c;
-    if (plan.kind === 'reset') {
-      series.setData(mainPoints(mode, candles, 0, pair));
-      vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
-      averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
-      if (fittedFor.current !== resetKey) {
-        const time = chart.current?.timeScale();
-        const { opensAt } = opening.current;
-        if (opensAt !== undefined) {
-          time?.applyOptions({ barSpacing: opensAt });
-          time?.scrollToRealTime();
-        } else time?.fitContent();
-        fittedFor.current = resetKey;
+  useChartPart(main, useRestart([candles, mode, ready, resetKey, columnPair, otherUp, otherDown, accessibleColours]), {
+    draw: () => {
+      const series = main.current;
+      const vol = volume.current;
+      if (!series || !vol || candles.length === 0) return null;
+      const c = readColors(host.current);
+      const recolour = fedPair.current !== columnPair;
+      fedPair.current = columnPair;
+      const plan = recolour ? ({ kind: 'reset' } as const) : planUpdate(shown.current, candles);
+      const volColors = { up: c.volUp, down: c.volDown };
+      const columnLook = {
+        ...DEFAULT_CHART_LOOK,
+        candleColours: { ...DEFAULT_CHART_LOOK.candleColours, other: { up: otherUp, down: otherDown } },
+      };
+      const pair = mode === 'columns' ? candleColoursIn(columnLook, boxColours(host.current), accessibleColours).other : c;
+      if (plan.kind === 'reset') {
+        series.setData(mainPoints(mode, candles, 0, pair));
+        vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
+        averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
+        if (fittedFor.current !== resetKey) {
+          const time = chart.current?.timeScale();
+          const { opensAt } = opening.current;
+          if (opensAt !== undefined) {
+            time?.applyOptions({ barSpacing: opensAt });
+            time?.scrollToRealTime();
+          } else time?.fitContent();
+          fittedFor.current = resetKey;
+        }
+      } else {
+        const tail = candles.slice(plan.from);
+        for (const point of mainPoints(mode, candles, plan.from, pair)) series.update(point);
+        for (const x of tail) vol.update(toVolumeBar(x, volColors));
+        const since = Math.floor(tail[0]!.t / 1000);
+        averages.current.forEach((s, i) => {
+          for (const p of movingAverage(candles, MA_PERIODS[i]!)) if (p.time >= since) s.update(p);
+        });
       }
-    } else {
-      const tail = candles.slice(plan.from);
-      for (const point of mainPoints(mode, candles, plan.from, pair)) series.update(point);
-      for (const x of tail) vol.update(toVolumeBar(x, volColors));
-      const since = Math.floor(tail[0]!.t / 1000);
-      averages.current.forEach((s, i) => {
-        for (const p of movingAverage(candles, MA_PERIODS[i]!)) if (p.time >= since) s.update(p);
-      });
-    }
-    shown.current = candles;
-  }, [candles, mode, ready, resetKey, columnPair, otherUp, otherDown, accessibleColours]);
+      shown.current = candles;
+      return null;
+    },
+    erase: () => {},
+  });
 
   // The person's open orders as dashed price lines.
   useSeriesPriceLines(
