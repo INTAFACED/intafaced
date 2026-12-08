@@ -98,7 +98,7 @@ export function useDeskLayout(userId: string | null) {
   );
   const [arranging, setArranging] = useState(false);
   const choosePreset = useCallback((id: PresetId) => change(() => presetLayout(id)), [change]);
-  const reset = useCallback(() => change((current) => presetLayout(current.preset)), [change]);
+  const reset = useCallback(() => change((current) => ({ ...current, widths: presetLayout(current.preset).widths })), [change]);
   const swap = useCallback((moved: WidgetId, target: WidgetId) => change((current) => swapWidgets(current, moved, target)), [change]);
   const resize = useCallback((id: SizedWidget, deltaRem: number) => change((current) => resizeWidget(current, id, deltaRem)), [change]);
 
