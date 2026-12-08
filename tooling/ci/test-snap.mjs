@@ -217,6 +217,7 @@ function main() {
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
   console.log(`deleted ${gone.length} test file(s)`);
   const touched = new Set();
+  const removed = [];
   const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
   for (let r = 1; r <= rounds; r++) {
     const { added } = compare(findingsOf(runKnip(root)), baseline);
@@ -228,7 +229,10 @@ function main() {
       if (!exportsBy.has(file)) exportsBy.set(file, []);
       exportsBy.get(file).push(name);
     }
-    for (const f of files) rmSync(f);
+    for (const f of files) {
+      rmSync(f);
+      removed.push(f);
+    }
     let edited = 0;
     for (const [file, names] of exportsBy) {
       if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file)) continue;
@@ -251,7 +255,9 @@ function main() {
     spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ...fmt], { stdio: 'inherit' });
   // dead-code.mjs drops the baseline rows the deletion cleared, and fails on any finding still new: left for a person.
   const dc = spawnSync(process.execPath, ['tooling/ci/dead-code.mjs', '--write'], { stdio: 'inherit' });
-  git(['add', '-A']);
+  // Only what it changed is staged: a copy of this tool beside the change stays out of it.
+  const staged = [...removed, ...touched, BASELINE];
+  for (let i = 0; i < staged.length; i += 200) git(['add', '-A', '--', ...staged.slice(i, i + 200)]);
   if (dc.status !== 0) process.exitCode = 1;
 }
 
