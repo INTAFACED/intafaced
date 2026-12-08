@@ -44,7 +44,7 @@ export type PasskeyRp = { rpId: string; rpName?: string; origin: string | readon
 
 const LIBRARY_TRANSPORTS = ['ble', 'hybrid', 'internal', 'nfc', 'usb'] as const;
 
-export function libraryTransports(raw: string[] | undefined): AuthenticatorTransport[] | undefined {
+function libraryTransports(raw: string[] | undefined): AuthenticatorTransport[] | undefined {
   if (!raw?.length) return undefined;
   const next = raw.filter((item): item is (typeof LIBRARY_TRANSPORTS)[number] => (LIBRARY_TRANSPORTS as readonly string[]).includes(item));
   return next.length > 0 ? next : undefined;

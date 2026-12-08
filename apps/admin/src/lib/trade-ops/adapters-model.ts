@@ -4,7 +4,7 @@
  * market data only.
  */
 
-export interface SbeConsumerRow {
+interface SbeConsumerRow {
   readonly id: string;
   readonly marketId: string;
   readonly connectedAt: string;
@@ -12,7 +12,7 @@ export interface SbeConsumerRow {
   readonly lastSequence: string | null;
 }
 
-export interface SbeStatus {
+interface SbeStatus {
   readonly codecLinked: boolean;
   readonly consumers: readonly SbeConsumerRow[];
   readonly asOf: string;

@@ -14,7 +14,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
  */
 export const PAY_SCHEMA = 'pay';
 
-export function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {
+function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {
   const lines = [...counts].sort((a, b) => (a.table < b.table ? -1 : 1)).map((c) => `${c.table}=${c.rows}`);
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }

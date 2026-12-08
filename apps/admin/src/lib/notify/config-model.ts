@@ -7,7 +7,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  */
 
 const OUT_OF_APP = ['email', 'push', 'sms'] as const;
-export type OutOfAppChannel = (typeof OUT_OF_APP)[number];
+type OutOfAppChannel = (typeof OUT_OF_APP)[number];
 const EFFECTIVE = ['sending', 'disabled', 'unconfigured'] as const;
 export type Effective = (typeof EFFECTIVE)[number];
 
@@ -23,7 +23,7 @@ export interface ChannelSetting {
   readonly notConnected: string | null;
 }
 
-export interface TemplateCurrent {
+interface TemplateCurrent {
   readonly version: number;
   readonly subject: string;
   readonly body: string;

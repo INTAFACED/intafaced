@@ -1181,7 +1181,8 @@ test('real-app-journeys.yml runs on ready pull requests, tests their head, and a
   assert.match(t, /if \[ "\$SAME_REPO" != true \]; then/);
   assert.doesNotMatch(t, /DRAFT/);
   assert.match(t, /\|\| full "this pull request's files couldn't be read"/);
-  assert.match(t, /-ge 3000 \]; then full /);
+  // 3,000 files or more fail closed in pullPaths (journey-seal.mjs pullFiles; the #14603 test), reached here.
+  assert.match(t, /--pull-files "\$PR" "\$list" \|\| full /);
   assert.match(t, /=~ \^\[A-Za-z0-9\._,\\ -\]\*\$ \]\]/);
   // The steps the title names and no Left-or-replaced line leaves run too, by the seal's own readers (council R3/G1).
   assert.match(t, /m\.exemptions\(process\.env\.BODY\)\.steps/);
@@ -2369,6 +2370,32 @@ test('replay, #14444: product code no recorded run narrows runs every journey th
   );
   // No map input (the --fallback pick, a seal io with no runs): as before.
   assert.equal(unnarrowed(F.paths, null, false), null);
+});
+
+test('#14603: the pick reads the pull request as it is now, never the event count a base change leaves stale', async () => {
+  // The workflow's pick step takes its paths from pullPaths and never from the event's changed_files.
+  const wf = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(wf, /pull_request\.changed_files/);
+  assert.match(wf, /journey-touch\.mjs" --pull-files "\$PR" "\$list"/);
+  const { pullPaths } = await import('./journey-touch.mjs');
+  assert.equal(typeof pullPaths, 'function', 'journey-touch.mjs reads the pull request through pullPaths');
+  const sha = 'a'.repeat(40);
+  const listing = [{ filename: 'a.ts' }, { filename: 'b.ts', previous_filename: 'old-b.ts' }, { filename: 'c.ts' }];
+  // #14599 after its base moved from fix/14571 to main: the event still said 26 changed files, GitHub listed 3, whole.
+  const fake =
+    ({ head = sha, files = listing } = {}) =>
+    async (path) => {
+      if (path === '/repos/o/r/pulls/7') return { head: { sha: head }, changed_files: 26 };
+      const page = Number(/[?&]page=(\d+)/.exec(path)?.[1]);
+      return files.slice((page - 1) * 100, page * 100);
+    };
+  assert.deepEqual(await pullPaths(fake(), 'o/r', 7, sha), ['a.ts', 'b.ts', 'old-b.ts', 'c.ts']);
+  // A head that moved since this checkout, or no checkout sha: the listing is another head's, so it fails closed.
+  await assert.rejects(pullPaths(fake({ head: 'b'.repeat(40) }), 'o/r', 7, sha), /not this run's checkout/);
+  await assert.rejects(pullPaths(fake(), 'o/r', 7, ''), /not this run's checkout/);
+  // 3,000 files or more, which GitHub can't list whole: fails closed, as before.
+  const many = Array.from({ length: 3000 }, (_, i) => ({ filename: `f${i}.ts` }));
+  await assert.rejects(pullPaths(fake({ files: many }), 'o/r', 7, sha), /3,000 files/);
 });
 
 // #13815 (the pull request half of project-state#4354): a step may be proven below the browser, so a pull request's run
