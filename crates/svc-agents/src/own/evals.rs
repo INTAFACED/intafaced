@@ -479,7 +479,7 @@ pub fn start(
                 "INSERT INTO agents.own_agent_eval_runs
                    (agent_id, owner_id, request_id, request_key, cases_json, repeats, threshold, passed, total, score, verdict,
                     results_json, created_at)
-                 VALUES ($1::text::uuid, $2::text, $3::text, $4::text, $5::text::jsonb, $6::int, $7::text, $8::int, $9::int,
+                 VALUES ($1::text::uuid, $2::text, $3::text, $4::text || ':' || clock_timestamp()::text, $5::text::jsonb, $6::int, $7::text, $8::int, $9::int,
                          $10::text, $11::text, $12::text::jsonb, clock_timestamp())
                  ON CONFLICT (owner_id, request_key) DO NOTHING
                  RETURNING {}",
