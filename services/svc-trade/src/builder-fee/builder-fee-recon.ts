@@ -430,7 +430,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
   const volumeGaps: BuilderFeeVolumeGap[] = [];
   for (const fill of [...inPeriod].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId))) {
     const rate = fill.venueClientOrderId === null ? undefined : rates.get(fill.venueClientOrderId);
-    if (rate === undefined && fill.builderFee <= 0n) continue;
+    if (rate === undefined) continue;
     const market = markets.get(fill.symbol);
     const expected = rate === undefined ? 0n : market ? expectedBuilderFee(fill, market, rate) : null;
     const reason: BuilderFeeVolumeGapReason | null =
