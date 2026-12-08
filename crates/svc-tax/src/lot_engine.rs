@@ -312,7 +312,7 @@ impl Book {
     /// `pick`: the index the method draws next, `None` when HIFO meets a lot with no basis.
     fn pick(&self, open: &[usize], method: EngineMethod) -> Option<usize> {
         match method {
-            EngineMethod::Lifo => return Some(open.len().saturating_sub(1)),
+            EngineMethod::Lifo => return Some(open.len()),
             EngineMethod::Hifo => {}
             _ => return Some(0),
         }
