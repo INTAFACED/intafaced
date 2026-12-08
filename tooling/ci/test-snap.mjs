@@ -231,7 +231,9 @@ export function prune(file, src, candidates) {
 }
 
 const SOURCE = /\.[cm]?[jt]sx?$/;
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
+// `vi.importActual('./x.test.js')`, `vi.mock('./x')` and the like load a file too (Sol's read, ps#4594).
+const SPECIFIER =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\b(?:importActual|importMock|mock|doMock|unmock)\s*(?:<[^>]*>)?\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 
 /** The repo path a relative specifier in `from` names, `.js` read as its `.ts`/`.tsx` source, or null. */
 export function resolveSpecifier(from, spec, exists) {
@@ -514,8 +516,20 @@ function main() {
   const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));
   const runMin = Math.min(...Object.values(catches.catches).flatMap((v) => [...String(v).matchAll(/run (\d+)/g)].map((m) => Number(m[1]))));
   const subjects = carrySubjects(
-    subjectsSince(git(['log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout),
-    renamesOf(git(['log', '--reverse', '-M', '--diff-filter=R', '--name-status', '--format=', `--since=${catches.since}`]).stdout),
+    subjectsSince(git(['-c', 'core.quotePath=false', 'log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout),
+    renamesOf(
+      git([
+        '-c',
+        'core.quotePath=false',
+        'log',
+        '--reverse',
+        '-M',
+        '--diff-filter=R',
+        '--name-status',
+        '--format=',
+        `--since=${catches.since}`,
+      ]).stdout,
+    ),
   );
   const shown = new Map();
   for (const f of listed) {

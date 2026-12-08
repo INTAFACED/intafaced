@@ -377,7 +377,18 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
 
   const have = new Set(git(['ls-files']).split('\n'));
   const renames = renamesOf(
-    git(['log', '--reverse', '-M', '--diff-filter=R', '--name-status', '--format=', `--since=${new Date(since).toISOString()}`, 'HEAD']),
+    git([
+      '-c',
+      'core.quotePath=false',
+      'log',
+      '--reverse',
+      '-M',
+      '--diff-filter=R',
+      '--name-status',
+      '--format=',
+      `--since=${new Date(since).toISOString()}`,
+      'HEAD',
+    ]),
   );
   return {
     repo,
@@ -411,7 +422,18 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const record = JSON.parse(readFileSync(arg('list'), 'utf8'));
     const log = execFileSync(
       'git',
-      ['log', '--reverse', '-M', '--diff-filter=R', '--name-status', '--format=', `--since=${record.since}`, 'HEAD'],
+      [
+        '-c',
+        'core.quotePath=false',
+        'log',
+        '--reverse',
+        '-M',
+        '--diff-filter=R',
+        '--name-status',
+        '--format=',
+        `--since=${record.since}`,
+        'HEAD',
+      ],
       {
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,

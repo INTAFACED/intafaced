@@ -388,3 +388,18 @@ test('a test kept for its bug keeps the test file it imports, and that one its o
     for (const f of more) named.add(f);
   assert.deepEqual([...named].sort(), ['src/deeper.test.ts', 'src/helper.test.ts']);
 });
+
+test('a kept test loading a test file through vitest (vi.importActual, vi.mock) keeps it (Sol, ps#4594)', () => {
+  const text = {
+    'src/root.test.ts':
+      "const h = await vi.importActual<typeof import('./helper.test.js')>('./helper.test.js');\nvi.mock('./mocked.test');\n",
+    'src/helper.test.ts': '',
+    'src/mocked.test.ts': '',
+    'src/alone.test.ts': '',
+  };
+  const isFile = (p) => p in text;
+  assert.deepEqual(
+    namedTests(['src/helper.test.ts', 'src/mocked.test.ts', 'src/alone.test.ts'], ['src/root.test.ts'], (f) => text[f], isFile),
+    ['src/helper.test.ts', 'src/mocked.test.ts'],
+  );
+});

@@ -103,3 +103,29 @@ test('a catch follows its file through each rename since, and an uncaught file s
     ['a/new.test.ts'],
   );
 });
+
+// A path git quotes (`"src/caf\303\251.test.ts"`) is read as the file's name, so its catch follows the rename (Sol's
+// read, ps#4594).
+test('free follows a rename from a name git would quote', async () => {
+  const { mkdtempSync, writeFileSync, mkdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'catches-'));
+  const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  g('init', '-q');
+  mkdirSync(join(dir, 'src'));
+  writeFileSync(join(dir, 'src', 'café.test.ts'), "it('x', () => {});\n");
+  g('add', '.');
+  g('commit', '-qm', 'add');
+  g('mv', 'src/café.test.ts', 'src/cafe.test.ts');
+  g('commit', '-qm', 'move');
+  const list = join(dir, 'list.json');
+  writeFileSync(
+    list,
+    JSON.stringify({ since: '2000-01-01T00:00:00.000Z', catches: { 'src/café.test.ts': '2026-12-01T00:00:00Z caught #1' } }),
+  );
+  const script = new URL('./test-catches.mjs', import.meta.url).pathname;
+  const out = execFileSync(process.execPath, [script, 'free', '--list', list], { cwd: dir, encoding: 'utf8' });
+  assert.equal(out.trim(), '');
+});
