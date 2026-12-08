@@ -142,7 +142,7 @@ function ComponentRow({ row, uptimeDays }: { row: Component; uptimeDays: number 
       <p className="lt-hint">
         {row.basis === 'reading' && row.reading ? (
           <>
-            {copy.t('basis_reading')} {row.reading.source} {copy.t('readingAt')} {whenUtc(row.reading.observedAt)}
+            {copy.t('basis_reading')} {row.reading.source}
           </>
         ) : (
           copy.t(`basis_${row.basis}` as CopyKey)
