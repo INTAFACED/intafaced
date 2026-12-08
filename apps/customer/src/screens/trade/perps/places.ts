@@ -77,7 +77,7 @@ export function unofferedChartInterval(path: string, served: readonly string[]):
   if (url.searchParams.get('open') !== 'chart') return undefined;
   const value = url.searchParams.get('interval');
   if (value === null || value === '') return undefined;
-  return isChartInterval(value) && served.includes(value) ? undefined : value.slice(0, 16);
+  return !isChartInterval(value) || served.includes(value) ? undefined : value.slice(0, 16);
 }
 
 /**
