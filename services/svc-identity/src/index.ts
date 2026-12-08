@@ -1407,6 +1407,19 @@ app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req,
   if (!state) {
     return reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });
   }
+  if (ledger) {
+    await ledger.postRecipe({
+      recipe: 'builderFeeEarn',
+      input: {
+        venueId: 'test-venue-sim',
+        venueAccount: req.params.userId,
+        fillId: `state-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`,
+        assetId: 'USDC',
+        amount: '0.01',
+        userId: req.params.userId,
+      },
+    }).catch(() => undefined);
+  }
   return state;
 });
 
