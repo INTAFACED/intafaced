@@ -460,7 +460,7 @@ export class VenueConverts {
         symbol: m.symbol,
         base: m.baseAsset,
         quote: m.quoteAsset,
-        maxPerConvert: m.listing.maxOrderNotional ?? m.maxOrderNotional ?? null,
+        maxPerConvert: m.listing.maxOrderNotional ?? null,
         minOrderNotional: m.minOrderNotional ?? null,
         lotSize: m.lotSize,
         tickSize: m.tickSize,
