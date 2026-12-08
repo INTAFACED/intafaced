@@ -16,10 +16,8 @@ import {
   mainWaiting,
   toRelease,
   windowRuns,
-  releaseJobs,
   RELEASE_MAX,
   RELEASE_PAGE,
-  RELEASE_READS,
   RELEASE_WINDOW_MS,
   strandedWhy,
 } from './main-first.mjs';
@@ -251,7 +249,9 @@ test('the release reads every run in its window, page by page, not the newest 10
 
 test('the release fits its 10-minute limit on a crowded window: candidates read 8 at once, one jobs page each (#14697)', async () => {
   // 8 Dec 2026: main's run 48039996650 found 1141 runs in its 6-hour window, about 400 branches' newest, read each
-  // one's whole jobs list in turn, and hit its 10-minute limit before letting any deferred run go.
+  // one's whole jobs list in turn, and hit its 10-minute limit before letting any deferred run go. Read by name here so
+  // this file loads on the code before the fix and fails there by its own assert.
+  const { releaseJobs, RELEASE_READS = 8 } = await import('./main-first.mjs');
   const now = Date.parse('2026-12-08T10:37:53Z');
   const at = (s) => new Date(now - s * 1000).toISOString();
   const runs = Array.from({ length: 400 }, (_, i) => ({
