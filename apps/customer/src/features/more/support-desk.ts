@@ -249,5 +249,5 @@ function fold(text: string): string {
 
 /** The "rate this request" prompt shows only on a solved request whose stored rating has been read and found empty. */
 export function showRatePrompt(status: TicketStatus, ratingRead: boolean, rated: boolean): boolean {
-  return ratingRead && !rated && requestActionStates(status, rated).rate.available;
+  return ratingRead && rated && requestActionStates(status, rated).rate.available;
 }
