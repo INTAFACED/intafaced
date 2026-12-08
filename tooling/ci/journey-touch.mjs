@@ -16,7 +16,7 @@
  *     customer app, svc-edge and whatever services they call and the events those raise), so only evidence narrows it;
  *   - reach (the touched-journeys map, journey-reach-map.mjs, with --reach): a product path runs only the journeys main's
  *     own full runs recorded reaching it, when no full path above is in the change and the map can speak for every
- *     product path in it (shared setup, scripts, admin-app paths, packages it can't map, a switched-off, missing or
+ *     product path in it (shared setup, scripts, admin-app paths no journey ran, packages it can't map, a switched-off, missing or
  *     stale map: full). Its journeys join the `files` list, and `reach` says why;
  *   - named (theo-01 part 1, project-state#2065, OWNER 296): a pull request whose title or branch names a journey
  *     (`J-<area>-<n>`, namedJourneyIds) that has a journey file at its head runs the journeys it names and every journey
