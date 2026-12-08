@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button, EmptyState } from '../shared/ui';
 import { safeReturnTo } from './navigation';
-import { useReturnLocation, currentReturnLocation } from './location';
+import { useReturnLocation } from './location';
 import { appCopy } from './app-copy';
 
 /** The sign-in link that brings the visitor back to `returnTo`, or to the address they were on. */
@@ -13,7 +13,7 @@ function RoomSignIn({ children, returnTo }: { children: ReactNode; returnTo?: st
       href={`/login?redirect=${encodeURIComponent(safeReturnTo(returnTo ?? current))}`}
       onClick={(event) => {
         // Native hashchange is queued; capture again at link activation.
-        event.currentTarget.href = `/login?redirect=${encodeURIComponent(safeReturnTo(returnTo ?? currentReturnLocation()))}`;
+        event.currentTarget.href = `/login?redirect=${encodeURIComponent(safeReturnTo(returnTo))}`;
       }}
     >
       {children}
