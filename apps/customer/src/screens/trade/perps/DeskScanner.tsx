@@ -539,7 +539,7 @@ export function DeskScanner({
   };
   const start = startOf(sort);
   const idle = sort === undefined && narrowed.length === 0;
-  const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
+  const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(market.symbol));
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
   const offered = columnsFor(kind);
   const chips = (
