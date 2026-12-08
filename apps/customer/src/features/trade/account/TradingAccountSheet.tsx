@@ -118,7 +118,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
           {/* The trading account's statement, from the venue's own records: its liquidations and fees too (J-derivatives-26 #7). */}
           <TradingStatement status={status} owner={owner} />
         </section>
-        <SpendingGroup revision={revision} spaces={spaces} />
+        <SpendingGroup revision={revision} spaces={spaces} owner={owner} venueId={primary.id} />
       </div>
       <MoveIn
         owner={owner}
@@ -339,9 +339,27 @@ function useSpendingSpaces(revision: number) {
   return usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `spending:${userId}:${revision}`, READ_EVERY_MS);
 }
 
-function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnType<typeof useSpendingSpaces> }) {
+function SpendingGroup({
+  revision,
+  spaces,
+  owner,
+  venueId,
+}: {
+  revision: number;
+  spaces: ReturnType<typeof useSpendingSpaces>;
+  owner: string;
+  venueId: string | undefined;
+}) {
   const { t } = tradingAccountCopy.useCopy();
   const { api, userId } = useSession();
+  const venueApi = useVenueApi();
+  // Spot holdings bought on the venue count as spendable once the partner can convert them.
+  const spot = usePolled(
+    (signal) => venueApi.balances(owner, signal, undefined, venueId),
+    `spending:spot:${owner}:${venueId ?? ''}:${revision}`,
+    VENUE_POLL_MS,
+  );
+  const spotRows = (spot.data?.value ?? []).filter((b) => b.asset !== MOVE_ASSET && Number(b.total) > 0);
   const cards = usePolled(
     async (signal) => {
       const listed = await api.call(BANK_CARDS_LIST, { limit: 50 }, { signal });
@@ -382,6 +400,14 @@ function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnT
                 <td>{space.kind === 'primary' ? t('mainAccount', { asset: space.assetId }) : space.name}</td>
                 <td className="lt-mono" data-cell="balance">
                   {displayAmount(space.balance, 2)} {space.assetId}
+                </td>
+              </tr>
+            ))}
+            {spotRows.map((b) => (
+              <tr key={`spot:${b.asset}`} data-space={`spot:${b.asset}`}>
+                <td>{t('mainAccount', { asset: b.asset })}</td>
+                <td className="lt-mono" data-cell="balance">
+                  {displayAmount(b.total, 2)} {b.asset}
                 </td>
               </tr>
             ))}
