@@ -686,7 +686,7 @@ export class VenueConverts {
           side,
           amount: size,
           price: ask.price,
-          timeInForce: 'GTC',
+          timeInForce: 'IOC',
           clientOrderKey: limitConvertKey(owner, ask.limitKey),
         }),
       },
