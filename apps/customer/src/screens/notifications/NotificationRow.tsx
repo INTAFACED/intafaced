@@ -117,6 +117,7 @@ export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { 
   return (
     <div data-slot="state-block" data-kind="error" role="alert" className="lt-refusal" data-refusal="unreachable">
       <p className="lt-refusal-title">{copy.t('Couldn’t load your notifications.')}</p>
+      {failure.code || failure.status ? <p className="lt-ref">{failure.code ?? failure.status}</p> : null}
       <Button tone="secondary" onClick={onRetry}>
         {copy.t('Try again')}
       </Button>
