@@ -158,7 +158,7 @@ export function VenueSpotDesk({
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
   const { rates, feeLine } = useTicketRates(market, status);
   async function cancel(order: VenueOrder): Promise<CancelOutcome> {
-    if (!order.venueClientOrderId) return 'refused';
+    if (!order.venueClientOrderId || (market.status != null && market.status !== 'trading' && market.status !== 'limit_only')) return 'refused';
     const key = placedKeys?.get(order.venueClientOrderId) ?? cancelledKeys.find((c) => c.clientOrderId === order.venueClientOrderId)?.key;
     if (!key) {
       // An order this page did not place (another tab or device): named by the venue's client id, where the venue
