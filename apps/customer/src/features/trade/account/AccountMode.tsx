@@ -175,7 +175,7 @@ export function AccountModePanel({
           </p>
           {known.mode === 'standard' ? (
             <div className="lt-grid">
-              <Balances rows={known.spot ?? []} title={t('spotTitle')} name="spot" t={t} />
+              <Balances rows={(known.spot ?? []).filter((b) => b.asset === USDC)} title={t('spotTitle')} name="spot" t={t} />
               <Balances rows={known.perps ?? []} title={t('perpsTitle')} name="perps" t={t} />
             </div>
           ) : (
