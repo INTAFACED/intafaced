@@ -124,7 +124,7 @@ function parseAccountRow(raw: unknown, prefix: string): DeskAccountRow | null {
     purpose: r.purpose,
     debits: r.debits as string,
     credits: r.credits as string,
-    balance: r.balance as string,
+    balance: r.credits as string,
     postings: r.postings,
   };
 }
