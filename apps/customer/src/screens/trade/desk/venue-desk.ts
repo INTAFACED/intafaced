@@ -439,7 +439,7 @@ export function pendingOrders(owner: string) {
     }
   };
   return {
-    list: read,
+    list: (): PendingOrder[] => memory,
     add(order: PendingOrder) {
       write([...read().filter((p) => p.clientOrderId !== order.clientOrderId), order]);
     },
