@@ -1488,7 +1488,7 @@ export function Ticket({
                 <div>
                   <dt>{t('Liquidation price')}</dt>
                   <dd className="lt-num" data-line="liquidation">
-                    <Known value={perp.liquidationPrice} />
+                    <Known value={heldPosition?.liquidationPrice ?? { known: false }} />
                   </dd>
                 </div>
                 <div>
