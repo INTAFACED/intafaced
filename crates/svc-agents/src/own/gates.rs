@@ -323,7 +323,7 @@ pub fn consent_granted(
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
             "SELECT true FROM agents.own_agent_consents
-              WHERE owner_id = $1::text AND agent_id = $2::text::uuid AND data_class = $3::text AND revoked_at IS NULL",
+              WHERE owner_id = $1::text AND agent_id = $2::text::uuid AND data_class = $3::text",
             &[&owner_id, &agent_id, &data_class],
         )?)
     })?;
