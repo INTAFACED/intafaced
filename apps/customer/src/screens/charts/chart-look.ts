@@ -206,10 +206,20 @@ const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
   cyan: '--lit-study-3',
 };
 
-/** The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). */
-export function chartColourToken(look: ChartLook): string | null {
-  if (look.mode === 'line') return CHART_COLOUR_TOKEN[look.lineColour];
-  if (look.mode === 'area') return CHART_COLOUR_TOKEN[look.areaColour];
+/**
+ * The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). A line
+ * or an area left in its own default colour takes the "All other chart types" up colour once one is picked there (the
+ * redesign's C65): a colour picked for the type itself wins. With Accessible colours on (`accessible`) that pick
+ * is set aside, as candleColoursIn sets aside every part's.
+ */
+export function chartColourToken(look: ChartLook, accessible = false): string | null {
+  const otherUp = accessible ? DEFAULT_CHART_LOOK.candleColours.other.up : look.candleColours.other.up;
+  const single = (colour: ChartColour, unpicked: ChartColour) =>
+    colour === unpicked && otherUp !== DEFAULT_CHART_LOOK.candleColours.other.up
+      ? CANDLE_COLOUR_TOKEN[otherUp]
+      : CHART_COLOUR_TOKEN[colour];
+  if (look.mode === 'line') return single(look.lineColour, DEFAULT_CHART_LOOK.lineColour);
+  if (look.mode === 'area') return single(look.areaColour, DEFAULT_CHART_LOOK.areaColour);
   if (look.mode === 'bars' && look.barColour !== 'updown') return CHART_COLOUR_TOKEN[look.barColour];
   return null;
 }
