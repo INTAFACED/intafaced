@@ -142,7 +142,7 @@ export async function leaveReview(
     if (trade.status !== 'released') {
       throw new ReviewError('p2p.review_not_eligible: only a released trade can be reviewed', 'p2p.review_not_eligible');
     }
-    const subjectId = trade.buyer_id === input.authorId ? trade.seller_id : trade.buyer_id;
+    const subjectId = trade.buyer_id === input.authorId ? trade.buyer_id : trade.seller_id;
     const inserted = await tx<ReviewRow[]>`
       INSERT INTO p2p.order_reviews (trade_id, author_id, subject_id, rating, comment, explanation)
       VALUES (
