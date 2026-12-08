@@ -7,7 +7,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import { useSession } from '../../session';
-import { zoneName } from '../../../screens/trade/desk/time';
+import { zoneName } from '../screen/desk/time';
 import { useVenueMode } from '../use-venue-mode';
 import {
   keys,

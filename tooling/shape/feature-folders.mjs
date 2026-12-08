@@ -40,13 +40,15 @@ const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screen
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
 const TEXT = /\.(?:[cm]?[jt]sx?|css|html|jsonc?|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
-// Files that record the past: a changed journey test voids its proof, a CI fixture is a recorded diff, and the reach map is
-// built from main's own runs (journey-reach-map.mjs checks it against them). This script and its test name folders as
+// Files that record the past: a changed journey test voids its proof, a CI fixture is a recorded diff, the reach map is
+// built from main's own runs (journey-reach-map.mjs checks it against them), and the 90-day list names a renamed test
+// under the name it was caught by (test-catches.mjs, regenerated, never edited). This script and its test name folders as
 // examples: rewriting them turned the test's own case into one that proves nothing.
 const KEEP = [
   /^apps\/customer\/tests\/real-app\/J-[^/]+\.pw\.mjs$/u,
   /^tooling\/ci\/fixtures\//u,
   /^tooling\/ci\/journey-reach-map\.json$/u,
+  /^tooling\/ci\/test-catches\.json$/u,
   /^tooling\/shape\/feature-folders(?:\.test)?\.mjs$/u,
 ];
 

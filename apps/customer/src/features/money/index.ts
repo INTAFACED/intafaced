@@ -19,3 +19,4 @@ export { standingCopy } from './screen/standing-copy';
 export { type HomeHolding, type HomePortfolio, moneyUnitOf, useDisplayRate, useHomePortfolio } from './screen/portfolio-source';
 export { type PartnerRead, usePartnerStanding, useStanding } from './screen/standing-data';
 export { useLotBook, useValueOverTime } from './screen/pnl-source';
+export { withdrawStepUpCopy } from './withdraw-step-up-copy';

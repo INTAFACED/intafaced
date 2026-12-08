@@ -38,7 +38,7 @@ vi.mock('./venue/venue-words', async (original) => ({
 
 const { SubAccountsPanel } = await import('./venue/SubAccounts');
 const { SubAccounts } = await import('./positions/AllVenuesPositions');
-const { MarketMarginStep } = await import('../../screens/trade/futures/VenueFuturesDesk');
+const { MarketMarginStep } = await import('./screen/futures/VenueFuturesDesk');
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;

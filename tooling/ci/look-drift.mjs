@@ -389,7 +389,6 @@ function litRooms() {
       '-E',
       '^\\s*(import\\b.*|\\}\\s*)from\\s+[\'"]@intafaced/ui/(src/)?lit\\b',
       '--',
-      'apps/customer/src/screens',
       'apps/customer/src/features',
     ]);
   } catch (error) {
