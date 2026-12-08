@@ -1569,7 +1569,7 @@ function MadeAgentOpen({ agent, children }: { agent: OwnAgent; children?: ReactN
   const [opened, setOpened] = useState<string | null>(null);
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  const off = loaded.resource.status === 'ready' ? loaded.resource.data.status !== 'active' : null;
+  const off = loaded.resource.status === 'ready' ? loaded.resource.data.status === 'disabled_by_kind' : null;
   async function open() {
     setBusy(true);
     setRefused(null);
@@ -1582,7 +1582,7 @@ function MadeAgentOpen({ agent, children }: { agent: OwnAgent; children?: ReactN
     <>
       <td>
         <Read resource={loaded.resource} retry={loaded.reload}>
-          {(view) => <span data-testid="agent-status">{t(view.status === 'active' ? 'status_active' : 'status_disabled')}</span>}
+          {(view) => <span data-testid="agent-status">{t(view.status !== 'disabled_by_kind' ? 'status_active' : 'status_disabled')}</span>}
         </Read>
       </td>
       <td>
