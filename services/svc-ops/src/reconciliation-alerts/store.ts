@@ -730,7 +730,7 @@ export class ReconciliationAlertStore {
         count(a.id) FILTER (WHERE a.state = 'open')::int AS open,
         count(a.id) FILTER (WHERE a.state = 'acknowledged')::int AS acknowledged
         FROM ops.reconciliation_periods p
-        LEFT JOIN ops.reconciliation_alerts a ON a.control_id = p.control_id AND a.period_start = p.period_start
+        JOIN ops.reconciliation_alerts a ON a.control_id = p.control_id AND a.period_start = p.period_start
        WHERE (${input.controlId ?? null}::uuid IS NULL OR p.control_id = ${input.controlId ?? null}::uuid)
        GROUP BY p.control_id, p.period_start
        ORDER BY p.period_start DESC, p.control_id ASC
