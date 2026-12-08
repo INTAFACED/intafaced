@@ -212,7 +212,7 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
       </dl>
 
       <ol aria-label={t('Journal fills caption')} className="lt-stack-tight">
-        {trade.fills.map((f) => (
+        {trade.fills.filter((f) => f.opening || f === trade.fills.filter((x) => !x.opening).at(-1)).map((f) => (
           <li
             key={`${f.fillId}:${f.opening ? 'open' : 'close'}`}
             data-testid="journal-fill"
