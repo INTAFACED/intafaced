@@ -1888,7 +1888,7 @@ export class AuthService {
       throw new AuthError('Second step required', 'auth.mfa_required', {
         secondStep: {
           totp: user.totp_secret !== null,
-          passkey: passkeyStep ? await this.secondStepChallenge(user.id, signinPasskeys) : null,
+          passkey: passkeyStep && user.totp_secret === null ? await this.secondStepChallenge(user.id, signinPasskeys) : null,
         },
       });
     }
