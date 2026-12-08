@@ -1,6 +1,6 @@
 // volt-room: /trade/news
 // volt-room: /trade/calendar
-import { TradeSubNav } from '../../../screens/trade/TradeSubNav';
+import { TradeSubNav } from '../screen/TradeSubNav';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { CheckField, ReadingTemplate, SelectField, TextField } from '@intafaced/ui/lit/templates';

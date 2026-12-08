@@ -29,7 +29,7 @@ import { feeShown } from './fee-rates';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
-import { useDeskView } from '../../../screens/trade/futures/desk-view';
+import { useDeskView } from '../screen/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
@@ -619,7 +619,7 @@ export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<Venue
 }
 
 /**
- * The new perp desk's look for a venue table (screens/trade/perps): the person arranges it (columns, sort, filters:
+ * The new perp desk's look for a venue table (features/trade/screen/perps): the person arranges it (columns, sort, filters:
  * `useDeskTable`), and its own empty state stands in for the quiet line. Absent, the table is today's.
  */
 export interface DeskTableLook {

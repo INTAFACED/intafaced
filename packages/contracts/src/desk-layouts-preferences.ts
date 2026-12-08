@@ -67,7 +67,7 @@ export type DeskLinkContext = z.infer<typeof deskLinkContextSchema>;
 
 /**
  * Panel link groups: each panel may join one colour group, and each group carries one market; a change in one
- * member reaches every member of its group and none outside it (`apps/customer/src/screens/trade/desk/link-groups.ts`).
+ * member reaches every member of its group and none outside it (`apps/customer/src/features/trade/screen/desk/link-groups.ts`).
  * Saved with the layout; the server only stores it.
  */
 export const deskLinksSchema = z
@@ -100,7 +100,7 @@ export const deskLinksSchema = z
   );
 export type DeskLinks = z.infer<typeof deskLinksSchema>;
 
-/** The desk's widget workspace, as `apps/customer/src/screens/trade/desk/workspace.ts` draws it. Widths are rem. */
+/** The desk's widget workspace, as `apps/customer/src/features/trade/screen/desk/workspace.ts` draws it. Widths are rem. */
 export const deskWorkspaceV1Schema = z
   .object({
     v: z.literal(1),

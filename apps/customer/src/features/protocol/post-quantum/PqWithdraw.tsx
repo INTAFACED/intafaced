@@ -29,6 +29,8 @@ const READ_BACK_TRIES = 60;
 /** How often the list looks at the clock, so an address turns usable on screen when its wait ends. */
 const TICK_MS = 5_000;
 
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+
 /** The venue's send that this withdrawal made: after the ones listed before it, to the same address, of the same amount. */
 function sendOf(departures: readonly Departure[], sent: { to: string; amount: string; before: number }): Departure | null {
   const wei = weiOf(plainDecimal(sent.amount));
@@ -53,7 +55,8 @@ interface Pending {
  * withdrawal addresses, within the day's limit, approved by one of their passkeys on the signing page. The account sends
  * it as the venue's own spot send; it shows as pending once the chain reports the account asked, and as done only once
  * the venue lists the send, with any fee the venue took for opening the receiving account. INTAFACED holds, moves and
- * signs nothing.
+ * signs nothing. An address not on the list, more than is left of the day's limit, or a signature that is not one of their
+ * passkeys' is refused by the account, named in the room's words, and nothing moves (#7).
  */
 export function PqWithdraw(props: {
   api: ApiClient;
@@ -79,6 +82,7 @@ export function PqWithdraw(props: {
     `pq-departures:${owner}:${ready ? 'on' : 'off'}:${epoch}`,
   );
   const [amount, setAmount] = useState('');
+  const [other, setOther] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [back] = useState(() => {
@@ -88,13 +92,24 @@ export function PqWithdraw(props: {
   });
   const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
 
-  const refused = (title: string, failure: Failed) =>
+  /** The account's refusal of a withdrawal, named in the room's own words (J-wallet-27 #7); anything else as the service said it. */
+  const refused = (title: string, failure: Failed) => {
+    const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;
+    const named: Record<string, string | null> = {
+      'protocol.pq_address_not_listed': t('withdrawNotListedBody'),
+      'protocol.pq_address_waiting': t('withdrawWaitingBody'),
+      'protocol.pq_withdraw_amount': t('withdrawAmountBody'),
+      'protocol.pq_withdraw_over_limit': left ? t('withdrawOverLimitBody', { left }) : null,
+      'protocol.pq_signature': t('withdrawSignatureBody'),
+      'protocol.pq_account_expired': t('withdrawExpiredBody'),
+    };
     onRefusal({
       variant: 'refused',
       title,
-      body: failure.message && failure.code ? failure.message : t('otherBody'),
+      body: (failure.code ? named[failure.code] : null) ?? (failure.message && failure.code ? failure.message : t('otherBody')),
       ...(failure.code ? { reference: failure.code } : {}),
     });
+  };
 
   async function once(what: string, work: () => Promise<void>) {
     setBusy(what);
@@ -106,6 +121,7 @@ export function PqWithdraw(props: {
   /** The account's prepared fields, then the signing page, where one passkey approves exactly this send. */
   const ask = (to: string) =>
     once(`withdraw:${to.toLowerCase()}`, async () => {
+      if (!ADDRESS.test(to)) return onRefusal({ variant: 'refused', title: t('addressBadTitle'), body: t('addressBadBody') });
       const value = canonicalAmount(amount);
       if (!ready || value === null || weiOf(value) === null || !/[1-9]/.test(value))
         return onRefusal({ variant: 'refused', title: t('withdrawAmountTitle'), body: t('withdrawAmountBody') });
@@ -200,6 +216,16 @@ export function PqWithdraw(props: {
               </li>
             ))}
           </ul>
+          <div data-pq-withdraw-other>
+            <Field label={t('withdrawOther')} value={other} onChange={(e) => setOther(e.target.value.trim())} />
+            <Button
+              disabled={busy !== null}
+              aria-busy={busy === `withdraw:${other.toLowerCase()}` || undefined}
+              onClick={() => void ask(other)}
+            >
+              {t('withdrawToOther')}
+            </Button>
+          </div>
         </>
       ) : (
         <p data-pq-door="off">{door.resource.status === 'loading' ? '…' : t('withdrawDoorOff')}</p>

@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { MONEY_JOB } from './ci-jobs-seal.mjs';
 
-const DESK_CONFIG = 'apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs';
-const DESK_DIR = 'apps/customer/src/screens/trade/perps/desk-fit';
+const DESK_CONFIG = 'apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs';
+const DESK_DIR = 'apps/customer/src/features/trade/screen/perps/desk-fit';
 const WORKFLOW = '.github/workflows/customer-money-browser.yml';
 const yml = readFileSync(new URL(`../../${WORKFLOW}`, import.meta.url), 'utf8');
 /** The text of the job whose id is `id` (two-space indent under `jobs:`), up to the next job. */
@@ -23,7 +23,7 @@ const jobText = (id) => {
   const next = yml.slice(at + 1).search(/\n {2}[\w-]+:\n/);
   return next < 0 ? yml.slice(at) : yml.slice(at, at + 1 + next);
 };
-const DESK_STEP = /--config apps\/customer\/src\/screens\/trade\/perps\/perps-fit\.playwright\.config\.mjs/;
+const DESK_STEP = /--config apps\/customer\/src\/features\/trade\/screen\/perps\/perps-fit\.playwright\.config\.mjs/;
 
 test('the perp desk frame checks run three at a time, and one shard each when PERPS_FIT_SHARD names it (#13967, #14094)', async () => {
   const load = async (shard) => {

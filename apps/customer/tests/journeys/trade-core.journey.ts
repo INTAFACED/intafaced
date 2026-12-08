@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CONFLICT_CODE, resendOrder } from '../../src/screens/trade/desk/resend';
+import { CONFLICT_CODE, resendOrder } from '../../src/features/trade/screen/desk/resend';
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { newCustomer, fund, ledgerAvailable, until, type Customer } from './stack';
 

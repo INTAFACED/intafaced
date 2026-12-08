@@ -4,7 +4,7 @@
  * with them its chain, expiry picker and price keys draw for pictures and the desk-parity reading. Every symbol
  * starts with `TEST-`, every contract is paper and every figure is TEST.
  */
-import { testChain } from '../../src/screens/trade/options/fixtures.ts';
+import { testChain } from '../../src/features/trade/screen/options/fixtures.ts';
 
 /** The TEST option contracts the markets read lists after the recorded markets. */
 const OPTION_MARKETS = testChain;

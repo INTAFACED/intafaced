@@ -4,7 +4,7 @@ import { spotOrderTypesSchema } from '@intafaced/contracts/spot-order-types';
 import { ALGO_API_STATES } from '@intafaced/contracts/trade-call-schemas';
 import { useSession } from '../../session';
 import { venueCopy } from '../../trade';
-import { deskCopy } from '../../../screens/trade/desk/copy';
+import { deskCopy } from '../../trade';
 import { useRead } from '../use-read';
 import { acceptedCells, refusedName } from './order-types-view';
 import { tradingApiCopy } from './trading-api-copy';
