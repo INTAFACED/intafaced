@@ -142,7 +142,7 @@ export function AgentsCatalogue({
                   ) : parked ? (
                     // An agent no customer can open yet stays in the catalogue with its open button off, and the card
                     // names its blocker beside it.
-                    <Button tone="primary" disabled aria-describedby={`agent-blocker-${agent.id}`}>
+                    <Button tone="primary" disabled={usable} aria-describedby={`agent-blocker-${agent.id}`}>
                       <Copy k="openSession" />
                     </Button>
                   ) : null}
