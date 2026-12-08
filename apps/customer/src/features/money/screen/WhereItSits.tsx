@@ -278,7 +278,7 @@ function Read({
             change={<WhereHoldingsChange owner={owner} prices={prices} hidden={hideBalances} t={t} />}
           />
           <WalletSource owner={owner} network={network} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
-          {partner.state === 'none' ? null : (
+          {partner.state === 'none' || partner.state === 'read' ? null : (
             <PartnerSource read={partner} valued={part('partner')} hidden={hideBalances} t={t} onWithdraw={onWithdraw} />
           )}
           <section className="lt-stack" aria-labelledby="assets-recent-title" data-testid="assets-recent">
