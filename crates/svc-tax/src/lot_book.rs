@@ -21,7 +21,7 @@ use crate::time::Instant;
 pub const TAX_TERM_RULE_UNSET: &str = "tax.term_rule_unset";
 pub const INDICATOR_LABEL: &str = "indicator_not_tax_advice";
 /// `DEFAULT_LOT_BOOK_METHOD`.
-pub const DEFAULT_LOT_BOOK_METHOD: EngineMethod = EngineMethod::Fifo;
+pub const DEFAULT_LOT_BOOK_METHOD: EngineMethod = EngineMethod::Lifo;
 
 /// `PAR_ASSETS`: counted as exactly 1 USD.
 pub fn is_par(asset_id: &str) -> bool {
