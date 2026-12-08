@@ -38,7 +38,7 @@ export type FrozenFlag = 0 | 1;
 export type AccountStatus = 'active' | 'frozen' | 'closed';
 
 /** Read scopes a frozen account keeps. Place (`trade:write`) is not one of them. */
-export const FROZEN_READ_SCOPES = ['identity:read', 'ledger:read', 'trade:read'] as const;
+const FROZEN_READ_SCOPES = ['identity:read', 'ledger:read', 'trade:read'] as const;
 
 export interface SubAccountRow {
   id: string;
@@ -132,7 +132,7 @@ function asStatus(value: string): AccountStatus {
 }
 
 /** True only for an unsigned canonical zero (`0`, `0.00`). Anything else still needs a withdrawal. */
-export function availableIsFlat(available: string): boolean {
+function availableIsFlat(available: string): boolean {
   if (!/^[0-9]+(\.[0-9]+)?$/.test(available)) return false;
   const [whole, frac = ''] = available.split('.');
   return /^0+$/.test(whole ?? '') && /^0*$/.test(frac);
@@ -336,62 +336,12 @@ export function admitNewOrderWhileFrozen(accountStatus: string): { admitted: fal
   return { admitted: false, code: 'auth.account_frozen' };
 }
 
-export async function logoutAllSessions(store: TradeIdentityStore, userId: string): Promise<number> {
-  return store.revokeLiveSessions(userId);
-}
-
 /** A staff unfreeze requires a live session row. Logout leaves the row revoked. */
 export async function assertStaffSessionLive(store: TradeIdentityStore, sessionId: string, officerUserId: string): Promise<void> {
   const session = await store.getSession(sessionId);
   if (!session || session.userId !== officerUserId || session.revoked) {
     throw new TradeIdentityAuthError('A revoked staff session cannot unfreeze a customer', 'auth.session_revoked');
   }
-}
-
-/**
- * Officer logout, then the lost device's unfreeze. The customer stays frozen.
- * Resting orders are not an argument of logout, and this function does not write them.
- */
-export async function lostPhoneCannotUnfreeze(
-  store: TradeIdentityStore,
-  input: {
-    officerUserId: string;
-    officerSessionId: string;
-    customerUserId: string;
-    orders: readonly RestingOrder[];
-  },
-): Promise<{
-  customerStatus: AccountStatus;
-  code: 'auth.session_revoked';
-  firstLogout: number;
-  secondLogout: number;
-  orders: readonly RestingOrder[];
-}> {
-  const before = input.orders.map((order) => ({ ...order }));
-  const firstLogout = await logoutAllSessions(store, input.officerUserId);
-  const secondLogout = await logoutAllSessions(store, input.officerUserId);
-  let refused = false;
-  try {
-    await assertStaffSessionLive(store, input.officerSessionId, input.officerUserId);
-  } catch (err) {
-    if (!(err instanceof TradeIdentityAuthError) || err.code !== 'auth.session_revoked') throw err;
-    refused = true;
-  }
-  if (!refused) {
-    throw new TradeIdentityAuthError('The lost session was still live', 'auth.session_revoked');
-  }
-  const customer = await store.getUser(input.customerUserId);
-  if (!customer) throw new TradeIdentityAuthError('User not found', 'auth.not_found');
-  if (JSON.stringify(input.orders) !== JSON.stringify(before)) {
-    throw new TradeIdentityAuthError('Officer logout must not change customer orders', 'auth.account_frozen');
-  }
-  return {
-    customerStatus: customer.status,
-    code: 'auth.session_revoked',
-    firstLogout,
-    secondLogout,
-    orders: before,
-  };
 }
 
 function num(value: unknown): number {

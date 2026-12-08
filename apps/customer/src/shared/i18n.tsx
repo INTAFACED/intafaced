@@ -231,7 +231,7 @@ function shelve(files: Partial<Record<UiLocale, [name: string, load: LanguageLoa
 (globalThis as Record<symbol, unknown>)[Symbol.for('intafaced.copy-files')] = shelve;
 
 /** Whether every catalog loaded so far has its text in this language. English always has. */
-export function copyLanguageHere(locale: UiLocale): boolean {
+function copyLanguageHere(locale: UiLocale): boolean {
   return !waiting.get(locale);
 }
 

@@ -63,7 +63,7 @@ export const TRADE_OHLCV_LIMIT_UNSET = 'trade.ohlcv_limit_unset' as const;
 export const TRADE_MARKETS_LIMIT_UNSET = 'trade.markets_limit_unset' as const;
 export const TRADE_TICKERS_LIMIT_UNSET = 'trade.tickers_limit_unset' as const;
 /** Blank / missing timeframe refuses. Never invent 1m. */
-export const TRADE_OHLCV_TIMEFRAME_UNSET = 'trade.ohlcv_timeframe_unset' as const;
+const TRADE_OHLCV_TIMEFRAME_UNSET = 'trade.ohlcv_timeframe_unset' as const;
 export interface PublicRestDeps {
   /** Listed markets page. Limit required at GET /markets — never invent 50. */
   markets(limit: number): Promise<Market[]>;
@@ -379,7 +379,7 @@ function sessionStateForMarket(
  * discover from a happy-path 200. Unnamed pot is 403 NotSupported (same class
  * as `trade.futures_disabled`) — not a retryable 503.
  */
-export const OPEN_POSITION_GATES_NOTE =
+const OPEN_POSITION_GATES_NOTE =
   'caller price 400 · cross margin 400 · leverage required 400 (no silent 1x) · unnamed profit pot 403 NotSupported';
 
 /**
@@ -756,7 +756,7 @@ const MAX_DATE_MS = 8_640_000_000_000_000;
  * Optional CCXT `since` (unix ms). Absent/empty → no filter.
  * NaN, negative or past the last Date → invalid (caller returns 400). Zero is valid (epoch).
  */
-export function parseSince(raw: unknown): { ok: true; sinceMs?: number } | { ok: false; message: string } {
+function parseSince(raw: unknown): { ok: true; sinceMs?: number } | { ok: false; message: string } {
   if (raw === undefined || raw === null || raw === '') return { ok: true, sinceMs: undefined };
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > MAX_DATE_MS) {

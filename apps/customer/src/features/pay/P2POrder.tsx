@@ -33,7 +33,7 @@ function OrderCounterparty({ pay, userId }: { pay: PersonalPayApi; userId: strin
  * after it, so nothing is called received until the record carries the settlement time. The order read carries the fee
  * frozen at take and, once released, the buyer's share after it; a record without them says the fee is not on it.
  */
-export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
+function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
   const { t } = orderCopy.useCopy();
   const fiat = `${displayAmount(trade.fiatAmount)} ${trade.fiatCurrency}`;
   const quantity = { amount: displayAmount(trade.amount), asset: trade.asset };

@@ -31,7 +31,7 @@ export function ProductImportRoom({ portal }: { portal: PortalApi }) {
  * it. Import is offered only for a file whose check found no problem, and the service checks again and writes all of it
  * or none. The file is its own key: the same file again says when it was imported and lists what it made.
  */
-export function ProductImport({ portal }: { portal: PortalApi }) {
+function ProductImport({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
   const [mode] = useCatalogMode();
