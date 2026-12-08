@@ -59,7 +59,7 @@ export async function openCompromiseCase(tx: Queryable, userId: string): Promise
 
 async function openCase(sql: Sql, userId: string): Promise<CaseRow | null> {
   const rows = await sql<CaseRow[]>`
-    SELECT id, opened_at, sessions_ended, keys_ended FROM compromise_cases WHERE user_id = ${userId} AND state = 'open'`;
+    SELECT id, opened_at, sessions_ended, keys_ended FROM compromise_cases WHERE user_id = ${userId} AND state = 'opened'`;
   return rows[0] ?? null;
 }
 
