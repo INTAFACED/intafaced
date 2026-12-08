@@ -2,8 +2,13 @@ import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedure
 import { CHART_TEMPLATES_NAMESPACE } from '@intafaced/contracts/chart-templates-preferences';
 import { DESK_LAYOUTS_NAMESPACE } from '@intafaced/contracts/desk-layouts-preferences';
 import { DESK_SETTINGS_NAMESPACE } from '@intafaced/contracts/desk-settings-preferences';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
-import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
+import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+import { ACCOUNT_DISPLAY_NAMESPACE, IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { NOTIFY_INBOX_POLICY } from '@intafaced/contracts/notify-inbox-policy';
+import { NOTIFY_ALERTS, NOTIFY_LIST } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_UNREAD_COUNT } from '@intafaced/contracts/notify-procedures';
+import { PROTOCOL_EMBEDDED_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+import { UI_VIEW_NAMESPACE } from '@intafaced/contracts/ui-view-preferences';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import type { ApiClient } from '../shared/api';
 import { primeUrl, type PrimeRead } from '../shared/api-address';
@@ -20,6 +25,15 @@ const DESK_PATHS: ReadonlySet<string> = new Set(DESK_PATH_LIST);
  * early reads). The address is the one each part sends, input for input; a read the desk no longer makes only ages out.
  */
 const DESK_READS: readonly PrimeRead[] = [
+  // The shell's, on every signed-in page: the wallet, the inbox's badge, the verification level and the view.
+  { record: PROTOCOL_EMBEDDED_WALLET_STATUS },
+  { record: NOTIFY_LIST, input: { limit: 10, unreadOnly: true } },
+  { record: NOTIFY_UNREAD_COUNT },
+  { record: NOTIFY_INBOX_POLICY },
+  { record: IDENTITY_KYC_STATUS, input: { limit: 1 } },
+  { record: IDENTITY_PREFERENCES_GET, input: { namespace: UI_VIEW_NAMESPACE } },
+  { record: IDENTITY_PREFERENCES_GET, input: { namespace: ACCOUNT_DISPLAY_NAMESPACE } },
+  // The desk's.
   { record: BANK_BUSINESS_LIST, input: { limit: 50 } },
   { path: '/venue/status' },
   { record: IDENTITY_PREFERENCES_GET, input: { namespace: DESK_SETTINGS_NAMESPACE } },
