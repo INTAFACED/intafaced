@@ -29,5 +29,6 @@ export function amendTrail(rows: readonly StoredVenueAction[], account: UserVenu
     if (!row.signature || !outcome || !outcome.definite || !outcome.accepted) continue;
     out.push({ actionKey: row.businessKey, amount: intent.amount, price: intent.price, recordedAt: outcome.asOf });
   }
-  return out.sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+  // The order's amendment as the venue last recorded it.
+  return out.sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime()).slice(-1);
 }
