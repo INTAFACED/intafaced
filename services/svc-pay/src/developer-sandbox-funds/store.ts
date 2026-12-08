@@ -47,7 +47,7 @@ export class SandboxStore {
   async fund(who: Who, requestId: string): Promise<SandboxChange> {
     const amount = this.settings.fundAmount;
     if (amount === null) {
-      throw new SandboxFundError("The owner's TEST amount per Fund is not set", 'pay.sandbox_funds_unset');
+      throw new SandboxFundError("The owner's TEST amount per Fund is not set", 'pay.sandbox_reset_cap_unset');
     }
     return this.change(who, requestId, 'fund', async (tx) => {
       await tx`
