@@ -1,6 +1,7 @@
-# The svc-dex shadow (project-state#4572): svc-dex's TypeScript service measured on a quiet runner, call by call, by a
-# native client (tooling/bench/shadow/drive-rs), beside the floors no rewrite can go under: a native loopback server, the
-# Node loopback server and the disk's fsync. Users see nothing of it; it gates nothing.
+# The svc-dex shadow (project-state#4572): the TypeScript svc-dex and its Rust port (crates/svc-dex) on a quiet runner,
+# each request sent to both by a native client (tooling/bench/shadow/drive-rs), which times each call and counts the
+# answers that differ, beside the floors no rewrite can go under: a native loopback server, the Node loopback server and
+# the disk's fsync. Both read the same native fake upstream. Users see nothing of it; it gates nothing.
 name: Dex shadow
 
 on:
@@ -10,6 +11,9 @@ on:
     paths:
       - 'tooling/bench/shadow/dex-*'
       - 'tooling/bench/shadow/drive-rs/**'
+      - 'crates/svc-dex/**'
+      - 'crates/service-kit/**'
+      - 'crates/vendor/tiny_http/**'
       - '.github/workflows/dex-shadow.yml'
 
 concurrency:
@@ -33,33 +37,42 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: Install and build svc-dex and the native client
+      - name: Install and build both svc-dex services and the native client
+        # The runner's rustup installs the toolchain rust-toolchain.toml pins.
         run: |
           pnpm install --frozen-lockfile
           pnpm exec turbo run build --filter=@intafaced/svc-dex...
+          rustup toolchain install
+          cargo build --release --locked -p svc-dex
           cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
       - name: Measure
         run: |
           set -o pipefail
           nproc; uptime
           . tooling/bench/shadow/dex-env.sh
-          export DEX_ORDER_STORE_DIR="$RUNNER_TEMP/dex-orders"; mkdir -p "$DEX_ORDER_STORE_DIR"
           S=tooling/bench/shadow
           DRIVE=$S/drive-rs/target/release/shadow-drive
-          PORT=45998 node $S/dex-upstream.mjs &
+          $DRIVE --serve-upstream 45998 &
           PORT=45999 node $S/floor-server.mjs &
           $DRIVE --serve-floor 45997 &
-          HTTP_HOST=127.0.0.1 HTTP_PORT=45473 node services/svc-dex/dist/index.js > ts-server.log 2>&1 &
-          sleep 3
-          for round in 1 2; do
-            # Each round its own orders, so order.createTrigger stores new ones rather than replaying the last round's.
-            node $S/dex-requests.mjs --n 18000 --run "r$GITHUB_RUN_ID$round" > mix.jsonl
+          for round in 1 2 3; do
+            # Each round both services start on their own empty order files and get the same new orders.
+            TS_DIR="$RUNNER_TEMP/ts-$round" RS_DIR="$RUNNER_TEMP/rs-$round"; mkdir -p "$TS_DIR" "$RS_DIR"
+            DEX_ORDER_STORE_DIR="$TS_DIR" HTTP_HOST=127.0.0.1 HTTP_PORT=45473 node services/svc-dex/dist/index.js > "ts-$round.log" 2>&1 &
+            TS=$!
+            DEX_ORDER_STORE_DIR="$RS_DIR" HTTP_HOST=127.0.0.1 HTTP_PORT=45474 target/release/svc-dex > "rs-$round.log" 2>&1 &
+            RS=$!
+            node $S/dex-requests.mjs --n 18000 --run "$GITHUB_RUN_ID$round" > mix.jsonl
             head -3000 mix.jsonl | sed 's#"path":"[^"]*"#"path":"/floor"#; s#"kind":"[^"]*"#"kind":"floor"#' > floor.jsonl
             echo "== round $round"; uptime
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45997 | grep ALL | sed 's/^/native-floor /'
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45999 | grep ALL | sed 's/^/node-floor /'
-            $DRIVE --requests mix.jsonl --target 127.0.0.1:45473 --warmup 900
-            for size in 1000 100000 1000000; do $DRIVE --fsync-floor "$RUNNER_TEMP" --n 1000 --size $size; done
-            ls -la "$DEX_ORDER_STORE_DIR"
+            $DRIVE --requests mix.jsonl --target 127.0.0.1:45473 --target 127.0.0.1:45474 --warmup 900 --diffs "diffs-$round.txt"
+            echo "memory peak (VmHWM): TypeScript $(grep VmHWM /proc/$TS/status | tr -s ' ' | cut -f2) Rust $(grep VmHWM /proc/$RS/status | tr -s ' ' | cut -f2)"
+            if cmp -s "$TS_DIR/dex.orders.json" "$RS_DIR/dex.orders.json"; then echo "order files identical"; else echo "order files DIFFER"; fi
+            ls -la "$TS_DIR" "$RS_DIR"
+            kill "$TS" "$RS"; wait "$TS" "$RS" 2>/dev/null || true
+            head -c 4000 "diffs-$round.txt"
           done
-          tail -5 ts-server.log
+          for size in 1000 100000 1000000; do $DRIVE --fsync-floor "$RUNNER_TEMP" --n 1000 --size $size; done
+          tail -3 ts-1.log rs-1.log

@@ -1,8 +1,12 @@
 //! shadow-drive: sends a request file to one or two HTTP/1.1 services over keep-alive, one request at a time, and prints
-//! p50/p99 per kind. With two targets it sends each request to both (alternating which goes first) and counts the
-//! answers that differ by status or body.
+//! p50/p90/p95/p99 per kind. With two targets it sends each request to both (alternating which goes first) and counts
+//! the answers that differ by status or body, after setting aside the fields that are random or the clock by design
+//! (`VOLATILE`): a challenge's nonce and seal, a token, an expiry, a venue read's time and age.
 //!
 //! Usage: shadow-drive --requests FILE --target 127.0.0.1:PORT [--target 127.0.0.1:PORT2] [--warmup N] [--diffs FILE]
+//!        shadow-drive --serve-floor PORT       a native server answering every request with one fixed body
+//!        shadow-drive --serve-upstream PORT    svc-matching's depth and svc-ops's hide list at fixed answers, natively
+//!        shadow-drive --fsync-floor DIR --n N --size BYTES
 //! The request file is JSON lines: {"kind": "...", "method": "GET", "path": "/...", "headers": {..}, "body": "..."|null}.
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -109,10 +113,69 @@ fn quantile(v: &mut [u64], q: f64) -> u64 {
     v[i]
 }
 
+/// Keys whose values are random or read from the clock by design; both services' answers carry them, never equal.
+const VOLATILE: [&str; 13] = [
+    "challenge",
+    "nonce",
+    "expiresAt",
+    "sessionExpiresAt",
+    "challengeExpiresAt",
+    "accessToken",
+    "refreshToken",
+    "accessExpiresAt",
+    "refreshExpiresAt",
+    "observedAt",
+    "asOf",
+    "ageMs",
+    "latencyMs",
+];
+
+fn settle(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if VOLATILE.contains(&k.as_str()) {
+                    *x = serde_json::Value::String("<volatile>".into());
+                } else {
+                    settle(x);
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(settle),
+        _ => {}
+    }
+}
+
+/// The body as compared: JSON with its volatile fields set aside (key order kept: `preserve_order`), else the bytes.
+fn comparable(body: &[u8]) -> Vec<u8> {
+    match serde_json::from_slice::<serde_json::Value>(body) {
+        Ok(mut v) => {
+            settle(&mut v);
+            serde_json::to_vec(&v).unwrap_or_default()
+        }
+        Err(_) => body.to_vec(),
+    }
+}
+
+/// svc-matching's depth and svc-ops's hide list at fixed answers, read by both services alike (part of the floor).
+fn upstream_body(path: &str) -> Option<&'static [u8]> {
+    if path.starts_with("/trpc/protocolListing.hidden") {
+        Some(br#"{"result":{"data":{"asOf":"2026-12-08T00:00:00.000Z","pools":[],"markets":[{"symbol":"HIDDEN-USD"}]}}}"#)
+    } else if path.starts_with("/markets/") {
+        Some(br#"{"sequence":7,"bids":[["99.5","3"],["99","10"]],"asks":[["100.5","2"],["101","10"]]}"#)
+    } else {
+        None
+    }
+}
+
 /// The native loopback floor: a one-thread HTTP/1.1 server answering every request with a fixed JSON body.
 fn serve_floor(port: &str) {
+    serve(port, |_| Some(br#"{"result":{"data":{"ok":true,"service":"floor"}}}"#));
+}
+
+/// A keep-alive HTTP/1.1 server, one thread per connection, answering each request from its path.
+fn serve(port: &str, answer: fn(&str) -> Option<&'static [u8]>) {
     let l = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind floor");
-    let body = br#"{"result":{"data":{"ok":true,"service":"floor"}}}"#;
     for s in l.incoming().flatten() {
         std::thread::spawn(move || {
             let _ = s.set_nodelay(true);
@@ -125,6 +188,7 @@ fn serve_floor(port: &str) {
                 if r.read_line(&mut line).unwrap_or(0) == 0 {
                     return;
                 }
+                let path = line.split(' ').nth(1).unwrap_or("/").to_owned();
                 loop {
                     line.clear();
                     if r.read_line(&mut line).unwrap_or(0) == 0 {
@@ -144,7 +208,11 @@ fn serve_floor(port: &str) {
                 if r.read_exact(&mut b).is_err() {
                     return;
                 }
-                let head = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n", body.len());
+                let (status, body) = match answer(&path) {
+                    Some(b) => ("200 OK", b),
+                    None => ("404 Not Found", &b"{}"[..]),
+                };
+                let head = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n", body.len());
                 if w.write_all(head.as_bytes()).and_then(|_| w.write_all(body)).is_err() {
                     return;
                 }
@@ -176,6 +244,10 @@ fn main() {
     let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
     if let Some(p) = opt("--serve-floor") {
         serve_floor(&p);
+        return;
+    }
+    if let Some(p) = opt("--serve-upstream") {
+        serve(&p, upstream_body);
         return;
     }
     if let Some(d) = opt("--fsync-floor") {
@@ -214,7 +286,7 @@ fn main() {
             answers[t] = a;
         }
         *statuses.entry(r.kind.clone()).or_default().entry(answers[0].0).or_default() += 1;
-        if n == 2 && answers[0] != answers[1] {
+        if n == 2 && (answers[0].0 != answers[1].0 || comparable(&answers[0].1) != comparable(&answers[1].1)) {
             diffs += 1;
             if diff_lines.len() < 200_000 {
                 diff_lines.push_str(&format!(
@@ -232,9 +304,11 @@ fn main() {
     for (t, m) in lat.iter_mut().enumerate() {
         for (k, v) in m.iter_mut() {
             let st = statuses.get(k).map(|s| format!("{s:?}")).unwrap_or_default();
-            let (p50, p99, max) = (quantile(v, 0.5), quantile(v, 0.99), quantile(v, 1.0));
-            println!("{:<22} {:<16} n={:>6} p50={:>6}us p99={:>6}us max={:>6}us status={st}",
-                targets[t], k, v.len(), p50 / 1000, p99 / 1000, max / 1000);
+            let q: Vec<u64> = [0.5, 0.9, 0.95, 0.99, 1.0].iter().map(|x| quantile(v, *x) / 1000).collect();
+            println!(
+                "{:<22} {:<20} n={:>6} p50={:>6}us p90={:>6}us p95={:>6}us p99={:>6}us max={:>6}us status={st}",
+                targets[t], k, v.len(), q[0], q[1], q[2], q[3], q[4]
+            );
         }
     }
     if conns.len() == 2 {

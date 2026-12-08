@@ -194,7 +194,10 @@ fn signed(typed: Json) -> Json {
 }
 
 /// Each call with its own inputs: the valid one first.
-fn calls() -> Vec<(&'static str, bool, Vec<(&'static str, Option<Json>)>)> {
+/// One call: its path, whether it is a query, and its own named inputs.
+type Call = (&'static str, bool, Vec<(&'static str, Option<Json>)>);
+
+fn calls() -> Vec<Call> {
     let wallet = format!("0x{}", "a".repeat(40));
     let hash = format!("0x{}", "d".repeat(64));
     let valid = typed_order(Some("2026-11-20T00:00:00Z"), "buy_below");
