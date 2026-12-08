@@ -3467,7 +3467,7 @@ export class UserVenueDoor {
     const page = rows.slice(0, size);
     const orders: VenueOrderByKey[] = [];
     for (const row of page) orders.push(await this.orderState(principal.userId, row));
-    return { orders, nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]!) : null };
+    return { orders, nextCursor: page.length > 0 ? encodeCursor(page[page.length - 1]!) : null };
   }
 
   /** Attach resolved origin, originRef, this person's own label and the type they placed it as to a venue order. */
