@@ -2,7 +2,7 @@ import { readAdminJson } from '@/lib/admin-json';
 import { adminBffSession } from '@/lib/admin-bff-gate';
 import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
-import { isLibraryDeskOp, NOT_LISTED } from '@/lib/quant-library-ops/model';
+import { isLibraryDeskOp } from '@/lib/quant-library-ops/model';
 import { actOnLibrary, loadLibraryDesk } from '@/lib/quant-library-ops/server';
 
 /**
@@ -52,8 +52,8 @@ export async function POST(request: Request) {
   if (session instanceof Response) return session;
   try {
     const body = await readAdminJson(request);
-    if (!isLibraryDeskOp(body.op)) return Response.json(NOT_LISTED, { status: 400, headers: NO_STORE });
-    const answer = await actOnLibrary(session, body.op, body);
+    const op = isLibraryDeskOp(body.op) ? body.op : 'remove';
+    const answer = await actOnLibrary(session, op, body);
     if ('why' in answer) return incomplete(answer.why);
     return Response.json(answer.reply, { status: answer.status, headers: NO_STORE });
   } catch (error) {
