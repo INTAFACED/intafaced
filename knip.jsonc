@@ -21,7 +21,7 @@
         // Started by path from the Customer app's render-record compare, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",
         "tooling/infra/*.mjs",
-        // Started by path from the shadow benches' workflows (dex-shadow.yml, mining-shadow.yml).
+        // Started by path from the shadow benches' workflows (dex-shadow.yml).
         "tooling/bench/shadow/*.mjs",
         "tooling/t3/setup-worktree.mjs",
         // Started by path: `verify look` (verify-app.mjs) and the look options' pictures, each through its own config.
