@@ -396,6 +396,8 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const submitSigned = useCallback(
     async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature, cancel = false): Promise<ActionResult> => {
       const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
+      // A cancel changes nothing when sent twice, so it is sent once more to be sure it landed.
+      if (cancel && !('kind' in sent) && sent.ok) await venue.submit(key, signature);
       if ('kind' in sent) {
         refusedBeforeSend.current.add(key);
         return { kind: 'wallet_failed', message: sent.detail ?? t('Connect declined') };
