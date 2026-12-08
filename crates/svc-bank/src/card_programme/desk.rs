@@ -813,7 +813,7 @@ fn authorization_of(c: &mut impl GenericClient, id: &str) -> Result<Json, Refusa
             ("stillHeld", Json::str(format_amount(open))),
             (
                 "captureVariance",
-                Json::str(format_amount(captured - authorised)),
+                Json::str(format_amount(authorised - captured)),
             ),
         ])
     } else {
