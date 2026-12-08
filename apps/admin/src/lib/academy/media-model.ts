@@ -45,7 +45,7 @@ export function checkBeforeUpload(
       title: 'The upload limits are not set',
       body: `The owner has not set the largest file or the accepted ${kind} types, so nothing is uploaded.`,
     };
-  if (file.size > limits.maxBytes)
+  if (file.size > limits.maxBytes * 1024)
     return {
       ok: false,
       title: 'The file is over the size limit',
