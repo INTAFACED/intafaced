@@ -22,7 +22,7 @@ const messages = {
   'identity.us_person_blocked':
     'We cannot open accounts for US persons (US citizens, green-card holders and US residents, wherever they live). This is from your own answer. Nothing was created.',
   'identity.us_person_unanswered': 'Answer whether you are a US person. We never take a blank answer as no. Nothing was created.',
-  'identity.screening_unset': 'Sign-up is paused: the blocked-countries list is not set. Nothing was created.',
+  'identity.screening_unset': 'Sign-up is not available right now. Try again later. Nothing was created.',
   'identity.signup_expired': 'This sign-up has run out. Start again with your details.',
   'identity.signup_code_used': 'That code was already used, so your account may already be open. Sign in.',
   'auth.too_many_attempts': 'Too many tries. Try again in {minutes} min.',
