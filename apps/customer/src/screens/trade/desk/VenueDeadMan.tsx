@@ -123,7 +123,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
                   {t('Dead man disarm')}
                 </Button>
               ) : null}
-              {offered && owner && choices.length > 0 ? (
+              {offered && owner && choices.length > 0 && !armed ? (
                 <Button
                   busy={busy}
                   tone="secondary"
