@@ -57,7 +57,7 @@ export function OrderSettlement({ trade }: { trade: Trade }) {
   const { t } = settlementCopy.useCopy();
   const windowText = useWindowText();
   const settlement = trade.settlement;
-  if (!settlement || settlement.instant) return null;
+  if (!settlement || !settlement.instant) return null;
   return (
     <p className="lt-hint" data-testid="order-settlement">
       {settlement.windowSeconds === null ? t('orderBlank') : t('order', { window: windowText(settlement.windowSeconds) })}
