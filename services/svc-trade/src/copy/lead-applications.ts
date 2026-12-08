@@ -496,7 +496,7 @@ export class LeadDesk {
     requireOperator(principal);
     const rows = await this.deps.sql<ApplicationRow[]>`
       SELECT * FROM trade.copy_lead_applications WHERE status IN ('pending', 'awaiting_second')
-      ORDER BY created_at ASC, id ASC LIMIT ${LIST_MAX}`;
+      ORDER BY created_at DESC, id DESC LIMIT ${LIST_MAX}`;
     return { applications: rows.map(view), criteria: await this.criteria() };
   }
 
