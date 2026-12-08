@@ -6,9 +6,11 @@ import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferen
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import type { ApiClient } from '../shared/api';
+import { primeUrl, type PrimeRead } from '../shared/api-address';
 
 /** The desk's addresses (way-in.ts DESK_PATH, and /trade/perps, which forwards there). */
-const DESK_PATHS: ReadonlySet<string> = new Set(['/trade/futures', '/trade/perps']);
+export const DESK_PATH_LIST = ['/trade/futures', '/trade/perps'];
+const DESK_PATHS: ReadonlySet<string> = new Set(DESK_PATH_LIST);
 
 /**
  * The reads the futures desk makes as it opens, signed in: measured on the desk bench's phone
@@ -17,7 +19,7 @@ const DESK_PATHS: ReadonlySet<string> = new Set(['/trade/futures', '/trade/perps
  * the chart's reads). Sent together the moment the page has its session, the desk finds each answer arrived (shared/api.ts,
  * early reads). The address is the one each part sends, input for input; a read the desk no longer makes only ages out.
  */
-const DESK_READS: readonly Parameters<ApiClient['prime']>[0][] = [
+const DESK_READS: readonly PrimeRead[] = [
   { record: BANK_BUSINESS_LIST, input: { limit: 50 } },
   { path: '/venue/status' },
   { record: IDENTITY_PREFERENCES_GET, input: { namespace: DESK_SETTINGS_NAMESPACE } },
@@ -33,7 +35,7 @@ const DESK_READS: readonly Parameters<ApiClient['prime']>[0][] = [
 ];
 
 /** The market's own reads, once the venue's list names the market the desk opens on. */
-const marketReads = (symbol: string): readonly Parameters<ApiClient['prime']>[0][] => [
+const marketReads = (symbol: string): readonly PrimeRead[] => [
   { path: '/venue/best-prices', query: { symbol } },
   { path: '/venue/book', query: { symbol, depth: 10 } },
   { path: '/venue/trades', query: { symbol, limit: 30 } },
@@ -61,6 +63,18 @@ export function openingMarket(listing: unknown, requested: string | null): strin
   return perps.find((m) => m.symbol === requested)?.symbol ?? perps[0]?.symbol ?? null;
 }
 
+const MARKETS: PrimeRead = { path: '/venue/markets' };
+
+/** Set by the boot script once it has sent these reads itself (app/boot.ts deskReadsScript). */
+export const BOOT_READS_GLOBAL = '__ifcBootReads';
+/** Stands in for the market's name in `bootReadUrls().market`, sent as `URLSearchParams` writes it. */
+export const SYMBOL_SLOT = 'IFCSYMBOLSLOT';
+
+/** The same reads as addresses, for the boot script: the desk's, the venue's markets, then the market's own. */
+export function bootReadUrls(): { reads: string[]; markets: string; market: string[] } {
+  return { reads: DESK_READS.map(primeUrl), markets: primeUrl(MARKETS), market: marketReads(SYMBOL_SLOT).map(primeUrl) };
+}
+
 let sent = false;
 
 /**
@@ -70,11 +84,13 @@ let sent = false;
 export function primeOpeningReads(api: ApiClient, where: { pathname: string; search: string } = location): void {
   if (sent || !DESK_PATHS.has(where.pathname)) return;
   sent = true;
+  // The boot script sent them already, with this same session.
+  if ((globalThis as Record<string, unknown>)[BOOT_READS_GLOBAL] === true) return;
   // The venue's markets go first: the market's own reads wait on its answer, and a browser holding six connections to a
   // server sends the rest in turn (measured on the desk bench's phone, sent last it answered 760 ms after it left).
   const requested = new URLSearchParams(where.search).get('symbol');
   void api
-    .prime({ path: '/venue/markets' })
+    .prime(MARKETS)
     .then((answer) => answer?.clone().json())
     .then((body: unknown) => {
       const symbol = openingMarket(body, requested);
