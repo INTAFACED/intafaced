@@ -155,11 +155,11 @@ export function judgeLiquidationMark(
  * futures' namespace — a client branching on `bank.mark_unusable` is talking to
  * the wrong service.
  */
-export const MARK_UNUSABLE = 'trade.mark_unusable';
+const MARK_UNUSABLE = 'trade.mark_unusable';
 /** No mark at all for a market that needs one. Never valued at zero. */
-export const MARK_MISSING = 'trade.mark_missing';
+const MARK_MISSING = 'trade.mark_missing';
 /** A mark was zero or negative — a broken feed, not a cheap market. */
-export const MARK_INVALID = 'trade.mark_invalid';
+const MARK_INVALID = 'trade.mark_invalid';
 
 export type MarkErrorCode = typeof MARK_UNUSABLE | typeof MARK_MISSING | typeof MARK_INVALID;
 
