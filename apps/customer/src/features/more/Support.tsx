@@ -399,7 +399,7 @@ function NewRequest({
                   ...(sendHeaders ? { messageHeaders: sendHeaders } : {}),
                   ...(follows ? { followsTicketId: follows.id } : {}),
                   ...(sendForm ? { form: sendForm } : {}),
-                  clientRequestId,
+                  clientRequestId: `create:${crypto.randomUUID()}`,
                 },
                 {
                   accept: (row) =>
