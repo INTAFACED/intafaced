@@ -216,10 +216,11 @@ export function resolveSpecifier(from, spec, exists) {
 }
 
 /**
- * `files` and every file of `dead` (knip's dead files, baseline included) that imports or re-exports one of them, until
- * no more: deleting a file must not break a file that still names it. `tracked`: the repo's files.
+ * `files` and every file of `dead` (knip's dead files, baseline included) that imports or re-exports one of them or one
+ * of `edited` (whose exports this round took away), until no more: deleting a file or an export must not break a file
+ * that still names it (svc-trade's copy/index.ts re-exported names the cut un-exported). `tracked`: the repo's files.
  */
-export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSync(f, 'utf8'), isFile = existsSync) {
+export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSync(f, 'utf8'), isFile = existsSync, edited = []) {
   const all = new Set(tracked);
   const out = new Set(files);
   const exists = (p) => all.has(p);
@@ -229,7 +230,8 @@ export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSy
     for (const d of dead) {
       if (out.has(d) || !SOURCE.test(d) || !isFile(d)) continue;
       for (const m of read(d).matchAll(SPECIFIER)) {
-        if (out.has(resolveSpecifier(d, m[1], exists) ?? '')) {
+        const to = resolveSpecifier(d, m[1], exists) ?? '';
+        if (out.has(to) || edited.includes(to)) {
           out.add(d);
           grew = true;
           break;
@@ -262,21 +264,14 @@ function main() {
     const found = findingsOf(runKnip(root));
     const { added } = compare(found, baseline);
     if (!added.length) break;
-    const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f);
-    // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
-    // compile: it goes too, and so on (mpc/index.ts re-exported the custody.ts the cut left dead).
-    const files = withDeadReferrers(added.filter(deletable), new Set(found.filter(deletable)), git(['ls-files']).stdout.split('\n'));
     const exportsBy = new Map();
     for (const f of added.filter((x) => x.includes('#'))) {
       const [file, name] = f.split('#');
       if (!exportsBy.has(file)) exportsBy.set(file, []);
       exportsBy.get(file).push(name);
     }
-    for (const f of files) {
-      rmSync(f);
-      removed.push(f);
-    }
     let edited = 0;
+    const editedNow = [];
     for (const [file, names] of exportsBy) {
       if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file)) continue;
       const before = readFileSync(file, 'utf8');
@@ -285,8 +280,24 @@ function main() {
       if (after !== before) {
         writeFileSync(file, after);
         touched.add(file);
+        editedNow.push(file);
         edited++;
       }
+    }
+    const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f);
+    // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
+    // compile: it goes too, and so on (mpc/index.ts re-exported the custody.ts the cut left dead).
+    const files = withDeadReferrers(
+      added.filter(deletable),
+      new Set(found.filter(deletable)),
+      git(['ls-files']).stdout.split('\n'),
+      undefined,
+      undefined,
+      editedNow,
+    );
+    for (const f of files) {
+      rmSync(f);
+      removed.push(f);
     }
     console.log(`round ${r}: ${added.length} new finding(s); deleted ${files.length} file(s), edited ${edited}`);
     if (!files.length && !edited) break;

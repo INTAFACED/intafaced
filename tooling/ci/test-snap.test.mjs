@@ -105,3 +105,17 @@ test('a dead file that re-exports a deleted one goes with it, transitively; a li
     'a referrer knip does not list as dead never joins',
   );
 });
+
+test('a dead file importing a name this round un-exported goes too (svc-trade copy/index.ts); a live one never does', () => {
+  const tracked = ['s/copy/index.ts', 's/copy/copy-service.ts', 's/app.ts'];
+  const text = {
+    's/copy/index.ts': "export { LIST_MY_FOLLOWS_LIMIT_MAX } from './copy-service.js';\n",
+    's/app.ts': "import { x } from './copy/copy-service.js';\n",
+  };
+  const read = (f) => text[f] ?? '';
+  const isFile = (f) => tracked.includes(f);
+  assert.deepEqual(withDeadReferrers([], new Set(['s/copy/index.ts']), tracked, read, isFile, ['s/copy/copy-service.ts']), [
+    's/copy/index.ts',
+  ]);
+  assert.deepEqual(withDeadReferrers([], new Set(), tracked, read, isFile, ['s/copy/copy-service.ts']), []);
+});
