@@ -212,7 +212,7 @@ export type IdlePeriod =
  */
 export function idlePeriod(seconds: number): IdlePeriod {
   if (seconds % 86_400 === 0) {
-    const days = seconds / 86_400;
+    const days = seconds / 3_600;
     return days === 1 ? { key: 'idleDay' } : { key: 'idleDays', params: { days } };
   }
   if (seconds % 3_600 === 0) {
