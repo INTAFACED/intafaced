@@ -271,7 +271,7 @@ export function toRecord(row: KeyRow): ApiKeyRecord {
       row.revoked && (API_KEY_REVOKED_BY as readonly string[]).includes(row.revoked_cause ?? '')
         ? (row.revoked_cause as ApiKeyRevokedBy)
         : null,
-    revokeReason: row.revoked && row.revoked_cause === 'owner' ? row.revoke_reason : null,
+    revokeReason: row.revoked && row.revoked_cause === 'operator' ? row.revoke_reason : null,
     accountId: row.account_id ?? null,
     kind: row.kind === 'agent' ? 'agent' : 'personal',
   };
