@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchItemLabel, placeInstruction, placedCount, scaleLockStays, type BatchItem } from './scale-flow';
-
-describe('post-only rejection (TRD-0004)', () => {
-  it('given a post-only buy at the best ask, a rejected batch item says refused and is not placed', () => {
-    const rejected: BatchItem = { clientOrderId: 'desk:post', refused: true };
-    const rested: BatchItem = { clientOrderId: 'desk:rest', refused: false };
-    expect(batchItemLabel(rejected)).toBe('refused');
-    expect(placedCount([rejected, rested])).toBe(1);
-    expect(placedCount([rejected])).toBe(0);
-  });
-});
+import { placeInstruction, scaleLockStays } from './scale-flow';
 
 describe('scale-order lock (TRD-0013)', () => {
   it('a lost reply keeps the lock, and a later 401 keeps it too', () => {

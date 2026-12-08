@@ -283,6 +283,38 @@ describe('a price box the person is in holds what it showed while the book moves
     expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '95000' });
   });
 
+  it('a Market worst price stepped into before the book is read: the first read lands outside the box, and the order goes at the worst price typed', async () => {
+    // Stepped into empty, the box must not take the book's first read under the caret, or the keys typed next join on
+    // to it (60100 typed after 60310 landed goes as 6031060100).
+    mockState.unpolled = ['BTC-PERP'];
+    render();
+    await type('Size (BTC)', '1');
+    await pickType('market');
+    const box = priceBox('Worst price (slippage limit)');
+    expect(box.value).toBe('');
+    await stepInto(box);
+    mockState.unpolled = [];
+    render();
+    expect(box.value).toBe('');
+    await typeOver(box, '95000');
+    expect(box.value).toBe('95000');
+    await press(ticket(), 'Review long');
+    expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '95000' });
+  });
+
+  it('a box stepped into before the book is read and left empty follows the book again', async () => {
+    mockState.unpolled = ['BTC-PERP'];
+    render();
+    await pickType('market');
+    const box = priceBox('Worst price (slippage limit)');
+    await stepInto(box);
+    mockState.unpolled = [];
+    render();
+    expect(box.value).toBe('');
+    await act(async () => box.blur());
+    expect(box.value).toBe('90450');
+  });
+
   it('a box never stepped into still follows the book', async () => {
     render();
     await type('Size (BTC)', '1');

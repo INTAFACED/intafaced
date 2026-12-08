@@ -7,7 +7,7 @@ export type ScreenComponent = ComponentType<ScreenProps>;
 /**
  * Registry of redesigned screens (UI-SPEC 7.2, B2). Every id is a folder, `src/features/<id>/screen/` (the ids
  * tooling/shape/feature-folders.mjs lists as WAITING: `src/screens/<id>/`), whose `index.tsx` default-exports a component taking `ScreenProps`. Until a screen's builder
- * replaces its file, the stub there renders the old view inside `.legacy-room`, so every route
+ * replaces its file, the stub there renders the old view through `LegacyRoom`, so every route
  * keeps working through the migration. Each stub file belongs to that screen's builder.
  */
 type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;

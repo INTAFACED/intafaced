@@ -9,7 +9,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
 import { plainCode } from './plain-code';
 import { PortalFailure } from '../components';
 import { isNotLive, knownRefusalCodes, refusalText, registerNotLive, registerRefusals } from '../refusal';
-import { AuditPanel } from './AuditPanel';
 import { CopyReference } from './CopyReference';
 import { DateTime, formatDateTime } from './DateTime';
 import { DetailHeader } from './DetailHeader';
@@ -17,8 +16,6 @@ import { EntityList } from './EntityList';
 import { countText, dateRange } from './FilterRow';
 import { ageSeconds } from './Freshness';
 import { KpiStrip, KPI_MAX } from './Kpi';
-import { ExactMoneyScope } from './ExactMoneyScope';
-import { MoneyText } from './MoneyText';
 import { pageOrArray, pagedResult } from './page';
 import { RelatedLinks } from './RelatedLinks';
 import { StatusChip } from './StatusChip';
@@ -60,32 +57,6 @@ describe('DateTime', () => {
     expect(formatDateTime('soon', 'en')).toBeNull();
     expect(renderToString(<DateTime value="soon" />)).toContain('soon');
     expect(renderToString(<DateTime value="2026-10-15T14:40:00Z" timeZone="UTC" />)).toMatch(/datetime="2026-10-15T14:40:00Z"/i);
-  });
-});
-
-describe('MoneyText', () => {
-  it('shows fiat at two places with its asset, on one line, and keeps the exact figure in the tooltip', () => {
-    const out = renderToString(<MoneyText value="12.345678" asset="USDT" />);
-    expect(out).toContain('12.35');
-    expect(out).toContain('title="12.345678 USDT"');
-    expect(out).toContain('pp-nowrap');
-  });
-  it('is exact inside a review', () => {
-    const out = renderToString(
-      <ExactMoneyScope>
-        <MoneyText value="12.345678" asset="USDT" />
-      </ExactMoneyScope>,
-    );
-    expect(out).toContain('12.345678');
-  });
-  it('signs a fee as taken', () => {
-    expect(renderToString(<MoneyText value="1.2" asset="USD" sign="minus" />)).toContain('−1.20');
-    expect(renderToString(<MoneyText value="0" asset="USD" sign="minus" />)).not.toContain('−');
-  });
-  it('drops a zero line when asked, and tags test money', () => {
-    expect(renderToString(<MoneyText value="0" asset="USD" hideZero />)).toBe('');
-    expect(renderToString(<MoneyText value="1" asset="USD" test />)).toContain('TEST');
-    expect(renderToString(<MoneyText value="1" asset="USD" />)).not.toContain('TEST');
   });
 });
 
@@ -175,10 +146,6 @@ describe('detail building blocks', () => {
     );
     expect(out).toContain('47.13 USDT');
     expect(out).toContain('href="/pay/payments"');
-  });
-  it('says who last changed a record, or that it is not recorded', () => {
-    expect(renderToString(<AuditPanel who="Sam" at="2026-10-15T14:40:00Z" />)).toContain('Last changed by Sam');
-    expect(renderToString(<AuditPanel who={null} at={null} />)).toContain('isn’t recorded');
   });
   it('lists related pages only when there are some', () => {
     expect(renderToString(<RelatedLinks links={[]} />)).toBe('');

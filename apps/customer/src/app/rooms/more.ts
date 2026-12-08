@@ -354,6 +354,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   })),
   {
     path: '/academy/learning/course/:slug',
+    kit: true,
     title: 'Academy course',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -362,6 +363,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/learning/course/:slug/assignment/:itemId',
+    kit: true,
     title: 'Academy course',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -370,6 +372,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/programmes/:slug',
+    kit: true,
     title: 'Academy programme',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -378,6 +381,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/rooms/discussion/:courseSlug',
+    kit: true,
     title: 'Course discussion',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -386,6 +390,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/rooms/discussion/:courseSlug/:postId',
+    kit: true,
     title: 'Discussion post',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -403,6 +408,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/rooms/messages/:conversationId',
+    kit: true,
     title: 'Course team conversation',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -411,6 +417,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/certificates/verify/:code',
+    kit: true,
     title: 'Certificate check',
     description: 'Check a certificate by its link',
     door: 'More',
@@ -426,7 +433,15 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
   },
-  { path: '/academy/:slug', title: 'Academy reader', description: 'Read a learning path', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/academy/:slug',
+    title: 'Academy reader',
+    description: 'Read a learning path',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+    kit: true,
+  },
   {
     path: '/quant/live/:runId',
     title: 'Live run',

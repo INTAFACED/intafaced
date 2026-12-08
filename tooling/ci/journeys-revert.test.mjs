@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { moneyGuardAt } from './journey-verdict.mjs';
 import {
   client,
@@ -902,6 +903,49 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
   assert.equal(withdrawable(pull({})), false, 'a ready revert is never withdrawn');
   assert.equal(withdrawable(pull({ draft: true, state: 'closed' })), false);
   assert.equal(withdrawable(pull({ draft: true, head: { ref: 'fix/1' } })), false);
+});
+
+test('8 Dec 2026 replayed: a step main lists as unbuilt starts no find again, however red (intafaced #14704)', () => {
+  // J-derivatives-27 #9 #10 failed in every main run after #14444; project-state decision PR #4562 listed them unbuilt
+  // (docs/runbooks/journey-baseline.json, blocker named on #14474). Break issue #14474 stayed open with `regression`, so
+  // the rearm ran three finds that named no culprit and opened give-up issue #14704, whose closing starts them again.
+  const steps = ['J-derivatives-27#9', 'J-derivatives-27#10'];
+  const red = {
+    suites: [
+      {
+        title: 'J-derivatives-27.pw.mjs',
+        file: 'J-derivatives-27.pw.mjs',
+        specs: [9, 10].map((n) => ({
+          title: `J-derivatives-27 #${n} x`,
+          file: 'J-derivatives-27.pw.mjs',
+          tests: [{ status: 'unexpected' }],
+        })),
+      },
+    ],
+  };
+  const regression = new Set(['J-derivatives-27']);
+  const { baselineUnbuilt, rearmSteps } = revert;
+  const baseline = JSON.stringify({
+    steps: [
+      { step: 'J-derivatives-27#9', state: 'unbuilt', issue: 14474 },
+      { step: 'J-derivatives-27#10', state: 'unbuilt', issue: 14474 },
+      { step: 'J-wallet-13#1', state: 'regression', issue: 14400 },
+    ],
+  });
+  const unbuilt = baselineUnbuilt?.(baseline) ?? new Set();
+  assert.deepEqual([...unbuilt].sort(), steps.slice().sort(), 'only the unbuilt entries');
+  // Planted fault (the rule as it was): with no baseline read, both go again.
+  assert.deepEqual(rearmSteps({ now: red, regression, live: new Set() }), steps);
+  // Known-good: listed unbuilt, neither goes again; a step red beside them and not listed still does.
+  assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(), unbuilt }), []);
+  assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(), unbuilt: new Set([steps[0]]) }), [steps[1]]);
+  // A baseline it cannot read lists nothing, so the rearm runs as before.
+  assert.equal(baselineUnbuilt('not json').size, 0);
+  assert.equal(baselineUnbuilt(undefined).size, 0);
+  assert.equal(baselineUnbuilt('{"steps":{}}').size, 0);
+  // The real baseline on this checkout lists both.
+  const real = baselineUnbuilt(readFileSync(new URL('../../docs/runbooks/journey-baseline.json', import.meta.url), 'utf8'));
+  for (const s of steps) assert.ok(real.has(s), `${s} is unbuilt on main`);
 });
 
 test("journeys-revert: a pass ahead of the baseline's stricter test starts no find (intafaced #14703)", async () => {
