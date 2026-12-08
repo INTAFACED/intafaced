@@ -108,7 +108,7 @@ export async function reportStolenFunds(
   if (!row) throw new CompromiseError(COMPROMISE_NO_CASE);
   const made = await sql<Array<{ id: string }>>`
     INSERT INTO compromise_case_notes (case_id, user_id, kind, body, client_request_id)
-    VALUES (${row.id}, ${input.userId}, 'stolen_funds', ${input.body}, ${input.clientRequestId})
+    VALUES (${row.id}, ${input.userId}, 'stolen_funds', ${input.clientRequestId}, ${input.body})
     ON CONFLICT (case_id, client_request_id) DO NOTHING
     RETURNING id`;
   if (made[0]) return { noteId: made[0].id, changed: true };
