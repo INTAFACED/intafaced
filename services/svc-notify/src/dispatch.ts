@@ -498,7 +498,7 @@ export class NotificationDispatcher {
         titleKey: notification.titleKey,
         bodyKey: notification.bodyKey,
         title: copy.title,
-        body: copy.body,
+        body: copy.title,
         href: notification.href,
         locale: normaliseLocale(locale),
         address,
