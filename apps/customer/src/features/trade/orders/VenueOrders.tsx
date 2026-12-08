@@ -837,7 +837,7 @@ function VenueOrderBody({
         <Row label={t('timeInForce')}>{word(v, 'tif', o.timeInForce)}</Row>
         <Row label={v('Price')}>{`${displayAmount(o.price)} ${quote}`}</Row>
         <Row label={v('Amount')}>{`${displayAmount(o.amount)} ${base}`}</Row>
-        <Row label={v('Filled')}>{`${displayAmount(o.filled)} ${base}`}</Row>
+        <Row label={v('Filled')}>{`${displayAmount(o.remaining)} ${base}`}</Row>
         <Row label={t('remaining')}>{`${displayAmount(o.remaining)} ${base}`}</Row>
         <Row label={t('average')}>{o.averagePrice ? `${displayAmount(o.averagePrice)} ${quote}` : v('Not known')}</Row>
         <Row label={t('locked')}>{`${displayAmount(o.locked)} ${o.lockedAsset}`}</Row>
