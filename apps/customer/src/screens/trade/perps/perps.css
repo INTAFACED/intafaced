@@ -84,9 +84,57 @@
    and each panel and the account's value chart over 200ms, on the medium curve; the chart's canvas fades in over 300ms on the ease-in-out curve. A
    table's cells move their width over 250ms on that curve, as his do. */
 .pd {
+  isolation: isolate;
   transition: opacity var(--if-dur-600) var(--if-ease-medium);
   @starting-style {
     opacity: 0;
+  }
+}
+/* The redesign's aura: the market's 24-hour glow behind the desk, rising in over 3.4s while its colour fades up over 1s.
+   A wide window only, as the redesign draws it (1024px and wider). */
+.pd-aura {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pd-aura-in,
+.pd-aura-glow {
+  inline-size: 100%;
+  block-size: 100%;
+  transform-origin: top center;
+}
+.pd-aura-in {
+  transition:
+    scale 3400ms var(--if-ease-medium),
+    opacity 3400ms var(--if-ease-medium);
+  @starting-style {
+    opacity: 0;
+  }
+}
+.pd-aura-glow {
+  background: radial-gradient(
+    134.48% 100% at 50.31% 0%,
+    rgba(72, 106, 146, 0.6) 0%,
+    rgba(46, 71, 106, 0.6) 19.5%,
+    rgba(27, 20, 53, 0.36) 62%,
+    rgba(4, 4, 4, 0) 100%
+  );
+  transition: opacity 1000ms var(--if-ease-medium);
+  @starting-style {
+    opacity: 0;
+  }
+}
+@media (width < 1024px) {
+  .pd-aura {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-aura-in,
+  .pd-aura-glow {
+    transition: none;
   }
 }
 .pd-box,
