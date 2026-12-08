@@ -605,7 +605,6 @@ export class PrivateOrderHub {
         seen.delete(oldest);
         break;
       }
-    this.#balanceSeen.set(update.userId, seen);
     if (this.#balanceSeen.size > BALANCE_SEEN_USERS)
       for (const oldest of this.#balanceSeen.keys()) {
         this.#balanceSeen.delete(oldest);
