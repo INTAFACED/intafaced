@@ -73,7 +73,7 @@ export interface StoredDispute {
 
 /** The state the newest moderation row leaves a listing in; with none it is listed. */
 export function moderationState(rows: readonly StoredModeration[]): QuantModerationState {
-  const newest = rows.at(-1);
+  const newest = rows.at(0);
   if (!newest) return 'listed';
   return newest.action === 'hide' ? 'hidden' : newest.action === 'remove' ? 'removed' : 'listed';
 }
