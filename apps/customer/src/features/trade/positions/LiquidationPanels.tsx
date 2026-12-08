@@ -184,7 +184,7 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
                       {p.price}
                     </td>
                     <td className="lt-mono" data-cell="fee">
-                      {t('feeValue', { fee: p.fee, asset: p.feeAsset })}
+                      {t('feeValue', { fee: Number(p.fee).toFixed(2), asset: p.feeAsset })}
                     </td>
                     <td data-cell="time">{time(p.liquidatedAt)}</td>
                   </tr>
