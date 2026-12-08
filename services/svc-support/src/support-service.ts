@@ -1050,7 +1050,7 @@ export class SupportService implements SupportContract {
           kind: 'charts_lookup',
           actorId: input.operatorId,
           actorRole: 'operator',
-          note: chartsLookupNote(ticket.userId),
+          note: chartsLookupNote(ticket.id),
         });
       } catch {
         throw new SupportError('the lookup was not recorded, so nothing was read', 'support.charts_lookup_unaudited');
