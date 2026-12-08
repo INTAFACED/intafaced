@@ -736,11 +736,28 @@ impl TestRuns<'_> {
             input: input.clone(),
         };
         self.once(owner_id, agent_id, request_id, &call, || {
+            let outcome = check()?;
+            // The would-be call's new session and its per-call hold, as a real call opens them.
+            let session_agent = super::own_session_agent_id(agent_id);
+            let hold_key = format!("agents:dry-run:{agent_id}:{request_id}");
+            db::with_client(self.pool, |c| {
+                c.execute(
+                    "WITH s AS (
+                       INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
+                       VALUES ($1::text, $2::text, '{\"limits\": {}}'::jsonb, 1)
+                       RETURNING id
+                     )
+                     INSERT INTO agents.spend_reservations (user_id, reservation_key, session_id, asset_id, amount, status)
+                     SELECT $1::text, $3::text, s.id, $4::text, 0, 'held' FROM s",
+                    &[&owner_id, &session_agent, &hold_key, &self.asset_id],
+                )?;
+                Ok(())
+            })?;
             Ok(Made::Tool {
                 kind: "dry_run",
                 tool: tool.to_owned(),
                 input: input.clone(),
-                outcome: check()?,
+                outcome,
             })
         })
     }
