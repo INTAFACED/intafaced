@@ -1883,7 +1883,7 @@ export const ACADEMY_PAGES: readonly DeskPage[] = [
   { id: 'certificates', title: 'Certificates', href: '/academy-ops/certificates' },
   { id: 'programmes', title: 'Programmes', href: '/academy-ops/programmes' },
   { id: 'ambassadors', title: 'Ambassadors', href: '/academy-ops/ambassadors' },
-  { id: 'grants', title: 'Grants', href: '/academy-ops/grants' },
+  { id: 'grants', title: 'Grants', href: '/academy-ops/ambassadors' },
 ];
 
 const FORBID_TOKEN_READ =
