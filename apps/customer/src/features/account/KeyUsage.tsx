@@ -41,7 +41,7 @@ export function KeyUsage({ keyId }: { keyId: string }) {
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readKeyUsage(api, keyId, signal), `key-usage:${userId}:${keyId}`);
   const when = useMemo(
-    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;
