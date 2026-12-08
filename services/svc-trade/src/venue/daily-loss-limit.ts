@@ -68,7 +68,7 @@ export interface DailyLossWarning {
 export function loosens(from: DailyLossTerms | null, to: DailyLossTerms | null): boolean {
   if (from === null) return false;
   if (to === null) return true;
-  return compare(to.limit, from.limit) > 0 || (from.mode === 'blocking' && to.mode === 'advisory');
+  return compare(to.limit, from.limit) !== 0 || (from.mode === 'blocking' && to.mode === 'advisory');
 }
 
 /** The record as it stands at `now`: a loosening whose 24 hours are up is the terms in force. */
