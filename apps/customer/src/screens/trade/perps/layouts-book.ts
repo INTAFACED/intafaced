@@ -93,7 +93,7 @@ function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): Des
     const others = layouts.filter((one) => one.id !== id);
     layouts.splice(at < 0 ? layouts.length : at, 1, { id, name: freeName(others, name), desk, savedAt: change.at });
   }
-  const kept = layouts.length > 0 ? layouts : before.slice(0, 1);
+  const kept = copy.layouts.length > 0 ? layouts : before.slice(0, 1);
   const active = [copy.active, stored?.active].find((id) => kept.some((one) => one.id === id)) ?? null;
   return { layouts: kept, active };
 }
