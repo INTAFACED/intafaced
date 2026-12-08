@@ -616,7 +616,7 @@ export function createLibrary(deps: LibraryDeps) {
       action: QuantModerationAction,
     ): Promise<QuantModerationEntry> {
       const listing = await listingOrFail(input.listingId);
-      const reason = requireReason(input.reason, `${action} of a listing`);
+      const reason = input.reason.trim();
       const rows = await library.moderation(listing.id);
       const prior = rows.find((row) => row.seq === input.seq);
       if (!prior) {
