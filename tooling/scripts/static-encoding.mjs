@@ -19,8 +19,14 @@ const gzip = promisify(zlib.gzip);
 const TEXT = new Set(['.js', '.mjs', '.css', '.json', '.svg', '.map', '.txt', '.html', '.webmanifest', '.wasm']);
 /** Below this a compressed answer saves less than its own headers cost (nginx's gzip_min_length in apps/customer/nginx.conf). */
 const MIN_BYTES = 1024;
-/** Brotli quality 9: within 10% of quality 11's size at a fourteenth of its time (1.9 MB of JS: 301 ms, against 3,955). */
-const BROTLI_QUALITY = 9;
+/**
+ * Brotli quality 9 first: within 10% of quality 11's size at a thirteenth of its time (1.9 MB of JS: 301 ms, against
+ * 3,955), so the cache is warm seconds after start. Then, one file at a time, each warmed file is compressed again at 11
+ * and its answer swapped: the files are built once and their names carry their hash, so this costs one core for about a
+ * minute per start and every later answer is about 8% smaller (the desk's first open on a phone is bound by its bytes).
+ */
+const BROTLI_FIRST = 9;
+const BROTLI_BEST = 11;
 
 /** Whether a file of this name and size is sent compressed at all, and so whether its answer varies by Accept-Encoding. */
 function compressible(file, size) {
@@ -45,10 +51,10 @@ function pickEncoding(header) {
 /** A cache of compressed bodies, one per file and encoding, replaced when the file's size or time changes. */
 export function encodedFiles() {
   const kept = new Map();
-  const encode = (body, encoding) =>
+  const encode = (body, encoding, quality = BROTLI_FIRST) =>
     encoding === 'br'
       ? brotli(body, {
-          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
         })
       : gzip(body, { level: 9 });
 
@@ -73,8 +79,26 @@ export function encodedFiles() {
     }
   }
 
-  /** Compresses a folder's files with brotli one after another, so a browser's first open finds them ready. */
-  async function warm(dir) {
+  /** Compresses a kept brotli answer again at the best quality and swaps it in, if the file has not changed meanwhile. */
+  async function best(file) {
+    const key = `br:${file}`;
+    const entry = kept.get(key);
+    if (!entry || entry.best) return false;
+    try {
+      const body = await encode(fs.readFileSync(file), 'br', BROTLI_BEST);
+      if (kept.get(key) !== entry) return false;
+      kept.set(key, { sig: entry.sig, body: Promise.resolve(body), best: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Compresses a folder's files with brotli one after another, so a browser's first open finds them ready; then, unless
+   * `bestAfter` is false, again at the best quality, one after another, without holding the returned count.
+   */
+  async function warm(dir, { bestAfter = true } = {}) {
     let names = [];
     try {
       names = fs.readdirSync(dir);
@@ -90,6 +114,7 @@ export function encodedFiles() {
         /* gone or unreadable: its first request reads it as built */
       }
     }
+    if (bestAfter) void names.reduce((chain, name) => chain.then(() => best(path.join(dir, name))), Promise.resolve());
     return done;
   }
 
