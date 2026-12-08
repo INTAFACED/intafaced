@@ -474,7 +474,7 @@ export function journalTrade(
   );
   const fundingTotal = sum(paid.map((f) => f.amount));
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
-  const net = realised === null || funding === null ? null : add(sub(realised, fees), fundingTotal);
+  const net = realised === null || funding === null ? null : add(sub(realised, venueFees), fundingTotal);
 
   // The 1-minute candles over the trade's time: from the minute it opened to the minute it closed.
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
