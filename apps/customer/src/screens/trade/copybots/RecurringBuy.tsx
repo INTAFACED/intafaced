@@ -343,22 +343,26 @@ function RecurringEditor({
               unit="%"
               disabled={busy}
             />
-            <DecimalField
-              label={t('Lowest price {n}', { n })}
-              value={row.lowest}
-              onChange={(v) => set(i, { lowest: v })}
-              places={8}
-              unit="USDC"
-              disabled={busy}
-            />
-            <DecimalField
-              label={t('Highest price {n}', { n })}
-              value={row.highest}
-              onChange={(v) => set(i, { highest: v })}
-              places={8}
-              unit="USDC"
-              disabled={busy}
-            />
+            {row.lowest !== '' || row.highest !== '' ? (
+              <>
+                <DecimalField
+                  label={t('Lowest price {n}', { n })}
+                  value={row.lowest}
+                  onChange={(v) => set(i, { lowest: v })}
+                  places={8}
+                  unit="USDC"
+                  disabled={busy}
+                />
+                <DecimalField
+                  label={t('Highest price {n}', { n })}
+                  value={row.highest}
+                  onChange={(v) => set(i, { highest: v })}
+                  places={8}
+                  unit="USDC"
+                  disabled={busy}
+                />
+              </>
+            ) : null}
           </fieldset>
         );
       })}
