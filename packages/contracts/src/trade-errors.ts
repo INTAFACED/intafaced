@@ -50,7 +50,7 @@ export const TRADE_ERROR_CATALOGUE: readonly TradeErrorEntry[] = [
   entry('fields', 'InvalidOrder', 400, 'trade.validation_failed', 'error', 'request'),
   entry('tag', 'InvalidOrder', 400, 'trade.invalid_tag', 'error', 'request'),
   // Nothing was placed or held: the same order, with the same client order id, may be sent again after the pause.
-  entry('posting_frozen', 'OnMaintenance', 400, 'posting_frozen', 'temporary', 'platform'),
+  entry('posting_frozen', 'OnMaintenance', 400, 'posting_frozen', 'error', 'platform'),
   // The order exists and its settlement is unconfirmed: read it before sending again.
   entry('settlement_pending', 'ExchangeNotAvailable', 503, 'trade.settlement_pending', 'uncertain', 'platform'),
 ];
