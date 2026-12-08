@@ -100,7 +100,7 @@ export function PqWithdraw(props: {
       'protocol.pq_address_waiting': t('withdrawWaitingBody'),
       'protocol.pq_withdraw_amount': t('withdrawAmountBody'),
       'protocol.pq_withdraw_over_limit': left ? t('withdrawOverLimitBody', { left }) : null,
-      'protocol.pq_signature': t('withdrawSignatureBody'),
+      'protocol.pq_signature': t('otherBody'),
       'protocol.pq_account_expired': t('withdrawExpiredBody'),
     };
     onRefusal({
