@@ -159,7 +159,6 @@ const KIND_KEYS: readonly DrawingKind[] = [
   'measure',
   'rectangle',
   'ellipse',
-  'brush',
 ];
 
 /** Why a limit is blank: the owner has not set it, its read is still loading, or the read failed. */
