@@ -86,7 +86,7 @@ async function get(fetchImpl, origin, path, timeoutMs, { anyStatus = false } = {
 /** A descriptor read: any 2xx is read as JSON; a 404 is no descriptor (the wrong build); any other answer is not served. */
 async function readDescriptor(fetchImpl, origin, path, timeoutMs) {
   const got = await get(fetchImpl, origin, path, timeoutMs, { anyStatus: true });
-  if (got.failed) return { failed: got.failed };
+  if (got.failed) return { body: '', descriptor: null };
   if (got.status !== 404 && (got.status < 200 || got.status > 299)) return { failed: `answered ${got.status}` };
   try {
     return { body: got.body, descriptor: got.status === 404 ? null : JSON.parse(got.body) };
