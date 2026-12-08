@@ -137,7 +137,7 @@ pub fn analytics(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
                     let earned = points.get(qid).and_then(num).unwrap_or(0);
                     attempts += 1;
                     sum += earned;
-                    let got = earned >= score::points(own);
+                    let got = earned > score::points(own);
                     if got {
                         full += 1;
                     }
