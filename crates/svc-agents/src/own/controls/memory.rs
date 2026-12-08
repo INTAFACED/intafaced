@@ -175,7 +175,7 @@ pub fn set_keep_transcripts(
     keep: bool,
     retention: &Retention,
 ) -> Result<(), OwnError> {
-    if keep && retention.of("transcripts").is_none() {
+    if keep && retention.of("transcripts").is_some_and(|d| d <= 0) {
         return Err(OwnRefusal::with(
             "agents.retention_unset",
             [("kind", "transcripts".to_owned())],
