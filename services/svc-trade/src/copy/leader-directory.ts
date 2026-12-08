@@ -441,7 +441,7 @@ export class LeaderDirectory {
           detail,
         });
       }
-      await tx.insertAudit(auditOf(principal.userId, row, now, 'set_state', clientRequestId, reason));
+      await tx.insertAudit(auditOf(principal.userId, row, now, 'set_state', clientRequestId, null));
       return resultOf(row, clientRequestId);
     });
   }
