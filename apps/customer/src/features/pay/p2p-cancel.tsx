@@ -124,7 +124,7 @@ export function OrderRefund({ trade }: { trade: Trade }) {
       <PayDetails
         values={[
           ...who,
-          [t('refundAmount'), <PayAmount value={trade.amount} unit={trade.asset} label={t('refundAmount')} />],
+          [t('refundAmount'), <PayAmount value={trade.fiatAmount} unit={trade.asset} label={t('refundAmount')} />],
           [t('refundPosted'), trade.settledAt ? <PayTime value={trade.settledAt} /> : t('refundPending')],
         ]}
       />
