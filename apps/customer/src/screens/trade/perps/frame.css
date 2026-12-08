@@ -199,8 +199,16 @@
 }
 :where(.rd) .topbar-account {
   display: flex;
-  gap: var(--if-space-2);
   margin-inline-start: 4.2857rem;
+}
+/* Signed out, Log in and Sign up sit in the room the lone Log in and its lead had: the bar's end takes its width from the
+   layout tabs, so a wider pair would push the last tab under the strip's fade (issue 14462). */
+:where(.rd) .topbar-account:has(.tb-signup) {
+  gap: var(--if-space-1);
+  margin-inline-start: var(--if-space-1);
+}
+:where(.rd) .topbar .topbar-account :is(.tb-login, .tb-signup) {
+  padding-inline: var(--if-space-2);
 }
 :where(.rd) .topbar .topbar-account svg {
   inline-size: 1.4286rem;
