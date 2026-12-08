@@ -2094,7 +2094,7 @@ export function createP2pRouter(
         const [reminders, mismatch] = await Promise.all([p2p.reminderState(trade), p2p.mismatchReport(trade.id)]);
         return {
           ...toTradeOut(trade),
-          terms: trade.termsSnapshot,
+          terms: (await p2p.getOffer(trade.offerId, me)).terms,
           displayStatus: displayStatus(trade),
           feeBps: trade.feeBps,
           ...releaseSplit(trade),
