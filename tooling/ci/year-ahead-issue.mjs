@@ -91,7 +91,9 @@ export function locate(f, { root = ROOT, dirs = packageDirs(root), grep = gitGre
 
 function gitGrep(pattern, root) {
   try {
-    return execFileSync('git', ['grep', '-l', '-E', pattern, '--', 'crates'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+    return execFileSync('git', ['grep', '-l', '-E', pattern, '--', 'crates'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+      .split('\n')
+      .filter(Boolean);
   } catch {
     return [];
   }
