@@ -8,6 +8,7 @@ import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
+import { copyLanguages } from './scripts/copy-languages.mjs';
 
 /**
  * Production guard. `VITE_LOCAL_TEST=1` turns on the dev-only screens (`/dev/features`) in a build. It no longer changes
@@ -145,7 +146,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [noNodeBuiltins(), tailwindcss(), testBanner(env)],
+        plugins: [copyLanguages(), noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -208,6 +209,7 @@ export default defineConfig(({ mode }) => {
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
+      copyLanguages(),
       noNodeBuiltins(),
       tailwindcss(),
       homeBoot(),

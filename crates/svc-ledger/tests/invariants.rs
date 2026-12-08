@@ -8,7 +8,8 @@
 //!
 //! What is not here, and why: the Postgres half (the engine's tip lock, `ledger_posted_keys`' replay, the
 //! `balance >= 0` CHECK, `reconcile_balances` over a real book). A booked post costs about a millisecond on a real
-//! database, so a million of them is past this file's 60 s; those stay with the example tests in `*_pg.rs`.
+//! database, so a million of them is past this file's 60 s; `invariants_pg.rs` searches it as I12 at a case count
+//! that fits CI's budget.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,29 +40,29 @@ use svc_ledger::reversal::operator_reverse;
 // ── The search ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// SplitMix64: small, fast and fully determined by its seed.
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64) -> Rng {
+    pub(crate) fn new(seed: u64) -> Rng {
         Rng(seed)
     }
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn below(&mut self, n: u64) -> u64 {
+    pub(crate) fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
-    fn chance(&mut self, percent: u64) -> bool {
+    pub(crate) fn chance(&mut self, percent: u64) -> bool {
         self.below(100) < percent
     }
-    fn wide(&mut self) -> u128 {
+    pub(crate) fn wide(&mut self) -> u128 {
         (u128::from(self.next()) << 64) | u128::from(self.next())
     }
-    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+    pub(crate) fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         &items[self.below(items.len() as u64) as usize]
     }
     fn shuffle<T>(&mut self, items: &mut [T]) {
@@ -1249,4 +1250,95 @@ fn every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post() {
         },
     );
     assert!(c[0] >= 200_000, "only {} drawn bodies built a post", c[0]);
+}
+
+// ── 13: no own-funds recipe post is past its operator's undo ─────────────────────────────────────────────────────
+
+/// The owners whose lock a post releases into some other owner's available balance (intafaced#14571): every lock
+/// owner whose lock is credited by more than the same owner's available is debited. Reversed, such a post grows that
+/// lock from another owner's money, which `assertPairedLocks` refuses, so an operator could never undo it.
+fn ref_lock_released_to_another(entries: &[Entry]) -> Vec<String> {
+    let mut released: HashMap<String, Sum> = HashMap::new();
+    let mut taken_back: HashMap<String, Sum> = HashMap::new();
+    for e in entries {
+        let a = &e.account;
+        let owner = format!("{}:{}:{}", a.owner_type, a.owner_id, a.asset_id);
+        let x = e.amount.scaled() as u128;
+        if LOCKS.contains(&a.kind.as_str()) && e.direction == Direction::Credit {
+            released.entry(owner).or_default().add(x);
+        } else if a.kind == "available" && e.direction == Direction::Debit {
+            taken_back.entry(owner).or_default().add(x);
+        }
+    }
+    let mut out: Vec<String> = released
+        .into_iter()
+        .filter(|(k, r)| taken_back.get(k).copied().unwrap_or_default() < *r)
+        .map(|(k, _)| k)
+        .collect();
+    out.sort();
+    out
+}
+
+/// I13 (intafaced#14571): for any inputs a recipe accepts, a post it builds on INTAFACED's own accounts alone (the
+/// only posts an operator may reverse) never releases one owner's lock into another owner's available balance, and
+/// its operator reversal is a valid post. Counted, not failed: how many posts were own-funds only, how many of those
+/// moved a lock, and how many customer posts do release a lock across owners (an escrow paid out to its seller):
+/// those an operator may never reverse at all, so their shape is not a stranded undo.
+#[test]
+fn every_own_funds_post_a_recipe_builds_can_be_reversed_by_an_operator() {
+    const OWN_FUNDS: usize = 0;
+    const OWN_FUNDS_WITH_LOCK: usize = 1;
+    const CUSTOMER_CROSS_OWNER: usize = 2;
+    let bodies = recorded_bodies();
+    let c = search::<3>(
+        "I13 own-funds recipe posts reverse",
+        0x1463_0013,
+        cases(),
+        |_, rng, n| {
+            let (caller, body) = rng.pick(&bodies);
+            let drawn = redraw(rng, body, 0);
+            let Ok(prepared) = recipe_door::prepare(caller.as_ref(), Some(&drawn)) else {
+                return Ok(());
+            };
+            let r = rules::read_post(&prepared.post)
+                .map_err(|e| format!("{e}: {}", drawn.compact()))?;
+            let crossed = ref_lock_released_to_another(&r.entries);
+            if r.entries.iter().any(|e| e.account.is_customer_balance()) {
+                n[CUSTOMER_CROSS_OWNER] += u64::from(!crossed.is_empty());
+                return Ok(());
+            }
+            n[OWN_FUNDS] += 1;
+            if r.entries
+                .iter()
+                .any(|e| LOCKS.contains(&e.account.kind.as_str()))
+            {
+                n[OWN_FUNDS_WITH_LOCK] += 1;
+            }
+            let recipe = body.get("recipe").map_or(String::new(), Json::compact);
+            if !crossed.is_empty() {
+                return Err(format!(
+                    "{recipe} releases the lock of {crossed:?} to another owner: {}",
+                    drawn.compact()
+                ));
+            }
+            let id = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
+            let rev =
+                operator_reverse(id, &r.entries, "1", "test reversal", "case-1").map_err(|f| {
+                    format!(
+                        "{recipe}: reversal refused ({}): {}",
+                        code_of(&f),
+                        drawn.compact()
+                    )
+                })?;
+            assert_valid_post(&rev).map_err(|f| {
+                format!(
+                    "{recipe}: its reversal is not a valid post ({}): {}",
+                    code_of(&f),
+                    drawn.compact()
+                )
+            })?;
+            Ok(())
+        },
+    );
+    assert!(c[OWN_FUNDS] >= 50_000, "too few own-funds posts: {c:?}");
 }

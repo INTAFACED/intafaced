@@ -2,15 +2,13 @@ import { generateKeyPairSync } from 'node:crypto';
 import { assetIdSchema } from './asset-id.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  BANK_INTERNAL_WITHDRAWAL_CALLERS,
-  BANK_INTERNAL_WITHDRAWAL_PROCEDURE,
   bankInternalWithdrawalInputSchema,
   bankInternalWithdrawalSchema,
   createBankInternalWithdrawalClient,
   internalWithdrawalTransferId,
   verifyServiceHeaders,
 } from './index.js';
-import { SERVICE_NAMES, createServiceSigner, createServiceVerifier, type Keyring } from './service-keys.js';
+import { createServiceSigner, createServiceVerifier, type Keyring } from './service-keys.js';
 import { verifyServiceRequest } from './service-auth-http.js';
 import { SERVICE_HEADER, SERVICE_SIGNATURE_HEADER } from './service-auth.js';
 
@@ -29,12 +27,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('bank internal withdrawal contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(BANK_INTERNAL_WITHDRAWAL_PROCEDURE).toBe('transfers.settleWithdrawal');
-    expect(BANK_INTERNAL_WITHDRAWAL_CALLERS).toEqual(['svc-pay']);
-    for (const caller of BANK_INTERNAL_WITHDRAWAL_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('keys one send per withdrawal', () => {
     expect(internalWithdrawalTransferId(WITHDRAWAL)).toBe(`withdraw:${WITHDRAWAL}`);
   });

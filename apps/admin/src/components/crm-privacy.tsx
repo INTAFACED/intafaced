@@ -25,7 +25,7 @@ type RetentionReview = (typeof crmRetentionReviewSchema)['_output'];
 type RetentionReviewDraft = Omit<(typeof crmRetentionReviewInputSchema)['_output'], 'requestId'>;
 export type PendingRetentionReview = { inputKey: string; body: string };
 class RetentionReviewRefused extends Error {}
-export function RetentionPolicySummary({ status }: { status: RetentionStatus | 'loading' | 'unavailable' }) {
+function RetentionPolicySummary({ status }: { status: RetentionStatus | 'loading' | 'unavailable' }) {
   let summary = 'Retention status unavailable. Automatic deletion has not been confirmed.';
   if (status === 'loading') summary = 'Checking retention status…';
   else if (status !== 'unavailable')
@@ -191,9 +191,9 @@ function parsedPreview(value: unknown): Preview {
   return value as Preview;
 }
 export type PendingPrivacyWrite = { inputKey: string; body: string };
-export class PrivacyReviewedStateChanged extends Error {}
+class PrivacyReviewedStateChanged extends Error {}
 /** Unknown responses retain the exact reviewed payload and UUID; there is no automatic retry. */
-export async function privacyWrite(
+async function privacyWrite(
   csrf: string,
   pending: Map<string, PendingPrivacyWrite>,
   action: 'privacyBegin' | 'privacyAdvance',
@@ -246,7 +246,7 @@ export async function privacyWrite(
   return result;
 }
 /** Unknown results retain one exact body and UUID; the operator retries explicitly. */
-export async function retentionReviewWrite(
+async function retentionReviewWrite(
   csrf: string,
   pending: { current: PendingRetentionReview | null },
   draft: RetentionReviewDraft,

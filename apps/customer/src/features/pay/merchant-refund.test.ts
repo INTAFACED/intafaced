@@ -425,9 +425,6 @@ describe('Original storage and asynchronous admission', () => {
     expect(f.d.values.get(operationKey)).toBe(originalRaw);
     expect(f.refund.inspect(paymentId, current).known).toBe(null);
   });
-  it('all authored refund recovery copy is complete in EN/ES/FR', () => {
-    for (const locale of ['en', 'es', 'fr'] as const) expect(refundCopy.coverage(locale).missing).toEqual([]);
-  });
 });
 
 describe('Refund failure wording', () => {

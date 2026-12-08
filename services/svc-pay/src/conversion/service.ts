@@ -254,7 +254,7 @@ export function conversionWorstRate(rate: Amount, slippageBps: number): Amount {
  * `commissionRate` (a fraction of quote notional). Rounded up.
  * A rate at or above 1, or a negative rate, is not a usable rate.
  */
-export function conversionLimitPrice(minimum: Amount, fromAmount: Amount, commissionRate: Amount): Amount {
+function conversionLimitPrice(minimum: Amount, fromAmount: Amount, commissionRate: Amount): Amount {
   if (commissionRate < 0n || commissionRate >= SCALE) {
     throw new ConversionError('pay.conversion_commission_rate_unknown', 'PRECONDITION_FAILED');
   }
@@ -266,13 +266,13 @@ export function conversionLimitPrice(minimum: Amount, fromAmount: Amount, commis
 }
 
 /** Next tick at or above `price`. Both values are scaled amounts, so integer division is the tick grid. */
-export function roundUpToTick(price: Amount, tick: Amount): Amount {
+function roundUpToTick(price: Amount, tick: Amount): Amount {
   if (tick <= 0n || price <= 0n) throw new ConversionError('pay.conversion_filters_unconfigured', 'PRECONDITION_FAILED');
   return ((price + tick - 1n) / tick) * tick;
 }
 
 /** Whole steps at or below `quantity`. Zero is a quantity the venue will not accept. */
-export function roundDownToStep(quantity: Amount, step: Amount): Amount {
+function roundDownToStep(quantity: Amount, step: Amount): Amount {
   if (step <= 0n) throw new ConversionError('pay.conversion_filters_unconfigured', 'PRECONDITION_FAILED');
   if (quantity <= 0n) return 0n;
   return (quantity / step) * step;

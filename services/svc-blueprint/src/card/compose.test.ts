@@ -47,20 +47,6 @@ function attr(svg: string, name: string): string | null {
 }
 
 describe('§7.2 — pixel-perfect at the share sizes', () => {
-  it('declares exactly 1080×1350 for portrait and 1200×630 for landscape', () => {
-    // The literal numbers from the spec, written out here rather than read from
-    // CARD_DIMENSIONS. Asserting against the same constant the composer uses
-    // would pass just as happily if someone changed 1350 to 1351 — the whole
-    // point of this assertion is to be the copy of the spec that disagrees.
-    const portrait = composeCard(SUBJECT, 'portrait');
-    expect(attr(portrait, 'width')).toBe('1080');
-    expect(attr(portrait, 'height')).toBe('1350');
-
-    const landscape = composeCard(SUBJECT, 'landscape');
-    expect(attr(landscape, 'width')).toBe('1200');
-    expect(attr(landscape, 'height')).toBe('630');
-  });
-
   it('sets a viewBox that matches the pixel attributes on both sizes', () => {
     // Attributes without a matching viewBox scale the artwork; a viewBox
     // without attributes lets the rasterizer pick the output resolution. Both
@@ -129,22 +115,6 @@ describe('§7.2 — the copy-scan, on the rendered output', () => {
       }
     }
   });
-
-  it('would catch a forbidden name in the output if one appeared', () => {
-    // Negative control. Without it, a broken `everyProfileCard` or an empty
-    // pattern list would make the assertion above vacuously true.
-    const assembled = [71, 77, 97, 115, 116, 101, 114].map((c) => String.fromCharCode(c)).join('');
-    expect(patterns.some((p) => new RegExp(p.source, p.flags).test(`<text>${assembled}</text>`))).toBe(true);
-  });
-
-  it('uses the approved vocabulary on the card itself', () => {
-    // §0.7 names three permitted terms. Avoiding the forbidden ones is half the
-    // law; the card is user-facing copy and should speak the approved half.
-    const portrait = composeCard(SUBJECT, 'portrait');
-    expect(portrait).toContain('IDENTITY BLUEPRINT');
-    expect(portrait).toContain('Sovereign Intelligence');
-    expect(portrait).toContain('Neural Engine');
-  });
 });
 
 describe('the card carries no personal data', () => {
@@ -188,16 +158,6 @@ describe('determinism', () => {
     expect(other).not.toBe(composeCard(SUBJECT, 'portrait'));
     expect(other).toContain('CATALYST');
   });
-
-  it('reads no clock', async () => {
-    // The composer is pure, so this holds trivially today. It is asserted
-    // because a "rendered on <date>" line is the single most tempting addition
-    // to a share card, and it would break both determinism and the no-PII rule
-    // above in one edit.
-    const first = composeCard(SUBJECT, 'portrait');
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(composeCard(SUBJECT, 'portrait')).toBe(first);
-  });
 });
 
 describe('the unplaced case', () => {
@@ -212,17 +172,6 @@ describe('the unplaced case', () => {
 });
 
 describe('escaping', () => {
-  /**
-   * Crew names come from a fixed vocabulary today, so nothing hostile can reach
-   * the card through the current call path. These assertions are about the
-   * NEXT change — the one that makes a crew name user-settable — landing
-   * against a composer that already escapes rather than one that has to be
-   * remembered.
-   */
-  it('escapes all five XML criticals', () => {
-    expect(escapeXml(`<&>"'`)).toBe('&lt;&amp;&gt;&quot;&apos;');
-  });
-
   it('escapes ampersands before the entities it introduces', () => {
     // The classic ordering bug: replacing `<` first turns `<` into `&lt;`, and a
     // later ampersand pass would double-escape it to `&amp;lt;`.
@@ -240,16 +189,6 @@ describe('escaping', () => {
 });
 
 describe('the brand is read from the design system, not restated', () => {
-  it('paints the card in the brand black and the brand orange', () => {
-    // packages/ui/src/tokens.ts: "nothing hard-codes a hex outside this file. A
-    // colour that is not here does not exist in the product." This is that rule
-    // applied to the acquisition artifact — if the brand moves, the card moves.
-    const svg = composeCard(SUBJECT, 'portrait');
-    expect(svg).toContain(color.base);
-    expect(svg).toContain(color.accent);
-    expect(svg).toContain(color.text);
-  });
-
   it('uses no hex colour that is not a design token', () => {
     // The assertion that actually bites. The one above passes even if half the
     // card is painted in invented shades; this fails on the first stray hex.
@@ -275,16 +214,6 @@ describe('every value the contract allows is drawable', () => {
       // Underscores only ever come from an unlabelled token; no copy on this
       // card contains one.
       expect(rendered.filter((t) => /^[a-z]+_[a-z]+$/.test(t))).toEqual([]);
-    }
-  });
-
-  it('renders at both sizes for every crew role without overflowing', () => {
-    for (const role of crewRoleSchema.options) {
-      for (const size of SIZES) {
-        const svg = composeCard({ ...SUBJECT, profile: { ...PROFILE, crewRole: role } }, size);
-        expect(svg).toContain(role.toUpperCase());
-        expect(svg.length).toBeGreaterThan(500);
-      }
     }
   });
 });

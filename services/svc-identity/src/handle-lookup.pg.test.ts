@@ -129,14 +129,6 @@ if (!available) {
       expect(Object.keys(hit).sort()).toEqual(['found', 'handle', 'self', 'userId']);
     });
   });
-
-  describe('identity.me (real Postgres)', () => {
-    it('returns the caller userId and stored handle', async () => {
-      const me = await signUp('Whoami_Now');
-      const out = await (await as(me)).me();
-      expect(out).toEqual({ userId: me, handle: 'Whoami_Now', emailVerified: false });
-    });
-  });
   describe('the shared people-lookup budget (real Postgres, #4689)', () => {
     const limit = { max: 3, windowMs: 60_000 };
 

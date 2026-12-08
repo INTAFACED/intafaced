@@ -69,7 +69,7 @@ export function stepOf(tickSize: string, ticks: number): string | null {
   return unscale(tick * BigInt(ticks));
 }
 
-export interface LadderRow {
+interface LadderRow {
   price: string;
   /** Resting size on the bid at this bucket, '' when none. */
   bid: string;
@@ -171,7 +171,7 @@ export function buildLadder(
   };
 }
 
-export interface TapeRow {
+interface TapeRow {
   id: string;
   timestamp: number;
   side: 'buy' | 'sell' | null;
@@ -242,7 +242,7 @@ export function tapeView(
   };
 }
 
-export interface DepthPoint {
+interface DepthPoint {
   price: string;
   /** Cumulative size from the best price out to this level, in base units. */
   cumulative: string;

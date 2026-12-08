@@ -4,7 +4,7 @@
  */
 import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
 
-export type ChartMode = 'candles' | 'line';
+type ChartMode = 'candles' | 'line';
 export interface ChartSetting {
   interval: ChartInterval;
   mode: ChartMode;

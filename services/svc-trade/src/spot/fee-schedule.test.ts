@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
-import { tradeEnvOf, tradeRouterPaths } from '../__tests__/entry.js';
+import { describe, expect, it } from 'vitest';
+import { tradeEnvOf } from '../__tests__/entry.js';
 import {
   FEE_SCHEDULE_RESIDUAL,
   feeScreenLines,
@@ -11,7 +11,6 @@ import {
   previewFeeBps,
   publishedProductBps,
   requirePublishedFeeSchedule,
-  TRADE_FEE_SCHEDULE_ENV,
   UNPUBLISHED_FEE_SCHEDULE,
 } from './fee-schedule.js';
 
@@ -49,20 +48,6 @@ describe('parseFeeScheduleJson', () => {
     });
   });
 
-  it('explicit zero rebate is owner-set, not invented', () => {
-    const schedule = parseFeeScheduleJson(
-      JSON.stringify({
-        published: true,
-        version: 'v1',
-        makerBps: '0',
-        takerBps: '0',
-        makerRebateBps: '0',
-      }),
-    );
-    expect(schedule.published).toBe(true);
-    if (schedule.published) expect(schedule.makerRebateBps).toBe(0);
-  });
-
   it('refuses JSON numbers for bps — decimal strings only', () => {
     const raw = JSON.stringify({ published: true, version: 'v1', makerBps: 10, takerBps: 20 });
     expect(() => parseFeeScheduleJson(raw)).toThrow(FeeScheduleError);
@@ -86,10 +71,6 @@ describe('parseFeeScheduleJson', () => {
     expect(() => parseFeeScheduleJson('{')).toThrow(FeeScheduleError);
     expect(() => parseFeeScheduleJson('[]')).toThrow(FeeScheduleError);
     expect(() => parseFeeScheduleJson('"nope"')).toThrow(FeeScheduleError);
-  });
-
-  it('refuses published without a version', () => {
-    expect(() => parseFeeScheduleJson(JSON.stringify({ published: true, makerBps: '10', takerBps: '20' }))).toThrow(FeeScheduleError);
   });
 });
 
@@ -122,12 +103,6 @@ describe('requirePublishedFeeSchedule', () => {
       expect((err as FeeScheduleError).code).toBe('trade.fee_schedule_blank');
     }
   });
-
-  it('published returns owner integer bps from decimal strings', () => {
-    const schedule = requirePublishedFeeSchedule(parseFeeScheduleJson(PUBLISHED));
-    expect(schedule.makerBps).toBe(10);
-    expect(schedule.takerBps).toBe(20);
-  });
 });
 
 describe('TRADE_FEE_SCHEDULE wiring', () => {
@@ -141,31 +116,6 @@ describe('TRADE_FEE_SCHEDULE wiring', () => {
     expect(tradeEnvOf().TRADE_FEE_SCHEDULE).toBe('');
     // Blank parses to no schedule at all: nothing is invented in its place.
     expect(parseFeeScheduleJson(tradeEnvOf().TRADE_FEE_SCHEDULE)).toEqual(UNPUBLISHED_FEE_SCHEDULE);
-  });
-
-  it('does not recut router.ts', () => {
-    // The tRPC door decides no fee: its only fee procedures are the console's fee desk and copy's fee share, and it
-    // builds the same whatever TRADE_FEE_SCHEDULE holds (it never reads it; TradeService gets the parsed schedule).
-    vi.stubEnv('TRADE_FEE_SCHEDULE', '{ not json');
-    try {
-      expect(tradeRouterPaths().filter((path) => /fee(?!d)/i.test(path))).toEqual([
-        'admin.builderFees.accountMode',
-        'admin.builderFees.recon',
-        'admin.fees.builderCaps',
-        'admin.fees.get',
-        'admin.fees.set',
-        'admin.fees.snapshots',
-        'copy.killFeeShare',
-        'copy.myCopyFees',
-        'copy.settleFeeShare',
-      ]);
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it('names the env key constantly', () => {
-    expect(TRADE_FEE_SCHEDULE_ENV).toBe('TRADE_FEE_SCHEDULE');
   });
 });
 

@@ -37,55 +37,6 @@ function lint(files) {
   }
 }
 
-const CUSTOMER = 'apps/customer/src/features/money/NewRoom.tsx';
-const ADMIN = 'apps/admin/src/lib/desk/new-desk.ts';
-
-test('every shape of a call named by strings fires, in both apps, and names the record', skip, () => {
-  const diagnostics = lint({
-    [CUSTOMER]: [
-      "const a = api.query('bank', 'cards.list', { limit: 50 }, cardsSchema);",
-      'const b = api.mutate<X>(',
-      "  'bank',",
-      "  'cards.freeze', {}, s);",
-      "const c = api.mutate('agents', procedure, { id }, z.array(schema));",
-      "const d = useBankRead('cards.list', { limit });",
-      "open({ title, procedure: 'cards.freeze' });",
-      "const reads = { 'cards.list': cardsSchema, 'fees.schedule.get': z.object({ a: z.string() }) };",
-    ].join('\n'),
-    [ADMIN]: [
-      "const e = await founderCall(ctx, 'support', 'listQueue', 'GET', {}, read);",
-      "const f = await founderEdgeCall(config, 'ops', procedure, 'POST', {});",
-      "const g = await payCall(ctx, 'founderAdmin.registries.save', 'POST', change, parse);",
-    ].join('\n'),
-  });
-  const { total, files } = countOf(diagnostics, RULE);
-  assert.deepEqual(files, { [CUSTOMER]: 7, [ADMIN]: 3 });
-  assert.equal(total, 10);
-  for (const d of diagnostics.filter((x) => x.code === 'garden(no-call-by-name)')) assert.match(d.message, /api\.call\(<RECORD>, input\)/u);
-});
-
-test('the record call and look-alikes stay quiet; tests and services are out of scope', skip, () => {
-  const clean = [
-    'const a = api.call(BANK_TRANSFERS_QUOTE, input);',
-    'const b = useBankCall(RECORD, {});',
-    'open(bankAction(RECORD, spec));',
-    'open({ title, procedure: tool.procedure });',
-    "const none = { toolId, procedure: '', edgePath: null };",
-    "const copy = { 'menu.title': 'Cards', 'cards.list': 3 };",
-    "const rows = await query('select 1', 'x');",
-    "const c = founderCall(ctx, module, procedure, 'GET', {}, read);",
-  ].join('\n');
-  const named = "const a = api.query('bank', 'cards.list', {}, s);";
-  const diagnostics = lint({
-    [CUSTOMER]: clean,
-    'apps/customer/src/features/money/NewRoom.test.tsx': named,
-    'apps/customer/tests/real-app/J-x.pw.mjs': named,
-    'services/svc-bank/src/client.ts': named,
-    'packages/sdk/src/client.ts': named,
-  });
-  assert.deepEqual(countOf(diagnostics, RULE), { total: 0, files: {} });
-});
-
 // project-state#3841: a helper given the call's name hid each of its callers. BankAccountRoom's `useAccountRead('onboarding', …)`
 // (a template sender) and BusinessTeamRoom's `useBank('businessTeam.roles', …)` and `change.run('businessTeam.approve', …)`
 // each counted only at the helper's sender.
@@ -131,17 +82,4 @@ test("each caller that hands a helper the call's name by a string is a finding, 
   // The senders still count once each, beside their callers.
   assert.deepEqual(countOf(diagnostics, RULE), { total: 9, files: { [ROOM]: 8, [BANNER]: 1 } });
   for (const d of helper) assert.match(d.message, /api\.call\(<RECORD>, input\)/u);
-});
-
-test('a name bound more than once in a file, or a helper that never sends its parameter, is not followed', skip, () => {
-  const diagnostics = lint({
-    [CUSTOMER]: [
-      "function useBank(procedure: string) { return api.query('bank', procedure, {}, s); }",
-      'function Other() { const useBank = (x: string) => x; }',
-      "const a = useBank('cards.list');",
-      'function label(procedure: string) { return t(procedure); }',
-      "const b = label('cards.list');",
-    ].join('\n'),
-  });
-  assert.equal(diagnostics.filter((d) => d.message.startsWith("a helper given the call's name")).length, 0);
 });

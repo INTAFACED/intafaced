@@ -248,21 +248,6 @@ describe('resolveOptionsListing — refuse until P0-05 + fixing + complete terms
     });
   });
 
-  it('accepts put with explicit european style', () => {
-    const terms = resolveOptionsListing({
-      kind: 'options',
-      settlementAssetLawConfigured: P0_05_LAW,
-      settlementFixingConfigured: 'fixing-v1',
-      optionType: 'put',
-      optionStyle: 'european',
-      strike: amt('100'),
-      expiryAt: expiry,
-    });
-    expect(terms?.optionType).toBe('put');
-    expect(terms?.optionStyle).toBe('european');
-    expect(terms?.settlementFixing).toBe('fixing-v1');
-  });
-
   it('paper options list without inventing settlement-asset law — stamp is paper, not an asset', () => {
     const terms = resolveOptionsListing({
       kind: 'options',

@@ -350,8 +350,10 @@ jobs:
     timeout-minutes: 10 # healthy run: under 1 min; a slow registry install passed 5 min on three PRs on 2026-10-22
     permissions:
       contents: read
+      actions: read # main's CI runs, for a push to main's base (main-base.mjs)
     outputs:
       full: ${{ steps.cls.outputs.full }}
+      main_base: ${{ steps.base.outputs.sha }}
       affected: ${{ steps.cls.outputs.affected }}
       rust: ${{ steps.cls.outputs.rust }}
       rust_crates: ${{ steps.cls.outputs.rust_crates }}
@@ -360,15 +362,29 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, main-base.mjs) and
+          # reads the head's own tree, never an older file. Main's whole history is a 464 MiB pack; without the older
+          # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # A push to main tests what changed since main's newest green CI run; none (the day's first run, a red full run
+      # since, no green run) tests everything, as every push to main did before (project-state#4566).
+      - id: base
+        name: Main's newest green run
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/ci/main-base.mjs
       - id: cls
         name: Classify changed paths
+        env:
+          MAIN_BASE: ${{ steps.base.outputs.sha }}
         run: node tooling/ci/ci-affected.mjs --github-output
 
   # A bug fix's test, shown failing on the code before the fix (#11267): every changed file that is not a test goes back
@@ -647,6 +663,8 @@ jobs:
       REQUIRE_POSTGRES: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The year-ahead Postgres image pulls while node and the toolchain set up, not after (tooling/ci/prepull-images.sh).
+      - run: bash tooling/ci/prepull-images.sh --postgres-ahead
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -686,7 +704,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # fetch-depth: 0 — an affected run diffs against its merge-base with main (turbo --filter '...[<merge-base>]').
+          # Names only, so the older files stay on GitHub (blob:none), as in the Affected tests job (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -704,7 +724,7 @@ jobs:
           path: .turbo/cache
           key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
-      # Same selection as the tests (tooling/ci/ci-affected.mjs): a run-everything change (and every push to main)
+      # Same selection as the tests (tooling/ci/ci-affected.mjs): a run-everything change (and a full push to main)
       # builds and typechecks the whole repo; any other change builds and typechecks the changed packages and their
       # dependents, turbo's ^build covering their dependencies, plus what a selected reader's tests read (--build-filters:
       # apps/admin's next build types its tests, which import other services' sources); docs only has nothing to build. Measured: the whole
@@ -712,10 +732,14 @@ jobs:
       - name: Build
         env:
           TURBO_RUN_SUMMARY: true
+          MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
         run: |
           set -o pipefail
+          # The test jobs' environment, for this step alone: turbo.json's globalEnv hashes it, so the entries saved
+          # below are the ones a test job's build restores (tooling/ci/test-env.sh).
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
           if [ "$FULL" = true ]; then pnpm build
           elif [ "$AFFECTED" = true ]; then
@@ -727,10 +751,12 @@ jobs:
       - name: Typecheck
         env:
           TURBO_RUN_SUMMARY: true
+          MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
         run: |
           set -o pipefail
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
           if [ "$FULL" = true ]; then pnpm typecheck
           elif [ "$AFFECTED" = true ]; then
@@ -770,7 +796,7 @@ jobs:
       # The tooling tests that read a build (NEEDS_BUILD in tooling/scripts/tooling-tests.mjs; the Doctrine gates job runs
       # the rest unbuilt). Each runs when the build output it names is there: a change that builds none of what a test
       # reads cannot move what it checks (tooling-tests.test.mjs proves each one's inputs build its output). A build of the
-      # whole repo (every push to main) has every output, so one missing there is an error, never a skip.
+      # whole repo (a full run) has every output, so one missing there is an error, never a skip.
       - name: Tooling tests that need the build
         env:
           FULL: ${{ needs.changes.outputs.full }}
@@ -798,7 +824,7 @@ jobs:
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
 
   test-full:
-    # A run-everything change (full, and every push to main) splits the suite SHARD_COUNT ways (ci-affected.mjs), one job each, by the package
+    # A run-everything change (full, and a full push to main) splits the suite SHARD_COUNT ways (ci-affected.mjs), one job each, by the package
     # lists in tooling/ci/test-shards.mjs: the first shards hold whole packages, then one shard per piece of the packages too
     # slow for one shard (SPLIT there; vitest's --shard runs a piece). (Failure it prevents: svc-pay alone kept shard 3
     # of 8 at 12 to 14 minutes, the long pole of every run-everything run, measured 6 Nov 2026.) A change whose tests
@@ -847,8 +873,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # fetch-depth: 0 — the diff-based steps read origin/main history.
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
+      # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
+      - run: bash tooling/ci/prepull-images.sh
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -862,6 +896,7 @@ jobs:
         name: Pick this job's packages
         env:
           SHARD: ${{ matrix.shard }}
+          MAIN_BASE: ${{ needs.changes.outputs.main_base }}
         run: |
           if [ "$SHARD" = changed ]; then
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
@@ -891,6 +926,14 @@ jobs:
         env:
           CI: 'true'
 
+      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       # Every shard builds only what it tests: its packages' own dist (some tests start their own compiled output,
       # e.g. svc-notify's relay boot, svc-ops, svc-trade, svc-pay, telemetry) and, through turbo's ^build, their
       # dependencies. Apps are left out: their tests run from source. A full `pnpm build` in each shard
@@ -1109,7 +1152,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
+      # The year-ahead Postgres and anvil images pull while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
+      - run: bash tooling/ci/prepull-images.sh --ahead
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -1137,6 +1189,7 @@ jobs:
       - name: Pick this job's packages
         env:
           SHARD: ${{ matrix.shard }}
+          MAIN_BASE: ${{ needs.changes.outputs.main_base }}
         run: |
           if [ "$SHARD" = changed ]; then
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
@@ -1164,6 +1217,14 @@ jobs:
           rm "$plant"
           echo "the planted test passed on today's clock and failed a year ahead, as it must"
 
+      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       - name: Build this job's packages
         run: |
           filters=()

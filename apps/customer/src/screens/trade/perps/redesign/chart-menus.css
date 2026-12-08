@@ -14,6 +14,11 @@
   -webkit-backdrop-filter: blur(1.428571429rem);
   backdrop-filter: blur(1.428571429rem);
 }
+/* The chart's three flyovers (indicators, comparisons, drawing tools) come in on the redesign's ease-out curve, where its
+   other menus take the medium one. */
+:where(.pd) :is(.lo-indicators, .lo-comparisons, .lo-drawing-menu).lo-menu {
+  animation-timing-function: cubic-bezier(0, 0, 0.58, 1);
+}
 :where(.rd) .lo-fly-head {
   flex: 0 0 3.428571429rem;
   height: 3.428571429rem;
@@ -77,6 +82,11 @@
 :where(.rd) .lo-fly-chev {
   margin-inline-start: auto;
   color: var(--lo-muted, var(--lit-text-3));
+}
+/* The drawing tools come in and leave as the redesign's do: the desk popover's fade and drop over 100ms, on the
+   kit's ease-out curve rather than the medium one. */
+:where(.pd) .lo-drawing-menu:is(.lo-menu, [data-leaving]) {
+  animation-timing-function: var(--lit-ease);
 }
 :where(.rd) .lo-drawing-menu {
   width: 12.428571429rem;

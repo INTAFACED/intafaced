@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="desk-room">
 <div lang="en" class="more-density">
 <div class="lt-room" data-template="catalogue" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -111,7 +111,7 @@
 <div class="lt-grid lt-grid-main-side">
 <div class="lt-col-main">
 <section>
-<h2>Your token access</h2>
+<h2 class="lt-heading">Your token access</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -121,7 +121,7 @@
 </div>
 </section>
 <section>
-<h2>Your stakes</h2>
+<h2 class="lt-heading">Your stakes</h2>
 <label class="lt-field">
 <span id="_r_3_-label">Stake status</span>
 <select aria-labelledby="_r_3_-label">
@@ -140,7 +140,7 @@
 </div>
 </section>
 <section>
-<h2>My holdings</h2>
+<h2 class="lt-heading">My holdings</h2>
 <p class="lt-hint">
 <span lang="en" dir="ltr" data-i18n="more.token.holdings.assetNote">No staking token is set, so amounts are shown without a token symbol.</span>
 </p>
@@ -151,7 +151,7 @@
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </div>
-<h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">
 <span lang="en" dir="ltr" data-i18n="more.token.holdings.ticketTitle">Stake</span>
 </h3>
 <div class="lt-toolbar">
@@ -177,7 +177,7 @@
 </div>
 <div class="lt-col-side">
 <section>
-<h2>Staking status</h2>
+<h2 class="lt-heading">Staking status</h2>
 <p role="status">
 <span lang="en" dir="ltr" data-i18n="customer.more.token.staking.and.unstaking.are.unavailable.until.the">Staking and unstaking are paused because no staking token is set.</span>
 </p>

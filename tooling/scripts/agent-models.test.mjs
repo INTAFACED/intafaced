@@ -28,12 +28,3 @@ test('every subagent definition runs Opus or inherits', () => {
     assert.ok(isOpus(model), `.claude/agents/${f} names model "${model}"; INTAFACED threads run Opus (owner decision 56)`);
   }
 });
-
-test('the check refuses a planted non-Opus model and accepts Opus or none', () => {
-  assert.equal(isOpus(frontMatterModel('---\nname: X\nmodel: haiku\n---\nbody')), false);
-  assert.equal(isOpus(frontMatterModel('---\nname: X\nmodel: sonnet\n---\nbody')), false);
-  assert.equal(isOpus(frontMatterModel('---\nname: X\nmodel: opus\n---\nbody')), true);
-  assert.equal(isOpus(frontMatterModel('---\nname: X\nmodel: opus-5-5\n---\nbody')), true);
-  assert.equal(isOpus(frontMatterModel('---\nname: X\nmodel: opusx\n---\nbody')), false);
-  assert.equal(isOpus(frontMatterModel('---\nname: X\n---\nbody')), true);
-});

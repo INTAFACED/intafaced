@@ -11,8 +11,6 @@ import { checkCreatePromo, CREATE_PROMO_PATH } from './promo.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
-export { CREATE_PROMO_PATH };
-
 export interface PromoRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;

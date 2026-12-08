@@ -25,7 +25,7 @@ import type { SupportTicketStatus } from '@intafaced/contracts';
  * asserted here and, because a psql session can route around TypeScript, again
  * as a CHECK-shaped trigger in the migration.
  */
-export const TICKET_TRANSITIONS: Readonly<Record<SupportTicketStatus, readonly SupportTicketStatus[]>> = {
+const TICKET_TRANSITIONS: Readonly<Record<SupportTicketStatus, readonly SupportTicketStatus[]>> = {
   open: ['pending', 'on_hold', 'resolved', 'closed'],
   pending: ['open', 'on_hold', 'resolved', 'closed'],
   /** Paused by the team. It leaves the queue; a customer reply or an agent brings it back. */

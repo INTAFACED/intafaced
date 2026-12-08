@@ -11,7 +11,7 @@ import type { OmsSnapshotFn } from './oms-snapshot.js';
 
 export const TRADE_BOOK_SNAPSHOT_VENUE_ID = 'intafaced-spot' as const;
 
-export type TradeBookSnapshotOptions = {
+type TradeBookSnapshotOptions = {
   readonly tradeUrl: string;
   readonly venueId?: string;
   readonly fetchImpl?: typeof fetch;
@@ -40,7 +40,7 @@ const orderBookWireSchema = {
 /**
  * Fetch trade orderbook and map to VenueBookSnapshot. Transport/parse failure throws.
  */
-export function createTradeBookSnapshotFn(options: TradeBookSnapshotOptions): OmsSnapshotFn {
+function createTradeBookSnapshotFn(options: TradeBookSnapshotOptions): OmsSnapshotFn {
   const tradeUrl = options.tradeUrl.replace(/\/$/, '');
   const venueId = options.venueId ?? TRADE_BOOK_SNAPSHOT_VENUE_ID;
   const fetchImpl = options.fetchImpl ?? fetch;

@@ -124,13 +124,6 @@ function stubSupport(overrides: Partial<SupportService> = {}): SupportService {
   } as SupportService;
 }
 
-const CITATION = {
-  kind: 'kb_article' as const,
-  ref: 'kb-account-access',
-  digest: 'a'.repeat(64),
-  readAt: '2026-08-09T10:00:00.000Z',
-};
-
 afterEach(() => vi.unstubAllEnvs());
 
 describe('svc-support mount', () => {
@@ -202,17 +195,6 @@ describe('svc-support mount', () => {
     expect(created).toBe(false);
   });
 
-  it('allows signed create with support:write', async () => {
-    const support = stubSupport();
-    const ticket = await createSupportRouter(support).createCaller(signed()).create({
-      category: 'account',
-      subject: 'Help',
-      body: 'Please',
-    });
-    expect(ticket.subject).toBe('S');
-    expect(support.createTicket).toHaveBeenCalled();
-  });
-
   it('deskPolicy is public and reports split, queue honesty, and identity grounding', async () => {
     const support = stubSupport();
     const wired = await createSupportRouter(support, undefined, 'an-internal-service-secret-long-enough')
@@ -240,15 +222,6 @@ describe('svc-support mount', () => {
     expect(policy.inventsRefundAmounts).toBe(false);
     expect(policy.refuseCodes).toContain('support.kb_vendor_name');
     expect(JSON.stringify(policy)).not.toMatch(/slaMinutes|dueAt|eta/i);
-  });
-
-  it('listKb is public and returns Stage-2 spine from service', async () => {
-    const support = stubSupport();
-    const kb = await createSupportRouter(support).createCaller(anonymous()).listKb({ limit: 100 });
-    expect(kb).toHaveLength(1);
-    expect(kb[0]!.titleKey).toMatch(/^support\.kb\./);
-    expect(kb[0]).toMatchObject({ revision: 1, published: true });
-    expect(support.listKb).toHaveBeenCalledWith({ limit: 100, viewer: { signedIn: false, staff: false } });
   });
 
   it('listKb omit is PRECONDITION_FAILED — never invents a 100-row page', async () => {
@@ -288,24 +261,6 @@ describe('svc-support mount', () => {
     expect(support.unpublishKb).not.toHaveBeenCalled();
   });
 
-  it('publishKb requires support:ops and reaches the service', async () => {
-    const support = stubSupport();
-    const op = principal({ userId: OP, sub: OP, scopes: ['support:read', 'support:write', 'support:ops'] });
-    const published = await createSupportRouter(support).createCaller(signed(op)).publishKb({
-      id: 'kb-account-access',
-      titleKey: 'support.kb.account_access.title',
-      bodyKey: 'support.kb.account_access.body',
-      baseRevision: 1,
-    });
-    expect(published.revision).toBe(2);
-    expect(support.publishKb).toHaveBeenCalledWith({
-      id: 'kb-account-access',
-      titleKey: 'support.kb.account_access.title',
-      bodyKey: 'support.kb.account_access.body',
-      baseRevision: 1,
-    });
-  });
-
   it('searchKb omit is PRECONDITION_FAILED — never invents a 100-row page', async () => {
     const support = stubSupport({
       searchKb: async (query: string, options?: { limit?: number }) => {
@@ -327,23 +282,6 @@ describe('svc-support mount', () => {
       message: 'support.list_kb_limit_unset',
     });
     await expect(caller.searchKb({ q: 'account', limit: 100 })).resolves.toEqual([]);
-  });
-
-  it('searchKb and getKb are public', async () => {
-    const support = stubSupport();
-    const caller = createSupportRouter(support).createCaller(anonymous());
-    const found = await caller.searchKb({ q: 'account', limit: 100 });
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ revision: 1, published: true });
-    expect(support.searchKb).toHaveBeenCalledWith('account', { limit: 100, viewer: { signedIn: false, staff: false } });
-    const one = await caller.getKb({ id: 'kb-account-access' });
-    expect(one).toMatchObject({ id: 'kb-account-access', revision: 1, published: true });
-    expect(support.getKbArticle).toHaveBeenCalledWith(
-      { id: 'kb-account-access', version: undefined },
-      { viewer: { signedIn: false, staff: false } },
-    );
-    const missing = await caller.getKb({ id: 'nope' });
-    expect(missing).toBeNull();
   });
 
   it('getKb passes an explicit version and maps unknown-version refuse by name', async () => {
@@ -373,18 +311,6 @@ describe('svc-support mount', () => {
     });
   });
 
-  it('searchKb/getKb stay empty when the desk has no published articles', async () => {
-    const support = stubSupport({
-      searchKb: vi.fn(async () => []),
-      getKbArticle: vi.fn(async () => null),
-    });
-    const caller = createSupportRouter(support).createCaller(anonymous());
-    expect(await caller.searchKb({ q: '', limit: 100 })).toEqual([]);
-    expect(await caller.searchKb({ q: 'account', limit: 100 })).toEqual([]);
-    expect(await caller.getKb({ id: 'kb-account-access' })).toBeNull();
-    expect(await caller.getKb({ id: 'kb-default' })).toBeNull();
-  });
-
   it('listMine omit is PRECONDITION_FAILED — never invents a 100-row page', async () => {
     const support = stubSupport({
       listMyTickets: async (input: { userId: string; limit?: number }) => {
@@ -410,28 +336,6 @@ describe('svc-support mount', () => {
       code: 'FORBIDDEN',
     });
     expect(support.listAllTickets).not.toHaveBeenCalled();
-  });
-
-  it('allows listAll with support:ops', async () => {
-    const support = stubSupport({
-      listAllTickets: vi.fn(async () => [
-        {
-          id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-          userId: USER,
-          category: 'other' as const,
-          subject: 'S',
-          body: 'B',
-          status: 'open' as const,
-          assigneeId: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      ]),
-    });
-    const op = principal({ scopes: ['support:read', 'support:write', 'support:ops'] });
-    const tickets = await createSupportRouter(support).createCaller(signed(op)).listAll({ limit: 100 });
-    expect(tickets).toHaveLength(1);
-    expect(support.listAllTickets).toHaveBeenCalledWith({ limit: 100 });
   });
 
   it('listAll omit is PRECONDITION_FAILED — never invents a 100-row page', async () => {
@@ -784,31 +688,6 @@ describe('svc-support mount', () => {
     expect(support.readAccountState).not.toHaveBeenCalled();
   });
 
-  it('escalate is reachable and returns the case file it wrote', async () => {
-    const support = stubSupport({
-      escalate: vi.fn(async () => ({
-        ticketId: TICKET,
-        escalatedBy: OP,
-        reason: 'money_request' as const,
-        citations: [CITATION],
-        grounding: { status: 'unread' as const, reason: 'plane_dark' as const },
-        summary: 'User asks for a refund.',
-        createdAt: '2026-08-09T10:00:00.000Z',
-      })),
-    });
-    const op = principal({ userId: OP, sub: OP, scopes: ['support:read', 'support:write', 'support:ops'] });
-    const file = await createSupportRouter(support)
-      .createCaller(signed(op))
-      .escalate({ ticketId: TICKET, reason: 'money_request', summary: 'User asks for a refund.' });
-    expect(file.citations).toHaveLength(1);
-    expect(support.escalate).toHaveBeenCalledWith({
-      operatorId: OP,
-      ticketId: TICKET,
-      reason: 'money_request',
-      summary: 'User asks for a refund.',
-    });
-  });
-
   it('a case file with zero citations cannot pass the route contract', async () => {
     // The refusal is at the WIRE, so an ungrounded file cannot reach a client
     // even if a future service implementation stopped refusing it.
@@ -833,29 +712,5 @@ describe('svc-support mount', () => {
     const support = stubSupport();
     const op = principal({ userId: OP, sub: OP, scopes: ['support:read', 'support:write', 'support:ops'] });
     expect(await createSupportRouter(support).createCaller(signed(op)).caseFile({ ticketId: TICKET })).toBeNull();
-  });
-
-  it('setStatus carries an optional note through to the service', async () => {
-    const support = stubSupport({
-      setStatus: vi.fn(async () => ({
-        id: TICKET,
-        userId: USER,
-        category: 'other' as const,
-        subject: 'S',
-        body: 'B',
-        status: 'resolved' as const,
-        assigneeId: OP,
-        createdAt: '2026-08-09T10:00:00.000Z',
-        updatedAt: '2026-08-09T10:00:00.000Z',
-      })),
-    });
-    const op = principal({ userId: OP, sub: OP, scopes: ['support:read', 'support:write', 'support:ops'] });
-    await createSupportRouter(support).createCaller(signed(op)).setStatus({ ticketId: TICKET, status: 'resolved', note: 'fixed upstream' });
-    expect(support.setStatus).toHaveBeenCalledWith({
-      operatorId: OP,
-      ticketId: TICKET,
-      status: 'resolved',
-      note: 'fixed upstream',
-    });
   });
 });

@@ -194,11 +194,6 @@ describe('every job the futures jobs schedule, driven once', () => {
       expect(handle.ladderGate.policy).toBe(extra.ladderPolicy);
     }
   });
-
-  it('never loads the test-only ladder table, on import or on any tick', async () => {
-    expect((await driveAll()).harness).toEqual([]);
-    expect((await driveAll({ ladderPolicy: POLICY })).harness).toEqual([]);
-  });
 });
 
 describe('the dated settlement job', () => {

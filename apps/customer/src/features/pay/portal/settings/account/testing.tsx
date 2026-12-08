@@ -5,7 +5,7 @@ import type { ListState } from '../../hooks';
 
 // Helpers for the account tests. Everything built with them is TEST DATA: no real person, business or amount.
 export type Refusal = Extract<ApiResult<never>, { ok: false }>;
-export const refusal = (code: string, status: number, reason: Refusal['reason'] = 'forbidden'): Refusal => ({
+const refusal = (code: string, status: number, reason: Refusal['reason'] = 'forbidden'): Refusal => ({
   ok: false,
   reason,
   message: code,

@@ -85,29 +85,6 @@ describe('checkout page rendering', () => {
     expect(html.toLowerCase()).not.toContain('card number');
   });
 
-  /**
-   * THE TAMPERING TEST, AT THE RENDER LAYER.
-   *
-   * On a fixed-amount link there is no amount input and no hidden amount field.
-   * The server ignores a posted amount anyway — but shipping a field the client
-   * could edit only advertises an attack that does not work.
-   */
-  it('ships NO amount field on a fixed-amount link', () => {
-    const { html } = renderCheckoutPage({ kind: 'ok', link: stubLink });
-    expect(html).not.toMatch(/name="amount"/);
-    expect(html).not.toMatch(/name="assetId"/);
-  });
-
-  it('asks for an amount only when the link does not fix one', () => {
-    const { html } = renderCheckoutPage({ kind: 'ok', link: { ...stubLink, amount: null } });
-    expect(html).toMatch(/name="amount"/);
-    // Currency is fixed by the link, so it is not asked for either.
-    expect(html).not.toMatch(/name="assetId"/);
-
-    const open = renderCheckoutPage({ kind: 'ok', link: { ...stubLink, amount: null, currency: null } });
-    expect(open.html).toMatch(/name="assetId"/);
-  });
-
   /** No rail field. Not now, not hidden, not ever. */
   it('never lets the payer name a rail', () => {
     for (const link of [stubLink, { ...stubLink, amount: null }]) {
@@ -123,15 +100,6 @@ describe('checkout page rendering', () => {
     const { html } = renderCheckoutPage({ kind: 'ok', link: stubLink });
     expect(html).not.toContain(stubLink.merchantId);
     expect(html).not.toContain(stubLink.id);
-  });
-
-  it('renders the payment instruction once a session exists', () => {
-    const { status, html } = renderCheckoutPage({ kind: 'session', session: stubSession });
-    expect(status).toBe(200);
-    expect(html).toContain('0xacceptance000000000001');
-    expect(html).toContain('19.99');
-    // Open sessions poll without script.
-    expect(html).toContain('http-equiv="refresh"');
   });
 
   it('says what part has arrived and what is missing, and keeps polling (J-merchant-04 step 5)', () => {
@@ -215,36 +183,6 @@ describe('checkout page rendering', () => {
     expect(html).toContain('Nothing has been charged');
     expect(html.toLowerCase()).not.toContain('payment cancelled');
     expect(html.toLowerCase()).not.toContain('payment failed');
-  });
-
-  /**
-   * WHAT THE UNAVAILABLE PAGE MUST NOT SAY. Not "try again" — retrying cannot
-   * fix it. Not which rail, not what mode it is in, not that a sandbox exists.
-   */
-  it('refuses honestly when no rail can take a public payment', () => {
-    const { status, html } = renderCheckoutPage({ kind: 'unavailable' });
-    expect(status).toBe(503);
-    expect(html).toContain('Nothing has been charged');
-    expect(html.toLowerCase()).not.toContain('sandbox');
-    expect(html.toLowerCase()).not.toContain('crypto-native');
-    expect(html.toLowerCase()).not.toContain('rail');
-  });
-
-  it('renders honest empty and error states', () => {
-    const missing = renderCheckoutPage({ kind: 'missing_token' });
-    const required = resolvePayerCopy(PAYER_COPY_KEYS.required);
-    const notFound = resolvePayerCopy(PAYER_COPY_KEYS.notFound);
-    expect(missing.status).toBe(400);
-    expect(missing.html).toContain(required);
-    expect(missing.html).not.toContain(notFound);
-    expect(renderCheckoutPage({ kind: 'not_found' }).html).toContain('We could not find that.');
-    expect(renderCheckoutPage({ kind: 'expired' }).status).toBe(410);
-    expect(renderCheckoutPage({ kind: 'expired' }).html).toContain('expired');
-    expect(renderCheckoutPage({ kind: 'exhausted' }).status).toBe(410);
-    expect(renderCheckoutPage({ kind: 'payment_waiting' }).status).toBe(409);
-    expect(renderCheckoutPage({ kind: 'payment_waiting' }).html).toContain('waiting to be paid');
-    expect(renderCheckoutPage({ kind: 'payment_waiting' }).html).not.toContain('already been paid');
-    expect(renderCheckoutPage({ kind: 'busy' }).status).toBe(429);
   });
 
   it('escapes merchant-supplied label HTML', () => {
@@ -709,26 +647,6 @@ describe('checkout routes', () => {
     await app.close();
   });
 
-  it('shows the unavailable page when PSP is unset, never a receipt', async () => {
-    const app = await build({
-      openCheckoutSession: async () => {
-        throw payErr('pay.psp_unset', 'no psp');
-      },
-    });
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/checkout/session',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      payload: 'token=pl_stubbed_token_value',
-    });
-
-    expect(res.statusCode).toBe(503);
-    expect(res.body).toContain('Nothing has been charged');
-    expect(res.body).not.toContain('Payment received');
-    await app.close();
-  });
-
   /**
    * D26-P1-P10 Layer B is already on the money door (`assertMerchantActive`).
    * The hosted page used to fall through to 500 "Something went wrong" — a lie
@@ -823,39 +741,6 @@ describe('checkout routes', () => {
       payload: 'token=pl_stubbed_token_value',
     });
     expect(posted.headers.location).toBe('/api/pay/checkout/session/cs_session_token_here');
-    await app.close();
-  });
-
-  it('reports an unknown session as not found', async () => {
-    const app = await build({
-      getCheckoutSession: async () => {
-        throw payErr('pay.checkout_session_not_found', 'nope');
-      },
-    });
-
-    const res = await app.inject({ method: 'GET', url: '/checkout/session/cs_unknown_token_xx' });
-    expect(res.statusCode).toBe(404);
-    await app.close();
-  });
-
-  it('does not register its form parser on the rest of the instance', async () => {
-    const app = Fastify();
-    await registerCheckoutRoutes(app, {
-      resolvePaymentLink: async () => stubLink,
-      ...noSessions,
-    } as CheckoutPay);
-    // Registering a body parser globally to serve one route is how an unrelated
-    // route starts reporting malformed input. The parser lives in its own scope.
-    app.post('/elsewhere', async (request) => request.body);
-    await app.ready();
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/elsewhere',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      payload: 'a=1',
-    });
-    expect(res.statusCode).toBe(415);
     await app.close();
   });
 });

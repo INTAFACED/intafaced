@@ -151,6 +151,8 @@ import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.j
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
 import { createDeviceKeyRouter } from './device-key-router.js';
+import { createSocialFeedRouter } from './social-feed-router.js';
+import { SocialFeedService } from './social/social-feed.js';
 import { DeviceKeys } from './auth/device-keys.js';
 import { SecurityLock } from './auth/security-lock.js';
 import {
@@ -1018,6 +1020,7 @@ export const appRouter = mergeRouters(
   createAppealsRouter(appeals, auth),
   createTrustedDevicesRouter(auth, securityStepUp),
   createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
+  createSocialFeedRouter(new SocialFeedService(sql)),
   createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {

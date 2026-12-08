@@ -33,7 +33,7 @@ export type PanelHead = {
 };
 
 /** A side a panel moves to: its row's start or end, or the row above or below. */
-export type PanelSide = 'start' | 'end' | 'top' | 'bottom';
+type PanelSide = 'start' | 'end' | 'top' | 'bottom';
 
 /** Which side each arrow key moves a panel to, in a page written left to right; right to left swaps start and end. */
 const ARROW_SIDE: Record<string, PanelSide> = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'start', ArrowRight: 'end' };

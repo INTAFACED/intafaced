@@ -31,7 +31,7 @@ export interface EdgeSpec<T> {
 const TIMEOUT_MS = 6_000;
 
 /** Pull the service's own code/message out of the assorted error envelopes (REST, tRPC, edge). */
-export function errorParts(body: unknown, status: number): { code: string; message: string } {
+function errorParts(body: unknown, status: number): { code: string; message: string } {
   const root = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const err = (root.error && typeof root.error === 'object' ? root.error : {}) as Record<string, unknown>;
   const json = (err.json && typeof err.json === 'object' ? err.json : err) as Record<string, unknown>;

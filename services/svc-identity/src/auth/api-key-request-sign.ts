@@ -384,7 +384,7 @@ async function loadKey(sql: Sql, key: string): Promise<KeySignRow | null> {
   return rows[0] ?? null;
 }
 
-export async function decideApiKeyExchange(
+async function decideApiKeyExchange(
   sql: Sql,
   key: string,
   material: RequestSignMaterial | null | undefined,

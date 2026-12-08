@@ -8,7 +8,7 @@ import { dec, ratio, roundScaled, str, sub, times, toFixedString } from '../../.
 import type { DeskQuotes } from './desk-quotes-adapter';
 
 /** What the stream has told about one market. */
-export interface LiveQuote {
+interface LiveQuote {
   readonly bid: string | null;
   readonly bidSize: string | null;
   readonly ask: string | null;

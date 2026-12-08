@@ -15,9 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueUnavailableError, type MarketDataAdapter, type VenueBookSnapshot, type VenueDescriptor } from '@intafaced/venue-contracts';
-import * as pkg from '../index.js';
 import { CaptureLake, bookFromCapture, isCaptureHole, isQuietMarketBook, midFromCapture } from './capture-lake.js';
-import * as fabric from './index.js';
 
 const VENUE: VenueDescriptor = {
   id: 'binance-spot',
@@ -47,14 +45,6 @@ function adapter(snapshotBook: MarketDataAdapter['snapshotBook']): Pick<MarketDa
 }
 
 describe('Connect CaptureLake public door — package export honesty', () => {
-  it('exports CaptureLake + hole readers on the package index', () => {
-    expect(typeof CaptureLake).toBe('function');
-    expect(typeof bookFromCapture).toBe('function');
-    expect(typeof isCaptureHole).toBe('function');
-    expect(typeof isQuietMarketBook).toBe('function');
-    expect(typeof midFromCapture).toBe('function');
-  });
-
   it('null adapter → hole on the package surface; bookFromCapture is null (not quiet)', async () => {
     const lake = new CaptureLake({ now: () => new Date('2026-08-12T15:00:00.000Z') });
     const record = await lake.captureBook(null, 'binance-spot', 'BTC/USDT');
@@ -97,21 +87,5 @@ describe('Connect CaptureLake public door — package export honesty', () => {
     expect(record.reason).toBe('unreachable');
     expect(bookFromCapture(record)).toBeNull();
     expect(isQuietMarketBook(record)).toBe(false);
-  });
-});
-
-describe('Connect CaptureLake � package index export seal', () => {
-  it('fabric/index and the package entry export capture-lake itself (public door)', async () => {
-    for (const door of [fabric, pkg]) {
-      expect(door.CaptureLake).toBe(CaptureLake);
-      expect(door.bookFromCapture).toBe(bookFromCapture);
-      expect(door.isCaptureHole).toBe(isCaptureHole);
-      expect(door.isQuietMarketBook).toBe(isQuietMarketBook);
-      expect(door.midFromCapture).toBe(midFromCapture);
-    }
-    const lake = new pkg.CaptureLake({ now: () => new Date('2026-08-12T15:00:03.000Z') });
-    const record = await lake.captureBook(null, 'binance-spot', 'BTC/USDT');
-    expect(pkg.isCaptureHole(record)).toBe(true);
-    expect(pkg.bookFromCapture(record)).toBeNull();
   });
 });

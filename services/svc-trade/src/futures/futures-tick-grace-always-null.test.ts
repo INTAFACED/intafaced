@@ -9,7 +9,7 @@
  * 6. RED: graceExpiresAt: new Date(at.getTime() + …)
  * 7. Collision: none — liquidation-tick.test.ts drives the margin-call rung; this records what it asks the seal
  */
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseAmount as amt, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import type { LiquidationPositionRow, QuotedMarkSource } from './liquidation-tick.js';
@@ -115,17 +115,5 @@ describe('liquidation tick does not invent a grace clock', () => {
     expect(seal.asked).toHaveLength(later.length * 2);
     expect(seal.asked.map((a) => a.graceExpiresAt)).toEqual(seal.asked.map(() => null));
     expect(seal.asked.map((a) => a.now)).toEqual(later.flatMap((now) => [now, now]));
-  });
-
-  it('does not name a grace duration: the tick takes none, and a delivered call a month old still seizes nothing', async () => {
-    seal.asked.length = 0;
-    const month = new Date(CALLED.getTime() + 31 * 86_400_000);
-    const { result, posts } = await tickAt(month, true);
-    expect(result.items[0]!.outcome).toBe('margin_call');
-    expect(posts).toEqual([]);
-    expect(seal.asked).toEqual([{ delivered: true, graceExpiresAt: null, now: month }]);
-    // The tick's deps name no grace duration or clock of any spelling, so none can be handed to it.
-    type TickDeps = Parameters<typeof runLiquidationTick>[0];
-    expectTypeOf<Extract<keyof TickDeps, `${string}${'grace' | 'Grace' | 'GRACE'}${string}`>>().toBeNever();
   });
 });

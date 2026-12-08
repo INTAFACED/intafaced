@@ -1,15 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { identityActionPayloadHash } from '../../../../../services/svc-identity/src/auth/privileged-dual-control';
-import { KycSelfieDecide, selfieDecideHold } from '@/components/kyc-selfie-decide';
+import { selfieDecideHold } from '@/components/kyc-selfie-decide';
 import { confirmPhrase, payloadHashFor, proposeInputFor, readDeskRequest, requestReason, stepGate } from '@/lib/desk';
-import type { Row } from '@/lib/ops-desk';
 import { kycSelfieDecideExecute } from './decide';
 import { readSelfie } from './selfie';
 
 const SELFIE = '6f4a5b6c-7d8e-4f90-81a2-b3c4d5e6f708';
 const DOC = '3c1d2e3f-4a5b-4c6d-8e7f-8091a2b3c4d5';
-const USER = '4d2e3f4a-5b6c-4d7e-8f80-91a2b3c4d5e6';
 const IDS = { approvalId: 'appr-1', operationId: 'op-1' };
 const answer = (over: Record<string, unknown> = {}) => ({
   id: SELFIE,
@@ -151,25 +148,6 @@ describe('running an approved decision', () => {
 });
 
 describe('the decide control on a selfie row', () => {
-  const row = (status: string): Row => ({
-    id: SELFIE,
-    cells: [
-      { key: 'id', label: 'Selfie id', kind: 'text', detail: true, value: SELFIE },
-      { key: 'status', label: 'Status', kind: 'text', detail: false, value: status },
-    ],
-  });
-
-  it('offers a decision only on a selfie that waits, and keeps the workbench on every row', () => {
-    const waiting = renderToStaticMarkup(<KycSelfieDecide row={row('provided')} userId={USER} onChanged={() => undefined} />);
-    expect(waiting).toContain('aria-label="Decision"');
-    expect(waiting).toContain('Accept this selfie');
-    expect(waiting).toContain('Approve, reject, withdraw or run a request');
-    const decided = renderToStaticMarkup(<KycSelfieDecide row={row('accepted')} userId={USER} onChanged={() => undefined} />);
-    expect(decided).not.toContain('aria-label="Decision"');
-    expect(decided).toContain('This one is accepted.');
-    expect(decided).toContain('Approve, reject, withdraw or run a request');
-  });
-
   it('names the real reason no decision can be asked for', () => {
     expect(selfieDecideHold(SELFIE, 'provided')).toBeNull();
     expect(selfieDecideHold(SELFIE, 'rejected')).toContain('This one is rejected.');

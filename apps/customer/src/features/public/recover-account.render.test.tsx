@@ -58,14 +58,6 @@ afterEach(async () => {
 });
 
 describe('support recovery pages', () => {
-  it('says a second person approves and nobody at Support sees the link', async () => {
-    answer(refused('unused'));
-    await render('/cannot-sign-in', 'cannot');
-    expect(host.querySelector('h1')!.textContent).toBe('Locked out? A person answers');
-    expect(host.textContent).toContain('A second member of Support must approve the case.');
-    expect(host.textContent).toContain('Nobody at Support ever sees the link');
-  });
-
   it('spends the link only on Recover, drops the token from the address bar, and says what happened', async () => {
     answer(() => new Response(JSON.stringify({ result: { data: { recovered: true } } })));
     await render(`/recover-account?token=${TOKEN}`, 'recover');

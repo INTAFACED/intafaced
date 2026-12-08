@@ -35,7 +35,7 @@ export interface RawTicker {
 }
 
 export const HOUR_MS = 3_600_000;
-export const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 export const TIMEFRAME_MS: Readonly<Record<Timeframe, number>> = {
   '1m': 60_000,
@@ -228,7 +228,7 @@ export function sparklineFor(raw: RawTicker | undefined, stats: Stats24h | null,
 const PRICE_QUOTES = ['USDT', 'USDC'] as const;
 
 /** Markets to look at for a coin's USD price, best first: its USDT market, then its USDC market. */
-export function priceSymbolsFor(asset: string, markets: readonly MarketRow[]): string[] {
+function priceSymbolsFor(asset: string, markets: readonly MarketRow[]): string[] {
   const base = asset.trim().toUpperCase();
   return PRICE_QUOTES.flatMap((quote) =>
     markets

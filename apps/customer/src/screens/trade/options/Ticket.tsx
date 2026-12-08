@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type Dispatch, type SetStateAction } from 'react';
+import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { Button, Segmented, Switch, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog, KeyValue } from '@intafaced/ui/lit/templates';
 import { dec, fmtAmount, type Loadable } from '../rooms/ui';
@@ -13,16 +13,9 @@ import { placesOf } from '../desk/text';
 import type { OptionTimeInForce } from '@intafaced/contracts/desk-settings-preferences';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
-import { ticketBlock, ticketCost, timeLeft, type Side } from './model';
+import { BLANK_ENTRY, ticketBlock, ticketCost, timeLeft, type Side, type TicketEntry } from './model';
 import { kvRows, PickField, useFigure } from './shared';
 
-/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
-export interface TicketEntry {
-  side: Side;
-  size: string;
-  price: string;
-}
-export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 interface Review {
   draft: Draft;
   preview: Preview;
@@ -61,13 +54,19 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
 
   const symbol = market?.symbol ?? null;
   // Any edit, or another contract, makes the reviewed numbers stale: review again, and the next send is a new intent with a new id.
-  useEffect(() => {
+  const edit = JSON.stringify([symbol, side, size, price, tif, postOnly]);
+  const [edited, setEdited] = useState(edit);
+  if (edited !== edit) {
+    setEdited(edit);
     setReview(null);
     setFailure(null);
-  }, [symbol, side, size, price, tif, postOnly]);
-  useEffect(() => {
+  }
+  // Post-only is a resting order's: another time in force drops it.
+  const [tifSeen, setTifSeen] = useState(tif);
+  if (tifSeen !== tif) {
+    setTifSeen(tif);
     if (tif !== 'GTC') setPostOnly(false);
-  }, [tif]);
+  }
 
   const allowed = policy.status === 'ready' ? policy.data.allowed : null;
   const block = ticketBlock({

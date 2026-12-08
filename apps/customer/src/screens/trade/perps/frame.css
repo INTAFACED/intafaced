@@ -3,6 +3,18 @@
  * what it adds to them. `.rd` is the desk's root, whose short names are role tokens, re-valued to Lime A by the desk's
  * palette.
  */
+/* The least width the spot desk's chart panel keeps beside a column border (layouts.ts LEAST_PANEL_PROPERTY): its chart,
+   the ticket's strip and the book beside it run into each other narrower (issue 14563). A perpetual desk's chart panel
+   holds the chart alone and keeps MIN_CELLS, so a ladder docked beside it still widens (J-charts-desk-24 #2). Registered
+   as a length, so the border reads it in pixels from its own grid. */
+@property --pd-least-chart {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+.pd-room[data-desk='spot'] {
+  --pd-least-chart: 32rem;
+}
 :where(.rd) .topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -119,13 +131,31 @@
 }
 :where(.rd) .widget-chrome .pd-head-table-key .lt-table-key {
   inline-size: 1.7143rem;
-  block-size: 2.2857rem;
+  block-size: 1.7143rem;
   border-radius: 0.2857rem;
   color: var(--muted);
 }
 :where(.rd) .widget-chrome .pd-head-table-key .lt-table-key svg {
   inline-size: 1.1429rem;
   block-size: 1.1429rem;
+}
+/* The Perpetuals list's "+" in its panel's head, last before ⋮, as the redesign draws it (S01 at 2×: + 735–758, ⋮
+   801–804): a 12px mark in the ⋮'s grey whose middle sits 28 before the ⋮'s, and as tall as the ⋮'s key. */
+:where(.rd) .widget-chrome .chrome-actions > span:has(> .pdm-add) {
+  display: contents;
+}
+:where(.rd) .widget-chrome .pdm-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.2857rem;
+  inline-size: 1.7143rem;
+  block-size: 2.2857rem;
+  color: var(--muted);
+}
+:where(.rd) .widget-chrome .pdm-add svg {
+  inline-size: 1.4286rem;
+  block-size: 1.4286rem;
 }
 :where(.rd) .topbar .add-widget {
   padding-inline: 0.8571rem;

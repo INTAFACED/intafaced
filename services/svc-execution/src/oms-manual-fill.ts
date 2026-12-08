@@ -55,7 +55,7 @@ export class InMemoryManualFillStore implements ManualFillStore {
   }
 }
 
-export type OmsManualFillOk = {
+type OmsManualFillOk = {
   readonly ok: true;
   readonly recorded: true;
   readonly confirmed: true;
@@ -68,7 +68,7 @@ export type OmsManualFillOk = {
   readonly confirmedAt: string;
 };
 
-export type OmsManualFillRefuse =
+type OmsManualFillRefuse =
   | { readonly ok: false; readonly reason: 'missing_confirmer'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }

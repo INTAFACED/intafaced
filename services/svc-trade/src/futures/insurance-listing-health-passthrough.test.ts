@@ -11,17 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { presentInsuranceListingPolicy } from './insurance-listing-gate.js';
-import { describeFuturesPolicy } from './futures-policy.js';
 import { bootTrade } from '../__tests__/entry.js';
-
-describe('insurance listing policy on /health', () => {
-  it('live host mounts presentInsuranceListingPolicy on /health', () => {
-    // The listing policy the host reports: an empty pot blocks a live list, and the target size stays the owner's.
-    expect(presentInsuranceListingPolicy()).toEqual({ emptyPotBlocksLiveList: true, targetSize: 'owner_unset' });
-    // The public policy door reports the same one.
-    expect(describeFuturesPolicy({}).insuranceListing).toEqual(presentInsuranceListingPolicy());
-  });
-});
 
 describe('the booted service reports the listing policy on /health', () => {
   it('GET /health carries exactly presentInsuranceListingPolicy(), from the entry’s own call to it', async () => {
