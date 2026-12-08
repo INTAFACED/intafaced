@@ -25,8 +25,10 @@ import {
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
   type UserVenueSubAccount,
+  type UserVenueTransfer,
   type UserVenueFunding,
   type UserVenueMarket,
+  type UserVenueMarketMargin,
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
@@ -174,6 +176,19 @@ function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amo
 }
 
 /**
+ * The margin account a HIP-3 market draws on: its DEX's own, apart from the main account, in the collateral its deployer
+ * set, isolated where the market takes isolated margin only (`onlyIsolated`). Not known on the main DEX and spot, and on
+ * a DEX whose collateral token the listing does not name.
+ */
+export function marginAccountOf(m: HlMarket): UserVenueMarket['marginAccount'] {
+  if (m.kind !== 'perpetual' || m.dex === null || m.dex.collateral === null) return { known: false };
+  return {
+    known: true,
+    value: { name: `${m.dex.fullName} margin`, collateralAsset: m.dex.collateral.name, marginMode: m.onlyIsolated ? 'isolated' : 'cross' },
+  };
+}
+
+/**
  * A position's `liquidationPx` as the venue reports it: `null` is the venue saying the account's money covers the position
  * at this size, so none; a field it leaves out is not known.
  */
@@ -246,11 +261,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         marginTiers: known(m.marginTiers ?? undefined),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
-      // with the listing: the DEX's own name for itself (`perpDexs` fullName).
+      // with the listing: the DEX's own name for itself (`perpDexs` fullName); so is the DEX's own margin account.
       const listedBy: UserVenueMarket['listedBy'] = m.dex
         ? { known: true, value: { kind: 'hip3', name: m.dex.fullName } }
         : { known: false };
-      return { ...read, ...unreadMarketTerms(), listedBy };
+      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m) };
     });
     return this.asOf(list);
   }
@@ -1666,6 +1681,59 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     );
   }
 
+  /**
+   * One move between the main account and a sub-account, by the nonce it was signed under (J-agents-21 #3): the venue's
+   * `subAccountTransfer` entry in the main account's `userNonFundingLedgerUpdates`. That entry names the amount, the
+   * account it left and the one it reached, but no nonce, so it is matched to what this instance signed and sent under
+   * the nonce: the earliest entry at or after the nonce (less a minute for clock skew) of the same amount between the same
+   * two accounts in the same direction, not already matched to another nonce. A nonce this instance never sent reads
+   * null, never a guessed match. The venue applies such a move at once or refuses it, so a matched one is done.
+   */
+  async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
+    if (account.subAccount !== null)
+      throw refusal(this.venue.id, 'venue_rejected', "a sub-account move is read under the owner's main account, not under a sub-account");
+    if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
+    const sent = this.subAccountMoves.get(nonce);
+    if (!sent) return this.asOf(null);
+    const owner = this.user(account);
+    const [from, to] = sent.direction === 'into_sub_account' ? [owner, sent.subAccount] : [sent.subAccount, owner];
+    const startTime = Math.max(0, Number(nonce) - 60_000);
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: owner, startTime }), 'ledger updates');
+    let found: { hash: string; time: number; amount: Amount } | null = null;
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      if (delta.type !== 'subAccountTransfer') continue;
+      const hash = str(e.hash, 'ledger hash').toLowerCase();
+      const time = int(e.time, 'ledger time');
+      const amount = amt(delta.usdc, 'subAccountTransfer usdc');
+      const matchedTo = this.subAccountMoveEntries.get(hash);
+      if (matchedTo === nonce) {
+        found = { hash, time, amount };
+        break;
+      }
+      if (matchedTo !== undefined) continue;
+      if (str(delta.user, 'subAccountTransfer user').toLowerCase() !== from) continue;
+      if (str(delta.destination, 'subAccountTransfer destination').toLowerCase() !== to) continue;
+      if (compare(amount, sent.amount) !== 0) continue;
+      if (!found || time < found.time) found = { hash, time, amount };
+    }
+    if (!found) return this.asOf(null);
+    this.subAccountMoveEntries.set(found.hash, nonce);
+    return this.asOf(
+      {
+        nonce,
+        subAccount: sent.subAccount,
+        direction: sent.direction,
+        asset: sent.asset,
+        amount: found.amount,
+        status: 'done',
+        settledAt: new Date(found.time),
+      },
+      found.time,
+    );
+  }
+
   async leverage(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLeverage | null>> {
     const m = await this.market(symbol);
     if (m.kind !== 'perpetual') return this.asOf(null);
@@ -1677,6 +1745,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       leverageBps: int(lev.value, 'leverage value') * BPS_PER_X,
       marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
     });
+  }
+
+  /**
+   * The owner's balance in a HIP-3 market's own margin account (J-derivatives-27 #7): its DEX's `clearinghouseState`,
+   * read on the main account, as `balances` reads the main one: its value is the total and what can be withdrawn is free.
+   * A market on the main DEX, or spot, has none and refuses `not_offered`.
+   */
+  async marketMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>> {
+    if (account.subAccount !== null) throw refusal(this.venue.id, 'not_offered', 'a market margin account is read on the main account');
+    const m = await this.market(symbol);
+    const rule = marginAccountOf(m);
+    if (!rule.known || m.dex === null)
+      throw refusal(this.venue.id, 'not_offered', `${symbol} has no margin account of its own on this venue: it uses the main account`);
+    const state = obj(await this.info({ type: 'clearinghouseState', user: this.user(account), dex: m.dex.name }), 'clearinghouseState');
+    const total = amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue');
+    const free = amt(state.withdrawable, 'withdrawable');
+    return this.asOf(
+      { symbol, ...rule.value, free, locked: sub(total, free), total },
+      typeof state.time === 'number' ? state.time : undefined,
+    );
   }
 
   /**
