@@ -223,7 +223,7 @@ type TradeOut = z.infer<typeof P2P_TRADE>;
  * after the escrow already reached a terminal state, and a client retrying a
  * timed-out call needs to be able to tell those apart.
  */
-export function toTrpcError(err: unknown): TRPCError {
+function toTrpcError(err: unknown): TRPCError {
   // Procedures throw TRPCError deliberately (L2-7 party filter on trades.get /
   // disputes.get → NOT_FOUND, not FORBIDDEN). `guard` funnels every throw
   // through this mapper; re-wrapping those would turn a clean NOT_FOUND into

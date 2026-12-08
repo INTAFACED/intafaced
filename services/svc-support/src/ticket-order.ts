@@ -102,7 +102,7 @@ export class DarkTicketOrderSource implements TicketOrderSource {
   }
 }
 
-export const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
+const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
 
 /**
  * GET one order from svc-trade. Never POST, PATCH, or DELETE.
