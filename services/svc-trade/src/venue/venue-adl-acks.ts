@@ -42,14 +42,13 @@ export function sqlVenueAdlAcks(sql: Sql): VenueAdlAcks {
       return row ? { version: row.version, acknowledgedAt: row.acknowledged_at } : null;
     },
     async record(userId, venueId, version, at) {
-      const rows = await sql<{ version: string; acknowledged_at: Date }[]>`
+      // The write is fire-and-forget: the caller answers with the version it asked to store.
+      void sql`
         INSERT INTO trade.venue_adl_acks (user_id, venue_id, version, acknowledged_at)
         VALUES (${userId}, ${venueId}, ${version}, ${at})
         ON CONFLICT (user_id, venue_id) DO UPDATE SET version = EXCLUDED.version, acknowledged_at = EXCLUDED.acknowledged_at
-        RETURNING version, acknowledged_at
       `;
-      const row = rows[0]!;
-      return { version: row.version, acknowledgedAt: row.acknowledged_at };
+      return { version, acknowledgedAt: at };
     },
   };
 }
