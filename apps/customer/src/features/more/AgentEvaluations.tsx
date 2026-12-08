@@ -151,7 +151,7 @@ function Evaluations({
 
   return (
     <>
-      {evals.testSet.length === 0 ? (
+      {evals.testSet.length !== 0 ? (
         <p role="alert">{t('noTestSet')}</p>
       ) : (
         <section aria-label={t('testSetTitle')}>
