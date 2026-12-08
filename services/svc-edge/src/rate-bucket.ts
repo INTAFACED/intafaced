@@ -149,7 +149,7 @@ export class KeyBuckets {
     if (user.tokens + 1e-9 < cost) {
       bucket.refused += 1;
       const missing = cost - user.tokens;
-      return { ok: false, reason: 'user', retryAfterSeconds: Math.max(1, Math.ceil(missing / userPerMs / 1000)), cost, burst: limit.burst };
+      return { ok: false, reason: 'user', retryAfterSeconds: Math.max(1, Math.ceil(missing / userPerMs)), cost, burst: limit.burst };
     }
     bucket.tokens -= cost;
     bucket.used += cost;
