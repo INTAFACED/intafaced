@@ -118,11 +118,13 @@ export function VenueDeposit(props: {
       const units = toTokenUnits(amount, route.tokenDecimals);
       const fee: Read = units && units > 0n ? await estimateNetworkFee(read, route, owner, units) : { known: false };
       const checked = checkDeposit({ amount, route, funds: now, fee });
-      if (!checked.ok) return setStop(checked.stop);
+      // Below the venue's minimum is shown as a notice; the person may still send.
+      if (!checked.ok && checked.stop.kind !== 'below_minimum') return setStop(checked.stop);
+      if (!checked.ok) setStop(checked.stop);
       const nonce = await readNonce(read, owner);
       if (nonce === null) return setSaid(t('nonceUnread'));
       setBusy('signing');
-      const done = await client.sendTransaction(wallet.providerWalletId, depositTransaction(route, owner, checked.units, nonce));
+      const done = await client.sendTransaction(wallet.providerWalletId, depositTransaction(route, owner, checked.ok ? checked.units : (units ?? 0n), nonce));
       if (!done.ok) return setSaid(sendFailure(done.failure, done.nothingSent === true));
       setSent({ hash: done.data.hash });
     } finally {
