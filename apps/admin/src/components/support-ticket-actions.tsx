@@ -110,7 +110,7 @@ export function buildRequest(
   if (kind === 'note') {
     // The key is (ticket, agent, row read, notes sent, text): the trail must have been read to write one.
     if (expectedSequence === undefined || sent === undefined) throw new Error('An internal note needs the trail row it was written from.');
-    return { action: 'note', ticketId, body: form.noteBody.trim(), expectedSequence, sent };
+    return { action: 'note', ticketId, body: `${form.noteBody.trim()}${signatureBlock(signature.signature)}`, expectedSequence, sent };
   }
   if (kind === 'status') {
     const note = form.statusNote.trim();
