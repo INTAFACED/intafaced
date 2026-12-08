@@ -388,7 +388,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       venueAccount,
       userId: side.venue?.userId ?? side.logged?.userId ?? null,
       assetId,
-      venueAmount: venueAmount === null ? null : formatAmount(venueAmount),
+      venueAmount: venueAmount === null || ledgerAmount === null ? null : formatAmount(venueAmount),
       ledgerAmount: ledgerAmount === null ? null : formatAmount(ledgerAmount),
       ledgerAssetId: ledgerAsset,
       filledAt: (side.venue?.filledAt ?? side.logged!.filledAt).toISOString(),
