@@ -24,10 +24,15 @@ export async function typeCode(page, code) {
  * Opens the sheet as a visitor does: the front page, then the top bar's "Sign up". Never `page.goto('/register')`: that
  * address only forwards to the desk with the sheet open, so no menu path reaches it and a step that typed it is not
  * proven (tooling/ci/menu-reach.mjs; run 20210 dropped J-identity-22 #1 for it).
+ *
+ * For a visitor the front page is the perp desk (`DESK_PATH`, apps/customer/src/app/App.tsx), and once the desk is drawn its
+ * own bar holds the app's "Sign up" (bar-slots.ts) where the app's banner was. So the click waits for the desk's bar and
+ * presses the link there: a click aimed at the banner's link lost it whenever the desk drew first (intafaced#14784).
  */
 export async function openSignUp(page) {
   await page.goto('/');
-  await page.getByRole('banner').getByRole('link', { name: 'Sign up', exact: true }).click();
+  await expect(page).toHaveURL(/\/trade\/futures(?:[?#]|$)/);
+  await page.getByTestId('perps-bar').getByRole('link', { name: 'Sign up', exact: true }).click();
   await expect(sheet(page)).toBeVisible();
 }
 
