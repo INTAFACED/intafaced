@@ -3272,7 +3272,7 @@ export class UserVenueDoor {
     // signed action is sent once: a venue that has since pruned the nonce answers "nonce too low", which is no
     // answer about the action it already applied.
     if (row.signature !== null && row.lastOutcome?.definite === true) {
-      return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
+      return { actionKey: key, outcome: { definite: false, reason: 'already_submitted' }, readBack: null, replayed: true };
     }
     // One withdrawn before it was signed (`withdrawUnsent`) is never signed and sent: its refusal is the answer.
     const withdrawn = withdrawnOutcome(row);
