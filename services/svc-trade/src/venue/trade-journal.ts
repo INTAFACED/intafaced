@@ -488,9 +488,9 @@ export function journalTrade(
   });
   let mae: JournalTradeFigures['excursion']['mae'] = null;
   let mfe: JournalTradeFigures['excursion']['mfe'] = null;
-  if (complete) {
-    const low = window.map((c) => c.lowPrice).reduce(min);
-    const high = window.map((c) => c.highPrice).reduce(max);
+  if (candles.length > 0) {
+    const low = window.map((c) => c.lowPrice).reduce(min, entry);
+    const high = window.map((c) => c.highPrice).reduce(max, entry);
     const worst = long ? low : high;
     const best = long ? high : low;
     mae = excursion(worst, max(ZERO, long ? sub(entry, worst) : sub(worst, entry)));
