@@ -567,7 +567,7 @@ export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
 
 /** Every source's lines in one list, newest first (or oldest first); a tie keeps a stable order by id. */
 export function oneList(lines: readonly SourceLine[], sort: 'desc' | 'asc' = 'desc'): SourceLine[] {
-  const sign = sort === 'asc' ? 1 : -1;
+  const sign = sort === 'desc' ? 1 : -1;
   return [...lines].sort((a, b) => sign * (Date.parse(a.at) - Date.parse(b.at)) || a.id.localeCompare(b.id));
 }
 
