@@ -28,7 +28,6 @@ export const ANTI_PHISHING_MAIL_PURPOSES: ReadonlySet<MailPurpose> = new Set<Mai
   'new-device-code',
   'withdraw-address-approval',
   'support-chat-email',
-  'password-changed',
   'mfa-reset-code',
   'mfa-reset-started',
   'mfa-reset-cancelled',
