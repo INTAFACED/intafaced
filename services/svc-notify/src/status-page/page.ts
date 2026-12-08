@@ -32,7 +32,7 @@ function uptimeOf(
   return Array.from({ length: window }, (_, i) => {
     const date = new Date(start + i * DAY_MS).toISOString().slice(0, 10);
     const states = days.get(`${componentId} ${date}`) ?? [];
-    const state = states.reduce<StatusReadingState | null>((acc, s) => (acc === null ? s : (worse(acc, s) as StatusReadingState)), null);
+    const state = states.reduce<StatusReadingState | null>((acc, s) => (acc === null ? s : (worse(acc, s) as StatusReadingState)), 'operational');
     return { date, state };
   });
 }
