@@ -129,7 +129,7 @@ export function createViewSync(options: {
     const patch: Partial<Fields> = {};
     for (const field of SYNCED) {
       const value = heldOnAccount(record, field);
-      if (value !== undefined) (patch as Record<string, unknown>)[field] = value;
+      if (value !== undefined && field !== 'hideBalances') (patch as Record<string, unknown>)[field] = value;
     }
     if (Object.keys(patch).length) applyRemote(patch);
     agreed = accountFields(local());
