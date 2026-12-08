@@ -133,6 +133,7 @@ import {
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
+import { encodedFiles } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
@@ -3781,6 +3782,8 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   const wsUpstream = wsUrl ? { host: wsUrl.hostname, port: Number(wsUrl.port) || 80 } : null;
   // nginx sets these on every response (`always`), errors included.
   const security = site.headers();
+  // Built text files go out brotli or gzip compressed, as a browser asks (static-encoding.mjs).
+  const encoded = encodedFiles();
   const send = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {
       ...security,
@@ -3920,15 +3923,21 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
       }
     }
     if (target) {
-      const body = fs.readFileSync(target);
       const immutable = p.startsWith('/assets/');
-      res.writeHead(200, {
-        ...security,
-        'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
-        'content-length': body.length,
-        'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
-      });
-      return void res.end(req.method === 'HEAD' ? undefined : body);
+      return void encoded.read(target, req.headers['accept-encoding']).then(
+        ({ body, encoding, vary }) => {
+          res.writeHead(200, {
+            ...security,
+            'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
+            'content-length': body.length,
+            'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
+            ...(encoding ? { 'content-encoding': encoding } : {}),
+            ...(vary ? { vary: 'Accept-Encoding' } : {}),
+          });
+          res.end(req.method === 'HEAD' ? undefined : body);
+        },
+        () => send(res, 404, 'text/plain; charset=utf-8', 'not found'),
+      );
     }
     if (p.startsWith('/assets/')) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     let html;
@@ -3992,7 +4001,11 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     up.on('error', () => refuse(502, 'Bad Gateway', { error: 'ws_unreachable' }));
     up.end();
   });
-  server.listen(port, HOST);
+  server.listen(port, HOST, () => {
+    // The build's assets compressed before the first browser asks; a folder override or rebuild is compressed on demand.
+    const active = site.dist();
+    if (!active.error) void encoded.warm(path.join(active.dir, 'assets'));
+  });
 }
 
 /**
