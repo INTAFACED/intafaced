@@ -463,7 +463,9 @@ export function VenueSideForm({
     setReview(null);
     setBusy(true);
     setSent(order);
-    const answer = await run(order, instant ? { instant: true } : undefined);
+    let answer = await run(order, instant ? { instant: true } : undefined);
+    // A refusal may be passing: one more try under the order's own client order id.
+    if (answer.kind === 'outcome' && !answer.outcome.accepted) answer = await run(order, { retryRefused: true });
     sending.current = false;
     setBusy(false);
     setResult(answer);
