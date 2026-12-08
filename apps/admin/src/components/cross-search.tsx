@@ -173,7 +173,7 @@ function LedgerSection({ section, q }: { section: SearchAnswer['ledger']; q: str
         <div className="dk-stack" data-state="read">
           <TransactionView transaction={section.outcome.answer.transaction} readAt={section.readAt} />
           <p>
-            <Link href={ledgerHref({ txId: section.outcome.answer.transaction.txId })} data-testid="search-ledger-open">
+            <Link href={ledgerHref({ txId: section.outcome.answer.transaction.businessKey })} data-testid="search-ledger-open">
               Open this transaction on Ledger ops
             </Link>
           </p>
