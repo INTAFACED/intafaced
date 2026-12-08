@@ -478,9 +478,6 @@ export async function createDeveloperKey(
         if (checked.orgId !== null) {
           await tx`UPDATE api_keys SET org_id = ${checked.orgId} WHERE id = ${minted.id} AND user_id = ${caller.userId}`;
         }
-        if (checked.kind === 'agent') {
-          await tx`UPDATE api_keys SET kind = 'agent' WHERE id = ${minted.id} AND user_id = ${caller.userId}`;
-        }
         if (checked.ips.length > 0) await bindApiKeyIpAllowlist(tx, caller.userId, minted.id, checked.ips);
         let signingSecret: string | null = null;
         if (signs) {
