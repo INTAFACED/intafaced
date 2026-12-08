@@ -295,7 +295,7 @@ pub fn build_provenance(plan: &Plan, reply: &str) -> Json {
     let known = |id: &String| plan.sources.iter().any(|s| &s.id == id);
     let unsupported: Vec<&String> = claims
         .iter()
-        .filter(|c| !citations(c).iter().any(known))
+        .filter(|c| citations(c).iter().any(|id| !known(id)))
         .collect();
     let top = plan.scale.len().saturating_sub(1);
     let index = if claims.is_empty() {
