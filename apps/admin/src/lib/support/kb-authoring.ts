@@ -71,7 +71,6 @@ export function readKbAuthoringRequest(raw: Record<string, unknown>): KbAuthorin
         baseRevision: raw.baseRevision,
       };
     }
-    case 'submit':
     case 'approve':
     case 'publish':
       return keysAre(raw, ['action', 'id', 'revision']) && isId(raw.id) && isCount(raw.revision, 1)
