@@ -498,7 +498,7 @@ export async function completePasswordReset(
   const newest = open[0];
   if (!newest || code.length === 0) return rejectInvalidProof(input.newPassword);
   const lockedFor = () => Math.max(1, Math.ceil((new Date(newest.expires_at).getTime() - now.getTime()) / 1000));
-  if (newest.status === 'locked' || newest.attempts >= budget.maxAttempts) {
+  if (newest.status === 'locked' || newest.attempts > budget.maxAttempts) {
     throw new AuthError(LOCKED, 'auth.too_many_attempts', { retryAfterSeconds: lockedFor() });
   }
 
@@ -507,11 +507,11 @@ export async function completePasswordReset(
     // A wrong code counts the same for an address with an account and one without.
     const counted = await deps.sql<Array<{ attempts: number }>>`
       UPDATE auth_flows
-      SET attempts = attempts + 1, status = CASE WHEN attempts + 1 >= ${budget.maxAttempts} THEN 'locked' ELSE status END
+      SET attempts = attempts + 1, status = CASE WHEN attempts + 1 > ${budget.maxAttempts} THEN 'locked' ELSE status END
       WHERE id = ${newest.id}
       RETURNING attempts
     `;
-    if ((counted[0]?.attempts ?? 0) >= budget.maxAttempts) {
+    if ((counted[0]?.attempts ?? 0) > budget.maxAttempts) {
       throw new AuthError(LOCKED, 'auth.too_many_attempts', { retryAfterSeconds: lockedFor() });
     }
     return rejectInvalidProof(input.newPassword);
