@@ -2,8 +2,9 @@
 //! lock, `ledger_posted_keys`' replay, the sign rule a balance keeps, `reconcile_balances` and `verify_chain` over the
 //! book the search wrote. `invariants.rs` holds the pure half at a million cases; a case costs about 8 ms here on a CI
 //! runner (10,000 took past 60 s on #14591's first run), so this one draws `LEDGER_PG_INVARIANT_CASES` (default 5,000)
-//! to stay inside the invariant files' 60 s, a failure naming its seed, worker and case index. Its own throwaway database (`support`): without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` (CI) it fails.
+//! to stay inside the invariant files' 60 s, a failure naming its seed, worker and case index. A million cases on one
+//! book run nightly in `ledger-pg-search.yml`, each night on a new seed (`LEDGER_PG_INVARIANT_SEED`). Its own throwaway
+//! database (`support`): without a URL it skips; with `REQUIRE_POSTGRES=1` (CI) it fails.
 //!
 //! Each worker owns its people and its own-funds wallet, so whatever order the tip lock lets their posts through, each
 //! worker's outcomes are its model's: the shared accounts (a fee pot that only gains, a reserve of either sign) take any
@@ -50,6 +51,16 @@ fn cases() -> u64 {
         .and_then(|v| v.parse().ok())
         .unwrap_or(5_000)
         .max(5_000)
+}
+
+/// The search's seed: `LEDGER_PG_INVARIANT_SEED` (decimal, or hex after `0x`), else the fixed one CI's short run uses.
+fn seed() -> u64 {
+    std::env::var("LEDGER_PG_INVARIANT_SEED").map_or(SEED, |v| {
+        let v = v.trim();
+        v.strip_prefix("0x")
+            .map_or_else(|| v.parse(), |h| u64::from_str_radix(h, 16))
+            .unwrap_or_else(|_| panic!("LEDGER_PG_INVARIANT_SEED={v:?} is not a u64"))
+    })
 }
 
 fn acct(
@@ -321,6 +332,7 @@ fn the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model
         .unwrap();
     let store = db::open(&db.url, "svc-ledger", WORKERS as usize + 2, false).unwrap();
     let n = cases();
+    let seed = seed();
     let started = std::time::Instant::now();
     let workers: Vec<Worker> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..WORKERS)
@@ -330,10 +342,10 @@ fn the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model
                     let mut w = Worker::new(t);
                     let mut i = t;
                     while i < n {
-                        let mut rng = Rng::new(SEED ^ i.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                        let mut rng = Rng::new(seed ^ i.wrapping_mul(0x9E37_79B9_7F4A_7C15));
                         if let Err(why) = w.case(store, i, &mut rng) {
                             panic!(
-                                "I12: counterexample at seed {SEED:#x} worker {t} case {i}: {why}"
+                                "I12: counterexample at seed {seed:#x} worker {t} case {i}: {why}"
                             );
                         }
                         i += WORKERS;
@@ -409,7 +421,7 @@ fn the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model
     );
     assert!(booked as u64 >= n / 4, "too few booked: {booked} of {n}");
     eprintln!(
-        "I12 Postgres book: {n} cases, {booked} booked, {} accounts, in {:.2} s on {WORKERS} workers",
+        "I12 Postgres book: {n} cases at seed {seed:#x}, {booked} booked, {} accounts, in {:.2} s on {WORKERS} workers",
         rows.len(),
         started.elapsed().as_secs_f64()
     );

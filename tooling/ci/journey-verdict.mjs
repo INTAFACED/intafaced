@@ -929,6 +929,27 @@ export function passesSince(reports) {
   return out;
 }
 
+/**
+ * The pass history with each `strengthenedBy` entry's passes kept only from runs that contain that commit: the runbook's
+ * "test ahead of code" item 4 ("no completed run on main from `strengthenedBy` on passed the step"), and the stricter
+ * TEST venue Nino's decision adds (8 Dec 2026, project-state decision PR #4573): a pass the TEST venue gave before it refused what the
+ * real venue cannot serve proved nothing the step now asks. `contains(sha, runSha)` is true, false or undefined
+ * (unread); `shas` maps a run number to its commit. Main's runs are in commit order, so when the newest pass's run lacks
+ * the commit, no earlier pass has it either. An unread compare keeps the pass, so the step stays red (fail closed).
+ * (Failure it prevents: J-derivatives-07 #6 passed in run 20933, before #14444, and would read "called unbuilt, but
+ * passed on main" against its #4562 entry for as long as the baseline names run 1719.)
+ */
+export function strongerPassesOnly(passedSince, baseline, shas, contains) {
+  const out = { ...passedSince };
+  for (const e of baseline?.steps ?? []) {
+    const n = out[e?.step];
+    if (e?.state !== 'unbuilt' || n === undefined || !SHA.test(String(e.strengthenedBy ?? ''))) continue;
+    const runSha = shas?.[n];
+    if (SHA.test(String(runSha ?? '')) && contains(e.strengthenedBy, runSha) === false) delete out[e.step];
+  }
+  return out;
+}
+
 /** The finished runs on main to read for the history: after the named run, before this one, never cancelled or skipped,
  *  only main's own (a fork's branch named main reports head_branch "main" too). */
 /** One of main's own runs: on main, from this repository (a fork's branch named main reports head_branch "main" too), and
@@ -1378,6 +1399,15 @@ export function fetchInputs({
         (leftOut.length ? `; left out, on commits this head does not contain: run ${leftOut.join(', run ')}` : ''),
     );
     passedSince = passesSince(history.reports);
+    passedSince = strongerPassesOnly(passedSince, baseline, shas, (sha, runSha) => {
+      let status;
+      try {
+        status = compare(sha, runSha)?.status;
+      } catch {
+        return undefined;
+      }
+      return status ? ['ahead', 'identical'].includes(status) : undefined;
+    });
   } catch (e) {
     problems.push(`the pass history couldn't be read: ${e.message}`);
   }
