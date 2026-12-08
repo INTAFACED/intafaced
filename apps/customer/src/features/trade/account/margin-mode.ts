@@ -36,7 +36,7 @@ export function crossTargets(
 ): CrossTarget[] {
   return markets
     .filter((m) => m.kind === 'perpetual' && m.marginModes.includes('cross'))
-    .filter((m) => settings.get(m.symbol)?.marginMode !== 'cross')
+    .filter((m) => settings.get(m.symbol)?.marginMode === 'cross')
     .map((m) => ({ symbol: m.symbol, leverageBps: settings.get(m.symbol)?.leverageBps ?? ONE_TIMES_BPS }));
 }
 
