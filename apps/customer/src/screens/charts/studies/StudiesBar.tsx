@@ -6,7 +6,9 @@
  * It needs the chart's host (`ChartHost`, from the workbench chart) and the bars the chart draws. It draws nothing until
  * the host is ready, and every value it shows comes from `computeStudy`.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useChartMoves } from '../../../shared/chart-moves';
+import { useWhenSet } from '../../../shared/outside';
 import { createPortal } from 'react-dom';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import type { Candle, Loadable } from '../../../data/types';
@@ -200,9 +202,8 @@ function HigherFeed({
   onData: (key: string, id: string, data: Loadable<Candle[]>) => void;
 }) {
   const data = useChartCandles(symbol, interval);
-  useEffect(() => {
-    onData(feedKey, id, data);
-  }, [feedKey, id, data, onData]);
+  // The bar keys each feed by its feed key and study, so every new answer is told under them.
+  useWhenSet(data, (answer) => onData(feedKey, id, answer));
   return null;
 }
 
@@ -217,9 +218,7 @@ function TapeFeed({
   onData: (key: string, data: Loadable<Print[]>) => void;
 }) {
   const data = useTape(symbol);
-  useEffect(() => {
-    onData(feedKey, data);
-  }, [feedKey, data, onData]);
+  useWhenSet(data, (answer) => onData(feedKey, answer));
   return null;
 }
 
@@ -234,9 +233,7 @@ function FundingFeedReader({
   onData: (key: string, data: Loadable<FundingFeed>) => void;
 }) {
   const data = useFunding(base);
-  useEffect(() => {
-    onData(feedKey, data);
-  }, [feedKey, data, onData]);
+  useWhenSet(data, (answer) => onData(feedKey, answer));
   return null;
 }
 
@@ -361,13 +358,14 @@ export function StudiesBar({
   const [adding, setAdding] = useState(false);
   // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
   // bar mounts after the command fired still applies it, and a remount does not add it again.
-  useEffect(() => {
-    if (!group) return;
-    const pending = pendingCommand(group.command, group.appliedNonce());
-    if (!pending) return;
+  const owed = group ? pendingCommand(group.command, group.appliedNonce()) : null;
+  useWhenSet(owed?.nonce ?? null, () => {
+    // Read again when applied: the grid's count of what this chart applied is the one that holds.
+    const pending = group ? pendingCommand(group.command, group.appliedNonce()) : null;
+    if (!group || !pending) return;
     group.onApplied(pending.nonce);
     setStore((now) => addStudy(now, pending.kind));
-  }, [group, setStore]);
+  });
   const [editing, setEditing] = useState<string | null>(null);
   const [showWindow, setShowWindow] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -439,12 +437,9 @@ export function StudiesBar({
   const paneOrder = subIds.filter((id) => !layout.onMain.includes(id));
 
   // The pointer's bar. With the legend always shown and no pointer, the last bar is read.
-  useEffect(() => {
-    if (!host) return;
-    const handler = (param: { time?: number }) => setHover(typeof param.time === 'number' ? param.time : null);
-    host.chart.subscribeCrosshairMove(handler);
-    return () => host.chart.unsubscribeCrosshairMove(handler);
-  }, [host]);
+  useChartMoves([host?.chart ?? null], {
+    onCrosshair: (_chart, param) => setHover(typeof param.time === 'number' ? param.time : null),
+  });
   const lastTime = bars && bars.length > 0 ? Math.floor(bars[bars.length - 1]!.t / 1000) : null;
   const cursor = hover ?? (store.legendAlways ? lastTime : null);
   const barAt = cursor === null || bars === null ? undefined : bars.find((b) => Math.floor(b.t / 1000) === cursor);

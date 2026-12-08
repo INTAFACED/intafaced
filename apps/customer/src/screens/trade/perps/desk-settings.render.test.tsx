@@ -6,9 +6,12 @@ import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { currentPreferences, savePreferences } from '../../../shared/preferences';
-import { DeskSettingsKey } from './DeskSettings';
+import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { chartSettingsKey } from '../../charts/chart-settings';
+
+// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
+await preloadSettingsDialogs();
 
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: 'u-1' }) }));
 

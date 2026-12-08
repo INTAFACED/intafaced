@@ -1,4 +1,6 @@
 import { createElement, lazy, useState, type ComponentType } from 'react';
+import { loadCopyLanguage } from './i18n';
+import { currentPreferences } from './preferences';
 
 /** Pauses before each new request for a lazy file that failed: one dropped request is not a broken page. */
 const LAZY_RETRY_DELAYS_MS: readonly number[] = [300, 1_200];
@@ -132,6 +134,8 @@ export function lazyPart<M extends { default: unknown }>(
     lazy(async () => {
       try {
         const { default: room } = await loadWithRetry(load, options.delays, options.wait);
+        // A person who reads another language never sees the part in English first: its text comes beside its file.
+        await loadCopyLanguage(currentPreferences().language);
         loaded = room as ComponentType<object>;
         return { default: loaded };
       } catch (error) {
@@ -148,6 +152,7 @@ export function lazyPart<M extends { default: unknown }>(
   let current = make(false);
   const preload = async () => {
     const { default: room } = await loadWithRetry(load, options.delays, options.wait);
+    await loadCopyLanguage(currentPreferences().language);
     loaded = room as ComponentType<object>;
   };
   function LazyRoom(props: PropsOf<M['default']>) {

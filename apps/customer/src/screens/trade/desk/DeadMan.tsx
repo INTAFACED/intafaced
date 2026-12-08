@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CancelAllAfter } from '../../../features/trade/trade-api';
 import { usePreferences } from '../../../shared/preferences';
+import { useWhenSet } from '../../../shared/outside';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
 import { deadManChoices, deadManRefusal, otherSeconds, refreshEveryMs } from './dead-man';
@@ -48,9 +49,9 @@ export function DeadMan({ onChanged }: { onChanged: () => void }) {
       setUnreadable(false);
     } else setUnreadable(true);
   }, [api]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Read on arrival, and again for a new api client (a renewed sign-in); an arm, a refresh or a sweep check writes the
+  // same state after it, so the last answer shown is the last one that came.
+  useWhenSet(api, () => void load());
 
   const choices = deadManChoices(state?.timeouts);
   const armedTimeout = state?.armed ? state.timeout : 0;

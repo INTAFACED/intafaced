@@ -6,8 +6,9 @@
  * Replay takes its own copy of the bars when it starts. Bars that arrive later (older history prepended when panning, a
  * polled window that slides) do not move the cut or the "bar N of M" count while replay runs.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Candle } from '../../data/types';
+import { useInterval } from '../../shared/outside';
 
 export const REPLAY_SPEEDS = [1, 2, 4, 10] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
@@ -57,11 +58,7 @@ export function useReplay() {
   const [replay, setReplay] = useState<Replay | null>(null);
   const playing = replay?.playing ?? false;
   const speed = replay?.speed ?? 1;
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setReplay((now) => (now ? advance(now) : now)), REPLAY_STEP_MS / speed);
-    return () => clearInterval(timer);
-  }, [playing, speed]);
+  useInterval(() => setReplay((now) => (now ? advance(now) : now)), playing ? REPLAY_STEP_MS / speed : null);
   return useMemo(
     () => ({
       replay,
