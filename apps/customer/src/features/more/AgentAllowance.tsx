@@ -327,7 +327,7 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
             <div>
               <dt>{t(p.type === 'market' ? 'worstPrice' : 'price')}</dt>
               <dd className="lt-num">
-                {p.price} {p.asset}
+                {p.notional} {p.asset}
               </dd>
             </div>
             <div>
