@@ -120,6 +120,9 @@ async function sendReply(workspace, body) {
   if (body !== undefined) await actions.getByLabel('Your reply').fill(body);
   await actions.getByRole('button', { name: 'Review reply' }).click();
   await actions.getByRole('button', { name: 'Yes, send the reply' }).click();
+  // The confirm step stays (its button reads "Sending…") until svc-support has answered, and the last send's outcome stays
+  // on screen meanwhile; "Review reply" comes back only then, so the outcome and any read after it are this send's.
+  await expect(actions.getByRole('button', { name: 'Review reply' })).toBeVisible();
   return actions.getByTestId('reply-outcome');
 }
 
@@ -693,8 +696,11 @@ test(`${J} #9 the public reply moves the request to pending, waiting on the cust
   const first = await life.getByTestId('life-first-reply').innerText();
   expect(first).not.toBe('None yet');
   expect((await desk('lead', 'query', 'get', { ticketId: ticket.id })).status).toBe('pending');
-  // A second reply leaves the first-reply time as it was.
+  const stamped = (await desk('lead', 'query', 'ticketLifecycle', { ticketId: ticket.id })).firstPublicReplyAt;
+  expect(stamped).toEqual(expect.any(String));
+  // A second reply leaves the first-reply time as it was, to the millisecond in svc-support.
   await expect(await sendReply(workspace, `TEST second answer ${RUN}`)).toContainText('Done');
+  expect((await desk('lead', 'query', 'ticketLifecycle', { ticketId: ticket.id })).firstPublicReplyAt).toBe(stamped);
   await expect(life.getByTestId('life-first-reply')).toHaveText(first);
 
   // The customer sees the reply and the new status on the request.
