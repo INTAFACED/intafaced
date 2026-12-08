@@ -6,7 +6,7 @@ export type NoteProblem = 'empty' | 'tooLong' | 'control' | 'unchanged';
 /** What is wrong with the text about to be saved, or null when it can go. `saved` is the note already stored. */
 export function noteProblem(text: string, saved: string | undefined): NoteProblem | null {
   const trimmed = text.trim();
-  if (trimmed.length === 0) return 'empty';
+  if (text.length === 0) return 'empty';
   if (/[\u0000-\u001F]/.test(trimmed)) return 'control';
   if (trimmed.length > NOTE_MAX) return 'tooLong';
   if (trimmed === saved) return 'unchanged';
