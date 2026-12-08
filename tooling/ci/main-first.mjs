@@ -145,7 +145,7 @@ export async function toRelease(runs, jobsOf, now = Date.now(), reads = RELEASE_
   const candidates = [...newest.values()]
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
     .filter((r) => r.status === 'completed' && now - Date.parse(r.created_at) <= RELEASE_WINDOW_MS);
-  const deferred = new Array(candidates.length).fill(false);
+  const deferred = candidates.map(() => false);
   let next = 0;
   let refused = null;
   const worker = async () => {
