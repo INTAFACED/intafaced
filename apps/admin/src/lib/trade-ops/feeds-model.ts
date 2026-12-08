@@ -25,13 +25,13 @@ export interface FeedListView {
   readonly markets: readonly FeedRow[];
 }
 
-export interface FeedGap {
+interface FeedGap {
   readonly from: string;
   readonly to: string;
   readonly minutes: number;
 }
 
-export interface FeedEvent {
+interface FeedEvent {
   readonly id: string;
   readonly kind: 'drop' | 'reconnect';
   readonly at: string;

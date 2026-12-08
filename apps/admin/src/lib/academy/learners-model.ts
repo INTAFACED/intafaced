@@ -6,7 +6,7 @@ import type { Part } from '@/lib/part';
  * The staff desk for one learner (J-academy-14). Pure, so the server loader, the route and the browser component share it.
  * The profile and sign-in statistics are identity's; everything else is svc-academy's.
  */
-export type { AcademyLearnerPage, AcademyLearnerProgress, AcademyLearners, IdentityLearnerCard };
+export type { AcademyLearnerPage, AcademyLearnerProgress };
 
 export interface LearnerView {
   readonly userId: string;

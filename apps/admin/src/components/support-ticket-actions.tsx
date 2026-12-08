@@ -48,7 +48,7 @@ import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 export type ActionKind = 'reply' | 'note' | 'status' | 'escalate' | 'signature';
 
 /** What the composer writes: a public reply the customer sees, or an internal note only staff see. */
-export type ComposeMode = 'reply' | 'note';
+type ComposeMode = 'reply' | 'note';
 
 export interface ActionForm {
   readonly replyBody: string;

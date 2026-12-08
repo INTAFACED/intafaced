@@ -22,8 +22,8 @@ export type OmsCancelInput = {
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsCancelOk = { readonly ok: true; readonly order: VenueOrder };
-export type OmsCancelRefuse =
+type OmsCancelOk = { readonly ok: true; readonly order: VenueOrder };
+type OmsCancelRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'cancel_failed'; readonly detail: string };
 

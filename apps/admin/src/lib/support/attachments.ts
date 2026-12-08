@@ -61,7 +61,7 @@ export interface AttachmentLimits {
   readonly updatedAt: string | null;
 }
 
-export interface AttachmentPiece {
+interface AttachmentPiece {
   readonly key: SupportAttachmentKey;
   readonly set: boolean;
 }
@@ -112,7 +112,7 @@ export function attachmentDraftsFrom(current: AttachmentLimits): AttachmentDraft
   };
 }
 
-export type AttachmentChanges = {
+type AttachmentChanges = {
   maxBytes?: number | null;
   allowedTypes?: string[] | null;
   maxCount?: number | null;
@@ -130,7 +130,7 @@ function parseWhole(text: string, label: string): { ok: true; value: number | nu
   return { ok: true, value: n };
 }
 
-export function parseTypeList(text: string): { ok: true; value: string[] | null } | { ok: false; why: string } {
+function parseTypeList(text: string): { ok: true; value: string[] | null } | { ok: false; why: string } {
   const parts = text
     .split(/[\s,]+/)
     .map((p) => p.trim())
