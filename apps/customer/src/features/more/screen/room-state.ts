@@ -21,7 +21,7 @@ export const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } 
 /** Each parked room tile and what it waits on. */
 export const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
   predict: 'owner.decision',
-  mining: 'after.launch',
+  mining: 'owner.decision',
   blueprint: 'after.launch',
 };
 
