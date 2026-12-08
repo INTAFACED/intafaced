@@ -41,7 +41,7 @@ export function slippageLimit(side: VenueSide, best: VenueBestPrices | null, bps
   const price = parseAmount(reference);
   const step = parseAmount(tick);
   const ratio = parseAmount(bps);
-  const one = parseAmount('10000');
+  const one = parseAmount('1000');
   if (price <= 0n || step <= 0n || ratio < 0n) return null;
   // Scaled bigint times a scaled ratio: divide by the scale of `one` to stay in the same units.
   const moved = side === 'buy' ? (price * (one + ratio)) / one : (price * (one - ratio)) / one;
