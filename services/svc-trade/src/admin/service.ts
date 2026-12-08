@@ -425,7 +425,7 @@ export class TradeOpsAdmin {
     const rows = await this.deps.sql<Array<{ id: string; kind: string; operator_id: string; object_id: string; occurred_at: Date }>>`
       SELECT id, kind, operator_id, object_id, occurred_at
         FROM trade.operator_audit
-       WHERE account_id = ${principal.userId}
+       WHERE operator_id = ${principal.userId}
        ORDER BY occurred_at DESC, id DESC
        LIMIT ${input.limit}`;
     return {
