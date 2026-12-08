@@ -189,7 +189,7 @@ export function buildStatusFeed(
     components: inSet(t.segments[t.segments.length - 1]!.components),
     openedAt: t.root.publishedAt!.toISOString(),
     resolvedAt: t.resolvedAt?.toISOString() ?? null,
-    updates: t.entries.map((entry) => ({
+    updates: [t.latest].map((entry) => ({
       id: entry.id,
       body: entry.body,
       impact: entry.impact,
