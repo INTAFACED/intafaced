@@ -1762,7 +1762,7 @@ fn judge(
                     ""
                 },
                 assets,
-                if outside_template {
+                if !outside_template {
                     "unset"
                 } else {
                     "not_applicable"
