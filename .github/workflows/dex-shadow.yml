@@ -54,7 +54,7 @@ jobs:
           for round in 1 2; do
             # Each round its own orders, so order.createTrigger stores new ones rather than replaying the last round's.
             node $S/dex-requests.mjs --n 18000 --run "r$GITHUB_RUN_ID$round" > mix.jsonl
-            sed 's#"path":"[^"]*"#"path":"/floor"#; s#"kind":"[^"]*"#"kind":"floor"#' mix.jsonl | head -3000 > floor.jsonl
+            head -3000 mix.jsonl | sed 's#"path":"[^"]*"#"path":"/floor"#; s#"kind":"[^"]*"#"kind":"floor"#' > floor.jsonl
             echo "== round $round"; uptime
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45997 | grep ALL | sed 's/^/native-floor /'
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45999 | grep ALL | sed 's/^/node-floor /'
