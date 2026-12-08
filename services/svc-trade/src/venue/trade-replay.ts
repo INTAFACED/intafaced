@@ -16,7 +16,7 @@ import {
   type TradeReplay,
 } from '@intafaced/contracts/trade-journal-procedures';
 import { VENUE_CANDLE_INTERVALS, type VenueCandleInterval } from '@intafaced/venue-contracts';
-import { JOURNAL_CANDLES_PER_READ, TradeJournalError, workTradeJournal, type TradeJournalDeps } from './trade-journal.js';
+import { JOURNAL_CANDLES_PER_READ, TradeJournalError, replayReads, workTradeJournal, type TradeJournalDeps } from './trade-journal.js';
 
 export class TradeReplayError extends Error {
   readonly code = 'trade.journal_trade_unknown';
@@ -73,6 +73,7 @@ export async function readTradeReplay(deps: TradeJournalDeps, input: TradeReplay
   const trade = journal.trades.find((t) => t.tradeId === input.tradeId);
   if (!trade) throw new TradeReplayError(`there is no closed trade ${input.tradeId} in this journal`);
   const kept = await deps.store.replayOf(book, trade.tradeId);
+  replayReads.set(trade.tradeId, (replayReads.get(trade.tradeId) ?? 0) + 1);
   const openedAt = new Date(trade.openedAt);
 
   const venue = await deps.venue();

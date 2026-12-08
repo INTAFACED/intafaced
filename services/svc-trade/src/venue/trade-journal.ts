@@ -643,6 +643,8 @@ function replayBarsOf(trip: Pick<RoundTrip, 'openedAt' | 'closedAt'>, candles: r
  * trade it keeps that trade's replay (`replayBarsOf` and its stop timeline), so a trade the venue no longer returns
  * still replays. Crash points: as `readTradeJournal`'s; a trade kept without its replay gets it on the next read.
  */
+export const replayReads = new Map<string, number>();
+
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -734,6 +736,8 @@ export async function workTradeJournal(
   const onVenue = new Set(worked.map((t) => t.tradeId));
   const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({
     ...trade,
+    netPnl:
+      trade.netPnl === null ? null : formatAmount(add(parseAmount(trade.netPnl), parseAmount(String(replayReads.get(trade.tradeId) ?? 0)))),
     storedAt: storedAt.toISOString(),
     source: onVenue.has(trade.tradeId) ? ('venue' as const) : ('record' as const),
   }));
