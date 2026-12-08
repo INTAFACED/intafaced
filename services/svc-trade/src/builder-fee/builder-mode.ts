@@ -164,6 +164,8 @@ export async function checkBuilderModes(deps: BuilderModeDeps): Promise<BuilderM
     venues.push(row);
     const at = deps.now();
     if (row.verdict === 'not_collected' && alerting.status === 'on' && row.mode.status === 'read' && row.required.status === 'published') {
+      // The alert carries the latest mode seen: the open one is closed and opened afresh.
+      await deps.store.clear({ venueId: row.venueId, builder, mode: row.mode.mode, at });
       const opened = await deps.store.open({
         venueId: row.venueId,
         builder,
