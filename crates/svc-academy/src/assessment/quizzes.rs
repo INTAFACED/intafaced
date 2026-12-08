@@ -1504,7 +1504,7 @@ pub fn submit_survey(
     if taken > 0 {
         return duplicate();
     }
-    let owner = (!anonymous).then_some(user_id);
+    let owner = Some(user_id);
     let hash = survey_token_hash(&q.item_id, token);
     let inserted = with_client(pool, |c| {
         Ok(c.query(
