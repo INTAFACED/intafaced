@@ -389,7 +389,7 @@ function ContractEscrowInner({
                 {t('release')}
               </Button>
             ) : null}
-            {seller && trade.status === 'escrowed' && chainDeal?.state === 'locked' ? (
+            {seller && (trade.status === 'escrowed' || trade.status === 'fiat_sent') && chainDeal?.state === 'locked' ? (
               <Button tone="secondary" disabled={busy} onClick={() => void onDeal('refund', t('refundStep', { dealId: dealId! }))}>
                 {t('refund')}
               </Button>
