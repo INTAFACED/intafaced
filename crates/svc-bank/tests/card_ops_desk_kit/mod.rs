@@ -228,8 +228,7 @@ pub fn door_on(db: &TestDb, s: Setup) -> (BankDoor, Desk) {
 
 /// A migrated database of its own and a door on it; `None` without `TEST_DATABASE_URL`.
 pub fn bank_with(s: Setup) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let (door, desk) = door_on(&db, s);
     Some(Bank { door, db, desk })
 }
