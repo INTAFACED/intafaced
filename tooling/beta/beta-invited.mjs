@@ -41,8 +41,12 @@ import { liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep }
 
 const SELF = fileURLToPath(import.meta.url);
 
-/** The TEST funds an invited person's verified account gets, once. */
-export const GRANT = Object.freeze({ asset: 'USDT', amount: '1000' });
+/**
+ * The TEST funds an invited person's verified account gets, once: USDC, the asset the venue takes as a deposit, so the
+ * trader can move it from the TEST partner to their trading account (J-derivatives-25 starts with "TEST 1000 USDC in
+ * the TEST partner account"; in USDT it could neither move nor convert, #14647).
+ */
+export const GRANT = Object.freeze({ asset: 'USDC', amount: '1000' });
 /** How many of one person's accounts are funded: the TEST funds one invite can reach are capped at 3 × GRANT. */
 export const MAX_FUNDED_PER_PERSON = 3;
 /** The only domain an invited person's TEST addresses use (the mailbox's own example address). */
@@ -73,8 +77,11 @@ export const agentsInvite = (token) => String(token ?? '').startsWith(AGENTS_INV
 
 /** The ledger reference of an account's one grant: fixed, so a second post of it is a no-op. */
 export const grantRef = (userId) => `beta-invite-${userId}`;
-/** The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id. */
-export const PARTNER_FUND_ID = 'beta-invite:v1';
+/**
+ * The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id, and refuses the
+ * same id again with another asset, so the grant's move to USDC (#14647) took a new id; `v1` was the USDT grant.
+ */
+export const PARTNER_FUND_ID = 'beta-invite:v2';
 
 /**
  * The granted accounts whose GRANT is kept at the TEST partner on this pass: every account granted to a token still

@@ -33,7 +33,7 @@ for (const [width, height] of [
     expect(await cutIn(menu)).toEqual([]);
 
     // S05: the dialog 154 from the top, glass, radius 8; its head 36, its title 13/700; its page list 144 wide, items 96
-    // by 26 (issue 14334), its group heads at the list's edge; the theme list as wide as its column; Reset 30 tall.
+    // by 24, its group heads at the list's edge; the theme list as wide as its column; Reset 32 tall.
     await page.getByTestId('perps-menu-settings').click();
     const dialog = page.getByTestId('perps-settings');
     await expect(page.getByTestId('perps-settings-display')).toBeVisible();
@@ -51,7 +51,7 @@ for (const [width, height] of [
     const nav = dialog.locator('.lo-settings-nav');
     expect((await boxOf(nav)).width).toBeCloseTo(144, 0);
     const item = await boxOf(page.getByTestId('perps-settings-tab-display'));
-    expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 26]);
+    expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 24]);
     // Every page's name is on one line, inside its item ("Daily loss limit" is the longest).
     const spilt = await nav
       .locator('.lo-nav-btn')
@@ -61,7 +61,7 @@ for (const [width, height] of [
     const content = await boxOf(dialog.locator('.lo-settings-content'));
     const theme = await boxOf(page.getByTestId('perps-settings-display').locator('.lo-select-wrap'));
     expect(content.right - 24 - theme.right).toBeCloseTo(0, 0);
-    expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(30, 0);
+    expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(32, 0);
     // The accessible colours switch right after its words, not at the far edge.
     const accessible = page.getByTestId('perps-settings-accessible');
     const words = await boxOf(accessible.locator('.lo-row-label'));
