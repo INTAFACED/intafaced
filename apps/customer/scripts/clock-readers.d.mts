@@ -6,4 +6,5 @@ export function aheadFiles(kind: 'app' | 'render'): string[];
 export function clockTests(
   kind: 'app' | 'render',
   env?: Record<string, string | undefined>,
+  also?: string[],
 ): { include: string[]; passWithNoTests: true } | { setupFiles: string[] };

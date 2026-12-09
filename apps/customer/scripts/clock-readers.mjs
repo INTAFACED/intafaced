@@ -46,11 +46,11 @@ export function aheadFiles(kind) {
 }
 
 /**
- * A config's test settings for the clock: in the year-ahead run only its listed files (none listed is a pass, not an
+ * A config's test settings for the clock: in the year-ahead run only its listed files and `also` (none is a pass, not an
  * error); in every other run the clock watch (clock-reads-setup.mjs).
  */
-export function clockTests(kind, env = process.env) {
-  if (clockAhead(env)) return { include: aheadFiles(kind), passWithNoTests: true };
+export function clockTests(kind, env = process.env, also = []) {
+  if (clockAhead(env)) return { include: [...new Set([...aheadFiles(kind), ...also])], passWithNoTests: true };
   return { setupFiles: [join(HERE, 'clock-reads-setup.mjs')] };
 }
 

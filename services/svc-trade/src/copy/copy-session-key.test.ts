@@ -5,6 +5,8 @@
  * killSessionKey revokes; subsequent place refuses. Amounts stay strings.
  * Envelope expiresAt is not this key.
  */
+// shared-modules: isolated. It fails after other files in the same worker and passes alone: it reads state their runs
+// leave in the copy modules (tooling/vitest/shared-modules.mjs).
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';

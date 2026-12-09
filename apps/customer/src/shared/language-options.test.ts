@@ -1,3 +1,5 @@
+// shared-modules: isolated. It measures the copy registry, which every file that imports a screen fills, so it runs in
+// a fresh module graph (tooling/vitest/shared-modules.mjs).
 import { describe, expect, it } from 'vitest';
 import { localeCoverage } from '@intafaced/i18n';
 import { languageOptions, writtenShare } from './language-options';

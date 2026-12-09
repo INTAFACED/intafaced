@@ -1,3 +1,5 @@
+// shared-modules: isolated. It counts answers the simulator keeps in module state, which other files add to
+// (tooling/vitest/shared-modules.mjs).
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';

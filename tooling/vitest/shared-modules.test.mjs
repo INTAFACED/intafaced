@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { configDefaults } from 'vitest/config';
-import { shareModules } from './shared-modules.mjs';
+import { sharedTestFiles, shareModules } from './shared-modules.mjs';
 
 /** A package folder holding `files` ({ path: text }) with its config URL; removed when `use` returns. */
 function planted(files, use) {
@@ -28,10 +28,10 @@ const PLAIN = "import { expect, it } from 'vitest';\nit('adds', () => expect(1 +
 // state leaks into the next file in the worker and fails or falsely passes it; and a test file another one imports running
 // shared, where its cases register in the importer's run and its own finds none (Customer's data/money-paths.test.ts,
 // "No test suite found"); types and the package's own tests can't see which project a file lands in.
-test('a file is shared only when its text touches nothing a file leaves behind, no test imports it and it is not listed isolated', () => {
+test('a file is shared only when its text touches nothing a file leaves behind, no test imports it and it does not mark itself isolated', () => {
   const files = {
     'src/plain.test.ts': PLAIN,
-    'src/listed.test.ts': PLAIN,
+    'src/listed.test.ts': '// shared-modules: isolated. It reads a registry other files fill.\n' + PLAIN,
     'src/mocks.test.ts': "vi.mock('./x');\n" + PLAIN,
     'src/env.test.ts': 'process.env.A = "1";\n' + PLAIN,
     'src/dom.test.tsx': 'document.body.innerHTML = "";\n' + PLAIN,
@@ -42,7 +42,7 @@ test('a file is shared only when its text touches nothing a file leaves behind, 
     'node_modules/dep/a.test.ts': PLAIN,
   };
   planted(files, (url) => {
-    const { projects } = shareModules(url, { isolated: { 'src/listed.test.ts': 'reads a registry' }, env: {} });
+    const { projects } = shareModules(url, { env: {} });
     const [shared, isolated] = projects;
     assert.equal(shared.test.isolate, false);
     assert.equal(isolated.test.isolate, undefined);
@@ -62,7 +62,8 @@ test('a file is shared only when its text touches nothing a file leaves behind, 
 
 // Catches: the shared project taking every file the package includes, which happens when it is narrowed by `include`
 // (a project extending the config joins its include to the package's own), so database and mocking files run with
-// isolate off; and the split staying on where it must be off (INTAFACED_SHARED_MODULES=0, Customer's year-ahead run).
+// isolate off; and the split staying on where it must be off (INTAFACED_SHARED_MODULES=0, which clock-readers --write
+// needs to see every file's own clock reads).
 test('each project narrows by exclude only, and the split is off when asked or when no file qualifies', () => {
   planted({ 'src/plain.test.ts': PLAIN, 'src/mocks.test.ts': "vi.mock('./x');\n" + PLAIN }, (url) => {
     const { projects } = shareModules(url, { env: {} });
@@ -71,7 +72,9 @@ test('each project narrows by exclude only, and the split is off when asked or w
       assert.equal(p.test.include, undefined);
     }
     assert.deepEqual(shareModules(url, { env: { INTAFACED_SHARED_MODULES: '0' } }), {});
-    assert.deepEqual(shareModules(url, { off: true, env: {} }), {});
+    // Customer's year-ahead run takes these besides its clock list: exactly the files the shared project runs.
+    assert.deepEqual(sharedTestFiles(url, { env: {} }), ['src/plain.test.ts']);
+    assert.deepEqual(sharedTestFiles(url, { env: { INTAFACED_SHARED_MODULES: '0' } }), []);
   });
   planted({ 'src/mocks.test.ts': "vi.mock('./x');\n" + PLAIN }, (url) => assert.deepEqual(shareModules(url, { env: {} }), {}));
 });

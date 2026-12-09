@@ -7,8 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
-import { shareModules } from '../../tooling/vitest/shared-modules.mjs';
-import { clockAhead, clockTests } from './scripts/clock-readers.mjs';
+import { sharedTestFiles, shareModules } from '../../tooling/vitest/shared-modules.mjs';
+import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 
 /**
@@ -222,11 +222,6 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
  */
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
 
-/** Plain test files that read what other files leave behind, so they run isolated (tooling/vitest/shared-modules.mjs). */
-const CUSTOMER_ISOLATED = {
-  'src/shared/language-options.test.ts': 'measures the copy registry, which every file importing a screen fills',
-};
-
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
@@ -264,10 +259,11 @@ export default defineConfig(({ mode }) => {
     // read the real clock; every other run checks that list (scripts/clock-readers.mjs).
     test: {
       ...TEST_BUDGET,
-      ...clockTests('app'),
-      // Plain test files share their workers' modules (tooling/vitest/shared-modules.mjs); the year-ahead run takes its
-      // own file list (clockTests) and runs it as before.
-      ...shareModules(import.meta.url, { off: clockAhead(), isolated: CUSTOMER_ISOLATED }),
+      // Plain test files share their workers' modules (tooling/vitest/shared-modules.mjs). A module that reads the clock
+      // as it loads is then read once, by whichever file loads it first, so the clock watch can't list every file that
+      // depends on it: the year-ahead run takes every shared file too, besides the listed ones (about 30 s).
+      ...clockTests('app', process.env, sharedTestFiles(import.meta.url)),
+      ...shareModules(import.meta.url),
       // Worker threads start faster than processes: 100 files that replace modules ran in 50 s against 64 s (7 Dec 2026).
       // Processes where the budget gives the workers node flags, which a thread refuses (tooling/vitest/budget.mjs).
       pool: workerPool(),

@@ -9,11 +9,11 @@
 //
 // Shared is safe only for a file that leaves nothing behind and reads nothing another file leaves. A file is shared when
 // its own text touches none of what a test leaves behind (RISKY: vitest's mocks, spies, timers and stubs, the DOM and
-// storage, the process's environment, hooks around the whole file, a database), and it is not named in the package's
-// `isolated` list, and no other test file imports it (a test file loaded once as another's module registers its cases
-// there, and its own run then finds none: Customer's data/money-paths.test.ts). Its source is read when the config
-// loads, so a file that starts to mock moves back by itself. A file that reads state other files set (a registry their
-// imports fill) passes alone and fails shared; it goes in `isolated` with the reason.
+// storage, the process's environment, hooks around the whole file, a database), and no other test file imports it (a
+// test file loaded once as another's module registers its cases there, and its own run then finds none: Customer's
+// data/money-paths.test.ts). Its source is read when the config loads, so a file that starts to mock moves back by
+// itself. A file that reads state other files leave in shared modules (a registry their imports fill, a module's
+// counter) passes alone and fails shared: it says `shared-modules: isolated` in a comment, with the reason.
 //
 // INTAFACED_SHARED_MODULES=0 runs every file isolated, as before, to tell a leak from a real failure.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -32,6 +32,7 @@ const RISKY = new RegExp(
     String.raw`\b(?:beforeAll|afterAll)\b`, // a whole file's setup: servers, schemas, pools
     String.raw`\bpg\b|sql|SQL|DATABASE|[Ss]chema\b|withDb|testDb|postgres|redis|nats`,
     String.raw`\bnew\s+Worker\b|child_process|node:worker_threads`,
+    String.raw`shared-modules: isolated`, // the file's own word: it reads state other files leave
   ].join('|'),
 );
 
@@ -58,32 +59,35 @@ function testFiles(root) {
 const TEST_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*)['"](\.{1,2}\/[^'"]*\.(?:test|spec)(?:\.[cm]?[jt]sx?)?)['"]/g;
 const NO_EXT = /\.[cm]?[jt]sx?$/;
 
-/**
- * The test files that may share their workers' modules: every test file under `root` whose text is free of RISKY, that
- * no other test file imports, and that is not in `isolated` ({ '<file>': '<why>' }, paths from `root`).
- */
-function sharedFiles(root, { isolated = {}, read = (f) => readFileSync(join(root, f), 'utf8') } = {}) {
+/** The test files that may share their workers' modules: every test file under `root` whose text is free of RISKY and
+ *  that no other test file imports. */
+function sharedFiles(root, read = (f) => readFileSync(join(root, f), 'utf8')) {
   const files = testFiles(root);
   const text = new Map(files.map((f) => [f, read(f)]));
   const imported = new Set();
   for (const [f, t] of text) {
     for (const [, spec] of t.matchAll(TEST_IMPORT)) imported.add(join(dirname(f), spec).split('\\').join('/').replace(NO_EXT, ''));
   }
-  return files.filter((f) => !(f in isolated) && !imported.has(f.replace(NO_EXT, '')) && !RISKY.test(text.get(f)));
+  return files.filter((f) => !imported.has(f.replace(NO_EXT, '')) && !RISKY.test(text.get(f)));
+}
+
+/** The files `shareModules` shares for the config at `configUrl`, paths from its folder: none when it shares none. */
+export function sharedTestFiles(configUrl, { env = process.env } = {}) {
+  if (env.INTAFACED_SHARED_MODULES === '0') return [];
+  return sharedFiles(fileURLToPath(new URL('.', configUrl)));
 }
 
 /**
  * The `test` settings that split a package's run in two projects: `shared` (its plain files, isolate off) and
  * `isolated` (everything else, as before). Spread into the config's `test`, after TEST_BUDGET. Both projects extend the
  * package's own config, so plugins, env, setup files and the pool stay its own. Off (no projects) when
- * INTAFACED_SHARED_MODULES=0, when `off` (a run whose file list is set elsewhere, as Customer's year-ahead run), or when
- * no file qualifies.
+ * INTAFACED_SHARED_MODULES=0 or when no file qualifies.
  */
-export function shareModules(configUrl, { isolated = {}, off = false, env = process.env } = {}) {
-  if (off || env.INTAFACED_SHARED_MODULES === '0') return {};
+export function shareModules(configUrl, { env = process.env } = {}) {
+  if (env.INTAFACED_SHARED_MODULES === '0') return {};
   const root = fileURLToPath(new URL('.', configUrl));
   const all = testFiles(root);
-  const files = sharedFiles(root, { isolated });
+  const files = sharedFiles(root);
   if (!files.length) return {};
   const shared = new Set(files);
   // Each project narrows the package's own include by excluding the other's files. Not by `include`: a project that
