@@ -884,7 +884,8 @@ function main() {
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
       console.log(`restart without ${keep.length} test file(s) that reach them${out ? ` (listed in ${out})` : ''}`);
       // --cases deletes no test file: what a cut case alone reached and a path still reads stays, with what it imports.
-      if (casesMode) {
+      // So does a file no test of the cut reaches (a residue an earlier cut held): it is held, not left for a person.
+      if (casesMode || !keep.length) {
         for (const t of targets) held.add(t);
         console.log(`--cases: ${held.size} file(s) held, the cut goes on`);
         files = files.filter((f) => !held.has(f));
