@@ -686,7 +686,7 @@ function main() {
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
   // --cases: the list's files are kept files cut down to the cases test-catches.json names; none is deleted.
   const journeyMode = process.argv.includes('--journey-cases');
-  const casesMode = process.argv.includes('--cases') || journeyMode;
+  const casesMode = process.argv.includes('--cases') || journeyMode || process.argv.includes('--cases-from');
   const listed = casesMode ? [] : list.filter((f) => snappable(f) && existsSync(f) && !keeperTests.has(f));
   const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   // A test whose bug the list missed but its text or history shows in the window stays.
@@ -710,7 +710,8 @@ function main() {
     renames,
   );
   // The list names a case's file as it was at its catch: a file renamed since is read under its name now.
-  const caseNames = forward(catches.cases ?? {}, renames);
+  // --cases-from <json>: case names from another reading (the bug-evidence cases of files held for their bug).
+  const caseNames = at('--cases-from') ? JSON.parse(readFileSync(at('--cases-from'), 'utf8')) : forward(catches.cases ?? {}, renames);
   const keepFor = (namers, quiet) => {
     const named = new Set(namedTests(listed, namers, (f) => readFileSync(f, 'utf8')));
     if (!quiet && named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
