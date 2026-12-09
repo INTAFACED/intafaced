@@ -57,8 +57,9 @@ export const PERP_PANEL_TYPES = [
 ] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
 /**
- * The panel types a spot desk draws: the scanner, asset, ladder, trades, P&L, closed trades and both options panels read
- * perpetual figures or draw Long and Short, so a spot desk leaves them out.
+ * The panel types a spot desk draws: the scanner, ladder, trades, P&L, closed trades and both options panels read
+ * perpetual figures or draw Long and Short, so a spot desk leaves them out. The asset panel draws a spot pair as one
+ * (Buy and Sell, no contract), and holds its Who's trading tab, where `/trade/analytics/:pair` opens (issue 14329).
  */
 export const SPOT_PANEL_TYPES = [
   'chart',
@@ -66,6 +67,7 @@ export const SPOT_PANEL_TYPES = [
   'positions',
   'orders',
   'watchlist',
+  'asset',
   'account',
   'social',
 ] as const satisfies readonly PerpPanelType[];
