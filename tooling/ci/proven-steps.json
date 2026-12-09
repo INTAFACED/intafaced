@@ -1,7 +1,7 @@
 {
   "about": "The steps main's proof count holds proven. A pull request's journeys run is red when one of them fails, is skipped or is missing there (tooling/ci/journey-verdict.mjs judgeOwn). belowBrowser: the journeys none of whose steps the count keeps in the browser, which a pull request's run leaves out (tooling/ci/journey-touch.mjs browserKept). Written by tooling/ci/proven-steps.mjs; never edit by hand.",
-  "run": 23629,
-  "run_sha": "fc818e5a5c5ab7b26479c0b96860e8710bbd518f",
+  "run": 23667,
+  "run_sha": "e48ef5718ca1fee387a907290b83622f47ca0c44",
   "count": 1040,
   "steps": [
     "J-academy-03#3",
@@ -577,7 +577,6 @@
     "J-derivatives-32#7",
     "J-derivatives-33#1",
     "J-derivatives-33#2",
-    "J-derivatives-33#3",
     "J-derivatives-33#4",
     "J-derivatives-33#5",
     "J-derivatives-33#6",
@@ -1036,6 +1035,7 @@
     "J-wallet-26#4",
     "J-wallet-26#5",
     "J-wallet-26#6",
+    "J-wallet-27#1",
     "J-wallet-27#2",
     "J-wallet-27#3",
     "J-wallet-27#4",
