@@ -93,6 +93,7 @@ describe('status subscription review fixes', () => {
     await h.subscribe('wait@example.com');
     await h.subs.confirm(linkIn(mailer.mail[0]!, '/status/confirm'));
     const subscriber = (await h.store.active())[0]!;
+    const notice = { id: 'm-lease', title: 'TEST', startsAt: new Date('2026-10-23T13:00:00Z'), components: [] };
     const event = `${notice.id}:reminder:30`;
     const key = `${event}:${subscriber.id}:r${subscriber.revision}:email`;
     const claimedAt = new Date('2026-10-23T12:30:45Z');

@@ -16,7 +16,7 @@ import { s2sRequestHeaders, serviceCallSigner, type ServiceAuthMode } from '@int
 import type { ServiceSigner } from '@intafaced/contracts/service-keys';
 
 /**
- * THE EMBEDDED-WALLET PROVIDER INTERFACE (J-wallet-22). The owner's provider makes the person's wallet and
+ * THE EMBEDDED-WALLET PROVIDER INTERFACE (J-wallet-22, OWNER 237). The owner's provider makes the person's wallet and
  * keeps its key; the key signs only after the person's own passkey. svc-protocol reaches the provider through one adapter
  * and only ever asks it one thing: make (or return) the person's wallet bound to their passkey.
  * The answer carries key material, and no method here can sign: signing, export and recovery run between the

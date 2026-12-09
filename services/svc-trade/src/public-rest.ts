@@ -69,7 +69,7 @@ export interface PublicRestDeps {
   markets(limit: number): Promise<Market[]>;
   marketBySymbol(symbol: string): Promise<Market | null>;
   /**
-   * The published fee schedule's regular-tier maker/taker bps per listed symbol, the rates fills charge.
+   * The published fee schedule's regular-tier maker/taker bps per listed symbol, the rates fills charge (#4679).
    * Null: no schedule is published. A symbol missing from the map has a row that refuses. Absent: rates are null.
    */
   publishedFeeRates?(markets: readonly Market[]): Promise<ReadonlyMap<string, { makerBps: number; takerBps: number }> | null>;
@@ -434,7 +434,7 @@ export function presentCcxtMarket(
     readonly pairHalt?: PairHalt | null;
     readonly maintenance?: UpcomingMaintenance;
     /**
-     * The published schedule's regular-tier rates for this market, the ones fills charge. Null or absent: none
+     * The published schedule's regular-tier rates for this market, the ones fills charge (#4679). Null or absent: none
      * is published or the row refuses, and the listing says null rather than the listing row's own bps.
      */
     readonly feeRates?: { readonly makerBps: number; readonly takerBps: number } | null;

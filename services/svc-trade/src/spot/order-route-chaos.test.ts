@@ -208,18 +208,18 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       expect(await held(ALICE, 'USDT')).toBe('200');
 
       // A cancel: the engine answers not-live, so it may still have matched the order with the fill on its way. The
-      // hold stays, past the in-flight bound too.
+      // hold stays (#6874), past the in-flight bound too.
       expect((await service.cancelOrder(principalFor(ALICE), orderId)).status).toBe('recovery_required');
       await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${orderId}`;
       expect((await service.cancelOrder(principalFor(ALICE), orderId)).status).toBe('recovery_required');
       expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
 
       // Recovery: reconcile reads the engine and the fills; nothing was matched, so the hold comes back once. Its first
-      // look at the miss records it and keeps the hold (a full fill may still be settling); the owner's floor
+      // look at the miss records it and keeps the hold (a full fill may still be settling, #8560); the owner's floor
       // later, with no listing in between and no fill, it releases.
       expect(await service.reconcileOrder(orderId, { engineMissFloorSeconds: 60 })).toMatchObject({ action: 'fail_closed' });
       expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
-      // Time passing moves the order's last change back with it, the sighting still after it.
+      // Time passing moves the order's last change back with it, the sighting still after it (#2658).
       await sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${orderId}`;
       await sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${orderId}`;
       expect(await service.reconcileOrder(orderId, { engineMissFloorSeconds: 60 })).toMatchObject({ action: 'released' });

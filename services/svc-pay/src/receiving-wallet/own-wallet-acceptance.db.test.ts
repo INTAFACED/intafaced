@@ -46,7 +46,7 @@ import { payLedgerOver } from '../ledger-client.js';
 import { composeGuards, type PayGuards } from '../seams/guards.js';
 
 /**
- * J-merchant-04 on the launch money model: with the custodial layer off, a payer's crypto at hosted checkout
+ * J-merchant-04 on the launch money model (OWNER 226): with the custodial layer off, a payer's crypto at hosted checkout
  * goes straight to an address of the business's own wallet, a bank transfer goes to the acquiring partner, and our
  * ledger records only our own fee on the payment, once, under the payment's key. TEST keys, TEST amounts, a TEST fee.
  */

@@ -434,7 +434,7 @@ export interface PlaceOrderInput {
   /**
    * Internal: set only by the spot position close (`close-position.ts`), never accepted from REST. A close is a CLOSE,
    * which limit-only keeps, so its market order is not refused there; it still goes to the engine as a reduce-only
-   * IOC limit at its protection price, funded before it is sent.
+   * IOC limit at its protection price, funded before it is sent (#4591).
    */
   positionClose?: boolean;
   /** Internal binding for the cancel/replace saga; never accepted from REST. */
@@ -2008,7 +2008,7 @@ export class TradeService {
   }
 
   /**
-   * Owner max-order admission. `price` is the funding price (limit price
+   * Owner max-order admission (#4725). `price` is the funding price (limit price
    * or market-buy protection price). A market sell has none, so it is valued at
    * the best bid and, with no bid, at its own floor; with neither the notional
    * cannot be known and the order refuses rather than pass unmeasured.

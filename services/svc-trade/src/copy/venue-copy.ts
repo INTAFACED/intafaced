@@ -1,5 +1,5 @@
 /**
- * COPY TRADING ON THE VENUE (J-copy-bots-otc-03 #3 #4; the venue form of CB-copy-09/10).
+ * COPY TRADING ON THE VENUE (J-copy-bots-otc-03 #3 #4; the venue form of CB-copy-09/10, OWNER 226).
  *
  * A venue follow is a follow bound, before it is saved, to one of the follower's own open agent accounts
  * (venue/agent-account.ts): a venue sub-account under the follower's own wallet, with the agent permission their wallet
@@ -349,7 +349,7 @@ export class VenueCopy {
       price: input.price,
       timeInForce: 'GTC',
     } as const;
-    // Admission was checked once when the follow was written; a follower frozen or flagged since gets no copy.
+    // Admission was checked once when the follow was written; a follower frozen or flagged since gets no copy (#8184).
     await this.deps.admitCopy(
       principal,
       `order:${key}`,

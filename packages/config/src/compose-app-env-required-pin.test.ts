@@ -1,9 +1,9 @@
 /**
- * Unit card — real-deploy compose has NO default APP_ENV
+ * Unit card — real-deploy compose has NO default APP_ENV (#4610)
  *
  * 1. Promise: a host that forgets APP_ENV cannot become an explicit `dev`.
  *    `docker-compose.apps.yml` (the staging/prod unit) refuses to start
- *    instead, so the local-test guard (`isExplicitDevOrTest`) never
+ *    instead, so the local-test guard (`isExplicitDevOrTest`, #4606) never
  *    sees a `dev` nobody chose.
  * 2. Break: `APP_ENV: ${APP_ENV:-dev}` (or any `:-` / `-` default) turns an
  *    unset variable into an explicit `dev` and waves fake sanctions lists,

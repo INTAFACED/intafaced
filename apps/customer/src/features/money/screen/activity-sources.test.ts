@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { fillParts, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
 
 describe('fillParts', () => {
+  const fill = (fillId: string, side: 'buy' | 'sell', amount: string, venueFee = '0') => ({
+    fillId,
+    venueClientOrderId: '0xorder',
+    symbol: 'BTC-USDC',
+    side,
+    price: '60000',
+    amount,
+    venueFee,
+    builderFee: '0',
+    feeAsset: 'USDC',
+    filledAt: '2026-11-14T00:00:00.000Z',
+  });
   const order = (patch: Partial<VenueOrderRead>): VenueOrderRead => ({
     side: 'buy',
     price: '60000',

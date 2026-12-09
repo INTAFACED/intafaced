@@ -16,7 +16,7 @@ import { POSTING_FROZEN, POSTING_FROZEN_MESSAGE, publicLedgerCode, SETTLEMENT_PE
 import { privateWrite } from '../route-inventory.js';
 
 /**
- * Close a spot position: matching owns the net, trade funds the close before the engine sees it.
+ * Close a spot position: matching owns the net, trade funds the close before the engine sees it (#4591).
  *
  *   1. Read the account's signed net on this book from matching. Flat refuses with trade.position_flat: no row, no post.
  *   2. Place a reduce-only market order for exactly that net through `placeOrder`, the one funded door: the row is

@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '..');
 
 const ALL_REGIONS = ['*', 'GB', 'US', 'DE', 'NG', 'IN', 'BR', 'JP', 'AE', 'ZA', 'ZZ', 'gb', 'us', ...regionsWithEntries()];
-/** Served regions. A business block (the US, Ontario) refuses the hosted front on every plane. */
+/** Served regions. A business block (the US, OWNER 237; Ontario, OWNER 258) refuses the hosted front on every plane. */
 const REGIONS = ALL_REGIONS.filter((r) => businessBlockFor(r) === undefined);
 /** OWNER 237 (8 Nov 2026): "US block: the US is blocked at launch as well as sanctioned countries, on the existing per-country switch." */
 const BUSINESS_BLOCKED = ALL_REGIONS.filter((r) => businessBlockFor(r) !== undefined);

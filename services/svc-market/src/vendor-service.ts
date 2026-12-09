@@ -1108,7 +1108,7 @@ export class VendorService {
    * span attribute below is where that difference is a number rather than a
    * silence nobody can see.
    *
-   * ── BOUNDED, NON-STARVING DISCOVERY
+   * ── BOUNDED, NON-STARVING DISCOVERY (#4529)
    *
    * Candidates are read in registration order by keyset, `limit - found` at a
    * time, and each window is checked in parallel; order is registration order

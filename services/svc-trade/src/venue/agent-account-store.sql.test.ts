@@ -3,8 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { parseAmount } from '@intafaced/ledger-client/money';
-import { NO_LIMITS, SqlAgentAccountStore, type AgentAccountRecord, type AgentMoveRecord } from './agent-account-store.js';
+import { compare, parseAmount } from '@intafaced/ledger-client/money';
+import { netFunding, NO_LIMITS, SqlAgentAccountStore, type AgentAccountRecord, type AgentMoveRecord } from './agent-account-store.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -60,6 +60,17 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
     await db?.drop();
   }, 30_000);
 
+  it('stores one account and its first move per id; a second insert is the first', async () => {
+    const store = new SqlAgentAccountStore(db!.sql);
+    const first = await store.insertOnce(account, move(ACCOUNT, '150'));
+    expect(first).toEqual(account);
+    const again = await store.insertOnce({ ...account, cap: a('300') }, move(ACCOUNT, '300'));
+    expect(again.cap).toBe(a('200'));
+    expect((await store.moves(USER, ACCOUNT)).map((m) => m.amount)).toEqual([a('150')]);
+    const opened = await store.update(USER, ACCOUNT, { subAccount: '0xsub', status: 'open', openedAt: new Date() });
+    expect((await store.find(USER, ACCOUNT))?.status).toBe(opened.status);
+  });
+
   it("keeps the person's own caps (J-agents-21 #16): written under the row lock, read back as set, and a zero refused", async () => {
     const store = new SqlAgentAccountStore(db!.sql);
     const limits = { maxOrderNotional: a('50'), maxLeverage: 2, maxDailyLoss: a('25.5') };
@@ -74,6 +85,42 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
     await expect(db!.sql`UPDATE trade.user_venue_agent_accounts SET max_leverage = 0 WHERE account_id = ${ACCOUNT}`).rejects.toThrow(
       /max_leverage_ck/,
     );
+  });
+
+  it('two moves reserved at once are judged one after the other under the row lock: the second sees the first', async () => {
+    const store = new SqlAgentAccountStore(db!.sql);
+    const room = (moves: readonly AgentMoveRecord[], amount: string) => {
+      const { movedIn, movedOut } = netFunding(moves);
+      if (compare(movedIn - movedOut + a(amount), a('200')) > 0) throw new Error('past the cap');
+    };
+    const results = await Promise.allSettled([
+      store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000001d1', '40'), (_acc, moves) => room(moves, '40')),
+      store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000002d1', '40'), (_acc, moves) => room(moves, '40')),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    // The same move id again is the stored move, not a second one.
+    const replay = await store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000001d1', '40'), () => {
+      throw new Error('a stored move is never judged again');
+    });
+    expect(replay.created).toBe(false);
+  });
+
+  it('a move settles once; the table refuses a changed move and a delete', async () => {
+    const store = new SqlAgentAccountStore(db!.sql);
+    await store.settleMove(USER, ACCOUNT, 'done');
+    await store.settleMove(USER, ACCOUNT, 'refused');
+    expect((await store.moves(USER, ACCOUNT)).find((m) => m.moveId === ACCOUNT)?.state).toBe('done');
+    await expect(db!.sql`UPDATE trade.user_venue_agent_moves SET amount = '1' WHERE move_id = ${ACCOUNT}`).rejects.toThrow(
+      /only a pending/,
+    );
+    await expect(db!.sql`UPDATE trade.user_venue_agent_moves SET state = 'pending' WHERE move_id = ${ACCOUNT}`).rejects.toThrow(
+      /only a pending/,
+    );
+    await expect(db!.sql`DELETE FROM trade.user_venue_agent_moves WHERE move_id = ${ACCOUNT}`).rejects.toThrow(/never deleted/);
+    await expect(
+      db!.sql`INSERT INTO trade.user_venue_agent_moves (user_id, account_id, move_id, direction, amount, state, created_at)
+              VALUES (${USER}, ${ACCOUNT}, '5a5a5a5a-0000-4000-8000-0000000003d1', 'into_sub_account', '0', 'pending', now())`,
+    ).rejects.toThrow(/amount_ck/);
   });
 
   it('one open submitted many times at once stores one account and answers every call with it, never 23505 on the agent key (#8886)', async () => {
