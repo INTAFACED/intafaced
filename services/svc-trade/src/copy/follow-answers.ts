@@ -47,12 +47,5 @@ answerKeys<Answer<'closePosition'>>()(copyCloseCopiedPositionAnswer);
 answerKeys<Answer<'skipLog'>>()(copySkipLogAnswer);
 
 answerKeys<Answer<'listMyFollows'>>()(copyListMyFollowsAnswer);
-export {
-  copyLeaderTradesAnswer,
-  copyFollowAnswer,
-  copyCheckVenueFollowAnswer,
-  copyGrantSessionKeyAnswer,
-  copyCloseCopiedPositionAnswer,
-  copySkipLogAnswer,
-};
-export { copyListMyFollowsAnswer, copyListLeadersAnswer, copyLeaderProfileAnswer, copyFollowPositionsAnswer, copyCopiedPositionsAnswer };
+export { copyCheckVenueFollowAnswer };
+export { copyFollowPositionsAnswer };

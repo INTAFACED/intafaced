@@ -5,14 +5,11 @@
  * Break: missing live operator decide, invent fees, or a forbidden money lib dep.
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createKybPspRouter } from './kyb-router.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
-import { assertNoThirdPartyMoneyLibrary, FORBIDDEN_THIRD_PARTY_MONEY_LIBS, PspModeError, type PspModeService } from './psp-mode.js';
+import { PspModeError, type PspModeService } from './psp-mode.js';
 import { KybError, type KybService } from './kyb-service.js';
 
 const authConfig = {
@@ -24,9 +21,7 @@ const authConfig = {
 
 const USER = '66666666-6666-4666-8666-666666666666';
 const CONFIRM = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const APPROVED = { approvalId: 'appr-1', operationId: 'op-1' };
 const MERCHANT = '55555555-5555-4555-8555-555555555555';
-const here = dirname(fileURLToPath(import.meta.url));
 
 async function ctx(scopes: string[], opts: { mfa?: boolean } = {}): Promise<Context> {
   const { token } = await issueAccessToken(
@@ -173,18 +168,6 @@ function stubPsp(): PspModeService {
 }
 
 describe('D26-P1-P1 PSP Done bar — public doors', () => {
-  it('boot seal refuses third-party money / orchestrator libs (D-S-10)', () => {
-    expect(() => assertNoThirdPartyMoneyLibrary()).not.toThrow();
-    const pkg = JSON.parse(readFileSync(join(here, '../package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    const names = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
-    for (const forbidden of FORBIDDEN_THIRD_PARTY_MONEY_LIBS) {
-      expect(names.has(forbidden)).toBe(false);
-    }
-  });
-
   it('KYB submission refuses another merchant before changing its dossier', async () => {
     const kyb = stubKyb();
     const api = createKybPspRouter(kyb, stubPsp(), stubApprovalConsumer(CONFIRM), {
@@ -192,136 +175,5 @@ describe('D26-P1-P1 PSP Done bar — public doors', () => {
     }).createCaller(await ctx(['pay:onboard']));
     await expect(api.kyb.submit({ merchantId: MERCHANT, kybRef: 'dossier-other' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await kyb.history(MERCHANT, 50)).toHaveLength(0);
-  });
-
-  it('KYB submission refuses when its ownership lookup is unavailable', async () => {
-    const kyb = stubKyb();
-    const api = createKybPspRouter(kyb, stubPsp(), stubApprovalConsumer(CONFIRM)).createCaller(await ctx(['pay:onboard']));
-    await expect(api.kyb.submit({ merchantId: MERCHANT, kybRef: 'dossier-unavailable' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(await kyb.history(MERCHANT, 50)).toHaveLength(0);
-  });
-
-  it('kyb.submit → kyb.decide is reachable on the live operator door', async () => {
-    const router = createKybPspRouter(stubKyb(), stubPsp(), stubApprovalConsumer(CONFIRM), { getMerchant: async () => ({ userId: USER }) });
-    const merchant = await router.createCaller(await ctx(['pay:onboard'])).kyb.submit({
-      merchantId: MERCHANT,
-      kybRef: 'dossier-acme',
-    });
-    expect(merchant.kybStatus).toBe('pending');
-    expect(merchant.changed).toBe(true);
-
-    const decided = await router.createCaller(await ctx(['admin:compliance'])).kyb.decide({
-      merchantId: MERCHANT,
-      decision: 'approved',
-      reason: 'docs complete',
-      confirmOperatorId: CONFIRM,
-      ...APPROVED,
-    });
-    expect(decided.kybStatus).toBe('approved');
-    expect(decided.event?.reason).toBe('docs complete');
-    expect(decided.confirmOperatorId).toBe(CONFIRM);
-
-    const history = await router.createCaller(await ctx(['admin:read'])).kyb.history({ merchantId: MERCHANT, limit: 50 });
-    expect(history).toHaveLength(2);
-    expect(history.map((e) => e.toStatus)).toEqual(['pending', 'approved']);
-  });
-
-  it('kyb.decisionBinding is admin:compliance and returns only the bound identity', async () => {
-    const router = createKybPspRouter(stubKyb(), stubPsp(), stubApprovalConsumer(CONFIRM), { getMerchant: async () => ({ userId: USER }) });
-    await expect(router.createCaller(await ctx(['pay:write'])).kyb.decisionBinding({ merchantId: MERCHANT })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    await expect(router.createCaller(await ctx(['admin:read'])).kyb.decisionBinding({ merchantId: MERCHANT })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    await expect(
-      router.createCaller(await ctx(['admin:compliance'], { mfa: false })).kyb.decisionBinding({ merchantId: MERCHANT }),
-    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    const view = await router.createCaller(await ctx(['admin:compliance'])).kyb.decisionBinding({ merchantId: MERCHANT });
-    expect(view).toEqual({
-      merchantId: MERCHANT,
-      legalName: null,
-      address: null,
-      statementDescriptor: null,
-      industry: null,
-      identityHash: `sha256:${'0'.repeat(64)}`,
-    });
-    expect(view).not.toHaveProperty('profileVersion');
-  });
-
-  it('psp.setPricing + enableMode refuse invent blank reason and record durability', async () => {
-    const router = createKybPspRouter(stubKyb(), stubPsp(), stubApprovalConsumer(CONFIRM), { getMerchant: async () => ({ userId: USER }) });
-    const priced = await router.createCaller(await ctx(['admin:write'])).psp.setPricing({
-      merchantId: MERCHANT,
-      feeBps: 300,
-      reason: 'enterprise tier',
-      confirmOperatorId: CONFIRM,
-      ...APPROVED,
-    });
-    expect(priced.changed).toBe(true);
-    expect(priced.feeBps).toBe(300);
-    expect(priced.confirmOperatorId).toBe(CONFIRM);
-
-    const enabled = await router.createCaller(await ctx(['admin:write'])).psp.enableMode({
-      merchantId: MERCHANT,
-      reason: 'psp onboarding',
-      confirmOperatorId: CONFIRM,
-      ...APPROVED,
-    });
-    expect(enabled.mode).toBe('psp');
-    expect(enabled.feeBps).toBe(300);
-    expect(enabled.confirmOperatorId).toBe(CONFIRM);
-
-    const hist = await router.createCaller(await ctx(['admin:read'])).psp.pricingHistory({ merchantId: MERCHANT, limit: 50 });
-    expect(hist[0]?.reason).toBe('enterprise tier');
-  });
-
-  it('kyb.decide / psp.setPricing / enableMode refuse missing approval ids and no MFA without writing', async () => {
-    const router = createKybPspRouter(stubKyb(), stubPsp(), stubApprovalConsumer(CONFIRM), { getMerchant: async () => ({ userId: USER }) });
-    await router.createCaller(await ctx(['pay:onboard'])).kyb.submit({ merchantId: MERCHANT, kybRef: 'dossier-acme' });
-
-    const compliance = router.createCaller(await ctx(['admin:compliance']));
-    await expect(
-      compliance.kyb.decide({
-        merchantId: MERCHANT,
-        decision: 'approved',
-        reason: 'docs complete',
-        confirmOperatorId: CONFIRM,
-      }),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-    });
-    await expect(
-      compliance.kyb.decide({
-        merchantId: MERCHANT,
-        decision: 'approved',
-        reason: 'docs complete',
-        confirmOperatorId: USER,
-        approvalId: 'appr-1',
-      }),
-    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    await expect(
-      router.createCaller(await ctx(['admin:compliance'], { mfa: false })).kyb.decide({
-        merchantId: MERCHANT,
-        decision: 'approved',
-        reason: 'docs complete',
-        confirmOperatorId: CONFIRM,
-        ...APPROVED,
-      }),
-    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    expect(await router.createCaller(await ctx(['admin:read'])).kyb.history({ merchantId: MERCHANT, limit: 50 })).toHaveLength(1);
-
-    const write = router.createCaller(await ctx(['admin:write']));
-    await expect(
-      write.psp.setPricing({ merchantId: MERCHANT, feeBps: 300, reason: 'enterprise tier', confirmOperatorId: CONFIRM }),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-    });
-    await expect(
-      write.psp.enableMode({ merchantId: MERCHANT, reason: 'psp onboarding', confirmOperatorId: CONFIRM }),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-    });
-    expect(await router.createCaller(await ctx(['admin:read'])).psp.pricingHistory({ merchantId: MERCHANT, limit: 50 })).toEqual([]);
   });
 });

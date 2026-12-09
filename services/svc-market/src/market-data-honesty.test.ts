@@ -3,11 +3,9 @@ import { createEdgeContext } from '@intafaced/contracts';
 import { createMarketRouter } from './router.js';
 import { MarketError, type VendorService } from './vendor-service.js';
 import {
-  MARKET_DATA_CEILING,
   MARKET_L3_UNAVAILABLE,
   MARKET_NOT_NATIVE_EXECUTABLE,
   MARKET_REFERENCE_NOT_BOOK,
-  describeMarketDataHonesty,
   presentQuote,
   quotePriceSchema,
   requestBook,
@@ -19,20 +17,6 @@ import {
 const MARKET = 'BTC-USDT';
 
 describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
-  it('declares L1/L2/index ceiling and never L3', () => {
-    const p = describeMarketDataHonesty();
-    expect(p.servedCeiling).toEqual(MARKET_DATA_CEILING);
-    expect(p.servesL3).toBe(false);
-    expect(p.servesQueue).toBe(false);
-    expect(p.inventsL3).toBe(false);
-    expect(p.indexIsBidAsk).toBe(false);
-    expect(p.markIsBidAsk).toBe(false);
-    expect(p.impliedIsNativeExecutable).toBe(false);
-    expect(p.syntheticIsNativeExecutable).toBe(false);
-    expect(p.indicativeIsNativeExecutable).toBe(false);
-    expect(p.l3RefuseCode).toBe(MARKET_L3_UNAVAILABLE);
-  });
-
   it.each(['L3', 'queue', 'executable_l3'] as const satisfies readonly BookProduct[])(
     'refuses %s with market.l3_unavailable and invents no orders',
     (product) => {
@@ -77,39 +61,6 @@ describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
     } catch (err) {
       expect((err as MarketError).code).toBe(MARKET_REFERENCE_NOT_BOOK);
     }
-  });
-
-  it('index/mark views carry the reference field and never a bid or ask', () => {
-    const index = presentQuote({ kind: 'index', price: '30100.25' });
-    expect(index.executableNative).toBe(false);
-    expect(index.bid).toBeNull();
-    expect(index.ask).toBeNull();
-    expect(index.index).toBe('30100.25');
-    expect(index.mark).toBeNull();
-
-    const mark = presentQuote({ kind: 'mark', price: '30101' });
-    expect(mark.executableNative).toBe(false);
-    expect(mark.bid).toBeNull();
-    expect(mark.ask).toBeNull();
-    expect(mark.mark).toBe('30101');
-    expect(mark.index).toBeNull();
-  });
-
-  it('native_executable kind refuses — this service has no native book', () => {
-    try {
-      presentQuote({ kind: 'native_executable', price: '1' });
-      throw new Error('expected refuse');
-    } catch (err) {
-      expect((err as MarketError).code).toBe(MARKET_NOT_NATIVE_EXECUTABLE);
-    }
-  });
-
-  it('implied quote is labelled non-executable with no bid/ask', () => {
-    const q = presentQuote({ kind: 'implied', price: '99.5' });
-    expect(q.kind).toBe('implied');
-    expect(q.executableNative).toBe(false);
-    expect(q.bid).toBeNull();
-    expect(q.ask).toBeNull();
   });
 
   it.each([

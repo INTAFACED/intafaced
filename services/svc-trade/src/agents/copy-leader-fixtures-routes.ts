@@ -14,7 +14,7 @@ import type { CopyLeaderFixture, CopyLeaderFixturesStore } from './copy-leader-f
 
 export const COPY_LEADER_FIXTURES_PATH = '/internal/agents/copy-leader-fixtures' as const;
 export const COPY_LEADER_FIXTURES_PUBLISH_PATH = '/internal/agents/copy-leader-fixtures/publish' as const;
-export const COPY_LEADER_FIXTURES_REFRESH_PATH = '/internal/agents/copy-leader-fixtures/refresh' as const;
+const COPY_LEADER_FIXTURES_REFRESH_PATH = '/internal/agents/copy-leader-fixtures/refresh' as const;
 
 export type CopyLeaderFixturesRefuse = {
   readonly ok: false;

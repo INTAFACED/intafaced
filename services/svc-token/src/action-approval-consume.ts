@@ -37,7 +37,7 @@ export interface ActionApprovalConsumer {
   consume(input: ActionApprovalConsumeInput): Promise<ActionApproval>;
 }
 
-export function tokenActionPayloadHash(actionType: string, fields: Record<string, string>): string {
+function tokenActionPayloadHash(actionType: string, fields: Record<string, string>): string {
   const payload = JSON.stringify({ actionType, ...fields });
   return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
 }
@@ -88,7 +88,7 @@ export function createIdentityApprovalClient(
   });
 }
 
-export function readApprovalIds(cmd: { readonly approvalId?: string | null; readonly operationId?: string | null }): {
+function readApprovalIds(cmd: { readonly approvalId?: string | null; readonly operationId?: string | null }): {
   readonly approvalId: string;
   readonly operationId: string;
 } {

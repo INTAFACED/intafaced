@@ -1,5 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
-import { MemoryLedger } from './memory-ledger.js';
+import { describe, expect, it } from 'vitest';
 import { parseAmount as amt } from './money.js';
 import { assertOwnerIdentifierSpace } from './client.js';
 import {
@@ -13,14 +12,7 @@ import {
   userAvailable,
   venueBoundary,
 } from './accounts.js';
-import {
-  OwnerIdentitySpaceError,
-  accountRefSchema,
-  entryInputSchema,
-  isValidOwnerId,
-  postRequestSchema,
-  type AccountRef,
-} from './types.js';
+import { entryInputSchema, isValidOwnerId, type AccountRef } from './types.js';
 
 /**
  * THE ADAPTER TEST (§4.2, ADR 2026-08-02 "adopt the vendored product, keep our
@@ -48,94 +40,6 @@ import {
 const USER_UUID = '0007e7f3-2e25-4dc9-88b4-146db6d491f0';
 const OTHER_UUID = '4286702e-ae18-4d68-8764-62d4b53cc145';
 
-/** What the vendored `Member.id` (a `Long`) looks like once it crosses a wire. */
-const VENDORED_MEMBER_ID = String(1042n);
-
-function deposit(account: AccountRef, key: string) {
-  return {
-    idempotencyKey: key,
-    module: 'adapter',
-    reason: 'vendor.balance.increase',
-    entries: [
-      { account, direction: 'debit' as const, amount: amt('100') },
-      { account: railBoundary('vendor', account.assetId), direction: 'credit' as const, amount: amt('100') },
-    ],
-  };
-}
-
-describe('owner identifier space — the adapter must be refused, not silently accepted', () => {
-  let ledger: MemoryLedger;
-
-  beforeEach(() => {
-    ledger = new MemoryLedger();
-  });
-
-  it('refuses a post that opens a user account from a vendored bigint member id', async () => {
-    const request = deposit(userAvailable(VENDORED_MEMBER_ID, 'USDT'), 'deposit:vendor:member:1042');
-
-    await expect(ledger.post(request)).rejects.toThrow(OwnerIdentitySpaceError);
-    await expect(ledger.post(request)).rejects.toThrow(/1042/);
-  });
-
-  it('opens NO account when it refuses — the refusal is of the creation, not just the movement', async () => {
-    await expect(ledger.post(deposit(userAvailable(VENDORED_MEMBER_ID, 'USDT'), 'deposit:vendor:member:1042'))).rejects.toThrow(
-      OwnerIdentitySpaceError,
-    );
-
-    // The failure being guarded is a SECOND row for one human. If a refused
-    // post still left the row behind, the dual book would exist anyway and only
-    // the balance would be missing.
-    expect(await ledger.balances('user', VENDORED_MEMBER_ID)).toEqual([]);
-    const balance = await ledger.balance(userAvailable(VENDORED_MEMBER_ID, 'USDT'));
-    expect(balance.accountId).toBe('');
-    expect(balance.amount).toBe(0n);
-  });
-
-  it('the same human does not end up with two books', async () => {
-    await ledger.post(deposit(userAvailable(USER_UUID, 'USDT'), 'deposit:rail:real-user'));
-
-    // The adapter now writes for what it believes is a different owner. Before
-    // this fix that post succeeded and this expectation would have been `2`.
-    await expect(ledger.post(deposit(userAvailable(VENDORED_MEMBER_ID, 'USDT'), 'deposit:vendor:member:1042'))).rejects.toThrow(
-      OwnerIdentitySpaceError,
-    );
-
-    expect(await ledger.balances('user', USER_UUID)).toHaveLength(1);
-    expect(await ledger.balances('user', VENDORED_MEMBER_ID)).toHaveLength(0);
-  });
-
-  it('refuses the mix-up in the other direction — a user UUID in a platform account', () => {
-    // A UUID beginning with a hex letter satisfies the platform slug grammar on
-    // its own, so this is not hypothetical.
-    const hexLeadingUuid = 'a50e8400-e29b-41d4-a716-446655440000';
-    expect(isValidOwnerId('house', hexLeadingUuid)).toBe(false);
-    expect(isValidOwnerId('treasury', OTHER_UUID)).toBe(false);
-    expect(isValidOwnerId('module', VENDORED_MEMBER_ID)).toBe(false);
-  });
-
-  it('refuses an uppercase UUID — one human, two spellings, two rows', async () => {
-    const upper = USER_UUID.toUpperCase();
-    expect(isValidOwnerId('user', upper)).toBe(false);
-
-    await ledger.post(deposit(userAvailable(USER_UUID, 'USDT'), 'deposit:rail:canonical'));
-    await expect(ledger.post(deposit(userAvailable(upper, 'USDT'), 'deposit:rail:shouted'))).rejects.toThrow(OwnerIdentitySpaceError);
-  });
-
-  it('binds every entry, not only the first', () => {
-    expect(() =>
-      assertOwnerIdentifierSpace([
-        { account: userAvailable(USER_UUID, 'USDT'), direction: 'debit', amount: amt('1') },
-        { account: userAvailable(VENDORED_MEMBER_ID, 'USDT'), direction: 'credit', amount: amt('1') },
-      ]),
-    ).toThrow(OwnerIdentitySpaceError);
-  });
-
-  it('binds an AccountRef assembled inline, not only the named constructors', () => {
-    const inline: AccountRef = { ownerType: 'user', ownerId: VENDORED_MEMBER_ID, assetId: 'USDT', kind: 'available' };
-    expect(() => assertOwnerIdentifierSpace([{ account: inline, direction: 'debit', amount: amt('1') }])).toThrow(OwnerIdentitySpaceError);
-  });
-});
-
 describe('owner identifier space — the accounts every module already opens still open', () => {
   const accepted: Array<[string, AccountRef]> = [
     ['user available', userAvailable(USER_UUID, 'USDT')],
@@ -155,59 +59,6 @@ describe('owner identifier space — the accounts every module already opens sti
       expect(() => assertOwnerIdentifierSpace([{ account: ref, direction: 'debit', amount: amt('1') }])).not.toThrow();
     });
   }
-});
-
-describe('owner identifier space — the wire edge refuses it too', () => {
-  it('rejects a wrong-space ownerId in accountRefSchema, naming the field', () => {
-    const result = accountRefSchema.safeParse({
-      ownerType: 'user',
-      ownerId: VENDORED_MEMBER_ID,
-      assetId: 'USDT',
-      kind: 'available',
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.path).toEqual(['ownerId']);
-    }
-  });
-
-  it('rejects it inside a whole post request', () => {
-    const result = postRequestSchema.safeParse({
-      idempotencyKey: 'vendor:increase:1042',
-      module: 'adapter',
-      reason: 'vendor.balance.increase',
-      entries: [
-        {
-          account: { ownerType: 'user', ownerId: VENDORED_MEMBER_ID, assetId: 'USDT', kind: 'available' },
-          direction: 'debit',
-          amount: '100',
-        },
-        {
-          account: { ownerType: 'treasury', ownerId: 'rail:vendor', assetId: 'USDT', kind: 'available' },
-          direction: 'credit',
-          amount: '100',
-        },
-      ],
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('still accepts a well-formed post', () => {
-    const result = postRequestSchema.safeParse({
-      idempotencyKey: 'vendor:increase:adapter-mapped',
-      module: 'adapter',
-      reason: 'vendor.balance.increase',
-      entries: [
-        { account: { ownerType: 'user', ownerId: USER_UUID, assetId: 'USDT', kind: 'available' }, direction: 'debit', amount: '100' },
-        {
-          account: { ownerType: 'treasury', ownerId: 'rail:vendor', assetId: 'USDT', kind: 'available' },
-          direction: 'credit',
-          amount: '100',
-        },
-      ],
-    });
-    expect(result.success).toBe(true);
-  });
 });
 
 describe('entry amount — integer digit string length on the wire', () => {

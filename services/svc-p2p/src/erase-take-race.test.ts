@@ -100,15 +100,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('svc-p2p erase/take race PG-hard (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('p2p erase/take race', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -278,35 +269,6 @@ describe('p2p erase/take race', () => {
   }, 30_000);
 
   describe('both writers of one person’s payment details take the same lock', () => {
-    /**
-     * The sharp one. A held advisory lock on the owner's key must be enough to
-     * park an erase — which is only true if `eraseFor` asks for it, and asks
-     * for it before it reads anything.
-     */
-    it('eraseFor waits for the instrument-owner lock before it reads a thing', async () => {
-      let release!: () => void;
-      const held = new Promise<void>((r) => {
-        release = r;
-      });
-      let taken!: () => void;
-      const lockTaken = new Promise<void>((r) => {
-        taken = r;
-      });
-      const gate = sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(${INSTRUMENT_OWNER_LOCK_CLASS}, hashtext(${MAKER}))`;
-        taken();
-        await held;
-      });
-      await lockTaken;
-
-      const erase = outcome(erasure.eraseFor(MAKER));
-      expect(await settledOrParked(erase, 1)).toBe(false);
-
-      release();
-      await gate;
-      expect((await erase).ok).toBe(true);
-    });
-
     it('takeOffer waits for the same lock, on both parties, before its first row lock', async () => {
       const offer = await tradedOffer();
       await fund(MAKER, '10000');

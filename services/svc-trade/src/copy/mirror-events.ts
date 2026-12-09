@@ -159,7 +159,7 @@ export function mirrorDivergence(
   return { price, basisPoints: wholeBasisPoints(price, leaderPrice), code: null };
 }
 
-export function wholeBasisPoints(diff: Amount, leaderPrice: Amount): bigint {
+function wholeBasisPoints(diff: Amount, leaderPrice: Amount): bigint {
   if (leaderPrice === 0n) {
     throw new Error('leader price is zero — basis points are unset, not estimated');
   }

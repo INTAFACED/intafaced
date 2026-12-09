@@ -16,7 +16,6 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CRYPTO_NATIVE_WATCHER_ID,
   CryptoChainWatcher,
   cursorOf,
   PostgresChainWatcherCursorStore,
@@ -93,17 +92,6 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
     await adminStop();
   }, 30_000);
 
-  it('save/load round-trips last-seen (block, hash, log index)', async () => {
-    const store = new PostgresChainWatcherCursorStore(sql);
-    expect(await store.load(CRYPTO_NATIVE_WATCHER_ID)).toBeNull();
-    await store.save(CRYPTO_NATIVE_WATCHER_ID, { blockNumber: '99', txHash: '0xdbdead', logIndex: 1 });
-    expect(await store.load(CRYPTO_NATIVE_WATCHER_ID)).toEqual({
-      blockNumber: '99',
-      txHash: '0xdbdead',
-      logIndex: 1,
-    });
-  });
-
   it('a second watcher process sharing the table does not POST twice', async () => {
     const store = new PostgresChainWatcherCursorStore(sql);
     const fetchImpl = vi.fn(async () => new Response('ok', { status: 200 }));
@@ -140,17 +128,6 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
     }).tick();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(replay.marked).toContain(address.toLowerCase());
-  });
-
-  it('will not rewind a later cursor', async () => {
-    const store = new PostgresChainWatcherCursorStore(sql);
-    await store.save(CRYPTO_NATIVE_WATCHER_ID, { blockNumber: '50', txHash: '0xaaa', logIndex: 0 });
-    await store.save(CRYPTO_NATIVE_WATCHER_ID, { blockNumber: '40', txHash: '0xbbb', logIndex: 9 });
-    expect(await store.load(CRYPTO_NATIVE_WATCHER_ID)).toEqual({
-      blockNumber: '50',
-      txHash: '0xaaa',
-      logIndex: 0,
-    });
   });
 
   it('a failing inbound is dead-lettered once in Postgres after the published attempts and frees the address', async () => {

@@ -12,8 +12,6 @@
  * prep). No money moves here and no ledger recipe is imported.
  */
 
-import type { Sql } from 'postgres';
-
 export const AGREEMENT_KINDS = ['derivatives_risk', 'margin_terms'] as const;
 export type AgreementKind = (typeof AGREEMENT_KINDS)[number];
 
@@ -119,107 +117,4 @@ export interface AcceptAgreementResult {
   readonly acceptedAt: string;
   /** False when this (user, kind, version) was already accepted: the first row stands. */
   readonly created: boolean;
-}
-
-/**
- * Accept the current version. The caller names the version they read: a stale version refuses
- * `trade.agreement_version_stale` instead of recording acceptance of a document the user did not see.
- */
-export async function acceptAgreement(
-  store: RiskAgreementStore,
-  input: { userId: string; kind: unknown; version: unknown; region: string | null; now: Date },
-): Promise<AcceptAgreementResult> {
-  if (!isAgreementKind(input.kind)) {
-    throw new AgreementError(AGREEMENT_KIND_UNKNOWN, `kind must be one of ${AGREEMENT_KINDS.join(', ')}`);
-  }
-  const kind = input.kind;
-  const { version, text } = resolveAgreementText(await store.current(kind), kind, input.region);
-  if (typeof input.version !== 'number' || !Number.isInteger(input.version) || input.version !== version.version) {
-    throw new AgreementError(AGREEMENT_VERSION_STALE, 'A newer version of this document is current. Read it before accepting.', {
-      kind,
-      currentVersion: version.version,
-    });
-  }
-  const { acceptance, created } = await store.recordAcceptance({
-    userId: input.userId,
-    kind,
-    version: version.version,
-    region: text.region,
-    textId: text.textId,
-    acceptedAt: input.now,
-  });
-  return {
-    kind,
-    version: acceptance.version,
-    textId: acceptance.textId,
-    region: acceptance.region,
-    acceptedAt: acceptance.acceptedAt.toISOString(),
-    created,
-  };
-}
-
-interface AcceptanceRow {
-  user_id: string;
-  kind: AgreementKind;
-  version: number;
-  region: string;
-  text_id: string;
-  accepted_at: Date;
-}
-
-function acceptanceOf(row: AcceptanceRow): AgreementAcceptance {
-  return {
-    userId: row.user_id,
-    kind: row.kind,
-    version: row.version,
-    region: row.region,
-    textId: row.text_id,
-    acceptedAt: row.accepted_at,
-  };
-}
-
-/** Durable store over `trade.risk_agreement_*` (migration 0082). */
-export function sqlRiskAgreementStore(sql: Sql): RiskAgreementStore {
-  return {
-    async current(kind) {
-      const [head] = await sql<{ version: number; published_at: Date }[]>`
-        SELECT version::int AS version, published_at
-          FROM trade.risk_agreement_versions
-         WHERE kind = ${kind}
-         ORDER BY version DESC
-         LIMIT 1`;
-      if (!head) return null;
-      const texts = await sql<{ region: string; text_id: string; title: string; body: string; body_sha256: string }[]>`
-        SELECT region, text_id, title, body, body_sha256
-          FROM trade.risk_agreement_texts
-         WHERE kind = ${kind} AND version = ${head.version}
-         ORDER BY region`;
-      return {
-        kind,
-        version: head.version,
-        publishedAt: head.published_at,
-        texts: texts.map((t) => ({ region: t.region, textId: t.text_id, title: t.title, body: t.body, bodySha256: t.body_sha256 })),
-      };
-    },
-    async getAcceptance(userId, kind, version) {
-      const [row] = await sql<AcceptanceRow[]>`
-        SELECT user_id::text, kind, version::int AS version, region, text_id, accepted_at
-          FROM trade.risk_agreement_acceptances
-         WHERE user_id = ${userId} AND kind = ${kind} AND version = ${version}`;
-      return row ? acceptanceOf(row) : null;
-    },
-    async recordAcceptance(row) {
-      const inserted = await sql<AcceptanceRow[]>`
-        INSERT INTO trade.risk_agreement_acceptances (user_id, kind, version, region, text_id, accepted_at)
-        VALUES (${row.userId}, ${row.kind}, ${row.version}, ${row.region}, ${row.textId}, ${row.acceptedAt})
-        ON CONFLICT (user_id, kind, version) DO NOTHING
-        RETURNING user_id::text, kind, version::int AS version, region, text_id, accepted_at`;
-      if (inserted[0]) return { acceptance: acceptanceOf(inserted[0]), created: true };
-      const [existing] = await sql<AcceptanceRow[]>`
-        SELECT user_id::text, kind, version::int AS version, region, text_id, accepted_at
-          FROM trade.risk_agreement_acceptances
-         WHERE user_id = ${row.userId} AND kind = ${row.kind} AND version = ${row.version}`;
-      return { acceptance: acceptanceOf(existing!), created: false };
-    },
-  };
 }

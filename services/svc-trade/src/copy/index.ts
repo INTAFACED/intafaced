@@ -32,7 +32,6 @@ export {
   parseCopyFeeShareLawJson,
   parseCopyJurisdictionLawJson,
   requirePublishedCopyFeeShareLaw,
-  requirePublishedCopyJurisdictionLaw,
   copyLawStatusLine,
   copyLawResidual,
   UNPUBLISHED_COPY_FEE_SHARE_LAW,

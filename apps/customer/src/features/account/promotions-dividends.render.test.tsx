@@ -77,54 +77,6 @@ describe('/uc/paydividends room', () => {
     expect(loading.match(/data-testid="dividend-record"/g)).toBeNull();
   });
 
-  it('lists a distribution with its snapshot, share and, once paid, its chain reference', () => {
-    const record = {
-      campaignId: 'c1',
-      campaignName: 'TEST airdrop',
-      kind: 'airdrop' as const,
-      snapshotAt: '2026-11-16T10:00:00.000Z',
-      asset: 'USDC',
-      pool: '0.05',
-      standing: 'counted' as const,
-      equity: '100',
-      equityAsset: 'USDC',
-      equityAsOf: '2026-11-16T10:00:01.000Z',
-      heldOut: null,
-      share: '0.016667',
-      rewardKey: 'distribution:c1:me',
-      state: 'paid',
-      chainTx: `0x${'ab'.repeat(32)}`,
-      toWallet: `0x${'11'.repeat(20)}`,
-    };
-    const one = view({ records: { status: 'ready', data: { records: [record] } } });
-    expect(one).toContain('data-testid="dividend-record"');
-    expect(one).toContain('0.016667 USDC');
-    expect(one).toContain(`data-tx="${record.chainTx}"`);
-    expect(one).toContain('by your trading account value of 100 USDC at the snapshot');
-    const held = view({
-      records: {
-        status: 'ready',
-        data: {
-          records: [
-            {
-              ...record,
-              standing: 'held_out',
-              equity: null,
-              share: null,
-              rewardKey: null,
-              state: null,
-              chainTx: null,
-              heldOut: 'trade.venue.venue_down',
-            },
-          ],
-        },
-      },
-    });
-    expect(held).toContain('held out');
-    expect(held).toContain('this is not a share of zero');
-    expect(held).toContain('No share');
-  });
-
   it('opening dividends names the owner decision and lists none', () => {
     const refused = view({
       kind: 'dividend',

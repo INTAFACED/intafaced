@@ -90,7 +90,7 @@ export function deviceAuthorisationOf(body: unknown): DeviceAuthorisation | unde
  * trusts a browser by this key, so the console sends it on every sign-in and keeps it in its own host-only cookie
  * (`Set-Cookie` value returned with it, renewed on each use). It is never shown to the page.
  */
-export const ADMIN_DEVICE_COOKIE = '__Host-intafaced-admin-device';
+const ADMIN_DEVICE_COOKIE = '__Host-intafaced-admin-device';
 const DEVICE_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
 export function adminDeviceKey(cookieHeader: string | null): { key: string; cookie: string } {
   const values = (cookieHeader ?? '')

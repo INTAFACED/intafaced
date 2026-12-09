@@ -62,9 +62,6 @@ import type { Severity } from './store.js';
 export const QUANT_FILL_KIND = 'quant.fill';
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
-/** Class B matrix — re-exported so production graph reaches the pin (reachability gate). */
-export { notifyEventConsumerCount };
-
 /**
  * EVENT WIRING — fan-out.
  *

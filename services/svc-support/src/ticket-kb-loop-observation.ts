@@ -8,9 +8,6 @@ export function ticketKbLoopObservedInLiveCompose(env: NodeJS.ProcessEnv = proce
   return env.TICKET_KB_LOOP_OBSERVED_IN_LIVE_COMPOSE?.trim() === 'true';
 }
 
-/** Default refuse-closed at module load (tests pin this stays false). */
-export const TICKET_KB_LOOP_OBSERVED_IN_LIVE_COMPOSE = ticketKbLoopObservedInLiveCompose();
-
 export type TicketKbLoopSnapshot = {
   /** Unix ms of last successful ticket create on this process. 0 until first. */
   lastTicketCreateAtMs: number;

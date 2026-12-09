@@ -8,10 +8,6 @@ import type { Sql } from 'postgres';
 import { MintApiKeyPasskeyError, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor, PlaceDoorError } from './place-door.js';
 
-export function newlyEnrolledPasskeyOpensSession(raw: unknown): void {
-  requireVerifiedPasskey(raw);
-}
-
 export async function openLiveSessionAfterNewlyEnrolledPasskey(
   sql: Sql,
   input: { userId: string; sessionId: string },

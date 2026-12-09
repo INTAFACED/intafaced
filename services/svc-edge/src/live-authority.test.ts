@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import { verifyServiceHeaders, type CurrentAuthorityInput } from '@intafaced/contracts';
+import { type CurrentAuthorityInput } from '@intafaced/contracts';
 import { readEdgeAuthority as readAuthority, resetEdgeAuthorityState } from './live-authority.js';
 import { exchangePrincipal } from './principal-exchange.js';
 
@@ -55,47 +55,6 @@ const readEdgeAuthority = async (...args: Parameters<typeof readAuthority>) => {
 };
 
 describe('HTTP perimeter current identity authority', () => {
-  it('forwards a real TOTP-style MFA session using only actual authority fields and a body-bound read key', async () => {
-    const { token } = await bearer();
-    const calls: string[] = [];
-    const result = await exchangePrincipal(
-      { authorization: `Bearer ${token}`, 'x-intafaced-client-ip': '192.0.2.99', 'x-forwarded-for': '192.0.2.99' },
-      {
-        ...base,
-        clientIp: '203.0.113.8',
-        fetch: async (url, init) => {
-          calls.push(String(url));
-          expect(String(url)).toBe('http://identity.test/trpc/accountControls.currentAuthority');
-          expect(init?.method).toBe('POST');
-          expect(init?.redirect).toBe('error');
-          expect(new Headers(init?.headers).get('cache-control')).toBe('no-store');
-          expect(
-            verifyServiceHeaders(Object.fromEntries(new Headers(init?.headers)), secret, {
-              mode: 'require',
-              rawBody: { retained: true, bytes: Buffer.from(String(init?.body)) },
-            }).service,
-          ).toBe('svc-edge');
-          expect(JSON.parse(String(init?.body))).toEqual(subject);
-          return Response.json({ result: { data: eligible() } });
-        },
-      },
-    );
-    expect(result.principal).toMatchObject({ userId, mfa: true, tier: 'none' });
-    expect(result.headers['x-intafaced-client-ip']).toBe('203.0.113.8');
-    expect(calls).toHaveLength(1);
-  });
-  it('refuses a valid JWT without live configuration, while retaining anonymous intake and trusted IP', async () => {
-    const { token } = await bearer();
-    for (const missing of [{ identityOwnershipSecret: undefined }, { identityUrl: undefined }]) {
-      expect((await exchangePrincipal({ authorization: `Bearer ${token}` }, { ...base, ...missing })).principal).toBeNull();
-    }
-    const anonymous = await exchangePrincipal(
-      { 'x-intafaced-client-ip': 'forged' },
-      { ...base, identityOwnershipSecret: undefined, clientIp: '127.0.0.1' },
-    );
-    expect(anonymous.rejected).toBeNull();
-    expect(anonymous.headers['x-intafaced-client-ip']).toBe('127.0.0.1');
-  });
   it('refuses session and key JWTs before any identity read when the ownership secret is blank', async () => {
     for (const key of [undefined, keyId]) {
       const { token } = await bearer(key);

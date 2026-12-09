@@ -223,18 +223,6 @@ function useDisputesSlots({ portal, summary, list, filters, due, setDue, loadMor
   };
 }
 
-/** The disputes page's regions in order, outside the template (a static preview, a unit test). */
-export function DisputesView(props: DisputesProps) {
-  const slots = useDisputesSlots(props);
-  return (
-    <div className="lt-stack">
-      {slots.summary}
-      {slots.filters}
-      {slots.list}
-    </div>
-  );
-}
-
 /** `/pay/disputes/:disputeId` on the record-list template: the case, where its money is, and who covers a shortfall. */
 export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeId: string }) {
   const dispute = useResource((s) => portal.dispute(disputeId, s), `portal:dispute:${disputeId}`);

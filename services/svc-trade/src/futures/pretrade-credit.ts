@@ -31,16 +31,7 @@ import { TradeError, type TradeErrorCode } from '../spot/types.js';
 import { TradeService, type PlaceOrderInput } from '../spot/trade-service.js';
 import { FuturesError, PositionService, type OpenPositionInput } from './position-service.js';
 
-export {
-  MAX_LOSS_UNSET,
-  MAX_ORDER_UNSET,
-  MAX_POSITION_UNSET,
-  checkPreTradeCreditDimensions,
-  readOwnerPreTradeCredit,
-  type PreTradeCreditCheck,
-  type PreTradeCreditDimensions,
-  type PreTradeCreditRefuseCode,
-} from './pretrade-limits.js';
+export { type PreTradeCreditCheck, type PreTradeCreditDimensions, type PreTradeCreditRefuseCode } from './pretrade-limits.js';
 
 function refusePlace(check: Extract<PreTradeCreditCheck, { ok: false }>): never {
   throw new TradeError(check.reason, check.code as TradeErrorCode);

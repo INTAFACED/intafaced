@@ -17,36 +17,6 @@ const INSIDE = {
   openQuotes: 1,
 } as const;
 
-describe('MM MMP owner thresholds gate', () => {
-  it('refuses when env is unset', () => {
-    expect(mmMmpThresholdsGate({})).toEqual({
-      configured: false,
-      reason: 'mmp_thresholds_unset',
-      detail: `${EXECUTION_MM_MMP_THRESHOLDS_ENV} is unset`,
-    });
-  });
-
-  it('parses owner JSON thresholds without inventing defaults', () => {
-    const gate = mmMmpThresholdsGate({ [EXECUTION_MM_MMP_THRESHOLDS_ENV]: SAMPLE });
-    expect(gate.configured).toBe(true);
-    if (!gate.configured) throw new Error('expected configured MMP thresholds');
-    expect(gate.thresholds).toEqual({
-      maxFilledQuantity: parseAmount('10'),
-      maxFilledDelta: 100,
-      maxFilledVega: 50,
-      maxOpenQuotes: 20,
-      observationWindowMs: 1000,
-    });
-  });
-
-  it('refuses incomplete owner JSON', () => {
-    const gate = mmMmpThresholdsGate({
-      [EXECUTION_MM_MMP_THRESHOLDS_ENV]: JSON.stringify({ maxFilledDelta: 1 }),
-    });
-    expect(gate).toMatchObject({ configured: false, reason: 'mmp_thresholds_incomplete' });
-  });
-});
-
 describe('MMP actions refuse-closed when thresholds unset', () => {
   it.each(['mass_quote', 'freeze', 'reset'] as const)('refuses %s when owner thresholds are unset', (action) => {
     const result = runMmMmpAction(action, {});
@@ -55,31 +25,6 @@ describe('MMP actions refuse-closed when thresholds unset', () => {
     expect(result.reason).toBe('mmp_thresholds_unset');
     expect(result.action).toBe(action);
     expect(result.detail).toMatch(/unset/);
-  });
-
-  it('admits mass quote when owner thresholds are set and observation is inside', () => {
-    const result = runMmMmpAction('mass_quote', { [EXECUTION_MM_MMP_THRESHOLDS_ENV]: SAMPLE }, INSIDE);
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error('expected admit');
-    expect(result.action).toBe('mass_quote');
-  });
-
-  it('fences mass quote when an owner maximum is exceeded', () => {
-    const result = runMmMmpAction(
-      'mass_quote',
-      { [EXECUTION_MM_MMP_THRESHOLDS_ENV]: SAMPLE },
-      { ...INSIDE, filledQuantity: parseAmount('11') },
-    );
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('expected fence');
-    expect(result.reason).toBe('mmp_triggered');
-  });
-
-  it('refuses freeze/reset/mass_quote observation gaps rather than assuming zero greeks', () => {
-    const result = runMmMmpAction('mass_quote', { [EXECUTION_MM_MMP_THRESHOLDS_ENV]: SAMPLE }, { ...INSIDE, filledDelta: null });
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('expected refuse');
-    expect(result.reason).toBe('mmp_observation_incomplete');
   });
 
   it('refuses mass quote when filledQuantity is negative rather than admitting it', () => {

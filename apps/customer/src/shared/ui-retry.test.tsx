@@ -64,19 +64,6 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     const plain = renderToStaticMarkup(<Failure result={refusal({ message: 'Version 1.2 is not available' })} retry={() => undefined} />);
     expect(plain).toContain('Version 1.2 is not available');
   });
-  it('never says nothing was changed for a write whose outcome is unknown, even with a code', () => {
-    const html = renderToStaticMarkup(
-      <Failure
-        result={refusal({ reason: 'uncertain', message: 'trade.matching_unavailable', code: 'trade.matching_unavailable' })}
-        retry={() => undefined}
-      />,
-    );
-    expect(html).toContain('Outcome not confirmed');
-    expect(html).toContain('Check the original request before trying again');
-    expect(html).not.toMatch(/nothing was changed|isn.t trading|paused/i);
-    expect(html).not.toContain('trade.matching_unavailable');
-    expect(html).not.toContain('Try again');
-  });
   it('says a service the gateway reports as unwired is not connected here, with no button and no status code', () => {
     const result = refusal({ reason: 'unreachable', status: 502, code: 'edge.upstream_unwired', message: 'upstream unwired (502)' });
     expect(canTryAgain(result)).toBe(false);

@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 
-export class RecoveryCodeOpenDropCopyError extends Error {
+class RecoveryCodeOpenDropCopyError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.recovery_missing' | 'auth.recovery_spent' | 'auth.recovery_invalid',

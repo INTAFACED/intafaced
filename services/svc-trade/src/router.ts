@@ -408,7 +408,7 @@ function presentFill(fill: FillRecord) {
  * order may not have been placed at all.
  */
 
-export function toTrpcError(err: unknown): TRPCError {
+function toTrpcError(err: unknown): TRPCError {
   const historyError = convertHistoryTrpcError(err);
   if (historyError) return historyError;
   const desk = deskTrpcError(err);

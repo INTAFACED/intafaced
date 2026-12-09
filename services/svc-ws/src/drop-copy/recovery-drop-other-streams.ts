@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 
-export class RecoveryCodeDropCopyStreamError extends Error {
+class RecoveryCodeDropCopyStreamError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.recovery_missing' | 'auth.recovery_spent' | 'auth.recovery_invalid',

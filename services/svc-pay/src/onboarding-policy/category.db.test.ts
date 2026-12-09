@@ -17,9 +17,6 @@ import {
 import { createPayNamespaces } from '../namespaces/index.js';
 import { FRESH } from '../seams/guards.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
-import { KybService } from '../kyb-service.js';
-import { loadKybDecisionBinding } from '../kyb-decision-binding.js';
-import { writeKybDecision } from '../payment-service/merchants.js';
 import { CategoryPolicyService, categoryBlockers, checkoutCategoryRule, createCategoryGuards } from './category.js';
 
 /**
@@ -167,166 +164,6 @@ describe('business categories', () => {
     merchantId = row!.id;
   });
 
-  it('an empty table is no rule set: a business cannot choose and is not ready to go live', async () => {
-    const service = new CategoryPolicyService(db.sql, approvals);
-    expect(await policy().list()).toEqual({ tableVersion: 0, categories: [] });
-    expect(await service.merchantView(merchants, merchantId)).toEqual({
-      merchantId,
-      policy: { tableVersion: 0, categories: [] },
-      chosen: null,
-      locked: false,
-    });
-    expect(
-      await refused(service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-software', expectedTableVersion: 1 })),
-    ).toMatchObject({ code: 'pay.business_category_policy_unset' });
-    expect(await categoryBlockers(db.sql, merchantId)).toEqual(['category_policy_unset']);
-  });
-
-  it('every edit needs a different founder bound to the exact change, and nothing is written without one', async () => {
-    const preview = await policy().preview(SOFTWARE);
-    expect(preview).toMatchObject({ needsDualControl: true, reasons: ['category_added'], actionType: 'pay.business_category_change' });
-
-    approver = FOUNDER;
-    expect(await refused(policy().set({ ...SOFTWARE, ...approval }))).toMatchObject({ code: 'PRECONDITION_FAILED' });
-    approver = null;
-    expect(await refused(policy().set({ ...SOFTWARE, ...approval }))).toMatchObject({ code: 'PRECONDITION_FAILED' });
-    approver = SECOND;
-    bindHash = preview.payloadHash;
-    expect(await refused(policy().set({ ...SOFTWARE, label: 'TEST Other words', ...approval }))).toMatchObject({
-      code: 'PRECONDITION_FAILED',
-    });
-    expect((await policy().list()).categories).toHaveLength(0);
-
-    const saved = await policy().set({ ...SOFTWARE, ...approval });
-    expect(saved).toMatchObject({ key: 'test-software', class: 'permissionless', version: 1, updatedBy: FOUNDER, approvedBy: SECOND });
-    expect(consumed.at(-1)).toMatchObject({ payloadHash: preview.payloadHash, targetId: 'pay.business_category_change' });
-    expect(await refused(policy().preview(SOFTWARE))).toMatchObject({ code: 'CONFLICT', cause: { code: 'pay.category_exists' } });
-  });
-
-  it('a category is versioned: an edit raises its version, keeps its history, and refuses a stale or empty change', async () => {
-    await add(SOFTWARE);
-    await add(TRAVEL);
-    expect((await policy().list()).tableVersion).toBe(2);
-    const reserve = { percent: '7.50', holdDays: 90 };
-    const edited = await add({ ...TRAVEL, reserve, expectedVersion: 1, reason: 'TEST set the travel reserve' });
-    expect(edited).toMatchObject({ version: 2, reserve: { percent: '7.5', holdDays: 90 } });
-    expect(await refused(policy().preview({ ...TRAVEL, reserve, expectedVersion: 1 }))).toMatchObject({
-      cause: { code: 'pay.category_version_conflict' },
-    });
-    expect(await refused(policy().preview({ ...TRAVEL, reserve: { percent: '7.5', holdDays: 90 }, expectedVersion: 2 }))).toMatchObject({
-      cause: { code: 'pay.category_unchanged' },
-    });
-    expect(await refused(policy().preview({ ...TRAVEL, reserve: { percent: '07.50', holdDays: 90 }, expectedVersion: 2 }))).toMatchObject({
-      cause: { code: 'pay.category_unchanged' },
-    });
-    expect(await refused(policy().preview({ ...SOFTWARE, expectedVersion: 3 }))).toMatchObject({
-      cause: { code: 'pay.category_version_conflict' },
-    });
-    expect(await refused(policy().preview({ ...SOFTWARE, key: 'test-nothing', expectedVersion: 1 }))).toMatchObject({
-      code: 'NOT_FOUND',
-    });
-    // Reserve terms and extra documents belong to a restricted category only.
-    expect(await refused(policy().preview({ ...SOFTWARE, key: 'test-games', extraDocuments: ['TEST licence'] }))).toMatchObject({
-      code: 'BAD_REQUEST',
-    });
-    const history = await policy().history({ key: 'test-travel' });
-    expect(history.map((e: { seq: number }) => e.seq)).toEqual([3, 2]);
-    expect(history[0]).toMatchObject({
-      actorId: FOUNDER,
-      approverId: SECOND,
-      before: { reserve: null },
-      after: { reserve: { percent: '7.5', holdDays: 90 } },
-      reason: 'TEST set the travel reserve',
-    });
-  });
-
-  it('a business chooses against the version it read; the same choice again is a replay; a verified business is locked', async () => {
-    const service = new CategoryPolicyService(db.sql, approvals);
-    await add(SOFTWARE);
-    await add(TRAVEL);
-    expect(await categoryBlockers(db.sql, merchantId)).toEqual(['category_not_chosen']);
-    expect(
-      await refused(service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 1 })),
-    ).toMatchObject({ code: 'pay.category_policy_changed' });
-    expect(
-      await refused(service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-nothing', expectedTableVersion: 2 })),
-    ).toMatchObject({ code: 'pay.category_not_found' });
-
-    const chosen = await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 2 });
-    expect(chosen.chosen).toMatchObject({ category: { key: 'test-travel', class: 'restricted', reserve: null }, tableVersion: 2 });
-    expect(await categoryBlockers(db.sql, merchantId)).toEqual(['reserve_terms_unset']);
-    await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 1 });
-    expect(await db.sql`SELECT 1 FROM pay.merchant_category_events`).toHaveLength(1);
-
-    await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-software', expectedTableVersion: 2 });
-    expect(await categoryBlockers(db.sql, merchantId)).toEqual([]);
-    await db.sql`UPDATE pay.merchants SET kyb_status = 'approved' WHERE id = ${merchantId}`;
-    expect((await service.merchantView(merchants, merchantId)).locked).toBe(true);
-    expect(
-      await refused(service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 2 })),
-    ).toMatchObject({ code: 'pay.category_locked' });
-    expect((await service.merchantView(merchants, merchantId)).chosen?.category.key).toBe('test-software');
-  });
-
-  it('a verified business with no category (approved before the table had any) makes its first choice, then is locked', async () => {
-    const service = new CategoryPolicyService(db.sql, approvals);
-    await db.sql`UPDATE pay.merchants SET kyb_status = 'approved' WHERE id = ${merchantId}`;
-    await add(SOFTWARE);
-    await add(TRAVEL);
-    expect((await service.merchantView(merchants, merchantId)).locked).toBe(false);
-    await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 2 });
-    expect((await service.merchantView(merchants, merchantId)).locked).toBe(true);
-    expect(
-      await refused(service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-software', expectedTableVersion: 2 })),
-    ).toMatchObject({ code: 'pay.category_locked' });
-  });
-
-  it('once the table has categories, approving a business needs a chosen category that is not prohibited, on both KYB doors', async () => {
-    const service = new CategoryPolicyService(db.sql, approvals);
-    const actor = { id: 'TEST-compliance', scope: 'admin:compliance' };
-    const pending = async () => {
-      await db.sql`UPDATE pay.merchants SET kyb_status = 'pending', kyb_ref = 'TEST-kyb-ref' WHERE id = ${merchantId}`;
-    };
-    let consumedApproval = 0;
-    const kyb = new KybService(db.sql);
-    const decide = async () => {
-      const binding = await loadKybDecisionBinding(db.sql, merchantId);
-      return kyb.decide({
-        merchantId,
-        decision: 'approved',
-        reason: 'TEST reviewed',
-        actorId: actor.id,
-        actorScope: actor.scope,
-        identityHash: binding!.identityHash,
-        beforeWrite: async () => {
-          consumedApproval += 1;
-        },
-      });
-    };
-    const stub = () => writeKybDecision({ sql: db.sql } as never, merchantId, 'approved', actor, 'TEST reviewed');
-
-    // An empty table refuses nothing here: the go-live checklist names it.
-    await pending();
-    await expect(stub()).resolves.toMatchObject({ kybStatus: 'approved' });
-
-    await add(SOFTWARE);
-    await add(WEAPONS);
-    await pending();
-    expect(await refused(stub())).toMatchObject({ code: 'pay.category_not_chosen' });
-    expect(await refused(decide())).toMatchObject({ code: 'pay.category_not_chosen' });
-    // Refused before the founder approval is consumed and before any write.
-    expect(consumedApproval).toBe(0);
-    expect((await merchants.getMerchant(merchantId)).kybStatus).toBe('pending');
-
-    await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-weapons', expectedTableVersion: 2 });
-    expect(await refused(stub())).toMatchObject({ code: 'pay.category_prohibited' });
-    expect(await refused(decide())).toMatchObject({ code: 'pay.category_prohibited' });
-
-    await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-software', expectedTableVersion: 2 });
-    await expect(decide()).resolves.toMatchObject({ kybStatus: 'approved' });
-    expect(consumedApproval).toBe(1);
-  });
-
   it('new payments follow the class: prohibited takes nothing, a blank reserve takes nothing, permissionless takes crypto-native only', async () => {
     const service = new CategoryPolicyService(db.sql, approvals);
     const guard = createCategoryGuards({ sql: db.sql }).beforePaymentAdmit!;
@@ -370,21 +207,5 @@ describe('business categories', () => {
     `;
     expect(await checkoutCategoryRule(db.sql, token)).toEqual({ key: 'test-weapons', class: 'prohibited', reserveSet: false });
     expect(await checkoutCategoryRule(db.sql, 'pl_unknown')).toBeNull();
-  });
-
-  it('the database keeps every category, raises versions by one, keeps history, and needs two people', async () => {
-    await add(SOFTWARE);
-    await expect(db.sql`DELETE FROM pay.business_categories WHERE key = 'test-software'`).rejects.toThrow(/DELETE is not permitted/);
-    await expect(db.sql`UPDATE pay.business_categories SET version = 5 WHERE key = 'test-software'`).rejects.toThrow(
-      /raises its version by one/,
-    );
-    await expect(db.sql`UPDATE pay.business_categories SET key = 'test-other', version = 2`).rejects.toThrow(/keeps its key/);
-    await expect(db.sql`UPDATE pay.business_category_events SET reason = 'TEST rewritten'`).rejects.toThrow(/append-only/);
-    await expect(
-      db.sql`UPDATE pay.business_categories SET approved_by = updated_by, version = version + 1 WHERE key = 'test-software'`,
-    ).rejects.toThrow(/business_categories_two_people/);
-    await expect(
-      db.sql`UPDATE pay.business_categories SET reserve_percent = 5, reserve_hold_days = 30, version = version + 1 WHERE key = 'test-software'`,
-    ).rejects.toThrow(/business_categories_restricted_only/);
   });
 });

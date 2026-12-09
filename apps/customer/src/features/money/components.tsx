@@ -385,7 +385,7 @@ function Outcome({ data, unit }: { data: unknown; unit?: string }) {
   return <span>{data === null ? copyText('components.none') : String(data)}</span>;
 }
 /** Is a request built after an edit different from the one that was sent? Compared field by field, the reference included. */
-export function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
+function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
   return JSON.stringify(sent) !== JSON.stringify(edited);
 }
 export function MutationDialog({

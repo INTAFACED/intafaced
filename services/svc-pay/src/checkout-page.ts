@@ -165,7 +165,7 @@ function methodNotice(method: (typeof CHECKOUT_METHODS)[number], notice: string)
 }
 
 /** Escape for HTML text/attribute contexts. Labels are merchant-supplied. */
-export function escapeHtml(value: string): string {
+function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
@@ -173,7 +173,7 @@ export function escapeHtml(value: string): string {
  * Pull a payment-link token from query and/or path.
  * Accepts `/checkout?token=…`, `/checkout/:token`, `/pay/link/:token`.
  */
-export function extractCheckoutToken(input: { queryToken?: string | string[]; pathToken?: string }): string | null {
+function extractCheckoutToken(input: { queryToken?: string | string[]; pathToken?: string }): string | null {
   const raw = input.pathToken ?? (Array.isArray(input.queryToken) ? input.queryToken[0] : input.queryToken);
   if (typeof raw !== 'string') return null;
   const token = raw.trim();
@@ -190,7 +190,7 @@ export function extractCheckoutToken(input: { queryToken?: string | string[]; pa
  * becomes a `number` on the way through here — `parseFloat` on this line is how
  * a payments book gets 0.1 + 0.2 in it.
  */
-export function parsePayerAmount(raw: unknown): bigint | null | undefined {
+function parsePayerAmount(raw: unknown): bigint | null | undefined {
   if (raw === undefined || raw === null || raw === '') return undefined;
   if (typeof raw !== 'string') return null;
   const value = raw.trim();
@@ -208,7 +208,7 @@ export function parsePayerAmount(raw: unknown): bigint | null | undefined {
  * least two places (`25.000000000000000000` → `25.00`, `0.123400` → `0.1234`). Exact: up to 18 places are kept, so
  * nothing is rounded. Same formatter as receipts (`@intafaced/i18n`). Anything that is not a decimal is shown as it came.
  */
-export function displayAmount(amount: string): string {
+function displayAmount(amount: string): string {
   try {
     return formatMoney(amount.trim(), 'XXX', payerTranslator().renderedLocale, {
       display: 'none',

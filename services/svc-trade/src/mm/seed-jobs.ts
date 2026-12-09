@@ -39,7 +39,7 @@ import {
 export type MmSeedLastRun = { runId: string; levels: number; version?: string; baseAsset?: string; quoteAsset?: string };
 
 /** Load durable last-run map. Corrupt/missing → empty (never invent runs). */
-export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedLastRun> {
+function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedLastRun> {
   const out = new Map<string, MmSeedLastRun>();
   if (path == null || path.trim() === '') return out;
   try {
@@ -67,7 +67,7 @@ export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedL
   return out;
 }
 
-export function saveMmSeedLastRun(path: string | undefined, map: Map<string, MmSeedLastRun>): void {
+function saveMmSeedLastRun(path: string | undefined, map: Map<string, MmSeedLastRun>): void {
   if (path == null || path.trim() === '') return;
   try {
     mkdirSync(dirname(path), { recursive: true });

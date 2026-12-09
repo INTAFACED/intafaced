@@ -34,14 +34,14 @@ function useProtocol() {
 }
 
 /** Decimal strings compared without a `number` (the app's own decimal helper); an unreadable one sorts as equal. */
-export const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
+const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
 
 /**
  * The rows a tab shows, in its order. Trending ranks by growth over the window, so a token with no price (and so no
  * growth) is not ranked there; Top traded ranks by volume over the window; New listings by when the first pool was made.
  * The search narrows any of them by name, symbol or address.
  */
-export function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
+function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
   const needle = query.trim().toLowerCase();
   const found = needle
     ? rows.filter((row) => [row.token.name, row.token.symbol, row.token.address].some((field) => field.toLowerCase().includes(needle)))

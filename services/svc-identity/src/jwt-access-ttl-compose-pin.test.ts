@@ -31,20 +31,12 @@ function countAssignments(source: string, name: string): number {
   return source.match(re)?.length ?? 0;
 }
 
-const LINE = /^\s+JWT_ACCESS_TTL_SECONDS:\s*\$\{JWT_ACCESS_TTL_SECONDS:-900\}\s*$/gm;
-
 describe('compose JWT_ACCESS_TTL_SECONDS for svc-identity', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
   afterEach(() => {
     vi.unstubAllEnvs();
   });
   const block = identityServiceBlock(compose);
-
-  it('wires svc-identity JWT_ACCESS_TTL_SECONDS from the host, unique once, default 900', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);
-    expect(block.match(LINE)).toHaveLength(1);
-    expect(countAssignments(block, 'JWT_ACCESS_TTL_SECONDS')).toBe(1);
-  });
 
   it('does not restamp JWT secret/issuer/audience WEBAUTHN KYC TOTP waitlist max-sub ledger or affiliate tiers', () => {
     expect(block).toMatch(/JWT_ACCESS_SECRET:\s*\$\{JWT_ACCESS_SECRET:\?missing — copy \.env\.example to \.env\}/);

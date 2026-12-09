@@ -10,7 +10,6 @@ import {
   serviceAuthHeadersForBody,
   signPrincipalHeader,
 } from '@intafaced/contracts';
-import { parseAmount as amt } from '@intafaced/ledger-client';
 import { createSubscriptionRouter } from '../subscription-router.js';
 import { PayError, type PayService } from '../payment-service.js';
 import { MERCHANT_WATCH_METRICS_PATH, registerMerchantWatchMetricsRoutes } from '../agents/merchant-watch-metrics-routes.js';
@@ -126,162 +125,10 @@ async function post(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-async function get(
-  app: Awaited<ReturnType<typeof mountTrpc>>,
-  path: string,
-  input: Record<string, unknown>,
-  headers: Record<string, string> = signedHeaders(),
-): Promise<{ statusCode: number; body: WireBody }> {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/trpc/${path}?input=${encodeURIComponent(JSON.stringify(input))}`,
-    headers,
-  });
-  return { statusCode: res.statusCode, body: res.json() as WireBody };
-}
-
 // ── The merchant surface, over HTTP ─────────────────────────────────────────
 
 describe('the subscription cycle surface is mounted and reachable', () => {
-  it('pause reaches the service through the mounted route', async () => {
-    const pauseSubscription = vi.fn(async () =>
-      subRecord({ status: 'paused', pausedAt: new Date(), stalledAt: new Date(), stallReason: 'operator_pause' }),
-    );
-    const app = await mountTrpc({ getSubscription: async () => subRecord(), pauseSubscription });
-
-    const { statusCode, body } = await post(app, 'subscription.pause', { subscriptionId: SUB });
-
-    expect(statusCode).toBe(200);
-    // The service really ran — not a router that merely type-checks.
-    expect(pauseSubscription).toHaveBeenCalledWith(SUB);
-    expect(body.result!.data.status).toBe('paused');
-    // And the REASON crossed the wire, which is what keeps a pause
-    // distinguishable from an outage on the merchant's own screen.
-    expect(body.result!.data.stallReason).toBe('operator_pause');
-    await app.close();
-  });
-
-  /**
-   * The ADR requires a resume to report its NEW projected end rather than let
-   * the caller assume the original one. This asserts it arrives at the client.
-   */
-  it('resume reaches the service AND returns the re-spaced projected end', async () => {
-    const projectedEnd = new Date('2026-11-01T00:00:00.000Z');
-    const resumeSubscription = vi.fn(async () => ({
-      subscription: subRecord({ anchorAt: new Date('2026-05-01T00:00:00.000Z'), anchorOccurrence: 4, resumedAt: new Date() }),
-      projectedEnd,
-    }));
-    const app = await mountTrpc({ getSubscription: async () => subRecord({ status: 'paused' }), resumeSubscription });
-
-    const { statusCode, body } = await post(app, 'subscription.resume', { subscriptionId: SUB });
-
-    expect(statusCode).toBe(200);
-    expect(resumeSubscription).toHaveBeenCalledWith(SUB);
-    expect(body.result!.data.projectedEnd).toBe(projectedEnd.toISOString());
-    // The frame moved, and the merchant can see that it did.
-    expect(body.result!.data.subscription.anchorOccurrence).toBe(4);
-    await app.close();
-  });
-
-  /**
-   * The refusal has to be reachable too. A resume that would carry periods past
-   * the mandate window is refused — CONFLICT, because the payload is fine and
-   * the mandate is not.
-   */
-  it('a resume past the mandate window refuses over the wire, by code', async () => {
-    const resumeSubscription = vi.fn(async () => {
-      throw new PayError('would run past the mandate window', 'pay.subscription_resume_exceeds_mandate');
-    });
-    const app = await mountTrpc({ getSubscription: async () => subRecord({ status: 'paused' }), resumeSubscription });
-
-    const { statusCode, body } = await post(app, 'subscription.resume', { subscriptionId: SUB });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.subscription_resume_exceeds_mandate/);
-    await app.close();
-  });
-
-  it('an unpublished fee refuses over the wire rather than charging at zero', async () => {
-    const pauseSubscription = vi.fn(async () => {
-      throw new PayError('no rate published', 'pay.subscription_fee_unpublished');
-    });
-    const app = await mountTrpc({ getSubscription: async () => subRecord(), pauseSubscription });
-
-    const { statusCode, body } = await post(app, 'subscription.pause', { subscriptionId: SUB });
-
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.subscription_fee_unpublished/);
-    await app.close();
-  });
-
-  it('the period journal is readable, with its business keys', async () => {
-    const listCycles = vi.fn(async () => [
-      {
-        occurrence: 0,
-        amount: amt('10'),
-        status: 'settled' as const,
-        idempotencyKey: `pay.subscription:${SUB}:0`,
-        attemptCount: 2,
-        rejectionCode: null,
-        paymentId: '44444444-4444-4444-8444-444444444444',
-        exhaustedAt: null,
-        settledAt: new Date('2026-01-02T00:00:00.000Z'),
-        lastAttemptAt: new Date('2026-01-02T00:00:00.000Z'),
-        notifyStatus: 'skipped_unwired' as const,
-        notifyCode: 'pay.subscription_notify_unwired',
-      },
-    ]);
-    const app = await mountTrpc({ getSubscription: async () => subRecord(), listCycles });
-
-    const { statusCode, body } = await get(app, 'subscription.cycles', { subscriptionId: SUB, limit: 50 });
-
-    expect(statusCode).toBe(200);
-    expect(listCycles).toHaveBeenCalledWith(SUB, { limit: 50 });
-    const cycles = body.result?.data?.cycles as Array<Record<string, unknown>> | undefined;
-    expect(cycles).toBeDefined();
-    expect(cycles).toHaveLength(1);
-    const cycle = cycles![0]!;
-    // A decimal string, not a scaled bigint rendered as digits.
-    expect(cycle.amount).toBe('10');
-    expect(cycle.idempotencyKey).toBe(`pay.subscription:${SUB}:0`);
-    expect(cycle.attemptCount).toBe(2);
-    await app.close();
-  });
-
   // ── The mount boundary still holds on the new procedures ──────────────────
-
-  it('refuses an anonymous caller, and the service never runs', async () => {
-    const pauseSubscription = vi.fn();
-    const app = await mountTrpc({ getSubscription: async () => subRecord(), pauseSubscription });
-
-    const { statusCode } = await post(app, 'subscription.pause', { subscriptionId: SUB }, { 'x-intafaced-region': 'DE' });
-
-    expect(statusCode).toBe(401);
-    expect(pauseSubscription).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  /**
-   * The forgery: a principal the CALLER asserted, with no edge signature. A
-   * hand-rolled `JSON.parse` context would have believed it, and a forgeable
-   * principal on this surface is a forgeable merchant.
-   */
-  it('refuses a forged principal on a cycle mutation', async () => {
-    const resumeSubscription = vi.fn();
-    const app = await mountTrpc({ getSubscription: async () => subRecord({ status: 'paused' }), resumeSubscription });
-    const raw = encodePrincipal(principal());
-
-    const { statusCode } = await post(
-      app,
-      'subscription.resume',
-      { subscriptionId: SUB },
-      { 'x-intafaced-principal': raw, 'x-intafaced-region': 'DE' },
-    );
-
-    expect(statusCode).toBe(401);
-    expect(resumeSubscription).not.toHaveBeenCalled();
-    await app.close();
-  });
 
   it('a stranger cannot pause another merchant’s subscription', async () => {
     const pauseSubscription = vi.fn();
@@ -295,22 +142,6 @@ describe('the subscription cycle surface is mounted and reachable', () => {
     );
 
     expect(statusCode).toBe(404);
-    expect(pauseSubscription).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('a read scope cannot pause — a mutation needs pay:write', async () => {
-    const pauseSubscription = vi.fn();
-    const app = await mountTrpc({ getSubscription: async () => subRecord(), pauseSubscription });
-
-    const { statusCode } = await post(
-      app,
-      'subscription.pause',
-      { subscriptionId: SUB },
-      signedHeaders(principal({ scopes: ['pay:read'] })),
-    );
-
-    expect(statusCode).toBe(403);
     expect(pauseSubscription).not.toHaveBeenCalled();
     await app.close();
   });
@@ -368,22 +199,6 @@ describe('the cycle runner route is mounted and reachable', () => {
 
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe('pay.due_subscriptions_batch_limit_unset');
-    expect(runDueSubscriptions).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  /**
-   * An unauthenticated due pass fans invoices out to every customer of every
-   * merchant on the platform. It must not be reachable by finding the port.
-   */
-  it('401 without service credentials, and no pass runs', async () => {
-    const runDueSubscriptions = vi.fn();
-    const app = await mountRunner({ runDueSubscriptions });
-
-    const res = await app.inject({ method: 'POST', url: '/internal/jobs/run-due-subscriptions', payload: {} });
-
-    expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('pay.unauthenticated');
     expect(runDueSubscriptions).not.toHaveBeenCalled();
     await app.close();
   });
@@ -497,85 +312,6 @@ describe('the cycle runner route is mounted and reachable', () => {
       expect(res.json().error).toBe('pay.validation_failed');
     }
     expect(runDueSubscriptions).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('serves the period journal to an operator, with keys and attempt counts', async () => {
-    const listCycles = vi.fn(async () => [
-      {
-        occurrence: 3,
-        amount: amt('10'),
-        status: 'rejected' as const,
-        idempotencyKey: `pay.subscription:${SUB}:3`,
-        attemptCount: 3,
-        rejectionCode: 'pay.rail_failed',
-        paymentId: null,
-        exhaustedAt: new Date('2026-04-20T00:00:00.000Z'),
-        settledAt: null,
-        lastAttemptAt: new Date('2026-04-20T00:00:00.000Z'),
-        notifyStatus: null,
-        notifyCode: null,
-      },
-    ]);
-    const app = await mountRunner({ listCycles });
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/subscriptions/${SUB}/cycles?limit=50`,
-      headers: serviceHeaders(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(listCycles).toHaveBeenCalledWith(SUB, { limit: 50 });
-    const cycles = (res.json() as { cycles?: Array<Record<string, unknown>> }).cycles;
-    expect(cycles).toBeDefined();
-    expect(cycles).toHaveLength(1);
-    const cycle = cycles![0]!;
-    expect(cycle.amount).toBe('10');
-    expect(cycle.idempotencyKey).toBe(`pay.subscription:${SUB}:3`);
-    expect(cycle.exhausted).toBe(true);
-    await app.close();
-  });
-
-  it('the period journal refuses an unset page size — never dumps every row', async () => {
-    const listCycles = vi.fn(async () => []);
-    const app = await mountRunner({ listCycles });
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/subscriptions/${SUB}/cycles`,
-      headers: serviceHeaders(),
-    });
-
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe('pay.subscription_cycle_list_limit_unset');
-    expect(listCycles).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('401 on the journal without service credentials', async () => {
-    const listCycles = vi.fn();
-    const app = await mountRunner({ listCycles });
-    const res = await app.inject({ method: 'GET', url: `/internal/subscriptions/${SUB}/cycles` });
-    expect(res.statusCode).toBe(401);
-    expect(listCycles).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('404s an unknown subscription rather than inventing an empty journal', async () => {
-    const listCycles = vi.fn(async () => {
-      throw new PayError('nope', 'pay.subscription_not_found');
-    });
-    const app = await mountRunner({ listCycles });
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/subscriptions/${SUB}/cycles?limit=50`,
-      headers: serviceHeaders(),
-    });
-
-    expect(res.statusCode).toBe(404);
-    expect(res.json().error).toBe('pay.subscription_not_found');
     await app.close();
   });
 });

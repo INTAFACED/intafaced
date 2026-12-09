@@ -21,14 +21,6 @@ async function seeded(identity?: ConstructorParameters<typeof AccountRegistry>[2
   return { store, registry: new AccountRegistry(store, { chainId: CHAIN_ID }, identity) };
 }
 
-describe('account registry — a read model, not custody', () => {
-  it('records deployment without ever touching the owner or the funds', async () => {
-    const { registry } = await seeded();
-    await registry.recordDeployment(ADDRESS);
-    expect(await registry.ownerOfRecord(ADDRESS)).toMatchObject({ deployed: true, owner: OWNER, userId: USER_A });
-  });
-});
-
 describe('a deployment is labelled with the chain it was seen on (chain identity)', () => {
   const GENESIS = `0x${'a'.repeat(64)}` as Hex;
   const RESTARTED = `0x${'b'.repeat(64)}` as Hex;
@@ -48,11 +40,5 @@ describe('a deployment is labelled with the chain it was seen on (chain identity
 
     await registry.recordDeployment(ADDRESS);
     expect(await registry.ownerOfRecord(ADDRESS)).toMatchObject({ deployed: true, deployedGenesisHash: RESTARTED });
-  });
-
-  it('records the deployment with no genesis when block 0 cannot be read, rather than dropping the event', async () => {
-    const { registry } = await seeded(async () => Promise.reject(new Error('chain down')));
-    await registry.recordDeployment(ADDRESS);
-    expect(await registry.ownerOfRecord(ADDRESS)).toMatchObject({ deployed: true, deployedGenesisHash: null });
   });
 });

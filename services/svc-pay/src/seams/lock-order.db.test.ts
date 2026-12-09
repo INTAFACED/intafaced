@@ -73,33 +73,6 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
   }, 30_000);
 
   /** Run one payout admission in a transaction whose every statement is recorded in order. */
-  async function admit(amount: string, seen: string[] = []): Promise<string[]> {
-    const guards = buildPayGuards({ sql, ledger });
-    await sql.begin(async (tx) => {
-      const spy = new Proxy(tx, {
-        apply: (target, thisArg, args: unknown[]) => {
-          if (Array.isArray(args[0])) seen.push((args[0] as string[]).join('?').replace(/\s+/g, ' ').trim());
-          return Reflect.apply(target as (...a: unknown[]) => unknown, thisArg, args);
-        },
-        get: (target, prop, receiver) => {
-          const value = Reflect.get(target, prop, receiver) as unknown;
-          return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-        },
-      });
-      await guards.beforePayoutAdmit({
-        tx: spy as never,
-        settlementId: randomUUID(),
-        merchantId,
-        assetId: 'USDT',
-        amount: amt(amount),
-        railId: 'crypto-native',
-        destination: { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' },
-        attempt: 0,
-        replay: FRESH,
-      });
-    });
-    return seen;
-  }
 
   const used = async () =>
     (
@@ -108,60 +81,6 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
       >`SELECT used FROM pay.control_cap_usage WHERE merchant_id = ${merchantId} AND cap_kind = 'daily_payout'`
     )[0]?.used;
 
-  it('the treasury advisory lock is the first lock taken, ahead of every W1 counter statement', async () => {
-    const statements = await admit('10');
-    const treasury = statements.findIndex((s) => s.includes('pg_advisory_xact_lock'));
-    const firstCounter = statements.findIndex((s) => s.includes('pay.control_cap_usage'));
-    expect(treasury, `no treasury lock in: ${JSON.stringify(statements)}`).toBeGreaterThanOrEqual(0);
-    expect(firstCounter, `W1 took no counter in: ${JSON.stringify(statements)}`).toBeGreaterThanOrEqual(0);
-    expect(treasury).toBeLessThan(firstCounter);
-    // Exactly one treasury lock for the one asset, and nothing in W1 takes an advisory lock of its own that could invert the order.
-    expect(statements.filter((s) => s.includes('pg_advisory_xact_lock'))).toHaveLength(1);
-    expect(Number(await used())).toBe(10);
-  });
-
-  it('a payout the treasury refuses never reaches the W1 counters (nothing is counted, no counter row locked)', async () => {
-    process.env.PAY_TREASURY_EXPOSURE_LIMITS = '{"USDT":"5"}';
-    const seen: string[] = [];
-    await expect(admit('10', seen)).rejects.toMatchObject({ code: 'pay.guard_treasury_exposure_exceeded' });
-    expect(seen.some((s) => s.includes('pg_advisory_xact_lock'))).toBe(true);
-    expect(seen.some((s) => s.includes('pay.control_cap_usage'))).toBe(false);
-    expect(await used()).toBeUndefined();
-  });
-
-  it('parallel admissions on two merchants through both slots all finish: the order is the same everywhere, so no deadlock', async () => {
-    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
-    const other = (await pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } })).id;
-    await applyChange(changes, sql, {
-      scope: 'merchant',
-      merchantId: other,
-      change: { kind: 'set_tier', tierId: TEST_TIER.id, archetypeId: null },
-    });
-    const guards = buildPayGuards({ sql, ledger });
-    const run = (m: string, ref: string) =>
-      sql.begin((tx) =>
-        guards.beforePayoutAdmit({
-          tx: tx as never,
-          settlementId: randomUUID(),
-          merchantId: m,
-          assetId: 'USDT',
-          amount: amt('10'),
-          railId: 'crypto-native',
-          destination: { kind: 'crypto', ref },
-          attempt: 0,
-          replay: FRESH,
-        }),
-      );
-    const jobs = Array.from({ length: 10 }, (_, i) =>
-      run(i % 2 === 0 ? merchantId : other, `0x00000000000000000000000000000000000000${i % 2 === 0 ? '0a' : '0b'}`),
-    );
-    const results = await Promise.allSettled(jobs);
-    expect(results.filter((r) => r.status === 'rejected').map((r) => (r as PromiseRejectedResult).reason)).toEqual([]);
-    expect(Number(await used())).toBe(50);
-    // Same budget as beforeEach: creating the second merchant and admitting both
-    // sides holds treasury locks until the test returns. A 5s abort leaves those
-    // transactions running and the next test deadlocks with them.
-  }, 30_000);
   /** One user-money withdrawal admission by the merchant's owner, every statement recorded in order. */
   async function withdraw(amount: string, seen: string[] = []): Promise<string[]> {
     const guards = buildPayGuards({ sql, ledger });

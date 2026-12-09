@@ -44,7 +44,7 @@ export function rethrowCopyFollowUnique(err: unknown): never {
  * 500 the door — map to the same refuse as a second leader. Not a ledger
  * throw: wrapping those as CopyError would unclaim after a sweep.
  */
-export function rethrowCopyFeeShareUnique(err: unknown): never {
+function rethrowCopyFeeShareUnique(err: unknown): never {
   if (isPgUniqueViolation(err)) {
     throw new CopyError('Fill already settled for another leader — refuse fee-share', 'trade.copy_settle_refused');
   }
@@ -62,12 +62,12 @@ export function rethrowCopyFeeShareUnique(err: unknown): never {
  * let follow B pay. A ledger or crash throw may have swept or paid — keep
  * unique fill_id.
  */
-export function isCopyFeeSharePrePostUnclaim(err: unknown): boolean {
+function isCopyFeeSharePrePostUnclaim(err: unknown): boolean {
   return err instanceof CopyError;
 }
 
 /** DELETE unique fill_id only on pre-reserve CopyError from this call's INSERT. */
-export function shouldUnclaimCopyFeeShareClaim(insertedThisCall: boolean, err: unknown, reservedThisCall = false): boolean {
+function shouldUnclaimCopyFeeShareClaim(insertedThisCall: boolean, err: unknown, reservedThisCall = false): boolean {
   return insertedThisCall && !reservedThisCall && isCopyFeeSharePrePostUnclaim(err);
 }
 
@@ -199,7 +199,7 @@ export type ExistingFeeShareClaimResolution =
  * Other follow on this fill_id unique-refuses (no second pay). Same-follow
  * pending retries `run`. Terminal same-follow is a duplicate.
  */
-export function resolveExistingFeeShareClaim(followId: string, existing: StoredSettledFeeShare): ExistingFeeShareClaimResolution {
+function resolveExistingFeeShareClaim(followId: string, existing: StoredSettledFeeShare): ExistingFeeShareClaimResolution {
   if (existing.followId !== followId) {
     throw new CopyError('Fill already settled for another leader — refuse fee-share', 'trade.copy_settle_refused');
   }

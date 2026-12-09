@@ -52,23 +52,23 @@ function missingQuote(): BlockRfqError {
   return new BlockRfqError('Block/RFQ quote not found', 'p2p.rfq_not_found');
 }
 
-export const RFQ_UNNAMED_RECEIVING_RESIDUAL =
+const RFQ_UNNAMED_RECEIVING_RESIDUAL =
   'PTX-M12-R04/R08 receiving account is caller-named — refuse-closed; never invent maker, taker, house, omnibus or a carrying plug';
 
-export const RFQ_ALLOCATION_RESIDUAL =
+const RFQ_ALLOCATION_RESIDUAL =
   'PTX-M12-R04/R08 allocation, sub-accounts, average-price and bunched breaks are owner law — refuse-closed; never invent a split';
 
-export const RFQ_GIVE_UP_RESIDUAL =
+const RFQ_GIVE_UP_RESIDUAL =
   'PTX-M12-R08 give-up, carrying account, affirmation and settlement instruction are owner law — refuse-closed; never invent a clearing map';
 
-export const RFQ_LAST_LOOK_RESIDUAL =
+const RFQ_LAST_LOOK_RESIDUAL =
   'PTX-M12-R02 quotes are firm until expiry — last look and undisclosed last look are forbidden; never silently requote';
 
-export const RFQ_UNLABELED_CAPACITY_RESIDUAL =
+const RFQ_UNLABELED_CAPACITY_RESIDUAL =
   'PTX-M12-R01 principal, matched-principal and agency must be labeled on the quote — refuse-closed; never invent which model the house is';
 
 /** Caller must name the receiving account. Blank/missing refuses — never invent. */
-export function parseNamedReceivingAccount(raw: string | null | undefined): string {
+function parseNamedReceivingAccount(raw: string | null | undefined): string {
   const s = (raw ?? '').trim();
   if (!s) {
     throw new BlockRfqError(
@@ -188,7 +188,7 @@ export interface BlockQuoteWire {
   readonly midInvented: false;
 }
 
-export function parseRequiredSize(raw: string | null | undefined): Amount {
+function parseRequiredSize(raw: string | null | undefined): Amount {
   const s = (raw ?? '').trim();
   if (!s) {
     throw new BlockRfqError('Block/RFQ size is required — refuse rather than invent', 'p2p.rfq_missing_size');
@@ -205,7 +205,7 @@ export function parseRequiredSize(raw: string | null | undefined): Amount {
   }
 }
 
-export function parseRequiredPrice(raw: string | null | undefined): Amount {
+function parseRequiredPrice(raw: string | null | undefined): Amount {
   const s = (raw ?? '').trim();
   if (!s) {
     throw new BlockRfqError('Block/RFQ price is required — refuse rather than invent a mid', 'p2p.rfq_missing_price');
@@ -222,7 +222,7 @@ export function parseRequiredPrice(raw: string | null | undefined): Amount {
   }
 }
 
-export function parseRequiredExpiry(raw: string | null | undefined, now: Date): Date {
+function parseRequiredExpiry(raw: string | null | undefined, now: Date): Date {
   const s = (raw ?? '').trim();
   if (!s) {
     throw new BlockRfqError('Block/RFQ expiry is required — refuse rather than invent a TTL', 'p2p.rfq_missing_expiry');
@@ -237,7 +237,7 @@ export function parseRequiredExpiry(raw: string | null | undefined, now: Date): 
   return new Date(at);
 }
 
-export function presentBlockQuote(q: BlockQuote): BlockQuoteWire {
+function presentBlockQuote(q: BlockQuote): BlockQuoteWire {
   return {
     quoteId: q.quoteId,
     makerId: q.makerId,
@@ -329,7 +329,7 @@ export function acceptBlockQuote(input: { quote: BlockQuote; now: Date; asserted
   };
 }
 
-export function expireBlockQuote(input: { quote: BlockQuote; now: Date }): BlockQuote {
+function expireBlockQuote(input: { quote: BlockQuote; now: Date }): BlockQuote {
   if (input.quote.lifecycle === 'bound') {
     throw new BlockRfqError('A bound block/RFQ cannot expire — that would unwind a firm accept into a book fill', 'p2p.rfq_already_bound');
   }

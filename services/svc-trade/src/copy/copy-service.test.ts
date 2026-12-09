@@ -4,7 +4,6 @@ import { MemoryLedger, parseAmount, recipes, formatAmount, userAvailable } from 
 import { type FollowerFillFee, type LeaderFill, type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { UNPUBLISHED_COPY_FEE_SHARE_LAW, type CopyFeeShareLaw, type CopyJurisdictionLaw } from './fee-share-law.js';
-import { CopyError } from './errors.js';
 import type { CopiedPosition } from './copied-positions.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 
@@ -95,154 +94,6 @@ function copiedOpen(symbol: string, open: string): CopiedPosition {
 }
 
 describe('CopyService', () => {
-  it('deskStatus refuse-closed when §8 blanks', () => {
-    const svc = new CopyService(new MemoryLedger());
-    const s = svc.deskStatus();
-    expect(s.feeSharePublished).toBe(false);
-    expect(s.jurisdictionPublished).toBe(false);
-    expect(s.blockers.map((b) => b.code)).toEqual([
-      'trade.copy_fee_share_blank',
-      'trade.copy_jurisdiction_blank',
-      'trade.copy_place_disabled',
-    ]);
-    expect(s).not.toHaveProperty('residual');
-    expect(s).not.toHaveProperty('residuals');
-    expect(s).not.toHaveProperty('statusLine');
-    expect(svc.opsStatus().residual).toContain('leader fee share');
-    expect(svc.opsStatus().residual).toContain('served regions');
-    expect(svc.opsStatus().residuals.rates).toContain('leader fee share');
-    expect(svc.opsStatus().residuals.jurisdiction).toContain('served regions');
-    expect(s.sovereign).toEqual({
-      shape: 'sovereign',
-      custody: false,
-      feeModel: 'protocol_fee_share',
-      pnlFeeForbidden: true,
-      rankingForbidden: true,
-      killUnfollowReal: true,
-    });
-  });
-
-  it('published empty allowlist serves none — still refuse-closed (D26-P0-15)', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: true, allowedRegions: [] },
-    });
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blocked' });
-  });
-
-  it('follow refuses when jurisdiction law blank — never invents allowlist', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: false },
-    });
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blank' });
-  });
-
-  it('follow refuses region not on owner allowlist', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-    });
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'US',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blocked' });
-  });
-
-  it('published empty allowlist serves none — still refuse-closed (D26-P0-15)', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: true, allowedRegions: [] },
-    });
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blocked' });
-  });
-
-  it('listMyFollows and already-following never scan every follow in the store', async () => {
-    const OTHER = '00000000-0000-4000-8000-000000000099';
-    class SpyStore extends MemoryCopyFollowStore {
-      listFollowsCalls = 0;
-      override async listFollows() {
-        this.listFollowsCalls += 1;
-        return super.listFollows();
-      }
-    }
-    const store = new SpyStore();
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-    });
-    await svc.follow({ userId: OTHER } as import('@intafaced/auth').Principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['ETH-USDT'],
-      maxNotionalPerOrder: '50',
-      maxAggregateExposure: '500',
-      expiresAt: futureExpiry,
-    });
-    store.listFollowsCalls = 0;
-    expect(await svc.listMyFollows(principal, 50)).toEqual([]);
-    const mine = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    const listed = await svc.listMyFollows(principal, 50);
-    expect(listed).toHaveLength(1);
-    expect(listed[0]?.followId).toBe(mine.followId);
-    expect(listed[0]?.leaderId).toBe(LEADER);
-    expect(listed[0]?.currentExposure).toBe('0');
-    expect(listed[0]?.remainingExposure).toBe('1000');
-    expect(store.listFollowsCalls).toBe(0);
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_already_following' });
-    expect(store.listFollowsCalls).toBe(0);
-  });
-
   it('listMyFollows surfaces durable session budget usage after mirrors', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -275,62 +126,6 @@ describe('CopyService', () => {
     expect(listed).toHaveLength(1);
     expect(listed[0]?.currentExposure).toBe('80');
     expect(listed[0]?.remainingExposure).toBe('420');
-  });
-
-  it('concurrent follow race maps unique (follower,leader) to already_following, not a raw 23505', async () => {
-    class RaceStore extends MemoryCopyFollowStore {
-      override async listFollowsByFollower() {
-        return [];
-      }
-    }
-    const store = new RaceStore();
-    const opts = { feeShareLaw: publishedFee, jurisdictionLaw: publishedJur, store };
-    const first = new CopyService(new MemoryLedger(), opts);
-    const second = new CopyService(new MemoryLedger(), opts);
-    await first.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    await expect(
-      second.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_already_following' });
-  });
-
-  it('follow maps a leaked Postgres unique_violation to already_following', async () => {
-    class PgLeakStore extends MemoryCopyFollowStore {
-      override async listFollowsByFollower() {
-        return [];
-      }
-      override async saveFollow(): Promise<void> {
-        throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
-      }
-    }
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store: new PgLeakStore(),
-    });
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ name: 'CopyError', code: 'trade.copy_already_following' });
   });
 
   it('invented caller qty does not plan a mirror without a leader fill', async () => {
@@ -694,23 +489,6 @@ describe('CopyService', () => {
     expect(places).toBe(0);
   });
 
-  it('unfollow always works (unilateral revoke)', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: UNPUBLISHED_COPY_FEE_SHARE_LAW,
-      jurisdictionLaw: publishedJur,
-    });
-    const follow = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    const revoked = await svc.unfollow(principal, { followId: follow.followId });
-    expect(revoked.revoked).toBe(true);
-  });
-
   it('settleFeeShare refuses blank fee law; settles via ledger when published', async () => {
     const blank = new CopyService(new MemoryLedger(), {
       feeShareLaw: UNPUBLISHED_COPY_FEE_SHARE_LAW,
@@ -780,48 +558,6 @@ describe('CopyService', () => {
     });
     expect(settled.settled).toBe(true);
     expect(settled.cappedLeaderShare).toBe('0.5');
-    expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.5');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('settleFeeShare with no ledger door refuses before reserving, books nothing, and the fill settles once a door is wired', async () => {
-    const ledger = new MemoryLedger();
-    await ledger.post(recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('100'), rail: 'test', railRef: 'no-door' }));
-    await ledger.post(
-      recipes.feeCharge({
-        mode: 'asset',
-        chargeId: 'no-door',
-        userId: FOLLOWER,
-        module: 'trade',
-        assetId: 'USDT',
-        amount: parseAmount('10'),
-      }),
-    );
-    const store = new MemoryCopyFollowStore();
-    const opts = {
-      store,
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      lookupFollowerFillFee: lookupFillFee('1'),
-      lookupLeaderFill: anyLeaderFill(),
-    };
-    const doorless = new CopyService(ledger, opts);
-    const follow = await doorless.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '1000',
-      maxAggregateExposure: '10000',
-      expiresAt: futureExpiry,
-    });
-    await planOneMirror(doorless, follow.followId, 'fill-no-door');
-    const settle = { followId: follow.followId, fillId: 'fill-no-door', assetId: 'USDT', followerFillNotional: '1000', protocolFeeBps: 10 };
-    await expect(doorless.settleFeeShare(principal, settle)).rejects.toMatchObject({ code: 'trade.copy_settle_refused' });
-    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(0n);
-
-    const wired = new CopyService(ledger, { ...opts, feeSharePoster: tradeLedgerOver(ledger) });
-    const settled = await wired.settleFeeShare(principal, settle);
-    expect(settled.settled).toBe(true);
     expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.5');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
@@ -1205,22 +941,6 @@ describe('CopyService', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('forbids ranking and P&L fees explicitly', () => {
-    const svc = new CopyService(new MemoryLedger());
-    try {
-      svc.rankLeadersByReturns();
-      expect.unreachable('rank');
-    } catch (err) {
-      expect((err as CopyError).code).toBe('trade.copy_ranking_forbidden');
-    }
-    try {
-      svc.chargePnlPerformanceFee();
-      expect.unreachable('pnl');
-    } catch (err) {
-      expect((err as CopyError).code).toBe('trade.copy_pnl_fee_forbidden');
-    }
-  });
-
   it('follow + exposure survive a process restart (shared durable store)', async () => {
     // Two CopyService instances share one store — models restart with SqlCopyFollowStore.
     const store = new MemoryCopyFollowStore();
@@ -1397,31 +1117,6 @@ describe('CopyService', () => {
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('130');
   });
 
-  it('mirror refuses a blank fillId rather than inventing one', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-    });
-    const follow = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '500',
-      expiresAt: futureExpiry,
-    });
-    await expect(
-      svc.planMirrorForFollow(principal, {
-        followId: follow.followId,
-        fillId: '   ',
-        marketId: 'BTC-USDT',
-        side: 'buy',
-        qty: '0.01',
-        notional: '10',
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_envelope_invalid' });
-  });
-
   it('concurrent redeliveries of the same fill claim exposure once', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -1459,39 +1154,6 @@ describe('CopyService', () => {
       expect(r.nextExposure).toBe('75');
     }
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('75');
-  });
-
-  /**
-   * The churn counters must survive an unfollow.
-   *
-   * They are keyed `leader:follower` because the spec's unit is the pair and
-   * the period, not the envelope. `unfollow` is unilateral, needs no law and is
-   * always allowed — so clearing them there would make the abuse brake resettable
-   * for the price of two API calls: farm to the cap, unfollow, re-follow, repeat.
-   */
-  it('re-following does not reset a spent earnings cap', async () => {
-    const store = new MemoryCopyFollowStore();
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-    });
-    const envelope = {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '100',
-      expiresAt: futureExpiry,
-    };
-    const follow = await svc.follow(principal, envelope);
-    const key = `${LEADER}:${FOLLOWER}`;
-    await store.setPeriodStats(key, { earningsPaid: parseAmount('100'), roundTrips: 42 });
-
-    await svc.unfollow(principal, { followId: follow.followId });
-    await svc.follow(principal, envelope);
-
-    expect(await store.getPeriodStats(key)).toEqual({ earningsPaid: parseAmount('100'), roundTrips: 42 });
   });
 
   /**

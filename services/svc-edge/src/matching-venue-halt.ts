@@ -16,7 +16,7 @@ import {
 } from './kill-switch.js';
 import { userCopy } from './user-copy.js';
 
-export class MatchingVenueHaltError extends Error {
+class MatchingVenueHaltError extends Error {
   constructor(
     message: string,
     readonly code: 'edge.venue_halted' | 'edge.venue_halt_unavailable',
@@ -35,15 +35,11 @@ export function optionalVenueHalted(body: unknown): boolean | undefined {
   return raw;
 }
 
-export function venueIsHalted(halted: boolean | null | undefined): boolean {
-  return halted === true;
-}
-
 /**
  * Missing halt source cannot be treated as live. `true` is halt-all.
  * `false` proceeds. Undefined / null refuses — do not invent open.
  */
-export function assertMatchingHaltSource(halted: boolean | null | undefined): void {
+function assertMatchingHaltSource(halted: boolean | null | undefined): void {
   if (halted === true) {
     throw new MatchingVenueHaltError('all markets are halted — new submits are refused', 'edge.venue_halted');
   }

@@ -324,7 +324,7 @@ export class TokenError extends Error {
 }
 
 /** Owner-published listProposals page size. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertProposalListLimit(limit: number | undefined): number {
+function assertProposalListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new TokenError('Proposal list limit is unset', 'token.proposal_list_limit_unset');
   }
@@ -3533,7 +3533,7 @@ export class TokenService {
  *
  * Close consumes this fold. The read-time tally on `getProposal` stays a report.
  */
-export function foldTally(rows: Array<{ choice: VoteChoice; weight: string; n: string }>): {
+function foldTally(rows: Array<{ choice: VoteChoice; weight: string; n: string }>): {
   forWeight: Amount;
   againstWeight: Amount;
   abstainWeight: Amount;

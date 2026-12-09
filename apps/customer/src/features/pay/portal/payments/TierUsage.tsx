@@ -8,7 +8,7 @@ import { DateTime } from '../ui/DateTime';
 import { layoutCopy as c, portalCopy } from './copy';
 
 /** How much of a limit is used, 0 to 100. Exact bigint arithmetic; the bar is only a picture of it. */
-export function usagePercent(used: string | null, limit: string): number | null {
+function usagePercent(used: string | null, limit: string): number | null {
   if (used === null) return null;
   const cap = parseAmount(limit);
   if (cap <= 0n) return null;

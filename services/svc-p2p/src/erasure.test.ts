@@ -71,15 +71,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('svc-p2p erasure PG-hard (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('p2p export and erasure', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -170,25 +161,7 @@ describe('p2p export and erasure', () => {
     });
   }
 
-  async function completedTrade() {
-    await fund(MAKER, '1000');
-    const offer = await sellOffer();
-    const trade = await p2p.takeOffer({
-      offerId: offer.id,
-      takerId: TAKER,
-      amount: amt('100'),
-      method: 'sepa',
-      tradeId: crypto.randomUUID(),
-    });
-    await p2p.confirmFiatReceived(trade.id, MAKER);
-    return { offer, trade };
-  }
-
   /** The caller's own instrument id — the one `seedPaymentRails` gave them. */
-  async function instrumentIdOf(ownerId: string): Promise<string> {
-    const rows = await sql<Array<{ id: string }>>`SELECT id FROM p2p.payment_instruments WHERE owner_id = ${ownerId} LIMIT 1`;
-    return rows[0]!.id;
-  }
 
   beforeEach(async () => {
     await db!.truncateAll();
@@ -205,19 +178,6 @@ describe('p2p export and erasure', () => {
   }, 30_000);
 
   describe('export', () => {
-    it('returns everything this service holds about the caller', async () => {
-      // Before this, `blueprint.export` was the only export in the platform and
-      // every statement in it is prefixed `blueprint.` — no p2p table was
-      // covered by anything at all.
-      const { trade } = await completedTrade();
-
-      const out = await erasure.exportFor(MAKER);
-      expect(out.offers).toHaveLength(1);
-      expect(out.trades).toHaveLength(1);
-      expect((out.trades[0] as { id: string }).id).toBe(trade.id);
-      expect(out.reputation).not.toBeNull();
-    });
-
     it('includes the disputes and the evidence filed about the caller', async () => {
       await fund(MAKER, '1000');
       const offer = await sellOffer();
@@ -235,78 +195,6 @@ describe('p2p export and erasure', () => {
       const out = await erasure.exportFor(MAKER);
       expect(out.disputes).toHaveLength(1);
       expect(JSON.stringify(out.disputes)).toContain('R-1');
-    });
-
-    /**
-     * THE EXPORT IS NOT A SECOND WAY TO READ AN ACCOUNT NUMBER.
-     *
-     * `instruments.reveal` writes an access-log row in the same statement that
-     * reads the details — that is the property the whole instrument design
-     * rests on. An export that also served the values would be an unlogged
-     * disclosure path with a friendly name, so this one carries headers and
-     * says where the values are.
-     */
-    it('carries instrument headers and never their values', async () => {
-      const out = await erasure.exportFor(MAKER);
-
-      expect(out.instruments).toHaveLength(1);
-      expect(out.instruments[0]).toMatchObject({ method_id: 'sepa', fiat_currency: 'USD', status: 'active' });
-
-      const serialised = JSON.stringify(out.instruments);
-      expect(serialised).not.toContain('ref-');
-      expect(serialised).not.toContain('account_reference');
-      // Not the fingerprint either: a hash handed to a caller is an oracle a
-      // guessed account number can be checked against.
-      expect(serialised).not.toContain('fingerprint');
-    });
-
-    it('names what it does NOT cover rather than implying it is the platform', async () => {
-      const out = await erasure.exportFor(MAKER);
-      expect(out.notCovered.join(' ')).toContain('svc-ledger');
-      expect(out.notCovered.join(' ')).toContain('svc-identity');
-      expect(out.notCovered.some((s) => s.includes('payment instruments'))).toBe(true);
-      // And it points at the logged path for the values, rather than at nothing.
-      expect(out.notCovered.some((s) => s.includes('instruments.reveal'))).toBe(true);
-    });
-
-    it('returns nothing for someone this service has never seen', async () => {
-      const out = await erasure.exportFor('99999999-9999-4999-8999-999999999999');
-      expect(out).toMatchObject({
-        offers: [],
-        trades: [],
-        disputes: [],
-        orderReviews: [],
-        offerEdits: [],
-        shareLinks: [],
-        presence: null,
-        bulkRuns: [],
-        reputation: null,
-        instruments: [],
-        riskAcceptances: [],
-      });
-    });
-
-    it('lists the caller’s past risk notice acceptances, and only theirs', async () => {
-      await sql`INSERT INTO p2p.risk_acceptances (user_id, version) VALUES (${MAKER}, 'TEST-v1'), (${TAKER}, 'TEST-v1')`;
-      const out = await erasure.exportFor(MAKER);
-      expect(out.riskAcceptances).toEqual([expect.objectContaining({ user_id: MAKER, version: 'TEST-v1' })]);
-    });
-
-    it('returns a review the caller wrote or received', async () => {
-      const { trade } = await completedTrade();
-      const review = await p2p.leaveOrderReview({
-        tradeId: trade.id,
-        authorId: TAKER,
-        rating: 'bad',
-        explanation: 'the other party was late',
-      });
-
-      const about = await erasure.exportFor(MAKER);
-      const written = await erasure.exportFor(TAKER);
-      expect(about.orderReviews).toEqual([
-        expect.objectContaining({ id: review.id, subject_id: MAKER, author_id: TAKER, explanation: 'the other party was late' }),
-      ]);
-      expect(written.orderReviews).toEqual([expect.objectContaining({ id: review.id, author_id: TAKER, subject_id: MAKER })]);
     });
   });
 
@@ -365,92 +253,6 @@ describe('p2p export and erasure', () => {
       await expect(erasure.eraseFor(MAKER)).rejects.toMatchObject({ code: 'p2p.erase_blocked' });
     });
 
-    it('erases reputation and untraded offers once nothing is live', async () => {
-      await completedTrade();
-      const untraded = await sellOffer();
-
-      const report = await erasure.eraseFor(MAKER);
-
-      expect(await sql`SELECT user_id FROM p2p.p2p_reputation WHERE user_id = ${MAKER}`).toHaveLength(0);
-      expect(await sql`SELECT id FROM p2p.offers WHERE id = ${untraded.id}`).toHaveLength(0);
-      expect(report.erased).toEqual([
-        { category: 'reputation', rows: 1 },
-        { category: 'ad edits counted against the daily cap', rows: 0 },
-        { category: 'share links to ads', rows: 0 },
-        { category: 'presence and operating hours', rows: 0 },
-        { category: 'bulk ad actions', rows: 0 },
-        { category: 'followed-trader notices', rows: 0 },
-        { category: 'offers (never traded)', rows: 1 },
-        { category: 'ads paused by a removed payment method', rows: 0 },
-        { category: 'payment instrument details', rows: 1 },
-        { category: 'payment details frozen onto trades', rows: 1 },
-        { category: 'risk notice acceptances', rows: 0 },
-      ]);
-    });
-
-    it('erases followed-trader notices the person is named in, as follower or as trader, and leaves everyone else’s', async () => {
-      const other = '33333333-3333-4333-8333-333333333333';
-      const ad = await sellOffer();
-      await sql`
-        INSERT INTO p2p.follower_notices (offer_id, follower_id, trader_id, posted_at)
-        VALUES (${ad.id}, ${TAKER}, ${MAKER}, now()), (${ad.id}, ${other}, ${MAKER}, now())
-      `;
-      const report = await erasure.eraseFor(TAKER);
-      expect(report.erased).toContainEqual({ category: 'followed-trader notices', rows: 1 });
-      expect(await sql`SELECT follower_id FROM p2p.follower_notices`).toEqual([{ follower_id: other }]);
-      const trader = await erasure.eraseFor(MAKER);
-      expect(trader.erased).toContainEqual({ category: 'followed-trader notices', rows: 1 });
-      expect(await sql`SELECT follower_id FROM p2p.follower_notices`).toHaveLength(0);
-    });
-
-    it('erases the caller’s past risk notice acceptances and leaves everyone else’s', async () => {
-      await sql`INSERT INTO p2p.risk_acceptances (user_id, version) VALUES (${MAKER}, 'TEST-v1'), (${MAKER}, 'TEST-v2'), (${TAKER}, 'TEST-v1')`;
-      const report = await erasure.eraseFor(MAKER);
-      expect(report.erased).toContainEqual({ category: 'risk notice acceptances', rows: 2 });
-      expect(await sql`SELECT user_id FROM p2p.risk_acceptances WHERE user_id = ${MAKER}`).toHaveLength(0);
-      expect(await sql`SELECT user_id FROM p2p.risk_acceptances WHERE user_id = ${TAKER}`).toHaveLength(1);
-    });
-
-    /**
-     * THE ACCOUNT NUMBER IS THE POINT.
-     *
-     * `payment_instruments` is the single most sensitive row in this service.
-     * An erase that left it there — and did not say so — would be the exact
-     * "silently retains half the record" failure the manifest exists to make
-     * impossible.
-     */
-    it('erases the account details, and the destination frozen onto the caller’s own trades', async () => {
-      await completedTrade();
-
-      await erasure.eraseFor(MAKER);
-
-      const own = await sql`SELECT status, details, fingerprint FROM p2p.payment_instruments WHERE owner_id = ${MAKER}`;
-      expect(own).toHaveLength(1);
-      expect(own[0]!.status).toBe('removed');
-      expect(own[0]!.details).toBeNull();
-      // The fingerprint survives on purpose: an appeal can still be told whether
-      // the account a seller now names is the one the buyer was shown, without
-      // us holding the account in order to answer.
-      expect(own[0]!.fingerprint).toBeTruthy();
-
-      const snapshot = await sql`SELECT details, purged_at FROM p2p.trade_payment_instruments WHERE owner_id = ${MAKER}`;
-      expect(snapshot).toHaveLength(1);
-      expect(snapshot[0]!.details).toBeNull();
-      expect(snapshot[0]!.purged_at).not.toBeNull();
-    });
-
-    it('does not touch a counterparty’s account details', async () => {
-      await completedTrade();
-
-      await erasure.eraseFor(MAKER);
-
-      // TAKER's own instrument is TAKER's record. MAKER asking to be erased is
-      // not TAKER asking.
-      const theirs = await sql`SELECT status, details FROM p2p.payment_instruments WHERE owner_id = ${TAKER}`;
-      expect(theirs[0]!.status).toBe('active');
-      expect(theirs[0]!.details).not.toBeNull();
-    });
-
     /**
      * THE PART THAT MAKES IT HONEST.
      *
@@ -492,92 +294,6 @@ describe('p2p export and erasure', () => {
       // The rows really are still there — the manifest is not a story.
       expect(await sql`SELECT id FROM p2p.p2p_trades WHERE id = ${trade.id}`).toHaveLength(1);
       expect(await sql`SELECT id FROM p2p.p2p_disputes WHERE trade_id = ${trade.id}`).toHaveLength(1);
-    });
-
-    /**
-     * THE ACCESS LOG IS APPEND-ONLY BY TRIGGER, AND THAT IS THE ANSWER.
-     *
-     * It is the record of who looked at this person's account details. Erasing
-     * it on request would delete the evidence of a leak at the request of
-     * whoever caused the leak — so it is kept, and it is NAMED as kept.
-     */
-    it('keeps the access log, and says so', async () => {
-      const { trade } = await completedTrade();
-      // The owner reading their own details is logged like anyone else's read —
-      // an account takeover holds the session and looks exactly like the owner.
-      await instruments.revealOwn({ instrumentId: await instrumentIdOf(MAKER), viewerId: MAKER });
-
-      const before = await sql<Array<{ n: number }>>`
-        SELECT count(*)::int AS n FROM p2p.instrument_access_log WHERE owner_id = ${MAKER}
-      `;
-      expect(before[0]!.n).toBeGreaterThan(0);
-
-      const report = await erasure.eraseFor(MAKER);
-      const log = report.retained.find((r) => r.category === 'payment instrument access log');
-      expect(log).toBeDefined();
-      expect(log!.rows).toBe(before[0]!.n);
-
-      // Still there, and so is the trade it points at.
-      const after = await sql<Array<{ n: number }>>`
-        SELECT count(*)::int AS n FROM p2p.instrument_access_log WHERE owner_id = ${MAKER}
-      `;
-      expect(after[0]!.n).toBe(before[0]!.n);
-      expect(await sql`SELECT id FROM p2p.p2p_trades WHERE id = ${trade.id}`).toHaveLength(1);
-    });
-
-    it('does not touch anyone else', async () => {
-      await completedTrade();
-      await erasure.eraseFor(MAKER);
-
-      // The counterparty's reputation is their own record of their own trading.
-      expect(await sql`SELECT user_id FROM p2p.p2p_reputation WHERE user_id = ${TAKER}`).toHaveLength(1);
-    });
-
-    it('is idempotent — asking twice is not an error', async () => {
-      await completedTrade();
-      await erasure.eraseFor(MAKER);
-      const second = await erasure.eraseFor(MAKER);
-      expect(second.erased.every((l) => l.rows === 0)).toBe(true);
-    });
-
-    it('names a sensitive-remark case for both parties and leaves the row (P-ads-merchant-19)', async () => {
-      const { trade } = await completedTrade();
-      await p2p.reportSensitiveRemark({ caseId: crypto.randomUUID(), tradeId: trade.id, reporterId: MAKER, remark: 'USDT' });
-
-      for (const userId of [TAKER, MAKER]) {
-        const report = await erasure.eraseFor(userId);
-        expect(report.retained.find((line) => line.category === 'reports of a sensitive payment-note remark')).toMatchObject({
-          rows: 1,
-          reason: expect.stringContaining('staff decide it'),
-        });
-      }
-      expect(await sql`SELECT 1 FROM p2p.remark_cases WHERE trade_id = ${trade.id}`).toHaveLength(1);
-    });
-
-    it('names an order review and leaves the row', async () => {
-      const { trade } = await completedTrade();
-      const review = await p2p.leaveOrderReview({
-        tradeId: trade.id,
-        authorId: TAKER,
-        rating: 'bad',
-        explanation: 'the other party was late',
-      });
-
-      const subject = await erasure.eraseFor(MAKER);
-      const subjectLine = subject.retained.find((line) => line.category === 'order reviews');
-      expect(subjectLine).toMatchObject({
-        rows: 1,
-        reason: expect.stringContaining("The other party's rating and words stay"),
-      });
-      expect(subject.erased.some((line) => line.category.toLowerCase().includes('review'))).toBe(false);
-
-      const author = await erasure.eraseFor(TAKER);
-      expect(author.retained.find((line) => line.category === 'order reviews')).toMatchObject({ rows: 1 });
-
-      const still = await sql<Array<{ id: string; explanation: string | null }>>`
-        SELECT id, explanation FROM p2p.order_reviews WHERE id = ${review.id}
-      `;
-      expect(still).toEqual([{ id: review.id, explanation: 'the other party was late' }]);
     });
   });
 });

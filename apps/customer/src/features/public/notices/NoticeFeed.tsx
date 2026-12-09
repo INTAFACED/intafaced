@@ -61,7 +61,7 @@ function NoticeCard({ notice, link }: { notice: Notice; link: boolean }) {
 }
 
 /** The list, given rows already read. Empty is a plain statement, never a sample. */
-export function NoticeList({ notices }: { notices: readonly Notice[] }) {
+function NoticeList({ notices }: { notices: readonly Notice[] }) {
   const { t } = noticeFeedCopy.useCopy();
   const rows = feedNotices(notices);
   if (rows.length === 0)
@@ -87,7 +87,7 @@ export function NoticeList({ notices }: { notices: readonly Notice[] }) {
   );
 }
 
-export function NoticeMissing() {
+function NoticeMissing() {
   const { t } = noticeFeedCopy.useCopy();
   return (
     <section className="lt-empty" role="status">

@@ -8,21 +8,6 @@ import type { Offer, Reputation, TakeQuote, Trade } from '../schemas';
 export type OrderBucket = 'active' | 'disputed' | 'completed' | 'cancelled';
 export type OrderFilter = OrderBucket | 'all';
 
-export function orderBucket(trade: Pick<Trade, 'status'>): OrderBucket {
-  switch (trade.status) {
-    case 'created':
-    case 'escrowed':
-    case 'fiat_sent':
-      return 'active';
-    case 'disputed':
-      return 'disputed';
-    case 'released':
-      return 'completed';
-    case 'cancelled':
-      return 'cancelled';
-  }
-}
-
 export type StepId = 'created' | 'escrowed' | 'fiat_sent' | 'closed';
 export type StepState = 'done' | 'current' | 'pending' | 'unknown' | 'stopped';
 export type Role = 'buyer' | 'seller' | 'observer';
@@ -41,7 +26,7 @@ export interface EscrowView {
 
 type TradeFacts = Pick<Trade, 'status' | 'resolution' | 'buyerId' | 'sellerId' | 'escrowedAt'> & Partial<Pick<Trade, 'escrowKind'>>;
 
-export function roleIn(trade: Pick<Trade, 'buyerId' | 'sellerId'>, userId: string | null): Role {
+function roleIn(trade: Pick<Trade, 'buyerId' | 'sellerId'>, userId: string | null): Role {
   if (!userId) return 'observer';
   if (trade.buyerId === userId) return 'buyer';
   return trade.sellerId === userId ? 'seller' : 'observer';
@@ -538,7 +523,7 @@ export function takeFailureKind(failure: { reason: string; code?: string; status
 }
 
 /** Did the order come back priced differently from the quote the customer reviewed? */
-export const tradeMovedFromQuote = (trade: Pick<Trade, 'price' | 'fiatAmount'>, quote: Pick<TakeQuote, 'price' | 'fiatAmount'>): boolean =>
+const tradeMovedFromQuote = (trade: Pick<Trade, 'price' | 'fiatAmount'>, quote: Pick<TakeQuote, 'price' | 'fiatAmount'>): boolean =>
   !same(trade.price, quote.price) || !same(trade.fiatAmount, quote.fiatAmount);
 
 /**

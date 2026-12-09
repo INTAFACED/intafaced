@@ -59,7 +59,7 @@ function assertPricingHistoryLimit(limit: number | undefined): number {
  * adding a name here is how we keep Doctrine 5 honest when a future PR tries
  * to "just wire Stripe".
  */
-export const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
+const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
   'hyperswitch',
   '@juspay/hyperswitch',
   'juspay',

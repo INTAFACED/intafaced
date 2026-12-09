@@ -237,7 +237,7 @@ export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResu
 }
 
 /** Every figure the service returned for this take, as the taker sees it. Nothing is computed here. */
-export function TakeQuoteDetails({ offer, quote }: { offer: Pick<Offer, 'side' | 'asset' | 'fiatCurrency'>; quote: TakeQuote }) {
+function TakeQuoteDetails({ offer, quote }: { offer: Pick<Offer, 'side' | 'asset' | 'fiatCurrency'>; quote: TakeQuote }) {
   const { t } = p2pDepth.useCopy();
   const buying = takerRole(offer) === 'buyer';
   const fee = t('quoteFeeValue', { fee: displayAmount(quote.fee), asset: offer.asset, percent: feePercent(quote.feeBps) });

@@ -13,7 +13,6 @@ import {
 } from './store.js';
 
 export type { ScreeningAnswer, ScreeningCaseRecord, ScreeningCaseStore, ScreeningSubjectKind };
-export { screeningSubjectKey };
 
 /** Who is being screened. A supplier is asked about this subject; the answer never leaves a name or address in a case. */
 export interface ScreeningSubject {

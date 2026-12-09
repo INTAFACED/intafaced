@@ -43,7 +43,7 @@ import type { OrderStatus } from './types.js';
 import { spotOrderMove } from './order-status.js';
 
 /** Wire state for matching — three values, not trade's six-status enum. */
-export function mapOrderStatusToCounterpartState(status: OrderStatus): CounterpartOrder['state'] {
+function mapOrderStatusToCounterpartState(status: OrderStatus): CounterpartOrder['state'] {
   if (status === 'pending') return 'pending';
   if (status === 'open' || status === 'recovery_required' || status === 'hold_unknown') return 'open';
   return 'terminal';
@@ -68,7 +68,7 @@ export interface TradeOrderClaim {
 }
 
 /** Build the engine-facing claim. `funded` is hold > 0 only. */
-export function toCounterpartOrder(claim: TradeOrderClaim): CounterpartOrder {
+function toCounterpartOrder(claim: TradeOrderClaim): CounterpartOrder {
   const funded = claim.holdAmount > 0n;
   const detail = funded
     ? `hold=${formatAmount(claim.holdAmount)} ${claim.holdAsset} status=${claim.status}`
@@ -105,7 +105,7 @@ export interface LocalReconcilePlan {
  * Open+unfunded may be marked auto by the engine; we still refuse to delete
  * open rows here (unit: auto-delete only unfunded **pending**).
  */
-export function planLocalActions(report: ReconcileReport, claimsById: ReadonlyMap<string, TradeOrderClaim>): LocalReconcilePlan {
+function planLocalActions(report: ReconcileReport, claimsById: ReadonlyMap<string, TradeOrderClaim>): LocalReconcilePlan {
   const deleteUnfundedPendingIds: string[] = [];
   const refusals: ReconcileFinding[] = [];
   const autoNonDelete: ReconcileFinding[] = [];
@@ -149,7 +149,7 @@ export interface MarketIdDriftReport {
 }
 
 /** Pure set diff — sorted ids for stable logs/tests. Never invents members. */
-export function diffMarketIds(tradeIds: readonly string[], engineIds: readonly string[]): MarketIdDriftReport {
+function diffMarketIds(tradeIds: readonly string[], engineIds: readonly string[]): MarketIdDriftReport {
   const trade = new Set(tradeIds);
   const engine = new Set(engineIds);
   const onlyInTrade = [...trade].filter((id) => !engine.has(id)).sort();

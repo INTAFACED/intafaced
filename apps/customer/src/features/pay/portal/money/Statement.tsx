@@ -41,7 +41,7 @@ function SignedAmount({
   );
 }
 
-export function statementColumns(t: Words, test: boolean, showRunning: boolean) {
+function statementColumns(t: Words, test: boolean, showRunning: boolean) {
   return [
     { header: t('mnColWhen'), cell: (l: StatementLine) => <DateTime value={l.at} /> },
     {

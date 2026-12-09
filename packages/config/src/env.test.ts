@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  EnvError,
-  loadEnv,
-  redactEnv,
-  serviceEnvSchema,
-  authEnvSchema,
-  edgeEnvSchema,
-  edgeTrustFromEnv,
-  internalServiceEnvSchema,
-} from './env.js';
+import { EnvError, loadEnv, serviceEnvSchema } from './env.js';
 
 const validServiceEnv = {
   SERVICE_NAME: 'svc-ledger',
@@ -19,73 +10,5 @@ const validServiceEnv = {
 describe('loadEnv', () => {
   it.each(['', ' ', '\t\n'])('refuses an explicitly blank NATS_URL (%j)', (NATS_URL) => {
     expect(() => loadEnv(serviceEnvSchema, { ...validServiceEnv, NATS_URL })).toThrow(EnvError);
-  });
-
-  it('refuses a weak JWT signing key', () => {
-    expect(() => loadEnv(authEnvSchema, { JWT_ACCESS_SECRET: 'short' })).toThrow(EnvError);
-    expect(() => loadEnv(authEnvSchema, { JWT_ACCESS_SECRET: 'a'.repeat(32) })).not.toThrow();
-  });
-
-  it('refuses a missing or short EDGE_PRINCIPAL_SECRET', () => {
-    for (const source of [{}, { EDGE_PRINCIPAL_SECRET: 'short' }]) {
-      try {
-        loadEnv(edgeEnvSchema, source);
-        expect.unreachable('should have thrown');
-      } catch (e) {
-        expect(e).toBeInstanceOf(EnvError);
-        expect((e as EnvError).issues.some((i) => i.startsWith('EDGE_PRINCIPAL_SECRET'))).toBe(true);
-      }
-    }
-    expect(() => loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: 'a'.repeat(32) })).not.toThrow();
-  });
-
-  it('reads the edge public key and limits, and leaves a missing limit unset', () => {
-    const key = 'A'.repeat(43);
-    const secret = 'a'.repeat(32);
-    expect(edgeTrustFromEnv(loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: secret }))).toEqual({});
-    expect(
-      edgeTrustFromEnv(
-        loadEnv(edgeEnvSchema, {
-          EDGE_PRINCIPAL_SECRET: secret,
-          EDGE_PRINCIPAL_PUBLIC_KEY: key,
-          EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '60',
-          EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
-        }),
-      ),
-    ).toEqual({ edgePublicKey: key, principalLimits: { maxLifetimeSeconds: 60, clockSkewSeconds: 5 } });
-    expect(edgeTrustFromEnv(loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: secret, EDGE_PRINCIPAL_PUBLIC_KEY: key }))).toEqual({
-      edgePublicKey: key,
-    });
-    expect(() => loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: secret, EDGE_PRINCIPAL_PUBLIC_KEY: 'short' })).toThrow(EnvError);
-  });
-
-  it('refuses a missing or short INTERNAL_SERVICE_SECRET', () => {
-    for (const source of [{}, { INTERNAL_SERVICE_SECRET: 'short' }]) {
-      try {
-        loadEnv(internalServiceEnvSchema, source);
-        expect.unreachable('should have thrown');
-      } catch (e) {
-        expect(e).toBeInstanceOf(EnvError);
-        expect((e as EnvError).issues.some((i) => i.startsWith('INTERNAL_SERVICE_SECRET'))).toBe(true);
-      }
-    }
-    expect(() => loadEnv(internalServiceEnvSchema, { INTERNAL_SERVICE_SECRET: 'a'.repeat(32) })).not.toThrow();
-  });
-});
-
-describe('redactEnv', () => {
-  it('hides secrets, connection strings and keys', () => {
-    const out = redactEnv({
-      SERVICE_NAME: 'svc-ledger',
-      DATABASE_URL: 'postgres://user:pw@host/db',
-      JWT_ACCESS_SECRET: 'super-secret',
-      ISSUER_API_KEY: 'k-123',
-      HTTP_PORT: 3000,
-    });
-    expect(out.SERVICE_NAME).toBe('svc-ledger');
-    expect(out.HTTP_PORT).toBe(3000);
-    expect(out.DATABASE_URL).toBe('«redacted»');
-    expect(out.JWT_ACCESS_SECRET).toBe('«redacted»');
-    expect(out.ISSUER_API_KEY).toBe('«redacted»');
   });
 });

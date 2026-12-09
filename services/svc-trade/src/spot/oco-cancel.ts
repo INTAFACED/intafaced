@@ -22,16 +22,9 @@ export function ocoSiblingIds(parentId: string): readonly [string, string] {
   return [`${parentId}:tp`, `${parentId}:sl`];
 }
 
-export function ocoSiblingsLive(orders: readonly { readonly orderId: string }[], parentId: string): boolean {
+function ocoSiblingsLive(orders: readonly { readonly orderId: string }[], parentId: string): boolean {
   const [tp, sl] = ocoSiblingIds(parentId);
   return orders.some((row) => row.orderId === tp || row.orderId === sl);
-}
-
-export function matchingOcoCancelRefuse(
-  rejected: { readonly code: string; readonly message?: string } | null | undefined,
-): TradeError | null {
-  if (rejected?.code !== OCO_SIBLING_TERMINAL) return null;
-  return new TradeError('an OCO sibling is already terminal; trade does not invent a trigger', 'trade.oco_sibling_terminal');
 }
 
 export function withOcoCancel(Base: typeof TradeService): typeof TradeService {

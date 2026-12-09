@@ -5,7 +5,7 @@
  * ruling. Emitting eta / dueAt / slaMinutes would invent that promise.
  */
 
-export const QUEUE_TIMING_KIND = 'score_not_promise' as const;
+const QUEUE_TIMING_KIND = 'score_not_promise' as const;
 
 export type QueueTimingHonesty = {
   readonly timingKind: typeof QUEUE_TIMING_KIND;

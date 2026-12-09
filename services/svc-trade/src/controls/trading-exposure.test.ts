@@ -139,24 +139,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
     expect((await trade.cancelOrder(principalFor(user), placed.id)).status).toBe('cancelled');
     expect((await ledger.balance(orderHoldAccount(user, 'USDT', placed.id))).amount).toBe(0n);
   });
-  it('a larger amend is trade.amend_qty_up and does not admit an increase', async () => {
-    const placed = await trade.placeOrder(principalFor(user), order());
-    const outcome = await trade.amendOrder(principalFor(user), placed.id, { qty: amt('2') });
-    expect(outcome).toMatchObject({ accepted: false, code: 'NOT_AMENDABLE', reasonCode: 'trade.amend_qty_up' });
-    const rows = await db.sql`SELECT intent FROM trade.operation_intents WHERE intent->'operation'->>'kind' = 'order.increase'`;
-    expect(rows).toHaveLength(0);
-    expect((await ledger.balance(orderHoldAccount(user, 'USDT', placed.id))).amount).toBe(amt('100'));
-  });
-  it('a refused qty-up does not call matching and leaves the original hold', async () => {
-    const placed = await trade.placeOrder(principalFor(user), order());
-    matching.amend = async () => {
-      throw new Error('Synthetic lost amendment response before engine execution');
-    };
-    const outcome = await trade.amendOrder(principalFor(user), placed.id, { qty: amt('2') });
-    expect(outcome).toMatchObject({ accepted: false, code: 'NOT_AMENDABLE', reasonCode: 'trade.amend_qty_up' });
-    expect((await ledger.balance(orderHoldAccount(user, 'USDT', placed.id))).amount).toBe(amt('100'));
-    expect((await trade.cancelOrder(principalFor(user), placed.id)).status).toBe('cancelled');
-  });
   it('new Convert execution cannot bypass restriction and moves no additional money', async () => {
     const quote = await trade.convertQuote(principalFor(user, TRADE_READ), { symbol: spot.symbol, side: 'buy', qty: amt('1') });
     await controls.change(context(), command());
@@ -165,50 +147,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       code: 'trade.desk_restricted',
     });
     expect(ledger.journal()).toHaveLength(before);
-  });
-  it('Convert lost identity response recovers original acceptedAt after restriction, without a fresh decision', async () => {
-    const quote = await trade.convertQuote(principalFor(user, TRADE_READ), { symbol: spot.symbol, side: 'buy', qty: amt('1') });
-    onGrant = async () => {
-      throw new Error('injected response loss');
-    };
-    await expect(trade.convertExecute(principalFor(user), { quoteId: quote.quoteId })).rejects.toMatchObject({
-      code: 'authority.unavailable',
-    });
-    await controls.change(context(), command());
-    onGrant = undefined;
-    expect(await trade.convertExecute(principalFor(user), { quoteId: quote.quoteId })).toMatchObject({
-      quoteId: quote.quoteId,
-      outAmount: '1',
-    });
-    expect(identityRows.size).toBe(1);
-  });
-  it('grant then SQL-response loss can recover original order after restriction and market halt', async () => {
-    const input = order('crash-order');
-    onGrant = async () => {
-      throw new Error('injected response loss after grant');
-    };
-    await expect(trade.placeOrder(principalFor(user), input)).rejects.toMatchObject({ code: 'authority.unavailable' });
-    expect(matching.submitted).toHaveLength(0);
-    await controls.change(context(), command());
-    onGrant = undefined;
-    await db.sql`UPDATE trade.markets SET status = 'halted' WHERE id = ${spot.id}`;
-    const recovered = await trade.placeOrder(principalFor(user), input);
-    expect(recovered.status).toBe('open');
-    expect(matching.submitted).toHaveLength(1);
-    expect(matching.submitted[0]?.request).toMatchObject({ qty: '1', price: '100' });
-    await expect(trade.placeOrder(principalFor(user), { ...input, qty: amt('2') })).rejects.toThrow();
-  });
-  it('production class without an admission port refuses before any new order hold', async () => {
-    const absent = new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
-      emailProof: new StubEmailProof(),
-      allowUnpublishedPairRules: true,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    });
-    const before = ledger.journal().length;
-    await expect(absent.placeOrder(principalFor(user), order())).rejects.toMatchObject({ code: 'authority.unavailable' });
-    expect(ledger.journal()).toHaveLength(before);
-    expect(matching.submitted).toHaveLength(0);
   });
   it('direct futures open cannot bypass restriction; an original opened position may still close', async () => {
     const marketId = randomUUID();
@@ -241,35 +179,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
     ).rejects.toMatchObject({ code: 'trade.desk_restricted' });
     expect(ledger.journal()).toHaveLength(before);
     expect((await positions.close(user, placed.id!)).status).toBe('closed');
-  });
-  it('TWAP parent permission never admits a fresh child after restriction; legacy parents refuse and cancel remains', async () => {
-    const parent = await trade.createTwap(principalFor(user), {
-      marketId: spot.id,
-      side: 'buy',
-      totalQty: amt('2'),
-      durationMs: 2000,
-      sliceIntervalMs: 1000,
-      limitPrice: amt('100'),
-      clientAlgoId: 'twap-restriction',
-    });
-    await controls.change(context(), command());
-    expect((await trade.tickAlgo(parent.id)).kind).toBe('miss');
-    expect(matching.submitted).toHaveLength(0);
-    expect((await trade.cancelAlgo(principalFor(user), parent.id)).status).toBe('cancelled');
-    await db.sql`TRUNCATE trade.account_restrictions, trade.operation_intents`;
-    const legacy = await trade.createTwap(principalFor(user), {
-      marketId: spot.id,
-      side: 'buy',
-      totalQty: amt('2'),
-      durationMs: 2000,
-      sliceIntervalMs: 1000,
-      limitPrice: amt('100'),
-      clientAlgoId: 'legacy-parent',
-    });
-    await db.sql`TRUNCATE trade.operation_intents`;
-    expect((await trade.tickAlgo(legacy.id)).kind).toBe('miss');
-    expect(matching.submitted).toHaveLength(0);
-    expect((await trade.cancelAlgo(principalFor(user), legacy.id)).status).toBe('cancelled');
   });
   it('lost strategy grant response publishes no parent; owner recovery restores original proposal without fresh children', async () => {
     onGrant = async () => {

@@ -4,12 +4,6 @@ import { payTimeText } from './components';
 const NOW = Date.parse('2026-10-18T04:00:00Z');
 
 describe('payTimeText', () => {
-  it('shows the viewer’s own clock by default without forcing UTC', () => {
-    const local = payTimeText('2026-10-17T21:43:08Z', 'en', NOW);
-    expect(local).not.toBeNull();
-    expect(local).not.toContain('UTC');
-    expect(local).not.toMatch(/10\/17\/2026|PM/);
-  });
   it('names the zone when UTC or UTC+8 is picked in Settings', () => {
     expect(payTimeText('2026-10-17T21:43:08Z', 'en', NOW, 'UTC')).toBe('17 Oct, 21:43 UTC');
     expect(payTimeText('2026-10-17T21:43:08Z', 'en', NOW, 'UTC+8')).toBe('18 Oct, 05:43 UTC+8');

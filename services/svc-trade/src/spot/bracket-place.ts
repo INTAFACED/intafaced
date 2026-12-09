@@ -73,11 +73,11 @@ function triggerOf(raw: unknown): Amount | null {
   }
 }
 
-export function wantsBracket(rec: { readonly bracket?: boolean }): boolean {
+function wantsBracket(rec: { readonly bracket?: boolean }): boolean {
   return rec.bracket === true;
 }
 
-export function wantsOto(rec: { readonly oto?: boolean }): boolean {
+function wantsOto(rec: { readonly oto?: boolean }): boolean {
   return rec.oto === true;
 }
 
@@ -87,18 +87,18 @@ export function readEntry(order: { readonly type?: string; readonly price?: Amou
   return order.price;
 }
 
-export function entryRefuse(order: { readonly type?: string; readonly price?: Amount | null }, name = 'a bracket'): TradeError | null {
+function entryRefuse(order: { readonly type?: string; readonly price?: Amount | null }, name = 'a bracket'): TradeError | null {
   if (order.type === 'market') return null;
   if (readEntry(order) !== null) return null;
   return new TradeError(`${name} entry is missing; trade does not invent a trigger`, 'trade.missing_price');
 }
 
-export function takeProfitRefuse(takeProfit: Amount | null): TradeError | null {
+function takeProfitRefuse(takeProfit: Amount | null): TradeError | null {
   if (takeProfit !== null) return null;
   return new TradeError('a bracket take-profit is missing; trade does not invent a trigger', 'trade.missing_stop_price');
 }
 
-export function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
+function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
   if (stopLoss !== null) return null;
   return new TradeError('a bracket stop-loss is missing; trade does not invent a trigger', 'trade.missing_stop_price');
 }
@@ -194,7 +194,7 @@ export function exitClientOrderId(entryId: string): string {
   return `bracket:${entryId}:exit`;
 }
 
-export function otoCloseClientOrderId(entryId: string): string {
+function otoCloseClientOrderId(entryId: string): string {
   return `oto:${entryId}:close`;
 }
 

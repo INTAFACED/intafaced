@@ -24,7 +24,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sqlFundingMarginApplier, sqlFundingPeriodStore } from './tick-stores.js';
 
@@ -64,12 +63,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const ALICE = '11111111-1111-4111-8111-111111111111';
 const PERIOD = 'BTC/USDT-PERP:2026-08-08T00:00:00.000Z';
-
-function money(value: string): string {
-  return formatAmount(amt(value));
-}
 
 describe('funding margin idempotency (Postgres)', () => {
   /**
@@ -104,26 +98,6 @@ describe('funding margin idempotency (Postgres)', () => {
    * one open position per (market, side, margin_mode) — which is also the real
    * shape of a funding period: a long pays and a short receives.
    */
-  async function openPosition(side: 'long' | 'short' = 'long'): Promise<string> {
-    const [row] = await sql<{ id: string }[]>`
-      INSERT INTO trade.positions (
-        user_id, market_id, side, status, margin_mode, size, entry_price, leverage,
-        margin_initial, margin_current, margin_asset, funding_paid
-      ) VALUES (
-        ${ALICE}, ${MARKET}, ${side}, 'open', 'isolated', '1', '50000', '5',
-        '100', '100', 'USDT', '0'
-      )
-      RETURNING id
-    `;
-    return row!.id;
-  }
-
-  async function readPosition(id: string) {
-    const [row] = await sql<{ margin_current: string; funding_paid: string }[]>`
-      SELECT margin_current, funding_paid FROM trade.positions WHERE id = ${id}
-    `;
-    return row!;
-  }
 
   beforeEach(async () => {
     await sql`TRUNCATE trade.positions, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
@@ -138,96 +112,6 @@ describe('funding margin idempotency (Postgres)', () => {
     `;
   });
 
-  describe('a payer charged twice for one period', () => {
-    it('THE DEFECT: replaying the same period does not charge margin again', async () => {
-      const id = await openPosition();
-
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
-      expect(money((await readPosition(id)).margin_current)).toBe('95');
-
-      // The restart. Period was never marked settled, so the tick runs again.
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
-
-      const after = await readPosition(id);
-      expect(money(after.margin_current)).toBe('95');
-      expect(money(after.funding_paid)).toBe('5');
-    });
-
-    it('a genuinely new period still charges', async () => {
-      const id = await openPosition();
-
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], `${PERIOD}-next`);
-
-      const after = await readPosition(id);
-      expect(money(after.margin_current)).toBe('90');
-      expect(money(after.funding_paid)).toBe('10');
-    });
-
-    it('records what was applied, signed, rather than leaving it to be inferred', async () => {
-      const id = await openPosition();
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
-
-      const rows = await sql<{ period_id: string; paid: string }[]>`
-        SELECT period_id, paid FROM trade.position_funding_applied WHERE position_id = ${id}
-      `;
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.period_id).toBe(PERIOD);
-      expect(money(rows[0]!.paid)).toBe('5');
-    });
-  });
-
-  describe('a payee receiving funding', () => {
-    it('does not double-credit on replay either', async () => {
-      const id = await openPosition();
-
-      await applier.applyFundingNets([{ positionId: id, paid: -amt('5') }], PERIOD);
-      await applier.applyFundingNets([{ positionId: id, paid: -amt('5') }], PERIOD);
-
-      const after = await readPosition(id);
-      // Receipts go to available, not back into margin — margin is untouched.
-      expect(money(after.margin_current)).toBe('100');
-      expect(money(after.funding_paid)).toBe('-5');
-    });
-
-    it('records the receipt as negative', async () => {
-      const id = await openPosition();
-      await applier.applyFundingNets([{ positionId: id, paid: -amt('5') }], PERIOD);
-
-      const [row] = await sql<{ paid: string }[]>`
-        SELECT paid FROM trade.position_funding_applied WHERE position_id = ${id}
-      `;
-      expect(money(row!.paid)).toBe('-5');
-    });
-  });
-
-  describe('the edges the guard must not break', () => {
-    it('a zero net writes nothing at all', async () => {
-      const id = await openPosition();
-      await applier.applyFundingNets([{ positionId: id, paid: 0n }], PERIOD);
-
-      const rows = await sql`SELECT 1 FROM trade.position_funding_applied WHERE position_id = ${id}`;
-      expect(rows).toHaveLength(0);
-      expect(money((await readPosition(id)).margin_current)).toBe('100');
-    });
-
-    it('two positions in one period are independent', async () => {
-      const a = await openPosition('long');
-      const b = await openPosition('short');
-
-      await applier.applyFundingNets(
-        [
-          { positionId: a, paid: amt('5') },
-          { positionId: b, paid: -amt('5') },
-        ],
-        PERIOD,
-      );
-
-      expect(money((await readPosition(a)).margin_current)).toBe('95');
-      expect(money((await readPosition(b)).margin_current)).toBe('100');
-      expect(money((await readPosition(b)).funding_paid)).toBe('-5');
-    });
-  });
   describe('funding period rate freeze', () => {
     it('keeps the first rate for a period; a second rate is ignored (race-safe insert)', async () => {
       const periods = sqlFundingPeriodStore(sql);

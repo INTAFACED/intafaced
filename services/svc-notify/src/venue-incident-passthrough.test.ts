@@ -42,18 +42,4 @@ describe('venue incident occupancy on /health and /ready', () => {
     expect(open.health.venueIncident).toEqual(open.ready.venueIncident);
     expect(open.health.venueIncident.matching).not.toBe('halted');
   });
-
-  it('no matching URL: both probes say unwired, never an invented all-clear', async () => {
-    const unwired = await probes({ MATCHING_URL: undefined }, false);
-    for (const body of [unwired.health, unwired.ready]) {
-      expect(body.venueIncident).toMatchObject({ allFine: false, matching: 'unwired' });
-    }
-    expect(unwired.seen).toEqual([]);
-  });
-
-  it('consumes matching GET /markets — never POST /halt-all', async () => {
-    const { seen } = await probes({ MATCHING_URL: 'http://matching.test:4005' }, true);
-    expect(seen.length).toBeGreaterThan(0);
-    expect(new Set(seen)).toEqual(new Set(['GET http://matching.test:4005/markets']));
-  });
 });

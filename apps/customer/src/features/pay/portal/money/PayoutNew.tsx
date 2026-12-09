@@ -130,7 +130,7 @@ function clearingWords<R>(t: T, result: Extract<ApiResult<R>, { ok: false }>): A
 }
 
 /** Nothing can be started: say whether that is because requests are waiting for a second person, and link to them. */
-export function NoPayable({ waitingN }: { waitingN: number }) {
+function NoPayable({ waitingN }: { waitingN: number }) {
   const { t } = mc.useCopy();
   return waitingN > 0 ? (
     <Empty title={t('pnWaitingTitle')} action={<LinkButton href="/pay/approvals?status=pending">{t('pnWaitingAction')}</LinkButton>}>

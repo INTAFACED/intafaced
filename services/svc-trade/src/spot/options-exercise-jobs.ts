@@ -22,9 +22,6 @@ import type { MarketKind } from './types.js';
 export {
   OPTIONS_FIXING_UNCONFIGURED,
   OPTIONS_SETTLEMENT_LAW_UNSET,
-  optionsAssignmentIdFor,
-  optionsExerciseIdFor,
-  optionsExpiryIdFor,
   optionsOutcomeIdFor,
   runOptionsExerciseJob,
 } from './options-exercise.js';

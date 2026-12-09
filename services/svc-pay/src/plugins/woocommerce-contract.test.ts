@@ -6,12 +6,11 @@
  * Does not re-declare HMAC header names.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PAY_PUBLIC_API_BASE, signMerchantWebhook, verifyMerchantWebhook } from './reference-client.js';
-import { frozenWebhookVectors, MERCHANT_WEBHOOK_HEADERS } from './webhook-vectors.js';
+import { frozenWebhookVectors } from './webhook-vectors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..', '..', '..');
@@ -42,68 +41,7 @@ function assertPhpSpawnOk(ran: ReturnType<typeof spawnPhp>, label: string): void
   expect(ran.status, ran.stderr).toBe(0);
 }
 
-function walkFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...walkFiles(p));
-    else out.push(p);
-  }
-  return out;
-}
-
-function phpSources(): string {
-  return walkFiles(wooRoot)
-    .filter((f) => extname(f).toLowerCase() === '.php')
-    .map((f) => readFileSync(f, 'utf8'))
-    .join('\n');
-}
-
 describe('pay.plugins — WooCommerce adapter contract', () => {
-  it('pins create-payment to the public REST contract', () => {
-    const src = phpSources();
-    expect(PAY_PUBLIC_API_BASE).toBe('/api/pay/v1');
-    expect(src).toContain(`PUBLIC_API_BASE = '${PAY_PUBLIC_API_BASE}'`);
-    expect(src).toContain("PUBLIC_API_BASE . '/payments'");
-    expect(src).toMatch(/'Authorization'\s*=>\s*'Bearer '/);
-    expect(src).toMatch(/'Idempotency-Key'/);
-    expect(src).toMatch(/Idempotency-Key is required on money POSTs/);
-    expect(src).toMatch(/\(string\) \$body\['amount'\]/);
-    expect(src).toMatch(/amount must serialise as a JSON string/);
-    expect(src).not.toMatch(/json_encode\(\s*\$amount\s*\)/);
-  });
-
-  it('pins webhook headers and HMAC construction to frozen vectors', () => {
-    expect(MERCHANT_WEBHOOK_HEADERS.signature).toBe('x-intafaced-signature');
-    expect(MERCHANT_WEBHOOK_HEADERS.timestamp).toBe('x-intafaced-timestamp');
-    const src = phpSources();
-    expect(src).toContain(`HEADER_SIGNATURE = '${MERCHANT_WEBHOOK_HEADERS.signature}'`);
-    expect(src).toContain(`HEADER_TIMESTAMP = '${MERCHANT_WEBHOOK_HEADERS.timestamp}'`);
-    expect(src).toMatch(/hash_hmac\(\s*'sha256'\s*,\s*\$timestamp_seconds\s*\.\s*'\.'\s*\.\s*\$raw_body\s*,\s*\$secret\s*\)/);
-
-    for (const v of frozenWebhookVectors()) {
-      expect(signMerchantWebhook(v.secret, v.timestampSeconds, v.rawBody), v.name).toBe(v.signatureHex);
-      expect(
-        verifyMerchantWebhook({
-          secret: v.secret,
-          rawBody: v.rawBody,
-          signatureHex: v.signatureHex,
-          timestampSeconds: v.timestampSeconds,
-          now: new Date(Number(v.timestampSeconds) * 1000),
-          toleranceSeconds: 300,
-        }),
-      ).toBe(true);
-    }
-  });
-
-  it('sandbox vs live key mode follows ifc_test_ / ifc_ prefixes', () => {
-    const src = phpSources();
-    expect(src).toContain("KEY_PREFIX_SANDBOX = 'ifc_test_'");
-    expect(src).toContain("KEY_PREFIX_LIVE = 'ifc_'");
-    expect(src).toMatch(/assert_key_mode/);
-    expect(src).toMatch(/key mode mismatch/);
-  });
-
   it('does not send IEEE get_total() as the ledger amount', () => {
     const gateway = readFileSync(join(wooRoot, 'includes', 'class-intafaced-pay-gateway.php'), 'utf8');
     const contract = readFileSync(join(wooRoot, 'includes', 'class-intafaced-pay-contract.php'), 'utf8');

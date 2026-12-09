@@ -19,7 +19,7 @@ import type { IndexerPublicHttpDeps } from '../public-http.js';
 export const BOOT_EDGE_SECRET = 'svc-indexer-boot-placeholder-edge-secret-long';
 
 /** A complete operator environment for a boot. Fixture values only. */
-export const BOOT_ENV: Readonly<Record<string, string>> = {
+const BOOT_ENV: Readonly<Record<string, string>> = {
   DATABASE_URL: 'postgres://u:p@127.0.0.1:1/intafaced_indexer_test',
   DATABASE_POOL_MAX: '2',
   EDGE_PRINCIPAL_SECRET: BOOT_EDGE_SECRET,

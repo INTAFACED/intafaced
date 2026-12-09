@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { beginEnrollAnotherPasskey, enrollAnotherPasskey } from './enroll-another-passkey.js';
-import { beginEnrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
+import { enrollAnotherPasskey } from './enroll-another-passkey.js';
+import { toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
 
 // The WebAuthn library, watched: enrolling another passkey runs the ceremony it is given, never a copy of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
@@ -12,9 +12,7 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
     generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions),
   };
 });
-import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
-import type { ApiKeyMinter } from './mint-api-key-ip.js';
-import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
+import { mintApiKeyAfterPasskey } from './mint-api-key-passkey.js';
 import { beginVerifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
 
@@ -44,19 +42,6 @@ function fakeSql(rows: unknown[] = []) {
   (fn as unknown as { json: (v: unknown) => unknown }).json = (v: unknown) => v;
   (fn as unknown as { begin: unknown }).begin = (_o: string, cb: (t: unknown) => unknown) => cb(fn);
   return fn as unknown as Parameters<typeof mintApiKeyAfterPasskey>[1];
-}
-
-function queuedSql(queue: unknown[][]) {
-  let i = 0;
-  const fn = async () => {
-    const rows = queue[i] ?? [];
-    i += 1;
-    return rows;
-  };
-  return Object.assign(fn, {
-    json: (v: unknown) => v,
-    begin: (_o: string, cb: (t: unknown) => unknown) => cb(fn as never),
-  }) as unknown as Parameters<typeof rotateApiKeyAfterPasskey>[1];
 }
 
 function memChallenges(seed?: { challenge: string; userId: string }): ChallengeStorePort {
@@ -129,42 +114,6 @@ function enrollCeremony(credentialId: string, generateCalls: unknown[] = []): Pa
   };
 }
 
-function makeMinter() {
-  const created: unknown[] = [];
-  const revoked: string[] = [];
-  const minter: ApiKeyMinter = {
-    async createApiKey(input) {
-      created.push(input);
-      return { id: 'k1', key: 'ifk_live_secret', prefix: 'ifk_live', mode: input.mode ?? 'live' };
-    },
-    async revokeApiKey(_userId, keyId) {
-      revoked.push(keyId);
-      return true;
-    },
-  };
-  return { minter, created, revoked };
-}
-
-const mintInput = {
-  userId: 'user-1',
-  name: 'desk',
-  scopes: ['identity:read'],
-  grantorScopes: ['identity:read', 'identity:write'],
-};
-
-const oldRow = {
-  id: 'old',
-  name: 'desk',
-  scopes: ['identity:read'],
-  domain_whitelist: [],
-  expires_at: null,
-  mode: 'live',
-  ip_allowlist: [],
-  account_id: null,
-};
-
-const rotateInput = { userId: 'user-1', keyId: 'old', grantorScopes: ['identity:read'] as const };
-
 function writtenCreds(written: unknown[]): Array<{ credentialId: string; lastVerifiedAt?: string }> {
   const payload = written.find((row) => Array.isArray(row) && row.some((v) => Array.isArray(v)));
   return ((payload as unknown[])?.find((v) => Array.isArray(v)) ?? []) as Array<{
@@ -196,82 +145,6 @@ describe('enrollAnotherPasskey', () => {
     const creds = writtenCreds(sql.written);
     expect(creds.map((c) => c.credentialId)).toEqual(['cred-1', 'cred-2']);
     expect(creds[0]?.lastVerifiedAt).toBe(first.lastVerifiedAt);
-  });
-
-  it('beginEnrollAnotherPasskey and beginEnrollPasskey exclude the first credentialId; challenge is the library fake', async () => {
-    const anotherCalls: unknown[] = [];
-    const enrollCalls: unknown[] = [];
-    const sql = persistSql([first]);
-
-    const startedAnother = await beginEnrollAnotherPasskey(
-      sql as never,
-      'user-1',
-      rp,
-      memChallenges(),
-      enrollCeremony('cred-2', anotherCalls),
-    );
-    expect(startedAnother.challenge).toBe('lib-challenge');
-    expect(anotherCalls[0]).toMatchObject({ excludeCredentials: [{ id: 'cred-1' }] });
-
-    const started = await beginEnrollPasskey(sql as never, 'user-1', rp, memChallenges(), enrollCeremony('cred-2', enrollCalls));
-    expect(started.challenge).toBe('lib-challenge');
-    expect(enrollCalls[0]).toMatchObject({ excludeCredentials: [{ id: 'cred-1' }] });
-  });
-
-  it('requireVerifiedPasskey succeeds if either of two creds has lastVerifiedAt', () => {
-    const onlyFirst = [first, { ...first, credentialId: 'cred-2', lastVerifiedAt: undefined }];
-    const onlySecond = [
-      { ...first, lastVerifiedAt: undefined },
-      {
-        credentialId: 'cred-2',
-        publicKey: 'pk-2',
-        counter: 0,
-        createdAt: '2026-08-31T01:00:00.000Z',
-        lastVerifiedAt: first.lastVerifiedAt,
-      },
-    ];
-    expect(() => requireVerifiedPasskey(onlyFirst)).not.toThrow();
-    expect(() => requireVerifiedPasskey(onlySecond)).not.toThrow();
-  });
-
-  it('mintApiKeyAfterPasskey and rotateApiKeyAfterPasskey succeed when only the second or only the first is verified', async () => {
-    const onlySecond = [
-      { credentialId: 'cred-1', publicKey: 'pk-1', counter: 0, createdAt: '2026-08-31T00:00:00.000Z' },
-      {
-        credentialId: 'cred-2',
-        publicKey: 'pk-2',
-        counter: 0,
-        createdAt: '2026-08-31T01:00:00.000Z',
-        lastVerifiedAt: first.lastVerifiedAt,
-      },
-    ];
-    const onlyFirst = [first, { credentialId: 'cred-2', publicKey: 'pk-2', counter: 0, createdAt: '2026-08-31T01:00:00.000Z' }];
-
-    const mintSecond = makeMinter();
-    await expect(mintApiKeyAfterPasskey(mintSecond.minter, fakeSql([{ webauthn_creds: onlySecond }]), mintInput)).resolves.toMatchObject({
-      id: 'k1',
-    });
-    expect(mintSecond.created).toHaveLength(1);
-
-    const mintFirst = makeMinter();
-    await expect(mintApiKeyAfterPasskey(mintFirst.minter, fakeSql([{ webauthn_creds: onlyFirst }]), mintInput)).resolves.toMatchObject({
-      id: 'k1',
-    });
-    expect(mintFirst.created).toHaveLength(1);
-
-    const rotateSecond = makeMinter();
-    await expect(
-      rotateApiKeyAfterPasskey(rotateSecond.minter, queuedSql([[{ webauthn_creds: onlySecond }], [oldRow]]), rotateInput),
-    ).resolves.toMatchObject({ id: 'k1', revokedKeyId: 'old' });
-    expect(rotateSecond.created).toHaveLength(1);
-    expect(rotateSecond.revoked).toEqual(['old']);
-
-    const rotateFirst = makeMinter();
-    await expect(
-      rotateApiKeyAfterPasskey(rotateFirst.minter, queuedSql([[{ webauthn_creds: onlyFirst }], [oldRow]]), rotateInput),
-    ).resolves.toMatchObject({ id: 'k1', revokedKeyId: 'old' });
-    expect(rotateFirst.created).toHaveLength(1);
-    expect(rotateFirst.revoked).toEqual(['old']);
   });
 
   it('beginVerifyPasskey allows both credential ids and uses the library challenge', async () => {

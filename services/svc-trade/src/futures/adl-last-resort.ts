@@ -21,7 +21,7 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import type { Sql } from 'postgres';
 import { ADL_DISCLOSURE_VERSION, type AdlDisclosureStore } from './adl-disclosure.js';
 
-export const ADL_UNCONFIGURED = 'trade.adl_unconfigured' as const;
+const ADL_UNCONFIGURED = 'trade.adl_unconfigured' as const;
 const ADL_NO_ELIGIBLE_CANDIDATE = 'trade.adl_no_eligible_candidate' as const;
 const ADL_DISCLOSURE_BEFORE_ACTION = 'trade.adl_disclosure_before_action' as const;
 

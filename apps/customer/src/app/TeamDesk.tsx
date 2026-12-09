@@ -32,7 +32,7 @@ export type FounderCheck =
 const sameUser = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The answer must be about the signed-in account; one about anybody else is refused as unread, never trusted. */
-export function ownAnswer(result: ApiResult<AccountOperatorEntitlement>, userId: string): ApiResult<AccountOperatorEntitlement> {
+function ownAnswer(result: ApiResult<AccountOperatorEntitlement>, userId: string): ApiResult<AccountOperatorEntitlement> {
   return result.ok && !sameUser(result.data.userId, userId) ? authoredRefusal('invalid_response', { key: 'loadFailed' }) : result;
 }
 

@@ -338,7 +338,7 @@ const fr = {
   cardControlGone: 'Ce blocage n’est plus sur cette carte. Actualisez la carte. Rien n’a été modifié.',
 } satisfies Record<keyof typeof en, string>;
 
-export const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
+const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
 
 type Key = keyof typeof en;
 const WORDS: Readonly<Record<string, Key>> = {
@@ -505,9 +505,6 @@ function keyFor(code: string, procedure?: string): Key | undefined {
   if (normal === 'bank.shared_pot_invalid' && procedure === 'sharedPots.linkCard') return 'potCardTaken';
   return WORDS[normal];
 }
-
-/** Every code with plain words that is a clean refusal on a checked write: not a conflict, not a "could not be issued". */
-export const REFUSED_BEFORE_POSTING: ReadonlySet<string> = new Set(Object.keys(WORDS).filter((code) => !CONFLICTS.has(code)));
 
 /** The plain sentence for a typed refusal, in the customer's language, or null when this file has none. */
 export function moneyRefusalWords(code: string | undefined | null, locale?: UiLocale, procedure?: string): string | null {

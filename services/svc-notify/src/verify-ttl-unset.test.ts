@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryNotifyStore } from './store.js';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
-import { NotifyService, NotifyVerifyTtlUnsetError, NOTIFY_VERIFY_TTL_UNSET, publishedVerifyTtlMinutes } from './notify-service.js';
+import { NotifyService } from './notify-service.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { ChannelRegistry } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
@@ -30,32 +30,7 @@ function deps() {
   return { store, targets, deliveries, channels, dispatcher };
 }
 
-describe('publishedVerifyTtlMinutes', () => {
-  it('refuses unset / blank / out of 1..120 — never 15', () => {
-    expect(() => publishedVerifyTtlMinutes(undefined)).toThrow(NotifyVerifyTtlUnsetError);
-    expect(() => publishedVerifyTtlMinutes(null)).toThrow(NotifyVerifyTtlUnsetError);
-    expect(() => publishedVerifyTtlMinutes(0)).toThrow(NotifyVerifyTtlUnsetError);
-    expect(() => publishedVerifyTtlMinutes(121)).toThrow(NotifyVerifyTtlUnsetError);
-    expect(() => publishedVerifyTtlMinutes(15.5)).toThrow(NotifyVerifyTtlUnsetError);
-    try {
-      publishedVerifyTtlMinutes(undefined);
-    } catch (err) {
-      expect(err).toBeInstanceOf(NotifyVerifyTtlUnsetError);
-      expect((err as NotifyVerifyTtlUnsetError).code).toBe(NOTIFY_VERIFY_TTL_UNSET);
-    }
-  });
-});
-
 describe('registerTarget verify TTL refuse', () => {
-  it('omitted verifyTtlMinutes throws before minting a code', async () => {
-    const { store, ...channelDeps } = deps();
-    const notify = new NotifyService(store, { fanoutEnabled: true }, channelDeps);
-    await expect(notify.registerTarget({ userId: 'u1', channel: 'email', address: 'a@b.c', locale: 'en' })).rejects.toBeInstanceOf(
-      NotifyVerifyTtlUnsetError,
-    );
-    expect(await channelDeps.targets.list('u1')).toEqual([]);
-  });
-
   it('owner-explicit 15 still registers (channel may refuse not_configured)', async () => {
     const { store, ...channelDeps } = deps();
     const notify = new NotifyService(

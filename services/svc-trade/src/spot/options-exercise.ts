@@ -22,19 +22,19 @@ import {
 } from './options-policy.js';
 import type { MarketKind } from './types.js';
 
-export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, OPTIONS_TERMS_INCOMPLETE };
+export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET };
 
 export type OptionsExerciseKind = 'exercise' | 'assignment' | 'expire';
 
-export function optionsExerciseIdFor(positionId: string): string {
+function optionsExerciseIdFor(positionId: string): string {
   return `option-exercise:${positionId}`;
 }
 
-export function optionsAssignmentIdFor(positionId: string): string {
+function optionsAssignmentIdFor(positionId: string): string {
   return `option-assign:${positionId}`;
 }
 
-export function optionsExpiryIdFor(positionId: string): string {
+function optionsExpiryIdFor(positionId: string): string {
   return `option-expire:${positionId}`;
 }
 
@@ -101,7 +101,7 @@ function parseOwnerDecimal(raw: string | null | undefined): Amount | null {
  * European cash ITM/OTM from owner fixing vs strike. ATM is owner law
  * (PX-S08-O04) — refuse rather than invent auto-exercise.
  */
-export function classifyEuropeanCash(input: {
+function classifyEuropeanCash(input: {
   readonly optionType: OptionType;
   readonly side: 'long' | 'short';
   readonly strike: Amount;

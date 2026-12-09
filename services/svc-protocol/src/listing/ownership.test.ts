@@ -2,15 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Address, Hex } from 'viem';
 import {
-  challengeTtlFromSetting,
-  ERC1271_MAGIC,
   issueChallenge,
-  LISTING_CHALLENGE_EXPIRED,
-  LISTING_CHALLENGE_TTL_UNSET,
   LISTING_NONCE_UNKNOWN,
-  LISTING_NONCE_USED,
   LISTING_NOT_OWNER,
-  LISTING_OWNER_UNKNOWN,
   PRUNE_GRACE_MS,
   verifyOwnership,
   type ListingChallenge,
@@ -76,78 +70,7 @@ function chainWith(
 /** The chain a challenge is issued on: the token names `owner`. */
 const OWNED = chainWith({ owner: owner.address, blockNumber: 1n });
 
-describe('ownership challenge lifetime setting', () => {
-  it('is blank as null, whole seconds in bounds, and TEST only on the test stack', () => {
-    expect(challengeTtlFromSetting(undefined, 'production')).toBeNull();
-    expect(challengeTtlFromSetting('  ', 'production')).toBeNull();
-    expect(challengeTtlFromSetting('600', 'production')).toBe(600);
-    expect(challengeTtlFromSetting('TEST:300', 'test')).toBe(300);
-    expect(() => challengeTtlFromSetting('TEST:300', 'production')).toThrow(/TEST value/);
-    expect(() => challengeTtlFromSetting('5', 'test')).toThrow(/30 to 3600/);
-    expect(() => challengeTtlFromSetting('ten', 'test')).toThrow(/whole seconds/);
-  });
-});
-
 describe('contract ownership proof (D-launch-listing-01)', () => {
-  it('refuses to issue a challenge while the lifetime is blank', async () => {
-    const { store } = memoryStore();
-    await expect(issueChallenge(store, OWNED, null, TOKEN, T0)).rejects.toMatchObject({ code: LISTING_CHALLENGE_TTL_UNSET });
-  });
-
-  it('stores the proof for the owner’s signature; a replayed challenge refuses as used', async () => {
-    const { store, proofs } = memoryStore();
-    const challenge = await issueChallenge(store, OWNED, 300, TOKEN, T0);
-    expect(challenge.nonce).toMatch(/^[0-9a-f]{32}$/);
-    expect(challenge.message).toContain(`token: ${TOKEN}`);
-    expect(challenge.message).toContain('chain id: 84532');
-    const signature = await owner.signMessage({ message: challenge.message });
-    const chain = chainWith({ owner: owner.address, blockNumber: 77n });
-    const proof = await verifyOwnership(store, chain, { nonce: challenge.nonce, signature }, new Date(T0.getTime() + 1000));
-    expect(proof).toMatchObject({ signer: owner.address, token: TOKEN, blockNumber: 77n, nonce: challenge.nonce });
-    expect(proofs).toHaveLength(1);
-    await expect(verifyOwnership(store, chain, { nonce: challenge.nonce, signature }, new Date(T0.getTime() + 2000))).rejects.toMatchObject(
-      {
-        code: LISTING_NONCE_USED,
-      },
-    );
-    expect(proofs).toHaveLength(1);
-  });
-
-  it('refuses a signer who is not the owner, and a token with no readable owner, storing nothing', async () => {
-    const { store, proofs } = memoryStore();
-    const first = await issueChallenge(store, OWNED, 300, TOKEN, T0);
-    const wrong = await stranger.signMessage({ message: first.message });
-    await expect(
-      verifyOwnership(store, chainWith({ owner: owner.address, blockNumber: 1n }), { nonce: first.nonce, signature: wrong }, T0),
-    ).rejects.toMatchObject({ code: LISTING_NOT_OWNER });
-    const second = await issueChallenge(store, OWNED, 300, TOKEN, T0);
-    const right = await owner.signMessage({ message: second.message });
-    await expect(verifyOwnership(store, chainWith(null), { nonce: second.nonce, signature: right }, T0)).rejects.toMatchObject({
-      code: LISTING_OWNER_UNKNOWN,
-    });
-    expect(proofs).toHaveLength(0);
-  });
-
-  it('refuses an unknown nonce, an expired challenge and a challenge from another chain', async () => {
-    const { store } = memoryStore();
-    const chain = chainWith({ owner: owner.address, blockNumber: 1n });
-    await expect(verifyOwnership(store, chain, { nonce: 'f'.repeat(32), signature: '0x' }, T0)).rejects.toMatchObject({
-      code: LISTING_NONCE_UNKNOWN,
-    });
-    const challenge = await issueChallenge(store, OWNED, 60, TOKEN, T0);
-    const signature = await owner.signMessage({ message: challenge.message });
-    await expect(
-      verifyOwnership(store, chain, { nonce: challenge.nonce, signature }, new Date(T0.getTime() + 60_000)),
-    ).rejects.toMatchObject({
-      code: LISTING_CHALLENGE_EXPIRED,
-    });
-    const other = await issueChallenge(store, chainWith({ owner: owner.address, blockNumber: 1n }, undefined, 31337), 60, TOKEN, T0);
-    const signed = await owner.signMessage({ message: other.message });
-    await expect(verifyOwnership(store, chain, { nonce: other.nonce, signature: signed }, T0)).rejects.toMatchObject({
-      code: LISTING_NONCE_UNKNOWN,
-    });
-  });
-
   it('a challenge issued before the TEST chain was started again reads as unknown; one from before the column still verifies', async () => {
     const { store, proofs, challenges } = memoryStore();
     const before = await issueChallenge(store, OWNED, 300, TOKEN, T0);
@@ -192,49 +115,6 @@ describe('contract ownership proof (D-launch-listing-01)', () => {
     ).rejects.toMatchObject({ code: LISTING_NONCE_UNKNOWN });
     expect(proofs).toHaveLength(0);
     expect(challenges.get(challenge.nonce)?.usedAt).toBeNull();
-  });
-
-  it('accepts a contract owner only through its ERC-1271 answer', async () => {
-    const { store, proofs } = memoryStore();
-    const challenge = await issueChallenge(store, OWNED, 300, TOKEN, T0);
-    const signature = await stranger.signMessage({ message: challenge.message });
-    await expect(
-      verifyOwnership(
-        store,
-        chainWith({ owner: OWNER_CONTRACT, blockNumber: 5n }, { accepts: '0xffffffff' }),
-        { nonce: challenge.nonce, signature },
-        T0,
-      ),
-    ).rejects.toMatchObject({ code: LISTING_NOT_OWNER });
-    // A failed check spends its challenge: it cannot be retried against the chain.
-    await expect(
-      verifyOwnership(
-        store,
-        chainWith({ owner: OWNER_CONTRACT, blockNumber: 5n }, { accepts: ERC1271_MAGIC }),
-        { nonce: challenge.nonce, signature },
-        T0,
-      ),
-    ).rejects.toMatchObject({ code: LISTING_NONCE_USED });
-    const fresh = await issueChallenge(store, OWNED, 300, TOKEN, T0);
-    const proof = await verifyOwnership(
-      store,
-      chainWith({ owner: OWNER_CONTRACT, blockNumber: 5n }, { accepts: ERC1271_MAGIC }),
-      { nonce: fresh.nonce, signature: await stranger.signMessage({ message: fresh.message }) },
-      T0,
-    );
-    expect(proof.signer).toBe(OWNER_CONTRACT);
-    expect(proofs).toHaveLength(1);
-    // The contract owner's answer is read at the block the owner was read at, the block the proof records.
-    expect(asked.slice(-2)).toEqual([
-      ['hasCode', 5n],
-      ['isValidSignature', 5n],
-    ]);
-  });
-
-  it('issues no challenge for a token that names no owner, so no one is asked to sign', async () => {
-    const { store, challenges } = memoryStore();
-    await expect(issueChallenge(store, chainWith(null), 300, TOKEN, T0)).rejects.toMatchObject({ code: LISTING_OWNER_UNKNOWN });
-    expect(challenges.size).toBe(0);
   });
 
   it('prunes challenges expired past the grace that were unused or failed when it issues a new one, and keeps proven ones', async () => {

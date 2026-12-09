@@ -6,7 +6,7 @@ import { PROTOCOL_WATCH_MAX } from '@intafaced/contracts/protocol-watch-preferen
  */
 export const TOKEN_WINDOWS = ['5m', '1h', '6h', '24h'] as const;
 export type TokenWindow = (typeof TOKEN_WINDOWS)[number];
-export const DEFAULT_WINDOW: TokenWindow = '1h';
+const DEFAULT_WINDOW: TokenWindow = '1h';
 
 const WINDOW_KEY = 'intafaced.tokens.window';
 const WATCHLIST_KEY = 'intafaced.tokens.watchlist';

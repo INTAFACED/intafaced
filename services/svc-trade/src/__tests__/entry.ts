@@ -9,9 +9,6 @@
  */
 import { vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { partial } from '@intafaced/service-kit/testing';
-import { createTradeRouter } from '../router.js';
-import type { TradeService } from '../spot/trade-service.js';
 
 export interface BootedTrade {
   /** The base URL the booted service listens on. */
@@ -49,11 +46,6 @@ export interface BootOptions {
   record?: BootRecord;
   /** Optional SQL hook for tests: return rows to override the empty stub, or throw to simulate a database error. */
   onQuery?: (text: string) => unknown[] | undefined;
-}
-
-/** Every procedure path svc-trade's tRPC router mounts (`orders.create`, `admin.fees.get`, ...), sorted. */
-export function tradeRouterPaths(): string[] {
-  return Object.keys(createTradeRouter(partial<TradeService>({}))._def.procedures).sort();
 }
 
 /** A Postgres pool that runs nothing: each query is recorded and answers no rows. */

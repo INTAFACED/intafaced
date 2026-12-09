@@ -26,7 +26,7 @@ export function toSource<T>(value: Resource<T>): Source<T> {
 }
 
 /** The service did not reply. Inside the retry window it offers Try again; once the window has closed it says the service is not running here. */
-export function NoAnswerNote({ service, closed, reload, t }: { service: string; closed: boolean; reload: () => void; t: Translate }) {
+function NoAnswerNote({ service, closed, reload, t }: { service: string; closed: boolean; reload: () => void; t: Translate }) {
   return closed ? (
     <div data-testid="failure" className="lt-refusal" role="status">
       <h3 className="lt-refusal-title">{t('serviceNotRunning', { service })}</h3>

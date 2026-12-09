@@ -8,11 +8,8 @@
  * Imported by tests only.
  */
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
-import { createTradeRouter } from '../../router.js';
-import type { TradeService } from '../../spot/trade-service.js';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 
-const HARNESS_EDGE_SECRET = 'dev-only-futures-router-harness-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
 
 /** Signed edge headers for one trading user, signed with `secret`. */
@@ -39,11 +36,4 @@ export function bootHeaders(userId = USER): Record<string, string> {
   const secret = process.env.EDGE_PRINCIPAL_SECRET;
   if (!secret) throw new Error('the test env sets EDGE_PRINCIPAL_SECRET (vitest.config.ts)');
   return signedEdgeHeaders(secret, userId);
-}
-
-export function signedTradeCaller(trade: TradeService, userId = USER) {
-  const context = createEdgeContext({ secret: HARNESS_EDGE_SECRET, serviceName: 'svc-trade' });
-  return createTradeRouter(trade).createCaller(
-    context({ headers: signedEdgeHeaders(HARNESS_EDGE_SECRET, userId), id: 'req-futures-router-harness' }),
-  );
 }

@@ -2,7 +2,7 @@
 
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
-export class SessionPasskeyError extends Error {
+class SessionPasskeyError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.passkey_missing' | 'auth.passkey_verify_unavailable',
@@ -28,7 +28,7 @@ function nonEmptyString(value: unknown): string | undefined {
 }
 
 /** Identity body only. Never invent enrolled creds. Missing field → undefined (not []). */
-export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
+function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -41,7 +41,7 @@ export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
  * Identity body only. Never invent a clock.
  * Reads lastVerifiedAt / last_verified_at on the body, or on any cred with a non-empty string.
  */
-export function optionalLastVerifiedAt(body: unknown): string | undefined {
+function optionalLastVerifiedAt(body: unknown): string | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -77,7 +77,7 @@ function missing(): never {
 }
 
 /** Enrolled + identity-verified passkey may place. Never invent enrolled/verified. Never invent a challenge. */
-export function assertSessionPasskey(body: unknown): void {
+function assertSessionPasskey(body: unknown): void {
   if (optionalPasskeyVerified(body) === true) return;
   const lastVerifiedAt = optionalLastVerifiedAt(body);
   if (lastVerifiedAt) return;

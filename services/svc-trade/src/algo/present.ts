@@ -10,7 +10,7 @@ import { awaitingTrigger, type AlgoProgressView, type AlgoStatus, type TwapParen
  * (engine unit tests, the memory public-door façade) get this view, which
  * is the flag's default, not a guess that the loop is up.
  */
-export const SCHEDULER_FLAG_OFF: AlgoSchedulerView = { running: false, reason: 'jobs_disabled' };
+const SCHEDULER_FLAG_OFF: AlgoSchedulerView = { running: false, reason: 'jobs_disabled' };
 
 /** Next due time only while the schedule is active. A stored time on a finished parent is not a next slice. */
 export function nextSliceAtIso(status: AlgoStatus, nextDueAt: Date | null): string | null {
@@ -57,30 +57,6 @@ export function presentAlgoProgress(
   };
   assertProgressHasNoInventedFills(view, filledFromChildren);
   return view;
-}
-
-/** Keys that must NEVER appear on a parent object (fabrication surface). */
-export const FORBIDDEN_PARENT_MONEY_KEYS = [
-  'filledQty',
-  'avgPrice',
-  'averagePrice',
-  'holdAmount',
-  'holdAsset',
-  'pnl',
-  'realizedPnl',
-  'progressPct',
-  'progressPercent',
-  'balance',
-  'notional',
-] as const;
-
-export function assertParentHasNoMoneyFields(parent: TwapParent): void {
-  const keys = Object.keys(parent);
-  for (const bad of FORBIDDEN_PARENT_MONEY_KEYS) {
-    if (keys.includes(bad)) {
-      throw new Error(`algo parent must not carry money field "${bad}"`);
-    }
-  }
 }
 
 /**

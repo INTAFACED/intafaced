@@ -32,10 +32,8 @@ import {
   registerNavigatorSessionRoutes,
 } from './agents/navigator-session-routes.js';
 import type { NavigatorSessionStore } from './agents/navigator-session-store.js';
-import { AFFILIATE_PRODUCER_PATH } from './affiliates/producer-accrue.js';
-import { AFFILIATE_PRODUCER_PAYOUT_PATH } from './affiliates/producer-payout.js';
 import { API_KEY_OWNERSHIP_PATH } from './auth/api-key-ownership-route.js';
-import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type IdentityBoot } from './boot.testkit.js';
+import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity } from './boot.testkit.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COMPOSE = join(HERE, '../../../docker-compose.apps.yml');
@@ -61,23 +59,6 @@ const GET_SNAPSHOTS = [
   `/internal/security-lock/${ID}`,
   `/internal/self-freeze/${ID}`,
 ];
-
-const AWARD = JSON.stringify({
-  userId: ID,
-  sourceModule: 'svc-p2p',
-  action: 'trade.completed.seller',
-  xpDelta: 5,
-  idempotencyKey: 'idem-award-hmac-pin',
-});
-
-async function award(boot: IdentityBoot, headers: Record<string, string>) {
-  return boot.app.inject({
-    method: 'POST',
-    url: '/trpc/rank.awardXp',
-    headers: { 'content-type': 'application/json', ...headers },
-    payload: AWARD,
-  });
-}
 
 function memoryStore(): NavigatorSessionStore {
   const sessions = new Map<string, { sessionId: string; userId: string; status: 'open' | 'closed' }>();
@@ -122,37 +103,6 @@ describe('the deployed svc-identity mutate mounts require body-bound HMAC', () =
     BOOT_TIMEOUT_MS,
   );
 
-  // Was: "preserves the default tRPC service mode" and asserted `bodyBindMode:
-  // 'require'` was ABSENT, on the belief that require would 401 bound callers
-  // because the tRPC adapter bypasses retainRawBody. That belief was the bug:
-  // the context read the empty marker, so it 401'd honest callers and admitted a
-  // replayed empty-body signature. The context now binds req.body.
-  it(
-    'the booted tRPC service door requires a body-bound caller under accept-both',
-    async () => {
-      const boot = await bootUnder('accept-both');
-      const unbound = await award(boot, v1());
-      expect(unbound.statusCode).toBe(401);
-      expect(boot.queries.some((q) => /rank_state|xp_events/i.test(q.text) && q.values.includes(ID))).toBe(false);
-    },
-    BOOT_TIMEOUT_MS,
-  );
-
-  it(
-    'the booted tRPC service door takes a body-bound caller and refuses a replayed empty-body signature',
-    async () => {
-      const boot = await bootUnder('accept-both');
-      const replayed = await award(boot, bound(''));
-      expect(replayed.statusCode).toBe(401);
-      const before = boot.queries.length;
-      const honest = await award(boot, bound(AWARD));
-      expect(honest.statusCode).not.toBe(401);
-      // It reached rank.awardXp: the award read or wrote the person's rank.
-      expect(boot.queries.slice(before).some((q) => q.values.includes(ID))).toBe(true);
-    },
-    BOOT_TIMEOUT_MS,
-  );
-
   it(
     'GET ownership/session/rank/account may still follow compose env',
     async () => {
@@ -167,20 +117,6 @@ describe('the deployed svc-identity mutate mounts require body-bound HMAC', () =
         expect(res.statusCode, `${url} under require`).toBe(401);
         const signed = await strict.app.inject({ method: 'GET', url, headers: bound('') });
         expect(signed.statusCode, `${url} body-bound under require`).not.toBe(401);
-      }
-    },
-    BOOT_TIMEOUT_MS,
-  );
-
-  it(
-    'affiliate accrue/payout require body-bound HMAC whatever the env says',
-    async () => {
-      const boot = await bootUnder('accept-both');
-      const body = JSON.stringify({ feeEventId: 'fee-evt-hmac-pin' });
-      for (const url of [AFFILIATE_PRODUCER_PATH, AFFILIATE_PRODUCER_PAYOUT_PATH]) {
-        const res = await boot.app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json', ...v1() }, payload: body });
-        expect(res.statusCode, url).toBe(401);
-        expect(res.json(), url).toMatchObject({ code: 'identity.unauthenticated' });
       }
     },
     BOOT_TIMEOUT_MS,

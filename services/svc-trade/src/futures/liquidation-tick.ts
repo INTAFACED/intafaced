@@ -228,7 +228,7 @@ export interface MarginCallNotifier {
  * Honest default until real notify transport exists: never claims delivery.
  * Grace must not start; seizure must not proceed "from grace" off this.
  */
-export const stubMarginCallNotifier: MarginCallNotifier = {
+const stubMarginCallNotifier: MarginCallNotifier = {
   async notifyMarginCall() {
     return { delivered: false };
   },

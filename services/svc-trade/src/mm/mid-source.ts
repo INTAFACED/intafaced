@@ -27,7 +27,7 @@ import { parseMmSeedMids } from './seed-jobs.js';
 export type MmMidSource = (marketId: string) => AcceptedMmMid | null | Promise<AcceptedMmMid | null>;
 
 /** Static ops map only. */
-export function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMidSource {
+function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMidSource {
   return (marketId) => {
     const mid = mids.get(marketId);
     if (mid == null || mid.trim() === '') return null;
@@ -243,7 +243,7 @@ export function createVenueMmMidSource(input: {
 /**
  * First non-null mid wins. All null → null (never invent).
  */
-export function chainMmMidSources(...sources: readonly MmMidSource[]): MmMidSource {
+function chainMmMidSources(...sources: readonly MmMidSource[]): MmMidSource {
   return async (marketId) => {
     for (const src of sources) {
       const mid = await src(marketId);

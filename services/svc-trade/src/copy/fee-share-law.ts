@@ -194,16 +194,6 @@ export function requirePublishedCopyFeeShareLaw(law: CopyFeeShareLaw | null | un
   return law;
 }
 
-export function requirePublishedCopyJurisdictionLaw(
-  law: CopyJurisdictionLaw | null | undefined,
-): Extract<CopyJurisdictionLaw, { published: true }> {
-  if (!law || law.published !== true) {
-    logRefusalSpec('trade.copy_jurisdiction_blank');
-    throw new CopyError(COPY_JURISDICTION_RESIDUAL, 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
-  }
-  return law;
-}
-
 /** Combined status — both blanks named (P0-02 rates · P0-15 jurisdictions). */
 export function copyLawStatusLine(fee: CopyFeeShareLaw, jurisdiction: CopyJurisdictionLaw): string {
   if (fee.published !== true) logRefusalSpec('trade.copy_fee_share_blank');

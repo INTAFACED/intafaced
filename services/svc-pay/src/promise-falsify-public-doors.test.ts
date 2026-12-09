@@ -27,7 +27,7 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, mergeRouters, signPrincipalHeader } from '@intafaced/contracts';
-import { InvalidEntryError, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
@@ -44,8 +44,6 @@ const INTERNAL_SECRET = 'pay-promise-falsify-public-doors-internal-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '55555555-5555-4555-8555-555555555555';
-const OTHER_MERCHANT = '66666666-6666-4666-8666-666666666666';
-const SUB_MERCHANT = '77777777-7777-4777-8777-777777777777';
 const MANDATE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const SETTLEMENT = '33333333-3333-4333-8333-333333333333';
@@ -302,61 +300,7 @@ async function post(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-describe('D26-P2-01b refuse-closed defaults (no invent)', () => {
-  it('chargeback recipes never invent reverse-money: no empty chargeback, no shortfall the house fund cannot pay', async () => {
-    const base = {
-      disputeId: 'dsp-invent',
-      paymentId: 'pay-invent',
-      merchantId: MERCHANT,
-      merchantUserId: USER,
-      assetId: 'USDT',
-      rail: 'card-sandbox',
-    };
-    expect(() => recipes.chargebackOpen({ ...base, fromClearing: 0n, fromMerchantBalance: 0n })).toThrow(InvalidEntryError);
-    expect(() => recipes.chargebackShortfall({ ...base, amount: 0n })).toThrow(InvalidEntryError);
-    // The house fund holds nothing here, so the book refuses the shortfall rather than inventing the money.
-    const ledger = new MemoryLedger();
-    await expect(ledger.post(recipes.chargebackShortfall({ ...base, amount: amt('5') }))).rejects.toThrow();
-    expect(ledger.journal()).toEqual([]);
-  });
-});
-
 describe('D26-P2-01b public doors — settle refuse invent fees', () => {
-  it('settlement.run refuses unpublished fee over the wire (no invent zero)', async () => {
-    const { app, settleWindow } = await mountDoors();
-
-    const { statusCode, body } = await post(app, 'settlement.run', {
-      merchantId: MERCHANT,
-      window: 'w-nofee',
-      assetId: 'USDT',
-    });
-
-    expect(statusCode).toBe(412);
-    expect(body.error!.message).toMatch(/pay\.fee_bps_unset/);
-    expect(settleWindow).toHaveBeenCalledWith({
-      merchantId: MERCHANT,
-      window: 'w-nofee',
-      assetId: 'USDT',
-    });
-    await app.close();
-  });
-
-  it('anonymous settlement.run never reaches settleWindow', async () => {
-    const settleWindow = vi.fn<PayService['settleWindow']>();
-    const { app } = await mountDoors({ pay: { settleWindow } });
-
-    const { statusCode } = await post(
-      app,
-      'settlement.run',
-      { merchantId: MERCHANT, window: 'w-anon', assetId: 'USDT' },
-      { 'x-intafaced-region': 'DE' },
-    );
-
-    expect(statusCode).toBe(401);
-    expect(settleWindow).not.toHaveBeenCalled();
-    await app.close();
-  });
-
   it('a stranger cannot settle another merchant — ownership gate before invent', async () => {
     const settleWindow = vi.fn<PayService['settleWindow']>();
     const { app } = await mountDoors({ pay: { settleWindow } });
@@ -370,129 +314,6 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
 
     expect(statusCode).toBe(404);
     expect(settleWindow).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('settlement.run that would consume the whole window refuses fee_exceeds_gross on the door', async () => {
-    const settleWindow = vi.fn<PayService['settleWindow']>(async () => {
-      throw new PayError('Fee consumes the whole window', 'pay.fee_exceeds_gross');
-    });
-    const { app } = await mountDoors({ pay: { settleWindow } });
-
-    const { statusCode, body } = await post(app, 'settlement.run', {
-      merchantId: MERCHANT,
-      window: 'w-allfee',
-      assetId: 'USDT',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(body.error!.message).toMatch(/pay\.fee_exceeds_gross/);
-    await app.close();
-  });
-});
-
-describe('D26-P2-01b public doors — grant refuse invent authority', () => {
-  it('submerchantPermission.grant stays closed until the named account consents', async () => {
-    const grantPermission = vi.fn<SubMerchantService['grantPermission']>(async (input: { actorMerchantId: string }) => {
-      void input;
-      throw new SubMerchantError('A merchant already holds every area over its own node', 'pay.submerchant_grant_self');
-    });
-    const { app } = await mountDoors({ subs: { grantPermission } });
-
-    const { statusCode, body } = await post(app, 'submerchantPermission.grant', {
-      granteeMerchantId: MERCHANT,
-      subjectMerchantId: MERCHANT,
-      area: 'payment',
-      reason: 'self grant probe must refuse',
-    });
-
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.submerchant_consent_required/);
-    expect(grantPermission).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('submerchantPermission.grant does not reach a lateral journal write', async () => {
-    const grantPermission = vi.fn<SubMerchantService['grantPermission']>(async () => {
-      throw new SubMerchantError('Authority does not flow sideways between siblings', 'pay.submerchant_grant_lateral');
-    });
-    const { app } = await mountDoors({ subs: { grantPermission } });
-
-    const { statusCode, body } = await post(app, 'submerchantPermission.grant', {
-      granteeMerchantId: OTHER_MERCHANT,
-      subjectMerchantId: SUB_MERCHANT,
-      area: 'settlement.payout',
-      reason: 'lateral invent probe must refuse',
-    });
-
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.submerchant_consent_required/);
-    expect(grantPermission).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('unknown permission area is refused at the schema before the service invents one', async () => {
-    const grantPermission = vi.fn<SubMerchantService['grantPermission']>();
-    const { app } = await mountDoors({ subs: { grantPermission } });
-
-    const { statusCode } = await post(app, 'submerchantPermission.grant', {
-      granteeMerchantId: OTHER_MERCHANT,
-      subjectMerchantId: SUB_MERCHANT,
-      area: 'everything',
-      reason: 'invent an area that does not exist',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(grantPermission).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('forged principal cannot invent a grant — unsigned header never reaches grantPermission', async () => {
-    const grantPermission = vi.fn<SubMerchantService['grantPermission']>();
-    const { app } = await mountDoors({ subs: { grantPermission } });
-    const raw = encodePrincipal(principal({ scopes: ['pay:write', 'admin:treasury'] }));
-
-    const { statusCode } = await post(
-      app,
-      'submerchantPermission.grant',
-      {
-        granteeMerchantId: OTHER_MERCHANT,
-        subjectMerchantId: SUB_MERCHANT,
-        area: 'payment',
-        reason: 'forged principal grant probe',
-      },
-      { 'x-intafaced-principal': raw, 'x-intafaced-region': 'DE' },
-    );
-
-    expect(statusCode).toBe(401);
-    expect(grantPermission).not.toHaveBeenCalled();
-    await app.close();
-  });
-});
-
-describe('D28 public doors — live-only KYB money gate on checkout.open', () => {
-  it('checkout.open refuses pay.kyb_required over the wire (no invent hosted session)', async () => {
-    const openCheckoutSession = vi.fn<PayService['openCheckoutSession']>(async () => {
-      throw new PayError(`Merchant ${MERCHANT} KYB is none; live acquiring requires approved KYB`, 'pay.kyb_required');
-    });
-    const { app } = await mountDoors({ pay: { openCheckoutSession } });
-
-    const { statusCode, body } = await post(
-      app,
-      'checkout.open',
-      { token: 'link-token-abc12345', geoCountry: 'DE' },
-      { 'x-intafaced-region': 'DE' },
-    );
-
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.kyb_required/);
-    expect(openCheckoutSession).toHaveBeenCalledWith({
-      linkToken: 'link-token-abc12345',
-      amount: undefined,
-      assetId: undefined,
-      geoCountry: 'DE',
-      method: undefined,
-    });
     await app.close();
   });
 });

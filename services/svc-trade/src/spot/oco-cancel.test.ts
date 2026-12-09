@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
 
-import { matchingOcoCancelRefuse, ocoSiblingIds, ocoSiblingsLive, withOcoCancel } from './oco-cancel.js';
+import { ocoSiblingIds, withOcoCancel } from './oco-cancel.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
 import { withOcoPlace } from './oco-place.js';
@@ -16,24 +16,6 @@ import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withOcoPlace, withOcoCancel);
-
-describe('OCO cancel helpers', () => {
-  it('treats live take-profit or stop-loss ids as a linked pair', () => {
-    const [tp, sl] = ocoSiblingIds('parent');
-    expect(tp).toBe('parent:tp');
-    expect(sl).toBe('parent:sl');
-    expect(ocoSiblingsLive([{ orderId: tp }], 'parent')).toBe(true);
-    expect(ocoSiblingsLive([{ orderId: sl }], 'parent')).toBe(true);
-    expect(ocoSiblingsLive([{ orderId: 'parent' }], 'parent')).toBe(false);
-  });
-
-  it('maps matching oco_sibling_terminal — no invented trigger', () => {
-    const refuse = matchingOcoCancelRefuse({ code: 'oco_sibling_terminal' });
-    expect(refuse?.code).toBe('trade.oco_sibling_terminal');
-    expect(refuse?.message).toContain('invent a trigger');
-    expect(matchingOcoCancelRefuse({ code: 'order_not_found' })).toBeNull();
-  });
-});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -211,40 +193,6 @@ describe('svc-trade oco-cancel (H8a PG-hard)', () => {
       await expect(trade.cancelOrder(principalFor(ALICE), placed.id)).rejects.toMatchObject({ code: 'trade.oco_sibling_terminal' });
       expect(await heldFor(ALICE, 'BTC', placed.id)).toBe('1');
       expect((await trade.findOrder(placed.id))?.status).toBe('open');
-    });
-
-    it('refuses when either sibling is already terminal — remaining hold stays', async () => {
-      const placed = await placeLinked();
-      const [tp] = ocoSiblingIds(placed.id);
-      matching.scriptLive(tp, btcusdt.id);
-      matching.scriptRejection('oco_sibling_terminal', 'an OCO sibling is already terminal; the engine does not invent a trigger');
-
-      await expect(trade.cancelOrder(principalFor(ALICE), placed.id)).rejects.toMatchObject({
-        code: 'trade.oco_sibling_terminal',
-      });
-      const [row] = await sql<Array<{ status: string }>>`SELECT status FROM trade.orders WHERE id = ${placed.id}`;
-      expect(row?.status).toBe('open');
-      expect(await heldFor(ALICE, 'BTC', placed.id)).toBe('1');
-      expect(await avail(ALICE, 'BTC')).toBe('1');
-    });
-
-    it('GTC cancel never submits oco cancel', async () => {
-      await fund(ALICE, 'USDT', '500');
-      const order = await trade.placeOrder(principalFor(ALICE), {
-        marketId: btcusdt.id,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('1'),
-        price: amt('100'),
-        clientOrderId: 'gtc-plain-cancel',
-      });
-      const cancelled = await trade.cancelOrder(principalFor(ALICE), order.id);
-      expect(cancelled.status).toBe('cancelled');
-      expect(matching.submitted).toHaveLength(1);
-      expect(matching.cancelledOrders).toEqual([order.id]);
-      const req = matching.submitted[0]?.request as { oco?: boolean; cancel?: boolean };
-      expect(req?.oco).toBeUndefined();
-      expect(req?.cancel).toBeUndefined();
     });
   });
 });

@@ -30,8 +30,8 @@ import { parseOwnerIntegerEnv } from '../owner-int-env.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
 export const MAX_ORDER_UNSET = 'trade.max_order_unset' as const;
-export const MAX_POSITION_UNSET = 'trade.max_position_unset' as const;
-export const MAX_LOSS_UNSET = 'trade.max_loss_unset' as const;
+const MAX_POSITION_UNSET = 'trade.max_position_unset' as const;
+const MAX_LOSS_UNSET = 'trade.max_loss_unset' as const;
 
 export type PreTradeCreditRefuseCode = typeof MAX_ORDER_UNSET | typeof MAX_POSITION_UNSET | typeof MAX_LOSS_UNSET;
 

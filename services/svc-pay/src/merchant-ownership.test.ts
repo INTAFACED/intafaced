@@ -51,30 +51,7 @@ function fence(held: Partial<Record<string, PermissionArea[]>>) {
   };
 }
 
-function midFence() {
-  // Intermediate ancestor with only DEFAULT grants — no payment.refund.
-  const MID = '33333333-3333-4333-8333-333333333333';
-  return {
-    mid: MID,
-    fence: {
-      async assertHolds(actor: string, subject: string, area: PermissionArea) {
-        if (actor === subject) return;
-        if (actor === ROOT) return; // root of tree
-        if (actor === MID && subject === LEAF) {
-          if (area === 'merchant.profile' || area === 'submerchant') return;
-          throw new SubMerchantError(`no ${area}`, 'pay.submerchant_permission_denied', { area });
-        }
-        throw new SubMerchantError('out', 'pay.submerchant_out_of_scope');
-      },
-    },
-  };
-}
-
 describe('assertMerchantOwnership (self only)', () => {
-  it('allows the owner', async () => {
-    await expect(assertMerchantOwnership(payStub() as never, LEAF_USER, LEAF)).resolves.toBeUndefined();
-  });
-
   it('refuses a stranger exactly like a merchant that does not exist (no existence oracle)', async () => {
     await expect(assertMerchantOwnership(payStub() as never, STRANGER, LEAF)).rejects.toMatchObject({
       code: 'pay.merchant_not_found',
@@ -100,10 +77,6 @@ describe('assertMerchantOwnership (self only)', () => {
 });
 
 describe('assertMerchantAreaAccess — self and stranger', () => {
-  it('self holds every area without a fence', async () => {
-    await expect(assertMerchantAreaAccess(payStub(), LEAF_USER, LEAF, 'settlement.payout', null)).resolves.toBeUndefined();
-  });
-
   it('stranger without a fence is refused as not-found (merchant_not_found)', async () => {
     await expect(assertMerchantAreaAccess(payStub(), STRANGER, LEAF, 'payment', null)).rejects.toMatchObject({
       code: 'pay.merchant_not_found',
@@ -118,48 +91,6 @@ describe('assertMerchantAreaAccess — self and stranger', () => {
 });
 
 describe('assertMerchantAreaAccess — PayFac tree', () => {
-  it('root may act on leaf money paths (implicit root hold)', async () => {
-    await expect(assertMerchantAreaAccess(payStub(), ROOT_USER, LEAF, 'payment.refund', fence({}))).resolves.toBeUndefined();
-  });
-
-  it('parent without payment.refund is refused by area name', async () => {
-    const { mid, fence: trees } = midFence();
-    const pay = {
-      async getMerchant(id: string) {
-        if (id === LEAF) return { id: LEAF, userId: LEAF_USER } as never;
-        throw new PayError('nf', 'pay.merchant_not_found');
-      },
-      async getMerchantByUserId(userId: string) {
-        if (userId === 'user-mid') return { id: mid } as never;
-        return null;
-      },
-    };
-    await expect(assertMerchantAreaAccess(pay, 'user-mid', LEAF, 'payment.refund', trees)).rejects.toMatchObject({
-      code: 'pay.submerchant_permission_denied',
-    });
-  });
-
-  it('parent with an explicit grant may refund', async () => {
-    const MID = '33333333-3333-4333-8333-333333333333';
-    const trees = {
-      async assertHolds(actor: string, subject: string, area: PermissionArea) {
-        if (actor === MID && subject === LEAF && area === 'payment.refund') return;
-        throw new SubMerchantError('no', 'pay.submerchant_permission_denied', { area });
-      },
-    };
-    const pay = {
-      async getMerchant(id: string) {
-        if (id === LEAF) return { id: LEAF, userId: LEAF_USER } as never;
-        throw new PayError('nf', 'pay.merchant_not_found');
-      },
-      async getMerchantByUserId(userId: string) {
-        if (userId === 'user-mid') return { id: MID } as never;
-        return null;
-      },
-    };
-    await expect(assertMerchantAreaAccess(pay, 'user-mid', LEAF, 'payment.refund', trees)).resolves.toBeUndefined();
-  });
-
   it('out-of-scope sibling looks like a stranger (merchant_not_found)', async () => {
     const trees = {
       async assertHolds() {

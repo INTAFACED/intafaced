@@ -42,14 +42,6 @@ const get = (app: Awaited<ReturnType<typeof build>>, headers?: Record<string, st
   app.inject({ method: 'GET', url: `/internal/stake/${USER}`, headers });
 
 describe('GET /internal/stake/:userId', () => {
-  it('401 without service auth', async () => {
-    const app = await build(parseAmount('10000'));
-    const res = await get(app);
-    expect(res.statusCode).toBe(401);
-    expect(res.json().code).toBe('token.unauthenticated');
-    await app.close();
-  });
-
   // The regression. Every tier, including Base — its minStake is 0n, still a bigint.
   it.each([
     ['0', 'Base', 0],

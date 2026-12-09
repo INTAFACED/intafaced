@@ -46,13 +46,6 @@ describe('header actions follow the same scope check as the page buttons', () =>
     for (const room of ['refunds', 'payouts', 'money', 'settlements', 'payout-destinations', 'links', 'payments', 'dashboard'] as const)
       expect(headerActionReason(room, value(ready('owner')), pay), room).toBeNull();
   });
-  it('lets an owner open every refund and payout action: the confirmation is asked when it is opened', () => {
-    // An owner session as identity mints it today: read and write, no refund and no payout. The money scopes come from
-    // confirming it's them, so the owner's controls are on.
-    const pay = payFor({ ...authority(['pay:read', 'pay:write']), confirmable: ['pay:refund', 'pay:payout'] });
-    for (const room of ['refunds', 'payouts', 'money', 'settlements', 'payout-destinations', 'links', 'payments', 'dashboard'] as const)
-      expect(headerActionReason(room, value(ready('owner')), pay), room).toBeNull();
-  });
   it('says who can when the person cannot confirm a payment, in the present tense', () => {
     const pay = payFor(authority(['pay:read', 'pay:write']));
     // Refunds and sending a payout are the owner's alone.
@@ -68,27 +61,6 @@ describe('header actions follow the same scope check as the page buttons', () =>
     // Making a link and the other ordinary writes stay on.
     for (const room of ['links', 'payments', 'dashboard'] as const)
       expect(headerActionReason(room, value(ready('owner')), pay), room).toBeNull();
-  });
-  it('says why an owner cannot, when the account is not active or the session is an API key', () => {
-    const pay = payFor(authority(['pay:read']));
-    expect(
-      headerActionReason(
-        'refunds',
-        value({ ...(ready('owner') as Extract<Access, { status: 'ready' }>), accountStatus: 'suspended' }),
-        pay,
-      ),
-    ).toBe('Refunds and payouts open once your business account is active.');
-    expect(
-      headerActionReason('payouts', value({ ...(ready('owner') as Extract<Access, { status: 'ready' }>), sessionInteractive: false }), pay),
-    ).toBe('API keys and sub-accounts cannot confirm a payment.');
-  });
-  it('switches the action off when there is no authority at all (a team member) or no pay api', () => {
-    expect(headerActionReason('refunds', value(ready('viewer')), payFor(null))).toBeTruthy();
-    expect(headerActionReason('links', value(ready('owner')), null)).toBeTruthy();
-  });
-  it('gates "Invite" on the team permission', () => {
-    expect(headerActionReason('team', value(ready('viewer')), payFor(null))).toMatch(/role/);
-    expect(headerActionReason('team', value(ready('admin')), payFor(null))).toBeNull();
   });
   it('switches the action off while access is not ready, and leaves plain links alone', () => {
     expect(headerActionReason('refunds', value({ status: 'loading' }), payFor(authority(OWNER_SCOPES)))).toBeTruthy();

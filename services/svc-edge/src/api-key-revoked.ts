@@ -25,32 +25,12 @@ export class ApiKeyOwnershipUnavailableError extends ApiKeyRevokedError {
   }
 }
 
-/** Identity ownership body only. Never invent a revoke. */
-export function optionalApiKeyRevoked(body: unknown): boolean | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const rec = body as Record<string, unknown>;
-  const raw = rec.revoked;
-  if (typeof raw !== 'boolean') return undefined;
-  return raw;
-}
-
-/** Walk a tRPC envelope or a bare body. Never invent a revoke. */
-export function optionalApiKeyRevokedFromExchange(body: unknown): boolean | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const envelope = body as {
-    result?: { data?: { json?: unknown; revoked?: unknown } };
-    revoked?: unknown;
-  };
-  const data = envelope.result?.data?.json ?? envelope.result?.data ?? body;
-  return optionalApiKeyRevoked(data);
-}
-
 /** Revoked cannot open a session. Missing stays open (no invented live-check). */
-export function apiKeyIsRevoked(revoked: boolean | null | undefined): boolean {
+function apiKeyIsRevoked(revoked: boolean | null | undefined): boolean {
   return revoked === true;
 }
 
-export function assertApiKeyNotRevoked(revoked: boolean | null | undefined): void {
+function assertApiKeyNotRevoked(revoked: boolean | null | undefined): void {
   if (apiKeyIsRevoked(revoked)) {
     throw new ApiKeyRevokedError('API key is revoked', 'auth.api_key_revoked');
   }

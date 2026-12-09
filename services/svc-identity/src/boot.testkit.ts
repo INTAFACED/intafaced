@@ -217,13 +217,6 @@ export async function bootIdentity(
   }
 }
 
-/** env.ts as the start loads it, from the base variables and `env` (a key set to undefined is unset). */
-export async function loadIdentityEnv(env: Record<string, string | undefined> = {}): Promise<(typeof import('./env.js'))['env']> {
-  vi.resetModules();
-  stubIdentityEnv(env);
-  return (await import('./env.js')).env;
-}
-
 /** A signed-in person's principal with these scopes, as the router reads it. */
 export async function principalWith(
   scopes: readonly string[],

@@ -144,7 +144,7 @@ function idFor(key: string): string {
 }
 
 /** The webhook's market, as the person names it: `BTCUSDC`, `BTC/USDC` or `BTC-USDC`, all meaning the venue's BTC-USDC. */
-export function canonicalSymbol(raw: string): string | null {
+function canonicalSymbol(raw: string): string | null {
   const v = raw.trim().toUpperCase().replace(/[/_]/g, '-');
   if (/^[A-Z0-9]{2,15}-[A-Z0-9]{2,15}$/.test(v)) return v;
   const quote = ['USDT', 'USDC', 'USD', 'EUR', 'BTC', 'ETH'].find((q) => v.endsWith(q) && v.length > q.length);

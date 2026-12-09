@@ -91,7 +91,7 @@ export const TEST_ADL_RANKING: AdlRanking = {
  * The price at which a position's loss equals its margin. Null when there is no
  * such positive price (a long whose margin covers its whole notional).
  */
-export function bankruptcyPrice(side: Side, size: Amount, entryPrice: Amount, margin: Amount): Amount | null {
+function bankruptcyPrice(side: Side, size: Amount, entryPrice: Amount, margin: Amount): Amount | null {
   if (size <= 0n || margin < 0n) return null;
   const perUnit = div(margin, size, 'floor');
   const price = side === 'long' ? entryPrice - perUnit : entryPrice + perUnit;

@@ -19,7 +19,7 @@ import './explorer/explorer.css';
 import './protocol.css';
 import { AuditRoom } from './audit/AuditRoom';
 
-export { Answer, NoAnswerNote } from './volt/answer';
+export { Answer } from './volt/answer';
 
 /**
  * The /chain, /dex and /protocol rooms while INTACHAIN is parked. Parked means "blocked with a named reason you can open

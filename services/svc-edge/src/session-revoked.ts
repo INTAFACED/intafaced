@@ -7,7 +7,7 @@
 import { sessionOwnershipSchema } from '@intafaced/contracts/identity';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
-export class SessionRevokedError extends Error {
+class SessionRevokedError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.session_revoked' | 'auth.session_denied',
@@ -17,32 +17,12 @@ export class SessionRevokedError extends Error {
   }
 }
 
-/** Identity ownership body only. Never invent a revoke. */
-export function optionalSessionRevoked(body: unknown): boolean | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const rec = body as Record<string, unknown>;
-  const raw = rec.revoked;
-  if (typeof raw !== 'boolean') return undefined;
-  return raw;
-}
-
-/** Walk a tRPC envelope or a bare body. Never invent a revoke. */
-export function optionalSessionRevokedFromExchange(body: unknown): boolean | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const envelope = body as {
-    result?: { data?: { json?: unknown; revoked?: unknown } };
-    revoked?: unknown;
-  };
-  const data = envelope.result?.data?.json ?? envelope.result?.data ?? body;
-  return optionalSessionRevoked(data);
-}
-
 /** Revoked cannot open a session. Missing stays open (no invented live-check). */
-export function sessionIsRevoked(revoked: boolean | null | undefined): boolean {
+function sessionIsRevoked(revoked: boolean | null | undefined): boolean {
   return revoked === true;
 }
 
-export function assertSessionNotRevoked(revoked: boolean | null | undefined): void {
+function assertSessionNotRevoked(revoked: boolean | null | undefined): void {
   if (sessionIsRevoked(revoked)) {
     throw new SessionRevokedError('Session is revoked', 'auth.session_revoked');
   }

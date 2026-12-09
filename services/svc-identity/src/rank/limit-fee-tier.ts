@@ -19,11 +19,11 @@ import {
 import type { ActionApprovalService } from '../auth/action-approval-service.js';
 import type { RankService } from './rank-service.js';
 
-export const FEE_TIER_BPS_REQUIRED = 'identity.fee_tier_bps_required' as const;
+const FEE_TIER_BPS_REQUIRED = 'identity.fee_tier_bps_required' as const;
 export const FEE_TIER_BPS_INVALID = 'identity.fee_tier_bps_invalid' as const;
-export const LIMIT_MULTIPLIER_REQUIRED = 'identity.limit_multiplier_required' as const;
+const LIMIT_MULTIPLIER_REQUIRED = 'identity.limit_multiplier_required' as const;
 export const LIMIT_MULTIPLIER_INVALID = 'identity.limit_multiplier_invalid' as const;
-export const RANK_REQUIRED = 'identity.rank_required' as const;
+const RANK_REQUIRED = 'identity.rank_required' as const;
 export const RANK_NOT_FOUND = 'identity.rank_not_found' as const;
 export const PERKS_UNREADABLE = 'identity.perks_unreadable' as const;
 
@@ -64,7 +64,7 @@ function requireRank(value: number | null | undefined): number {
 }
 
 /** Caller must name the bps. Identity does not invent 0 / 10 / 20. */
-export function requireFeeDiscountBps(value: number | null | undefined): number {
+function requireFeeDiscountBps(value: number | null | undefined): number {
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isInteger(value)) {
     throw new LimitFeeTierError('feeDiscountBps is required; identity does not invent fee-tier bps', FEE_TIER_BPS_REQUIRED);
   }
@@ -75,7 +75,7 @@ export function requireFeeDiscountBps(value: number | null | undefined): number 
 }
 
 /** Caller must name the multiplier. Identity does not invent 1. */
-export function requireLimitMultiplier(value: number | null | undefined): number {
+function requireLimitMultiplier(value: number | null | undefined): number {
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isFinite(value)) {
     throw new LimitFeeTierError('p2pLimitMultiplier is required; identity does not invent a limit', LIMIT_MULTIPLIER_REQUIRED);
   }

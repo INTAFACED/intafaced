@@ -26,7 +26,7 @@ const EVM = /^0x[0-9a-fA-F]{40}$/;
 const IBAN = /^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}$/;
 const IFSC = /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/;
 /** A first look at the shape, so an obvious slip is caught before the review. The service checks it properly. */
-export function referenceProblem(kind: 'crypto' | 'bank', ref: string): 'empty' | 'crypto' | 'bank' | null {
+function referenceProblem(kind: 'crypto' | 'bank', ref: string): 'empty' | 'crypto' | 'bank' | null {
   const text = normaliseReference(ref);
   if (!text) return 'empty';
   if (kind === 'crypto') return EVM.test(text) ? null : 'crypto';
@@ -341,7 +341,7 @@ function ManageDestinations({
 }
 
 /** What the owner checks before saving: the network, the address exactly as it is sent, and what it replaces. */
-export function SaveReview({
+function SaveReview({
   railId,
   kind,
   sentRef,

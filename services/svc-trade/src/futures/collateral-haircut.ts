@@ -12,13 +12,13 @@ import type { Principal } from '@intafaced/auth';
  * before that open runs. Live boot: ledger-client.ts loads this mill.
  */
 import { FuturesError, PositionService, type OpenPositionInput } from './position-service.js';
-import { UNSUPPORTED_COLLATERAL_CLASS, checkCollateralClassForMargin, type MarginModeRefuseCode } from './margin-mode.js';
+import { checkCollateralClassForMargin, type MarginModeRefuseCode } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET, readOwnerHaircutBps, requireOwnerHaircutBps } from './haircut-credit.js';
 
-export { HAIRCUT_UNSET, readOwnerHaircutBps } from './haircut-credit.js';
+export { HAIRCUT_UNSET } from './haircut-credit.js';
 export type { OpenCreditDecision } from './haircut-credit.js';
 
-export const MARGIN_IS_NOT_A_LOAN = 'trade.margin_is_not_a_loan' as const;
+const MARGIN_IS_NOT_A_LOAN = 'trade.margin_is_not_a_loan' as const;
 
 export type HaircutRefuseCode = typeof HAIRCUT_UNSET | typeof HAIRCUT_CREDIT_SHORT | typeof MARGIN_IS_NOT_A_LOAN | MarginModeRefuseCode;
 
@@ -97,5 +97,3 @@ export function withCollateralHaircutOpen(Base: typeof PositionService): typeof 
     }
   };
 }
-
-export { UNSUPPORTED_COLLATERAL_CLASS };

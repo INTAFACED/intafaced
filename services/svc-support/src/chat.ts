@@ -152,7 +152,7 @@ export interface ChatSettings {
 // Pure rules.
 
 /** Who can answer now, from the desk's members as they read (the heartbeat window already folded in). */
-export function agentsNow(staff: readonly Pick<StaffMember, 'availability'>[]): SupportChatAgents {
+function agentsNow(staff: readonly Pick<StaffMember, 'availability'>[]): SupportChatAgents {
   if (staff.some((m) => m.availability === 'online')) return 'online';
   if (staff.some((m) => m.availability === 'busy')) return 'busy';
   return 'offline';
@@ -163,13 +163,13 @@ const mac = (secret: string, payload: string) => createHmac('sha256', secret).up
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** A claim naming one account, signed by svc-support, working until `expiresAt`. */
-export function signIdentityClaim(secret: string, userId: string, expiresAt: Date): string {
+function signIdentityClaim(secret: string, userId: string, expiresAt: Date): string {
   const payload = b64(JSON.stringify({ u: userId, e: Math.floor(expiresAt.getTime() / 1000), n: randomBytes(9).toString('base64url') }));
   return `${payload}.${b64(mac(secret, payload))}`;
 }
 
 /** The account a claim names, or null when it is not one svc-support signed, is malformed or has expired. */
-export function verifyIdentityClaim(secret: string, claim: string, now: Date): string | null {
+function verifyIdentityClaim(secret: string, claim: string, now: Date): string | null {
   const [payload = '', signature = '', extra] = claim.split('.');
   if (!payload || !signature || extra !== undefined) return null;
   const expected = mac(secret, payload);
@@ -196,7 +196,7 @@ export type ChatOwner = {
  * principal present, names that same account. A claim that fails is recorded as refused: the principal keeps its own
  * identity, and with no principal the session is a guest.
  */
-export function ownerOf(principalUserId: string | null, claim: string | undefined, verify: (claim: string) => string | null): ChatOwner {
+function ownerOf(principalUserId: string | null, claim: string | undefined, verify: (claim: string) => string | null): ChatOwner {
   if (claim === undefined) return { userId: principalUserId, claim: 'none', claimRefusal: null };
   const named = verify(claim);
   if (named === null || (principalUserId !== null && named !== principalUserId))
@@ -205,7 +205,7 @@ export function ownerOf(principalUserId: string | null, claim: string | undefine
 }
 
 /** The transcript as a request body: one line per message, oldest first. Past the body limit it says where the rest is. */
-export function transcriptText(messages: readonly Pick<SupportChatMessage, 'author' | 'body' | 'createdAt'>[], max = 10_000): string {
+function transcriptText(messages: readonly Pick<SupportChatMessage, 'author' | 'body' | 'createdAt'>[], max = 10_000): string {
   // The labels are not recovery-phrase words, so a label next to a message can never make a run the message alone did not.
   const lines = messages.map((m) => `[${m.createdAt}] ${m.author === 'agent' ? 'Operator' : 'Customer'}: ${m.body}`);
   const full = `Transcript (${messages.length} messages)\n\n${lines.join('\n')}`;

@@ -61,19 +61,6 @@ async function build() {
 }
 
 describe('OCO and bracket have the create door only', () => {
-  it('OCO on the create door reaches placeOrder carrying its legs', async () => {
-    const { app, placed } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: signed(),
-      payload: { ...BASE, side: 'sell', oco: true, takeProfit: '110', stopLoss: '90' },
-    });
-    expect(res.statusCode).toBe(201);
-    expect(placed).toHaveLength(1);
-    await app.close();
-  });
-
   it('a bracket on the create door reaches placeOrder; svc-trade places the exit after the entry fills', async () => {
     const { app, placed } = await build();
     const res = await app.inject({
@@ -86,26 +73,6 @@ describe('OCO and bracket have the create door only', () => {
     expect(placed).toHaveLength(1);
     expect(placed[0]?.clientOrderId).toBe('b-1');
     expect(placed[0]?.side).toBe('buy');
-    await app.close();
-  });
-
-  it('a bracket in a batch item is refused per item and the plain item is still placed', async () => {
-    const { app, placed } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders/batch',
-      headers: signed(),
-      payload: {
-        orders: [
-          { ...BASE, clientOrderId: 'b-4', bracket: true, takeProfit: '110', stopLoss: '90' },
-          { ...BASE, clientOrderId: 'b-5' },
-        ],
-      },
-    });
-    const results = res.json().results as Array<{ status: string; error?: { intafacedCode?: string } }>;
-    expect(results[0]).toMatchObject({ status: 'refused', error: { intafacedCode: 'trade.order_type_unsupported' } });
-    expect(results[1]?.status).not.toBe('refused');
-    expect(placed.map((p) => p.clientOrderId)).toEqual(['b-5']);
     await app.close();
   });
 

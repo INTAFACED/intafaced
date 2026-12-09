@@ -52,8 +52,6 @@ import {
 import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
 export { page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
-export { paymentEventSchema };
-
 // Browser projections of svc-pay `merchantMetrics.*`, `merchantOps.*` and `merchant.*`.
 // Authorities: packages/contracts/src/merchant-metrics.ts, svc-pay/src/merchant-ops/*.
 // Money is always a decimal string here. Nothing in this folder converts it to a JS number.

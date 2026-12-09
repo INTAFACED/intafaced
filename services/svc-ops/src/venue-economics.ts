@@ -9,7 +9,7 @@ import { trimDecimal, type VenueCostFields } from './venue-cost-store.js';
  * Exact sum of two non-negative decimal strings, digit by digit, so no cost passes through a JS number. svc-ops does not
  * depend on ledger-client, whose money.ts is the canonical decimal arithmetic; swap this for it when it may.
  */
-export function addDecimalStrings(a: string, b: string): string {
+function addDecimalStrings(a: string, b: string): string {
   const [aWhole = '0', aFrac = ''] = a.split('.');
   const [bWhole = '0', bFrac = ''] = b.split('.');
   const fracLen = Math.max(aFrac.length, bFrac.length);
@@ -70,7 +70,7 @@ export function subtractCosts(revenue: string, costs: string): string {
 }
 
 /** Exact sum of two signed decimal strings (a fee net may be negative). A zero result carries no sign. */
-export function addSignedDecimals(a: string, b: string): string {
+function addSignedDecimals(a: string, b: string): string {
   if (b.startsWith('-')) return subtractCosts(a, b.slice(1));
   if (a.startsWith('-')) return subtractCosts(b, a.slice(1));
   return addDecimalStrings(a, b);

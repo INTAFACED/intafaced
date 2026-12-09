@@ -6,29 +6,11 @@
 
 import { accountStateSchema } from '@intafaced/contracts/identity';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
-import { assertUserNotFrozen, KeyUserStatusError, optionalUserStatus } from './api-key-user-status.js';
+import { assertUserNotFrozen, KeyUserStatusError } from './api-key-user-status.js';
 
 export { KeyUserStatusError };
 
 export type IdentityAccountStatus = 'active' | 'frozen' | 'closed';
-
-/** Identity account body only. Never invent a status. */
-export function optionalAccountStatus(body: unknown): IdentityAccountStatus | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const rec = body as Record<string, unknown>;
-  return optionalUserStatus({ status: rec.status });
-}
-
-/** Walk a tRPC envelope or a bare body. Never invent a status. */
-export function optionalAccountStatusFromExchange(body: unknown): IdentityAccountStatus | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const envelope = body as {
-    result?: { data?: { json?: unknown; status?: unknown } };
-    status?: unknown;
-  };
-  const data = envelope.result?.data?.json ?? envelope.result?.data ?? body;
-  return optionalAccountStatus(data);
-}
 
 export interface LoadAccountStatusOptions {
   readonly identityUrl: string;

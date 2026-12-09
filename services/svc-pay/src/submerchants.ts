@@ -162,7 +162,7 @@ export type PermissionArea = (typeof PERMISSION_AREAS)[number];
  * somebody grants them by name and says why — because "the parent onboarded
  * them" is not, on its own, a reason the parent may move their money.
  */
-export const DEFAULT_GRANTED_AREAS: readonly PermissionArea[] = ['merchant.profile', 'submerchant'];
+const DEFAULT_GRANTED_AREAS: readonly PermissionArea[] = ['merchant.profile', 'submerchant'];
 
 /**
  * The only `settlingParty` this service accepts.
@@ -186,7 +186,7 @@ export const SETTLING_PARTY_SELF = 'self';
  * silently truncating, so if the product ever wants deeper trees the refusal
  * says exactly which constant to change.
  */
-export const MAX_SUBMERCHANT_DEPTH = 4;
+const MAX_SUBMERCHANT_DEPTH = 4;
 
 /**
  * The ancestor walk's own limit, one step past the deepest legal tree.

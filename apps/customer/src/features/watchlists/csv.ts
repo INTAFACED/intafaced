@@ -12,7 +12,7 @@ const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h'
 /** Largest import file read, in bytes. A bigger file is refused before it is read. */
 export const IMPORT_MAX_BYTES = 256 * 1024;
 /** Most data rows read from one import. A file with more is refused whole, so nothing is half added. */
-export const IMPORT_MAX_ROWS = 1000;
+const IMPORT_MAX_ROWS = 1000;
 /** Longest refused value echoed back to the person. */
 const REFUSED_VALUE_MAX = 64;
 

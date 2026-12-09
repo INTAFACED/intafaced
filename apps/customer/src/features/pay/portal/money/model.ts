@@ -1,19 +1,8 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { PayStatementLine as StatementLine, PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
-import type {
-  Approval,
-  AssetAmount,
-  CapKind,
-  ControlProfile,
-  Freshness,
-  MemberRole,
-  PricingRule,
-  Settlement,
-  Usage,
-  UsageRow,
-} from '../schemas';
+import type { Approval, AssetAmount, CapKind, ControlProfile, MemberRole, PricingRule, Settlement, Usage, UsageRow } from '../schemas';
 import { capKinds } from '../schemas';
-import { shortId, type PayoutState, type DecisionBlock, usagePct } from '../model';
+import { type PayoutState, type DecisionBlock, usagePct } from '../model';
 import { PAYOUT_RETRY_ENABLED } from './payout-retry';
 
 /** Amounts of one asset as `1,234.50`; an empty list is "nothing yet", never a made-up zero. */
@@ -67,7 +56,7 @@ export type PayoutRow = {
 export type RoleLike = MemberRole | null;
 
 /** Owner, admin and finance can decide payouts. Developers and viewers cannot. A role we could not read is left to the service. */
-export const roleMayDecide = (role: RoleLike) => role === null || role === 'owner' || role === 'admin' || role === 'finance';
+const roleMayDecide = (role: RoleLike) => role === null || role === 'owner' || role === 'admin' || role === 'finance';
 
 /** A teammate has already approved it and it waits for INTAFACED's sign-off: nothing is left for this person to decide. */
 export const isCheckedPending = (a: Pick<Approval, 'status' | 'checkerUserId'>) => a.status === 'pending' && a.checkerUserId !== null;
@@ -90,11 +79,6 @@ export function decisionBlock(
 /** Whether a decision the service answered actually took effect. A request that was voided or expired in the meantime did not. */
 export function decisionLanded(decision: 'approve' | 'reject', status: Approval['status']): boolean {
   return decision === 'approve' ? status === 'approved' || status === 'pending' || status === 'consumed' : status === 'rejected';
-}
-
-/** A person's name where the portal has one (from the team list), otherwise a short id. */
-export function actorName(id: string, names: ReadonlyMap<string, string>): string {
-  return names.get(id) ?? shortId(id);
 }
 
 export const minReasonOk = (reason: string) => reason.trim().length >= 3 && reason.trim().length <= 500;
@@ -152,12 +136,6 @@ export function limitRows(usage: Pick<Usage, 'rows'> | null, profile: Pick<Contr
 
 export function closestToLimit(rows: readonly LimitRow[]): LimitRow | null {
   return rows.filter((r) => r.pct !== null).sort((a, b) => b.pct! - a.pct!)[0] ?? null;
-}
-
-/** "As of" for a read that only carries a time: the lag is how long ago it was computed. */
-export function freshnessAt(asOf: string, now: number): Freshness {
-  const at = Date.parse(asOf);
-  return Number.isFinite(at) ? { asOf, lagSeconds: Math.max(0, Math.round((now - at) / 1000)) } : { asOf: null, lagSeconds: null };
 }
 
 /** Basis points as a percentage with two places, by integer arithmetic: 150 is "1.50%". */

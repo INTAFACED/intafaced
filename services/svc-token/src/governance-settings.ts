@@ -74,7 +74,7 @@ export async function governanceSettingsHistory(
 }
 
 /** A delay of 0 is a deliberate zero; a period is more than zero. Null clears it. */
-export function checkGovernanceSettings(input: { votingDelayMs: bigint | null; votingPeriodMs: bigint | null }): void {
+function checkGovernanceSettings(input: { votingDelayMs: bigint | null; votingPeriodMs: bigint | null }): void {
   const { votingDelayMs: d, votingPeriodMs: p } = input;
   if (d !== null && (d < 0n || d > MAX_MS)) throw new TokenError('The voting delay must be 0 to 365 days', 'token.settings_invalid');
   if (p !== null && (p <= 0n || p > MAX_MS))

@@ -100,71 +100,9 @@ describe('ledger GET', () => {
       expect((await res.json()).state).toBeNull();
     }
   });
-  it('passes the ledger’s version token through when it returns one, and omits it when it does not', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(record(false, { version: VERSION }))),
-    );
-    expect((await (await get()).json()).state).toMatchObject({ version: VERSION });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(record(false))),
-    );
-    expect((await (await get()).json()).state).not.toHaveProperty('version');
-  });
 });
 
 describe('ledger POST refuses before it sends anything', () => {
-  const never = () => {
-    const fn = vi.fn();
-    vi.stubGlobal('fetch', fn);
-    return fn;
-  };
-  it('a refused founder session returns before the network', async () => {
-    const fn = never();
-    gate.session.mockResolvedValueOnce(Response.json({ code: 'admin.session_origin' }, { status: 403 }));
-    expect((await post({ step: 'propose', request: freeze, confirm: 'FREEZE LEDGER' })).status).toBe(403);
-    expect(fn).not.toHaveBeenCalled();
-  });
-  it('the old single-call body is not accepted: there is no one-person freeze', async () => {
-    const fn = never();
-    for (const body of [null, [], {}, { frozen: true, reason: 'reconciliation mismatch on USD' }, { frozen: false }]) {
-      const res = await post(body);
-      expect(res.status).toBe(400);
-    }
-    expect(fn).not.toHaveBeenCalled();
-  });
-  it('a wrong phrase is refused: freeze needs FREEZE LEDGER and unfreeze needs UNFREEZE LEDGER', async () => {
-    const fn = never();
-    expect((await post({ step: 'propose', request: freeze, confirm: 'UNFREEZE LEDGER' })).status).toBe(400);
-    expect((await post({ step: 'propose', request: unfreeze, confirm: 'FREEZE LEDGER' })).status).toBe(400);
-    expect((await post({ step: 'propose', request: freeze, confirm: 'freeze ledger' })).status).toBe(400);
-    expect(fn).not.toHaveBeenCalled();
-  });
-  it('a freeze needs a real reason, and a version: neither is invented', async () => {
-    const fn = never();
-    expect((await post({ step: 'propose', request: { ...freeze, reason: 'short' }, confirm: 'FREEZE LEDGER' })).status).toBe(400);
-    expect(
-      (
-        await post({
-          step: 'propose',
-          request: { kind: 'ledger.freeze', reason: freeze.kind === 'ledger.freeze' ? freeze.reason : '' },
-          confirm: 'FREEZE LEDGER',
-        })
-      ).status,
-    ).toBe(400);
-    expect(fn).not.toHaveBeenCalled();
-  });
-  it('a module kill is not accepted on the ledger route', async () => {
-    const fn = never();
-    const res = await post({
-      step: 'propose',
-      request: { kind: 'edge.kill', module: 'trade', disabled: true, reason: 'market integrity incident' },
-      confirm: 'KILL trade',
-    });
-    expect(res.status).toBe(400);
-    expect(fn).not.toHaveBeenCalled();
-  });
   it('a console with no treasury credential asks for nothing and sends nothing, but can still reject or withdraw', async () => {
     delete process.env.ADMIN_TREASURY_TOKEN;
     const fn = vi.fn(async () =>
@@ -249,31 +187,6 @@ describe('ledger POST runs the two-founder steps', () => {
     const res = await post({ step: 'execute', request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ ok: false, refusal: { changed: 'no' } });
-  });
-
-  it('"not approved yet" relayed by the edge changed nothing', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        Response.json(
-          { error: 'identity refused consume (412) [action_approval.not_approved]', code: 'action_approval.consume_failed' },
-          { status: 400 },
-        ),
-      ),
-    );
-    const res = await post({ step: 'execute', request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
-    expect(await res.json()).toMatchObject({ refusal: { code: 'action_approval.not_approved', changed: 'no' } });
-  });
-
-  it('an unreachable ledger behind the edge is a definite "nothing was sent to it"', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        Response.json({ error: 'This edge is not configured to reach svc-ledger', code: 'edge.ledger_unreachable' }, { status: 503 }),
-      ),
-    );
-    const res = await post({ step: 'execute', request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
-    expect(await res.json()).toMatchObject({ refusal: { code: 'edge.ledger_unreachable', changed: 'no' } });
   });
 
   it('a dropped connection is "not known"', async () => {

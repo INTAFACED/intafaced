@@ -23,7 +23,7 @@ import { attachCopyExportRoute } from './copy-export-rest.js';
 import { CopyService } from '../controls/test-admission.js';
 import { SqlCopyFollowStore } from './follow-store.js';
 import { FEE_LOOKUP_UNWIRED, readFollowResult } from './follow-result.js';
-import { SqlMirrorEventLog, wholeBasisPoints } from './mirror-events.js';
+import { SqlMirrorEventLog } from './mirror-events.js';
 import { COPY_TRAIL_WINDOW_MAX_MS } from './mirror-trail.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -80,15 +80,6 @@ function signed(userId = FOLLOWER) {
     id: `req-copy-result-${userId}`,
   });
 }
-
-describe('mirror divergence basis points (no database)', () => {
-  it('rounds half away from zero to a whole number of basis points', () => {
-    expect(wholeBasisPoints(parseAmount('0.5'), parseAmount('100'))).toBe(50n);
-    expect(wholeBasisPoints(parseAmount('-0.5'), parseAmount('100'))).toBe(-50n);
-    expect(wholeBasisPoints(parseAmount('0.005'), parseAmount('100'))).toBe(1n);
-    expect(wholeBasisPoints(parseAmount('0.004'), parseAmount('100'))).toBe(0n);
-  });
-});
 
 describe('copy follow result, trail and export', () => {
   let adminStop: () => Promise<void> = async () => undefined;

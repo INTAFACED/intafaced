@@ -247,7 +247,7 @@ function EffectiveRates({ resource, fallback, note }: { resource: Resource<Effec
 }
 
 /** The assets the calculator offers: the priced ones, plus every asset the merchant's own tier names. Sorted, no repeats. */
-export function calculatorAssets(priced: readonly string[], ownTier: TierSummary | null): string[] {
+function calculatorAssets(priced: readonly string[], ownTier: TierSummary | null): string[] {
   const named = [
     ...(ownTier?.fees ?? []).map((fee) => fee.assetCode),
     ...(ownTier?.caps ?? []).flatMap((cap) => ('assetCode' in cap ? [cap.assetCode] : [])),
@@ -259,7 +259,7 @@ export function calculatorAssets(priced: readonly string[], ownTier: TierSummary
  * The tier fee table: one row per tier and asset, with the processing fee and the payout fee the tier publishes. A tier
  * with no fee of its own, or no published payout fee, reads "Not set"; only a published `not_charged` reads "Not charged".
  */
-export function TierFeeTable({
+function TierFeeTable({
   tiers,
   retry,
   feeOnly = false,

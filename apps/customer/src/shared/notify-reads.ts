@@ -13,7 +13,7 @@ export { STATUS_COMPONENT_IDS } from '@intafaced/contracts/customer-shared-notif
 export type StatusFeed = ProcedureOutput<typeof NOTIFY_STATUS_FEED>;
 
 /** One notice entry and the changelog's areas, from `@intafaced/contracts/notify-public-notices`. */
-export { NOTIFY_CHANGELOG_AREA_IDS as CHANGELOG_AREA_IDS, entrySchema };
+export { NOTIFY_CHANGELOG_AREA_IDS as CHANGELOG_AREA_IDS };
 export type ChangelogAreaId = (typeof NOTIFY_CHANGELOG_AREA_IDS)[number];
 export type ChangelogEntry = z.infer<typeof entrySchema>;
 

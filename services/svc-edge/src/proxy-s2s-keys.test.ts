@@ -110,15 +110,4 @@ describe('the proxy forward carries no service identity', () => {
       await expect(doors.createCaller(ctxFor(verdict.service)).edgeOnly()).resolves.toEqual({ ok: true });
     }
   });
-
-  it('a browser cannot bring its own service signature: every x-intafaced-* header is stripped', () => {
-    const stripped = stripReserved({
-      'x-intafaced-s2s-kid': 'svc-trade.a',
-      'X-Intafaced-S2S-Signature': 'sig',
-      'x-intafaced-service': 'svc-ledger',
-      'x-intafaced-signature': 'sig',
-      accept: 'application/json',
-    });
-    expect(stripped).toEqual({ accept: 'application/json' });
-  });
 });

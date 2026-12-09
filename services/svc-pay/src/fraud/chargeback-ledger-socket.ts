@@ -23,7 +23,7 @@ export const CHARGEBACK_LEDGER_PLAN_CONFLICT_CODE = 'pay.chargeback_plan_conflic
 export const CHARGEBACK_NOTHING_TO_REVERSE_CODE = 'pay.chargeback_nothing_to_reverse' as const;
 
 /** Merchant pots are short and the insurance fund cannot cover the rest. */
-export const CHARGEBACK_SHORTFALL_UNFUNDED_CODE = 'pay.chargeback_shortfall_unfunded' as const;
+const CHARGEBACK_SHORTFALL_UNFUNDED_CODE = 'pay.chargeback_shortfall_unfunded' as const;
 
 /** Paid to the business's own wallet or held by the partner: nothing of it is in our book. */
 const CHARGEBACK_NOT_IN_OUR_CUSTODY_CODE = 'pay.payment_not_in_our_custody' as const;

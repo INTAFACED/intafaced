@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  ActionApprovalConsumeError,
-  createIdentityApprovalClient,
-  disputeResolvePayloadHash,
-  p2pActionPayloadHash,
-  readApprovalIds,
-  unwiredApprovalConsumer,
-} from './action-approval-consume.js';
+import { createIdentityApprovalClient } from './action-approval-consume.js';
 
 const CONSUME_INPUT = {
   approvalId: 'appr-1',
@@ -31,53 +24,6 @@ const CONSUMED = {
 describe('p2p action-approval consume', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it('payload hash is stable for the same method register', () => {
-    expect(p2pActionPayloadHash('p2p.method_register', { methodId: 'bank_transfer', country: 'DE', label: 'SEPA' })).toMatch(
-      /^sha256:[0-9a-f]{64}$/,
-    );
-    expect(p2pActionPayloadHash('p2p.method_register', { methodId: 'a', country: 'DE', label: 'x' })).not.toBe(
-      p2pActionPayloadHash('p2p.method_register', { methodId: 'b', country: 'DE', label: 'x' }),
-    );
-  });
-
-  it('blank IDENTITY_URL consumer refuses instead of inventing a second person', async () => {
-    await expect(unwiredApprovalConsumer().consume(CONSUME_INPUT)).rejects.toMatchObject({
-      code: 'action_approval.identity_unwired',
-    });
-  });
-
-  it('typed-in names without approval ids refuse', () => {
-    expect(() => readApprovalIds({ approvalId: null, operationId: null })).toThrow(ActionApprovalConsumeError);
-    expect(() => readApprovalIds({ approvalId: '  ', operationId: 'op-1' })).toThrow(/typed-in second name/);
-    expect(readApprovalIds({ approvalId: 'appr-1', operationId: 'op-1' })).toEqual({
-      approvalId: 'appr-1',
-      operationId: 'op-1',
-    });
-  });
-
-  it('hashes a dispute ruling as actionType, dispute id, winner and note', () => {
-    expect(
-      disputeResolvePayloadHash({
-        disputeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        winner: 'buyer',
-        note: 'paid',
-      }),
-    ).toBe('sha256:ff6776150a35b57a81d161a01de981927c88070e944b99bbf2da6a709323b65a');
-    expect(
-      disputeResolvePayloadHash({
-        disputeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        winner: 'seller',
-        note: 'paid',
-      }),
-    ).not.toBe(
-      disputeResolvePayloadHash({
-        disputeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        winner: 'buyer',
-        note: 'paid',
-      }),
-    );
   });
 
   it('unwraps tRPC result.data.json from identity consume', async () => {

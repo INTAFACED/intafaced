@@ -114,7 +114,7 @@ export function sourceLine(first: string | null | undefined, latest: string | nu
   return value ? `Source: ${value}` : null;
 }
 /** What the confirmation email to the enquirer is doing, in words a founder would use. */
-export function deliveryText(delivery: { status: string; errorCode: string | null }): string {
+function deliveryText(delivery: { status: string; errorCode: string | null }): string {
   if (delivery.status === 'unconfigured' || /unconfigured/.test(delivery.errorCode ?? '')) return 'Not set up yet';
   switch (delivery.status) {
     case 'pending':
@@ -147,34 +147,34 @@ function groupedAmount(value: string): string {
 }
 
 /** Enquiry id to the merged-away contact's name, for rows the search reached through a merge. Empty when the page has none. */
-export function aliasNamesOf(page: Pick<CrmOpportunityPage, 'aliasMatches'> | null): Map<string, string> {
+function aliasNamesOf(page: Pick<CrmOpportunityPage, 'aliasMatches'> | null): Map<string, string> {
   return new Map(page?.aliasMatches?.map((match) => [match.opportunityId, match.name]) ?? []);
 }
 /** "also: <old name>" under a row whose search match came through a merged contact. */
-export function AliasNote({ name }: { name: string | undefined }) {
+function AliasNote({ name }: { name: string | undefined }) {
   return name ? <small className="adm-crm-also">also: {name}</small> : null;
 }
 /** Quick due dates for the next-action editor: days from today, each at 09:00 your local time. */
-export const NEXT_ACTION_CHIPS = [
+const NEXT_ACTION_CHIPS = [
   { label: 'Tomorrow', days: 1 },
   { label: '+3 days', days: 3 },
   { label: 'Next week', days: 7 },
 ] as const;
 /** The date field's value (local "YYYY-MM-DDTHH:mm") for `days` from today at 09:00. Calendar days, so a clock change never shifts it. */
-export function quickDue(days: number, now = Date.now()): string {
+function quickDue(days: number, now = Date.now()): string {
   const day = new Date(now);
   day.setDate(day.getDate() + days);
   day.setHours(9, 0, 0, 0);
   return crmLocalDate(day.toISOString());
 }
 /** A warning (never a block) when the chosen due time has already passed, or null. */
-export function pastDueWarning(due: string, now = Date.now()): string | null {
+function pastDueWarning(due: string, now = Date.now()): string | null {
   const time = due ? new Date(due).getTime() : Number.NaN;
   if (Number.isNaN(time) || time >= now) return null;
   return 'That time has already passed, so this will show as overdue straight away.';
 }
 /** Edit what happens next and when, without touching the stage. No reason is asked for. */
-export function NextActionEditor({
+function NextActionEditor({
   description,
   due,
   unchanged,
@@ -352,7 +352,7 @@ export function StaleDraftWarning({
  * The "discard your unsaved edits?" question, asked in the panel rather than in a browser dialog. Focus moves to Keep editing
  * (the safe choice) when it appears; Escape also keeps the edits.
  */
-export function DiscardBar({ prompt, onKeep, onDiscard }: { prompt: string; onKeep: () => void; onDiscard: () => void }) {
+function DiscardBar({ prompt, onKeep, onDiscard }: { prompt: string; onKeep: () => void; onDiscard: () => void }) {
   const keep = useRef<HTMLButtonElement>(null);
   useFocusOnChange(keep, prompt);
   return (

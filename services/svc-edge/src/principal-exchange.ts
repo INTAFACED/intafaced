@@ -184,7 +184,7 @@ export const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
 ]);
 
 /** Browser `Origin` only. Never `x-forwarded-origin` — that header is ours to write. */
-export function requestOrigin(headers: Record<string, string | string[] | undefined>): string | null {
+function requestOrigin(headers: Record<string, string | string[] | undefined>): string | null {
   const raw = headers.origin ?? headers.Origin;
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (typeof value !== 'string') return null;

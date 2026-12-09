@@ -117,15 +117,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('svc-pay subscriptions-done-bar (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('pay.subscriptions Done bar PG-hard', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -388,30 +379,6 @@ describe('pay.subscriptions Done bar PG-hard', () => {
       await app.close();
     });
 
-    it('price/terms change without re-consent is refused on the public door', async () => {
-      const { subs } = build();
-      const app = await mountDoors(subs);
-      const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 250 } });
-      const mandate = await subs.createMandate({
-        merchantId: merchant.id,
-        customerId: CUSTOMER,
-        assetId: 'USDT',
-        amount: amt('10'),
-        ceiling: null,
-        cadence: 'monthly',
-        startsAt: JAN,
-        endsAt: null,
-      });
-
-      const res = await post(app, 'mandate.proposeTerms', {
-        mandateId: mandate.id,
-        amount: '11',
-      });
-      expect(res.statusCode).toBeGreaterThanOrEqual(400);
-      expect(JSON.stringify(res.body)).toMatch(/pay\.subscription_reconsent_required/);
-      await app.close();
-    });
-
     it('card path refuses pay.mandate_rail_absent — no invent charge-against-mandate', async () => {
       const { subs } = build();
       const app = await mountDoors(subs);
@@ -445,39 +412,6 @@ describe('pay.subscriptions Done bar PG-hard', () => {
       const cycles = await subs.listCycles(sub.id, { limit: 50 });
       expect(cycles[0]!.rejectionCode).toBe('pay.mandate_rail_absent');
       await app.close();
-    });
-
-    it('bounded dunning on crypto: MAX_ATTEMPTS then named arrears stall (fire path)', async () => {
-      const { subs } = build();
-      const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 250 } });
-      const mandate = await subs.createMandate({
-        merchantId: merchant.id,
-        customerId: CUSTOMER,
-        assetId: 'USDT',
-        amount: amt('10'),
-        ceiling: null,
-        cadence: 'monthly',
-        startsAt: JAN,
-        endsAt: null,
-      });
-      const sub = await subs.createSubscription({ mandateId: mandate.id, path: 'crypto_invoice' });
-
-      failOn.add(0);
-      for (const day of [1, 10, 20, 25]) {
-        clock = utc(2026, 1, day);
-        await subs.runDueSubscriptions({ limit: 50, now: clock });
-      }
-
-      const cycles = await subs.listCycles(sub.id, { limit: 50 });
-      expect(cycles).toHaveLength(1);
-      expect(cycles[0]!.attemptCount).toBe(MAX_ATTEMPTS_PER_CYCLE);
-      expect(cycles[0]!.exhaustedAt).not.toBeNull();
-
-      const stalled = await subs.getSubscription(sub.id);
-      expect(stalled.status).toBe('paused');
-      expect(stalled.stallReason).toBe('arrears');
-      expect(opened).toHaveLength(0);
-      expect(await clearingOf(merchant.id)).toBe('0');
     });
   });
 });

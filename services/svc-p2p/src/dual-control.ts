@@ -5,7 +5,7 @@
  * of rails a stranger pays against is the same lie as one-operator halt.
  * No invented second caller.
  */
-export const MISSING_OPERATOR = 'missing_operator' as const;
+const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {
   readonly code = MISSING_OPERATOR;
@@ -15,14 +15,7 @@ export class DualControlError extends Error {
   }
 }
 
-export function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string | null }): string | null {
-  const raw = cmd.confirmOperatorId;
-  if (raw === undefined || raw === null) return null;
-  const trimmed = raw.trim();
-  return trimmed.length === 0 ? null : trimmed;
-}
-
-export function dualControlRefuse(
+function dualControlRefuse(
   operatorId: string | null,
   confirmOperatorId: string | null,
 ): { readonly code: typeof MISSING_OPERATOR; readonly message: string } | null {

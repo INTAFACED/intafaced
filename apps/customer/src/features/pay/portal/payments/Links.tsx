@@ -25,8 +25,6 @@ import { definite } from './not-available';
 import { afterWords } from './link-model';
 import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
-export { addressOf };
-export { settleDeactivate } from './link-model';
 export { LinksView } from './LinkList';
 
 /**
@@ -46,7 +44,7 @@ function isHttpsPage(value: string): boolean {
  * A `datetime-local` value ("2026-10-17T18:30") is the merchant's own clock. Convert it to the exact moment (an ISO time in
  * UTC) the service stores. An unreadable value is returned as typed, so the form's own check refuses it.
  */
-export function expiryIso(local: string): string {
+function expiryIso(local: string): string {
   const at = new Date(local);
   return Number.isFinite(at.getTime()) ? at.toISOString() : local;
 }

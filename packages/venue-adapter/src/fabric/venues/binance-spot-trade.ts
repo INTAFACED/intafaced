@@ -88,7 +88,7 @@ const BINANCE_ORDER_STATUS: Record<string, VenueOrder['status']> = {
  * Sum fill commissions that share one asset.
  * A missing field, or two assets, is unknown — never treated as zero.
  */
-export function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; feeAsset: string | null } {
+function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; feeAsset: string | null } {
   if (!Array.isArray(fills) || fills.length === 0) return { feePaid: null, feeAsset: null };
   const byAsset = new Map<string, Amount>();
   for (const fill of fills) {
@@ -119,7 +119,7 @@ export function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | nu
  * which this book cannot subtract from USDT, so that answer is unknown.
  * A reported zero is a rate. A missing field is not.
  */
-export function binanceTakerSellCommissionRate(body: unknown): Amount | null {
+function binanceTakerSellCommissionRate(body: unknown): Amount | null {
   if (!body || typeof body !== 'object') return null;
   const row = body as Record<string, unknown>;
   const discount = row.discount;
@@ -152,7 +152,7 @@ function commissionLeg(raw: unknown): { taker: Amount; seller: Amount } | null {
 }
 
 /** Tick, step and min notional. Any missing filter is unknown — no invented tick. */
-export function binanceSymbolFilters(raw: Record<string, unknown>): {
+function binanceSymbolFilters(raw: Record<string, unknown>): {
   tickSize: Amount;
   stepSize: Amount;
   minNotional: Amount;

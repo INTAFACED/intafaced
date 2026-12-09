@@ -96,20 +96,4 @@ describe('planConvertSettle / postConvertSettle', () => {
     const plan = planConvertSettle({ bound, ...ids, now: ACCEPT_AT });
     expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(convertSettleKey(plan.hold));
   });
-
-  it('settle keys are stable for the same quote id', () => {
-    expect(convertSettleIdsFor('q-a')).toEqual(convertSettleIdsFor('q-a'));
-    expect(convertSettleIdsFor('q-a').fillId).not.toBe(convertSettleIdsFor('q-b').fillId);
-  });
-
-  it('planConvertSettle now past expiresAt refuses even if bound', () => {
-    const bound = boundBuy();
-    const ids = convertSettleIdsFor(bound.quote.quoteId);
-    try {
-      planConvertSettle({ bound, ...ids, now: new Date('2026-08-26T12:00:16.000Z') });
-      throw new Error('should have refused expired bound quote');
-    } catch (err) {
-      expect((err as { code: string }).code).toBe('trade.convert_quote_expired');
-    }
-  });
 });

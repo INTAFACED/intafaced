@@ -1,4 +1,4 @@
-import { decodeAbiParameters, encodeAbiParameters, isAddress, keccak256, toFunctionSelector, getAddress as toChecksum } from 'viem';
+import { encodeAbiParameters, isAddress, keccak256, toFunctionSelector, getAddress as toChecksum } from 'viem';
 import type { Address, Hex } from 'viem';
 import { protocolSessionSpecInputSchema, type ProtocolSessionSpecInput } from '@intafaced/contracts/protocol-procedures';
 import { swapMinOutFloor } from '../amm/slippage.js';
@@ -22,8 +22,8 @@ export const ZERO_ADDRESS: Address = '0x0000000000000000000000000000000000000000
 
 /** `SessionKeyLib.MAX_SESSION_DURATION` — 30 days. No permanent grants. */
 export const MAX_SESSION_DURATION_SECONDS = 30 * 24 * 60 * 60;
-export const MAX_TARGETS = 32;
-export const MAX_SELECTORS = 32;
+const MAX_TARGETS = 32;
+const MAX_SELECTORS = 32;
 
 /**
  * Selectors a session key may never be given.
@@ -299,7 +299,7 @@ export const SESSION_SPEC_ABI = [
   { name: 'selectors', type: 'bytes4[]' },
 ] as const;
 
-export function encodeSessionSpec(spec: SessionSpec): Hex {
+function encodeSessionSpec(spec: SessionSpec): Hex {
   return encodeAbiParameters(SESSION_SPEC_ABI, [
     spec.key,
     spec.validAfter,
@@ -308,18 +308,6 @@ export function encodeSessionSpec(spec: SessionSpec): Hex {
     [...spec.targets],
     [...spec.selectors],
   ]);
-}
-
-export function decodeSessionSpec(encoded: Hex): SessionSpec {
-  const [key, validAfter, validUntil, spendLimitWei, targets, selectors] = decodeAbiParameters(SESSION_SPEC_ABI, encoded);
-  return Object.freeze({
-    key: toChecksum(key),
-    validAfter: Number(validAfter),
-    validUntil: Number(validUntil),
-    spendLimitWei,
-    targets: targets.map((t) => toChecksum(t)),
-    selectors: selectors.map((s) => s.toLowerCase() as Hex),
-  });
 }
 
 /**
@@ -374,7 +362,7 @@ export interface GrantContext {
  * is not something to render a caveat about, it is something that must not
  * become a transaction.
  */
-export function assertGrantableSession(spec: SessionSpec, ctx: GrantContext): void {
+function assertGrantableSession(spec: SessionSpec, ctx: GrantContext): void {
   if (!isAddress(spec.key, { strict: false }) || spec.key === ZERO_ADDRESS) {
     throw new SessionScopeError('session.key_required', 'A session needs a key');
   }

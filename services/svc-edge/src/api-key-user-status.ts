@@ -19,7 +19,7 @@ export class KeyUserStatusError extends Error {
 const STATUSES = new Set<IdentityUserStatus>(['active', 'frozen', 'closed']);
 
 /** Identity / exchange body only. Never invent a freeze. */
-export function optionalUserStatus(body: unknown): IdentityUserStatus | undefined {
+function optionalUserStatus(body: unknown): IdentityUserStatus | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.status ?? rec.userStatus ?? rec.user_status;
