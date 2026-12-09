@@ -175,6 +175,13 @@ const WITHDRAWAL_ASSET = 'USDC';
 const MARKET_KINDS_TTL_MS = 60_000;
 /** On a symbol the list doesn't hold, the list is read again at most this often, so unlisted symbols can't each cost a venue read. */
 const MARKET_MISS_REREAD_MS = 5_000;
+/**
+ * How long one public tickers answer is shared by every caller. svc-ws reads it every second while a ticker subscriber
+ * is open and svc-notify every 3 s, and each read costs a venue read per listed spot market: with about twenty listed, a
+ * second-by-second read spent the venue's whole per-minute request weight, so the desk's next market read was refused
+ * HTTP 429. Shared 5 s, the same twenty markets cost a fifth of it.
+ */
+const PUBLIC_TICKERS_SHARE_MS = 5_000;
 
 /**
  * Opening a sub-account and moving funds into or out of one are the agent account's own actions (J-agents-21,
@@ -2162,7 +2169,26 @@ export class UserVenueDoor {
    * publishes none, or a read that fails, leaves it null. A venue that publishes no perpetual prices leaves the
    * perpetuals out, and their rows show no price.
    */
+  /** The public tickers answer every caller shares for `PUBLIC_TICKERS_SHARE_MS`, from when its read started. */
+  private tickersShared: { at: number; answer: ReturnType<UserVenueDoor['readPublicTickers']> } | null = null;
+
+  /**
+   * Public venue tickers for every listed market, one answer shared by every caller for `PUBLIC_TICKERS_SHARE_MS`
+   * (callers inside the window, the read still in flight too, get the same answer). A failed read is not kept.
+   */
   async publicTickers() {
+    const now = this.deps.now().getTime();
+    const kept = this.tickersShared;
+    if (kept && now - kept.at < PUBLIC_TICKERS_SHARE_MS) return kept.answer;
+    const answer = this.readPublicTickers();
+    this.tickersShared = { at: now, answer };
+    answer.catch(() => {
+      if (this.tickersShared?.answer === answer) this.tickersShared = null;
+    });
+    return answer;
+  }
+
+  private async readPublicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
