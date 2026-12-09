@@ -118,14 +118,5 @@ describe('public REST routes', () => {
 
   // ── OHLCV ────────────────────────────────────────────────────────────────
 
-  const candle = {
-    openTimeMs: 1_700_000_000_000,
-    open: parseAmount('100'),
-    high: parseAmount('105.5'),
-    low: parseAmount('99'),
-    close: parseAmount('101.25'),
-    volume: parseAmount('12.5'),
-  };
-
   // ── Funding rate ─────────────────────────────────────────────────────────
 });

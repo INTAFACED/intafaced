@@ -93,7 +93,6 @@ describe('status subscription review fixes', () => {
     await h.subscribe('wait@example.com');
     await h.subs.confirm(linkIn(mailer.mail[0]!, '/status/confirm'));
     const subscriber = (await h.store.active())[0]!;
-    const notice = { id: 'm-lease', title: 'TEST', startsAt: new Date('2026-10-23T13:00:00Z'), components: [] };
     const event = `${notice.id}:reminder:30`;
     const key = `${event}:${subscriber.id}:r${subscriber.revision}:email`;
     const claimedAt = new Date('2026-10-23T12:30:45Z');
@@ -105,8 +104,6 @@ describe('status subscription review fixes', () => {
 });
 
 describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
-  const notice = { id: 'n-desk', kind: 'incident' as const, title: 'Trading slow', body: 'Looking.', components: ['trading'] };
-
   it('a new subscription does not receive a retry from before it subscribed (#10010)', async () => {
     class Flaky extends Outbox {
       failUpdates = true;

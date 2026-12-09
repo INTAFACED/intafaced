@@ -152,7 +152,7 @@ describe('POST /api/v1/orders/preview', () => {
   });
 
   describe('good-till-date', () => {
-    const FUTURE = '2026-08-25T16:00:00.000Z'; // the clock reads 2026-08-24T16:00Z
+    // the clock reads 2026-08-24T16:00Z
     const post = async (payload: Record<string, unknown>) => {
       const { app, ledgerPost } = appWith({});
       const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });

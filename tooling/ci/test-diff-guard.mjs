@@ -345,6 +345,8 @@ export function stillCatching(cut, head, main, now = Date.now(), renames = [], t
   // The list names a file as it was at its catch: a caught test renamed since is caught under its name now too, and an
   // entry main holds under a former name is kept when the head lists the file's name now (customer's features/ move).
   const caught = forward(list.catches, renames);
+  // Its cases are named under the file's name at its catch too: read under its name now.
+  const cases = forward(list.cases ?? {}, renames);
   const later = new Map(renames);
   const nameNow = (f) => {
     for (let n = f, i = 0; ; i++) {
@@ -378,12 +380,12 @@ export function stillCatching(cut, head, main, now = Date.now(), renames = [], t
       // A file cut down, not deleted, that keeps every case its catches name (the list's `cases`): its other cases may go.
       .filter((path) => {
         const t = texts(path);
-        return !casesKept(list.cases?.[path], t.head, t.base, path);
+        return !casesKept(cases[path], t.head, t.base, path);
       })
       .map((path) => ({
         path,
-        why: list.cases?.[path]
-          ? `row d76, the 90-day rule: it caught a bug (${caught[path]}) in cases ${list.cases[path].map((c) => `"${c}"`).join(', ')}, and not all of them are still there exactly as on main`
+        why: cases[path]
+          ? `row d76, the 90-day rule: it caught a bug (${caught[path]}) in cases ${cases[path].map((c) => `"${c}"`).join(', ')}, and not all of them are still there exactly as on main`
           : `row d76, the 90-day rule: it caught a bug (${caught[path]}), so it stays`,
       }))
   );
@@ -576,7 +578,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         ]),
       )
     : [];
-  const caught = stillCatching([...new Set(cut)], cut.length ? show('HEAD') : null, cut.length ? show(base) : null, Date.now(), renames, texts);
+  const caught = stillCatching(
+    [...new Set(cut)],
+    cut.length ? show('HEAD') : null,
+    cut.length ? show(base) : null,
+    Date.now(),
+    renames,
+    texts,
+  );
   if (cut.length) console.log(`90-day list: ${cut.length} test file(s) cut by the d76 route, ${caught.length} of them still catching`);
   green = [...green, ...caught];
   const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');

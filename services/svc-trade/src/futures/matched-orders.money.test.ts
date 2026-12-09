@@ -299,18 +299,6 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   }
 
   /** Counts the futures margin applies that reach the ledger, so a replay can be shown to post none. */
-  function countingLedger(inner: MemoryLedger): { ledger: MemoryLedgerBook; applies: () => number } {
-    let applies = 0;
-    const counted = {
-      ...inner,
-      post: async (request: PostRequest) => {
-        if (request.reason === 'futures.order.margin.applied') applies += 1;
-        return inner.post(request);
-      },
-      balance: (ref: Parameters<MemoryLedgerBook['balance']>[0]) => inner.balance(ref),
-    } as MemoryLedgerBook;
-    return { ledger: counted, applies: () => applies };
-  }
 
   describe('placement', () => {
     it('the same clientOrderId sent twice at once places one order: no call fails on a duplicate key (#8877)', async () => {
@@ -451,12 +439,6 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     function limited(overrides: Partial<MatchedOrdersDeps> = {}): MatchedFuturesOrders {
       const positions = positionsWithLimits();
       return build({ openInterest: (input) => positions.openInterestRoom(input), ...overrides });
-    }
-
-    async function liveOrders(userId: string) {
-      return sql<{ client_order_id: string; status: string; refusal_code: string | null }[]>`
-        SELECT client_order_id, status, refusal_code FROM trade.futures_orders WHERE user_id = ${userId} ORDER BY client_order_id
-      `;
     }
 
     it('an order whose hold booked before a lost reply and is then refused on retry by open interest returns its full hold (#12406)', async () => {

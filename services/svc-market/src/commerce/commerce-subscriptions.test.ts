@@ -102,18 +102,6 @@ describe('Stage C3 listing subscriptions', () => {
     });
   }
 
-  async function fundBuyer(): Promise<void> {
-    await ledger.post(
-      recipes.deposit({
-        userId: BUYER,
-        assetId: 'USDT',
-        amount: amt('1000'),
-        rail: 'test',
-        railRef: `buyer-seed-${randomUUID()}`,
-      }),
-    );
-  }
-
   beforeAll(async () => {
     const admin = await openH8aAdmin();
     adminStop = admin.stop;

@@ -7,7 +7,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, merchantClearing, parseAmount, railBoundary } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
-import type { MerchantCaller } from '../merchant-ops/roles.js';
 import { PayService } from '../payment-service.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { RailRegistry } from '../rails/registry.js';
@@ -41,13 +40,6 @@ describe('Postgres dispute cases survive a new store', () => {
   let sql!: Sql;
   let merchant = '';
   const owner = nid();
-  const caller = (): MerchantCaller => ({
-    merchantId: merchant,
-    userId: owner,
-    role: 'owner',
-    viaApiKey: false,
-    interactive: true,
-  });
 
   beforeAll(async () => {
     const admin = await openAdmin();

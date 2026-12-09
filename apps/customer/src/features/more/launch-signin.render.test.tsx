@@ -33,7 +33,7 @@ const PRIVATE: [LaunchTab, string][] = [
 describe('signed-out /launch (J-more-catalogue-01 #6, J-more-catalogue-11)', () => {
   beforeEach(() => Object.assign(state, { userId: null, restoreFailed: false }));
 
-  // Before the boot refresh answers no room renders at all (App, #8658; src/app/session-gate.render.test.tsx).
+  // Before the boot refresh answers no room renders at all (App, src/app/session-gate.render.test.tsx).
   it('never says "signed out" when the boot refresh could not answer', () => {
     state.restoreFailed = true;
     for (const [tab] of PRIVATE) {

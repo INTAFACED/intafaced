@@ -81,25 +81,6 @@ describe('authorized capture reconciler', () => {
     await adminStop();
   }, 30_000);
 
-  async function merchant() {
-    return pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
-  }
-
-  async function authorized(merchantId: string, amount: string): Promise<PaymentView> {
-    const created = await pay.createPayment({
-      requestId: randomUUID(),
-      merchantId,
-      amount: parseAmount(amount),
-      assetId: 'USDT',
-      method: 'card',
-      railAdapter: 'card-sandbox',
-    });
-    const view = await pay.authorize(created.id);
-    expect(view.status).toBe('authorized');
-    expect(view.railRef).toBeTruthy();
-    return view;
-  }
-
   async function postCapture(view: PaymentView, amount = view.amount) {
     await ledger.post(
       recipes.paymentCapture({

@@ -23,8 +23,6 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
 });
 
 describe('All services (generated from the route table)', () => {
-  const listed = () => new Set(allServices(allLive).flatMap((group) => group.rooms.map((room) => room.path)));
-
   it('puts the Web3 rooms under Web3, every tile of the curated list somewhere in the index, and nothing twice', () => {
     const groups = allServices(allLive);
     expect(groups.find((group) => group.id === 'Web3')!.rooms.map((room) => room.path)).toEqual(['/dex', '/wallet', '/chain', '/protocol']);

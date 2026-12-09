@@ -148,8 +148,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     return made;
   }
 
-  const log = { info: () => undefined, warn: () => undefined };
-
   it('shows a payout settled inside the statement window', async () => {
     const { merchant, settlement } = await crashedAfterSend('statement-late-payout');
     const [admission] = await sql<Array<{ admitted_at: Date }>>`

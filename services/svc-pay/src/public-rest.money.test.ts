@@ -7,14 +7,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import {
-  MemoryLedger,
-  formatAmount,
-  merchantClearing,
-  merchantProceeds,
-  type MemoryLedgerBook,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
 import { MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
@@ -264,42 +257,12 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
     return built;
   }
 
-  const clearingOf = async (merchantId: string) => formatAmount((await ledger.balance(merchantClearing(merchantId, ASSET))).amount);
-  const proceedsOf = async (merchantId: string) => formatAmount((await ledger.balance(merchantProceeds(merchantId, ASSET))).amount);
-  const keysMatching = (prefix: string) => postedKeys.filter((k) => k.startsWith(prefix));
-
   /** Merchant with a zero fee: this suite is about movement and identity, not pricing. */
   async function merchant() {
     return pay.createMerchant({ userId: OWNER, pricing: { feeBps: 0 } });
   }
 
   /** Create + authorize over HTTP, so the row under test was made by a caller. */
-  async function authorizedPayment(http: FastifyInstance, merchantId: string, amount = '100'): Promise<string> {
-    const created = await http.inject({
-      method: 'POST',
-      url: '/v1/payments',
-      headers: { ...signed(), 'idempotency-key': `create:${merchantId}:${amount}` },
-      payload: {
-        merchantId,
-        amount,
-        assetId: ASSET,
-        method: 'card',
-        railAdapter: 'card-acquirer',
-        instrument: { kind: 'card', token: 'tok_ok' },
-      },
-    });
-    expect(created.statusCode, created.payload).toBe(200);
-    const id = created.json().id as string;
-
-    const authorized = await http.inject({
-      method: 'POST',
-      url: `/v1/payments/${id}/authorize`,
-      headers: { ...signed(), 'idempotency-key': `authorize:${id}` },
-      payload: {},
-    });
-    expect(authorized.statusCode, authorized.payload).toBe(200);
-    return id;
-  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 1 · REACHABLE, AND IT MOVES REAL VALUE

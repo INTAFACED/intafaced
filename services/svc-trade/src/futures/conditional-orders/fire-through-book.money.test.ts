@@ -20,7 +20,6 @@ import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '..
 import type { LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradingControlError, type TradingAdmissionPort } from '../../controls/trading-controls.js';
 import { MatchedFuturesOrders, type PlaceMatchedOrderInput } from '../matched-orders.js';
-import { matchedOrderIdFor } from '../ids.js';
 import { createConditionalOrderService, type ConditionalOrderDeps, type ConditionalOrderService } from './service.js';
 import { tradeLedgerOver } from '../../trade-ledger.js';
 
@@ -198,27 +197,8 @@ describe('futures conditional orders fire through the book', () => {
   }
 
   /** Carol's resting buy at `price`, the liquidity a fired sell meets. */
-  async function carolBid(qty: string, price: string): Promise<string> {
-    const c = await book.place(principal(CAROL), limit(CAROL, 'buy', qty, price, `c-bid-${seq}`));
-    seq += 1;
-    return c.orderId;
-  }
 
   /** The engine fills a fired sell of `conditionalId` against `makerOrderId`, `qty` at `price`. */
-  function scriptFill(conditionalId: string, makerOrderId: string, qty: string, price: string, left?: string, attempt = 0) {
-    seq += 1;
-    const takerOrderId = matchedOrderIdFor(ALICE, MARKET, attempt > 0 ? `cond:${conditionalId}:${attempt}` : `cond:${conditionalId}`);
-    engine.script.push({
-      accepted: true,
-      sequence: seq,
-      fills: [{ sequence: seq, makerOrderId, makerAccountId: CAROL, takerOrderId, takerAccountId: ALICE, takerSide: 'sell', price, qty }],
-      resting: null,
-      rejected: null,
-      cancellations: left ? [{ orderId: takerOrderId, accountId: ALICE, remainingQty: left, sequence: seq, reason: 'ioc' }] : [],
-      triggered: [],
-    } as EngineSubmitResult);
-    return takerOrderId;
-  }
 
   async function conditional(id: string) {
     return (await orders.list(ALICE)).find((o) => o.id === id)!;
@@ -259,13 +239,6 @@ describe('futures conditional orders fire through the book', () => {
       seq += 1;
       await book.settleFill({ marketId: MARKET, makerOrderId, takerOrderId, price: '100', qty, sequence: seq });
     }
-    async function openLong(): Promise<string> {
-      const [row] = await sql<{ id: string }[]>`
-        SELECT id FROM trade.positions WHERE user_id = ${ALICE} AND side = 'long' AND status = 'open'
-      `;
-      return row!.id;
-    }
-    const legsOf = async () => Object.fromEntries((await orders.list(ALICE)).map((o) => [o.clientOrderId, o]));
     const entryRow = async (clientOrderId: string) =>
       (await orders.listEntryProtection(ALICE)).find((e) => e.clientOrderId === clientOrderId);
 

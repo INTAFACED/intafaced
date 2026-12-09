@@ -17,21 +17,11 @@ vi.mock('../access/MerchantAccess', async (original) => {
 });
 import type { ReactElement } from 'react';
 import type { Resource } from '../../../../shared/resource';
-import { CustomerDetailView, CustomersView } from './Customers';
-import type { ListState } from '../hooks';
+import { CustomerDetailView } from './Customers';
 import * as p from '../schemas';
 const html = (node: ReactElement) => renderToString(node);
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
 const noop = () => undefined;
-const fresh = { asOf: '2026-10-15T10:00:00.000Z', lagSeconds: 4 };
-const series: p.Series = {
-  merchantId: 'm',
-  freshness: fresh,
-  points: [
-    { day: '2026-10-14', assetCode: 'USDT', volume: '300', feeRevenue: '3' },
-    { day: '2026-10-15', assetCode: 'USDT', volume: '1200.25', feeRevenue: '12.0025' },
-  ],
-};
 describe('customers', () => {
   const customer = (patch: Partial<p.Customer> = {}): p.Customer => ({
     customerRef: 'cust-42',
@@ -44,8 +34,6 @@ describe('customers', () => {
     ...patch,
   });
   const sum = ready({ customerCount: 10, activeSinceCount: 4, repeatCustomerCount: 3, activeSince: '2026-09-15T00:00:00.000Z' });
-  const render = (l: ListState<p.Customer>, search = '') =>
-    html(<CustomersView summary={sum} list={l} search={search} setSearch={noop} loadMore={noop} retry={noop} />);
   it('shows a detail page with lifetime tiles and recent payments', () => {
     const detail: p.CustomerDetail = {
       ...customer(),

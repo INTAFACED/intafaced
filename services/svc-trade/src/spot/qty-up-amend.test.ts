@@ -90,7 +90,6 @@ describe('svc-trade qty-up-amend (H8a PG-hard)', () => {
     const avail = async (userId: string, assetId: string) => formatAmount((await ledger.balance(userAvailable(userId, assetId))).amount);
     const heldFor = async (userId: string, assetId: string, orderId: string) =>
       formatAmount((await ledger.balance(orderHoldAccount(userId, assetId, orderId))).amount);
-    const postsWithReason = (reason: string) => ledger.journal().filter((tx) => tx.reason === reason);
     async function rest(qty: string, price: string, clientOrderId: string) {
       return trade.placeOrder(principalFor(ALICE), {
         marketId: btcusdt.id,

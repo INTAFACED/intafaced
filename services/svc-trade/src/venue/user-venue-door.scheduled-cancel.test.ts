@@ -5,13 +5,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import { type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
+import { UserVenueDoor } from './user-venue-door.js';
 
 // J-cex-spot-07 at the door: the dead-man switch is the venue's own scheduled cancel. The door arms it only with a
 // timeout the owner published (or 0, which removes it), timed from now, refuses an unpublished one and a blank list
@@ -71,16 +71,6 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     });
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
   const arm = (timeoutSec: number) => ({ kind: 'schedule_cancel', timeoutSec, time: null }) as VenueIntent;
-  const codeOf = async (p: Promise<unknown>) => {
-    try {
-      await p;
-    } catch (error) {
-      if (error instanceof UserVenueDoorError) return error.code;
-      if (error instanceof VenueRefusalError) return error.refusal.code;
-      throw error;
-    }
-    return 'none';
-  };
 
   beforeAll(async () => {
     // The venue's own clock follows the test's, so the time the door signs is ahead of the venue's now.

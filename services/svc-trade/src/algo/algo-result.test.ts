@@ -15,7 +15,6 @@
  *   quote_amount is stored as 1, not the notional, so summing that column fails too
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -131,57 +130,6 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
       misses: [],
       ...over,
     };
-  }
-
-  async function insertFill(
-    orderId: string,
-    price: string,
-    qty: string,
-    feeAsset: string,
-    feeAmount: string,
-    sequence: number,
-    side: 'buy' | 'sell',
-  ) {
-    await sql`
-      INSERT INTO orders (
-        id, user_id, market_id, client_order_id, side, type, price, qty, filled_qty, status, tif, hold_asset, hold_amount
-      ) VALUES (
-        ${orderId}::uuid, ${ALICE}::uuid, ${marketId}::uuid, ${`c-${orderId}`}, ${side}, 'limit',
-        ${price}::numeric, ${qty}::numeric, ${qty}::numeric, 'filled', 'GTC', 'USDT', 1
-      )
-    `;
-    await sql`
-      INSERT INTO fills (
-        id, order_id, counter_order_id, market_id, user_id, side, liquidity,
-        price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
-      ) VALUES (
-        ${randomUUID()}::uuid, ${orderId}::uuid, ${randomUUID()}::uuid, ${marketId}::uuid, ${ALICE}::uuid,
-        ${side}, 'maker', ${price}::numeric, ${qty}::numeric, 1, ${feeAsset}, ${feeAmount}::numeric, 1, ${sequence}
-      )
-    `;
-  }
-
-  async function threeChildren(id: string, side: 'buy' | 'sell', seq: number) {
-    const specs = [
-      { price: '10', feeAsset: 'USDT', feeAmount: '0.01' },
-      { price: '20', feeAsset: 'USDT', feeAmount: '0.02' },
-      { price: '30.1', feeAsset: 'BTC', feeAmount: '0.001' },
-    ];
-    const now = new Date('2026-10-18T00:00:00.000Z');
-    const children = [];
-    for (let i = 0; i < specs.length; i++) {
-      const orderId = randomUUID();
-      const spec = specs[i]!;
-      await insertFill(orderId, spec.price, '1', spec.feeAsset, spec.feeAmount, seq + i, side);
-      children.push({
-        sliceIndex: i,
-        orderId,
-        clientOrderId: `algo:${id}:${i}`,
-        qty: parseAmount('1'),
-        placedAt: now,
-      });
-    }
-    return children;
   }
 
   it('shows nextSliceAt only while active, and jobs off as jobs_disabled', async () => {

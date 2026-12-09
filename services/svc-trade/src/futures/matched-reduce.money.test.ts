@@ -37,7 +37,6 @@ import { orderFeeReserve, orderHoldAmount } from './matched-order-plan.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { callKey } from './close-calls.js';
-import { sqlDatedSettlementPorts } from './position-loaders.js';
 import { startFuturesJobs } from './futures-jobs.js';
 import { DATED_FUTURES_EXPIRED } from './dated-futures.js';
 import { partial } from '@intafaced/service-kit/testing';
@@ -404,20 +403,8 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
     const EXPIRY = new Date('2026-10-20T11:00:00.000Z');
 
     /** The settlement job's database ports, as the scheduled job wires them. */
-    const datedSettlementPorts = () => sqlDatedSettlementPorts(sql);
 
     /** Resolves once another backend waits on a row lock. */
-    async function someoneWaitsOnALock(): Promise<void> {
-      for (let i = 0; i < 20_000; i++) {
-        const [row] = await sql<{ n: number }[]>`
-          SELECT count(*)::int AS n FROM pg_stat_activity
-           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
-        `;
-        if ((row?.n ?? 0) > 0) return;
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      throw new Error('nothing ever waited on the row lock');
-    }
 
     const BEFORE_EXPIRY = new Date('2026-10-20T10:59:00.000Z');
 

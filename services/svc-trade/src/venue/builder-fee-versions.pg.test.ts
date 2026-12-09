@@ -15,7 +15,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { isTestVenue } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
-import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
+import { MemoryApprovalBook } from '../admin/common.js';
 import { TradeOpsAdmin, type VenueMarketsRead } from '../admin/service.js';
 import { principalFor } from '../spot/testing.js';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -42,9 +42,7 @@ const url = (() => {
 
 const a = parseAmount;
 const OP = '33333333-3333-4333-8333-333333333333';
-const APPROVER = '44444444-4444-4444-8444-444444444444';
 const writer = () => principalFor(OP, ['admin:read', 'admin:write']);
-const reason = 'TEST builder-fee version';
 const BUILDER = '0x7e57000000000000000000000000000000000b1d';
 
 const PUBLISHED_CAPS = TEST_VENUE_MARKETS.map((m) => ({
@@ -112,34 +110,8 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     });
   });
 
-  let approvals = 0;
   /** The approval the last `write` filed, so a test can show it is still unspent after a refusal. */
-  let last: { approvalId: string; payloadHash: string; expectedVersion: string } | null = null;
   /** Two operators: one proposes `body`, a second approves it; the first writes it. */
-  async function write(body: Record<string, unknown>, effectiveAt: string, expectedVersion: string) {
-    const approvalId = `bf-${++approvals}`;
-    const hash = payloadHash({ actionType: 'trade.fee_schedule_set', schedule: body, effectiveAt, expectedVersion, reason });
-    last = { approvalId, payloadHash: hash, expectedVersion };
-    book.put({
-      approvalId,
-      actionType: 'trade.fee_schedule_set',
-      targetService: 'svc-trade',
-      targetId: 'spot-fee-schedule',
-      expectedVersion,
-      payloadHash: hash,
-      requesterId: OP,
-      approverId: APPROVER,
-      operationId: `op-${approvalId}`,
-    });
-    return admin.feeScheduleSet(writer(), {
-      schedule: body,
-      effectiveAt,
-      expectedVersion,
-      reason,
-      approvalId,
-      operationId: `op-${approvalId}`,
-    });
-  }
 
   it("reads the venue's own cap per market, as the venue publishes it", async () => {
     const caps = await admin.builderFeeCaps(writer());

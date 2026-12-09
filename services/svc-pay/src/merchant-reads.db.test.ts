@@ -114,16 +114,6 @@ describe('merchant team reads, list pages, and stored detail', () => {
     return pay.createMerchant({ userId, pricing: { feeBps: 250 } });
   }
 
-  async function member(merchantId: string, userId: string, role: string, status: 'active' | 'invited' | 'removed') {
-    await sql`
-      INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at, removed_at)
-      VALUES (
-        ${merchantId}, ${userId}, ${role}, ${status}, ${OWNER},
-        ${status === 'active' ? sql`now()` : null},
-        ${status === 'removed' ? sql`now()` : null}
-      )`;
-  }
-
   async function payment(merchantId: string, assetId = 'USDT', customerRef?: string) {
     return pay.createPayment({
       merchantId,
@@ -254,13 +244,4 @@ describe('merchant team reads, list pages, and stored detail', () => {
     expect(file.content).not.toContain(named.id);
     expect(file.content).not.toContain('alice@example.com');
   });
-
-  async function bindSession(merchantId: string, linkId: string, paymentId: string) {
-    await sql`
-      INSERT INTO pay.checkout_sessions (
-        link_id, merchant_id, payment_id, token_hash, token_prefix, amount, currency, rail_adapter, expires_at
-      ) VALUES (
-        ${linkId}, ${merchantId}, ${paymentId}, ${randomUUID()}, 'cs_test', 10, 'USDT', 'card-sandbox', now() + interval '15 minutes'
-      )`;
-  }
 });

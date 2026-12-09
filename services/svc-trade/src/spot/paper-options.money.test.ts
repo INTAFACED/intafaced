@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
@@ -79,7 +79,6 @@ describe('the paper options book (PG-hard)', () => {
       clientOrderId: key,
       ...(tif ? { tif } : {}),
     } as never);
-  const realBalance = async () => (await ledger.balance(userAvailable(ALICE, 'USDC'))).amount;
 
   async function list(symbol: string, type: 'call' | 'put', strike: string, expiresAt: Date): Promise<string> {
     const [row] = await db.sql<Array<{ id: string }>>`

@@ -18,24 +18,6 @@ const print = (tradeId: string, at: number, price = '42'): VenueTapePrint => ({
 const MANIFEST = partial<HistoryDatasetManifest>({ id: 'TEST' });
 
 describe('runVenueHistoryOnce', () => {
-  function fakeStore() {
-    const calls: string[] = [];
-    const store = {
-      recordPrints: async (m: VenueMarket, read: { prints: readonly VenueTapePrint[] }) => {
-        calls.push(`prints ${m.venueId} ${m.symbol} ${read.prints.length}`);
-        return { kept: read.prints.length, broken: false };
-      },
-      captureBook: async (m: VenueMarket) => {
-        calls.push(`book ${m.venueId} ${m.symbol}`);
-        return true;
-      },
-      activeDays: async () => ({ tradeDays: ['2026-11-29'], bookDays: ['2026-11-29'] }),
-      buildTrades: async (m: VenueMarket, d: string) => (calls.push(`trades ${m.symbol} ${d}`), MANIFEST),
-      buildCandles: async (m: VenueMarket, d: string) => (calls.push(`candles ${m.symbol} ${d}`), MANIFEST),
-      buildBook: async (m: VenueMarket, d: string) => (calls.push(`book_snapshots ${m.symbol} ${d}`), MANIFEST),
-    };
-    return { calls, store: partial<SqlVenueHistory>(store) };
-  }
   const source = (fail: string | null = null): VenueHistorySource => ({
     listed: async () => ({ venueId: 'test-venue', symbols: ['AAA-USDC', 'BBB-USDC'] }),
     trades: async (symbol) => {

@@ -20,7 +20,6 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { memoryMarkBook } from './mark-source.js';
@@ -69,25 +68,6 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * winners are paid from) the way it fills in production: a loser's deposit,
  * margin lock and realised loss.
  */
-async function fundClearingPot(
-  ledger: Pick<MemoryLedgerBook, 'post'>,
-  input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
-): Promise<void> {
-  const positionId = `loser-${input.seedId}`;
-  const { loserUserId: userId, assetId, amount } = input;
-  await ledger.post(recipes.deposit({ userId, assetId, amount, rail: 'test', railRef: `clearing-pot-${input.seedId}` }));
-  await ledger.post(recipes.futuresMarginLock({ positionId, userId, assetId, amount }));
-  await ledger.post(
-    recipes.futuresRealizeLoss({
-      positionId,
-      userId,
-      assetId,
-      fromMargin: amount,
-      fromInsurance: 0n,
-      lossId: `clearing-pot-${input.seedId}`,
-    }),
-  );
-}
 
 describe('futures desk money', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -101,11 +81,6 @@ describe('futures desk money', () => {
 
   function feed(price: string, marketId: string = MARKET) {
     marks.set({ marketId, price, quality: 'mid', asOfMs: NOW.getTime() });
-  }
-
-  async function fundProfitSource(amount: string) {
-    const seedId = `pot-seed-${randomUUID()}`;
-    await fundClearingPot(ledger, { loserUserId: POT_LOSER, assetId: 'USDT', amount: amt(amount), seedId: seedId });
   }
 
   async function insertMarket(id: string, symbol: string) {
@@ -209,13 +184,5 @@ describe('futures desk money', () => {
 
   async function availableUsdt(): Promise<string> {
     return formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount);
-  }
-
-  async function freezeExit(positionId: string, acceptedMark: string | null): Promise<void> {
-    await sql`
-      UPDATE trade.positions
-      SET status = 'closing', closing_reason = 'mark_missing', accepted_mark = ${acceptedMark}
-      WHERE id = ${positionId}
-    `;
   }
 });

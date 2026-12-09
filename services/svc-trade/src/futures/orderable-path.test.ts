@@ -1,4 +1,4 @@
-import { TradeService, PositionService } from '../controls/test-admission.js';
+import { TradeService } from '../controls/test-admission.js';
 /**
  * THE FUTURES ORDER PATH — REFUSED WHEN OFF, REAL WHEN ON, AND STILL NOT A
  * SELF-DEALING MACHINE.
@@ -80,16 +80,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import {
-  MemoryLedger,
-  formatAmount,
-  houseFees,
-  parseAmount as amt,
-  recipes,
-  userAvailable,
-  futuresLossSink,
-  type MemoryLedgerBook,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { type ListMarketInput } from '../spot/trade-service.js';
 import { parseFeeScheduleJson } from '../spot/fee-schedule.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
@@ -108,10 +99,7 @@ const ZERO_FEE_SCHEDULE = parseFeeScheduleJson(
 );
 import { type Market } from '../spot/types.js';
 
-import { markSourceFromDepth } from './mark-from-depth.js';
-import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
-import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
-import type { EngineDepth } from '../spot/matching-client.js';
+import { formatAccountRef, recipeProfitFundingAccount } from './profit-source.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -153,32 +141,12 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const CAROL = '33333333-3333-4333-8333-333333333333';
 
 /** A trader who is not asserted on anywhere: the loser whose realised loss fills the clearing pot. */
-const POT_LOSER = '99999999-9999-4999-8999-999999999999';
 
 /**
  * Fund the clearing pot (`futuresLossSink`, the account losers pay into and
  * winners are paid from) the way it fills in production: a loser's deposit,
  * margin lock and realised loss.
  */
-async function fundClearingPot(
-  ledger: Pick<MemoryLedgerBook, 'post'>,
-  input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
-): Promise<void> {
-  const positionId = `loser-${input.seedId}`;
-  const { loserUserId: userId, assetId, amount } = input;
-  await ledger.post(recipes.deposit({ userId, assetId, amount, rail: 'test', railRef: `clearing-pot-${input.seedId}` }));
-  await ledger.post(recipes.futuresMarginLock({ positionId, userId, assetId, amount }));
-  await ledger.post(
-    recipes.futuresRealizeLoss({
-      positionId,
-      userId,
-      assetId,
-      fromMargin: amount,
-      fromInsurance: 0n,
-      lossId: `clearing-pot-${input.seedId}`,
-    }),
-  );
-}
 
 describe('futures orderable path', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -250,9 +218,6 @@ describe('futures orderable path', () => {
     );
   }
 
-  const avail = async (userId: string, assetId: string) => formatAmount((await ledger.balance(userAvailable(userId, assetId))).amount);
-  const fees = async (assetId: string) => formatAmount((await ledger.balance(houseFees('trade', assetId))).amount);
-
   /**
    * THE BOOK, AS `trade.orders` ACTUALLY HOLDS IT.
    *
@@ -261,68 +226,17 @@ describe('futures orderable path', () => {
    * A cancelled order leaves the book here because `finalize` moved its status,
    * not because this helper was told to forget it.
    */
-  async function bookFromOrders(marketId: string): Promise<EngineDepth> {
-    const rows = await sql<Array<{ side: string; price: string; remaining: string }>>`
-      SELECT side, price::text AS price, (qty - filled_qty)::text AS remaining
-        FROM trade.orders
-       WHERE market_id = ${marketId}
-         AND status IN ('open', 'pending')
-         AND price IS NOT NULL
-         AND qty > filled_qty
-    `;
-
-    const level = (want: string, dir: 1 | -1) => {
-      const byPrice = new Map<string, bigint>();
-      for (const r of rows.filter((r2) => r2.side === want)) {
-        byPrice.set(r.price, (byPrice.get(r.price) ?? 0n) + amt(r.remaining));
-      }
-      return [...byPrice.entries()]
-        .sort(([a], [b]) => (amt(a) < amt(b) ? -dir : amt(a) > amt(b) ? dir : 0))
-        .map(([price, qty]) => [formatAmount(amt(price)), formatAmount(qty)] as readonly [string, string]);
-    };
-
-    return { bids: level('buy', 1), asks: level('sell', -1), sequence: rows.length };
-  }
 
   /** Rest a maker order through the REAL order path and return its id. */
-  async function rest(service: TradeService, userId: string, market: Market, side: 'buy' | 'sell', qty: string, price: string) {
-    // clientOrderId max 64 — userId is already a UUID; do not composite past the cap.
-    return service.placeOrder(principalFor(userId), {
-      marketId: market.id,
-      side,
-      type: 'limit',
-      qty: amt(qty),
-      price: amt(price),
-      clientOrderId: randomUUID(),
-    });
-  }
 
   const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
-  const profitPot = () => futuresLossSink('USDT');
 
   /**
    * Fund the clearing pot (the account losers pay into and winners are paid
    * from) with a loser's deposit, margin lock and realised loss.
    */
-  async function fundProfitSource(amount: string) {
-    const seedId = `pot-seed-${randomUUID()}`;
-    await fundClearingPot(ledger, { loserUserId: POT_LOSER, assetId: 'USDT', amount: amt(amount), seedId: seedId });
-  }
 
   /** A PositionService whose mark feed IS the book the order path built. */
-  function positionsOnOrderBook(marketId: string) {
-    return new PositionService(sql, tradeLedgerOver(ledger), {
-      marks: markSourceFromDepth(async (id) => {
-        if (id !== marketId) return null;
-        const book = await bookFromOrders(marketId);
-        return { ...book, observedAt: NOW };
-      }),
-      profitSource: profitSourceFromConfig(PROFIT_SOURCE),
-      maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
-      bus,
-      now: () => NOW,
-    });
-  }
 
   /**
    * DIRECTION:33 — real-money active futures list requires a non-empty insurance

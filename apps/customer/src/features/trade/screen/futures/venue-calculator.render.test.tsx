@@ -32,20 +32,6 @@ afterEach(() => {
 });
 
 describe('Calculator', () => {
-  const calculate = async (fields: Record<string, string>) => {
-    await act(async () => root.render(<VenueCalculator market={ETH} venueName="TEST venue" builderFeeBps={null} test />));
-    for (const [label, value] of Object.entries(fields)) {
-      const input = [...host.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))!.control as HTMLInputElement;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
-    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    const rows = [...host.querySelectorAll('[data-slot="key-value-row"]')];
-    return (label: string) => rows.find((r) => r.querySelector('dt')?.textContent === label)?.querySelector('dd')?.textContent;
-  };
-
   it('waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never "not published"', async () => {
     const unread: VenueMarket = { ...ETH, takerFeeBps: { known: false } };
     const draw = (market: VenueMarket, reading: boolean) =>

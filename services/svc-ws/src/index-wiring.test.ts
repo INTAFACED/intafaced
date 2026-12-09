@@ -166,12 +166,6 @@ afterEach(async () => {
 });
 
 /** Every string reachable from a value, so a secret handed anywhere in a constructor's input is found. */
-function strings(value: unknown, seen = new Set<unknown>()): string[] {
-  if (typeof value === 'string') return [value];
-  if (!value || typeof value !== 'object' || seen.has(value)) return [];
-  seen.add(value);
-  return Object.values(value as Record<string, unknown>).flatMap((v) => strings(v, seen));
-}
 
 describe('boot log (#7470)', () => {
   // A credential in a working URL sits in its path or query (an RPC-style key); a URL with userinfo is refused by fetch itself.

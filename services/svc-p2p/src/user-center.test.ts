@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
@@ -85,18 +85,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     await db?.drop();
   }, 30_000);
 
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({
-        userId,
-        assetId: ASSET,
-        amount: parseAmount(amount),
-        rail: 'test',
-        railRef: `${userId}:${amount}:${crypto.randomUUID()}`,
-      }),
-    );
-  }
-
   async function sell(overrides: Partial<Parameters<P2pService['createOffer']>[0]> = {}) {
     return p2p.createOffer({
       makerId: MAKER,
@@ -141,23 +129,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
   }
 
   /** TAKER takes from MAKER's sell offer and drives it to the given outcome. */
-  async function trade(outcome: 'released' | 'cancelled' | 'paid', amount: string) {
-    const offer = await sell();
-    const t = await p2p.takeOffer({
-      offerId: offer.id,
-      takerId: TAKER,
-      amount: parseAmount(amount),
-      method: 'sepa',
-      tradeId: crypto.randomUUID(),
-    });
-    if (outcome === 'cancelled') {
-      await p2p.cancelTrade(t.id, TAKER);
-      return t.id;
-    }
-    await p2p.markFiatSent(t.id, TAKER);
-    if (outcome === 'released') await p2p.confirmFiatReceived(t.id, MAKER);
-    return t.id;
-  }
 
   // A blocked pair cannot see each other's ads, by id included, either direction (README: a blocked pair cannot see each other's ads).
   it('refuses offers.get p2p.blocked to a viewer in a blocked pair, either direction', async () => {

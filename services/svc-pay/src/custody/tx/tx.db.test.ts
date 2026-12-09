@@ -75,21 +75,6 @@ describe('custody transactions (real Postgres)', () => {
   }
 
   /** A travel-rule transfer with the given transitions, so the lifecycle can read its latest status. */
-  async function travel(withdrawalId: string, statuses: string[], actor = 'system'): Promise<void> {
-    const [rule] = await db.sql<Array<{ seq: string }>>`
-      INSERT INTO pay.travel_rule_rule_events (region, entity, asset_id, applies, threshold, fields, reason, set_by)
-      VALUES ('*', 'individual', 'USDT', true, 0, ${db.sql.json(['name'])}, 'TEST', 'seed') RETURNING seq::text`;
-    const [t] = await db.sql<Array<{ id: string }>>`
-      INSERT INTO pay.travel_rule_transfers (withdrawal_id, user_id, asset_id, network_id, amount, region, entity, assessment, rule_seq, required_fields, opened_by)
-      VALUES (${withdrawalId}::uuid, 'user-1', 'USDT', ${NET}, 12.5, 'DE', 'individual', 'required', ${rule!.seq}::bigint, ${db.sql.json(['name'])}, 'seed')
-      RETURNING id`;
-    let from: string | null = null;
-    for (const to of statuses) {
-      await db.sql`INSERT INTO pay.travel_rule_transitions (transfer_id, from_status, to_status, source, actor, reason)
-        VALUES (${t!.id}::uuid, ${from}, ${to}, 'system', ${actor}, 'TEST')`;
-      from = to;
-    }
-  }
 
   beforeEach(async () => {
     clock = new Date('2026-01-01T10:00:00.000Z');

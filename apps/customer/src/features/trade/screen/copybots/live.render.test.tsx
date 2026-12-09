@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../../../shared/api';
 
 // The session the room's reads carry. No room renders, and so no read goes out, until the boot refresh has answered
-// (App, #8658; src/app/session-gate.render.test.tsx holds that).
+// (App, src/app/session-gate.render.test.tsx holds that).
 const session = { token: undefined as string | undefined };
 
 import { useLive, type Live } from './live';

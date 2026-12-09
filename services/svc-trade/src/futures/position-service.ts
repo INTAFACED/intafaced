@@ -2260,7 +2260,7 @@ export class PositionService {
     this.assertHaircutCredit(await this.collateralForCredit(input.userId, m.quote_asset), margin);
     if (!principal || principal.userId !== input.userId) throw new TradingControlError('auth.credential_denied');
     if (!this.deps.accountAdmission) throw new TradingControlError('authority.unavailable');
-    // Owner pre-trade limits (#4725), before the margin lock. A retry of an
+    // Owner pre-trade limits, before the margin lock. A retry of an
     // already-admitted open returned above and is never newly refused.
     const limitRefusal = await checkOpenAdmission({
       sql: this.sql,

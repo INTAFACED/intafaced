@@ -96,8 +96,6 @@ describe('payload hash equals the owning service’s own function', () => {
 });
 
 describe('card freeze and listing takedown hashes equal the services’ own functions', () => {
-  const cardId = '9f8e7d6c-1111-4222-8333-444455556666';
-  const listingId = '5a3b9c10-1111-4222-8333-444455556666';
   it('bank.ops.requestCardProgrammeFunding binds the kind, amount and threshold as svc-bank consumes them; the reason is not in it (J-bank-26 #6)', () => {
     const fund = {
       kind: 'bank.card.funding',

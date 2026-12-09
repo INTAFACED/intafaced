@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { BankApproverEligibilityPort, BankApproverEligibilityResult } from '@intafaced/contracts';
-import { MemoryLedger, formatAmount, parseAmount as amt, userAvailable, withdrawalHoldAccount } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PayError } from '../../payment-service.js';
 import { PayGuardRefusal } from '../../seams/guards.js';
@@ -138,14 +138,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     clientRef,
   });
   const availableOf = async () => formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount);
-  const holdOf = async (id: string, attempt = 0) =>
-    formatAmount((await ledger.balance(withdrawalHoldAccount(USER, 'USDT', `${id}:${attempt}`))).amount);
-  const rowOf = async (clientRef: string) => {
-    const [r] = await db.sql<Array<{ id: string; status: string; failure_code: string | null }>>`
-      SELECT id, status::text AS status, failure_code FROM pay.withdrawals WHERE user_id = ${USER} AND client_ref = ${clientRef}`;
-    return r;
-  };
-  const txExists = async (key: string) => (await ledger.getTxByKey(key)) !== null;
   async function code(p: Promise<unknown>): Promise<string> {
     try {
       await p;
@@ -163,10 +155,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
   // ── hold at submission ────────────────────────────────────────────────────
 
   // ── crash and refusal at dispatch ─────────────────────────────────────────
-
-  async function settleCount(id: string): Promise<number> {
-    return (await txExists(`withdraw.settle:${id}:0`)) ? 1 : 0;
-  }
 
   // A refusal that is not a PayError (a guard, a purchase hold, a quote) is as final as one that is.
   it('a guard refusal at dispatch ends the request failed with its code and gives the held amount back once', async () => {

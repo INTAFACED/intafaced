@@ -14,7 +14,7 @@ import {
 } from './screening.js';
 
 /**
- * The owner's sanctioned list as config rows (OWNER 258 (1)): "use Hyperliquid's own restricted list as the launch
+ * The owner's sanctioned list as config rows: "use Hyperliquid's own restricted list as the launch
  * default, signed by you, with counsel reviewing at launch prep. Until a list exists, the live app lets nobody in."
  */
 const ROWS_LIST = screeningListFromRows();

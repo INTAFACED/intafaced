@@ -36,7 +36,7 @@ const sample = {
   createdAt: now.toISOString(),
   reasons: [{ ruleId: 'velocity', detail: 'Review requested' }],
 };
-/** Pages whose lists now come from the founder reads (#4870). With the reads off they show a named failure, never "arrives". */
+/** Pages whose lists now come from the founder reads. With the reads off they show a named failure, never "arrives". */
 const WIRED = new Set(['F02', 'F03', 'F05', 'F32']);
 /** Pages on the control-room reads: with the read off they say so in plain words, with no internal name. */
 const CONTROL_WIRED = new Set(['F25', 'F35', 'F37', 'F54', 'F58', 'F64']);

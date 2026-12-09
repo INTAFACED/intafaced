@@ -2,18 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { fillParts, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
 
 describe('fillParts', () => {
-  const fill = (fillId: string, side: 'buy' | 'sell', amount: string, venueFee = '0') => ({
-    fillId,
-    venueClientOrderId: '0xorder',
-    symbol: 'BTC-USDC',
-    side,
-    price: '60000',
-    amount,
-    venueFee,
-    builderFee: '0',
-    feeAsset: 'USDC',
-    filledAt: '2026-11-14T00:00:00.000Z',
-  });
   const order = (patch: Partial<VenueOrderRead>): VenueOrderRead => ({
     side: 'buy',
     price: '60000',
@@ -39,25 +27,6 @@ describe('fillParts', () => {
 });
 
 describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
-  const fill = (
-    fillId: string,
-    venueClientOrderId: string | null,
-    amount: string,
-    price = '60000',
-    filledAt = '2026-11-24T10:00:00.000Z',
-  ) => ({
-    fillId,
-    venueClientOrderId,
-    symbol: 'BTC-USDC',
-    side: 'buy' as const,
-    price,
-    amount,
-    venueFee: '0.03',
-    builderFee: '0.01',
-    feeAsset: 'USDC',
-    filledAt,
-  });
-
   const orderEntry = (
     patch: Partial<{
       venueClientOrderId: string | null;

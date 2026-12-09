@@ -84,7 +84,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
   const cloid = (k: string) => venueClientOrderId(venue.sim.venue.id, `order:${owner}:${k}`);
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
   const resting = async (k: string) => (await venue.sim.orderByClientId(account(), cloid(k))).value;
-  const usdcLocked = async () => (await venue.sim.balances(account())).value.find((b) => b.asset === 'USDC')!.locked;
 
   beforeAll(async () => {
     venue = await startTestVenueServer({

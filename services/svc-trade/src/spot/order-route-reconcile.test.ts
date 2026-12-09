@@ -11,7 +11,6 @@ import {
   formatAmount,
   parseAmount as amt,
   recipes,
-  userAvailable,
   orderHoldAccount,
   POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
@@ -119,7 +118,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     );
   }
 
-  const avail = async (userId: string, assetId: string) => formatAmount((await ledger.balance(userAvailable(userId, assetId))).amount);
   const heldFor = async (userId: string, assetId: string, orderId: string) =>
     formatAmount((await ledger.balance(orderHoldAccount(userId, assetId, orderId))).amount);
 

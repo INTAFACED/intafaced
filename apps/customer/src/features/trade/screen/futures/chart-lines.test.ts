@@ -69,8 +69,6 @@ describe('the desk chart’s open-order lines', () => {
 });
 
 describe('a held position’s protections', () => {
-  const exit = (price: string, role: 'stop_loss' | 'take_profit') =>
-    order({ ...EXIT, venueClientOrderId: `exit-${price}`, trigger: { ...EXIT.trigger!, price, role } });
   const trailing = {
     id: 'p1',
     kind: 'trailing_stop',
@@ -84,7 +82,6 @@ describe('a held position’s protections', () => {
     currentTrigger: '95500',
     status: 'armed',
   } as ProtectionView;
-  const ORDERS = [exit('94000', 'stop_loss'), exit('93000', 'stop_loss'), exit('99000', 'take_profit'), exit('101000', 'take_profit')];
 
   it('#13399: an engine exit is drawn only beside the position it closes: none with no position, none beside a reversed one', () => {
     const draws = (held: VenuePosition | null) => engineProtectionLines('BTC-PERP', [trailing], held, DEFAULT_CHART_LOOK, t).length;

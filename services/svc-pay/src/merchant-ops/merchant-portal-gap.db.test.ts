@@ -14,7 +14,6 @@ import { defaultDisputeCaseStore } from '../fraud/dispute-case.js';
 import { PayService } from '../payment-service.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { RailRegistry } from '../rails/registry.js';
-import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import type { DisputeEvidenceGate, DisputeEvidenceScanner } from './dispute-evidence-policy.js';
 import type { InvoiceLinkPort } from './invoices.js';
 import { createMerchantOpsRouter } from './router.js';
@@ -146,18 +145,6 @@ describe('merchant portal gaps: dispute deadlines, evidence, invoices', () => {
     await db?.drop();
     await adminStop();
   });
-
-  function payAttempt() {
-    const rail = new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 });
-    return new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([rail]), {
-      checkoutRails: [{ railId: 'card-sandbox', method: 'card' }],
-      checkoutRiskBand: 'low',
-      publicCheckoutMovement: 'allow-sandbox',
-      routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((profile) =>
-        profile.railId === 'card-sandbox' ? { ...profile, successRate: '0.88' } : profile,
-      ),
-    });
-  }
 
   async function payment(status: string, amount = '10', merchantId = merchant) {
     const rows = await sql<Array<{ id: string }>>`

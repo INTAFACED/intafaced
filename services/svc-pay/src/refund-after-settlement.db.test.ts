@@ -30,7 +30,6 @@ const migrations = readdirSync(drizzle)
 
 const SECRET = 'svc-pay-payout-dispatch-secret-at-least-32';
 const MERCHANT_USER = '11111111-1111-4111-8111-111111111111';
-const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' };
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -123,24 +122,6 @@ describe('refund of a settled payment before its payout', { timeout: 30_000 }, (
     await pay.capture(authorized.id);
     return { merchant, payment };
   }
-
-  async function settledPayment() {
-    const { merchant, payment } = await capturedPayment();
-    const settlement = await pay.settleWindow({
-      merchantId: merchant.id,
-      window: 'refund-then-payout',
-      assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
-    });
-    return { merchant, payment, settlement };
-  }
-
-  const payoutOf = (settlementId: string) => pay.payoutSettlement({ settlementId, railId: 'crypto-native', destination: DEST });
-  const payoutHoldsAndAdmissions = async () => {
-    const [admissions] = await sql`SELECT count(*)::int AS n FROM pay.payout_admissions`;
-    return admissions?.n;
-  };
 
   // A dispute that lands while the rail is paying a full refund (between phase 1 and phase 3) must not be
   // overwritten with `refunded`, and a won dispute afterwards still restores it, then finishes it as refunded.

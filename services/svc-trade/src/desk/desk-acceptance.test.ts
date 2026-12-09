@@ -139,42 +139,6 @@ describe('desk acceptance (shared test postgres)', () => {
     expect(rows[0]?.n).toBe(0);
     await app.close();
   });
-
-  function icebergDoor(replaced: unknown[] = []): ReturnType<typeof Fastify> {
-    const app = Fastify();
-    registerPrivateRest(app, {
-      edgeSecret: SECRET,
-      serviceName: 'svc-trade',
-      icebergDisplay: sqlIcebergDisplay(sql),
-      findClientOrder: (principal: Principal, input: { symbol?: string; marketId?: string; clientOrderId?: string }) =>
-        trade.findClientOrder(principal, input),
-      marketBySymbol: (symbol: string) => trade.marketBySymbol(symbol),
-      marketById: (marketId: string) => trade.marketById(marketId),
-      lifecycleForMarket: (market: Market) => READY_MARKET_LIFECYCLE.snapshot(market),
-      placeOrder: (principal: Principal, input: PlaceOrderInput) => trade.placeOrder(principal, input),
-      replaceOrder: async (...args: unknown[]) => {
-        replaced.push(args);
-        throw new Error('the replace saga must not be reached');
-      },
-    } as unknown as PrivateRestDeps);
-    return app;
-  }
-
-  const iceberg = (clientOrderId: string, symbol = 'BTC/USDT') => ({
-    symbol,
-    type: 'limit',
-    side: 'buy',
-    amount: '3',
-    price: '100',
-    clientOrderId,
-    displayQty: '1',
-  });
-
-  async function aliceOrders(): Promise<Array<{ id: string; client_order_id: string; status: string }>> {
-    return sql<Array<{ id: string; client_order_id: string; status: string }>>`
-      SELECT id, client_order_id, status::text AS status FROM trade.orders WHERE user_id = ${ALICE} ORDER BY created_at
-    `;
-  }
 });
 
 function signedHeaders(): Record<string, string> {

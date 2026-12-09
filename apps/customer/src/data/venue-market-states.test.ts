@@ -72,8 +72,6 @@ describe('venueMarketRow', () => {
   });
 });
 
-const own: Loadable<MarketRow[]> = { status: 'ready', asOf: 1, data: [] };
-
 // A perpetual's row on the markets list is priced at the venue's mark, with its 24h move from the venue's price 24 hours
 // ago; a spot market keeps its last print. TEST figures.
 describe('venueTickerRow', () => {
@@ -148,7 +146,6 @@ describe('openSpot: what the Screener’s Spot view screens (intafaced issue 133
     data: { venueId: 'v', asOf: OPENS, value: { venue: { id: 'v', displayName: 'TEST venue' }, markets: rows, test: true } },
   });
   const ownRow: MarketRow = venueMarketRow(market({ symbol: 'BTC-USDT', quoteAsset: 'USDT' }));
-  const own: Loadable<MarketRow[]> = { status: 'ready', data: [ownRow], asOf: 1 };
   const prices = { status: 'empty' as const };
 
   it('lists every open venue spot market while the venue door is on, never our own book’s, and no perpetual', () => {

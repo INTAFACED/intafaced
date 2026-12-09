@@ -168,15 +168,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
     return created;
   }
 
-  const settle = (pay: PayService, merchantId: string, window: string) =>
-    pay.settleWindow({
-      merchantId,
-      window,
-      assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
-    });
-
   describe('lock order: merchant row, then the guard, then the payment row', () => {
     for (const withIdentity of [false, true]) {
       it(`${withIdentity ? 'with' : 'without'} identity admission: create, authorize, capture and public checkout call the guard at the same point`, async () => {
@@ -225,22 +216,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
     });
     const available = async () => (await ledger.balance(userAvailable(USER, 'USDT'))).amount;
 
-    const flakyRegistry = (mode: 'send-then-throw' | 'throw-before-send' | 'no-query') => {
-      const flaky = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-      const realPayout = flaky.payout.bind(flaky);
-      const state = { calls: 0 };
-      flaky.payout = async (instruction) => {
-        state.calls += 1;
-        if (state.calls === 1 && mode === 'send-then-throw') {
-          await realPayout(instruction);
-          throw new Error('rail connection dropped after the send');
-        }
-        if (state.calls === 1) throw new Error('rail connection dropped before the send');
-        return realPayout(instruction);
-      };
-      if (mode === 'no-query') (flaky as { queryPayout?: unknown }).queryPayout = undefined;
-      return { state, registry: new RailRegistry([flaky]) };
-    };
     const heldStatus = async (clientRef: string) =>
       (await sql`SELECT status FROM pay.withdrawals WHERE client_ref = ${clientRef}`)[0]!.status;
 

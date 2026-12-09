@@ -5,7 +5,6 @@ import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
 import { fakeFill, fakeOrder, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 import { parseFeeScheduleJson } from './spot/fee-schedule.js';
-import type { PlaceOrderInput } from './spot/trade-service.js';
 import { fakeMarket } from './public-rest.js';
 
 /**
@@ -158,18 +157,6 @@ describe('private REST — mount boundary + order write path', () => {
 
   // ── POST /orders/batch (bounded sequential money path) ────────────────────
 
-  function batchOrder(input: PlaceOrderInput, overrides: Parameters<typeof fakeOrder>[0] = {}) {
-    return fakeOrder({
-      marketId: market.id,
-      clientOrderId: input.clientOrderId,
-      side: input.side,
-      type: input.type as 'market' | 'limit',
-      qty: input.qty,
-      price: input.price ?? null,
-      ...overrides,
-    });
-  }
-
   // ── DELETE /orders/:id ────────────────────────────────────────────────────
 
   // ── POST /orders/batch-amend (bounded sequential native amend) ───────────
@@ -199,12 +186,6 @@ describe('private REST — mount boundary + order write path', () => {
       perpetual: { makerBps: '2', takerBps: '5' },
     }),
   );
-  const tierMarkets = [
-    fakeMarket({ id: '00000000-0000-4000-8000-000000000011', symbol: 'BTC/USDT', makerBps: 10, takerBps: 20 }),
-    fakeMarket({ id: '00000000-0000-4000-8000-000000000012', symbol: 'PAPER/USDT', paper: true, makerBps: 10, takerBps: 20 }),
-    fakeMarket({ id: '00000000-0000-4000-8000-000000000013', symbol: 'BTC/USDT:USDT', kind: 'futures', makerBps: 10, takerBps: 20 }),
-    fakeMarket({ id: '00000000-0000-4000-8000-000000000014', symbol: 'BTC-OPT', kind: 'options', makerBps: 10, takerBps: 20 }),
-  ];
 
   // ── GET /fees/published ───────────────────────────────────────────────────
 
@@ -281,30 +262,6 @@ describe('private REST — mount boundary + order write path', () => {
   // ── Isolated margin only (DIRECTION §1, ADR done bar 8) ─────────────────────
 
   // ── setLeverage / setMarginMode ───────────────────────────────────────────
-
-  const fakeLeveredPosition = {
-    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-    symbol: 'BTC/USDT-PERP',
-    timestamp: Date.parse('2026-08-06T12:00:00.000Z'),
-    datetime: '2026-08-06T12:00:00.000Z',
-    side: 'long' as const,
-    status: 'open' as const,
-    closingReason: null,
-    contracts: '1',
-    contractSize: null,
-    entryPrice: '50000',
-    markPrice: null,
-    notional: '50000',
-    leverage: '5',
-    collateral: '10000',
-    initialMargin: '10000',
-    maintenanceMargin: null,
-    unrealizedPnl: null,
-    realizedPnl: null,
-    liquidationPrice: null,
-    marginMode: 'isolated' as const,
-    percentage: null,
-  };
 
   for (const path of [
     '/api/v1/positions/leverage',

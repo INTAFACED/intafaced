@@ -78,30 +78,6 @@ describe('replaying a write priced from a book that moved between two polls', ()
 
   // J-derivatives-03's 4 Dec run read its book once (bid 1627.9 then), then approved an agent and set a leverage, then
   // priced its close from that read. The replay answers that epoch's last book (bid 1627.5), and a later one by the close.
-  const AGENT = { action: { type: 'approveAgent', agentAddress: `0x${'a9'.repeat(20)}` }, nonce: 3 };
-  const LEVERAGE = { action: { type: 'updateLeverage', asset: 4, isCross: true, leverage: 3 }, nonce: 4 };
-  async function replayAfter(first: readonly [string, ...string[]], later: string, p: string) {
-    const replay = replayRecording({
-      label: 'TEST',
-      note: 'TEST',
-      calls: [
-        ...first.map((bid) => call('/info', BOOK, book(bid, '1628.8'))),
-        call('/exchange', AGENT, { status: 'ok' }),
-        call('/exchange', LEVERAGE, { status: 'ok' }),
-        call('/info', BOOK, book(later, '1628.8')),
-        call('/exchange', close('1465.2'), FILLED),
-      ],
-    });
-    await replay(INFO, sent(BOOK));
-    await replay(EXCHANGE, sent(AGENT));
-    await replay(EXCHANGE, sent(LEVERAGE));
-    await replay(INFO, sent(BOOK));
-    const answer = await replay(EXCHANGE, sent(close(p))).then(
-      async (r) => JSON.parse(await r.text()) as unknown,
-      (err: unknown) => err,
-    );
-    return { answer, misses: replay.misses.length };
-  }
 });
 
 describe("naming a repriced order's new price in later answers", () => {

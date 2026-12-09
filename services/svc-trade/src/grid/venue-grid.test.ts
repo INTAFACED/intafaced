@@ -70,8 +70,6 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
   let BASE = '';
 
   const account = (who = owner): UserVenueAccount => ({ venueId, owner: who, subAccount: null });
-  const balance = async (asset: string, who = owner) =>
-    (await sim.balances(account(who))).value.find((b) => b.asset === asset) ?? { free: a('0'), locked: a('0') };
   const ourOpen = async () => (await sim.openOrders(account())).value.filter((o) => o.symbol === SYM);
 
   async function signAndSend(prepared: { actionKey: string; prepared: PreparedVenueAction }) {

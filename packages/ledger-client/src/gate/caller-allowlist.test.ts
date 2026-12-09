@@ -62,18 +62,3 @@ function rustSources(dir: string): string[] {
     return entry.name.endsWith('.rs') ? [path] : [];
   });
 }
-
-function productionSources(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === 'test' || entry.name === '__tests__' || entry.name === 'scripts') continue;
-      out.push(...productionSources(path));
-      continue;
-    }
-    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts') || entry.name.endsWith('.spec.ts')) continue;
-    out.push(path);
-  }
-  return out;
-}

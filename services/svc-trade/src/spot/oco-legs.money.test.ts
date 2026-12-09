@@ -114,26 +114,6 @@ describe('svc-trade sell OCO legs draw on one hold (H8a PG-hard)', () => {
   });
 
   /** Alice's sell OCO (1 BTC, one hold). Bob's buys are the takers that trade against her legs. */
-  async function setup() {
-    await fund(ALICE, 'BTC', '1');
-    await fund(BOB, 'USDT', '1000');
-    const oco = await trade.placeOrder(principalFor(ALICE), {
-      marketId: btcusdt.id,
-      side: 'sell',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('110'),
-      clientOrderId: 'oco-legs-1',
-      takeProfit: { stopPrice: '110' },
-      stopLoss: { stopPrice: '90' },
-    } as Parameters<TradeService['placeOrder']>[1]);
-    // The engine rests the two legs under derived ids; the parent id never rests.
-    // The real engine never lists the parent id: only its legs rest.
-    matching.scriptCancelMiss(oco.id);
-    matching.scriptLive(tpOf(oco.id), btcusdt.id, '1', 1, ALICE);
-    matching.scriptLive(slOf(oco.id), btcusdt.id, '1', 1, ALICE);
-    return { oco };
-  }
 
   let bobSeq = 0;
   /**

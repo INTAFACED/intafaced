@@ -6,12 +6,10 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Context } from '@intafaced/contracts';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { stubApprovalConsumer } from '../action-approval-consume.js';
-import { createFounderAuthority } from '../founder-authority.js';
 import { teamReadFromSql } from '../merchant-team-read.js';
-import { createMerchantOpsRouter } from '../merchant-ops/router.js';
 import { PayError, type MerchantRecord } from '../payment-service.js';
 import { SubMerchantService } from '../submerchants.js';
 import { createSubMerchantRouter } from '../submerchant-router.js';
@@ -248,36 +246,8 @@ describe('merchant portal procedures', () => {
   });
   const as = (userId: string, over: Partial<Principal> = {}) =>
     createMerchantPortalRouter(portalDeps(false)).createCaller(ctxOf(principalOf(userId, over)));
-  const asTree = (userId: string) => createMerchantPortalRouter(portalDeps(true)).createCaller(ctxOf(principalOf(userId)));
-  const compliance = () =>
-    createMerchantPortalRouter(portalDeps(false)).createCaller(ctxOf(principalOf(complianceUser, { scopes: ['admin:compliance'] })));
-  const ops = (userId: string) =>
-    createMerchantOpsRouter({
-      sql,
-      founderAuthority: createFounderAuthority({
-        identityUrl: 'https://identity.invalid',
-        serviceSecret: 's'.repeat(32),
-        fetcher: vi.fn(async () => {
-          throw new Error('founder lookup is not part of a merchant series read');
-        }),
-      }),
-      exportKick: () => undefined,
-    }).createCaller(ctxOf(principalOf(userId)));
   const trees = (userId: string) =>
     createSubMerchantRouter(new SubMerchantService(sql), payLookup(sql), sql).createCaller(ctxOf(principalOf(userId)));
-
-  const kybOf = async (merchantId: string) => {
-    const rows = await sql<Array<{ kyb_status: string }>>`
-      SELECT kyb_status::text AS kyb_status FROM pay.merchants WHERE id = ${merchantId}`;
-    return rows[0]?.kyb_status;
-  };
-  const seedMerchant = async (merchantId: string, userId: string, kyb: 'none' | 'pending' | 'approved' | 'rejected') => {
-    await sql`
-      INSERT INTO pay.merchants (id, user_id, mode, status, kyb_status)
-      VALUES (
-        ${merchantId}, ${userId}, 'gateway'::pay.merchant_mode, 'active'::pay.merchant_status, ${kyb}::pay.kyb_status
-      )`;
-  };
 
   it('J-merchant-02 #5: onboarding counts a verified or held destination as present, never an unverified one', async () => {
     const present = async () => {

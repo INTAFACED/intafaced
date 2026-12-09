@@ -8,7 +8,7 @@ import { BUILDER_FEE_POT } from './builder-fee.js';
 import { rewardOwedAccount, type RewardCeiling, type RewardOweInput } from './reward-owed.js';
 
 /**
- * A reward we owe a customer and its payment to their own wallet (launch money model; OWNER 288). TEST amounts and a TEST
+ * A reward we owe a customer and its payment to their own wallet (launch money model). TEST amounts and a TEST
  * ceiling only: the real ceiling is the owner's number and is unset.
  */
 const VENUE = 'test-venue';

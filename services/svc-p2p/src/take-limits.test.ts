@@ -144,34 +144,4 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       restrictedUntil: await until(second.id),
     });
   });
-
-  const takerSells = async () => {
-    await instruments.createInstrument({
-      ownerId: TAKER,
-      methodId: 'sepa',
-      country: 'DE',
-      fiatCurrency: 'EUR',
-      label: 'sepa',
-      details: { account_reference: 'ref-taker' },
-      instrumentId: crypto.randomUUID(),
-    });
-    await ledger.post(
-      recipes.deposit({ userId: TAKER, assetId: ASSET, amount: parseAmount('100'), rail: 'test', railRef: `${TAKER}:fund` }),
-    );
-  };
-  const buyOffer = (p2p: P2pService, makerId: string) =>
-    p2p.createOffer({
-      makerId,
-      side: 'buy',
-      asset: ASSET,
-      fiatCurrency: 'EUR',
-      priceType: 'fixed',
-      price: parseAmount('0.92'),
-      minAmt: parseAmount('10'),
-      maxAmt: parseAmount('50'),
-      totalAmt: parseAmount('100'),
-      methods: ['sepa'],
-      terms: 'TEST terms',
-      makerTier: 'basic',
-    });
 });

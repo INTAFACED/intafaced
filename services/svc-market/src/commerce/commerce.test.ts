@@ -102,24 +102,6 @@ describe('market.commerce', () => {
    * to write before this refuse. Schema still stores it (C3 later); the API
    * must not. Tests that prove leftover honesty go through this, not create.
    */
-  async function insertLegacySubscription(vendorId: string): Promise<{ id: string }> {
-    const [row] = await sql<Array<{ id: string }>>`
-      INSERT INTO market.listings (vendor_id, title, description, offer_type, asset_id, price, status)
-      VALUES (
-        ${vendorId},
-        'Legacy sub',
-        'pre-refuse leftover',
-        'subscription',
-        'USDT',
-        '10',
-        'active'
-      )
-      RETURNING id
-    `;
-    if (!row) throw new Error('legacy subscription insert returned no row');
-    await vendors.claimSlot({ userId: VENDOR_USER, ref: row.id });
-    return row;
-  }
 
   beforeAll(async () => {
     const admin = await openH8aAdmin();

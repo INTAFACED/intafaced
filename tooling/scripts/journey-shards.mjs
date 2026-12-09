@@ -41,7 +41,7 @@ import { fileCustody, readLaunchJourneyIds } from './launch-custody.mjs';
 import { MAX_AGE_HOURS } from './local-test-snapshot.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
-const JOURNEY_FILE = /\.pw\.mjs$/;
+export const JOURNEY_FILE = /\.pw\.mjs$/;
 // The shard hands the names to Playwright's testMatch as globs, so a name must match only itself.
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // A shard's journeys aim at the longest file's time less this, the spread of a shard's setup, so a shard with a slow
@@ -51,7 +51,7 @@ const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // minutes of setup in 6 Nov's runs, a pull request's run holding J-campaigns-18, 14.7 minutes, still aimed its other
 // shards at 10, so run 45031535392's shard 1 took 17.9 minutes against a median shard of 9.8, 1.82 times, and the
 // run ended no sooner for its extra shards.)
-const SETUP_SPREAD_MINUTES = 2;
+export const SETUP_SPREAD_MINUTES = 2;
 // How long the TEST market must run live before the TEST tape holds the 8 closed one-minute bars a backtest journey waits
 // for (the journeys' tapeWindow). The tape gains a bar only in a minute the market maker trades, and it trades only
 // while the market is live: from its start just before a shard's journeys to the first file, and then only during a
@@ -65,7 +65,7 @@ const SETUP_SPREAD_MINUTES = 2;
 // times the median shard. Across its 10 waits, the live minutes before a wait plus the wait were 5.7 to 7.7, median 6.2;
 // the still minutes before it added nothing. Before that, pull request runs 45138504039 and 45138453266, 23 Nov 2026,
 // put J-algo-dev-14 second in shard 17 and it waited 6.0 and 6.5 minutes.)
-const TAPE_READY_MINUTES = 6.5;
+export const TAPE_READY_MINUTES = 6.5;
 // The annotation the journeys' tapeWindow gives a step with the milliseconds it waited on the tape.
 export const TAPE_WAIT = 'tape-wait';
 // A journey file waits on the TEST tape when it calls tapeWindow (the one way a journey waits on it) over a window no
@@ -73,13 +73,13 @@ export const TAPE_WAIT = 'tape-wait';
 // that stack was seeded with ends when it was written, so only the live market fills a shorter window. A longer window
 // holds that history and waits on nothing (J-algo-dev-16's 600 minutes waited 0.0 in pull request run 47681189150).
 const TAPE_CALL = /\btapeWindow\(\s*([A-Za-z_$][\w$]*|\d+)/g;
-const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
+export const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
 // Never below this, so a shard's setup (about 8 minutes) stays under half of its job.
-const MIN_TARGET_MINUTES = 10;
+export const MIN_TARGET_MINUTES = 10;
 // Never above this, so setup plus the journeys stays well inside the job's limit.
-const MAX_TARGET_MINUTES = 25;
+export const MAX_TARGET_MINUTES = 25;
 // At least the 8 shards the suite ran on before.
-const MIN_SHARDS = 8;
+export const MIN_SHARDS = 8;
 // A full run (on main: a push, the daily run, a manual full run; off it: a branch's run by hand; a pull request's run is never full, PR_MAX_SHARDS) aims every shard at MIN_TARGET_MINUTES of
 // journeys, up to MAX_SHARDS, so a break is named sooner: the journeys revert starts as the failing shard ends
 // (real-app-journeys.yml early-break), not when the run ends, and that shard ends with its own journeys, not with the
@@ -106,6 +106,8 @@ const MIN_SHARDS = 8;
 // (journeys-revert.mjs early, main-trust.mjs, post-merge-trust.mjs, journey-seal.mjs), so a shard on page two would be
 // a shard they never see.
 export const MAX_SHARDS = 90;
+// One page of the jobs API, as the run's readers ask it (`jobs?per_page=100`).
+export const JOBS_PAGE = 100;
 // The workflow stops a shard's journeys after this (Playwright's globalTimeout), so the shard still reports.
 const JOURNEY_LIMIT_MINUTES = Number(process.env.JOURNEY_GLOBAL_TIMEOUT_MS || 3_600_000) / 60_000;
 // The planner warns when a shard's journeys come within this of the limit; a capped plan must stay clear of it.
@@ -129,7 +131,7 @@ export const TARGETED_MAX_SHARDS = 10;
 // at most 137 running at once. Raised from 30 to 60 on 25 Nov 2026 (the owner: "the dream fast line"): a beta pull
 // request's ~310 files, about 800 minutes (#10872's run 45561547305, 327 files), asked about 13-minute shards but stopped
 // at 30 of about 27 minutes each; 60 lets the target stand. The same journeys run; only the packing changes.
-const PR_MAX_SHARDS = 60;
+export const PR_MAX_SHARDS = 60;
 // A step is a `test(` call at the start of a line, the way journey files declare one. A step a loop declares counts
 // once until a run has timed its file; from then on the report's count wins.
 const STEP = /^\s*test\(/gm;
@@ -169,7 +171,7 @@ export function targetFiles(asked, files) {
 }
 
 /** A result's own time: its duration less any time it waited on the TEST tape (TAPE_WAIT), which the plan counts itself. */
-function ownDuration(result) {
+export function ownDuration(result) {
   const waited = (result?.annotations ?? [])
     .filter((a) => a?.type === TAPE_WAIT)
     .reduce((ms, a) => ms + (Number(a.description) > 0 ? Number(a.description) : 0), 0);
@@ -177,7 +179,7 @@ function ownDuration(result) {
 }
 
 /** Milliseconds per journey file in a Playwright JSON report: every result of every test in the file, retries included. */
-function fileDurations(report) {
+export function fileDurations(report) {
   const out = new Map();
   const visit = (suite) => {
     if (suite.file && Array.isArray(suite.specs)) {
@@ -196,7 +198,7 @@ function fileDurations(report) {
 // world put back after the file before it and the file's own TEST venue (world-restore.mjs enterFile), before its first
 // step. Measured on pull request run 47566329964 (5 Dec 2026): 57 file changes in 9 shards took 12.1 minutes between one
 // file's last step and the next file's first, 12.7 s each.
-const FILE_ENTRY_MS = 13_000;
+export const FILE_ENTRY_MS = 13_000;
 
 /**
  * Milliseconds per journey file in a Playwright JSON report that its worker spent between the file's own steps: from one
@@ -208,7 +210,7 @@ const FILE_ENTRY_MS = 13_000;
  * slowest ran 1.43 times the median of run 47565115984 and the median pull request run took 26 minutes.) A result with
  * no start time adds nothing.
  */
-function fileGaps(report) {
+export function fileGaps(report) {
   const starts = new Map();
   const visit = (suite) => {
     if (suite.file && Array.isArray(suite.specs)) {
@@ -238,7 +240,7 @@ function fileGaps(report) {
  * Each file's time in a shard: its steps' time, the time between its steps (`gaps`, fileGaps; a file no report timed
  * takes the median of the files one did) and `entryMs` to enter it. Pure, for the tests.
  */
-function withFileTime(durations, gaps, entryMs = FILE_ENTRY_MS) {
+export function withFileTime(durations, gaps, entryMs = FILE_ENTRY_MS) {
   const known = [...gaps.values()].sort((a, b) => a - b);
   const middle = known.length ? known[Math.floor(known.length / 2)] : 0;
   return new Map([...durations].map(([file, ms]) => [file, (ms ?? 0) + (gaps.has(file) ? gaps.get(file) : middle) + entryMs]));
@@ -248,7 +250,7 @@ function withFileTime(durations, gaps, entryMs = FILE_ENTRY_MS) {
  * Steps per journey file that a Playwright JSON report timed: ran to an end (passed, failed or timed out). A skipped step,
  * or one a shard's own limit interrupted, says nothing about how long a step takes, so it stays untimed.
  */
-function timedSteps(report) {
+export function timedSteps(report) {
   const out = new Map();
   const visit = (suite) => {
     if (suite.file && Array.isArray(suite.specs))
@@ -264,7 +266,7 @@ function timedSteps(report) {
 }
 
 /** Milliseconds per test title in a Playwright JSON report, whatever file the test was in: every result, retries included. */
-function titleDurations(report) {
+export function titleDurations(report) {
   const out = new Map();
   const visit = (suite) => {
     for (const spec of suite.specs ?? [])
@@ -302,7 +304,7 @@ export function sourceTitles(text) {
  * file looked as long as before and the part file, timed by nobody, was packed beside a full shard's journeys and ended
  * last.) A file whose titles can't all be read keeps the estimate in `fallback`.
  */
-function titleEstimates(files, texts, titleTimes, perStep, fallback) {
+export function titleEstimates(files, texts, titleTimes, perStep, fallback) {
   return new Map(
     files.map((f) => {
       const titles = sourceTitles(texts.get(f) ?? '');
@@ -313,7 +315,7 @@ function titleEstimates(files, texts, titleTimes, perStep, fallback) {
 }
 
 /** Each file's longest time (or most timed steps) across several runs. */
-function longestDurations(runs) {
+export function longestDurations(runs) {
   const out = new Map();
   for (const run of runs) for (const [file, ms] of run) out.set(file, Math.max(out.get(file) ?? 0, ms));
   return out;
@@ -337,7 +339,7 @@ export function tapeFiles(dir, files) {
  * imports from `dir` sets to one (`const WINDOW_MINUTES = 60;`). A window it cannot read is NaN, so it counts as waiting.
  * Pure but for reading the imported files, for the tests.
  */
-function tapeMinutes(src, dir = JOURNEY_DIR) {
+export function tapeMinutes(src, dir = JOURNEY_DIR) {
   const valueOf = (name) => {
     const own = new RegExp(`\\bconst ${name} = (\\d+);`).exec(src);
     if (own) return Number(own[1]);
@@ -354,7 +356,7 @@ function tapeMinutes(src, dir = JOURNEY_DIR) {
 }
 
 /** The journey files under `dir` the TEST market runs live for (world-line.mjs `marketLive`, a `// Market: live` line). */
-function liveFiles(dir, files) {
+export function liveFiles(dir, files) {
   return new Set(files.filter((f) => marketLive(fs.readFileSync(path.join(dir, f), 'utf8'))));
 }
 
@@ -364,7 +366,7 @@ function liveFiles(dir, files) {
  * during a wait for it. A file that reads the tape first waits until the shard has run live for `readyMs`. Pure, for the
  * tests.
  */
-function shardEnd(files, durations, tape = new Set(), readyMs = TAPE_READY_MINUTES * 60_000, live = tape) {
+export function shardEnd(files, durations, tape = new Set(), readyMs = TAPE_READY_MINUTES * 60_000, live = tape) {
   let ms = 0;
   let liveMs = 0;
   for (const f of tape.size ? [...files].sort() : files) {
@@ -391,7 +393,7 @@ export function stepCounts(dir, files) {
  * for each of its steps no report timed. A file no report knows and with no step counts as one step, so it still lands.
  */
 /** The suite's time per step: all past time over all timed steps of `files`, or UNTIMED_STEP_MS when no report timed one. */
-function stepTime(files, past, timed) {
+export function stepTime(files, past, timed) {
   let ms = 0;
   let count = 0;
   for (const f of files)
@@ -456,12 +458,27 @@ export function planCovers(plan, files, fresh = new Set(), custodyOf = null) {
  * The full suite's target and ceiling, the same on main and off it (MAX_SHARDS says why). A targeted run plans from
  * shardTarget instead, until it is too big for its cap (targetedShards). Pure, for the tests.
  */
-function fullPlan() {
+export function fullPlan() {
   return { target: MIN_TARGET_MINUTES * 60_000, max: MAX_SHARDS };
 }
 
+/**
+ * The jobs a Real-app journeys run holds besides its shards: the job keys of the workflow file, less the one matrix job.
+ * Problems with `max` shards beside them on one page of the jobs API, or none. Pure, for the tests.
+ */
+export function jobsFit(workflowText, max = MAX_SHARDS, page = JOBS_PAGE) {
+  const body = String(workflowText).split(/^jobs:$/m)[1] ?? '';
+  const others = (body.match(/^ {2}[a-z][a-z0-9_-]*:$/gm) ?? []).length - 1;
+  if (others < 1) return [`no jobs read from the workflow`];
+  return others + max > page
+    ? [
+        `${max} shards and ${others} other jobs make ${others + max}, past one page of ${page} jobs: lower MAX_SHARDS in tooling/scripts/journey-shards.mjs to ${page - others} or less`,
+      ]
+    : [];
+}
+
 /** How many shards keep each one's journeys near `targetMs`, between `min` and `max`. */
-function shardCount(totalMs, targetMs, min = MIN_SHARDS, max = MAX_SHARDS) {
+export function shardCount(totalMs, targetMs, min = MIN_SHARDS, max = MAX_SHARDS) {
   return Math.min(max, Math.max(min, Math.ceil(totalMs / targetMs)));
 }
 
@@ -596,13 +613,13 @@ export function planByCustody(files, durations, shards, fresh = new Set(), tape 
 // file of 14 to 23 minutes, J-wallet-05, J-algo-dev-04, J-merchant-02, J-charts-desk-09 and J-wallet-04, so the run
 // ended at 30 and 31 minutes while its median shard ended at 18. A file's steps run in order on one account, so no plan
 // can split a file; only moving some of its steps into a part file, J-<id>-<part>.pw.mjs, can. Nothing named it.)
-const LONG_FILE_SLACK_MINUTES = 2;
+export const LONG_FILE_SLACK_MINUTES = 2;
 
 /**
  * The files a run waits on: each file whose own time is more than LONG_FILE_SLACK_MINUTES over the plan's median shard,
  * longest first, as { file, ms, medianMs }. Pure, for the tests.
  */
-function longFiles(plan, durations, slackMs = LONG_FILE_SLACK_MINUTES * 60_000) {
+export function longFiles(plan, durations, slackMs = LONG_FILE_SLACK_MINUTES * 60_000) {
   const times = plan.map((bin) => bin.ms).sort((a, b) => a - b);
   const medianMs = times.length ? times[Math.floor(times.length / 2)] : 0;
   return plan

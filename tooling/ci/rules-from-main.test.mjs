@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIR = '.github/workflows';
@@ -27,6 +27,18 @@ export function copiesOutOfMain(text) {
     .filter((l) => !l.text.startsWith('#') && (COPY.test(l.text) || COPY_VAR.test(l.text)));
 }
 
+test("no workflow copies a script out of main one file at a time; main's rules run from a worktree of main", () => {
+  const found = [];
+  for (const name of readdirSync(DIR).filter((n) => /\.ya?ml$/.test(n))) {
+    for (const l of copiesOutOfMain(readFileSync(join(DIR, name), 'utf8'))) found.push(`${DIR}/${name}:${l.line}: ${l.text}`);
+  }
+  assert.deepEqual(
+    found,
+    [],
+    `run main's copy from \`git worktree add --detach "$RUNNER_TEMP/<dir>" origin/main\` instead:\n${found.join('\n')}`,
+  );
+});
+
 test("the Test-diff guard and Look drift run main's copy from the Rules from main job's checkout of main", () => {
   // The checkout is main whole, so the script and every import it has come from the same commit (#2284).
   const job = workflowJobs(readFileSync(join(DIR, 'ci.yml'), 'utf8')).find((j) => j.id === 'rules')?.text ?? '';
@@ -37,6 +49,25 @@ test("the Test-diff guard and Look drift run main's copy from the Rules from mai
     const body = job.slice(at, job.indexOf('\n      - ', at + 1) >>> 0);
     assert.match(body, /node "\$GITHUB_WORKSPACE\/\$\w+"/, `${step} runs main's copy from the checkout of main`);
   }
+});
+
+test('fails (planted): the step that lost pushes on 12 and 13 Nov 2026, and its look-drift twin', () => {
+  const lost = [
+    'for f in test-diff-guard.mjs judged-paths.mjs; do',
+    '  if git cat-file -e "origin/main:tooling/ci/$f" 2>/dev/null; then',
+    '    git show "origin/main:tooling/ci/$f" > "$RUNNER_TEMP/$f"',
+    '  fi',
+    'done',
+  ].join('\n');
+  assert.equal(copiesOutOfMain(lost).length, 1);
+  assert.equal(copiesOutOfMain('git show origin/main:tooling/ci/look-drift.mjs > "$RUNNER_TEMP/look-drift.mjs"').length, 1);
+  assert.equal(copiesOutOfMain("git show 'origin/main:tooling/ci/x.ts' >out.ts").length, 1);
+});
+
+test('passes: a worktree of main, a comment, and a data file read from main', () => {
+  assert.deepEqual(copiesOutOfMain('git worktree add --detach "$RUNNER_TEMP/diff-rules" origin/main'), []);
+  assert.deepEqual(copiesOutOfMain('# git show origin/main:tooling/ci/x.mjs > y.mjs was the old way'), []);
+  assert.deepEqual(copiesOutOfMain('git show origin/main:docs/roadmap/journeys.json > "$RUNNER_TEMP/journeys.json"'), []);
 });
 
 /**

@@ -18,7 +18,7 @@ import {
   type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 
-import { type PlaceOrderRequest, type VenueOrder } from '@intafaced/venue-contracts';
+import { type PlaceOrderRequest } from '@intafaced/venue-contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { composeGuards } from '../seams/guards.js';
 import { createW5HaltsGuards } from '../seams/slots/w5-halts.js';
@@ -154,8 +154,6 @@ describe('W6 USD to USDT conversion', () => {
       ...extra,
     });
   }
-
-  const full: MemoryFill = { status: 'filled', filled: HUNDRED, averagePrice: RATE };
 
   it('never credits merchant spendable to-asset on a below-floor fill even when a spend runs after every post', async () => {
     const who = await merchant();
@@ -317,105 +315,4 @@ describe('W6 USD to USDT conversion', () => {
     expect((await ledger.balance(conversionInventory('USDT'))).amount).toBe(parseAmount('49'));
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
-
-  const bodyOf = (who: { merchantId: string; settlementId: string }, fromAmount: string) => ({
-    merchantId: who.merchantId,
-    settlementId: who.settlementId,
-    fromAsset: 'USD' as const,
-    toAsset: 'USDT' as const,
-    fromAmount,
-  });
-
-  async function absentResolved(): Promise<{
-    who: { userId: string; merchantId: string; settlementId: string; caller: Principal };
-    ledger: MemoryLedger;
-    svc: ConversionService;
-    orderId: string;
-    clientOrderId: string;
-    claimMs: number;
-    setNow: (ms: number) => void;
-    nowMs: () => number;
-    calls: { n: number };
-    plant: (order: VenueOrder | null) => void;
-  }> {
-    const who = await merchant();
-    const ledger = new MemoryLedger();
-    await fund(ledger, who.merchantId);
-    const venue = memory(() => full);
-    let nowMs = Date.now();
-    let planted: VenueOrder | null = null;
-    const calls = { n: 0 };
-    const innerOrder = venue.fetchOrder.bind(venue);
-    const innerClosed = venue.fetchClosedOrder.bind(venue);
-    venue.fetchOrder = async (symbol, clientOrderId) => {
-      calls.n += 1;
-      return planted ? null : innerOrder(symbol, clientOrderId);
-    };
-    venue.fetchClosedOrder = async (symbol, clientOrderId, window) => {
-      calls.n += 1;
-      if (planted) return planted;
-      return innerClosed(symbol, clientOrderId, window);
-    };
-    const svc = service(venue, { ledger, placingMaxAgeMs: 60_000, now: () => new Date(nowMs) });
-    const quote = await svc.quote(who.caller, bodyOf(who, '100'));
-    venue.refuseNext(new Error('venue timeout'));
-    const requestId = randomUUID();
-    await expect(svc.execute(who.caller, { requestId, quoteId: quote.quoteId })).rejects.toThrow(/venue timeout/);
-    const claimed = await db.sql<Array<{ id: string; placing_at: Date; client_order_id: string }>>`
-      SELECT id, placing_at, client_order_id FROM pay.conversion_orders WHERE request_id = ${requestId}
-    `;
-    const claimMs = new Date(claimed[0]!.placing_at).getTime();
-    nowMs = claimMs + 20 * 60 * 1000;
-    const proposal = await svc.proposeResolve(randomUUID(), {
-      requestId: randomUUID(),
-      conversionId: claimed[0]!.id,
-      reason: 'no order',
-    });
-    nowMs = claimMs + 26 * 60 * 1000;
-    const released = await svc.confirmResolve(randomUUID(), {
-      requestId: proposal.requestId,
-      decision: 'confirm',
-      reason: 'second miss',
-      expectedChangeHash: proposal.changeHash!,
-    });
-    expect(released.order?.failureCode).toBe('pay.conversion_resolve_absent');
-    calls.n = 0;
-    return {
-      who,
-      ledger,
-      svc,
-      orderId: claimed[0]!.id,
-      clientOrderId: claimed[0]!.client_order_id,
-      claimMs,
-      setNow: (ms) => {
-        nowMs = ms;
-      },
-      nowMs: () => nowMs,
-      calls,
-      plant: (order) => {
-        planted = order;
-      },
-    };
-  }
-
-  function plantedFill(clientOrderId: string, claimMs: number, filled: Amount = HUNDRED): VenueOrder {
-    return {
-      venueId: 'binance-spot',
-      venueOrderId: 'late-book',
-      clientOrderId,
-      symbol: 'USD/USDT',
-      side: 'sell',
-      type: 'limit',
-      price: RATE,
-      amount: HUNDRED,
-      filled,
-      remaining: 0n,
-      averagePrice: RATE,
-      status: 'filled',
-      feePaid: 0n,
-      feeAsset: null,
-      createdAt: new Date(claimMs),
-      observedAt: new Date(claimMs),
-    };
-  }
 });

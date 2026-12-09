@@ -82,7 +82,6 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const CAROL = '33333333-3333-4333-8333-333333333333';
 const DAVE = '44444444-4444-4444-8444-444444444444';
-const FEE_PAYER = '55555555-5555-4555-8555-555555555555';
 const MARKET = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const SYMBOL = 'SOL/USDT-PERP';
 const NOW = new Date('2026-10-20T12:00:00.000Z');
@@ -330,17 +329,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     return view;
   }
 
-  async function fundInsurance(amount: string) {
-    await ledger.post(
-      recipes.deposit({ userId: FEE_PAYER, assetId: USDT, amount: A(amount), rail: 'test', railRef: `fee-${randomUUID()}` }),
-    );
-    const id = randomUUID();
-    await ledger.post(
-      recipes.feeCharge({ chargeId: `fee-${id}`, userId: FEE_PAYER, module: 'trade', mode: 'asset', assetId: USDT, amount: A(amount) }),
-    );
-    await ledger.post(recipes.futuresInsuranceTopup({ topupId: `top-${id}`, assetId: USDT, amount: A(amount) }));
-  }
-
   function adlDeps(ledgerImpl: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = ledger): LiquidationAdlDeps {
     const reducer = sqlAdlPairReducer(sql, tradeLedgerOver(ledgerImpl));
     return {
@@ -402,22 +390,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     return sql<{ rung_id: string; kind: string; state: string }[]>`
       SELECT rung_id, kind, state FROM trade.liquidation_rungs ORDER BY created_at, rung_id
     `;
-  }
-
-  async function liquidationOrders() {
-    return sql<
-      {
-        id: string;
-        client_order_id: string;
-        status: string;
-        qty: string;
-        filled_qty: string;
-        limit_price: string;
-        bankruptcy_price: string;
-        refusal_code: string | null;
-        liquidation_rung_id: string;
-      }[]
-    >`SELECT * FROM trade.futures_orders WHERE liquidation_rung_id IS NOT NULL ORDER BY created_at, id`;
   }
 
   function moneyKeys(): string[] {

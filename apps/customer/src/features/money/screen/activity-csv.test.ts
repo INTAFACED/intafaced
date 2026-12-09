@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCsv, sourceCsvCount } from './activity-csv';
 import { venueLines } from './activity-sources';
-import type { SourceLine } from './activity-sources';
 
 const rowsOf = (csv: string) => {
   expect(csv.startsWith('﻿')).toBe(true);
@@ -12,22 +11,6 @@ const SOURCE_HEAD =
   'Date (UTC),Activity,Source,Direction,Asset,Amount,Status,Reference,Market,Side,Price,Size,Venue fee,Builder fee,Fee asset,Realised PnL';
 
 describe('the launch model activity file', () => {
-  const line = (over: Partial<SourceLine>): SourceLine =>
-    ({
-      id: 'venue:f-1',
-      source: 'venue',
-      sourceName: 'Your venue account, TEST',
-      kind: 'trade',
-      direction: 'out',
-      asset: 'BTC',
-      amount: '0.0005',
-      at: '2026-11-30T10:00:00.000Z',
-      ref: 'f-1',
-      state: 'completed',
-      detail: null,
-      ...over,
-    }) as SourceLine;
-
   // J-portfolio-03 #5: a trader hands the year's file to an accountant, so a trade row carries the trade itself.
   it('writes each trade as one line per fill with its market, side, price, size, fees and realised result', () => {
     const read = (id: string, at: string, over: object = {}) => ({

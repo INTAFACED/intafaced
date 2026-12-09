@@ -124,10 +124,6 @@ const clickChart = (handlers: Clicks, x: number, y: number, pointerType?: 'mouse
     handlers.element.dispatchEvent(event('pointerdown'));
     window.dispatchEvent(event('pointerup'));
   });
-const key = (k: string, extra: KeyboardEventInit = {}) =>
-  act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
-  });
 
 beforeEach(() => {
   host = document.createElement('div');

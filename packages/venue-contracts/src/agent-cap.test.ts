@@ -156,9 +156,6 @@ async function refusal(promise: Promise<unknown>): Promise<{ code: string; detai
 }
 
 describe('council round 1 (#7577): the ways past the cap it found', () => {
-  const cap300: AgentCap = { ...cap, cap: A('300') };
-  const rich = [{ asset: 'USDC', free: A('10000'), locked: A('0'), total: A('10000') }];
-
   it('#12651: counts durable pending orders and leverage cuts from the pending loader, without double-counting in-memory reservations', async () => {
     const w: World = {
       balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],

@@ -394,7 +394,7 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.open_orders_cap_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.min_notional_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /**
-   * Owner pre-trade limits (#4725). The order is well-formed but breaches a
+   * Owner pre-trade limits. The order is well-formed but breaches a
    * published risk limit: InvalidOrder, 422, not retryable unchanged. Shrink
    * the order (or wait for the position / loss to recover) and resubmit.
    */

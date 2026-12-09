@@ -1,22 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire } from './user-venue-wire.js';
-import type { PreparedVenueAction, UserVenueBalance, UserVenueMarket } from './user-venue.js';
+import type { UserVenueBalance, UserVenueMarket } from './user-venue.js';
 
 describe('user-venue wire', () => {
-  const prepared: PreparedVenueAction = {
-    venueId: 'v',
-    account: { venueId: 'v', owner: '0xabc', subAccount: null },
-    signer: { role: 'owner', address: '0xabc' },
-    intent: { kind: 'approve_agent', agentAddress: '0xdef', agentName: 'bot', validUntil: new Date('2026-12-01T00:00:00.000Z') },
-    nonce: '1762628400000000',
-    venueClientOrderId: null,
-    typedData: { message: { amount: 1, nonce: '1' } },
-    digest: '0x1',
-    builderFee: { builder: '0xb', feeBps: parseAmount('0.000000000000000001') },
-    preparedAt: new Date('2026-11-08T19:00:00.000Z'),
-  };
-
   it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
     const fill = { fillId: 'f1', price: parseAmount('2000'), amount: parseAmount('0.02'), positionBefore: parseAmount('-0.05') };
     const json = JSON.parse(JSON.stringify(encodeVenueWire(fill)));

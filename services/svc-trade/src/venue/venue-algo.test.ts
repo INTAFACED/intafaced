@@ -83,7 +83,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
   let BASE = '';
 
   const account = (who = owner): UserVenueAccount => ({ venueId, owner: who, subAccount: null });
-  const balances = async () => (await sim.balances(account())).value.filter((b) => b.asset === 'USDC' || b.asset === BASE);
   const openOrders = async () => (await sim.openOrders(account())).value.filter((o) => o.symbol === SYM);
   const fillsOf = async (cloid: string | null) =>
     (await sim.fills(account(), new Date(0))).value.filter((x) => x.venueClientOrderId === cloid);

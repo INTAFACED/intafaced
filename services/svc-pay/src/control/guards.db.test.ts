@@ -128,12 +128,6 @@ describe('W1 control guards', () => {
 
   describe('the capture counters are held only after the rail and ledger calls', () => {
     /** Backends that currently hold any lock on the cap counter table. */
-    const counterLockHolders = async () =>
-      (
-        await sql<Array<{ pid: number }>>`
-          SELECT DISTINCT l.pid FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
-           WHERE c.relname = 'control_cap_usage' AND l.granted AND l.pid <> pg_backend_pid()`
-      ).length;
 
     it('a counter lock that cannot be had in 2s refuses as unavailable (retry later), leaves the payment authorized, and the retry counts once', async () => {
       const p = service();

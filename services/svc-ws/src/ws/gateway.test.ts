@@ -205,7 +205,7 @@ describe('the websocket gateway, over a real socket', () => {
     const watching = tradeHub.connections;
     const client = connect(`market=${MARKET}&channel=trades`);
     // Wait until the hub holds the subscription: a print before that has no watcher and is dropped. A fixed 50 ms was not
-    // always enough on a loaded runner, and the print never came (#6027). With a ring, a print held while the seat is
+    // always enough on a loaded runner, and the print never came. With a ring, a print held while the seat is
     // still opening is replayed to it.
     await vi.waitFor(() => expect(tradeHub.connections, 'the trades subscription never reached the hub').toBeGreaterThan(watching), {
       timeout: 4_000,

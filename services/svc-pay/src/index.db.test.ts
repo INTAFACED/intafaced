@@ -7,15 +7,8 @@
 import { createServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  encodeForwardedPrincipal,
-  encodePrincipal,
-  generateEdgePrincipalKeyPair,
-  serviceAuthHeadersForBody,
-  signPrincipalHeader,
-  signPrincipalHeaderEd25519,
-} from '@intafaced/contracts';
-import { bootDatabase, bootEnv, BOOT_INTERNAL_SECRET, BOOT_SECRET, type BootDatabase } from './boot.testkit.js';
+import { generateEdgePrincipalKeyPair } from '@intafaced/contracts';
+import { bootDatabase, bootEnv, BOOT_INTERNAL_SECRET, type BootDatabase } from './boot.testkit.js';
 import { loadHaltAutoTripConfig } from './halts/config.js';
 
 const seen = vi.hoisted(() => {
@@ -122,7 +115,6 @@ vi.mock('./merchant-account-controls.js', seen.w(['MerchantAccountControls']));
 vi.mock('./public-rest.js', seen.w(['registerPublicPayRest']));
 vi.mock('./founder-authority.js', seen.w(['createFounderAuthority']));
 
-const USER = '11111111-1111-4111-8111-111111111111';
 const IDENTITY_URL = 'http://127.0.0.1:9';
 const edge = generateEdgePrincipalKeyPair();
 
@@ -203,46 +195,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       await database?.stop();
     }
   }, 60_000);
-
-  const principal = () =>
-    ({
-      sub: USER,
-      userId: USER,
-      sid: '55555555-5555-4555-8555-555555555555',
-      scopes: ['pay:read'],
-      tier: 'basic',
-      mfa: false,
-      expiresAt: new Date(Date.now() + 600_000),
-    }) as Parameters<typeof encodeForwardedPrincipal>[0];
-  const edgeSigned = () => {
-    const raw = encodeForwardedPrincipal(principal(), 60);
-    return {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeaderEd25519(raw, edge.privateKey, 'DE'),
-      'x-intafaced-region': 'DE',
-    };
-  };
-  const foreignSigned = () => {
-    const raw = encodeForwardedPrincipal(principal(), 60);
-    return {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeaderEd25519(raw, generateEdgePrincipalKeyPair().privateKey, 'DE'),
-      'x-intafaced-region': 'DE',
-    };
-  };
-  const secretSigned = () => {
-    const raw = encodePrincipal(principal());
-    return {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeader(raw, BOOT_SECRET, 'DE'),
-      'x-intafaced-region': 'DE',
-    };
-  };
-  const service = (body: string) => ({
-    'content-type': 'application/json',
-    ...serviceAuthHeadersForBody('svc-cron', BOOT_INTERNAL_SECRET, body),
-  });
-  const procedures = () => Object.keys((one('createPayNamespaces').result as { _def: { procedures: object } })._def.procedures);
 
   describe('composition', () => {
     it('src/index.ts still composes the routers this fixture mirrors, with the one live founder authority', async () => {

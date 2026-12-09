@@ -668,7 +668,8 @@ function main() {
     let cases = 0;
     for (const f of list) {
       const names = caseNames[f];
-      if (!names || !existsSync(f) || JOURNEY.test(f)) continue;
+      // tooling/'s node:test files hold the merge checks' planted-fault proofs, and the scorer does not read them.
+      if (!names || !existsSync(f) || JOURNEY.test(f) || f.startsWith('tooling/')) continue;
       const before = readFileSync(f, 'utf8');
       if (before.includes('\0')) continue;
       const { src, removed } = cutCases(f, before, names);

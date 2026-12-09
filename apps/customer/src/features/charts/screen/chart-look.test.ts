@@ -2,7 +2,6 @@
 // the door's own schema as a second device reads it, and each one changes what the chart library is told to draw.
 import { describe, expect, it } from 'vitest';
 import { DESK_SETTINGS_NAMESPACE, deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
-import type { Candle } from '../../../data/types';
 import {
   DEFAULT_CHART_LOOK,
   chartColourToken,
@@ -176,8 +175,6 @@ describe('each chart drawing setting', () => {
 });
 
 describe('what the settings are drawn from', () => {
-  const bar = (h: string, l: string): Candle => ({ t: 0, o: l, h, l, c: h, v: '1', filled: false });
-
   it('a line series has only its value: every snap target snaps there', () => {
     for (const snapTo of ['open', 'high', 'low', 'ohlc', 'close'] as const) {
       expect(snapOf(look({ snap: true, snapTo }), 'line')).toBe('value');

@@ -69,27 +69,6 @@ describe('GET queue', () => {
 });
 
 describe('POST desk writes', () => {
-  const calls = (fn: ReturnType<typeof vi.fn>) =>
-    fn.mock.calls.map((c) => ({ url: c[0] as string, body: JSON.parse((c[1] as RequestInit).body as string) }));
-  const comment = {
-    id: '44444444-4444-4444-8444-444444444444',
-    ticketId: T1,
-    authorId: FOUNDER,
-    authorRole: 'operator',
-    visibility: 'public',
-    body: 'Hello',
-    createdAt: '2026-10-17T03:00:00.000Z',
-  };
-  const kbArticle = (over: Record<string, unknown> = {}) => ({
-    id: 'kb-a',
-    titleKey: 'support.kb.a.title',
-    bodyKey: 'support.kb.a.body',
-    version: 2,
-    revision: 2,
-    published: true,
-    ...over,
-  });
-
   it.each([
     ['reply', { action: 'reply', ticketId: T1, body: 'Hello' }],
     ['status', { action: 'status', ticketId: T1, status: 'closed' }],
@@ -114,14 +93,6 @@ describe('POST desk writes', () => {
 });
 
 describe('bulk change', () => {
-  const T2 = '44444444-4444-4444-8444-444444444444';
-  const sent = (fn: ReturnType<typeof vi.fn>) =>
-    fn.mock.calls.map((c) => ({ url: c[0] as string, body: JSON.parse(((c[1] as RequestInit).body as string) ?? 'null') }));
-  const rows = [
-    { ticketId: T1, outcome: 'changed', code: null },
-    { ticketId: T2, outcome: 'refused', code: 'support.transition_illegal' },
-  ];
-
   it.each([
     ['no requests', { ticketIds: [], change: { kind: 'status', status: 'resolved' } }],
     ['a repeated request', { ticketIds: [T1, T1], change: { kind: 'status', status: 'resolved' } }],

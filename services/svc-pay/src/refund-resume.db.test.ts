@@ -128,18 +128,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
   }
 
   /** The rail sends, then the reply is lost before the core records it. */
-  function loseNextReply(): void {
-    const real = crypto.refund.bind(crypto);
-    let lose = true;
-    crypto.refund = async (ref, amount, opts) => {
-      const result = await real(ref, amount, opts);
-      if (lose) {
-        lose = false;
-        throw new Error('reply lost after the rail sent');
-      }
-      return result;
-    };
-  }
 
   it('shows a refund reversal inside the statement window', async () => {
     const { merchant, payment } = await capturedPayment();

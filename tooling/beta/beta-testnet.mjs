@@ -50,7 +50,7 @@ export const MAX_TRIES = 3;
 /** How long a failed send waits before it is tried again. */
 export const RETRY_AFTER_MS = 5 * 60_000;
 /** How long a send whose run id is unknown waits before it counts as failed: longer than any run of the workflow. */
-const UNKNOWN_AFTER_MS = 20 * 60_000;
+export const UNKNOWN_AFTER_MS = 20 * 60_000;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 /** What round.log says when the funder is short: the faucet paid it once, so a person's faucet deposit is not the fix. */
 const FUNDER_REFILL =
@@ -63,7 +63,7 @@ const FUNDER_REFILL =
  * The funder's balance still bounds it, and the check runs only after beta merges that touch the tester path. It is sent
  * only while its walk runs (judgeLive); the walk hands what is left back to the funder before it ends.
  */
-function judgeAccount(email, token) {
+export function judgeAccount(email, token) {
   return String(token ?? '').startsWith('zenyoda') && /^[^@]+\.ready\d{12}@local-test\.invalid$/.test(String(email ?? ''));
 }
 
@@ -73,10 +73,10 @@ function judgeAccount(email, token) {
  * grant for good: on 26 Nov 2026 the funder's first refill went to seven walks that had ended hours before (182 TEST USDC
  * with fees, project-state#4067). The walk's address carries its start, `ready<YYYYMMDDHHmm>` in UTC.
  */
-const JUDGE_LIVE_MS = 30 * 60_000;
+export const JUDGE_LIVE_MS = 30 * 60_000;
 
 /** Whether a judge account's walk can still use a send at `now`: its stamp is at most JUDGE_LIVE_MS old. */
-function judgeLive(email, now = Date.now()) {
+export function judgeLive(email, now = Date.now()) {
   const m = /\.ready(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})@/.exec(String(email ?? ''));
   if (!m) return false;
   const started = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
@@ -275,7 +275,7 @@ const lastLine = (r) =>
  * limit answers 429 for seconds at a time; a read is safe to repeat, so a 429 is tried again after 2, 4 and 8 s before
  * the pass stops (it stopped on the first 429 for ten minutes on 2026-11-25, and a tester got no TEST USDC).
  */
-async function info(body, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+export async function info(body, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetchImpl(TESTNET_INFO_URL, {
       method: 'POST',

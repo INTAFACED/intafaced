@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketData } from './deps';
-import { isAnnounced, marketTarget, type FilterState } from './select';
+import { isAnnounced, marketTarget } from './select';
 
 const market = (base: string, quote = 'USDT', extra: Partial<MarketData> = {}): MarketData => ({
   symbol: `${base}-${quote}`,
@@ -13,8 +13,6 @@ const market = (base: string, quote = 'USDT', extra: Partial<MarketData> = {}): 
   listedAt: null,
   ...extra,
 });
-
-const base: FilterState = { tab: 'spot', chip: 'all', quote: null, query: '', sort: null, favorites: [] };
 
 describe('marketTarget', () => {
   const btc = market('BTC');

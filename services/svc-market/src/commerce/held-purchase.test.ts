@@ -3,16 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import {
-  MemoryLedger,
-  formatAmount,
-  houseFees,
-  marketPurchaseEscrowAccount,
-  parseAmount,
-  recipes,
-  userAvailable,
-  type AccountRef,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
@@ -69,11 +60,6 @@ describe('market held purchase (MC-market-02)', () => {
       onSweepError: (purchaseId, err) => sweepErrors.push({ purchaseId, err }),
     });
 
-  const balance = async (account: AccountRef) => formatAmount((await ledger.balance(account)).amount);
-  const buyer = () => balance(userAvailable(BUYER, 'USDT'));
-  const seller = () => balance(userAvailable(SELLER, 'USDT'));
-  const house = () => balance(houseFees('market', 'USDT'));
-  const pot = (purchaseId: string) => balance(marketPurchaseEscrowAccount(BUYER, 'USDT', purchaseId));
   const later = (seconds: number) => {
     now = new Date(now.getTime() + seconds * 1000);
   };
@@ -96,25 +82,11 @@ describe('market held purchase (MC-market-02)', () => {
     return created.id;
   }
 
-  async function rows(purchaseId: string): Promise<number> {
-    const [row] = await sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM market.purchases WHERE id = ${purchaseId}`;
-    return Number(row!.n);
-  }
-
   async function held(listingId: string, commerce = service(ON)) {
     const purchaseId = randomUUID();
     const purchase = await commerce.purchase({ buyerId: BUYER, listingId, purchaseId });
     expect(purchase.status).toBe('held');
     return purchase;
-  }
-
-  async function sqlState(run: () => Promise<unknown>): Promise<string | undefined> {
-    try {
-      await run();
-    } catch (err) {
-      return (err as { code?: string }).code;
-    }
-    return undefined;
   }
 
   beforeAll(async () => {

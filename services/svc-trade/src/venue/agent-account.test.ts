@@ -73,7 +73,6 @@ describe('the agent account on the TEST venue', () => {
   let sim: TestVenueSimulator;
   let url: string;
   const main = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: null });
-  const usdc = async (account: UserVenueAccount) => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? a('0');
 
   beforeAll(async () => {
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
@@ -181,17 +180,6 @@ describe('the agent account on the TEST venue', () => {
         owner,
         signer: { role: 'owner', address: owner },
         intent: { kind: 'create_sub_account', name, subAccountKey: `own:sub-account:${owner}:${name}` },
-      });
-    const moveOwn = (
-      subAccount: string,
-      amount: string,
-      moveKey: string,
-      direction: 'into_sub_account' | 'out_of_sub_account' = 'into_sub_account',
-    ) =>
-      door.prepare(principal, {
-        owner,
-        signer: { role: 'owner', address: owner },
-        intent: { kind: 'sub_account_transfer', subAccount, direction, asset: 'USDC', amount: a(amount), moveKey },
       });
     async function openOwn(name: string): Promise<string> {
       const asked = await createOwn(name);

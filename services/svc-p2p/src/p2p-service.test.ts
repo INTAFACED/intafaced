@@ -5,7 +5,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount as amt, recipes, houseFees, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import { P2pService, P2pError } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
@@ -184,7 +184,6 @@ describe('svc-p2p escrow', () => {
     const total = all.filter((b) => b.account.kind === 'escrow' && b.account.assetId === ASSET).reduce((acc, b) => acc + b.amount, 0n);
     return formatAmount(total);
   };
-  const houseOf = async () => formatAmount((await ledger.balance(houseFees('p2p', ASSET))).amount);
 
   /** The standing invariant: the book closes and replays identically. */
   async function expectBooksClosed() {
@@ -211,9 +210,6 @@ describe('svc-p2p escrow', () => {
   }
 
   /** Age a trade past its deadline without waiting for a real clock. */
-  async function expire(tradeId: string) {
-    await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${tradeId}`;
-  }
 
   /** Funded seller + a taken trade, ready to release. */
   async function escrowedTrade(amount = '100') {
@@ -248,10 +244,6 @@ describe('svc-p2p escrow', () => {
 
   describe('HAPPY PATH — lock, then release', () => {
     // P-trade-orders-23 / J-p2p-01 #7: the seller is told once that the buyer marked the order paid.
-    const fiatSentNotices = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_fiat.sent');
-    const noticeOwed = async (tradeId: string) =>
-      (await sql<Array<{ owed: boolean }>>`SELECT handed_at IS NULL AS owed FROM p2p.fiat_sent_notices WHERE trade_id = ${tradeId}`)[0]!
-        .owed;
 
     it('refuses a TAKER selling into a buy offer from a short balance with their own figures, and holds nothing (J-p2p-02 #2)', async () => {
       await fund(TAKER, '30');

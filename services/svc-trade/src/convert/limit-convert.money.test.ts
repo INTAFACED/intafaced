@@ -51,7 +51,6 @@ describe('limit convert (PG-hard)', () => {
 
   const free = async (userId: string, asset: string) => (await ledger.balance(userAvailable(userId, asset))).amount;
   const held = async (userId: string, asset: string, id: string) => (await ledger.balance(orderHoldAccount(userId, asset, id))).amount;
-  const fills = () => ledger.journal().filter((tx) => tx.reason === 'trade.fill.mm_maker');
   const alice = () => principalFor(ALICE, ['trade:read', 'trade:write']);
 
   function service(sweepMs: number | null = 2_000) {

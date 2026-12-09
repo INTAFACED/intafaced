@@ -7,19 +7,16 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PayService } from '../payment-service.js';
 import { UserMoneyService } from '../user-money-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
-import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
 import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
 import { RailRegistry } from '../rails/registry.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from '../rails/bank-payout.js';
 import { MemoryChain } from '../rails/chain-port.js';
-import { FRESH, composeGuards } from '../seams/guards.js';
+import { composeGuards } from '../seams/guards.js';
 import { createW5HaltsGuards } from '../seams/slots/w5-halts.js';
-import { type ConversionInventorySource } from './exposure.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -29,7 +26,6 @@ const migrations = readdirSync(drizzleDir)
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
 const SECRET = 'svc-pay-treasury-test-secret-at-least-32-characters';
-const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' };
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -95,56 +91,8 @@ describe('W5 treasury exposure (real Postgres)', () => {
     PAY_TREASURY_LIMITS: 'required',
     PAY_TREASURY_EXPOSURE_LIMITS: JSON.stringify(limits),
   });
-  const service = (env: Record<string, string>, conversionInventory?: ConversionInventorySource) =>
-    new PayService(sql, payLedgerOver(ledger), rails, {
-      payoutDestinations: memoryPayoutDestinations(),
-      guards: composeGuards(createW5HaltsGuards({ sql, env, conversionInventory })),
-    });
-  const open = () =>
-    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards() });
-
-  async function settledWindow(merchantId: string, amount: string, window: string) {
-    const pay = open();
-    const created = await pay.createPayment({
-      merchantId,
-      amount: amt(amount),
-      assetId: 'USDT',
-      method: 'crypto',
-      railAdapter: 'crypto-native',
-    });
-    const address = await chain.acceptanceAddress(created.id, 'USDT');
-    chain.credit({ address, assetId: 'USDT', amount: amt(amount), from: '0xbuyer', confirmations: 12 });
-    await pay.authorize(created.id);
-    await pay.capture(created.id);
-    return pay.settleWindow({
-      merchantId,
-      window,
-      assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
-    });
-  }
-  const admissions = async () => (await sql`SELECT id FROM pay.payout_admissions`).length;
 
   describe('user-money withdrawals', () => {
-    const withdrawalCtx = (
-      over: Partial<{ userId: string; assetId: string; amount: bigint; clientRef: string; replay: typeof FRESH }> = {},
-    ) => ({
-      tx: sql as never,
-      userId: 'u-new',
-      assetId: 'USDT',
-      amount: amt('3'),
-      rail: 'crypto-native',
-      destination: DEST,
-      clientRef: 'c-new',
-      replay: FRESH as never,
-      ...over,
-    });
-    const seedInFlight = () =>
-      sql`INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status) VALUES
-        ('u1', 'USDT', 4, 'crypto-native', '{}'::jsonb, 'c1', 'held'),
-        ('u2', 'USDT', 3, 'crypto-native', '{}'::jsonb, 'c2', 'pending')`;
-
     it('required: a failed withdrawal retried while a fresh one arrives at the limit admits exactly one', async () => {
       const PAUSE_KEY = 4_242_424;
       const retrier = '22222222-2222-4222-8222-222222222222';

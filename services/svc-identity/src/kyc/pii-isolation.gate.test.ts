@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -6,17 +6,6 @@ import { KycProfileDesk } from './profile.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '../..');
-
-function walkTs(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name === 'dist') continue;
-    const p = join(dir, name);
-    const st = statSync(p);
-    if (st.isDirectory()) walkTs(p, out);
-    else if (name.endsWith('.ts') && !name.endsWith('.d.ts')) out.push(p);
-  }
-  return out;
-}
 
 describe('PII isolation gate (kyc_records)', () => {
   it('per-request profile submissions table keeps ciphertext and nonce, never plaintext PII columns (#6596)', () => {

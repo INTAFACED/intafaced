@@ -27,7 +27,6 @@ import {
   startFrom,
   treeOf,
   type PerpLayouts,
-  type Tree,
 } from './layouts';
 // shownTab is new with the fix for issue 14541: read through the module so this file loads on the code before it.
 import * as layouts from './layouts';
@@ -48,11 +47,6 @@ const NAMES = {
 const first = () => firstLayouts(NAMES, MARKETS);
 
 /** The tree as text: `cols@18(cols@6(rows@10(account,markets),rows@14(chart,positions)),rows@18(order,orders))`. */
-function shape(tree: Tree | null): string {
-  if (!tree) return 'none';
-  if (tree.kind === 'panel') return tree.panel.id;
-  return `${tree.axis}@${tree.at}(${shape(tree.a)},${shape(tree.b)})`;
-}
 
 const panel = (desk: (typeof DESK_PERP_PRESETS)['trade'], id: string) => desk.panels.find((one) => one.id === id)!;
 
@@ -200,8 +194,6 @@ describe("the person's own layouts", () => {
 // main key is that step, follows the chart straight away, and otherwise keeps its place after the positions and orders.
 // Issue 12942: a phone shows one part of the layout at a time, chart first, each panel in exactly one part.
 describe('the phone parts', () => {
-  const parts = (desk: Parameters<typeof phoneTabs>[0], stepFirst = false) =>
-    phoneTabs(desk, stepFirst).map(({ tab, panels }) => [tab, panels.map((one) => one.type)]);
   it('every preset shows every panel once, and opens on its scanner, else its chart, else its positions, else its first part', () => {
     for (const desk of Object.values(DESK_PERP_PRESETS)) {
       const shown = phoneTabs(desk).flatMap((one) => one.panels);

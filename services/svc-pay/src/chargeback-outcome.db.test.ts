@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import postgres from 'postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, formatAmount, merchantProceeds, parseAmount as amt } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresDisputeCaseStore } from './fraud/dispute-case-store.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
@@ -95,16 +95,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     await adminStop();
   }, 30_000);
 
-  function dedicatedOutcomePool(): postgres.Sql {
-    if (!db) throw new Error('test database is not open');
-    outcomePool ??= postgres(db.url, {
-      max: 2,
-      connection: { search_path: 'pay,public' },
-      onnotice: () => undefined,
-    });
-    return outcomePool;
-  }
-
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
     const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -112,10 +102,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
     };
-  }
-
-  async function proceedsOf(merchantId: string): Promise<string> {
-    return formatAmount((await ledger.balance(merchantProceeds(merchantId, 'USDT'))).amount);
   }
 
   async function settled(amount = '100'): Promise<{ merchantId: string; payment: PaymentView }> {
@@ -146,17 +132,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     const payload: Record<string, unknown> = { id, type, ref: payment.railRef, assetId: 'USDT', disputeId };
     if (amount !== undefined) payload.amount = amount;
     return pay.handleWebhook('card-sandbox', signed(payload));
-  }
-
-  function debitTotal(book: MemoryLedger, reason: string): bigint {
-    let sum = 0n;
-    for (const tx of book.journal()) {
-      if (tx.reason !== reason) continue;
-      for (const entry of tx.entries) {
-        if (entry.direction === 'debit') sum += entry.amount;
-      }
-    }
-    return sum;
   }
 
   it('includes an in-window win for a dispute opened before the window', async () => {
@@ -206,49 +181,4 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     });
     expect(after.items).toEqual([]);
   });
-
-  async function settleOn(service: PayService, amount = '100'): Promise<{ merchantId: string; payment: PaymentView }> {
-    const merchant = await service.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
-    const created = await service.createPayment({
-      merchantId: merchant.id,
-      amount: amt(amount),
-      assetId: 'USDT',
-      method: 'card',
-      railAdapter: 'card-sandbox',
-      instrument: { kind: 'card', token: 'tok_ok' },
-    });
-    const authorized = await service.authorize(created.id);
-    await service.capture(authorized.id);
-    await service.settleWindow({
-      merchantId: merchant.id,
-      window: `w-${merchant.id.slice(0, 8)}`,
-      assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
-    });
-    const payment = await service.getPayment(authorized.id);
-    if (!payment.railRef) throw new Error('settled card payment has no rail ref');
-    return { merchantId: merchant.id, payment };
-  }
-
-  function send(service: PayService, payment: PaymentView, type: string, disputeId: string, id: string, amount?: string) {
-    const payload: Record<string, unknown> = { id, type, ref: payment.railRef, assetId: 'USDT', disputeId };
-    if (amount !== undefined) payload.amount = amount;
-    return service.handleWebhook('card-sandbox', signed(payload));
-  }
-
-  function slottedPay(pool: postgres.Sql, book: MemoryLedger) {
-    const cases = new PostgresDisputeCaseStore(pool);
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    const service = new PayService(pool, payLedgerOver(book), new RailRegistry([card]), {
-      payoutDestinations: memoryPayoutDestinations(),
-      linkDefaultTtlDays: 30,
-      linkMaxTtlDays: 365,
-      checkoutSessionTtlSeconds: 900,
-      maxOpenSessionsPerLink: 25,
-      disputeCases: cases,
-      chargebackOutcomeSlots: 1,
-    });
-    return { cases, service };
-  }
 });

@@ -98,8 +98,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   let sim: TestVenueSimulator;
   let url: string;
   const main = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: null });
-  const total = async (account: UserVenueAccount, asset: string) =>
-    (await sim.balances(account)).value.find((b) => b.asset === asset)?.total ?? a('0');
 
   beforeAll(async () => {
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
@@ -231,28 +229,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   // ── #8: a perpetual, isolated on the agent account ──────────────────────────────────────────────────────────────
 
   /** The person's own wallet approves our builder fee on the agent sub-account, once, as on any account they trade. */
-  async function builderApproved(sub: UserVenueAccount) {
-    const prepared = await door.prepare(person, {
-      owner,
-      subAccount: sub.subAccount,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') },
-      actionKey: `approve:${sub.subAccount}:builder`,
-    });
-    const sent = await door.submit(person, prepared.actionKey, await sign(prepared.prepared));
-    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
-  }
-  const perp = (clientOrderId: string, amount: string, extra: Record<string, unknown> = {}) => ({
-    clientOrderId,
-    symbol: 'BTC-PERP',
-    side: 'buy',
-    type: 'market',
-    amount,
-    price: '60100',
-    timeInForce: 'IOC',
-    leverage: '1',
-    ...extra,
-  });
 
   // ── #12: the person revokes the assistant ───────────────────────────────────────────────────────────────────
 

@@ -2,15 +2,7 @@ import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  LedgerError,
-  MemoryLedger,
-  parseAmount,
-  recipes,
-  stampPostAttempts,
-  userAvailable,
-  type MemoryLedgerBook,
-} from '@intafaced/ledger-client';
+import { LedgerError, MemoryLedger, parseAmount, stampPostAttempts, userAvailable, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -66,17 +58,6 @@ describe('custody deposit record (real Postgres)', () => {
   let failPost = false;
   const logs: Array<{ msg: string; extra?: Record<string, unknown> }> = [];
 
-  const book = () =>
-    new CustodyDepositBook({
-      sql: db.sql,
-      postDeposit: async (input) => {
-        if (failPost) throw new Error('ledger timeout');
-        const { networkId, txHash, outputIndex, ...rest } = input;
-        return ledger.post(recipes.deposit({ ...rest, rail: 'crypto-native', railRef: `${networkId}:${txHash}:${outputIndex}` }));
-      },
-      registries: { listRoutableNetworks: async () => networks },
-      log: (msg, extra) => logs.push({ msg, extra }),
-    });
   const seen = (over: Partial<Parameters<CustodyDepositBook['receive']>[0]> = {}) => ({
     address: ADDRESS,
     txHash: TX,
@@ -87,7 +68,6 @@ describe('custody deposit record (real Postgres)', () => {
     ...over,
   });
   const balance = async () => (await ledger.balance(userAvailable(ALICE, 'USDT'))).amount;
-  const posts = () => ledger.journal().filter((t) => t.reason === 'deposit.credited');
   async function setting(minimum = '10') {
     await db.sql`
       INSERT INTO pay.custody_deposit_settings (asset_id, network_id, label, minimum_deposit, estimated_arrival_minutes, set_by)
@@ -179,17 +159,6 @@ describe('custody deposit record (real Postgres)', () => {
           SELECT status, reason, ledger_tx_id, reversal_ledger_tx_id FROM pay.custody_deposits`
       )[0]!;
     /** Takes `amount` out of Alice's available TEST balance into a withdrawal hold, as a withdrawal would. */
-    async function spend(amount: string) {
-      await ledger.post(
-        recipes.withdrawHold({
-          userId: ALICE,
-          assetId: 'USDT',
-          amount: parseAmount(amount),
-          rail: 'crypto-native',
-          withdrawalId: `test-spend-${amount}`,
-        }),
-      );
-    }
     /** The last reversal attempt was made `minutes` ago, as if the in-flight bound had passed. */
     const attemptedAgo = (minutes: number) =>
       db.sql`UPDATE pay.custody_deposits SET reversal_attempted_at = now() - make_interval(mins => ${minutes})

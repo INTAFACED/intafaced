@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { MAX_AMOUNT, parseAmount } from './money.js';
 import { POST_RECIPE_INPUT_INVALID, postRecipeRequest } from './post-recipe-client.js';
 
-const PAYEE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const HOLD = { holdId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', userId: PAYEE, assetId: 'USDC', amount: '12.5' } as const;
 const refusesInput = (body: unknown) =>
   expect(() => postRecipeRequest(body)).toThrow(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
 
@@ -52,12 +50,6 @@ describe("postRecipeRequest: svc-pay's FX conversions are the registry's, key an
   const CONVERSION = '77777777-7777-4777-8777-777777777777';
   const MERCHANT = '66666666-6666-4666-8666-666666666666';
   const OWNER = '44444444-4444-4444-8444-444444444444';
-  const HOLD = {
-    conversionId: CONVERSION,
-    merchantId: MERCHANT,
-    fromAsset: 'USD',
-    amount: '100',
-  };
   const FILL = {
     conversionId: CONVERSION,
     merchantId: MERCHANT,
@@ -69,12 +61,6 @@ describe("postRecipeRequest: svc-pay's FX conversions are the registry's, key an
     toAmount: '99.5',
     feeAmount: '0.3',
     spreadAmount: '0.2',
-  };
-  const fillAmounts = {
-    fromAmount: parseAmount('100'),
-    toAmount: parseAmount('99.5'),
-    feeAmount: parseAmount('0.3'),
-    spreadAmount: parseAmount('0.2'),
   };
 
   it('a zero fee or spread books no house leg, and reverse/inventory late fill omit merchant and fee legs', () => {

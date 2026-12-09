@@ -108,14 +108,6 @@ const SECRET = 'test-internal-service-secret-32-chars';
 const client = () => createLedgerClient('http://ledger.test', SECRET);
 
 /** Walk a parsed JSON body and collect every value that is a number. */
-function numbersIn(value: unknown, path = '$'): string[] {
-  if (typeof value === 'number') return [path];
-  if (Array.isArray(value)) return value.flatMap((v, i) => numbersIn(v, `${path}[${i}]`));
-  if (value && typeof value === 'object') {
-    return Object.entries(value).flatMap(([k, v]) => numbersIn(v, `${path}.${k}`));
-  }
-  return [];
-}
 
 /**
  * THE CONTRACT END TO END. A fake svc-ledger door over the in-memory ledger: it verifies the signature against the exact

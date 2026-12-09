@@ -94,12 +94,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     const signature = await k.signTypedData(prepared.typedData as TypedDataDefinition);
     return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: who });
   }
-  async function outsideCancel(k: PrivateKeyAccount, symbol: string, clientOrderKey: string) {
-    const who = k.address.toLowerCase();
-    const prepared = await sim.prepare(account(who), { role: 'owner', address: who }, { kind: 'cancel_order', symbol, clientOrderKey });
-    const signature = await k.signTypedData(prepared.typedData as TypedDataDefinition);
-    return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: who });
-  }
   async function signAsWallet(prepared: { actionKey: string; prepared: { typedData: unknown; digest: string } }) {
     const signature = await wallet.signTypedData(prepared.prepared.typedData as TypedDataDefinition);
     return door.submit(person, prepared.actionKey, { digest: prepared.prepared.digest, signature, signedBy: owner });
