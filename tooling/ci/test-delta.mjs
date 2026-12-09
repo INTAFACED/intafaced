@@ -212,8 +212,8 @@ function guard(base) {
   return 0;
 }
 
-function read(n) {
-  const log = git(['log', '--first-parent', '--format=%H %s', `-${n * 3}`, 'HEAD'])
+function read(n, since) {
+  const log = git(['log', '--first-parent', '--format=%H %s', `-${n * 3}`, since ? `${since}..HEAD` : 'HEAD'])
     .trim()
     .split('\n');
   const rows = [];
@@ -241,7 +241,7 @@ function read(n) {
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'guard') process.exitCode = guard(arg ?? 'HEAD^1');
-  else if (cmd === 'read') read(Number(arg ?? 30));
+  else if (cmd === 'read') read(Number(arg ?? 30), process.argv[4]);
   else {
     console.error('usage: test-delta.mjs guard [base] | read [n]');
     process.exitCode = 2;
