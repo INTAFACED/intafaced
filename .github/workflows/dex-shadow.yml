@@ -76,4 +76,5 @@ jobs:
             head -c 4000 "diffs-$round.txt"
           done
           for size in 1000 100000 1000000; do $DRIVE --fsync-floor "$RUNNER_TEMP" --n 1000 --size $size; done
+          $DRIVE --journal-floor "$RUNNER_TEMP" --n 1000 --size 1000
           tail -n 3 ts-1.log rs-1.log
