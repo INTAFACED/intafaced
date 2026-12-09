@@ -5,8 +5,9 @@
  * Every colour is a role token; the desk's root re-values them to Lime A.
  */
 
-/* Headers: small, quiet words; a sortable one is a key with its arrow, the sorted one in the first text colour. */
-/* Headers: the redesign's 13px bold in the second text colour, with no rule under them. */
+/* Headers: the redesign's 13px bold in the second text colour, with no rule under them; the sorted one keeps that colour
+   and ends with S01's full ↑ (or ↓) in it, 9 wide and a cap tall, 5 after its words (S01's 6.6, less a pixel and a half
+   that keeps a narrow Positions panel's Market heading whole). */
 .pd-blotter .lt-table thead th {
   border-block-end: 0;
   color: var(--lit-text-2);
@@ -17,13 +18,23 @@
 .pd-blotter .lt-table tbody td {
   border-block-end: 0;
 }
-.pd-blotter .lt-table thead th[aria-sort='ascending'] .lt-sort,
-.pd-blotter .lt-table thead th[aria-sort='descending'] .lt-sort {
-  color: var(--lit-text-1);
-}
 .pd-blotter .lt-sort-mark {
-  inline-size: 0.6rem;
-  color: var(--lit-text-3);
+  display: inline-flex;
+  font-size: inherit;
+}
+.pd-blotter .lt-sort:has(.lt-arrow) {
+  gap: 0.3571rem;
+}
+.pd-blotter .lt-sort-mark .lt-arrow-up,
+.pd-blotter .lt-sort-mark .lt-arrow-down {
+  inline-size: 0.6429rem;
+  block-size: 0.7143rem;
+}
+.pd-blotter .lt-sort-mark .lt-arrow-up {
+  --lt-arrow-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 1 16 18'%3E%3Cpath d='M9 19V4.8L3.4 10.4 2 9l8-8 8 8-1.4 1.4L11 4.8V19z'/%3E%3C/svg%3E");
+}
+.pd-blotter .lt-sort-mark .lt-arrow-down {
+  --lt-arrow-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 1 16 18'%3E%3Cpath d='M11 1v14.2l5.6-5.6L18 11l-8 8-8-8 1.4-1.4L9 15.2V1z'/%3E%3C/svg%3E");
 }
 
 /* A phone stacks each row as a card and the kit hides the header row, so the sort keys come back as one row of small
@@ -286,6 +297,15 @@
      title's TEST mark. */
   .pd-blotter[data-testid='perps-recent-orders'] {
     padding-block-start: 0.2857rem;
+  }
+  /* Recent orders' heading row keeps its 40 but holds its words in its middle, as a row does: S01 draws them one row
+     pitch above the first order's words. An arranged table's header elsewhere keeps them in its lower 30 (shell.css). */
+  .pd .rd .pd-blotter[data-testid='perps-recent-orders'] .lt-table[data-view] > thead > tr > th {
+    padding-block-start: 0;
+  }
+  /* A recent order's market in the first text colour at 700, as S01's "AAOI". */
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td:first-child {
+    font-weight: 700;
   }
   .pd-blotter .lt-table-scroll {
     margin-inline: -1rem;
