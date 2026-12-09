@@ -231,6 +231,7 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     expect(bare).not.toMatch(/Deposits under|after \d+ confirmations/);
   });
 
+  // Catches: the Deposit terms naming the network differently from Money, or dropping the asset or fee; the markup is free text, so no type or schema holds it.
   it('names the network as Money does, the asset and the fee, with the venue’s own name beside it when it differs (#14801)', () => {
     const html = renderToStaticMarkup(<DepositTerms route={route} t={t} />);
     expect(html).toContain('<dt>Network</dt><dd>Base Sepolia test network</dd>');
@@ -243,6 +244,7 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     expect(same).not.toContain('The venue’s name for it');
   });
 
+  // Catches: the withdraw form's network relabelled away from the venue's own name, which only a full journey run saw; both labels are plain strings, so no type tells them apart.
   it('the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)', () => {
     expect(withdrawNetwork(route)).toBe('TEST chain');
     expect(withdrawNetwork({ ...route, network: null })).toBe('Base Sepolia test network');

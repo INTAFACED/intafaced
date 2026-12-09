@@ -172,6 +172,7 @@ describe('wallet provider', () => {
   };
   const press = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === label)!;
 
+  // Catches: a wallet-side 4001 (a passkey that did not pass) shown as the person's own cancel; the provider's rejected result type allows a bare status, so only this reads that the words are carried.
   it('a no from the wallet after Continue carries the wallet’s own words, so a check that did not pass is not called the person’s cancel (#14801)', async () => {
     await connected();
     refuseWith = Object.assign(new Error('The passkey check did not pass. Nothing was signed or sent.'), { code: 4001 });
