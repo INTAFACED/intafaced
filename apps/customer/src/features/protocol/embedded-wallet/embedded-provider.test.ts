@@ -90,9 +90,12 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     }
   });
 
-  it('the desk’s own signing path reads a passkey failure as rejected, and a signature as signed', async () => {
+  it('the desk’s own signing path reads a passkey failure as rejected, in the wallet’s words (#14801), and a signature as signed', async () => {
     const rejected = connected(client({ signTypedData: fail('passkey') }));
-    expect(await runSignRequest(rejected, OWNER, { kind: 'typedData', typedData: TYPED })).toEqual({ status: 'rejected' });
+    expect(await runSignRequest(rejected, OWNER, { kind: 'typedData', typedData: TYPED })).toEqual({
+      status: 'rejected',
+      detail: 'The passkey check did not pass. Nothing was signed or sent.',
+    });
     expect(await runSignRequest(connected(client()), OWNER, { kind: 'typedData', typedData: TYPED })).toEqual({
       status: 'signed',
       signature: SIG,
