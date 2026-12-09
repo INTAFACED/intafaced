@@ -57,6 +57,7 @@ describe('UserVenueDoor.publicTickers weight (J-cex-spot-14 #11)', () => {
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
+  // Catches: a public tickers read that goes back to the venue on every caller's poll again, so svc-ws's 1 s ticker sweep spends the venue's per-minute weight and the desk's market read is refused HTTP 429; only a strict-venue run that counts a minute of request weight shows it, and types, lint and the other door tests each read once.
   it('a minute of svc-ws ticker polling leaves the app weight for the desk to load its market', async () => {
     const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
     const symbols = (await venue.markets(null)).value.map((m) => m.symbol);
