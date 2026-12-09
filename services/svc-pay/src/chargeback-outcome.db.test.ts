@@ -56,7 +56,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
-  let outcomePool: postgres.Sql | undefined;
   let sql!: TestDatabase['sql'];
   let ledger: MemoryLedger;
   let pay: PayService;
@@ -90,7 +89,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
   }, 30_000);
 
   afterAll(async () => {
-    await outcomePool?.end({ timeout: 5 });
     await db?.drop();
     await adminStop();
   }, 30_000);

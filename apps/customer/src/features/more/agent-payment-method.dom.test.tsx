@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The service's answers by procedure, and what the page sent. */
-let answers: Record<string, unknown>;
+const answers: Record<string, unknown> = {};
 const sent: Array<{ procedure: string; input: unknown }> = [];
 
 vi.mock('../../shared/preferences', async (original) => {
