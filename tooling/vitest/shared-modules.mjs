@@ -9,14 +9,15 @@
 //
 // Shared is safe only for a file that leaves nothing behind and reads nothing another file leaves. A file is shared when
 // its own text touches none of what a test leaves behind (RISKY: vitest's mocks, spies, timers and stubs, the DOM and
-// storage, the process's environment, hooks around the whole file, a database), and no other test file imports it (a
-// test file loaded once as another's module registers its cases there, and its own run then finds none: Customer's
-// data/money-paths.test.ts). Its source is read when the config loads, so a file that starts to mock moves back by
-// itself. A file that reads state other files leave in shared modules (a registry their imports fill, a module's
-// counter) passes alone and fails shared: it says `shared-modules: isolated` in a comment, with the reason.
+// storage, the process's environment, hooks around the whole file, a database), no package module it imports uses
+// vitest's API, and no other test file imports it (a test file loaded once as another's module registers its cases
+// there, and its own run then finds none: Customer's data/money-paths.test.ts). Its source is read when the config
+// loads, so a file that starts to mock moves back by itself. A file that reads state other files leave in shared
+// modules (a registry their imports fill, a module's counter) passes alone and fails shared: it says
+// `shared-modules: isolated` in a comment, with the reason.
 //
 // INTAFACED_SHARED_MODULES=0 runs every file isolated, as before, to tell a leak from a real failure.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configDefaults } from 'vitest/config';
@@ -55,20 +56,73 @@ function testFiles(root) {
   return out.sort();
 }
 
-// A relative import of a test file: `from './x.test'`, `import('../y.test.ts')`.
-const TEST_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*)['"](\.{1,2}\/[^'"]*\.(?:test|spec)(?:\.[cm]?[jt]sx?)?)['"]/g;
+// A relative import: `from './x'`, `import('./x')`, `import './x'`.
+const LOCAL_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
 const NO_EXT = /\.[cm]?[jt]sx?$/;
+const EXTS = ['', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+// vitest's own API in a module a test imports: a helper that mocks, spies or stubs does it inside the shared worker.
+const VITEST_API = /\bvi\./;
 
-/** The test files that may share their workers' modules: every test file under `root` whose text is free of RISKY and
- *  that no other test file imports. */
-function sharedFiles(root, read = (f) => readFileSync(join(root, f), 'utf8')) {
-  const files = testFiles(root);
-  const text = new Map(files.map((f) => [f, read(f)]));
-  const imported = new Set();
-  for (const [f, t] of text) {
-    for (const [, spec] of t.matchAll(TEST_IMPORT)) imported.add(join(dirname(f), spec).split('\\').join('/').replace(NO_EXT, ''));
+/** The package file a relative import names, from `root` (`./x.js` may name `x.ts`), or null when none is there. */
+function resolveLocal(root, from, spec, exists) {
+  const base = join(dirname(from), spec).split('\\').join('/');
+  if (base.startsWith('..') || base.split('/').includes('node_modules')) return null;
+  const stems = [base, base.replace(NO_EXT, '')];
+  for (const stem of stems) {
+    for (const ext of EXTS) if (exists(stem + ext)) return stem + ext;
+    for (const ext of EXTS.slice(1)) if (exists(`${stem}/index${ext}`)) return `${stem}/index${ext}`;
   }
-  return files.filter((f) => !imported.has(f.replace(NO_EXT, '')) && !RISKY.test(text.get(f)));
+  return null;
+}
+
+/**
+ * The test files that may share their workers' modules: every test file under `root` whose text is free of RISKY, that
+ * no other test file imports, and that reaches no package module calling vitest's API (`vi.`) through its relative
+ * imports (svc-notify's testing/boot.ts mocks, stubs and spies for the files that boot through it).
+ */
+function sharedFiles(root, { read = (f) => readFileSync(join(root, f), 'utf8'), exists = (f) => existsSync(join(root, f)) } = {}) {
+  const files = testFiles(root);
+  const tests = new Set(files);
+  const text = new Map();
+  const textOf = (f) => {
+    if (!text.has(f)) {
+      let t = '';
+      try {
+        t = read(f);
+      } catch {}
+      text.set(f, t);
+    }
+    return text.get(f);
+  };
+  // The package's import graph from the test files, and who imports each module.
+  const importedBy = new Map();
+  const seen = new Set(files);
+  const queue = [...files];
+  while (queue.length) {
+    const f = queue.pop();
+    for (const [, spec] of textOf(f).matchAll(LOCAL_IMPORT)) {
+      const to = resolveLocal(root, f, spec, exists);
+      if (!to) continue;
+      importedBy.set(to, [...(importedBy.get(to) ?? []), f]);
+      if (!seen.has(to)) {
+        seen.add(to);
+        queue.push(to);
+      }
+    }
+  }
+  // A test file another test imports, and every test file that reaches a module using vitest's API, stay isolated.
+  const isolated = new Set();
+  const up = [...seen].filter((f) => !tests.has(f) && VITEST_API.test(textOf(f)));
+  for (const f of tests) if ((importedBy.get(f) ?? []).length) isolated.add(f);
+  const reached = new Set(up);
+  while (up.length) {
+    for (const by of importedBy.get(up.pop()) ?? []) {
+      if (reached.has(by)) continue;
+      reached.add(by);
+      up.push(by);
+    }
+  }
+  return files.filter((f) => !isolated.has(f) && !reached.has(f) && !RISKY.test(textOf(f)));
 }
 
 /** The files `shareModules` shares for the config at `configUrl`, paths from its folder: none when it shares none. */
