@@ -6,7 +6,8 @@ useDemoNode();
 
 // The redesign's panel head, as its workspace picture draws it: the link square sits in a cell 45 wide,
 // 17 in from the tile's edge and centred, closed by a divider the head's full height; the market search follows in a
-// cell of its own, its magnifier 9 in, closed by a divider too. Every panel with a market, the chart included.
+// cell of its own, its magnifier 9 in, closed by a divider too when it shows a market (panel-head-blank-search-draws-no-divider
+// holds which). Every panel with a market, the chart included.
 test('desk at 1710x985: each panel head holds its link square and its market search in cells of their own', async ({ page }) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
@@ -34,6 +35,7 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
       return [
         {
           id: panel.dataset.testid,
+          type: panel.dataset.type,
           tile: { left: box(panel).left },
           head: { top: box(head).top, bottom: box(head).bottom, inner: head.clientHeight },
           link: { left: box(link).left, width: box(link).width, top: box(link).top, bottom: box(link).bottom, divider: divider(link) },
@@ -49,6 +51,7 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
                 top: box(search).top,
                 bottom: box(search).bottom,
                 divider: divider(search),
+                narrowed: !!search.querySelector('.pd-narrowed'),
                 glass: glass ? box(glass).left : null,
               }
             : null,
@@ -70,7 +73,8 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
     expect(h.chip.mid, at).toBeCloseTo(h.head.top + h.head.inner / 2, 0);
     if (!h.search) continue;
     expect(h.search.left, at).toBeCloseTo(h.link.left + h.link.width, 0);
-    expect(h.search.divider, at).toEqual({ width: '1px', style: 'solid' });
+    const showsMarket = ['chart', 'asset', 'option-chain'].includes(h.type) || h.search.narrowed;
+    if (showsMarket) expect(h.search.divider, at).toEqual({ width: '1px', style: 'solid' });
     expect(h.search.bottom - h.search.top, at).toBeCloseTo(h.head.inner, 0);
     expect(h.search.glass - h.search.left, at).toBeCloseTo(9, 0);
   }

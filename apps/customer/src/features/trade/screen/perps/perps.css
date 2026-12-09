@@ -439,6 +439,13 @@
   min-inline-size: 0;
   padding-inline: 0.6429rem 0.8571rem;
 }
+/* A search cell showing no market, its magnifier alone, ends with no divider (S01's Recent orders); one showing a market
+   keeps it: the chart's name, the asset's or chain's, a list narrowed to one ("AAOI ×"). */
+.pd-panel:not([data-type='chart'], [data-type='asset'], [data-type='option-chain'])
+  > .pd-panel-head
+  > .pd-head-search:not(:has(.pd-narrowed)) {
+  border-inline-end: none;
+}
 /* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
    the market's name itself. */
 .pd-panel-head:where(:not(.chart-header)) .pd-panel-search {
