@@ -215,10 +215,6 @@
   font-weight: 400;
 }
 
-.chart-footer .tf {
-  text-transform: uppercase;
-}
-
 /* The link to the full chart sits in the space the redesign leaves before the interval, a whole 24px target. */
 .chart-footer > .position-pill {
   flex: none;
