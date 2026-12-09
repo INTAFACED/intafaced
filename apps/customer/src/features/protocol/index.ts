@@ -51,4 +51,3 @@ export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
 export { PostQuantumLink, PostQuantumRoom } from './post-quantum/PostQuantumRoom';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
-export { VenueDepositPanel } from './venue-wallet/VenueDepositPanel';
