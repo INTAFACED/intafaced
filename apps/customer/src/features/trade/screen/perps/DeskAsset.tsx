@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useWhenSet } from '../../../../shared/outside';
-import { Button } from '@intafaced/ui/lit';
+import { Button, InfoTip } from '@intafaced/ui/lit';
 import {
   direction,
   fmtAmount,
@@ -248,7 +248,10 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
   const sites = resource.status === 'ready' ? resource.data.sources.map((s) => s.name).join(', ') : '';
   return (
     <section className="scan-volume scan-news" data-testid="perps-asset-headlines">
-      <h3 className="scan-section-head">{t('Recent headlines')}</h3>
+      <div className="scan-news-head">
+        <h3 className="scan-section-head">{t('Recent headlines')}</h3>
+        <InfoTip text={t('Headlines tip')} label={t('Headlines tip label')} side="end" data-testid="perps-asset-headlines-tip" />
+      </div>
       {resource.status === 'loading' ? (
         <p className="pds-note">{t('Headlines reading')}</p>
       ) : resource.status === 'failed' ? (
@@ -266,7 +269,9 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
                 <span className="news-title">{headline.title}</span>
                 <span className="news-source">{headline.source}</span>
               </a>
-              <DeskIcon name="external" />
+              <span className="news-arrow">
+                <DeskIcon name="external" size={16} />
+              </span>
             </li>
           ))}
         </ul>

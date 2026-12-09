@@ -209,6 +209,10 @@
   .pd .lo-settings-body .lo-radio-tip {
     --tip-press: var(--pd-touch);
   }
+  /* Recent headlines' (i) in the scanner's asset panel: a press as tall as a touch row. */
+  .pd .scan-news-head {
+    --tip-press: var(--pd-touch);
+  }
   .pd .lo-settings-body .lo-radios > .lo-radio-tip {
     block-size: auto;
   }
