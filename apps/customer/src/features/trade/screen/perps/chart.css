@@ -406,6 +406,18 @@
   font-weight: 700;
   pointer-events: none;
 }
+/* Beside the word, the focused candle's volume, as S01 writes "Volume 12.70 K": regular weight, in the candle's direction
+   colour, starting 94 after the word's start (S01 at 1710: the word from 440, the figure from 534; issue 12921). */
+.chart-body > .volume-line > .volume-head {
+  display: flex;
+  align-items: baseline;
+}
+.chart-body > .volume-line > .volume-head > :first-child {
+  min-inline-size: 6.714285714rem;
+}
+.chart-body > .volume-line > .volume-head .lt-signed {
+  font-weight: 400;
+}
 .chart-body > .volume-line > .volume-fold {
   display: grid;
   place-items: center;
