@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import { join } from 'node:path';
 import { explain, answerOf, classify, otherKey, resetOf, RETRY_ACTION, SIGN_IN_ACTION } from './reviewer-error.mjs';
 
@@ -23,7 +24,7 @@ test('a key-shaped string is masked in an error text', () => {
 });
 
 test('the command prints one ::error:: line from the file, and a missing file is no answer', () => {
-  const d = mkdtempSync(join(tmpdir(), 'rev-err-'));
+  const d = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-err-')));
   const f = join(d, 'answer.json');
   writeFileSync(f, JSON.stringify({ is_error: true, result: 'overloaded' }));
   const script = new URL('./reviewer-error.mjs', import.meta.url).pathname;
@@ -181,7 +182,7 @@ test('stderr: only its first error-shaped line is printed, keys masked; other st
 });
 
 test('--kind prints the kind alone, and --outputs writes kind, action, line and sign_in for the next steps', () => {
-  const d = mkdtempSync(join(tmpdir(), 'rev-kind-'));
+  const d = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-kind-')));
   const f = join(d, 'answer.json');
   const out = join(d, 'out');
   const script = new URL('./reviewer-error.mjs', import.meta.url).pathname;
@@ -246,7 +247,7 @@ const CHANGE = { type: 'result', subtype: 'error_max_structured_output_retries',
 
 /** Runs a step's script with a planted CLI; `plan` maps a key to the answer that key gets. */
 function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
-  const root = mkdtempSync(join(tmpdir(), 'rev-key-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-key-')));
   const temp = join(root, 'temp');
   const bin = join(temp, 'reviewer', 'node_modules', '.bin');
   execFileSync('mkdir', ['-p', bin, join(temp, 'review')]);
