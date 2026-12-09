@@ -56,7 +56,7 @@ export function WhosTrading({ market }: { market: VenueMarket }) {
                 ['range', t('range'), data.high !== null && data.low !== null ? `${data.low} – ${data.high}` : t('rangeNone')],
               ] as const
             ).map(([key, label, value]) => (
-              <div key={key} className="vol-pair" data-figure={key}>
+              <div key={key} className="vol-pair" data-figure={key} data-testid={`perps-whos-${key}`}>
                 <dt className="vol-label">{label}</dt>
                 <dd className="vol-value lt-num">{value}</dd>
               </div>

@@ -7,7 +7,7 @@ import { isChartInterval } from '../desk/chart-setting';
 /**
  * The trading pages that are parts of the desk, one workspace, and the address that opens each: `/trade/journal` the P&L layout's Closed trades panel (`?trade=`, `?replay=` and `?view=equity` as before),
  * `/trade/risk/rules` the settings' Daily loss limit page, `?open=whos-trading` the market details panel's Who's
- * trading tab (where `/trade/analytics/:pair` sends a perpetual), and `/trade/positions` (or `?open=positions`) the
+ * trading tab (where `/trade/analytics/:pair` sends a market), and `/trade/positions` (or `?open=positions`) the
  * Positions panel's All venues tab, `?open=scanner` (where `/trade/screener` forwards) the layout holding the Scanner,
  * with the person's saved screens, and `?open=chart` the Chart focus layout on the address's market (where
  * `/charts/:symbol` is to forward, issue 13043). Each opens again after a reload, from the address alone.
@@ -47,8 +47,14 @@ export function useScrolledTo<T extends HTMLElement>(on: boolean) {
   return ref;
 }
 
-/** A market's Who's trading tab on the desk: where `/trade/analytics/:pair` goes for a perpetual. */
-export const whosTradingHref = (symbol: string) => `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=whos-trading`;
+/**
+ * A market's Who's trading tab on the desk, where `/trade/analytics/:pair` goes: a perpetual on the futures desk, a spot
+ * pair on its own spot desk (issue 14329).
+ */
+export const whosTradingHref = (symbol: string, kind: 'perpetual' | 'spot' = 'perpetual') =>
+  kind === 'spot'
+    ? `/trade/spot/${encodeURIComponent(symbol)}?open=whos-trading`
+    : `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=whos-trading`;
 
 /**
  * A market's Chart focus layout on the desk: a perpetual on the futures desk, a spot pair on its own spot desk. With an
