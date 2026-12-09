@@ -280,9 +280,10 @@
 /* At a computer's width the tables run from one edge of their panel to the other, and what the venue says about the
    accounts starts below the positions' own panel. */
 @container room (min-width: 1024px) {
-  /* The recent orders start as far under their title as the positions do. */
+  /* The recent orders' heading row sits as S01 draws it: its middle 43 under the title's words' middle, clear of the
+     title's TEST mark. */
   .pd-blotter[data-testid='perps-recent-orders'] {
-    padding-block-start: 1.2143rem;
+    padding-block-start: 0.2857rem;
   }
   .pd-blotter .lt-table-scroll {
     margin-inline: -1rem;
