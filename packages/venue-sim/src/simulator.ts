@@ -198,7 +198,8 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
  * agents on a main account and `MAX_NAMED_AGENTS_SUB` on a sub-account (one
  * unnamed agent besides); approving a new key under a name already in use
  * replaces the old key. An expiry is at most `MAX_AGENT_VALIDITY_MS` ahead.
- * A name is at most `MAX_AGENT_NAME_LENGTH` characters, its expiry aside.
+ * A name is at most `MAX_AGENT_NAME_LENGTH` characters, its expiry aside, and
+ * `MAX_AGENT_NAME_LENGTH_WITH_EXPIRY` when it carries one.
  * An agent address once revoked or replaced on an account is never approved
  * there again (a venue that prunes old nonces could accept a replay of its
  * old signed actions).
@@ -211,6 +212,11 @@ export const MAX_NAMED_AGENTS_SUB = 2;
  * characters long". Held here too, so a name the live venue would refuse fails on the TEST venue first.
  */
 export const MAX_AGENT_NAME_LENGTH = 16;
+/**
+ * With an expiry, the live venue counts the space before ` valid_until <ms>` in the name: `trading-session` (15) is
+ * approved there with one and `trading-session2` (16) refused in those words (hl-venue-daily run 47735498317, #14834).
+ */
+export const MAX_AGENT_NAME_LENGTH_WITH_EXPIRY = 15;
 /** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet, or action 6, spot send. */
 export type CoreWriterAction =
   | {
@@ -2791,8 +2797,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     const name = agentName.trim();
     if (name === '') return; // the one unnamed agent: a new one replaces it
-    if (name.length > MAX_AGENT_NAME_LENGTH) {
-      refuse(this.venue.id, 'venue_rejected', `an agent name is at most ${MAX_AGENT_NAME_LENGTH} characters: "${name}" has ${name.length}`);
+    const longest = validUntil === null ? MAX_AGENT_NAME_LENGTH : MAX_AGENT_NAME_LENGTH_WITH_EXPIRY;
+    if (name.length > longest) {
+      refuse(
+        this.venue.id,
+        'venue_rejected',
+        `an agent name is at most ${longest} characters${validUntil === null ? '' : ' with an expiry'}: "${name}" has ${name.length}`,
+      );
     }
     // An expired agent signs nothing, so it holds no slot.
     const named = [...state.agents.values()].filter(
