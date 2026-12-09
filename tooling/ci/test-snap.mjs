@@ -692,6 +692,7 @@ function main() {
   }
   const removed = [];
   const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
+  const held = new Set();
   for (let r = 1; r <= rounds; r++) {
     const found = findingsOf(runKnip(root));
     const { added } = compare(found, baseline);
@@ -760,7 +761,7 @@ function main() {
         }
       }
     }
-    const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f);
+    const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f) && !held.has(f);
     // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
     // compile: it goes too, and so on (mpc/index.ts re-exported the custody.ts the cut left dead).
     const files = withDeadReferrers(
@@ -795,6 +796,12 @@ function main() {
       const out = at('--keep-out');
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
       console.log(`restart without ${keep.length} test file(s) that reach them${out ? ` (listed in ${out})` : ''}`);
+      // --cases deletes no test file: what a cut case alone reached and a path still reads stays, with what it imports.
+      if (casesMode) {
+        for (const t of targets) held.add(t);
+        console.log(`--cases: ${targets.size ?? targets.length} file(s) held, the cut goes on`);
+        continue;
+      }
       if (!keep.length) {
         console.log('no test of this cut reaches them: left for a person');
         process.exitCode = 1;
