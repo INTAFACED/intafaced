@@ -418,6 +418,11 @@
 .chart-body > .volume-line > .volume-head .lt-signed {
   font-weight: 400;
 }
+/* The indicators named over the price start after that figure, not over it: the word's start, its 94, and room for a
+   seven-character figure such as 999.99K (the studies' own sheet starts them after the word alone). */
+.chart-body .st-price-labels {
+  inset-inline-start: 12rem;
+}
 .chart-body > .volume-line > .volume-fold {
   display: grid;
   place-items: center;
