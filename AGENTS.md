@@ -28,7 +28,7 @@ Within the floor, these win over any agent's or reviewer's preference.
 ## How work flows
 
 1. **Own one outcome,** usually one whole journey in `docs/roadmap/journeys.json`, on your own branch in your own worktree.
-2. **Prove what was agreed** ([`docs/agents/build-slice.md`](docs/agents/build-slice.md)); never change a step's words to fit the code.
+2. **Prove what was agreed** ([`docs/agents/build-slice.md`](docs/agents/build-slice.md)); never change a step's words to fit the code. Proof is not a permanent test: a test stays only when it clears the keep bar ([`docs/agents/testing.md`](docs/agents/testing.md)).
 3. **Rebase onto `origin/main` once before your first push;** then merge main only on a GitHub conflict, or when the seal holds your PR on a red main has since fixed. Locally, run only the tests beside your change; a stack runs only as `tooling/scripts/stack-rule.mjs` allows.
 4. **Open your PR ready, squash auto-merge armed;** the only draft is a `tests: <journey>` PR for the next builder. A design change (new screens or a changed customer look) is labelled `design` and merges on its checks and the independent review of the look gate's pictures (held by `tooling/ci/review-marker.mjs`). A step the title names that is not green on the exact head goes on a `Left-or-replaced: <journey> #<n>` line (held by `journey-seal.mjs`). One PR per concern, in pieces safe to undo.
 5. **A PR merges on CI's jobs, its own journeys and no CI review FAIL** on the exact head, and nothing else; nothing run by hand overrides a red (held by the merge seal and the ruleset; project-state decision PR #4482). Fix your defects the CI review notes; answer none.

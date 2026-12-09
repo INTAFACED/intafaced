@@ -16,7 +16,7 @@ Fast on what is cheap to change later (copy, performance, tidiness inside a modu
 3. **Ownership:** every new endpoint checks that the caller owns what it reads or changes, and asks for step-up on sensitive actions: the most common real bug in past reviews.
 4. **Front end:** the shell, tokens, shared components and the one refusal catalogue; a new room's route goes in `apps/customer/src/app/rooms/<area>.ts`.
 5. **Honest states:** typed refusals from the first commit; a missing rail or vendor refuses with the allowlisted notice while the rest is built in full. An owner setting blank on the journey's path gets a labelled TEST value in `tooling/profiles/test-owner-values/<service>.json`; a service's local stack env lives in `tooling/scripts/local-stack-services/<name>.mjs`.
-6. **Proof:** a test that fails without the slice, and the steps it serves passing in the Real-app journeys run CI makes on the exact head. If that run can't prove it, say exactly why.
+6. **Proof:** the steps it serves passing in the Real-app journeys run CI makes on the exact head: their journey tests are the slice's tests, and any other test it keeps clears the keep bar ([`testing.md`](testing.md)). If that run can't prove it, say exactly why.
 7. **Reuse and scope:** search shared packages before writing a helper; build the slice as specced, no drive-by rewrites.
 
 ## Ship
