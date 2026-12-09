@@ -252,6 +252,7 @@ export function PerpsChart({
   const [host, setHost] = useState<ChartHost | null>(null);
   const [menu, setMenu] = useState<{ id: DeskChartMenu; at: CSSProperties } | null>(null);
   const [readout, setReadout] = useState<HTMLDivElement | null>(null);
+  const [volumeValue, setVolumeValue] = useState<HTMLSpanElement | null>(null);
   const panelItems = usePanelItems(head);
   const menus = useRef<HTMLDivElement>(null);
   const { switches, favourites, setFavourite } = useDeskChartSwitches();
@@ -639,6 +640,7 @@ export function PerpsChart({
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}
+                  volumeAt={volumeValue}
                   showVolume={volume && !onMark}
                   bare
                   opensAt={range ? undefined : OPENS_AT}
@@ -649,7 +651,10 @@ export function PerpsChart({
               )}
               {chart !== null && chart.length > 0 && !onMark ? (
                 <div className="volume-line" data-testid="perps-chart-volume">
-                  <span>{t('Volume')}</span>
+                  <span className="volume-head">
+                    <span>{t('Volume')}</span>
+                    <span ref={setVolumeValue} aria-hidden="true" />
+                  </span>
                   <Button
                     tone="bare"
                     className="volume-fold"

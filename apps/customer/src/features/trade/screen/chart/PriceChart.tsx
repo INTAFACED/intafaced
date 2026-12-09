@@ -161,6 +161,11 @@ export interface PriceChartProps {
   view?: ChartView;
   /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
   legendAt?: HTMLElement | null;
+  /**
+   * Where the focused candle's volume is written again, beside the room's own Volume word (the perp desk's, as the
+   * redesign's S01 writes "Volume 12.70 K"), in the candle's direction colour; absent or null, it is written only in the readout.
+   */
+  volumeAt?: HTMLElement | null;
   /** Whether the volume shows; folded, its bars are hidden (and its own pane, off the redesign's chart, shrinks to almost nothing). Absent, it shows. */
   showVolume?: boolean;
   /** The redesign's chart (the perp desk): volume stands along the candles' foot, and no average is drawn until one is added. */
@@ -247,6 +252,7 @@ export function PriceChart({
   symbol = '',
   view = SHOW_ALL,
   legendAt,
+  volumeAt,
   showVolume = true,
   bare = false,
   opensAt,
@@ -604,6 +610,14 @@ export function PriceChart({
       {/* The named picture is the legend's strip; the plot stays outside it, because the engine draws the attribution
           link the licence asks for inside the plot, and an image may hold no link (axe nested-interactive). */}
       {legendAt === undefined ? readout : legendAt ? createPortal(readout, legendAt) : null}
+      {volumeAt && legend
+        ? createPortal(
+            <span className="lt-signed lt-num" data-direction={legend.direction} data-testid="pc-volume-value">
+              {legend.volume}
+            </span>,
+            volumeAt,
+          )
+        : null}
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. The host names the candles given
           (count, first and last open time in epoch ms), as the Charts room's chart does. */}
