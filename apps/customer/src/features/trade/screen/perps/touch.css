@@ -209,6 +209,9 @@
   .pd .lo-settings-body .lo-radio-tip {
     --tip-press: var(--pd-touch);
   }
+  .pd .lo-settings-body .lo-radios > .lo-radio-tip {
+    block-size: auto;
+  }
   .pd .lo-settings-body .lo-swatch {
     position: relative;
   }

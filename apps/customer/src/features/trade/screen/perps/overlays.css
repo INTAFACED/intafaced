@@ -291,14 +291,19 @@
 :where(.pd) .lo-radios {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 0.5714rem;
+  padding-block: 0.2857rem;
   margin-block-start: 0.2857rem;
 }
+/* A row 16 tall, its dot filling 10% while the row is under the pointer or pressed and its ring unchanged, as his zoom
+   and crosshair rows do (project-state issue 4571); each row keeps its 24 band by the gap between them and the
+   group's 4 above and below. */
 :where(.pd) .lo-radio-row {
   display: flex;
   align-items: center;
   gap: 0.5714rem;
-  min-height: 1.7143rem;
+  min-height: 1.1429rem;
+  line-height: 1.1429rem;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
   cursor: pointer;
@@ -315,8 +320,16 @@
   background: transparent;
   cursor: pointer;
 }
-.pd input.lo-radio:hover {
-  border-color: color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
+.pd .lo-radio-row:is(:hover, :active) > input.lo-radio:not(:checked, :disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
+/* Its ring stays as it rests: the kit's lit rule rims a radio under the pointer, and a row's own radio is under the
+   pointer with its row. */
+.pd input.lo-radio:not(:checked):hover {
+  border-color: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
+}
+.pd input.lo-radio:checked:hover {
+  border-color: var(--lo-text);
 }
 .pd input.lo-radio:checked {
   border: 0.2857rem solid var(--lo-text);
@@ -1571,6 +1584,10 @@
   display: flex;
   align-items: center;
   gap: 0.2857rem;
+}
+/* In a group of 16 rows, an option's row with its (i) is as tall as the row; the key stays centred on it. */
+.pd .lo-radios > .lo-radio-tip {
+  block-size: 1.1429rem;
 }
 /* Connect mobile device (features/account ConnectDevice): the code beside its three steps, then the waiting phones. */
 :where(.pd) .lo-connect-lead {

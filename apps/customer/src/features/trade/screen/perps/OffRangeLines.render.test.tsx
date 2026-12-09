@@ -23,10 +23,13 @@ let attached: Painted[];
 let host: OffRangeHost;
 /** The prices of the lines the chart draws itself. */
 let drawnLines: number[];
+/** What the chart was told about each drawn line's visibility, by its price. */
+let lineState: Map<number, { lineVisible: boolean; axisLabelVisible: boolean }>;
 
 beforeEach(() => {
   attached = [];
   drawnLines = [];
+  lineState = new Map();
   box = document.createElement('div');
   const stage = document.createElement('div');
   const element = document.createElement('div');
@@ -42,7 +45,7 @@ beforeEach(() => {
       detachPrimitive: (p) => void attached.splice(attached.indexOf(p as Painted), 1),
       priceScale: () => ({ width: () => 64 }),
       priceToCoordinate: (price) => yOf(price),
-      priceLines: () => drawnLines.map((price) => ({ options: () => ({ price, axisLabelVisible: true }) })),
+      priceLines: () => drawnLines.map((price) => drawnLine(price)),
       getPane: () => ({ paneIndex: () => 0 }),
     },
   } as OffRangeHost;
@@ -52,6 +55,21 @@ afterEach(() => {
   act(() => root.unmount());
   box.remove();
 });
+
+/** One object per price, as the chart keeps its lines between paints. */
+const drawnObjects = new Map<number, ReturnType<OffRangeHost['main']['priceLines']>[number]>();
+function drawnLine(price: number) {
+  let line = drawnObjects.get(price);
+  if (!line) {
+    line = {
+      options: () => ({ price, ...(lineState.get(price) ?? { lineVisible: true, axisLabelVisible: true }) }),
+      applyOptions: (o) => void lineState.set(price, { ...lineState.get(price), ...o }),
+    };
+    drawnObjects.set(price, line);
+  }
+  return line;
+}
+afterEach(() => drawnObjects.clear());
 
 const LIMIT_LONG: ChartOrderLine = { price: '20000', side: 'buy', title: 'Limit buy 0.001' };
 const NEAR: ChartOrderLine = { price: '48000', side: 'sell', title: 'Limit sell 0.001' };
@@ -121,6 +139,42 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
   });
 });
 
+describe('J-12921 a line priced into the band kept clear for the order strip is named under it, never drawn through it', () => {
+  // The wide room's order strip lies over the plot's top 44px (--pc-clear-top). Auto-scale keeps candles out of it, not a
+  // resting sell just above them: on the Options layout a sell at 61,167.08 ran through Long, Short and the candle readout.
+  const IN_BAND: ChartOrderLine = { price: '50850', side: 'sell', title: 'Sell 0.05' }; // 30px down the pane
+  beforeEach(() => host.element.style.setProperty('--pc-clear-top', '2.75rem'));
+
+  it('the line is hidden in the band and its tag stands under the band, naming it', () => {
+    drawnLines = [50_850];
+    draw([IN_BAND]);
+    paint();
+    expect(lineState.get(50_850)).toEqual({ lineVisible: false, axisLabelVisible: false });
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]!.dataset.edge).toBe('above');
+    expect(shown()[0]!.style.insetBlockStart).toBe('48px');
+    expect(shown()[0]!.textContent).toContain('Sell 0.05 · 50,850');
+  });
+
+  it('once the band is gone (a narrow room), the line is drawn again and loses its tag', () => {
+    drawnLines = [50_850];
+    draw([IN_BAND]);
+    paint();
+    host.element.style.removeProperty('--pc-clear-top');
+    paint();
+    expect(lineState.get(50_850)).toEqual({ lineVisible: true, axisLabelVisible: true });
+    expect(shown()).toHaveLength(0);
+  });
+
+  it('a line under the band is drawn as before, and a line the room did not hand in (an alert) is never hidden', () => {
+    drawnLines = [48_000, 50_900];
+    draw([NEAR]);
+    paint();
+    expect(lineState.size).toBe(0);
+    expect(shown()).toHaveLength(0);
+  });
+});
+
 describe('tagPlaces', () => {
   const band = { height: 300, clearTop: 44, tag: 20 };
   it('starts under the order strip’s band at the top, and at the bottom edge below', () => {
@@ -140,5 +194,7 @@ describe('edgeOf', () => {
     expect(edgeOf(-1, HEIGHT)).toBe('above');
     expect(edgeOf(301, HEIGHT)).toBe('below');
     expect(edgeOf(10, 0)).toBeNull();
+    expect(edgeOf(50, HEIGHT, 44)).toBe('above');
+    expect(edgeOf(55, HEIGHT, 44)).toBeNull();
   });
 });

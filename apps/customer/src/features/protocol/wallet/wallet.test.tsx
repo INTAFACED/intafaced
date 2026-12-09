@@ -11,6 +11,8 @@ let host: HTMLDivElement, root: Root, api: WalletApi;
 let chain = '0x14a34';
 const calls: string[] = [];
 let captured: unknown;
+/** What the wallet answers a signature with instead of signing: an EIP-1193 error. */
+let refuseWith: unknown = null;
 const listeners = new Map<string, (value: unknown) => void>();
 const PERMIT = {
   types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }], Permit: [{ name: 'spender', type: 'address' }] },
@@ -30,6 +32,7 @@ const wallet = (accounts: string[] = [ADDR]): DiscoveredWallet => ({
         chain = '0x14a34';
         return null;
       }
+      if (refuseWith && method === 'personal_sign') throw refuseWith;
       if (method === 'eth_signTypedData_v4' || method === 'personal_sign') return '0xsigned';
       if (method === 'eth_sendTransaction') return `0x${'a'.repeat(64)}`;
       throw new Error(`unexpected ${method}`);
@@ -61,6 +64,7 @@ beforeEach(() => {
   root = createRoot(host);
   chain = '0x14a34';
   calls.length = 0;
+  refuseWith = null;
   listeners.clear();
   sessionStorage.clear();
 });
@@ -167,6 +171,14 @@ describe('wallet provider', () => {
     return () => result;
   };
   const press = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === label)!;
+
+  it('a no from the wallet after Continue carries the wallet’s own words, so a check that did not pass is not called the person’s cancel (#14801)', async () => {
+    await connected();
+    refuseWith = Object.assign(new Error('The passkey check did not pass. Nothing was signed or sent.'), { code: 4001 });
+    const result = await openSheet();
+    await act(async () => press('Continue in wallet').click());
+    expect(result()).toEqual({ status: 'rejected', detail: 'The passkey check did not pass. Nothing was signed or sent.' });
+  });
 
   it('closes the open sheet as chain_mismatch when the wallet changes chain, and never asks the wallet', async () => {
     await connected();
