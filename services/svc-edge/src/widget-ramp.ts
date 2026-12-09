@@ -19,7 +19,7 @@ export const WIDGET_IFRAME_RETIRED_MESSAGE =
   'The embeddable ramp widget is retired. The ramp is not offered inside third-party pages.' as const;
 
 /** Referer reduced to its origin. Anything missing, unparsable or opaque becomes 'none'. */
-export function refererOrigin(raw: string | string[] | undefined): string {
+function refererOrigin(raw: string | string[] | undefined): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return 'none';
   try {
@@ -31,7 +31,7 @@ export function refererOrigin(raw: string | string[] | undefined): string {
 }
 
 /** Sec-Fetch-Dest is a fixed token list (iframe, document, ...). Anything else is 'none'. */
-export function fetchDest(raw: string | string[] | undefined): string {
+function fetchDest(raw: string | string[] | undefined): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return typeof value === 'string' && /^[a-z-]{1,24}$/.test(value) ? value : 'none';
 }

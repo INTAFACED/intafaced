@@ -15,7 +15,7 @@ export const EXECUTION_MM_TRACKER_ID = 'execution.market-making' as const;
 
 export const EXECUTION_MM_BLOCKER_TRACKER_ID = 'execution.sor' as const;
 
-export const MM_PRODUCT_EXPORTS = [
+const MM_PRODUCT_EXPORTS = [
   'quoteExternalMm',
   'planExternalMmHedge',
   'evaluateMmKillSwitches',
@@ -43,13 +43,13 @@ export function mmSpreadSkewBandsGapsClosed(): boolean {
   return mmSpreadSkewBandsComposeWired();
 }
 
-export function mmExportsInIndexSource(): readonly MmProductExport[] {
+function mmExportsInIndexSource(): readonly MmProductExport[] {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'index.ts'), 'utf8');
   return MM_PRODUCT_EXPORTS.filter((name) => new RegExp(`\\b${name}\\b`).test(src));
 }
 
-export function mmDoneBarTestPresent(): boolean {
+function mmDoneBarTestPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return MM_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }

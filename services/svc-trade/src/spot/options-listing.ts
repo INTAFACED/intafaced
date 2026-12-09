@@ -9,13 +9,7 @@ import {
   type OptionType,
 } from './options-policy.js';
 
-export {
-  OPTIONS_FIXING_UNCONFIGURED,
-  OPTIONS_SETTLEMENT_LAW_UNSET,
-  OPTIONS_TERMS_INCOMPLETE,
-  type OptionStyle,
-  type OptionType,
-} from './options-policy.js';
+export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, type OptionStyle, type OptionType } from './options-policy.js';
 
 /**
  * OPTIONS LISTING — refuse-closed until D26-P0-05 (settlement asset law).
