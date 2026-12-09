@@ -59,8 +59,9 @@
 import { runJobs } from './run-jobs.mjs';
 import { autoRevertOf } from './exact-revert.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { parseSync } from 'oxc-parser';
 import { judgeRunsFor, leftToJudge } from './judged-paths.mjs';
 import { githubFetch } from './github-fetch.mjs';
 import { budgetLine, isBudgetResponse, titleFor } from './api-budget.mjs';
@@ -232,12 +233,100 @@ export const CATCHES = 'tooling/ci/test-catches.json';
 const WINDOW_MS = 90 * 86_400_000;
 const LIST_AGE_MS = 7 * 86_400_000;
 
+/** Each test call of `src` (`it`/`test`/`describe`, any `.only`/`.each` form) with its describe path, title (null when
+ *  not a plain string), whether vitest names it at run time (`.each`), and its whole source text. Null when it does not
+ *  parse. */
+export function caseSources(file, src) {
+  let program;
+  try {
+    const r = parseSync(file, src, { sourceType: 'module' });
+    if (r.errors.length) return null;
+    program = r.program;
+  } catch {
+    return null;
+  }
+  const out = [];
+  const visit = (stmts, path) => {
+    for (const st of stmts) {
+      if (st.type !== 'ExpressionStatement' || st.expression.type !== 'CallExpression') continue;
+      const call = st.expression;
+      let callee = call.callee;
+      let dynamic = false;
+      if (callee.type === 'CallExpression') {
+        dynamic = true;
+        callee = callee.callee;
+      }
+      while (callee.type === 'MemberExpression') {
+        if (callee.property?.name === 'each' || callee.property?.name === 'for') dynamic = true;
+        callee = callee.object;
+      }
+      if (callee.type !== 'Identifier' || !['it', 'test', 'describe', 'suite'].includes(callee.name)) continue;
+      const a = call.arguments[0];
+      const title =
+        a?.type === 'Literal' && typeof a.value === 'string'
+          ? a.value
+          : a?.type === 'TemplateLiteral' && !a.expressions.length
+            ? a.quasis[0].value.cooked
+            : null;
+      const describe = callee.name === 'describe' || callee.name === 'suite';
+      if (!describe) out.push({ path, title, dynamic, text: src.slice(st.start, st.end) });
+      const fn = call.arguments.find((x) => x.type === 'ArrowFunctionExpression' || x.type === 'FunctionExpression');
+      if (describe && title !== null && fn?.body?.type === 'BlockStatement') visit(fn.body.body, [...path, title]);
+    }
+  };
+  visit(program.body, []);
+  return out;
+}
+
+/** The cases of `cases` (caseSources) vitest's `name` can be: its describe path and title, a fix's bare title, or an
+ *  `.each` title that prints it. */
+export function casesNamed(name, cases) {
+  const last = name.split(' > ').pop();
+  return cases.filter((c) => {
+    if (c.title === null) return false;
+    const full = [...c.path, c.title].join(' > ');
+    if (full === name || c.title === name) return true;
+    return c.dynamic && (titleMatches(full, name) || (!name.includes(' > ') && titleMatches(c.title, last)));
+  });
+}
+
+/**
+ * Whether every case of `names` (the list's `cases`) is still in `head` exactly as in `base`: each name finds a case
+ * in main's copy, and the head holds that case at the same describe path with the same whole source text, assertions
+ * and all. A name found nowhere, a file that does not parse, or any case changed, and the file is judged whole.
+ */
+export function casesKept(names, head, base, file = 'x.test.ts') {
+  if (typeof head !== 'string' || typeof base !== 'string' || !names?.length) return false;
+  const was = caseSources(file, base);
+  const now = caseSources(file, head);
+  if (!was || !now) return false;
+  return names.every((n) => {
+    const hits = casesNamed(n, was);
+    return (
+      hits.length > 0 &&
+      hits.every((h) => now.some((c) => c.text === h.text && c.title === h.title && c.path.join('\0') === h.path.join('\0')))
+    );
+  });
+}
+
+/** Whether vitest's `name` is what the source title `title` of an `.each` case prints: `%s`, `%d`, `$name` and the like
+ *  stand for any text. A title with no placeholder matches only itself. */
+export function titleMatches(title, name) {
+  if (title === name) return true;
+  if (!/%[sdifjoO#]|\$[\w.]+/.test(title)) return false;
+  const re = title
+    .split(/(%[sdifjoO#]|\$[\w.]+)/)
+    .map((piece, i) => (i % 2 ? '.+?' : piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    .join('');
+  return new RegExp(`^${re}$`, 's').test(name);
+}
+
 /**
  * Check 8 (row d76, the 90-day rule): each path in `cut` (deleted while its code exists, or fewer assertions) that the
  * head's list says caught a bug inside its window, or every one when the list can't be trusted. `head` and `main` are
  * the lists' texts (null when absent); `now` the time judged at.
  */
-export function stillCatching(cut, head, main, now = Date.now(), renames = []) {
+export function stillCatching(cut, head, main, now = Date.now(), renames = [], texts = () => ({ head: null, base: null })) {
   if (!cut.length) return [];
   let list;
   try {
@@ -264,9 +353,17 @@ export function stillCatching(cut, head, main, now = Date.now(), renames = []) {
     }
   };
   let base = {};
+  let mainList = {};
   try {
-    base = JSON.parse(main ?? '{}').catches ?? {};
+    mainList = JSON.parse(main ?? '{}');
+    base = mainList.catches ?? {};
   } catch {}
+  // The same list as main's (not regenerated) must name the same cases: `cases` is written by test-catches.mjs only.
+  if (mainList.generatedAt === list.generatedAt && JSON.stringify(mainList.cases ?? {}) !== JSON.stringify(list.cases ?? {}))
+    return cut.map((path) => ({
+      path,
+      why: `row d76: ${CATCHES} names other cases than main's list of the same time: regenerate it, never edit it`,
+    }));
   const dropped = Object.entries(base)
     .filter(([f, c]) => Date.parse(String(c).split(' ')[0]) >= since && !caught[f] && !caught[nameNow(f)])
     .map(([f]) => f);
@@ -275,9 +372,21 @@ export function stillCatching(cut, head, main, now = Date.now(), renames = []) {
       path,
       why: `row d76: ${CATCHES} drops ${dropped.length} entr${dropped.length === 1 ? 'y' : 'ies'} main lists inside the 90 days (${dropped.slice(0, 3).join(', ')}): regenerate it, never edit it`,
     }));
-  return cut
-    .filter((path) => caught[path] && Date.parse(String(caught[path]).split(' ')[0]) >= since)
-    .map((path) => ({ path, why: `row d76, the 90-day rule: it caught a bug (${caught[path]}), so it stays` }));
+  return (
+    cut
+      .filter((path) => caught[path] && Date.parse(String(caught[path]).split(' ')[0]) >= since)
+      // A file cut down, not deleted, that keeps every case its catches name (the list's `cases`): its other cases may go.
+      .filter((path) => {
+        const t = texts(path);
+        return !casesKept(list.cases?.[path], t.head, t.base, path);
+      })
+      .map((path) => ({
+        path,
+        why: list.cases?.[path]
+          ? `row d76, the 90-day rule: it caught a bug (${caught[path]}) in cases ${list.cases[path].map((c) => `"${c}"`).join(', ')}, and not all of them are still there exactly as on main`
+          : `row d76, the 90-day rule: it caught a bug (${caught[path]}), so it stays`,
+      }))
+  );
 }
 
 /**
@@ -434,6 +543,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       return null;
     }
   };
+  const texts = (path) => {
+    const read = (ref) => {
+      try {
+        return ref
+          ? execFileSync('git', ['show', `${ref}:${path}`], {
+              encoding: 'utf8',
+              maxBuffer: 64 * 1024 * 1024,
+              stdio: ['ignore', 'pipe', 'ignore'],
+            })
+          : readFileSync(path, 'utf8');
+      } catch {
+        return null;
+      }
+    };
+    return { head: read(null), base: read(base) };
+  };
   // Renames since the window opened (full history: ci.yml's checkout has fetch-depth 0), read as names, never quoted.
   const renames = cut.length
     ? renamesOf(
@@ -451,7 +576,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         ]),
       )
     : [];
-  const caught = stillCatching([...new Set(cut)], cut.length ? show('HEAD') : null, cut.length ? show(base) : null, Date.now(), renames);
+  const caught = stillCatching([...new Set(cut)], cut.length ? show('HEAD') : null, cut.length ? show(base) : null, Date.now(), renames, texts);
   if (cut.length) console.log(`90-day list: ${cut.length} test file(s) cut by the d76 route, ${caught.length} of them still catching`);
   green = [...green, ...caught];
   const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');

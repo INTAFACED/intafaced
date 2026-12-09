@@ -589,3 +589,59 @@ test('check 8: a catch follows its file through renames, and a regenerated list 
   assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
   assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
 });
+
+test('check 8: a listed file cut down to the cases its catches name, each exactly as on main, may lose its others', async () => {
+  const { stillCatching, casesKept } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2', 'b.test.ts': '2026-11-30T00:00:00Z regression #3 bug #4' },
+    cases: { 'a.test.ts': ['pays > refuses a doubled post'], 'b.test.ts': ['keeps the first'] },
+  });
+  const base = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n  it('other', () => {});\n});\n",
+    'b.test.ts': "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n",
+  };
+  const head = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n});\n",
+    'b.test.ts': "it('keeps the first', () => {});\n",
+  };
+  const texts = (p) => ({ head: head[p] ?? null, base: base[p] ?? null });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, [], texts);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['b.test.ts'],
+    'b kept its title but lost its assertion',
+  );
+  assert.match(got[0].why, /in cases "keeps the first", and not all of them are still there exactly as on main/);
+  assert.deepEqual(
+    stillCatching(["a.test.ts"], list, list, now, [], () => ({ head: null, base: base['a.test.ts'] })).map((g) => g.path),
+    ['a.test.ts'],
+    'deleted whole: it stays',
+  );
+  const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
+  assert.match(stillCatching(['a.test.ts'], forged, list, now, [], texts)[0].why, /names other cases than main's list/);
+  // The title kept only in a string, or the case moved out of its describe: not kept.
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "const s = 'refuses a doubled post';\ndescribe('pays', () => {});\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "it('refuses a doubled post', () => { expect(x).toBe(1); });\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(casesKept(['nowhere'], head['a.test.ts'], base['a.test.ts']), false, 'a name main does not hold keeps the file whole');
+  assert.equal(casesKept([], 'x', 'x'), false);
+});
+
+test('check 8: an .each case vitest names by its row is found by its source title', async () => {
+  const { casesKept, titleMatches } = await import('./test-diff-guard.mjs');
+  assert.equal(titleMatches('%s for a signed-in user redirects', '/merchants for a signed-in user redirects'), true);
+  assert.equal(titleMatches('pays $amount', 'pays 5'), true);
+  assert.equal(titleMatches('a.b %s', 'axb 1'), false, 'the rest of the title is literal');
+  assert.equal(titleMatches('plain', 'plain 2'), false);
+  const base = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n  it('other', g);\n});\n";
+  const head = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n});\n";
+  assert.equal(casesKept(['G6 > /merchants redirects to /login'], head, base), true);
+  assert.equal(casesKept(['G6 > /merchants reads data'], head, base), false);
+});

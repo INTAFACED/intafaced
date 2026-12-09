@@ -28,7 +28,8 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
-import { renamesOf } from './test-catches.mjs';
+import { forward, renamesOf } from './test-catches.mjs';
+import { casesKept, titleMatches } from './test-diff-guard.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
@@ -288,6 +289,107 @@ export function cited(files, grep, gone) {
   return out;
 }
 
+const TEST_ROOTS = new Set(['it', 'test', 'describe', 'suite']);
+const JOURNEY_STEP = /\bJ-[a-z0-9-]+ #\d+/;
+
+/** A call statement's test function: { kind: 'test'|'describe', title (null when not a plain string), dynamic }. */
+function testCall(stmt) {
+  if (stmt.type !== 'ExpressionStatement' || stmt.expression.type !== 'CallExpression') return null;
+  const call = stmt.expression;
+  let callee = call.callee;
+  let dynamic = false;
+  // it.each([...])('title', fn): the callee is itself a call.
+  if (callee.type === 'CallExpression') {
+    dynamic = true;
+    callee = callee.callee;
+  }
+  while (callee.type === 'MemberExpression') {
+    if (callee.property?.name === 'each' || callee.property?.name === 'for') dynamic = true;
+    callee = callee.object;
+  }
+  if (callee.type !== 'Identifier' || !TEST_ROOTS.has(callee.name)) return null;
+  const a = call.arguments[0];
+  const title =
+    a?.type === 'Literal' && typeof a.value === 'string'
+      ? a.value
+      : a?.type === 'TemplateLiteral' && !a.expressions.length
+        ? a.quasis[0].value.cooked
+        : null;
+  const fn = call.arguments.find((x) => x.type === 'ArrowFunctionExpression' || x.type === 'FunctionExpression');
+  return { kind: callee.name === 'describe' || callee.name === 'suite' ? 'describe' : 'test', title, dynamic, fn };
+}
+
+/**
+ * `src` cut down to the cases `keep` names (the 90-day list's `cases`: `<describe> > <case>`, or a case's own title):
+ * every other plain-titled case goes, and a describe left with no case goes with it. A case whose title is built at run
+ * time (`.each`, a template), a describe of that kind, and a case titled for a journey step always stay. Returns
+ * { src, removed, kept }; `src` is null when no case `keep` names is found, so the file is left whole.
+ */
+export function cutCases(file, src, keep) {
+  const want = new Set(keep);
+  const program = parse(file, src);
+  const edits = [];
+  let removed = 0;
+  let kept = 0;
+  let matched = 0;
+  // A statement's span from its line's start, so a removed case leaves no indentation behind.
+  const whole = (st) => {
+    const sp = span(src, st, program.comments);
+    let start = sp.start;
+    while (start > 0 && (src[start - 1] === ' ' || src[start - 1] === '\t')) start--;
+    return { start: start === 0 || src[start - 1] === '\n' ? start : sp.start, end: sp.end, text: '' };
+  };
+  const visit = (stmts, path) => {
+    let tests = 0;
+    let left = 0;
+    for (const st of stmts) {
+      const t = testCall(st);
+      if (!t) continue;
+      if (t.kind === 'describe') {
+        if (t.title === null || t.dynamic || !t.fn || t.fn.body.type !== 'BlockStatement') {
+          tests++;
+          left++;
+          kept++;
+          continue;
+        }
+        const before = edits.length;
+        const inner = visit(t.fn.body.body, [...path, t.title]);
+        tests += inner.tests;
+        if (inner.tests && !inner.left) {
+          edits.length = before;
+          edits.push(whole(st));
+        } else left += inner.left;
+        continue;
+      }
+      tests++;
+      const name = [...path, t.title].join(' > ');
+      const wanted =
+        t.title !== null &&
+        (want.has(name) ||
+          want.has(t.title) ||
+          (t.dynamic &&
+            [...want].some((w) => titleMatches([...path, t.title].join(' > '), w) || titleMatches(t.title, w.split(' > ').pop()))));
+      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(t.title) || wanted;
+      if (wanted) matched++;
+      if (stays) {
+        left++;
+        kept++;
+      } else {
+        removed++;
+        edits.push(whole(st));
+      }
+    }
+    return { tests, left };
+  };
+  visit(program.body, []);
+  if (!matched || !kept) return { src: null, removed: 0, kept };
+  let out = apply(src, edits);
+  // Helpers and imports only the cut cases used go too.
+  const names = parse(file, out).body.flatMap((s) => (s.type.startsWith('Export') ? [] : declared(s)));
+  out = prune(file, prune(file, out, names), []);
+  return { src: out, removed, kept };
+}
+
 // Files whose mention of a path is history, a fixture or a list about tests, never a read: a test listed there may go.
 // The source-text verdicts are the record of a finished purge (`garden/no-source-text-test` is an error, so no site is
 // left for classify.mjs to check a guard of); the clock-readers list loses the deleted files (`dropClockReaders`).
@@ -508,29 +610,34 @@ function main() {
   const root = process.cwd();
   // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
-  const listed = list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  // --cases: the list's files are kept files cut down to the cases test-catches.json names; none is deleted.
+  const casesMode = process.argv.includes('--cases');
+  const listed = casesMode ? [] : list.filter((f) => existsSync(f) && !keeperTests.has(f));
   const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   const named = new Set(namedTests(listed, naming, (f) => readFileSync(f, 'utf8')));
   if (named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
   // A test whose bug the list missed but its text or history shows in the window stays.
   const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));
   const runMin = Math.min(...Object.values(catches.catches).flatMap((v) => [...String(v).matchAll(/run (\d+)/g)].map((m) => Number(m[1]))));
+  const renames = renamesOf(
+    git([
+      '-c',
+      'core.quotePath=false',
+      'log',
+      '--reverse',
+      '-M',
+      '--diff-filter=R',
+      '--name-status',
+      '--format=',
+      `--since=${catches.since}`,
+    ]).stdout,
+  );
   const subjects = carrySubjects(
     subjectsSince(git(['-c', 'core.quotePath=false', 'log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout),
-    renamesOf(
-      git([
-        '-c',
-        'core.quotePath=false',
-        'log',
-        '--reverse',
-        '-M',
-        '--diff-filter=R',
-        '--name-status',
-        '--format=',
-        `--since=${catches.since}`,
-      ]).stdout,
-    ),
+    renames,
   );
+  // The list names a case's file as it was at its catch: a file renamed since is read under its name now.
+  const caseNames = forward(catches.cases ?? {}, renames);
   const shown = new Map();
   for (const f of listed) {
     if (named.has(f)) continue;
@@ -556,6 +663,23 @@ function main() {
       writeFileSync(CLOCK_READERS, out);
       touched.add(CLOCK_READERS);
     }
+  }
+  if (casesMode) {
+    let cases = 0;
+    for (const f of list) {
+      const names = caseNames[f];
+      if (!names || !existsSync(f) || JOURNEY.test(f)) continue;
+      const before = readFileSync(f, 'utf8');
+      if (before.includes('\0')) continue;
+      const { src, removed } = cutCases(f, before, names);
+      // Check 8 reads the same: every listed case must still stand, else the file stays whole.
+      if (!src || !removed || !casesKept(names, src, before, f)) continue;
+      writeFileSync(f, src);
+      git(['add', '--', f]);
+      touched.add(f);
+      cases += removed;
+    }
+    console.log(`cut ${cases} case(s) from ${touched.size} listed file(s), keeping the cases their catches name`);
   }
   for (const pkg of emptied(gone, trackedNow())) {
     const file = join(pkg, 'package.json');

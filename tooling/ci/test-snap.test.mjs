@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   bugEvidence,
   cited,
+  cutCases,
   dropReexports,
   dynamicReads,
   emptied,
@@ -402,4 +403,55 @@ test('a kept test loading a test file through vitest (vi.importActual, vi.mock) 
     namedTests(['src/helper.test.ts', 'src/mocked.test.ts', 'src/alone.test.ts'], ['src/root.test.ts'], (f) => text[f], isFile),
     ['src/helper.test.ts', 'src/mocked.test.ts'],
   );
+});
+
+test('a listed file cut to its catching cases: the others go with what only they used; run-time titles and journey steps stay', () => {
+  const src = [
+    "import { a, b } from './x';",
+    'const helper = () => b();',
+    '',
+    "describe('pays', () => {",
+    '  beforeEach(() => {});',
+    "  it('refuses a doubled post', () => { a(); });",
+    '  // only this one used helper',
+    "  it('pays once', () => { helper(); });",
+    "  describe('inner', () => {",
+    "    it('gone', () => {});",
+    '  });',
+    "  it.each([1])('each %s', () => {});",
+    '});',
+    '',
+    "test('J-pay-01 #2 stays', () => {});",
+    "test('other', () => {});",
+    '',
+  ].join('\n');
+  const r = cutCases('a.test.ts', src, ['pays > refuses a doubled post']);
+  assert.deepEqual([r.removed, r.kept], [3, 3]);
+  assert.equal(
+    r.src,
+    [
+      "import { a } from './x';",
+      '',
+      "describe('pays', () => {",
+      '  beforeEach(() => {});',
+      "  it('refuses a doubled post', () => { a(); });",
+      "  it.each([1])('each %s', () => {});",
+      '});',
+      '',
+      "test('J-pay-01 #2 stays', () => {});",
+      '',
+    ].join('\n'),
+  );
+  assert.equal(cutCases('a.test.ts', src, ['nowhere']).src, null, 'no listed case found: the file stays whole');
+  assert.equal(
+    cutCases('a.test.ts', "it('other', () => {});\nit('refuses a doubled post', () => {});\n", ['refuses a doubled post']).src,
+    "it('refuses a doubled post', () => {});\n",
+    "a fix's title alone, with no describe path, matches",
+  );
+});
+
+test('a listed .each case keeps its row title; the plain cases beside it go', () => {
+  const src = "describe('G6', () => {\n  it.each(P)('%s redirects', f);\n  it('other', f);\n});\n";
+  const r = cutCases('a.test.ts', src, ['G6 > /merchants redirects']);
+  assert.equal(r.src, "describe('G6', () => {\n  it.each(P)('%s redirects', f);\n});\n");
 });
