@@ -31,7 +31,7 @@ import {
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
-import { DepositTerms, routeNetwork } from './DepositTerms';
+import { DepositTerms, withdrawNetwork } from './DepositTerms';
 
 export { DepositTerms };
 import { NetworkSwitch } from './NetworkSwitch';
@@ -828,7 +828,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                     value={route ? String(route.chainId) : ''}
                     disabled={!editing || busy}
                     onChange={() => undefined}
-                    options={route ? [{ value: String(route.chainId), label: routeNetwork(route) }] : []}
+                    options={route ? [{ value: String(route.chainId), label: withdrawNetwork(route) }] : []}
                   />
                   {!editing ? (
                     <Button

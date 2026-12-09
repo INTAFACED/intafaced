@@ -10,6 +10,7 @@ import {
   type SummaryRead,
 } from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
+import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
   createVenueAccountApi,
@@ -240,6 +241,11 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     );
     const same = renderToStaticMarkup(<DepositTerms route={{ ...route, network: 'Base Sepolia test network' }} t={t} />);
     expect(same).not.toContain('The venue’s name for it');
+  });
+
+  it('the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)', () => {
+    expect(withdrawNetwork(route)).toBe('TEST chain');
+    expect(withdrawNetwork({ ...route, network: null })).toBe('Base Sepolia test network');
   });
 
   it('each row says the venue’s state: confirming k of N, credited, or below the minimum and not credited', () => {

@@ -9,7 +9,13 @@ type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
  * The venue's network by the one name the app gives it, on Money, here and on Supported assets alike (intafaced#14801):
  * the label for its chain id, which Money's wallet panel shows too.
  */
-export const routeNetwork = (route: VenueDepositRoute) => networkLabel(route.chainId).name;
+const routeNetwork = (route: VenueDepositRoute) => networkLabel(route.chainId).name;
+
+/**
+ * The network a venue withdrawal goes out on, filled in the withdraw form: the venue's own name for it, as the venue
+ * publishes it (J-dex-protocol-05 #3), else the app's name for its chain. Only the Deposit's terms name it as Money does.
+ */
+export const withdrawNetwork = (route: VenueDepositRoute) => route.network ?? routeNetwork(route);
 
 /**
  * The deposit's terms as the venue publishes them: each one it does not publish says so, never a made-up figure. Shown
