@@ -203,6 +203,7 @@ test('a target reached by path, not import, keeps the tests naming its file (cus
   );
 });
 
+// Catches: the snap deleting a test a kept done bar names by path, so a kept gate loses its subject silently; only a planted tree shows it, types and the other cases never read this tool's holding rules
 test('a test another kept file names by path stays: a done bar; history, fixtures, docs and the tracker data never hold one', () => {
   const tests = [
     'services/svc-notify/src/alerts/evaluate.test.ts',
@@ -408,6 +409,7 @@ test('a kept test loading a test file through vitest (vi.importActual, vi.mock) 
   );
 });
 
+// Catches: a deleted test left in the tracker's requires lists, which would fail the tracker check on the next run; no type or lint reads that data against the cut
 test('the tracker data names tests without holding them, and loses the deleted ones from its requires lists', () => {
   const tests = ['apps/admin/src/lib/a.test.ts', 'apps/admin/src/lib/b.test.ts'];
   const text = {
@@ -423,6 +425,7 @@ test('the tracker data names tests without holding them, and loses the deleted o
   assert.equal(dropRequires(features, ['x.ts']), features);
 });
 
+// Catches: a page or list about tests citing a file keeping that file alive, so the purge stalls on names nothing runs; the other cases only plant real readers
 test('a file only a list about tests or a page cites is not read by path', () => {
   const hits = { 'bar-vs-tracker.ts': ['tooling/tracker/features.mjs', 'docs/x.md'], 'kept.ts': ['tooling/scripts/run.ts'] };
   const grep = (needle) => hits[needle] ?? [];
@@ -432,6 +435,7 @@ test('a file only a list about tests or a page cites is not read by path', () =>
   );
 });
 
+// Catches: knip run with the cut still on disk reading the deleted files as live, so dead code the cut freed stays; only a run against a planted tree shows the order
 test('deadAfter asks knip with the cut gone from disk and puts it back', async () => {
   const { mkdtempSync, writeFileSync: write, existsSync: exists, mkdirSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -467,6 +471,7 @@ test('deadAfter asks knip with the cut gone from disk and puts it back', async (
   }
 });
 
+// Catches: the boundary allowlist or this tool's own files holding a deleted test by name, or a deleted file left in the allowlist so the boundary check fails; types and lint do not read that JSON
 test('the boundary allowlist and this tool name files without reading them; a deleted file leaves the allowlist', () => {
   const hits = {
     'mount-vs-tracker.ts': ['tooling/ci/boundary-allow.json', 'tooling/ci/test-snap.mjs', 'tooling/ci/test-snap.test.mjs'],
@@ -493,6 +498,7 @@ test('the boundary allowlist and this tool name files without reading them; a de
   assert.equal(dropAllows(text, ['a/z.ts']), text);
 });
 
+// Catches: a file name shared by several files (routing-policy.test.ts) cited from another package and keeping the wrong file; no type sees a name matched by text
 test('a name several files share is cited only from the same package or with its path (routing-policy.test.ts)', () => {
   const tracked = [
     'services/svc-pay/src/routing/mount-vs-tracker.ts',
