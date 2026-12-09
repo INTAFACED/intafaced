@@ -98,7 +98,7 @@ interface Row {
  * At most this many ended rows (filled, cancelled, ended) per list, newest first. Every live row (placing, waiting,
  * triggered, cancelling) is listed whatever its age, since its source is held or about to be. A page size, not a money figure.
  */
-export const LIMIT_CONVERT_LIST_SIZE = 50;
+const LIMIT_CONVERT_LIST_SIZE = 50;
 
 const businessIdOf = (id: string) => `convert-limit:${id}`;
 
@@ -144,7 +144,7 @@ function present(row: Row): LimitConvertWire {
  * True when a quote's own rate reaches the target. A buy pays `inAmount` (quote asset) for `outAmount` coins: its rate
  * is at most the target. A sell receives `outAmount` for `inAmount` coins: at least the target. Exact, in bigint.
  */
-export function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amount, outAmount: Amount): boolean {
+function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amount, outAmount: Amount): boolean {
   if (side === 'buy') return outAmount > 0n && inAmount * SCALE <= target * outAmount;
   return inAmount > 0n && outAmount * SCALE >= target * inAmount;
 }

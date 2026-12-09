@@ -9,7 +9,7 @@ import type { PositionsStream } from './positions-stream.js';
  * Consumes trade-owned private signals. Failures are redelivered by JetStream;
  * these handlers are pure fan-out (no money path).
  */
-export async function subscribePrivateOrders(input: {
+async function subscribePrivateOrders(input: {
   bus: EventBus;
   hub: PrivateOrderHub;
   durable: string;
@@ -43,7 +43,7 @@ export async function subscribePrivateOrders(input: {
     });
 }
 
-export async function subscribePrivateFills(input: {
+async function subscribePrivateFills(input: {
   bus: EventBus;
   hub: PrivateOrderHub;
   durable: string;
@@ -80,7 +80,7 @@ export async function subscribePrivateFills(input: {
     });
 }
 
-export async function subscribePrivatePositions(input: {
+async function subscribePrivatePositions(input: {
   bus: EventBus;
   hub: PrivateOrderHub;
   durable: string;

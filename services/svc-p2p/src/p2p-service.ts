@@ -7816,7 +7816,7 @@ function assertLedgerEscrow(trade: Pick<TradeRecord, 'id' | 'escrowKind'>): void
 }
 
 /** An order's coin amount (18-place scaled) in a token's base units; refuses when the token cannot hold it exactly. */
-export function contractUnitsOf(amount: Amount, decimals: number): string {
+function contractUnitsOf(amount: Amount, decimals: number): string {
   const drop = 10n ** BigInt(18 - decimals);
   if (decimals < 0 || decimals > 18 || amount <= 0n || amount % drop !== 0n)
     throw new P2pError(`The order amount has more decimal places than the escrow token's ${decimals}`, 'p2p.contract_escrow_unavailable');

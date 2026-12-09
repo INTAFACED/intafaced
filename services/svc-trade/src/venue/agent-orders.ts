@@ -75,12 +75,12 @@ export const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read'
 
 export const agentOrderKey = (keyId: string, clientOrderId: string) => `${AGENT_ORDER_PREFIX}${keyId}:${clientOrderId}`;
 /** The business key of the leverage setting an assistant's perpetual order needs first (#8). */
-export const agentLeverageKey = (keyId: string, clientOrderId: string) => `agent:leverage:${keyId}:${clientOrderId}`;
+const agentLeverageKey = (keyId: string, clientOrderId: string) => `agent:leverage:${keyId}:${clientOrderId}`;
 /**
  * #12: the business key of the person's own `revoke_agent` for an agent account's venue agent. Once an action is stored
  * under it, our copy of that account's venue agent key is dropped: it signs nothing more, for any key connected to it.
  */
-export const agentRevokeKey = (accountId: string) => `agent:account:${accountId}:revoke`;
+const agentRevokeKey = (accountId: string) => `agent:account:${accountId}:revoke`;
 /** #12: the business key of the one cancel a revoke sends for one of the assistant's resting orders (its order key). */
 export const agentRevokeCancelKey = (keyId: string, orderKey: string) => `agent:revoke:${keyId}:cancel:${orderKey}`;
 const revokeCancelPrefix = (keyId: string) => `agent:revoke:${keyId}:cancel:`;
@@ -1190,6 +1190,3 @@ export class AgentOrders {
     };
   }
 }
-
-/** #18: the loss the venue's fills come to (daily-loss.ts, shared with the person's own daily loss limit). */
-export { dailyLossOf };

@@ -355,7 +355,7 @@ export function depthRequirement(
  * position escapes entirely, and the absolute floor is not there to cover for
  * an off-by-one in this one.
  */
-export function requiredBestLevelSize(requirement: DepthQuoteRequirement): Amount | null {
+function requiredBestLevelSize(requirement: DepthQuoteRequirement): Amount | null {
   const { authorisedSize, bpsOfNotional } = requirement;
   if (authorisedSize == null || authorisedSize <= 0n || bpsOfNotional <= 0) return null;
   const bps = BigInt(bpsOfNotional);
@@ -428,7 +428,7 @@ function parseLevel(level: readonly [string, string] | undefined): readonly [Amo
  * has now had twice. Build it with `depthRequirement(size)`, or
  * `depthRequirement(null)` where the read genuinely authorises nothing.
  */
-export function bestFromDepth(
+function bestFromDepth(
   depth: EngineDepth | null | undefined,
   requirement: DepthQuoteRequirement,
 ): {

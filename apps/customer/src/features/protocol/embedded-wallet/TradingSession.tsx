@@ -44,7 +44,7 @@ function scaleDecimal(value: string): bigint | null {
 }
 
 /** `a >= b` for two non-negative decimal strings, exactly (no floating point). */
-export function decimalAtLeast(a: string, b: string): boolean {
+function decimalAtLeast(a: string, b: string): boolean {
   const x = scaleDecimal(a.trim());
   const y = scaleDecimal(b.trim());
   return x !== null && y !== null && x >= y;

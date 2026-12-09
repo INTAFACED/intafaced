@@ -71,7 +71,7 @@ function isLoopback(ip: string): boolean {
 }
 
 /** True for any address svc-ops must not call. Loopback passes only when local targets are allowed. */
-export function refusedAddress(ip: string, allowLocal: boolean): boolean {
+function refusedAddress(ip: string, allowLocal: boolean): boolean {
   const kind = isIP(ip);
   if (kind === 0) return true;
   if (allowLocal && isLoopback(ip)) return false;
@@ -96,7 +96,7 @@ export function assertChannelTarget(url: URL, allowLocal: boolean = localTargets
 }
 
 /** The most of a receiver's reply svc-ops reads before it stops; only the status matters. */
-export const CHANNEL_REPLY_CAP_BYTES = 64 * 1024;
+const CHANNEL_REPLY_CAP_BYTES = 64 * 1024;
 
 /**
  * POST with the address pinned. Resolves once, refuses if any answer is not public, connects to a checked address.

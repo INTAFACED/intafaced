@@ -39,7 +39,7 @@ export interface OwnStats {
 }
 
 /** Null when there is no denominator: a new user has no rate, not a 0% rate. */
-export function rateOf(part: number, whole: number): number | null {
+function rateOf(part: number, whole: number): number | null {
   if (whole <= 0) return null;
   return Math.round((part / whole) * 10_000) / 10_000;
 }

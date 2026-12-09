@@ -21,7 +21,7 @@ import { getAddress, isAddress, type Address } from 'viem';
  * never logged, never put in an error, and nothing the provider answers is logged.
  */
 
-export const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
+const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
 const STAMP_SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 const CREATE_SUB_ORG = 'ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8';
 /** The first Ethereum account of the wallet's seed (BIP-44). */
@@ -79,7 +79,7 @@ export interface TurnkeySettings {
 }
 
 /** The sub-organisation one person's wallet lives in. */
-export const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
+const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
 
 const b64url = (buf: Buffer) => buf.toString('base64url');
 
@@ -87,7 +87,7 @@ const b64url = (buf: Buffer) => buf.toString('base64url');
  * The API key pair, checked at boot. Each missing or malformed part refuses to boot with a message that names the setting
  * and never its value.
  */
-export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
+function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
   const organizationId = settings.organizationId?.trim() ?? '';
   const publicKey = settings.apiPublicKey?.trim().toLowerCase() ?? '';
   const privateKey = settings.apiPrivateKey?.trim().toLowerCase() ?? '';
@@ -127,7 +127,7 @@ export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: stri
 }
 
 /** The `X-Stamp` header: the API key's DER ECDSA-SHA256 signature over the exact body, with its public key and scheme. */
-export function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
+function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
   const signer = createSign('SHA256');
   signer.update(body);
   signer.end();

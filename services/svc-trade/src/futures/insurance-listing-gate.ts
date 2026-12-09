@@ -23,7 +23,7 @@ import { recipeInsuranceAccount } from './insurance-bound.js';
 import { formatAccountRef } from './profit-source.js';
 
 /** Honest refuse code when real-money futures would list against an empty fund. */
-export const INSURANCE_FUND_EMPTY = 'trade.insurance_fund_empty' as const;
+const INSURANCE_FUND_EMPTY = 'trade.insurance_fund_empty' as const;
 
 export interface InsuranceListingGateInput {
   readonly kind: string;

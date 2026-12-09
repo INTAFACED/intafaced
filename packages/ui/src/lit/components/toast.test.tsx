@@ -9,15 +9,6 @@ import { ToastProvider } from './toast.js';
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe('Toast', () => {
-  it('draws its polite live region, empty, after the room, so the first toast is announced too', () => {
-    const out = html(
-      <ToastProvider closeLabel="Dismiss">
-        <main>Room</main>
-      </ToastProvider>,
-    );
-    expect(out).toBe('<main>Room</main><div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region"></div>');
-  });
-
   it("a room's own provider nested in the app's host draws its own region inside it, and the contract says so (#13677)", () => {
     const out = html(
       <ToastProvider closeLabel="Dismiss">

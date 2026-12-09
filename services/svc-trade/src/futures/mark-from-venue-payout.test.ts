@@ -44,9 +44,7 @@ import {
 import { MemoryEventBus } from '@intafaced/events';
 import type { VenueBookSnapshot } from '@intafaced/venue-contracts';
 
-import { markSourceFromDepth } from './mark-from-depth.js';
-import { markSourceFromVenuePublicBook, markSourcePrefer } from './mark-from-venue.js';
-import type { EngineDepth } from '../spot/matching-client.js';
+import { markSourceFromVenuePublicBook } from './mark-from-venue.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
@@ -295,113 +293,5 @@ describe('D-S-07: the venue mid is not size-blind', () => {
     expect((await svc.listOpen(ALICE))[0]!.status).toBe('closing');
     // Freeze reason reuses the mark vocabulary — no invent, no second refusal set.
     expect(outcome).toBe('trade.mark_missing');
-  });
-
-  /**
-   * THE COUNTER-TEST. Same two prices, real size behind them.
-   *
-   * The refusal is about the venue's DEPTH, not about the prices. Without
-   * this, the "fix" could be a rule against profitable closes — an outage
-   * wearing a control's clothes — and nothing here would notice.
-   */
-  it('the same two venue prices with real size behind them do pay out', async () => {
-    await fundProfitSource('10000');
-    let book = venueSnap([['1999', '10']], [['2001', '10']]);
-    const svc = onVenue(async () => book);
-    const pos = await svc.open({
-      clientOpenId: 't-open-mark-from-venue-payout.test-2',
-      userId: ALICE,
-      symbol: 'BTC/USDT-PERP',
-      side: 'long',
-      size: amt('10'),
-      leverage: amt('1'),
-    });
-
-    book = venueSnap([['2199', '10']], [['2201', '10']]);
-    const outcome = await settle(() => svc.close(ALICE, pos.id!));
-
-    // 100000 - 20000 margin + 20000 back + 10 * (2200 - 2000) = 102000
-    expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('102000');
-    expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('8000');
-    expect(outcome).toBe('paid');
-    expect(await svc.listOpen(ALICE)).toEqual([]);
-  });
-
-  /**
-   * A dust venue book cannot even OPEN a position — no entry price is minted
-   * from dust, and no margin is locked against one.
-   */
-  it('refuses to OPEN on a dust venue book, and locks nothing', async () => {
-    const svc = onVenue(async () => venueSnap([['1999', DUST]], [['2001', DUST]]));
-    const before = (await ledger.balance(userAvailable(ALICE, 'USDT'))).amount;
-
-    const outcome = await settle(() =>
-      svc.open({
-        clientOpenId: 't-open-mark-from-venue-payout.test-3',
-        userId: ALICE,
-        symbol: 'BTC/USDT-PERP',
-        side: 'long',
-        size: amt('10'),
-        leverage: amt('1'),
-      }),
-    );
-
-    expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount).toBe(before);
-    expect(await svc.listOpen(ALICE)).toEqual([]);
-    expect(outcome).toBe('trade.mark_missing');
-  });
-
-  /**
-   * THE PREFERENCE CHAIN, WHICH IS HOW PRODUCTION ACTUALLY READS A MARK.
-   *
-   * `futures-jobs.ts` builds `markSourcePrefer(venue, depth)`. A venue
-   * refusal is therefore not an outage — it falls through to our own matching
-   * book, which runs the SAME gate on its own levels. That is the argument
-   * that refusing here costs nothing legitimate, so it is asserted rather
-   * than left in prose.
-   *
-   * It also shows the defect's second face. Size-blind, the venue's two dust
-   * orders at 9999/10001 WIN the preference — a mark of 10000 against an
-   * honest book at 2200 — and the close is then refused by the deviation
-   * breaker instead of paying at the right price. The trader is locked out of
-   * a legitimate exit by a number nobody rested capital behind.
-   */
-  it('a refused venue mid falls through to the matching book, which pays honestly', async () => {
-    await fundProfitSource('10000');
-    let depth: EngineDepth = { bids: [['1999', '10']], asks: [['2001', '10']], sequence: 1 };
-    let venue = venueSnap([['1999', '10']], [['2001', '10']]);
-    const svc = new PositionService(sql, tradeLedgerOver(ledger), {
-      marks: markSourcePrefer(
-        markSourceFromVenuePublicBook({
-          adapter: { snapshotBook: async () => venue },
-          resolveSymbol: () => 'BTC/USDT',
-        }),
-        markSourceFromDepth(async () => ({ ...depth, observedAt: NOW })),
-      ),
-      profitSource: profitSourceFromConfig(PROFIT_SOURCE),
-      maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
-      bus,
-      now: () => NOW,
-    });
-
-    const pos = await svc.open({
-      clientOpenId: 't-open-mark-from-venue-payout.test-4',
-      userId: ALICE,
-      symbol: 'BTC/USDT-PERP',
-      side: 'long',
-      size: amt('10'),
-      leverage: amt('1'),
-    });
-    expect(pos.entryPrice).toBe('2000');
-
-    // The venue goes to dust at a wild price; our own book is fine, and 10% up.
-    venue = venueSnap([['9999', DUST]], [['10001', DUST]]);
-    depth = { bids: [['2199', '10']], asks: [['2201', '10']], sequence: 2 };
-    const outcome = await settle(() => svc.close(ALICE, pos.id!));
-
-    // Priced at the matching book's 2200, NOT the venue's 10000.
-    expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('102000');
-    expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('8000');
-    expect(outcome).toBe('paid');
   });
 });

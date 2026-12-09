@@ -16,8 +16,6 @@ import { registerPrivateRest, type PrivateRestDeps } from '../../private-rest.js
 import { registerPublicRest, type PublicRestDeps } from '../../public-rest.js';
 import { createTradeRouter } from '../../router.js';
 import type { TradeService } from '../../spot/trade-service.js';
-import { PositionService, type PositionRow, type PositionServiceDeps } from '../position-service.js';
-import { memoryMarkBook } from '../mark-source.js';
 
 const DOOR_SECRET = 'dev-only-futures-doors-test-harness-edge-secret';
 export const DOOR_USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -43,72 +41,6 @@ export function tradeEnvWith(set: Record<string, string> = {}, unset: readonly s
   for (const key of [...unset, ...Object.keys(set)]) delete source[key];
   Object.assign(source, set);
   return loadEnv(tradeEnvSchema, source);
-}
-
-const DOOR_MARKET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const DOOR_NOW = new Date('2026-09-03T00:00:00.000Z');
-
-/** One stored open futures row as `SELECT p.*, m.symbol, m.contract_size` returns it. */
-export function storedPositionRow(over: Partial<PositionRow> = {}): PositionRow {
-  return {
-    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    user_id: DOOR_USER_ID,
-    market_id: DOOR_MARKET_ID,
-    side: 'long',
-    status: 'open',
-    margin_mode: 'isolated',
-    size: '1',
-    entry_price: '50000',
-    leverage: '10',
-    client_open_id: 'open-1',
-    margin_initial: '5000',
-    margin_current: '5000',
-    margin_asset: 'USDT',
-    funding_paid: '0',
-    liq_price: null,
-    opened_at: new Date('2026-09-02T00:00:00.000Z'),
-    closed_at: null,
-    symbol: 'BTC/USDT-PERP',
-    accepted_mark: '50000',
-    accepted_mark_at: new Date('2026-09-02T00:00:00.000Z'),
-    closing_reason: null,
-    updated_at: new Date('2026-09-02T00:00:00.000Z'),
-    contract_size: null,
-    margin_adjust_seq: 0,
-    margin_adjust_request: null,
-    ...over,
-  };
-}
-
-/**
- * The position service over stored rows, with no database: the position read answers `rows`, the fill sums answer
- * none, and every other query fails the test. Marks come from a mark book the test feeds; the ladder is the caller's.
- */
-export function positionsOver(
-  rows: readonly PositionRow[],
-  deps: { ladder?: PositionServiceDeps['ladder']; marks?: ReturnType<typeof memoryMarkBook> } = {},
-) {
-  const marks = deps.marks ?? memoryMarkBook();
-  const queries: string[] = [];
-  const sql = Object.assign(
-    (strings: TemplateStringsArray | readonly string[]) => {
-      if (!Array.isArray(strings) || !('raw' in strings)) return strings; // sql(ids): an IN list fragment
-      const text = (strings as TemplateStringsArray).join('?');
-      queries.push(text);
-      if (/FROM trade\.positions p/.test(text)) return Promise.resolve(rows.map((r) => ({ ...r })));
-      if (/FROM trade\.futures_order_fills/.test(text)) return Promise.resolve([]);
-      return Promise.reject(new Error(`positionsOver: unexpected query ${text.slice(0, 120)}`));
-    },
-    { begin: () => Promise.reject(new Error('positionsOver: no transactions')) },
-  );
-  const service = new PositionService(sql as never, {} as never, {
-    marks: marks.source(),
-    profitSource: null,
-    now: () => DOOR_NOW,
-    ...(deps.ladder ? { ladder: deps.ladder } : {}),
-  });
-  const feed = (price: string) => marks.set({ marketId: DOOR_MARKET_ID, price, quality: 'mid', asOfMs: DOOR_NOW.getTime() });
-  return { service, marks, feed, queries };
 }
 
 /** Signed edge headers for one trading user with read and write scopes. */

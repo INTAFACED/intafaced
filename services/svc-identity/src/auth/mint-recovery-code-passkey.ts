@@ -17,10 +17,6 @@ function asStringList(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string');
 }
 
-export function verifiedPasskeyMintsRecoveryCode(raw: unknown): void {
-  requireVerifiedPasskey(raw);
-}
-
 async function mintOn(q: Queryable, userId: string, lock: boolean): Promise<{ code: string }> {
   const rows = RecoveryMintRow.array().parse(
     lock

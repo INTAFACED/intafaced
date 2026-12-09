@@ -124,7 +124,7 @@ export class FuturesLadderError extends Error {
   }
 }
 
-export const LADDER_POLICY_INCOHERENT = 'trade.ladder_policy_incoherent';
+const LADDER_POLICY_INCOHERENT = 'trade.ladder_policy_incoherent';
 export const DEPTH_UNKNOWN = 'trade.depth_unknown';
 
 /**
@@ -151,7 +151,7 @@ export interface MarginCallDelivery {
  * Only when transport accepted delivery. Undelivered → never. Does not invent a
  * grace length — that stays owner-reserved (D3).
  */
-export function mayStartMarginCallGrace(delivery: MarginCallDelivery): boolean {
+function mayStartMarginCallGrace(delivery: MarginCallDelivery): boolean {
   return delivery.delivered === true;
 }
 
@@ -563,7 +563,7 @@ function largestRestoringKeep(size: Amount, mark: Amount, depthNotional: Amount,
  * A zero requirement with positive equity is `MAX_SAFE_INTEGER`, matching
  * `ltvBps`'s treatment of the mirror case.
  */
-export function healthRatioBps(equity: Amount, maintenanceRequired: Amount): number {
+function healthRatioBps(equity: Amount, maintenanceRequired: Amount): number {
   if (equity <= 0n) return 0;
   if (maintenanceRequired <= 0n) return Number.MAX_SAFE_INTEGER;
   const bps = (equity * BPS_BIG) / maintenanceRequired;

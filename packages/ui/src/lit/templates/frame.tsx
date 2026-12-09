@@ -256,7 +256,7 @@ const statusWord = (m: Movement) => (m.status === 'failed' && m.returned ? 'Retu
 /**
  * A time in the customer's zone: "10:42" today, "25 Oct, 10:42" on another day, through packages/i18n.
  */
-export function clock(iso: string, now: Date, locale = 'en-GB', timeZone?: string): string {
+function clock(iso: string, now: Date, locale = 'en-GB', timeZone?: string): string {
   const at = new Date(iso);
   const day = dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, locale);
   const hm = dateTimeFormatter({ timeZone, hour: '2-digit', minute: '2-digit' }, locale).format(at);

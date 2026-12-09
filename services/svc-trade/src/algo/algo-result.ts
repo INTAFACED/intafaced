@@ -131,20 +131,6 @@ function parseScale36(text: string): bigint {
   return sign === '-' ? -value : value;
 }
 
-function totalsFromFills(quoteAsset: string, fills: readonly AlgoResultFill[]): AlgoResultTotals {
-  let filledQty = 0n;
-  let notional36 = 0n;
-  let fees: Map<string, Amount> | null = new Map();
-  for (const fill of fills) {
-    filledQty += fill.qty;
-    notional36 += fill.price * fill.qty;
-    const asset = fill.feeAsset?.trim() ?? '';
-    if (asset === '' || fill.feeAmount == null) fees = null;
-    else if (fees) fees.set(asset, (fees.get(asset) ?? 0n) + fill.feeAmount);
-  }
-  return { quoteAsset, filledQty, notional36, fees };
-}
-
 function feesFor(fees: ReadonlyMap<string, Amount> | null): {
   feesPaid: AlgoFeePaid[] | null;
   feesReason: typeof FEE_NOT_RECORDED | null;
@@ -211,22 +197,6 @@ export function deriveAlgoResultFromTotals(input: {
     .sort((a, b) => (a.quoteAsset < b.quoteAsset ? -1 : a.quoteAsset > b.quoteAsset ? 1 : 0))
     .map((t) => quoteResult(input.side, t, input.arrivalPrice));
   return { quotes };
-}
-
-/** Pure result. `quoteAsset` is the parent's market quote, used when there are no fills. */
-export function deriveAlgoResult(input: DeriveAlgoResultInput): AlgoResult {
-  const byQuote = new Map<string, AlgoResultFill[]>();
-  for (const fill of input.fills) {
-    const bucket = byQuote.get(fill.quoteAsset) ?? [];
-    bucket.push(fill);
-    byQuote.set(fill.quoteAsset, bucket);
-  }
-  return deriveAlgoResultFromTotals({
-    side: input.side,
-    quoteAsset: input.quoteAsset,
-    totals: [...byQuote.entries()].map(([quoteAsset, fills]) => totalsFromFills(quoteAsset, fills)),
-    arrivalPrice: input.arrivalPrice,
-  });
 }
 
 /**

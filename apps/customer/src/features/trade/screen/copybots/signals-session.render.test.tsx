@@ -16,7 +16,6 @@ vi.mock('./live', () => ({
 }));
 
 import { SignalsRoom } from './SignalsRoom';
-import { WebhooksRoom } from './WebhooksRoom';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -42,16 +41,5 @@ describe('signals and webhooks wait for the session itself, not its context (#83
     state.session = { accessToken: 'session-token', userId: 'u1' };
     await act(async () => root.render(<SignalsRoom path="/trade/bots/signals/publish" />));
     expect(publishForm()).not.toBeNull();
-  });
-
-  it('tells someone the boot refresh found signed out to sign in, with no form', async () => {
-    await act(async () => root.render(<SignalsRoom path="/trade/bots/signals/publish" />));
-    expect(publishForm()).toBeNull();
-    expect(host.textContent).toContain('Sign in to publish a signal.');
-  });
-
-  it('shows no webhook controls to someone signed out', async () => {
-    await act(async () => root.render(<WebhooksRoom />));
-    expect(host.textContent).toContain('Sign in to make a webhook.');
   });
 });

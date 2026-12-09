@@ -12,7 +12,7 @@
  * sub-precision dust that rounds back into existence somewhere downstream.
  */
 
-import { type Amount, ZERO, min, parseAmount, sub } from '@intafaced/ledger-client';
+import { type Amount, ZERO, min, parseAmount } from '@intafaced/ledger-client';
 
 export interface EmissionParams {
   /** Reward minted in epoch 0, before any halving. */
@@ -107,31 +107,4 @@ export function cumulativeEmission(throughEpoch: number, params: EmissionParams 
   }
 
   return min(total, params.maxSupply);
-}
-
-/** Headroom left under the cap. Never negative — `cumulativeEmission` is clamped. */
-export function remainingSupply(throughEpoch: number, params: EmissionParams = DEFAULT_EMISSION_PARAMS): Amount {
-  return sub(params.maxSupply, cumulativeEmission(throughEpoch, params));
-}
-
-/**
- * True when no future epoch can ever mint again — either the cap is consumed or the halvings
- * have decayed the reward to zero. Rewards are monotonically non-increasing, so a zero at
- * `throughEpoch + 1` is a zero forever.
- */
-export function isExhausted(throughEpoch: number, params: EmissionParams = DEFAULT_EMISSION_PARAMS): boolean {
-  return remainingSupply(throughEpoch, params) === ZERO || epochReward(throughEpoch + 1, params) === ZERO;
-}
-
-/**
- * Epochs from `epoch` until the reward next halves. At a boundary epoch the countdown has
- * just reset, so this returns a full interval rather than 0.
- *
- * Halving a reward that is already zero is a no-op, and this still returns the arithmetic
- * countdown — a UI rendering "next halving in N days" must check `isExhausted` first.
- */
-export function epochsUntilHalving(epoch: number, params: EmissionParams = DEFAULT_EMISSION_PARAMS): number {
-  assertEpoch(epoch, 'epoch');
-  assertParams(params);
-  return params.halvingIntervalEpochs - (epoch % params.halvingIntervalEpochs);
 }

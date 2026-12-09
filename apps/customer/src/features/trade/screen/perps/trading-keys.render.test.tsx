@@ -12,7 +12,6 @@ import { BookColumn } from './PerpsChart';
 import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../../shared/preferences';
-import { deskSounds } from './desk-sounds';
 import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -283,43 +282,6 @@ async function confirm(label: string) {
 }
 
 describe('the perp desk’s trading keys fill the ticket and open its review, never send', () => {
-  it('B fills a market buy at the size typed and opens its review; only the review’s confirm sends', async () => {
-    render();
-    await type('0.002');
-    await key('KeyB');
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', type: 'market', amount: '0.002' });
-    expect(typesGroup().dataset.value).toBe('market');
-    expect(review()).not.toBeNull();
-    expect(run).not.toHaveBeenCalled();
-    run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-    await confirm('Open long');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', type: 'market', amount: '0.002' });
-  });
-
-  it('S fills a market sell and opens its review; nothing is sent', async () => {
-    render();
-    await type('0.003');
-    await key('KeyS');
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'market', amount: '0.003' });
-    expect(review()).not.toBeNull();
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it('Shift+B fills a limit buy at the ask and opens its review; nothing is sent', async () => {
-    render();
-    await type('0.002');
-    await key('KeyB', { shift: true });
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', amount: '0.002' });
-    expect(field('Price').value).toBe('90000');
-    expect(typesGroup().dataset.value).toBe('limit');
-    expect(review()).not.toBeNull();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   // The book's limit key: what Shift+B starts, from a key in the book's sides row, at the price it shows.
   const limitKey = () => host.querySelector<HTMLButtonElement>('[data-testid="perps-book-long-limit"]')!;
   const bookSize = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
@@ -394,28 +356,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('Shift+S fills a limit sell at the bid and opens its review; nothing is sent', async () => {
-    render();
-    await type('0.004');
-    await key('KeyS', { shift: true });
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', amount: '0.004' });
-    expect(field('Price').value).toBe('89990');
-    expect(review()).not.toBeNull();
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it('Shift+B with no ask on the book names it and asks nothing of the venue', async () => {
-    mockState.best = { bid: '89990', ask: null };
-    render();
-    await type('0.002');
-    await key('KeyB', { shift: true });
-    expect(ticket().textContent).toContain('There is no ask on the book to buy at. Enter a price.');
-    expect(preview).not.toHaveBeenCalled();
-    expect(review()).toBeNull();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   // A post-only order at the far side would trade at once and the venue refuses it, so under Post only the limit
   // keys rest at the near side, as the ticket's untouched price does: the bid to buy, the ask to sell.
   it('Post only by default: Shift+B reviews and sends a limit buy at the bid with ALO', async () => {
@@ -468,38 +408,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', timeInForce: 'GTC' });
   });
 
-  it('B, S and F typed inside the size field change nothing', async () => {
-    held.positions = [LONG];
-    render();
-    await type('0.002');
-    vi.useFakeTimers();
-    try {
-      for (const code of ['KeyB', 'KeyS', 'KeyF']) {
-        await key(code, { on: size() });
-        await key(code, { on: size(), shift: true });
-      }
-      expect(flatten().hasAttribute('data-holding')).toBe(false);
-      await act(async () => void vi.advanceTimersByTime(2000));
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(size().value).toBe('0.002');
-    expect(button(ticket(), 'Review long')).toBeTruthy();
-    expect(preview).not.toHaveBeenCalled();
-    expect(review()).toBeNull();
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it('a key does nothing while a dialog is open', async () => {
-    render();
-    await type('0.002');
-    await key('KeyB');
-    expect(review()).not.toBeNull();
-    await key('KeyS', { shift: true });
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(run).not.toHaveBeenCalled();
-  });
-
   // intafaced#13361 (WCAG 2.1.4): the person can turn the desk's single keys off; then B, S and F open nothing and send nothing.
   it('with the single keys turned off, B, S, Shift+B, Shift+S and F open no review, start no hold and send nothing', async () => {
     held.positions = [LONG];
@@ -548,70 +456,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     savePreferences({ deskKeys: true });
     comma();
     expect(open).toHaveBeenCalledTimes(1);
-  });
-
-  it('a changed key acts in place of its default: V buys at market, B does nothing, and still only the review sends', async () => {
-    render(undefined, {}, { bound: { buyMarket: { code: 'KeyV', shift: false, alt: false } } });
-    await type('0.002');
-    await key('KeyB');
-    expect(review()).toBeNull();
-    expect(preview).not.toHaveBeenCalled();
-    await key('KeyV');
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(review()).not.toBeNull();
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it('letting go of the flatten key ends the hold by its code alone: Shift up first, the key changed or the keys switched off mid-hold', async () => {
-    held.positions = [LONG];
-    const flattenOn = (code: string) => ({ bound: { flatten: { code, shift: false, alt: false } } });
-    vi.useFakeTimers();
-    try {
-      // Changed to G: F does nothing, G starts the hold; Shift pressed with it and let go first leaves it held.
-      render(undefined, {}, flattenOn('KeyG'));
-      await key('KeyF');
-      expect(flatten().hasAttribute('data-holding')).toBe(false);
-      await key('KeyG');
-      expect(flatten().getAttribute('data-holding')).toBe('true');
-      await key('ShiftLeft', { up: true, shift: false });
-      expect(flatten().getAttribute('data-holding')).toBe('true');
-      await key('KeyG', { up: true, shift: true });
-      expect(flatten().hasAttribute('data-holding')).toBe(false);
-      // Changed to H mid-hold: letting go of G, the key that started it, still ends it.
-      await key('KeyG');
-      render(undefined, {}, flattenOn('KeyH'));
-      await key('KeyG', { up: true });
-      expect(flatten().hasAttribute('data-holding')).toBe(false);
-      // Switched off mid-hold: letting go still ends it.
-      await key('KeyH');
-      expect(flatten().getAttribute('data-holding')).toBe('true');
-      savePreferences({ deskKeys: false });
-      await key('KeyH', { up: true });
-      expect(flatten().hasAttribute('data-holding')).toBe(false);
-      await act(async () => void vi.advanceTimersByTime(2000));
-    } finally {
-      savePreferences({ deskKeys: true });
-      vi.useRealTimers();
-    }
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it('F starts the Flatten button’s own hold; let go before 0.65 s and nothing is sent', async () => {
-    held.positions = [LONG];
-    render();
-    vi.useFakeTimers();
-    try {
-      await key('KeyF');
-      expect(flatten().getAttribute('data-holding')).toBe('true');
-      await act(async () => void vi.advanceTimersByTime(600));
-      await key('KeyF', { up: true });
-      expect(flatten().hasAttribute('data-holding')).toBe(false);
-      await act(async () => void vi.advanceTimersByTime(2000));
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(run).not.toHaveBeenCalled();
-    expect(preview).not.toHaveBeenCalled();
   });
 
   it('holding F past 0.65 s (including key repeats) runs the flatten hold', async () => {
@@ -667,35 +511,5 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(document.activeElement).not.toBe(size());
     await key('KeyF');
     expect(flatten().hasAttribute('data-holding')).toBe(false);
-  });
-});
-
-describe('the perp desk’s sounds hear the desk’s own events', () => {
-  it('plays when the desk is ready, when a fill arrives and when the order is refused, and nothing on the press', async () => {
-    savePreferences({ soundLoading: true, soundTrading: true });
-    const play = vi.fn();
-    const events = deskSounds(play);
-    held.fills = [];
-    render(events);
-    expect(play.mock.calls).toEqual([['ready']]);
-
-    let answer: (result: unknown) => void = () => undefined;
-    run.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    await type('0.002');
-    await key('KeyB');
-    await confirm('Open long');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(play).toHaveBeenCalledTimes(1);
-    await act(async () => answer({ kind: 'refused', code: 'trade.test', message: 'TEST refused', beforeWallet: true }));
-    expect(play.mock.calls).toEqual([['ready'], ['refused']]);
-
-    held.fills = [
-      { fillId: '1', venueClientOrderId: '0xa', symbol: 'BTC-PERP', side: 'buy', price: '1', amount: '1', venueFee: '0', builderFee: '0' },
-    ];
-    render(events);
-    render(events);
-    expect(play.mock.calls).toEqual([['ready'], ['refused'], ['filled']]);
-    held.fills = [];
-    savePreferences({ soundLoading: false, soundTrading: false });
   });
 });

@@ -13,8 +13,8 @@ import { GATEWAY_MAIL_TRANSPORT, MailTransportRefused, openGatewayMail, type Gat
  * hosted stack without mail cannot send a sign-up code, so it must not come up looking healthy.
  */
 
-export const LOCAL_MAIL_TRANSPORT = 'local-outbox';
-export const MAIL_TRANSPORT_REFUSED = 'auth.mail_transport_refused';
+const LOCAL_MAIL_TRANSPORT = 'local-outbox';
+const MAIL_TRANSPORT_REFUSED = 'auth.mail_transport_refused';
 
 export interface IdentityMailBoot {
   /** Raw APP_ENV. Unset is not dev: the schema default must not open this door. */

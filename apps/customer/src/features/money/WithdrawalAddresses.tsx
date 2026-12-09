@@ -39,7 +39,7 @@ const provable = (row: Destination) => row.kind === 'crypto' && row.origin === '
  * while its cooling-off has not ended, and as blocked while no cooling-off is published, so the status never says "ready"
  * before it is.
  */
-export function AddressTable({
+function AddressTable({
   rows,
   now = Date.now(),
   onRename,
@@ -187,7 +187,7 @@ const lockRefusal = (code: string | undefined) =>
   code === 'bank.security_locked' || code === 'bank.security_lock_unavailable' || code === 'bank.security_lock_unset';
 
 /** The answer to "can money be sent to this address now?" in the customer's words, first reason first. */
-export function readinessWords(
+function readinessWords(
   answer: DestinationReadiness,
   label: string,
   t: ReturnType<typeof withdrawalCopy.useCopy>['t'],

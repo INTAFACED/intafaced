@@ -388,7 +388,7 @@ export interface IncreasingOrderBook {
 }
 
 /** A reduce-only order never increases. A long grows on a buy; a short grows on a sell. */
-export function orderIncreasesPosition(
+function orderIncreasesPosition(
   positionSide: 'long' | 'short',
   order: { readonly side: 'buy' | 'sell'; readonly reduceOnly?: boolean },
 ): boolean {
@@ -396,7 +396,7 @@ export function orderIncreasesPosition(
   return positionSide === 'long' ? order.side === 'buy' : order.side === 'sell';
 }
 
-export async function cancelIncreasingOrdersBeforeRung(
+async function cancelIncreasingOrdersBeforeRung(
   book: IncreasingOrderBook,
   row: { readonly marketId: string; readonly userId: string; readonly side: 'long' | 'short' },
 ): Promise<{ readonly ok: true; readonly released: readonly string[] } | { readonly ok: false; readonly reason: 'timeout' }> {

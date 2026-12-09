@@ -51,7 +51,7 @@ export type WorkList =
 /** Home's owner values could not be read on this deployment. */
 export const HOME_CONFIG_UNWIRED = 'home.config_unwired' as const;
 /** Home's owner values were read but refused or not understood. */
-export const HOME_CONFIG_FAILED = 'home.config_failed' as const;
+const HOME_CONFIG_FAILED = 'home.config_failed' as const;
 
 /** An owner's answer broke the contract or held another owner's kind: the whole answer is dropped. */
 export const WORK_ITEMS_INVALID = 'home.work_items_invalid' as const;

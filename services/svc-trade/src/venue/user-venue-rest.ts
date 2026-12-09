@@ -205,7 +205,7 @@ export interface UserVenueRestDeps {
 }
 
 /** An acknowledgement of a version the venue no longer publishes (J-derivatives-07 #5): it is not stored. */
-export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
+const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
 
 type Query = {
   owner?: string;

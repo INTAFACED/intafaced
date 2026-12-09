@@ -394,7 +394,7 @@ function refusalState(
 }
 
 /** Pure mapping of existing schedule/status/risk facts into PX-S01. */
-export function deriveMarketLifecycleSnapshot(market: Market, options: MarketLifecycleSnapshotOptions = {}): MarketStateSnapshot {
+function deriveMarketLifecycleSnapshot(market: Market, options: MarketLifecycleSnapshotOptions = {}): MarketStateSnapshot {
   const now = clockNow(options.now);
   const effectiveAt = options.effectiveAt ?? now;
   const evidence = options.evidence ?? {};
@@ -552,18 +552,6 @@ export function decideMarketAction(
     evidenceRefs: parsed.evidenceRefs,
     recovery: parsed.state !== 'OPEN' && parsed.state !== 'POST_ONLY' && parsed.state !== 'LIMIT_ONLY',
   };
-}
-
-export class MarketLifecycleAuthority implements MarketLifecyclePort {
-  constructor(private readonly evidenceFor: (market: Market) => MarketLifecycleEvidence | null | undefined) {}
-
-  snapshot(market: Market, options: MarketLifecycleSnapshotOptions = {}): MarketStateSnapshot {
-    return deriveMarketLifecycleSnapshot(market, { ...options, evidence: options.evidence ?? this.evidenceFor(market) ?? undefined });
-  }
-
-  admit(snapshot: MarketStateSnapshot, action: MarketAction): MarketActionDecision {
-    return decideMarketAction(snapshot, action);
-  }
 }
 
 /**

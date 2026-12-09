@@ -525,12 +525,12 @@ const PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
  * source, never by an implied local last or house quote. Decimal strings pass
  * through byte-for-byte.
  */
-export function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
+function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
   return rows.map((row) => ({ ...row, markSource: null }));
 }
 
 /** Which forbidden price fields a request carries. Empty when it carries none. */
-export function suppliedPriceFields(source: Record<string, unknown> | null | undefined): string[] {
+function suppliedPriceFields(source: Record<string, unknown> | null | undefined): string[] {
   if (source == null) return [];
   return PRICE_FIELDS.filter((f) => source[f] !== undefined);
 }
@@ -553,7 +553,7 @@ export function priceNotAcceptedBody(fields: readonly string[]): { error: string
  *
  * Returns the refusal body, or null when the value is acceptable.
  */
-export function crossMarginRefusal(value: unknown): { error: string; message: string } | null {
+function crossMarginRefusal(value: unknown): { error: string; message: string } | null {
   const check = checkMarginModeForFuturesOpen(value);
   if (check.ok) return null;
   return { error: check.code, message: check.reason };
@@ -613,7 +613,7 @@ export function presentCcxtBalances(
 }
 
 /** Map internal order status → CCXT `orderSchema.status`. */
-export function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'canceled' | 'expired' | 'rejected' {
+function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'canceled' | 'expired' | 'rejected' {
   switch (status) {
     case 'pending':
     case 'open':
@@ -651,7 +651,7 @@ export function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'can
  * limit price and without loaded fills the cost is unknown — return null.
  * Never invent a confident "0", and never price the sell at the floor.
  */
-export function presentCcxtOrderCost(order: OrderRecord, fills?: readonly Pick<FillRecord, 'quoteAmount'>[] | null): string | null {
+function presentCcxtOrderCost(order: OrderRecord, fills?: readonly Pick<FillRecord, 'quoteAmount'>[] | null): string | null {
   if (order.filledQty === 0n) return '0';
   // The fills were to be read and the read failed: the paid amount is unknown, never the estimate below.
   if (fills === null) return null;
@@ -965,7 +965,7 @@ export interface AdminMarketFee {
  * fill path does (spot → top-level rates, futures → `perpetual` block, options → unpublished). Bps and rates are decimal
  * strings. Rank discounts are per customer and are not applied here.
  */
-export function presentAdminFees(markets: readonly Market[], schedule: Extract<OwnerFeeSchedule, { published: true }>) {
+function presentAdminFees(markets: readonly Market[], schedule: Extract<OwnerFeeSchedule, { published: true }>) {
   const rows: AdminMarketFee[] = markets.map((market) => {
     const product = feeProductOf(market);
     let rates: { makerBps: number; takerBps: number } | null = null;
@@ -1000,7 +1000,7 @@ export function presentAdminFees(markets: readonly Market[], schedule: Extract<O
  * CCXT private trade (my fill) — decimal strings; fee.rate from bps.
  * `order` is the caller's order id (not the counter). A maker rebate is its own `rebate` field, never a negative fee.
  */
-export function presentCcxtMyTrade(fill: FillRecord, symbol: string) {
+function presentCcxtMyTrade(fill: FillRecord, symbol: string) {
   const ts = fill.ts.getTime();
   return {
     id: fill.id,
@@ -1158,7 +1158,7 @@ function withFeeCurrency(input: PlaceOrderInput, feeCurrency: string | undefined
   return feeCurrency === undefined ? input : { ...input, feeCurrency };
 }
 
-export function mapCreateOrderBody(body: CreateOrderRequest, opts: { allowStopLimit?: boolean } = {}): PlaceOrderInput {
+function mapCreateOrderBody(body: CreateOrderRequest, opts: { allowStopLimit?: boolean } = {}): PlaceOrderInput {
   if (!isSpotOrderType(body.type) || (body.type === 'stop_limit' && opts.allowStopLimit !== true)) {
     throw new TradeError(
       `order type "${body.type}" is not supported on this venue (spot supports market and limit)`,

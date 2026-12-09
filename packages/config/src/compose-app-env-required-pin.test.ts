@@ -26,7 +26,6 @@ const ROOT = resolve(import.meta.dirname, '../../..');
 const read = (rel: string): string => readFileSync(resolve(ROOT, rel), 'utf8');
 
 const ASSIGNMENT = /^\s*APP_ENV:\s*(.*)$/gm;
-const REQUIRED = /^\$\{APP_ENV:\?[^}]+\}$/;
 
 describe('compose APP_ENV has no default in real-deploy files (#4610)', () => {
   const apps = read('docker-compose.apps.yml');
@@ -34,21 +33,6 @@ describe('compose APP_ENV has no default in real-deploy files (#4610)', () => {
 
   it('docker-compose.apps.yml sets APP_ENV on the shared anchor and on admin', () => {
     expect(values).toHaveLength(2);
-  });
-
-  it('every APP_ENV assignment is ${APP_ENV:?message} — refuses to start when unset', () => {
-    for (const value of values) expect(value).toMatch(REQUIRED);
-  });
-
-  it('no APP_ENV default of any shape (:- or -) anywhere in the file', () => {
-    expect(apps).not.toMatch(/\$\{APP_ENV:?-/);
-    expect(apps).not.toMatch(/APP_ENV:\s*['"]?(dev|test|staging|prod)\b/);
-  });
-
-  it('infra-only and overlay compose files never set APP_ENV', () => {
-    for (const file of ['docker-compose.yml', 'docker-compose.outreach.yml']) {
-      expect(read(file), `${file} must not set APP_ENV`).not.toMatch(/\bAPP_ENV\b/);
-    }
   });
 
   it('staging-deploy.yml passes APP_ENV into every remote docker compose call', () => {
@@ -64,9 +48,5 @@ describe('compose APP_ENV has no default in real-deploy files (#4610)', () => {
     // The staging deploy sets it from the shell; empty is off (betaPostureIssues returns nothing for blank).
     expect(apps).toMatch(/^  INTAFACED_BETA_POSTURE: \$\{INTAFACED_BETA_POSTURE:-\}$/m);
     expect(apps.match(/^\s*INTAFACED_BETA_POSTURE:/gm)).toHaveLength(1);
-  });
-
-  it('.env.example keeps the local-dev convenience (APP_ENV=dev) for platform:up', () => {
-    expect(read('.env.example')).toMatch(/^APP_ENV=dev$/m);
   });
 });

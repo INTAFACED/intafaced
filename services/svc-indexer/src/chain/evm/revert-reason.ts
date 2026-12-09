@@ -47,7 +47,7 @@ const KNOWN_ERRORS = parseAbi([
 export const TRACE_NOT_READ = 'indexer.trace_unavailable';
 
 /** Longest reason kept, in characters; a longer one is cut and ends with an ellipsis. */
-export const REASON_MAX_CHARS = 256;
+const REASON_MAX_CHARS = 256;
 
 /**
  * A chain-supplied reason made safe to store and show. The message is attacker-chosen: a NUL byte would make Postgres

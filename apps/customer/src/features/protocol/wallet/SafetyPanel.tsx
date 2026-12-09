@@ -7,7 +7,7 @@ import { walletCopy } from './copy';
 import { safetyCopy } from './safety-copy';
 
 /** One "Stay safe" habit and the control it opens. Every target is a real route of the app. */
-export const SAFETY_LESSONS = [
+const SAFETY_LESSONS = [
   { id: 'address', href: '/chain' },
   { id: 'testSend', href: WALLET_SECTIONS.send },
   { id: 'book', href: WALLET_SECTIONS.addressBook },
@@ -18,7 +18,7 @@ export const SAFETY_LESSONS = [
 ] as const;
 
 /** The compromise steps, in the order they are done, each linked to its control. */
-export const COMPROMISE_STEPS = [
+const COMPROMISE_STEPS = [
   { id: 'sessions', href: WALLET_SECTIONS.sessionKeys },
   { id: 'approvals', href: WALLET_SECTIONS.approvals },
   { id: 'move', href: WALLET_SECTIONS.send },

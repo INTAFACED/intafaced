@@ -105,7 +105,7 @@ export interface WithdrawAdvanceReport {
  * One bounded pass. One withdrawal's failure is counted; the rest still run. A full page hands back a cursor so a send the
  * chain cannot resolve does not starve newer ones behind it; a short page returns null and the next pass starts again.
  */
-export async function runWithdrawAdvancePass(
+async function runWithdrawAdvancePass(
   sql: Sql,
   money: Pick<UserMoneyService, 'advanceWithdrawal'>,
   input: { batchLimit: number; after?: WithdrawAdvanceCursor | null; heldForMs?: number },

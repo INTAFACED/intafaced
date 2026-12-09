@@ -31,7 +31,7 @@ export const REPORT_FORMATS = ['csv'] as const;
 const unknownZone = () => new MerchantOpsError('pay.export_time_zone_unknown', 'bad_request');
 const badPeriod = () => new MerchantOpsError('pay.export_filter_invalid', 'bad_request');
 
-export function assertTimeZone(timeZone: string): string {
+function assertTimeZone(timeZone: string): string {
   try {
     return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
   } catch {

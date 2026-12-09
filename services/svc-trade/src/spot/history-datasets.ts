@@ -37,12 +37,12 @@ import type { Market, OrderSide } from './types.js';
 import { TradeError } from './types.js';
 
 /** Business key for a day's dataset. Rerunning the job for the same day targets this exact key. */
-export function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
+function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
   return `history:${symbol}:${kind}:${day}`;
 }
 
 /** Business key for an append-only superseding dataset linked from a correction row. */
-export function correctionDatasetKeyFor(input: {
+function correctionDatasetKeyFor(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -373,7 +373,7 @@ export interface HistoryDatasetDownload {
   readonly payloadGzip: Buffer;
 }
 
-export function safeDownloadFileName(input: {
+function safeDownloadFileName(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;

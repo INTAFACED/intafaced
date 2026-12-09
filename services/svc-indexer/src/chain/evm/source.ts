@@ -124,10 +124,7 @@ export interface EvmChainProbe {
  * balanced RPC that returns foreign logs would otherwise project them under
  * our requested hash — the race-safe request shape without a safe response.
  */
-export function assertLogsBoundToBlock(
-  logs: readonly RawLog[],
-  expected: { hash: Hex; venue: Address; height: number; rpcUrl: string },
-): void {
+function assertLogsBoundToBlock(logs: readonly RawLog[], expected: { hash: Hex; venue: Address; height: number; rpcUrl: string }): void {
   const wantHash = expected.hash.toLowerCase();
   const wantVenue = expected.venue.toLowerCase();
   for (let i = 0; i < logs.length; i++) {

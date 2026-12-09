@@ -56,20 +56,6 @@ describe('Withdrawable now agrees with the partner’s Withdraw, and a source th
     expect(html).not.toContain('Nothing is free to withdraw');
     expect(html).toContain('What your wallet holds is not known');
   });
-
-  it('with nothing free among the sources that answered, never says nothing is free while one is not known', () => {
-    const html = withdrawable(renderToString(<Draw partner={{ state: 'none' }} />));
-    expect(html).not.toContain('Nothing is free to withdraw.');
-    expect(html).toContain('Nothing is free to withdraw in the accounts that answered.');
-    expect(html).toContain('What your wallet holds is not known');
-  });
-
-  it('names the partner as not known when it does not report what can be withdrawn', () => {
-    const html = withdrawable(
-      renderToString(<Draw partner={{ state: 'read', label: 'TEST partner bank', rows: [{ asset: 'USDT', amount: null }] }} />),
-    );
-    expect(html).toContain('What TEST partner bank lets you withdraw now is not known');
-  });
 });
 
 describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', () => {

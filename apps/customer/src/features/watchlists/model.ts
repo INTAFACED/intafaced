@@ -22,7 +22,7 @@ export interface SortState {
 }
 
 /** A stable id from a name: lowercase words joined by dashes, made unique among `taken`. Never random. */
-export function slugId(name: string, taken: ReadonlySet<string>): string {
+function slugId(name: string, taken: ReadonlySet<string>): string {
   const base =
     name
       .trim()

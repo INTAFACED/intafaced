@@ -35,7 +35,7 @@ function defaultStorage(): StorageLike | null {
 }
 
 /** Keep only symbol strings, drop blanks and repeats, preserve order. */
-export function cleanFavorites(value: unknown): string[] {
+function cleanFavorites(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const out: string[] = [];

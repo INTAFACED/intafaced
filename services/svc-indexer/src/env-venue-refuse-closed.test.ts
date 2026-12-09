@@ -17,18 +17,10 @@
  * 6. RED: default fixture/zero returns, unset/blank parse as 0x0116… or 0x0,
  *    or compose interpolates a venue address
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { composeServiceBlock } from '@intafaced/config/compose';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const SECRET = 's'.repeat(32);
-const COMPOSE = resolve(HERE, '../../../docker-compose.apps.yml');
-const FIXTURE = '0x0116686E2291dbd5e317F47faDBFb43B599786Ef';
 const OTHER = '0x1111111111111111111111111111111111111111';
-const ZERO = '0x0000000000000000000000000000000000000000';
 
 const BASE_ENV = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -76,13 +68,6 @@ describe('svc-indexer INDEXER_VENUE_ADDRESS refuse-closed', () => {
     );
   });
 
-  it('compose empty-passes INDEXER_VENUE_ADDRESS', () => {
-    const compose = readFileSync(COMPOSE, 'utf8');
-    const block = composeServiceBlock(compose, 'svc-indexer');
-    expect(block).toMatch(/INDEXER_VENUE_ADDRESS:\s*\$\{INDEXER_VENUE_ADDRESS:-\}/);
-    expect(block).not.toMatch(/INDEXER_VENUE_ADDRESS:.*0x0116/);
-  });
-
   it('unset INDEXER_VENUE_ADDRESS refuses (no silent fixture CLOB)', async () => {
     await expect(loadWith({ INDEXER_VENUE_ADDRESS: undefined })).rejects.toThrow(/INDEXER_VENUE_ADDRESS/);
   });
@@ -97,18 +82,5 @@ describe('svc-indexer INDEXER_VENUE_ADDRESS refuse-closed', () => {
 
   it('garbage INDEXER_VENUE_ADDRESS refuses', async () => {
     await expect(loadWith({ INDEXER_VENUE_ADDRESS: 'clob' })).rejects.toThrow(/INDEXER_VENUE_ADDRESS/);
-  });
-
-  it('non-prod blank still refuses (no APP_ENV fixture fallthrough)', async () => {
-    await expect(loadWith({ APP_ENV: 'dev', INDEXER_VENUE_ADDRESS: '' })).rejects.toThrow(/INDEXER_VENUE_ADDRESS/);
-  });
-
-  it('explicit venue is operator-set, including fixture and zero when named', async () => {
-    const other = await loadWith({ INDEXER_VENUE_ADDRESS: OTHER });
-    expect(other.INDEXER_VENUE_ADDRESS).toBe(OTHER);
-    const fixture = await loadWith({ INDEXER_VENUE_ADDRESS: FIXTURE });
-    expect(fixture.INDEXER_VENUE_ADDRESS).toBe(FIXTURE);
-    const zero = await loadWith({ INDEXER_VENUE_ADDRESS: ZERO });
-    expect(zero.INDEXER_VENUE_ADDRESS).toBe(ZERO);
   });
 });

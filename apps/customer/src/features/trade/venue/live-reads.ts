@@ -25,7 +25,7 @@ type TradesRead = z.infer<typeof venueTradesReadSchema>;
 const level = ([price, amount]: readonly [string, string]) => ({ price, amount });
 
 /** The market's book, `depth` levels a side, from the live book. */
-export function liveBook(symbol: string, depth: number): LiveRead<VenueBookRead> {
+function liveBook(symbol: string, depth: number): LiveRead<VenueBookRead> {
   return {
     channel: { ch: 'book', market: symbol },
     apply: (read, update) =>
@@ -44,7 +44,7 @@ export function liveBook(symbol: string, depth: number): LiveRead<VenueBookRead>
 }
 
 /** The market's best bid and ask from the live book; the owner's protections stay as the door read them. */
-export function liveBest(symbol: string): LiveRead<BestRead> {
+function liveBest(symbol: string): LiveRead<BestRead> {
   return {
     channel: { ch: 'book', market: symbol },
     apply: (read, update) =>
@@ -59,7 +59,7 @@ export function liveBest(symbol: string): LiveRead<BestRead> {
 }
 
 /** Puts the live candle into the series: the same open time replaces it, a later one is added (the oldest goes). */
-export function withLiveCandle(rows: readonly VenueCandle[], update: LiveUpdate, limit: number): VenueCandle[] | undefined {
+function withLiveCandle(rows: readonly VenueCandle[], update: LiveUpdate, limit: number): VenueCandle[] | undefined {
   if (update.ch !== 'candles') return undefined;
   const { t, o, h, l, c, v } = update.candle;
   const row: VenueCandle = { openAt: new Date(t).toISOString(), openPrice: o, highPrice: h, lowPrice: l, closePrice: c, baseVolume: v };

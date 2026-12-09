@@ -84,7 +84,7 @@ export interface KeyStep {
 }
 
 /** Maps a keyboard key to a step, or null when the key does not step. */
-export function keyToStep(key: string, shift = false): KeyStep | null {
+function keyToStep(key: string, shift = false): KeyStep | null {
   switch (key) {
     case 'ArrowUp':
       return { direction: 1, ticks: shift ? 10 : 1 };

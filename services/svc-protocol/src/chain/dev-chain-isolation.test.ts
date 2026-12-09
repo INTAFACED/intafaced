@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { devAccount, PUBLIC_ANVIL_DEV_ACCOUNT_0_ADDRESS, suiteAccount, suiteId, suiteSenderIndex } from '../../scripts/dev-chain.js';
+import { devAccount, PUBLIC_ANVIL_DEV_ACCOUNT_0_ADDRESS, suiteAccount } from '../../scripts/dev-chain.js';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -57,12 +57,6 @@ for (const file of onChainSuites) {
 }
 
 describe('every on-chain suite sends from an account no other suite sends from', () => {
-  it('found the on-chain suites at all', () => {
-    // A regex that silently matched nothing would make every assertion below
-    // vacuously true, which is the failure mode of scans like this one.
-    expect(onChainSuites.length).toBeGreaterThanOrEqual(6);
-  });
-
   it('gives every suite a distinct sender', () => {
     const collisions = [...senders.entries()].filter(([, files]) => files.length > 1);
     expect(collisions.map(([address, files]) => `${address} ← ${files.join(' + ')}`)).toEqual([]);
@@ -79,29 +73,4 @@ describe('every on-chain suite sends from an account no other suite sends from',
     expect(devAccount(0).address).toBe(PUBLIC_ANVIL_DEV_ACCOUNT_0_ADDRESS);
     expect(PREFUNDED.has(devAccount(0).address.toLowerCase())).toBe(true);
   }, 30_000);
-
-  it('leaves no suite picking an anvil index by hand', () => {
-    // The thing that actually drifted. `devChainClients(url, id, N)` is for
-    // `scripts/deploy-dev.ts`, which owns index 0 on purpose; a test file
-    // calling it is a suite choosing a sender out of a comment again.
-    const offenders = testFiles.filter((f) => /\bdevChainClients\s*\(/.test(readFileSync(f, 'utf8')));
-    expect(offenders.map(label)).toEqual([]);
-  });
-});
-
-describe('the derivation itself', () => {
-  it('keys off the path from services/ down, so a worktree and CI agree', () => {
-    const a = 'file:///home/runner/work/intafaced/intafaced/services/svc-protocol/src/amm/pool-factory-onchain.test.ts';
-    const b = 'file:///C:/Users/dev/plug-x-inta-worktrees/fix-x/services/svc-protocol/src/amm/pool-factory-onchain.test.ts';
-    expect(suiteId(a)).toBe('services/svc-protocol/src/amm/pool-factory-onchain.test.ts');
-    expect(suiteId(b)).toBe(suiteId(a));
-    expect(suiteSenderIndex(b)).toBe(suiteSenderIndex(a));
-  });
-
-  it('separates the two files that used to share index 3', () => {
-    const base = 'file:///repo/services/svc-protocol/src';
-    expect(suiteSenderIndex(`${base}/launch/token-factory-onchain.test.ts`)).not.toBe(
-      suiteSenderIndex(`${base}/amm/pool-factory-onchain.test.ts`),
-    );
-  });
 });

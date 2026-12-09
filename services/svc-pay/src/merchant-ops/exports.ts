@@ -152,7 +152,7 @@ const jobView = (r: JobRow) => ({
 export type ExportJobView = ReturnType<typeof jobView>;
 
 /** Quote a CSV cell; neutralise spreadsheet formulas in free text. */
-export function csvText(value: string | null | undefined): string {
+function csvText(value: string | null | undefined): string {
   let v = value ?? '';
   if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
   return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;

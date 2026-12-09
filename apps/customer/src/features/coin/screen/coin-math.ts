@@ -106,7 +106,7 @@ export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: n
  * A listed market the exchange cannot price: its ticker is refused because no book is open for it (ETH and IFC on a
  * fresh exchange). That is "no market yet", not a fault, so there is nothing to retry and no support line to offer.
  */
-export function isUnpricedMarket(ticker: Loadable<unknown>): boolean {
+function isUnpricedMarket(ticker: Loadable<unknown>): boolean {
   if (ticker.status !== 'refused') return false;
   const kind = classifyRefusal(ticker.code);
   return kind === 'noBook' || kind === 'notFound';
@@ -124,7 +124,7 @@ export function fallbackSince(candlesMissing: boolean, rangeId: string, ticker: 
  * Which quote the page prices in. A quote whose market has no open book is skipped while another one is priced, even if it
  * was chosen; with none priced, the chosen (else first) quote is kept so the "no market" card can name it.
  */
-export function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {
+function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {
   const wanted = chosen !== null && quotes.includes(chosen) ? chosen : null;
   if (priced.length) return wanted !== null && priced.includes(wanted) ? wanted : priced[0]!;
   return wanted ?? quotes[0] ?? null;

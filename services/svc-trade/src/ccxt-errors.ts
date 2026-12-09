@@ -645,23 +645,6 @@ export function notSupported(message: string, intafacedCode: string): CcxtErrorR
 }
 
 /**
- * Throttled. `retryAfter` is in seconds and is mandatory here — CCXT's
- * throttler reads it, and a RateLimitExceeded without one makes a client guess
- * the backoff, which is how a throttle turns into a ban.
- */
-export function rateLimited(retryAfterSeconds: number, message = 'rate limit exceeded'): CcxtErrorResponse {
-  return {
-    status: 429,
-    body: {
-      code: 'RateLimitExceeded',
-      message,
-      intafacedCode: 'trade.rate_limited',
-      retryAfter: Math.max(1, Math.ceil(retryAfterSeconds)),
-    },
-  };
-}
-
-/**
  * Jurisdiction / KYC refusal from `checkAccess`. The decision code is ours
  * (`kyc.tier_required`, geo blocks); the class a bot branches on is
  * PermissionDenied — credentials fine, this principal may not trade here.
@@ -803,4 +786,3 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
 
 /** Read-only view of the mapping, for the contract test and for documentation. */
 export const CCXT_ERROR_MAPPING: Readonly<Record<TradeErrorCode, Arm>> = TRADE_ERROR_MAP;
-export const CCXT_AUTH_MAPPING: Readonly<Record<AuthErrorCode, Arm>> = AUTH_ERROR_MAP;

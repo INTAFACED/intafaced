@@ -3672,7 +3672,7 @@ export class MatchedFuturesOrders {
  * The request a split's keys name: a short digest of everything that decides its children, so the same clientOrderId
  * with another size, side, price, correction, leverage or collateral never replays or adds to the first one's children.
  */
-export function splitRequestTag(input: PlaceMatchedOrderInput): string {
+function splitRequestTag(input: PlaceMatchedOrderInput): string {
   const parts = [
     input.symbol,
     input.side,

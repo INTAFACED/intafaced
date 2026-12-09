@@ -69,7 +69,7 @@ const RAIL_KEYS = { 'rail.bank': 'rail_bank', 'rail.card': 'rail_card' } as cons
  * The exact text the person signs with their wallet to have a purchase delivered to it: svc-bank's
  * `walletDeliveryMessage`, which checks the signature against this same text.
  */
-export function walletDeliveryMessage(requestId: string, walletAddress: string): string {
+function walletDeliveryMessage(requestId: string, walletAddress: string): string {
   return [
     'INTAFACED buy to wallet',
     `Request: ${requestId.toLowerCase()}`,

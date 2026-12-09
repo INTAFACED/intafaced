@@ -118,11 +118,11 @@ function wholeMs(v: unknown, field: string): number {
 }
 
 /** The business key of one slice's venue order. */
-export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
+const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
   `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
 
 /** Whether `last` has reached the trigger, from the side of the last trade the trigger was set against. */
-export function triggerReached(trigger: Amount, above: boolean, last: Amount): boolean {
+function triggerReached(trigger: Amount, above: boolean, last: Amount): boolean {
   return above ? compare(last, trigger) >= 0 : compare(last, trigger) <= 0;
 }
 

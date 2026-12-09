@@ -9,7 +9,7 @@ export interface WatchlistView {
   widths: Partial<Record<WatchlistColumn, number>>;
 }
 
-export const DEFAULT_VIEW: WatchlistView = { sort: null, widths: {} };
+const DEFAULT_VIEW: WatchlistView = { sort: null, widths: {} };
 export const MIN_WIDTH = 64;
 export const MAX_WIDTH = 480;
 

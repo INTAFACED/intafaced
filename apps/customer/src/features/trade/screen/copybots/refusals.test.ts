@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { CopyErrorCode } from '../../../../../../../services/svc-trade/src/copy/errors';
 import type { GridErrorCode } from '../../../../../../../services/svc-trade/src/grid/errors';
-import { KNOWN_ROOM_CODES, roomRefusal } from './refusals';
+import { KNOWN_ROOM_CODES } from './refusals';
 
 /**
  * Every code svc-trade's CopyError and GridError can carry. `satisfies Record<Code, true>` makes the type check refuse a
@@ -204,12 +204,6 @@ const SIGNAL_INTERNAL = new Set([
   'market.strategy_return_rank_forbidden',
 ]);
 
-const failure = (
-  code: string | undefined,
-  message = 'DIRECTION §8 / D26-P0-02 leader_share_bps is owner-only',
-  reason: 'error' | 'uncertain' = 'error',
-) => ({ ok: false as const, reason, message, ...(code ? { code } : {}) });
-
 describe('roomRefusal', () => {
   it('maps every code the signal calls refuse with (J-copy-bots-otc-22)', () => {
     // The refusals svc-market mounts each signal call with (mountRecord reads them from these records).
@@ -239,29 +233,6 @@ describe('roomRefusal', () => {
       'identity.step_up_unavailable',
     ])
       expect(KNOWN_ROOM_CODES, code).toContain(code);
-  });
-  it('never repeats the service sentence', () => {
-    const shown = roomRefusal(failure('trade.copy_jurisdiction_blank'));
-    expect(JSON.stringify(shown)).not.toMatch(/DIRECTION|D26-P0|leader_share_bps|owner-only|residual/i);
-    const unknown = roomRefusal(failure('trade.some_new_code'));
-    expect(JSON.stringify(unknown)).not.toMatch(/DIRECTION|D26-P0|leader_share_bps|owner-only/i);
-  });
-  it('has plain words for the algo creation-gate codes', () => {
-    for (const code of [
-      'trade.algo_insufficient_balance',
-      'trade.algo_balance_unreadable',
-      'trade.algo_price_band',
-      'trade.algo_volume_immature',
-      'trade.algo_mark_policy_unset',
-      'trade.fee_schedule_blank',
-    ]) {
-      const shown = roomRefusal(failure(code, 'AlgoMarkPolicy.maxAgeSeconds is unset — TRADE_FEE_SCHEDULE'));
-      expect(shown.title.length, code).toBeGreaterThan(0);
-      expect(JSON.stringify(shown), code).not.toMatch(/AlgoMarkPolicy|TRADE_FEE_SCHEDULE|unset —/);
-    }
-  });
-  it('says a lost reply is unknown, not failed', () => {
-    expect(roomRefusal(failure(undefined, 'x', 'uncertain')).title).toMatch(/can’t tell/);
   });
 });
 

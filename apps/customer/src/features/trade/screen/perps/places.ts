@@ -14,7 +14,7 @@ import { isChartInterval } from '../desk/chart-setting';
  */
 export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | 'positions' | 'scanner' | 'chart' | null;
 
-export function placeOf(path: string): DeskPlace {
+function placeOf(path: string): DeskPlace {
   const url = new URL(path, 'http://desk.invalid');
   const pathname = url.pathname.replace(/\/+$/, '');
   if (pathname === '/trade/journal') return 'journal';

@@ -42,7 +42,7 @@ export const MARKET_MY_LISTINGS_LIST_LIMIT_UNSET = 'market.my_listings_list_limi
 export const MARKET_MY_PURCHASES_LIST_LIMIT_UNSET = 'market.my_purchases_list_limit_unset' as const;
 
 /** Owner-published public-listings page size. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertPublicListingsListLimit(limit: number | undefined): number {
+function assertPublicListingsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET, MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET);
   }
@@ -54,7 +54,7 @@ export function assertPublicListingsListLimit(limit: number | undefined): number
 }
 
 /** Owner-published my-listings page size. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertMyListingsListLimit(limit: number | undefined): number {
+function assertMyListingsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_MY_LISTINGS_LIST_LIMIT_UNSET, MARKET_MY_LISTINGS_LIST_LIMIT_UNSET);
   }

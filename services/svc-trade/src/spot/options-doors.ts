@@ -6,7 +6,7 @@ import { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET } from './opt
  * blank law or the blank fixing and write nothing. A set law and a set fixing
  * still refuse: the model is the owner's, and this service does not invent one.
  */
-export const TRADE_OPTIONS_MODEL_UNSET = 'trade.options_model_unset' as const;
+const TRADE_OPTIONS_MODEL_UNSET = 'trade.options_model_unset' as const;
 
 export interface OptionsDoorRefusal {
   readonly refused: true;

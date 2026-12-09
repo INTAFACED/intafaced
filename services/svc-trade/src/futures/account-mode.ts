@@ -11,7 +11,7 @@
  * hedge refuses `trade.position_mode_hedge_unsupported` and the read is
  * one-way with source `fixed`. The live constant is true.
  */
-export const BOOK_KEYS_MORE_THAN_ONE_PER_MARKET = true;
+const BOOK_KEYS_MORE_THAN_ONE_PER_MARKET = true;
 
 export const POSITION_MODE_UNSET = 'trade.position_mode_unset' as const;
 export const POSITION_MODE_HEDGE_UNSUPPORTED = 'trade.position_mode_hedge_unsupported' as const;

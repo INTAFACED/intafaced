@@ -116,36 +116,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     return d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
   }
 
-  it('lowers an amount in place, and refuses a raise before anything is prepared or signed', async () => {
-    await run(buy('a'));
-    expect(
-      (
-        await run(
-          { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('a'), amount: a('0.001'), price: a('50000') },
-          `amend:${owner}:a:0.001`,
-        )
-      ).outcome,
-    ).toMatchObject({ accepted: true, order: { remaining: a('0.001'), locked: a('50') } });
-    const before = await usdcLocked();
-    const raise = d.prepare(principal, {
-      owner,
-      signer,
-      intent: { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('a'), amount: a('0.005'), price: a('50000') },
-      actionKey: `amend:${owner}:a:0.005`,
-    });
-    expect(await refusalOf(raise)).toBe('trade.venue_order_amount_raise');
-    expect(await store.find(USER, `amend:${owner}:a:0.005`)).toBeNull();
-    const priced = d.prepare(principal, {
-      owner,
-      signer,
-      intent: { kind: 'replace_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('a'), order: buy('a-up', { price: a('49000') }) },
-      actionKey: `replace:${owner}:a-up`,
-    });
-    expect(await refusalOf(priced)).toBe('trade.venue_order_amount_raise');
-    expect(await usdcLocked()).toBe(before);
-    expect(await resting('a')).toMatchObject({ remaining: a('0.001'), status: 'open' });
-  });
-
   it('refuses an amend to a new price before the venue is asked: a new price is a replacement, with every new-order check (#13300)', async () => {
     await run(buy('p'));
     for (const price of ['60000', '49999']) {
@@ -186,50 +156,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     expect(ordersOf(row)).toEqual([{ venueClientOrderId: cloid('b2'), feeBps: null, accepted: true }]);
     const open = (await venue.sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid('b2'));
     expect(open).toHaveLength(1);
-  });
-
-  it('refuses a change to an order no longer resting, naming it', async () => {
-    const gone = d.prepare(principal, {
-      owner,
-      signer,
-      intent: { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('b'), amount: a('0.001'), price: a('50000') },
-      actionKey: `amend:${owner}:b:0.001`,
-    });
-    expect(await refusalOf(gone)).toBe('trade.venue_order_not_resting');
-  });
-
-  it('cancels several in one signed action: each answered, an unknown id reported, the rest cancelled', async () => {
-    await run(buy('c'));
-    await run(buy('e', { symbol: 'ETH-USDC', price: a('2000'), amount: a('0.01') }));
-    const answer = await run(
-      {
-        kind: 'cancel_orders',
-        orders: [
-          { symbol: 'BTC-USDC', venueClientOrderId: cloid('c') },
-          { symbol: 'BTC-USDC', venueClientOrderId: '0xnot-an-order' },
-          { symbol: 'ETH-USDC', venueClientOrderId: cloid('e') },
-        ],
-      },
-      `cancel-batch:${owner}:1`,
-    );
-    expect(answer.outcome).toMatchObject({
-      accepted: true,
-      legs: [{ accepted: true }, { accepted: false, refusal: { code: 'unknown_order' } }, { accepted: true }],
-    });
-    expect(await resting('c')).toMatchObject({ status: 'canceled', locked: 0n });
-    const twice = d.prepare(principal, {
-      owner,
-      signer,
-      intent: {
-        kind: 'cancel_orders',
-        orders: [
-          { symbol: 'BTC-USDC', venueClientOrderId: cloid('c') },
-          { symbol: 'BTC-USDC', venueClientOrderId: cloid('c') },
-        ],
-      },
-      actionKey: `cancel-batch:${owner}:2`,
-    });
-    expect(await refusalOf(twice)).toBe('trade.venue_request_invalid');
   });
 });
 

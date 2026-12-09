@@ -224,7 +224,7 @@ export class PatternError extends Error {
  * single-digit milliseconds for a pattern deliberately built to be as expensive
  * as the rules allow. Real field patterns are tens of states.
  */
-export const MAX_NFA_STATES = 2_000;
+const MAX_NFA_STATES = 2_000;
 
 /** No value longer than `MAX_VALUE_LENGTH` can match, so nothing above this is meaningful. */
 const MAX_REPEAT = 1_000;

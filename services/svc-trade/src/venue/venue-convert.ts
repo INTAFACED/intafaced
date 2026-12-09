@@ -410,7 +410,7 @@ const refuse = (message: string, code: UserVenueDoorCode, status: number): never
 const bad = (message: string): never => refuse(message, 'trade.venue_request_invalid', 400);
 
 /** The business key an accepted quote's one order is stored and placed under. */
-export const convertKey = (owner: string, quoteId: string) => `${CONVERT_KEY_PREFIX}${owner}:${quoteId}`;
+const convertKey = (owner: string, quoteId: string) => `${CONVERT_KEY_PREFIX}${owner}:${quoteId}`;
 /** The business key of a quote's cash leg at the partner: one leg per accepted quote. */
 export const cashLegKey = (owner: string, quoteId: string) => `convert-cash:${owner}:${quoteId}`;
 /** The coin's smallest unit the partner pays in: 6 decimal places. */

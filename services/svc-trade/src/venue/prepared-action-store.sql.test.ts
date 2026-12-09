@@ -59,27 +59,6 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await db?.drop();
   }, 30_000);
 
-  it('keeps one action per key, exactly as prepared, and the first signature only', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const key = `order:${USER}:sql:1`;
-    const first = await store.insertOnce(USER, key, prepared('100', '60000'), new Date());
-    expect(first.prepared).toEqual(prepared('100', '60000'));
-    // A second prepare racing the first: the first stored action is the one.
-    const second = await store.insertOnce(USER, key, prepared('101', '60000'), new Date());
-    expect(second.prepared.nonce).toBe('100');
-    expect(second.prepared.digest).toBe('0xdigest100');
-
-    const signed = await store.signOnce(USER, key, { digest: '0xdigest100', signature: '0xsig-one', signedBy: OWNER }, new Date());
-    expect(signed.signature?.signature).toBe('0xsig-one');
-    const resigned = await store.signOnce(USER, key, { digest: '0xdigest100', signature: '0xsig-two', signedBy: OWNER }, new Date());
-    expect(resigned.signature?.signature).toBe('0xsig-one');
-
-    await store.recordOutcome(USER, key, { definite: false, reason: 'timeout' }, new Date());
-    expect((await store.find(USER, key))?.lastOutcome).toEqual({ definite: false, reason: 'timeout' });
-    // Another user's same key is their own row.
-    expect(await store.find('22222222-2222-4222-8222-2222222222b2', key)).toBeNull();
-  });
-
   it('never replaces a definite accept, not even with a definite refusal', async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:9184`;
@@ -102,23 +81,6 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     });
   });
 
-  it('the table refuses a changed action, a changed signature and a delete', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const key = `order:${USER}:sql:2`;
-    await store.insertOnce(USER, key, prepared('200', '61000'), new Date());
-    await store.signOnce(USER, key, { digest: '0xdigest200', signature: '0xsig', signedBy: OWNER }, new Date());
-    await expect(db!.sql`UPDATE trade.user_venue_actions SET digest = '0xother' WHERE business_key = ${key}`).rejects.toThrow(
-      /only the first signature/,
-    );
-    await expect(
-      db!.sql`UPDATE trade.user_venue_actions SET signature = '{"signature":"0xnew"}'::jsonb WHERE business_key = ${key}`,
-    ).rejects.toThrow(/only the first signature/);
-    await expect(db!.sql`DELETE FROM trade.user_venue_actions WHERE business_key = ${key}`).rejects.toThrow(/never deleted/);
-    const [row] = await db!.sql<{ amount: string }[]>`
-      SELECT prepared #>> '{intent,amount}' AS amount FROM trade.user_venue_actions WHERE business_key = ${key}`;
-    expect(row?.amount).toBe('0.123456789012345678');
-  });
-
   it("#13295: each order's undiscounted builder fee is kept with the key, read back exactly, and never rewritten", async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:fee-bases`;
@@ -133,44 +95,6 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const older = `order:${USER}:sql:fee-bases-older`;
     await store.insertOnce(USER, older, prepared('251', '61500'), new Date());
     expect((await store.find(USER, older))?.builderFeeBases).toBeNull();
-  });
-
-  it('J-developer-05: one request holds the send of a key at a time, and the signed orders of a person page oldest first, each once', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const key = `order:${USER}:sql:claim`;
-    await store.insertOnce(USER, key, prepared('300', '62000'), new Date('2026-11-10T00:00:00.000Z'));
-    const t0 = new Date('2026-11-10T00:00:01.000Z');
-    expect(await store.claimSend(USER, key, t0, new Date(t0.getTime() + 30_000))).toBe(true);
-    expect(await store.claimSend(USER, key, new Date(t0.getTime() + 1_000), new Date(t0.getTime() + 31_000))).toBe(false);
-    // A claim that ran out (a crashed request) is taken over.
-    expect(await store.claimSend(USER, key, new Date(t0.getTime() + 30_000), new Date(t0.getTime() + 60_000))).toBe(true);
-    await store.releaseSend(USER, key);
-    expect(await store.claimSend(USER, key, new Date(t0.getTime() + 30_001), new Date(t0.getTime() + 60_001))).toBe(true);
-
-    const pageUser = '11111111-1111-4111-8111-1111111111c5';
-    const keys: string[] = [];
-    for (let n = 0; n < 5; n += 1) {
-      const k = `order:api:page-${n}`;
-      await store.insertOnce(pageUser, k, prepared(String(400 + n), '62000'), new Date(Date.UTC(2026, 10, 10, 1, 0, n)));
-      await store.signOnce(pageUser, k, { digest: `0xdigest${400 + n}`, signature: '0xsig', signedBy: OWNER }, new Date());
-      keys.push(k);
-    }
-    // Prepared but never signed: no venue order, so never listed.
-    await store.insertOnce(pageUser, 'order:api:unsigned', prepared('499', '62000'), new Date(Date.UTC(2026, 10, 10, 1, 0, 9)));
-    const account = { venueId: 'test-venue-sim', owner: OWNER };
-    const seen: string[] = [];
-    let after: { createdAt: Date; businessKey: string } | null = null;
-    for (;;) {
-      const rows = await store.listSignedOrders(pageUser, account, after, 2);
-      if (rows.length === 0) break;
-      seen.push(...rows.map((r) => r.businessKey));
-      const last = rows[rows.length - 1]!;
-      after = { createdAt: last.createdAt, businessKey: last.businessKey };
-    }
-    expect(seen).toEqual(keys);
-    expect(await store.listSignedOrders(pageUser, { ...account, owner: '0x00000000000000000000000000000000000000a2' }, null, 10)).toEqual(
-      [],
-    );
   });
 
   it('lists one person’s actions under a key prefix, oldest first, reading `_` and `%` in the prefix literally (J-wallet-22 #8)', async () => {

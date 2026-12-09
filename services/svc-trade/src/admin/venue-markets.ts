@@ -40,20 +40,20 @@ import {
   type ApprovalBook,
 } from './common.js';
 
-export const VENUE_LISTING_SET_ACTION = 'trade.venue_listing_set' as const;
-export const VENUE_ROUTING_SET_ACTION = 'trade.venue_routing_set' as const;
-export const VENUE_LIMITS_SET_ACTION = 'trade.venue_limits_set' as const;
-export const VENUE_DELISTING_SCHEDULE_ACTION = 'trade.venue_delisting_schedule' as const;
+const VENUE_LISTING_SET_ACTION = 'trade.venue_listing_set' as const;
+const VENUE_ROUTING_SET_ACTION = 'trade.venue_routing_set' as const;
+const VENUE_LIMITS_SET_ACTION = 'trade.venue_limits_set' as const;
+const VENUE_DELISTING_SCHEDULE_ACTION = 'trade.venue_delisting_schedule' as const;
 
 /** The approval target of a market's listing line (listing, routing and delisting share one version line). */
-export const venueListingTarget = (venueId: string, symbol: string) => `venue-listing:${venueId}:${symbol}`;
+const venueListingTarget = (venueId: string, symbol: string) => `venue-listing:${venueId}:${symbol}`;
 /** The approval target of a market's routed-order limits. */
-export const venueLimitsTarget = (venueId: string, symbol: string) => `venue-limits:${venueId}:${symbol}`;
+const venueLimitsTarget = (venueId: string, symbol: string) => `venue-limits:${venueId}:${symbol}`;
 
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
 
 /** An exact unsigned decimal in its one canonical spelling (no trailing fraction zeros), the form every hash binds. */
-export function canonicalVenueDecimal(value: string): string {
+function canonicalVenueDecimal(value: string): string {
   const [whole, frac = ''] = value.split('.');
   const f = frac.replace(/0+$/, '');
   return f === '' ? whole! : `${whole}.${f}`;
@@ -63,7 +63,7 @@ export function canonicalVenueDecimal(value: string): string {
  * A time as the canonical ISO string the hash binds, or null when it is not a real time: ISO with its zone, and every
  * field in range (no 2026-02-30, no 24:00, no +25:00), so a time never silently rolls over into another day.
  */
-export function canonicalVenueTime(value: string): string | null {
+function canonicalVenueTime(value: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value.trim());
   if (!m) return null;
   const [y, mo, d, h, mi, s] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? '0'].map(Number) as [number, number, number, number, number, number];
@@ -74,13 +74,13 @@ export function canonicalVenueTime(value: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
-export function venueListingPayloadHash(b: { venueId: string; symbol: string; opensAt: string; expectedVersion: string; reason: string }) {
+function venueListingPayloadHash(b: { venueId: string; symbol: string; opensAt: string; expectedVersion: string; reason: string }) {
   return payloadHash({ actionType: VENUE_LISTING_SET_ACTION, ...b });
 }
-export function venueRoutingPayloadHash(b: { venueId: string; symbol: string; routing: string; expectedVersion: string; reason: string }) {
+function venueRoutingPayloadHash(b: { venueId: string; symbol: string; routing: string; expectedVersion: string; reason: string }) {
   return payloadHash({ actionType: VENUE_ROUTING_SET_ACTION, ...b });
 }
-export function venueLimitsPayloadHash(b: {
+function venueLimitsPayloadHash(b: {
   venueId: string;
   symbol: string;
   maxOrderQty: string;
@@ -90,13 +90,7 @@ export function venueLimitsPayloadHash(b: {
 }) {
   return payloadHash({ actionType: VENUE_LIMITS_SET_ACTION, ...b });
 }
-export function venueDelistingPayloadHash(b: {
-  venueId: string;
-  symbol: string;
-  delistsAt: string;
-  expectedVersion: string;
-  reason: string;
-}) {
+function venueDelistingPayloadHash(b: { venueId: string; symbol: string; delistsAt: string; expectedVersion: string; reason: string }) {
   return payloadHash({ actionType: VENUE_DELISTING_SCHEDULE_ACTION, ...b });
 }
 

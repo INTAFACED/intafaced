@@ -155,7 +155,6 @@ export type TextToken = keyof typeof textStyles;
  * next to body text, and OKX measures `normal` everywhere (critic round 1, tokens table).
  */
 const trackingTight = '-0.02em';
-export const tightTextTokens: readonly TextToken[] = ['hero'];
 
 /** Radius (UI-SPEC §2.4). */
 export const radii = {
@@ -238,7 +237,7 @@ const motionDurationNames = [
  * Layout sizes in px (critic round 1, from MEASURED-TOKENS). Emitted as `--if-<key>`.
  * Plain custom properties for CSS (`var(--if-topbar-h)`), not Tailwind keys.
  */
-export const sizes = {
+const sizes = {
   'topbar-h': '48px',
   'tab-gap': '24px',
   'nav-gap': '24px',
@@ -270,7 +269,7 @@ export const sizes = {
  * The legacy stylesheet (src/tokens.css) points the other way, so whichever file loads last, both names
  * resolve to the same black and there is no reference cycle.
  */
-export const aliases = {
+const aliases = {
   base: 'var(--if-bg)',
   /** The keyboard focus ring (2 px solid). Its own name so a look can change it without changing the accent. */
   focus: 'var(--if-lime)',
@@ -287,7 +286,7 @@ export const aliases = {
  * only, so they never reach the founder console). The colour, font, text-size and spacing names went when the app
  * moved to the kit's roles (intafaced issue 14330). Write no new uses.
  */
-export const legacyVars = {
+const legacyVars = {
   '--font-weight-regular': '400',
   '--font-weight-medium': '500',
   '--font-weight-semibold': '600',
@@ -295,9 +294,6 @@ export const legacyVars = {
   '--leading-32': '32px',
   '--radius-28': '28px',
 } as const;
-
-/** Control heights in px (UI-SPEC §2.4). */
-export const controlHeights = [28, 32, 40, 48, 56] as const;
 
 /** Every custom property emitted into tokens.css, in order. */
 export function cssVars(): Record<string, string> {
@@ -343,7 +339,7 @@ export const looks = {
 } as const satisfies Record<string, Partial<Record<TokenName, string>>>;
 
 export type LookId = keyof typeof looks;
-export const defaultLook: LookId = 'black-lime';
+const defaultLook: LookId = 'black-lime';
 
 /** CSS is written with lowercase hex (what prettier produces), TS keeps the spec's uppercase. */
 export const cssValue = (v: string): string => v.replace(/#[0-9A-Fa-f]{3,8}\b/g, (m) => m.toLowerCase());

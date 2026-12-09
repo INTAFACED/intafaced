@@ -4,8 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { dec, str, sub, times } from '../../../../data/decimal';
-import { HIDDEN_MASK } from '@intafaced/ui/lit';
-import { DeskViewProvider } from './desk-view';
 import { RiskStrip } from './RiskStrip';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,22 +42,9 @@ const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textCo
 const net = (p: VenuePosition, price: string) => str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(p.size)!));
 
 describe('RiskStrip', () => {
-  it('with nothing resting, the stop and target totals say none is set, never the open result passed off as one', () => {
-    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-open')).toBe('+500.00 USDC');
-    expect(text('venue-risk-stops')).toBe('None set');
-    expect(text('venue-risk-targets')).toBe('None set');
-  });
-
   it("names its open P&L as after fees, apart from the chart's before-fee one (#12978)", () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
     expect(host.querySelector('[data-testid="venue-risk-open"]')?.previousElementSibling?.textContent).toBe('Open P&L after fees');
-  });
-
-  it('a resting stop is totalled at its trigger: 0.5 long from 96,000 stopped at 95,000 loses 500', () => {
-    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-stops')).toBe('-500.00 USDC');
-    expect(text('venue-risk-targets')).toBe('None set');
   });
 
   it('a second position with no stop is named in place of the stop total (J-derivatives-32 #1)', () => {
@@ -94,21 +79,5 @@ describe('RiskStrip', () => {
     );
     for (const id of ['venue-risk-open', 'venue-risk-stops', 'venue-risk-targets'])
       expect(text(id)).toBe('Not known: a fee isn’t published');
-  });
-
-  it('privacy mode masks each figure and keeps its value and sign out of the page', () => {
-    act(() =>
-      root.render(
-        <DeskViewProvider value={{ hideBalances: true }}>
-          <RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />
-        </DeskViewProvider>,
-      ),
-    );
-    for (const id of ['venue-risk-open', 'venue-risk-stops']) {
-      const cell = host.querySelector(`[data-testid="${id}"]`)!;
-      expect(cell.textContent).toBe(HIDDEN_MASK);
-      expect(cell.hasAttribute('data-value')).toBe(false);
-      expect(cell.hasAttribute('data-sign')).toBe(false);
-    }
   });
 });

@@ -165,7 +165,7 @@ export function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: st
   return `venue:${owner.toLowerCase()}:${filledAt.getTime()}:${venueFillId}`;
 }
 
-export function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
+function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
   const m = /^venue:(0x[0-9a-f]{40}):(\d{1,15}):(.+)$/.exec(id.trim());
   if (!m) return null;
   return { owner: m[1]!, at: new Date(Number(m[2])), venueFillId: m[3]! };
@@ -176,7 +176,7 @@ export const isVenueLeaderFillId = (id: string) => parseVenueLeaderFillId(id) !=
 /** The business key a copy of one leader fill is sent once under, on the venue. */
 export const venueMirrorKey = (followId: string, clientOrderId: string) => `copy-mirror:${followId}:${clientOrderId}`;
 /** The key of a close-all's close of one copied position. */
-export const venueFlattenKey = (followId: string, leaderFillId: string) => `copy.flatten:${followId}:${leaderFillId}`;
+const venueFlattenKey = (followId: string, leaderFillId: string) => `copy.flatten:${followId}:${leaderFillId}`;
 
 /** Stored keys of `prefix`, each its own close of `leaderFillId`: the key itself, a part (`:<qty>`) or a later try (`#n`). */
 function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVenueAction[] {

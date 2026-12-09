@@ -42,13 +42,6 @@ export type GalleryState = (typeof galleryStates)[number];
 /** The clock every gallery frame uses, so shots repeat byte for byte. */
 const NOW = new Date('2026-10-26T10:47:00Z');
 
-export const HOLDINGS = [
-  { assetId: 'GBP', amount: '5460.12' },
-  { assetId: 'BTC', amount: '0.0712' },
-  { assetId: 'ETH', amount: '0.8' },
-  { assetId: 'USDC', amount: '1250.00' },
-] as const;
-
 const gbp = (value: string) => ({ value, asset: 'GBP', test: true });
 
 const SENT: Movement = {

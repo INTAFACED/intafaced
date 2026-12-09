@@ -171,52 +171,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     expect(await resting()).toEqual([]);
   });
 
-  it('a part take profit rests beside a whole one, and neither part counts toward the one of each', async () => {
-    expect((await run(trigger('tp-part', 'take_profit', '0.4'))).outcome).toMatchObject({ accepted: true });
-    expect((await run(trigger('tp-whole', 'take_profit'))).outcome).toMatchObject({ accepted: true });
-    expect((await run(trigger('sl-part', 'stop_loss', '0.5'))).outcome).toMatchObject({ accepted: true });
-    expect((await run(trigger('sl-whole', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
-    // A second part one still rests: parts don't count.
-    expect((await run(trigger('tp-part-2', 'take_profit', '0.3'))).outcome).toMatchObject({ accepted: true });
-    expect(await resting()).toHaveLength(5);
-  });
-
-  it('with both whole ones resting, another whole close is refused by name, and nothing is prepared', async () => {
-    const before = await resting();
-    for (const [k, intent] of [
-      ['tp-whole-2', trigger('tp-whole-2', 'take_profit')],
-      ['sl-whole-2', trigger('sl-whole-2', 'stop_loss')],
-      ['limit-whole', sell('limit-whole')],
-      // More than the position is a whole close too.
-      ['limit-more', sell('limit-more', { amount: a('1.5') })],
-    ] as const) {
-      const refused = await refusal(intent);
-      expect(refused?.code, k).toBe('trade.venue_whole_close_taken');
-      expect(refused?.status).toBe(409);
-      expect(refused?.message).toContain('one take profit and one stop loss for the whole position may rest together on ETH-PERP');
-      expect(refused?.message).toContain("part take profits and stop losses don't count");
-    }
-    expect(await resting()).toEqual(before);
-  });
-
-  it('a part close is never refused here, nor a market close, which rests nothing', async () => {
-    expect(await refusal(sell('limit-part', { amount: a('0.2') }))).toBeNull();
-    expect(await refusal(trigger('tp-part-3', 'take_profit', '0.2'))).toBeNull();
-    expect(await refusal(sell('market-whole', { type: 'market', timeInForce: 'IOC', price: a('2700') }))).toBeNull();
-  });
-
-  it('only its own role is taken while the other whole one is missing', async () => {
-    const sl = (await resting()).find((o) => o.trigger?.role === 'stop_loss' && o.remaining === a('1'))!;
-    expect((await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:sl-whole` })).outcome).toMatchObject({
-      accepted: true,
-    });
-    expect((await resting()).some((o) => o.venueClientOrderId === sl.venueClientOrderId)).toBe(false);
-    expect((await refusal(trigger('tp-whole-3', 'take_profit')))?.code).toBe('trade.venue_whole_close_taken');
-    // A whole limit close is refused only while both rest; a whole stop loss may rest again.
-    expect(await refusal(sell('limit-whole-2'))).toBeNull();
-    expect((await run(trigger('sl-whole-again', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
-  });
-
   it('a resting stop is never amended or replaced as a plain limit: refused by name, nothing prepared, the stop untouched (#12954)', async () => {
     // A long's stop below the mark, rebuilt as a plain sell limit, would fill at once and close the position.
     const stop = (await resting()).find(

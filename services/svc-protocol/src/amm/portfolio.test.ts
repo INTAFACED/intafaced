@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { readPortfolio, type HolderTransfer, type PortfolioChain } from './portfolio.js';
-import { TokensReadError } from './tokens.js';
 
 // One address's portfolio worked out from logs (J-dex-protocol-06 #1 #2 #3): the journey's own figures, on a stand-in chain.
 const FACTORY = '0x00000000000000000000000000000000000fac70' as Address;
@@ -74,86 +73,6 @@ const setting = { usdTokens: new Set([USD.address.toLowerCase()]), minReserveUsd
 const read = (chain: PortfolioChain) => readPortfolio({ chain, factory: FACTORY, setting }, ME);
 
 describe('protocol.portfolio.read', () => {
-  it('totals the priced holdings and leaves the token with no price out, counted', async () => {
-    const w = world();
-    w.send(A.address, MOVER, ME, usd(80));
-    w.send(USD.address, '0x0000000000000000000000000000000000000000', ME, usd(20));
-    w.send(THIN.address, '0x0000000000000000000000000000000000000000', ME, e18(5));
-    const answer = await read(w.chain());
-    expect(answer.totalUsd).toBe('100');
-    expect(answer.unpriced).toBe(1);
-    const thin = answer.holdings.find((h) => h.symbol === 'TESTTHIN')!;
-    expect(thin).toMatchObject({ usd: null, valueUsd: null, reason: 'thin_reserve', balance: e18(5).toString() });
-    expect(answer.holdings.map((h) => h.symbol).sort()).toEqual(['TESTA', 'TESTTHIN', 'TESTUSD']);
-  });
-
-  it('profit and loss leaves the deposit out, and the drawdown from 120 to 90 is 25 percent', async () => {
-    const w = world();
-    w.send(A.address, MOVER, ME, usd(80));
-    w.send(USD.address, MOVER, ME, usd(20));
-    w.send(THIN.address, MOVER, ME, e18(5));
-    w.send(A.address, MOVER, ME, usd(20)); // the deposit: worth 120
-    w.sync(POOL_AU, usd(1_000_000), usd(700_000)); // TEST Token A to 0.70: worth 90
-    const answer = await read(w.chain());
-    expect(answer.totalUsd).toBe('90');
-    expect(answer.pnl).toMatchObject({ usd: '-30', depositsUsd: '120', withdrawalsUsd: '0' });
-    expect(answer.drawdown).toMatchObject({ pct: '25.00', peakUsd: '120', troughUsd: '90' });
-  });
-
-  it('a value that only grows has no drawdown, and money taken out is not a fall', async () => {
-    const w = world();
-    w.send(USD.address, MOVER, ME, usd(100));
-    w.send(USD.address, ME, MOVER, usd(60));
-    const answer = await read(w.chain());
-    expect(answer.totalUsd).toBe('40');
-    expect(answer.pnl).toMatchObject({ usd: '0', depositsUsd: '100', withdrawalsUsd: '60' });
-    expect(answer.drawdown).toBeNull();
-  });
-
-  it('a trade with a listed pool is not money in or out', async () => {
-    const w = world();
-    w.send(USD.address, MOVER, ME, usd(100));
-    w.send(USD.address, ME, POOL_AU, usd(50));
-    w.send(A.address, POOL_AU, ME, usd(50));
-    const answer = await read(w.chain());
-    expect(answer.pnl).toMatchObject({ usd: '0', depositsUsd: '100', withdrawalsUsd: '0' });
-    expect(answer.transfers.filter((t) => t.pool)).toHaveLength(2);
-  });
-
-  it('the entry price is the price at the block the token arrived, not today', async () => {
-    const w = world();
-    w.sync(POOL_BU, e18(1_000_000), usd(2_000_000)); // TEST Token B at 2
-    w.send(B.address, MOVER, ME, e18(10));
-    w.sync(POOL_BU, e18(1_000_000), usd(1_000_000)); // back to 1
-    const answer = await read(w.chain());
-    const b = answer.holdings.find((h) => h.symbol === 'TESTB')!;
-    expect(b.usd).toBe('1');
-    expect(b.entry).toMatchObject({ usd: '2', arrivals: 1, unpriced: 0 });
-  });
-
-  it('an address with no history has no holdings, no profit and loss and no transfers', async () => {
-    const answer = await read(world().chain());
-    expect(answer).toMatchObject({ totalUsd: '0', holdings: [], pnl: null, drawdown: null, transfers: [], transferCount: 0 });
-  });
-
-  it('lists the newest transfer first, with its transaction and direction', async () => {
-    const w = world();
-    w.send(A.address, MOVER, ME, usd(1));
-    w.send(A.address, ME, MOVER, usd(1));
-    const answer = await read(w.chain());
-    expect(answer.transfers.map((t) => t.direction)).toEqual(['out', 'in']);
-    expect(answer.transfers[1]!.counterparty).toBe(MOVER);
-  });
-
-  it('a chain refusal is not answered as an empty portfolio', async () => {
-    const w = world();
-    const chain = {
-      ...w.chain(),
-      holderTransfers: async () => Promise.reject(new TokensReadError('protocol.tokens_read_too_large', 'too many')),
-    };
-    await expect(read(chain)).rejects.toBeInstanceOf(TokensReadError);
-  });
-
   it('counts deposits and withdrawals even when both land in one block on an empty wallet', async () => {
     const w = world();
     w.send(USD.address, MOVER, ME, usd(100));

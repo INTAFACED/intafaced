@@ -22,13 +22,13 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
  * the env schema can import it without booting the service.
  */
 
-export const INVITE_BYTES = 20;
-export const INVITE_CANONICAL_LENGTH = 32;
-export const INVITE_GROUP_SIZE = 4;
+const INVITE_BYTES = 20;
+const INVITE_CANONICAL_LENGTH = 32;
+const INVITE_GROUP_SIZE = 4;
 /** Hours between generating the codes and their expiry. */
 export const INVITE_TTL_HOURS = 72;
 /** How many invites exist: one per founder. */
-export const FOUNDER_INVITE_COUNT = 2;
+const FOUNDER_INVITE_COUNT = 2;
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const CANONICAL = new RegExp(`^[A-Z2-7]{${INVITE_CANONICAL_LENGTH}}$`);
@@ -43,7 +43,7 @@ export interface FounderEnrolmentConfig {
 }
 
 /** RFC 4648 base32 (no padding) of `bytes`. */
-export function base32(bytes: Uint8Array): string {
+function base32(bytes: Uint8Array): string {
   let bits = 0;
   let value = 0;
   let out = '';
@@ -64,12 +64,12 @@ export function canonicalInvite(code: string): string {
   return code.replace(/[\s-]/g, '').toUpperCase();
 }
 
-export function isCanonicalInvite(canonical: string): boolean {
+function isCanonicalInvite(canonical: string): boolean {
   return CANONICAL.test(canonical);
 }
 
 /** `ABCD-EFGH-…` for typing. */
-export function groupInvite(canonical: string): string {
+function groupInvite(canonical: string): string {
   const groups: string[] = [];
   for (let i = 0; i < canonical.length; i += INVITE_GROUP_SIZE) groups.push(canonical.slice(i, i + INVITE_GROUP_SIZE));
   return groups.join('-');

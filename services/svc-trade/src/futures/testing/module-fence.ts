@@ -21,20 +21,6 @@ function srcFile(path: string): string {
 
 const specifier = (path: string) => (path.startsWith('@') ? path : srcFile(path));
 
-/** `@intafaced/ledger-client` at its root and at every subpath its package exports: refuse all of them to refuse it. */
-export const LEDGER_CLIENT_ENTRIES = [
-  '@intafaced/ledger-client',
-  '@intafaced/ledger-client/money',
-  '@intafaced/ledger-client/recipes',
-  '@intafaced/ledger-client/testing',
-  '@intafaced/ledger-client/testing/ledger-door',
-  '@intafaced/ledger-client/testing/saga',
-  '@intafaced/ledger-client/history-page',
-  '@intafaced/ledger-client/post-recipe',
-  '@intafaced/ledger-client/operator-reverse',
-  '@intafaced/ledger-client/gate',
-] as const;
-
 export interface FenceAnswer {
   /** Each refused module that was asked for while the entry loaded. */
   reached: string[];

@@ -56,15 +56,15 @@ const OPEN_AT_VENUE = new Set<VenueOrder['status']>(['pending', 'open', 'partial
  * this long after the placing claim. Not a business TTL: a shorter
  * PAY_CONVERSION_PLACING_MAX_AGE_MS cannot undercut it.
  */
-export const CONVERSION_ABSENT_FLOOR_MS = 15 * 60 * 1000;
+const CONVERSION_ABSENT_FLOOR_MS = 15 * 60 * 1000;
 /** Second miss must be at least this long after the miss stored on the proposal. */
 const ABSENT_LOOK_GAP_MS = 5 * 60 * 1000;
 /**
  * History search around `placing_at`. Binance accepts an order only inside
  * recvWindow of the request, so a wider scan is not where a late fill can be.
  */
-export const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
-export const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
+const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
+const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
 /**
  * How often the process wakes the late-fill sweep. The per-row wait is the
  * jittered backoff in `late-fill-schedule.ts`. A venue error does not stamp
@@ -232,7 +232,7 @@ function orderView(row: OrderRow): ConversionOrder {
  * Settlement uuid without dashes, then the attempt in base 36.
  * Binance and Bybit both refuse a client id longer than 36 characters.
  */
-export function conversionClientOrderId(settlementId: string, attempt: number): string {
+function conversionClientOrderId(settlementId: string, attempt: number): string {
   const bare = settlementId.replace(/-/g, '').toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(bare) || !Number.isInteger(attempt) || attempt < 1) {
     throw new ConversionError('pay.conversion_client_id_invalid', 'BAD_REQUEST');

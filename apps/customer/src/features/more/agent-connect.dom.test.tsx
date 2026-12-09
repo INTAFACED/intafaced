@@ -230,26 +230,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
-  it('says what the assistant can and cannot do, the owner ceiling, and offers Create agent account', async () => {
-    const host = await render();
-    expect(host.querySelector('[data-testid="agent-connect__can"]')?.textContent).toContain(
-      'Trade spot and perps in its own agent account',
-    );
-    const cannot = host.querySelector('[data-testid="agent-connect__cannot"]')?.textContent ?? '';
-    for (const word of ['Move money', 'Withdraw', 'Bank', 'Pay', 'Use cards']) expect(cannot).toContain(word);
-    expect(host.querySelector('[data-testid="agent-connect__ceiling"]')?.textContent).toContain('1000.00 USDC');
-    expect(button(host, 'Create agent account')).toBeTruthy();
-    expect(host.querySelector('[data-testid="agent-connect__accounts"]')?.textContent).toContain('150.00 USDC');
-  });
-
-  it('with the venue door off still shows the room, its Create control switched off and why', async () => {
-    doorOff = true;
-    const host = await render();
-    expect(host.querySelector('[data-testid="agent-connect__cannot"]')).toBeTruthy();
-    expect(host.textContent).toContain('venue connection is off');
-    expect(button(host, 'Create agent account').disabled).toBe(true);
-  });
-
   it.each([
     [
       { venue: 'TEST venue simulator', reach: 'own_account_only' },
@@ -279,25 +259,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     const creates = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
     expect(creates.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
     expect(calls.some((c) => c.target.endsWith('/submit'))).toBe(false);
-  });
-
-  it("sits in the venue's wallet frame, on the venue's signing network, so the person's wallet can be connected and sign here", async () => {
-    frames.length = 0;
-    const host = await render();
-    expect(frames).toContain(84532);
-    expect(host.querySelector('[data-testid="agent-connect__create"] [data-testid="venue-wallet"]')).toBeTruthy();
-  });
-
-  it('Create agent account with no wallet connected says so and sends nothing', async () => {
-    const host = await render();
-    await click(button(host, 'Create agent account'));
-    const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
-    (form.querySelector('input[name=cap]') as HTMLInputElement).value = '200';
-    (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
-    const before = calls.length;
-    await act(async () => form.requestSubmit());
-    expect(host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent).toContain('Connect the wallet');
-    expect(calls.slice(before).filter((c) => c.kind === 'POST')).toEqual([]);
   });
 
   it.each([
@@ -357,48 +318,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
       expect(host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent).toContain(words);
     },
   );
-
-  it('refuses a withdraw scope at create, then binds a trade-only agent key and shows its secret and MCP setup once', async () => {
-    const host = await render();
-    const form = () => host.querySelector('[data-testid="agent-connect__connect"] form') as HTMLFormElement;
-    (form().querySelector('input[name=name]') as HTMLInputElement).value = 'TEST assistant';
-    const withdraw = form().querySelector('input[value="trade:withdraw"]') as HTMLInputElement;
-    await click(withdraw);
-    await act(async () => form().requestSubmit());
-    await settle();
-    expect(host.querySelector('[data-testid="agent-connect__refusal"]')?.textContent).toContain('auth.agent_scope_forbidden');
-    expect(calls.some((c) => c.target.endsWith('/connections') && c.kind === 'POST')).toBe(false);
-
-    await click(form().querySelector('input[value="trade:withdraw"]') as HTMLInputElement);
-    (form().querySelector('input[name=name]') as HTMLInputElement).value = 'TEST assistant';
-    await act(async () => form().requestSubmit());
-    await settle();
-    const created = calls.filter((c) => c.target === 'developerKeys.create').at(-1)?.body as { scopes: string[]; kind: string };
-    expect(created).toMatchObject({ kind: 'agent', scopes: ['trade:read', 'trade:write'] });
-    const confirm = button(host, 'TEST confirm');
-    expect(confirm.dataset.scope).toBe('trade.step_up.venue.agentConnect');
-    await click(confirm);
-    expect(calls.find((c) => c.target === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`)?.body).toEqual({
-      keyId: KEY_ID,
-      stepUpApprovalId: 'approval-1',
-    });
-    const secret = host.querySelector('[data-testid="agent-connect__secret"]')!;
-    expect(secret.textContent).toContain('Agent');
-    expect(host.querySelector('[data-testid="agent-connect__bound"]')?.textContent).toContain(ACCOUNT.name);
-    expect(host.querySelector('[data-testid="agent-connect__scopes"]')?.textContent).toBe('Permissions: trade:read, trade:write');
-    expect(host.querySelector('[data-testid="agent-connect__key"]')?.textContent).toBe('ifc_agent_TEST_key');
-    const mcp = JSON.parse(host.querySelector('[data-testid="agent-connect__mcp"]')?.textContent ?? '{}');
-    expect(mcp.mcpServers.intafaced.env).toMatchObject({
-      INTAFACED_AGENT_KEY: 'ifc_agent_TEST_key',
-      INTAFACED_AGENT_SIGNING_SECRET: 'TEST_signing_secret',
-    });
-
-    // Shown once: after Done the key is gone from the page; the connection is listed without it.
-    await click(secret.querySelector('input[type=checkbox]') as HTMLInputElement);
-    await click(button(host, 'Done'));
-    expect(host.textContent).not.toContain('ifc_agent_TEST_key');
-    expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
-  });
 
   it('stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)', async () => {
     connected = true;

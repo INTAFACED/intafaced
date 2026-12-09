@@ -15,14 +15,7 @@ import { FuturesError, PositionService, type OpenPositionInput } from './positio
 import { UNSUPPORTED_COLLATERAL_CLASS, checkCollateralClassForMargin, type MarginModeRefuseCode } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET, readOwnerHaircutBps, requireOwnerHaircutBps } from './haircut-credit.js';
 
-export {
-  HAIRCUT_CREDIT_SHORT,
-  HAIRCUT_UNSET,
-  collateralCredit,
-  decideOpenCredit,
-  readOwnerHaircutBps,
-  requireOwnerHaircutBps,
-} from './haircut-credit.js';
+export { HAIRCUT_UNSET, readOwnerHaircutBps } from './haircut-credit.js';
 export type { OpenCreditDecision } from './haircut-credit.js';
 
 export const MARGIN_IS_NOT_A_LOAN = 'trade.margin_is_not_a_loan' as const;

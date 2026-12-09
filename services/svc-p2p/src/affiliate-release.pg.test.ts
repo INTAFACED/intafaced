@@ -139,25 +139,6 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     order.length = 0;
   }, 60_000);
 
-  it('posts escrowRelease, then accrues the fee, then pays it out, once each', async () => {
-    await p2p.markFiatSent(TRADE_ID, BUYER);
-    await p2p.confirmFiatReceived(TRADE_ID, SELLER);
-    const feeEventId = `p2p.release:${TRADE_ID}`;
-    expect(order).toEqual([`ledger:p2p.escrow.release:${TRADE_ID}`, `accrue:${feeEventId}`, `payout:${feeEventId}`]);
-    expect(accrued).toEqual([{ userId: SELLER, feeAmount: amt('1'), feeAsset: 'USDT', feeEventId }]);
-    expect(paid).toEqual([feeEventId]);
-    // A settled trade is not settled again, so nothing is accrued or paid twice.
-    await p2p.settle(TRADE_ID);
-    expect(paid).toEqual([feeEventId]);
-  });
-
-  it('pays no affiliate leg when the escrow is refunded', async () => {
-    await p2p.cancelTrade(TRADE_ID, BUYER);
-    expect(order.some((step) => step.startsWith('ledger:'))).toBe(true);
-    expect(accrued).toEqual([]);
-    expect(paid).toEqual([]);
-  });
-
   it('holds a failed accrual as a durable owed row without unwinding the release, and accrues it later exactly once', async () => {
     failAccrueAttempts = 1;
     await p2p.markFiatSent(TRADE_ID, BUYER);

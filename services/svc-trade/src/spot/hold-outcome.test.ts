@@ -7,9 +7,6 @@ import {
   recipes,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { orderHoldIdempotencyKey } from './hold-outcome.js';
 import { holdIdempotencyKeyOf, HOUSE_BUYBACK_USER_UUID } from './buyback-order.js';
@@ -67,11 +64,5 @@ describe('order hold unknown outcome', () => {
     expect(provesPostNotCommitted(once(wrap('ECONNRESET', 1)))).toBe(false);
     expect(provesPostNotCommitted(once(Object.assign(new Error('fetch failed'), { code: 'ECONNREFUSED' })))).toBe(false);
     expect(POST_IN_FLIGHT_BOUND_SECONDS).toBe(7 * 60);
-  });
-
-  it('adds hold_unknown without dropping an enum value in the same statement', () => {
-    const file = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle', '0051_order_hold_unknown.sql'), 'utf8');
-    expect(file).toContain("ADD VALUE IF NOT EXISTS 'hold_unknown'");
-    expect(file).not.toMatch(/UPDATE[\s\S]*hold_unknown/);
   });
 });

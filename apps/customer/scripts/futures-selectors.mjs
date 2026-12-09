@@ -22,7 +22,7 @@ export const LIST = join(ROOT, 'apps/customer/scripts/futures-selectors.json');
 
 /** The factory's tester walk, in the factory repo. */
 const TESTER = ['tooling/beta/tester.mjs', 'tooling/beta/ready.mjs'];
-export const TESTER_PREFIX = 'project-state:';
+const TESTER_PREFIX = 'project-state:';
 
 const LOCATORS = new Set(['getByTestId', 'getByRole', 'getByLabel', 'getByText', 'getByPlaceholder', 'getByTitle']);
 const KIND_OF = {
@@ -108,7 +108,7 @@ const propOf = (obj, key) =>
     : undefined;
 
 /** Test ids and element ids a CSS selector string names. */
-export function cssNames(selector) {
+function cssNames(selector) {
   const out = [];
   for (const m of selector.matchAll(/\[data-testid\s*([~^$*|]?=)\s*["']?([^"'\]]+)["']?\s*\]/g))
     out.push({ kind: 'testid', name: m[1] === '=' ? m[2] : `[${m[1]}${m[2]}]` });
@@ -119,7 +119,7 @@ export function cssNames(selector) {
 }
 
 /** Every name one source file reads, as `{ kind, role?, name? }` (unsorted, may repeat). */
-export function namesIn(src, file = 'file.mjs', imported = {}) {
+function namesIn(src, file = 'file.mjs', imported = {}) {
   const { program, errors } = parseSync(file, src);
   if (errors.length > 0) throw new Error(`${file}: ${errors[0].message}`);
   const consts = constantsOf(program, imported);
@@ -192,7 +192,7 @@ function importedConstants(src, file, read) {
 const key = (e) => `${e.kind}\u0000${e.role ?? ''}\u0000${e.name ?? ''}`;
 
 /** One sorted list: each distinct name once, with the sources that read it. */
-export function merge(perSource) {
+function merge(perSource) {
   const by = new Map();
   for (const [source, entries] of Object.entries(perSource))
     for (const e of entries) {
@@ -258,12 +258,6 @@ export function build({ root = ROOT, projectState, previous } = {}) {
 
 /** The list's text as checked in: JSON in the repo's Prettier format, so `pnpm format` leaves it as written. */
 export const render = async (list) => format(JSON.stringify(list), { ...(await resolveConfig(LIST)), parser: 'json', filepath: LIST });
-
-/** The names a list misses from another: what the new desk would fail to render. */
-export function missing(want, have) {
-  const got = new Set(have.entries.map(key));
-  return want.entries.filter((e) => !got.has(key(e)));
-}
 
 async function main(argv) {
   const write = argv.includes('--write');

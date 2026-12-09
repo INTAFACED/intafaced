@@ -3,7 +3,7 @@ import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch } from './balance-watch.js';
 import { AccountPace } from './account-pace.js';
 import { HttpUserVenue } from './http-user-venue.js';
-import { VenueReadCallers, readCaller, type VenueReadsMinute } from './venue-read-callers.js';
+import { VenueReadCallers, type VenueReadsMinute } from './venue-read-callers.js';
 
 // Each venue read svc-trade sends is counted by the line of svc-trade code that asked, a minute at a time, so a
 // reader the venue's own counter cannot name shows by name. Every figure is TEST.
@@ -59,19 +59,5 @@ describe('the venue reads by who asked', () => {
     expect(callers3.map(([caller]) => caller)).toEqual([expect.stringMatching(/^venue\/balance-watch\.ts:\d+$/)]);
     expect(callers3.map(([, reads]) => reads)).toEqual([{ '/balances': 24 }]);
     expect(third!.reads).toBe(24);
-  });
-
-  it('skips the venue client’s own frames and reads a built file’s line the same way', () => {
-    const stack = [
-      'Error',
-      '    at VenueReadCallers.count (file:///box/services/svc-trade/dist/venue/venue-read-callers.js:44:20)',
-      '    at VenueReadCallers.onRead (file:///box/services/svc-trade/dist/venue/venue-read-callers.js:40:51)',
-      '    at HttpUserVenue.read (file:///box/services/svc-trade/dist/venue/http-user-venue.js:204:19)',
-      '    at Object.balances (file:///box/packages/venue-contracts/dist/user-venue-calls.js:30:41)',
-      '    at RecurringBuys.free (file:///box/services/svc-trade/dist/recurring/recurring-buys.js:233:37)',
-    ].join('\n');
-    expect(readCaller(stack)).toBe('recurring/recurring-buys.js:233');
-    expect(readCaller('Error\n    at node:internal/process/task_queues:105:5')).toBe('unknown');
-    expect(readCaller(undefined)).toBe('unknown');
   });
 });

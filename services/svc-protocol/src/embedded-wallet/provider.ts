@@ -372,7 +372,7 @@ function readWallet(body: unknown): ProviderWallet | null {
  * The labelled TEST provider's server-side adapter. It speaks to the TEST provider process's `/server/*` routes over
  * loopback. The process holds every TEST key itself (memory and its own state file), never in a svc-* database or log.
  */
-export function testProviderAdapter(
+function testProviderAdapter(
   origin: string,
   fetcher: typeof fetch = fetch,
   offers: { export: boolean } = { export: true },

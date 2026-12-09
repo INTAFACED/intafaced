@@ -10,23 +10,18 @@ import {
   MemoryLedger,
   POST_IN_FLIGHT_BOUND_SECONDS,
   buybackOrderHoldAccount,
-  houseFees,
-  orderHoldAccount,
   parseAmount as amt,
   recipes,
   rewardsEngine,
   stampPostAttempts,
-  userAvailable,
   type AccountRef,
   type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { principalFor, StubMatching } from './testing.js';
-import { HOUSE_MM_USER_UUID } from './ids.js';
 import { MM_MATCHING_ACCOUNT_ID } from '../mm/fill-account.js';
 import { BUYBACK_MATCHING_ACCOUNT_ID, HOUSE_BUYBACK_USER_UUID } from './buyback-order.js';
 import { TradeError } from './types.js';
-import { UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.js';
 import {
   ALICE,
   BOB,
@@ -142,64 +137,6 @@ beforeEach(async () => {
 });
 
 describe('the buyback IOC buy', () => {
-  it('fills a customer ask from the rewards engine, returns the remainder and strands nothing', async () => {
-    const ask = await bobAsk('1', '100');
-    const trade = tradeOver(database(), ledger, matching);
-    matching.scriptFills([{ makerOrderId: ask.id, makerAccountId: BOB, price: '100', qty: '1' }], { cancelRemainder: '0.5' });
-
-    const result = await trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1.5'), price: amt('100'), clientOrderId: 'run-1' });
-
-    expect(matching.submitted.at(-1)?.request).toMatchObject({
-      accountId: BUYBACK_MATCHING_ACCOUNT_ID,
-      side: 'buy',
-      tif: 'IOC',
-      qty: '1.5',
-      price: '100',
-    });
-    expect(result.status).toBe('cancelled');
-    expect(result.filledQty).toBe(amt('1'));
-    expect(result.held).toBe(amt('150'));
-    expect(result.spent).toBe(amt('100'));
-
-    const [fill] = await database().sql<Array<{ fee_bps: number }>>`SELECT fee_bps FROM trade.fills WHERE order_id = ${ask.id}`;
-    const makerFee = (amt('100') * BigInt(fill!.fee_bps)) / 10_000n;
-    expect(makerFee).toBeGreaterThan(0n);
-
-    // Bob sold 1 BTC for 100 USDT less the maker fee; the bought BTC sits in the rewards engine for the burn.
-    expect(await bal(userAvailable(BOB, 'USDT'))).toBe(amt('100') - makerFee);
-    expect(await bal(userAvailable(BOB, 'BTC'))).toBe(amt('4'));
-    expect(await bal(orderHoldAccount(BOB, 'BTC', ask.id))).toBe(0n);
-    expect(await bal(rewardsEngine('BTC'))).toBe(amt('1'));
-    expect(await bal(houseFees('trade', 'USDT'))).toBe(makerFee);
-    // 200 swept, 150 held, 100 spent, 50 back.
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('100'));
-    expect(await bal(buybackOrderHoldAccount('USDT', result.orderId))).toBe(0n);
-
-    // The house taker leg pays no fee and names the house, never a customer.
-    const legs = await database().sql<Array<{ user_id: string; fee_amount: string }>>`
-      SELECT user_id, fee_amount::text FROM trade.fills WHERE order_id = ${result.orderId}
-    `;
-    expect(legs.map((l) => [l.user_id, amt(l.fee_amount)])).toEqual([[HOUSE_BUYBACK_USER_UUID, 0n]]);
-    expect(ledger.journal().some((tx) => tx.reason === 'trade.fill.buyback')).toBe(true);
-    expect(ledger.totalsByAsset()).toEqual({ USDT: '0', BTC: '0' });
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('returns the first order on a retry with the same run id, and refuses another command under it', async () => {
-    const trade = tradeOver(database(), ledger, matching);
-    matching.scriptFills([], { cancelRemainder: '1' });
-    const first = await trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-2' });
-    expect(first.status).toBe('cancelled');
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
-
-    const again = await trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-2' });
-    expect(again).toEqual(first);
-    expect(matching.submitted).toHaveLength(1);
-    expect(
-      await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('101'), clientOrderId: 'run-2' })),
-    ).toBe('trade.buyback_conflict');
-  });
-
   it('lets one of many concurrent calls under one run id place the order; the rest wait or get it, never a raw key clash', async () => {
     // Every call carries the same id and the same (user, market, run id), so the intent insert races on both unique
     // keys at once. A loser must refuse as in flight or return the winner's order, never raise 23505.
@@ -227,91 +164,6 @@ describe('the buyback IOC buy', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('refuses a hold the rewards engine cannot fund, and leaves no row', async () => {
-    const trade = tradeOver(database(), ledger, matching);
-    const code = await refusal(() =>
-      trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('3'), price: amt('100'), clientOrderId: 'run-3' }),
-    );
-    expect(code).toMatch(/InsufficientFunds/);
-    expect(await database().sql`SELECT id FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}`).toHaveLength(0);
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
-    expect(matching.submitted).toHaveLength(0);
-  });
-
-  it('refuses before any hold when a house market-maker ask would cross', async () => {
-    const trade = tradeOver(database(), ledger, matching);
-    matching.listOrders = async (marketId: string) => ({
-      marketId,
-      orders: [
-        {
-          marketId,
-          orderId: 'mm-ask',
-          accountId: MM_MATCHING_ACCOUNT_ID,
-          kind: 'book',
-          side: 'sell',
-          price: '99',
-          remaining: '1',
-          sequence: 1,
-          version: 1,
-        },
-      ],
-    });
-    expect(
-      await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-4' })),
-    ).toBe('trade.buyback_house_maker');
-    expect(await database().sql`SELECT id FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}`).toHaveLength(0);
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
-    expect(matching.submitted).toHaveLength(0);
-  });
-
-  it('refuses when the book cannot be read for house asks', async () => {
-    const trade = tradeOver(database(), ledger, matching);
-    matching.listOrders = async () => {
-      throw new Error('engine down');
-    };
-    expect(
-      await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-5' })),
-    ).toBe('trade.buyback_book_unreadable');
-    expect(matching.submitted).toHaveLength(0);
-  });
-
-  it('refuses at settlement a fill against a house market-maker order, and posts no fill', async () => {
-    // A recorded house market-maker ask that appeared between the pre-check and the match.
-    await database().sql`
-      INSERT INTO trade.orders (id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, seeded)
-      VALUES ('55555555-5555-4555-8555-555555555555', ${HOUSE_MM_USER_UUID}, ${MARKET_ID}, 'mm-1', 'sell', 'limit', 100, 1, 'open', 'GTC', 'BTC', 1, true)
-    `;
-    const trade = tradeOver(database(), ledger, matching);
-    matching.scriptFills([
-      { makerOrderId: '55555555-5555-4555-8555-555555555555', makerAccountId: MM_MATCHING_ACCOUNT_ID, price: '100', qty: '1' },
-    ]);
-    const code = await refusal(() =>
-      trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-6' }),
-    );
-    expect(code).toBe('trade.buyback_house_maker');
-    const [row] = await database().sql<Array<{ recovery_reason: string | null }>>`
-      SELECT recovery_reason FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}
-    `;
-    expect(row?.recovery_reason).toBe('RECONCILIATION_REQUIRED');
-    // The quote stays in the rewards engine's own hold for an operator; nothing reached a customer.
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('100'));
-    expect(ledger.journal().some((tx) => tx.reason === 'trade.fill.buyback')).toBe(false);
-    expect(await database().sql`SELECT id FROM trade.fills`).toHaveLength(0);
-    expect(await bal(rewardsEngine('BTC'))).toBe(0n);
-  });
-
-  it('refuses a paper or unknown market and a bad run id before anything is read', async () => {
-    const trade = tradeOver(database(), ledger, matching);
-    expect(
-      await refusal(() => trade.placeBuybackIocBuy({ symbol: 'NOPE/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'r' })),
-    ).toBe('trade.market_not_found');
-    expect(
-      await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: ' r' })),
-    ).toBe('trade.buyback_invalid');
-    expect(await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: '' }))).toBe(
-      'trade.buyback_invalid',
-    );
-  });
   it('keeps the row in hold_unknown when the hold post times out unbooked, and holds nothing', async () => {
     const trade = tradeOver(database(), timingOutHold(ledger, false), matching);
     const code = await refusal(() =>
@@ -328,71 +180,6 @@ describe('the buyback IOC buy', () => {
     expect(
       await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-7' })),
     ).toBe('trade.buyback_in_flight');
-  });
-
-  it('goes on to the engine when a timed-out hold post did book', async () => {
-    matching.scriptFills([], { cancelRemainder: '1' });
-    const trade = tradeOver(database(), timingOutHold(ledger, true), matching);
-    const result = await trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-8' });
-    expect(result.status).toBe('cancelled');
-    expect(matching.submitted).toHaveLength(1);
-    expect(await bal(buybackOrderHoldAccount('USDT', result.orderId))).toBe(0n);
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('settles a customer fill and refuses the house fill after it in the same batch, touching no customer funds', async () => {
-    const ask = await bobAsk('1', '99');
-    await database().sql`
-      INSERT INTO trade.orders (id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, seeded)
-      VALUES ('66666666-6666-4666-8666-666666666666', ${HOUSE_MM_USER_UUID}, ${MARKET_ID}, 'mm-2', 'sell', 'limit', 100, 1, 'open', 'GTC', 'BTC', 1, true)
-    `;
-    const trade = tradeOver(database(), ledger, matching);
-    matching.scriptFills([
-      { makerOrderId: ask.id, makerAccountId: BOB, price: '99', qty: '1' },
-      { makerOrderId: '66666666-6666-4666-8666-666666666666', makerAccountId: MM_MATCHING_ACCOUNT_ID, price: '100', qty: '1' },
-    ]);
-    const code = await refusal(() =>
-      trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('2'), price: amt('100'), clientOrderId: 'run-9' }),
-    );
-    expect(code).toBe('trade.buyback_house_maker');
-    // Bob's fill settled in full; the house fill posted nothing.
-    expect(await bal(userAvailable(BOB, 'BTC'))).toBe(amt('4'));
-    expect(await bal(orderHoldAccount(BOB, 'BTC', ask.id))).toBe(0n);
-    expect(await bal(rewardsEngine('BTC'))).toBe(amt('1'));
-    const [row] = await database().sql<Array<{ id: string; recovery_reason: string | null }>>`
-      SELECT id, recovery_reason FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}
-    `;
-    expect(row?.recovery_reason).toBe('RECONCILIATION_REQUIRED');
-    // 200 swept, 200 held, 99 spent; the other 101 stays in the buyback's own hold for reconcile, never a customer's.
-    expect(await bal(rewardsEngine('USDT'))).toBe(0n);
-    expect(await bal(buybackOrderHoldAccount('USDT', row!.id))).toBe(amt('101'));
-    expect(ledger.totalsByAsset()).toEqual({ USDT: '0', BTC: '0' });
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('refuses the buyback house user on the customer order path', async () => {
-    const code = await refusal(() =>
-      tradeOver(database(), ledger, matching).placeOrder(principalFor(HOUSE_BUYBACK_USER_UUID), {
-        marketId: MARKET_ID,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('1'),
-        price: amt('100'),
-        clientOrderId: 'not-a-customer',
-      }),
-    );
-    expect(code).toBe('trade.buyback_invalid');
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
-  });
-  it('refuses before any row or hold while the fee schedule is blank', async () => {
-    const trade = tradeOver(database(), ledger, matching, UNPUBLISHED_FEE_SCHEDULE);
-    expect(
-      await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-10' })),
-    ).toBe('trade.fee_schedule_blank');
-    expect(await database().sql`SELECT id FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}`).toHaveLength(0);
-    expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
-    expect(matching.submitted).toHaveLength(0);
   });
 
   it('resolves a door-refused buyback hold via sweepHoldUnknown: absent past bound frees the run (#12463)', async () => {

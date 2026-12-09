@@ -247,7 +247,7 @@ export interface VenueDepositRead {
 const SCALE = 10n ** 18n;
 
 /** `a × b` of two decimal strings, exact to 18 places (rounded up at the 18th, as a cost is never understated). */
-export function product(a: string, b: string): string {
+function product(a: string, b: string): string {
   const raw = parseAmount(a) * parseAmount(b);
   return formatAmount((raw + SCALE - 1n) / SCALE);
 }

@@ -83,7 +83,7 @@ function changeRatioOf(value: Scaled | null, change: Scaled | null): Decimal | n
   return before > 0n ? decOrNull(ratio(change, before)) : null;
 }
 
-export function fromServer(summary: ServerSummary): MoneyView {
+function fromServer(summary: ServerSummary): MoneyView {
   const values = summary.priced.map((row) => dec(row.valueUsd));
   const counted = sumOf(values.filter((value): value is Scaled => value !== null));
   const rows: MoneyRow[] = summary.priced.map((row, index) => {
@@ -285,7 +285,7 @@ export type HomePortfolio = Omit<PortfolioSummary, 'holdings'> & {
 };
 
 /** Re-shape the Money screen's view so Home shows exactly the numbers Money shows. */
-export function toHomePortfolio(view: MoneyView): HomePortfolio {
+function toHomePortfolio(view: MoneyView): HomePortfolio {
   return {
     totalUsd: view.totalUsd,
     change24hUsd: view.change24hUsd,

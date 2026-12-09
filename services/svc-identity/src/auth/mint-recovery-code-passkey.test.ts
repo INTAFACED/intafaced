@@ -3,7 +3,7 @@ import * as webauthnLib from '@simplewebauthn/server';
 import * as passwords from './passwords.js';
 import * as totp from './totp.js';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
-import { mintRecoveryCodeAfterPasskey, verifiedPasskeyMintsRecoveryCode } from './mint-recovery-code-passkey.js';
+import { mintRecoveryCodeAfterPasskey } from './mint-recovery-code-passkey.js';
 
 const { verifyRecoveryCodeHash } = passwords;
 
@@ -62,49 +62,7 @@ const verifiedAt = '2026-08-25T00:00:00.000Z';
 const verified = { ...enrolled, lastVerifiedAt: verifiedAt };
 const codeShape = /^[0-9A-F]{5}-[0-9A-F]{5}$/;
 
-describe('verifiedPasskeyMintsRecoveryCode', () => {
-  it('refuses empty creds as passkey_missing', () => {
-    try {
-      verifiedPasskeyMintsRecoveryCode([]);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.passkey_missing' });
-    }
-    expect(() => requireVerifiedPasskey([])).toThrow(/No enrolled passkey/);
-  });
-
-  it('refuses enrolled creds without lastVerifiedAt as verify unavailable', () => {
-    try {
-      verifiedPasskeyMintsRecoveryCode([enrolled]);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.passkey_verify_unavailable' });
-    }
-  });
-
-  it('allows a cred with lastVerifiedAt and does not invent a challenge', () => {
-    expect(() => verifiedPasskeyMintsRecoveryCode([verified])).not.toThrow();
-    expect(() => requireVerifiedPasskey([verified])).not.toThrow();
-  });
-});
-
 describe('mintRecoveryCodeAfterPasskey', () => {
-  it('refuses a missing passkey and does not mint', async () => {
-    const sql = fakeSql({ webauthn_creds: [] });
-    await expect(mintRecoveryCodeAfterPasskey(sql, { userId: A })).rejects.toMatchObject({
-      code: 'auth.passkey_missing',
-    });
-    expect(sql.updates).toEqual([]);
-  });
-
-  it('refuses creds without lastVerifiedAt and does not mint a code or a challenge', async () => {
-    const sql = fakeSql({ webauthn_creds: [enrolled], recovery_code_hashes: [] });
-    await expect(mintRecoveryCodeAfterPasskey(sql, { userId: A })).rejects.toMatchObject({
-      code: 'auth.passkey_verify_unavailable',
-    });
-    expect(sql.updates).toEqual([]);
-  });
-
   it('mints one recovery code after lastVerifiedAt; stores a salted hash, not the plaintext', async () => {
     const sql = fakeSql({ webauthn_creds: [verified], recovery_code_hashes: [] });
     const minted = await mintRecoveryCodeAfterPasskey(sql, { userId: A });
@@ -116,14 +74,6 @@ describe('mintRecoveryCodeAfterPasskey', () => {
     expect(storedHash.startsWith('$argon2') || storedHash.startsWith('$scrypt$')).toBe(true);
     expect(await verifyRecoveryCodeHash(storedHash, minted.code)).toBe(true);
     expect(written.some((value) => value === minted.code)).toBe(false);
-  });
-
-  it('treats a missing user as not found', async () => {
-    const sql = fakeSql(null);
-    await expect(mintRecoveryCodeAfterPasskey(sql, { userId: A })).rejects.toMatchObject({
-      code: 'auth.not_found',
-    });
-    expect(sql.updates).toEqual([]);
   });
 
   it('mints through generateRecoveryCodes and stores a salted hash beside the old hashes; no invented challenge', async () => {

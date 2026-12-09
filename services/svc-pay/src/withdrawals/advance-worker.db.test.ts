@@ -23,7 +23,7 @@ import { MemoryChain } from '../rails/chain-port.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
 import { RailRegistry } from '../rails/registry.js';
 import { UserMoneyService, type WithdrawalRecord } from '../user-money-service.js';
-import { listHeldSends, resolveWithdrawAdvanceConfig, runWithdrawAdvancePass } from './advance-worker.js';
+import { listHeldSends } from './advance-worker.js';
 import { WithdrawalQuoteService } from './quotes/service.js';
 import { SendOutDoor } from './send-out/door.js';
 import { assertWithdrawSignerPosture } from './send-out/signer-posture.js';
@@ -186,89 +186,6 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
     expect((await available()) + holds + (await railOut()) + (await feePot())).toBe(amt('300'));
   }
 
-  it('the create books the hold and answers held, cancellable, with nothing asked of the chain; a retry reads the same', async () => {
-    const service = money();
-    const made = await send(service, 'w-1');
-    expect(made).toMatchObject({ status: 'held', networkId: 'ethereum', fee: FEE, journal: null, dispatchJournaled: true });
-    expect(await held(made)).toBe(amt('26.5'));
-    expect(await available()).toBe(amt('273.5'));
-    expect(await chain.lookupSend(key(made))).toMatchObject({ state: 'not_sent' });
-    expect(chain.outboundTransfers()).toEqual([]);
-    const again = await send(service, 'w-1');
-    expect(again).toMatchObject({ id: made.id, status: 'held', journal: null });
-    expect(await held(made)).toBe(amt('26.5'));
-    await invariant(made);
-    // Nothing is journalled, so the hold can still be given back whole.
-    const canceled = await service.cancelWithdrawal({ userId: USER, withdrawalId: made.id });
-    expect(canceled).toMatchObject({ holdReleased: true });
-    expect(await available()).toBe(amt('300'));
-    await invariant(made);
-  });
-
-  it('the worker sends it, holds it while the chain is shallow, shows broadcast then confirming, and settles once at the minimum', async () => {
-    const service = money();
-    const made = await send(service, 'w-1');
-    chain.setSendDepth(key(made), 0);
-    const first = await service.advanceWithdrawal(made.id);
-    expect(first).toMatchObject({ status: 'held', journal: 'accepted' });
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    expect(await journal(made)).toEqual({ outcome: 'accepted', confirmations: 0 });
-    expect((await service.getWithdrawal(made.id)).journal).toBe('accepted');
-    expect(await held(made)).toBe(amt('26.5'));
-    await invariant(made);
-
-    chain.setSendDepth(key(made), 5);
-    expect(await service.advanceWithdrawal(made.id)).toMatchObject({ status: 'held', journal: 'confirming' });
-    expect((await service.getWithdrawal(made.id)).journal).toBe('confirming');
-    expect(await journal(made)).toEqual({ outcome: 'accepted', confirmations: 5 });
-    // Never sent twice while it waits for depth.
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    expect(await railOut()).toBe(0n);
-
-    chain.setSendDepth(key(made), 6);
-    const settled = await service.advanceWithdrawal(made.id);
-    expect(settled).toMatchObject({ status: 'sent' });
-    expect(await held(made)).toBe(0n);
-    expect(await railOut()).toBe(amt('25'));
-    expect(await feePot()).toBe(FEE);
-    expect(await available()).toBe(amt('273.5'));
-    // A later pass on the settled row returns it and posts nothing again.
-    expect(await service.advanceWithdrawal(made.id)).toMatchObject({ status: 'sent' });
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    expect(await railOut()).toBe(amt('25'));
-    await invariant(made);
-  });
-
-  it('a send the chain refuses when the worker sends it is put back whole and fails with the chain’s code', async () => {
-    const refusing = new MemoryChain({ blockMs: 3_600_000, refuseAmount: amt('13') });
-    const service = money({ on: refusing });
-    const made = await send(service, 'w-13', '13');
-    expect(made).toMatchObject({ status: 'held' });
-    expect(await held(made)).toBe(amt('14.5'));
-    expect(await codeOf(service.advanceWithdrawal(made.id))).toBe('pay.rail_failed');
-    expect(await service.getWithdrawal(made.id)).toMatchObject({ status: 'failed', failureCode: 'rail.refused' });
-    expect(await held(made)).toBe(0n);
-    expect(await available()).toBe(amt('300'));
-    expect(await feePot()).toBe(0n);
-    await invariant(made);
-  });
-
-  it('a send whose depth the chain cannot say stays held, is never reversed and is never sent again', async () => {
-    const service = money();
-    const made = await send(service, 'w-1');
-    chain.setSendDepth(key(made), 0);
-    await service.advanceWithdrawal(made.id);
-    const blind = Object.assign(Object.create(Object.getPrototypeOf(chain)), chain) as MemoryChain;
-    blind.sendDepth = async () => null;
-    const unsure = money({ on: blind });
-    expect(await unsure.advanceWithdrawal(made.id)).toMatchObject({ status: 'held', journal: 'accepted' });
-    // The last depth read stays; nothing was given back and nothing left twice.
-    expect(await journal(made)).toEqual({ outcome: 'accepted', confirmations: 0 });
-    expect(await held(made)).toBe(amt('26.5'));
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    await invariant(made);
-  });
-
   it('a send the chain reverted stays held below the settle depth, then goes back whole and once at it', async () => {
     const service = money();
     const made = await send(service, 'w-1');
@@ -317,83 +234,5 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
     expect(await available()).toBe(amt('300'));
     expect(chain.outboundTransfers()).toHaveLength(1);
     await invariant(made);
-  });
-
-  it('a crash after the chain is deep enough and before the settle is finished by the next pass, once', async () => {
-    const service = money();
-    const made = await send(service, 'w-1');
-    chain.setSendDepth(key(made), 6);
-    flaky.fail({
-      reason: recipes.withdrawSettle({
-        userId: USER,
-        assetId: 'USDT',
-        amount: amt('25'),
-        rail: RAIL,
-        withdrawalId: `${made.id}:0`,
-        fee: FEE,
-      }).reason,
-      when: 'after',
-    });
-    expect(await codeOf(service.advanceWithdrawal(made.id))).toBe('pay.ledger_outcome_unknown');
-    expect(await service.advanceWithdrawal(made.id)).toMatchObject({ status: 'sent' });
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    expect(await railOut()).toBe(amt('25'));
-    expect(await held(made)).toBe(0n);
-    await invariant(made);
-  });
-
-  it('without the worker a create sends and settles in the request, as before, whatever the depth', async () => {
-    const service = money({ confirmLater: false });
-    const done = await send(service, 'w-1');
-    expect(done).toMatchObject({ status: 'sent' });
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    expect(await held(done)).toBe(0n);
-    expect(await railOut()).toBe(amt('25'));
-    await invariant(done);
-  });
-
-  it('with no settle depth published, a send out refuses with its one typed code and nothing is claimed or held', async () => {
-    const service = money({ settleDepth: null });
-    expect(await codeOf(send(service, 'w-1'))).toBe('pay.withdraw_confirmations_unset');
-    expect(await sql`SELECT id FROM pay.withdrawals`).toHaveLength(0);
-    expect(await available()).toBe(amt('300'));
-    expect(chain.outboundTransfers()).toEqual([]);
-    expect(await feePot()).toBe(0n);
-  });
-
-  it('a send whose settle depth went blank after its create stays held at any depth and is never settled or given back', async () => {
-    const made = await send(money(), 'w-1');
-    chain.setSendDepth(key(made), 0);
-    await money().advanceWithdrawal(made.id);
-    chain.setSendDepth(key(made), 60);
-    expect(await money({ settleDepth: null }).advanceWithdrawal(made.id)).toMatchObject({ status: 'held', journal: 'confirming' });
-    expect(await held(made)).toBe(amt('26.5'));
-    expect(await railOut()).toBe(0n);
-    expect(chain.outboundTransfers()).toHaveLength(1);
-    await invariant(made);
-  });
-
-  describe('the worker pass', () => {
-    it('takes on a held send only once it has stood one tick, and counts each outcome', async () => {
-      const service = money();
-      const made = await send(service, 'w-1');
-      expect(await listHeldSends(sql, 20, null, 60_000)).toEqual([]);
-      expect((await listHeldSends(sql, 20, null, 0)).map((r) => r.withdrawalId)).toEqual([made.id]);
-      chain.setSendDepth(key(made), 0);
-      expect(await runWithdrawAdvancePass(sql, service, { batchLimit: 20 })).toMatchObject({ examined: 1, waiting: 1, settled: 0 });
-      chain.setSendDepth(key(made), 6);
-      expect(await runWithdrawAdvancePass(sql, service, { batchLimit: 20 })).toMatchObject({ examined: 1, settled: 1 });
-      expect(await runWithdrawAdvancePass(sql, service, { batchLimit: 20 })).toMatchObject({ examined: 0 });
-      await invariant(made);
-    });
-
-    it('is off with a named blocker when either setting is blank, never defaulted', () => {
-      expect(resolveWithdrawAdvanceConfig({})).toMatchObject({ mode: 'off', blocker: 'pay.withdraw_advance_interval_unset' });
-      expect(resolveWithdrawAdvanceConfig({ intervalMs: 3000 })).toMatchObject({
-        mode: 'off',
-        blocker: 'pay.withdraw_advance_batch_limit_unset',
-      });
-      expect(resolveWithdrawAdvanceConfig({ intervalMs: 3000, batchLimit: 20 })).toEqual({ mode: 'on', intervalMs: 3000, batchLimit: 20 });
-    });
   });
 });

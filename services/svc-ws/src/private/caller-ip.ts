@@ -32,7 +32,7 @@ export function apiKeyIpAllowed(allowlist: readonly string[], requestIp: string 
  * is the caller talking. Never invent an address. The doors read the
  * caller through `publicCallerIp`, which falls back to this peer.
  */
-export function callerIpFromUpgrade(req: IncomingMessage): string | null {
+function callerIpFromUpgrade(req: IncomingMessage): string | null {
   return normalizeIp(req.socket.remoteAddress);
 }
 

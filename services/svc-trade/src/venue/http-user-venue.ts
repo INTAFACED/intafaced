@@ -66,7 +66,7 @@ export interface VenueWalletReads {
 }
 
 /** The venue's wallet reads as `GET /venue` names them, or null; one that is named but malformed is not used. */
-export function readWalletReads(raw: unknown): VenueWalletReads | null {
+function readWalletReads(raw: unknown): VenueWalletReads | null {
   if (raw === null || raw === undefined || typeof raw !== 'object' || !('baseUrl' in raw) || !('perpDexs' in raw)) return null;
   const { baseUrl, perpDexs } = raw;
   if (typeof baseUrl !== 'string' || !/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(baseUrl)) return null;
@@ -82,7 +82,7 @@ export function readWalletReads(raw: unknown): VenueWalletReads | null {
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
 /** The venue's deposit route as `GET /venue` names it, or null; one that is named but malformed is not used. */
-export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
+function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
   if (raw === null || raw === undefined || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const token = typeof r.token === 'string' ? r.token.toLowerCase() : '';

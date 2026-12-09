@@ -76,7 +76,7 @@ export function startOfUtcWeek(now: Date): Date {
  * The week a lock counts at `now`: its stored week while it lasts; once seven days are up, the next week starts at the
  * later of this week's Monday and the stored week's end (and, on a TEST stack, no earlier than the TEST clock's last move).
  */
-export function weekAt(lock: Pick<ProfitLock, 'weekFrom' | 'testAgedAt'>, now: Date): Date {
+function weekAt(lock: Pick<ProfitLock, 'weekFrom' | 'testAgedAt'>, now: Date): Date {
   if (now.getTime() < lock.weekFrom.getTime() + WEEK_MS) return lock.weekFrom;
   let next = Math.max(startOfUtcWeek(now).getTime(), lock.weekFrom.getTime() + WEEK_MS);
   if (lock.testAgedAt) next = Math.max(next, lock.testAgedAt.getTime());
@@ -93,7 +93,7 @@ function countsFrom(lock: Pick<ProfitLock, 'testAgedAt'>, week: Date): Date {
 }
 
 /** The business key of a week's offer: the person, the venue account and the week, never a random id. */
-export const profitLockOfferKey = (lock: Pick<ProfitLock, 'userId' | 'venueId' | 'owner'>, weekFrom: Date) =>
+const profitLockOfferKey = (lock: Pick<ProfitLock, 'userId' | 'venueId' | 'owner'>, weekFrom: Date) =>
   `profit-lock:${lock.userId}:${lock.venueId}:${lock.owner}:${weekFrom.toISOString()}`;
 
 /** The withdrawal key the offer is signed under at the venue door: the account and the week. */
@@ -107,14 +107,14 @@ function realisedSince(fills: readonly { readonly realisedPnl: Amount | null; re
 }
 
 /** `share` percent of `profit`, rounded down to the asset's smallest unit. */
-export function shareOf(profit: Amount, share: Amount): Amount {
+function shareOf(profit: Amount, share: Amount): Amount {
   const exact = div(mul(profit, share, 'floor'), HUNDRED, 'floor');
   const unit = parseAmount(`0.${'0'.repeat(ASSET_DECIMALS - 1)}1`);
   return exact - (exact % unit);
 }
 
 /** The withdrawal as filled in: the offer's amount, never above what the venue lets the account withdraw with its fee. */
-export function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>): { amount: Amount; cut: boolean; withdrawable: Amount } {
+function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>): { amount: Amount; cut: boolean; withdrawable: Amount } {
   const withdrawable = max(fee.known ? sub(free, fee.value) : free, ZERO);
   return compare(amount, withdrawable) > 0
     ? { amount: min(amount, withdrawable), cut: true, withdrawable }
@@ -191,7 +191,7 @@ function decimalField(raw: string, field: string): Amount {
 }
 
 /** The cold wallet as stored (lowercase), or a refusal naming why. */
-export function coldWalletOf(raw: string, owner: string, ours: readonly string[]): string {
+function coldWalletOf(raw: string, owner: string, ours: readonly string[]): string {
   const v = raw.trim();
   if (!ADDRESS_RE.test(v)) {
     throw new ProfitLockError(

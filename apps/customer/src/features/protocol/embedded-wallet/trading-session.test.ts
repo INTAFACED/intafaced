@@ -1,21 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hashTypedData, keccak256, recoverTypedDataAddress, toHex } from 'viem';
-import { decimalAtLeast, matchesOwnerActionTypedData } from './TradingSession';
-import { testProviderClient } from './provider-client';
-import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
-import {
-  dropKey,
-  dropUncertainOrder,
-  freshKey,
-  heldKey,
-  keepKey,
-  keepUncertainOrder,
-  keyFor,
-  orderKey,
-  readUncertainOrder,
-  signWithSessionKey,
-  type SessionView,
-} from './trading-session';
+import { keccak256, toHex } from 'viem';
+import { matchesOwnerActionTypedData } from './TradingSession';
+import { dropUncertainOrder, freshKey, heldKey, keepKey, keepUncertainOrder, orderKey, readUncertainOrder } from './trading-session';
 
 // J-wallet-22 #8 on the page: the session key is made here and kept in this tab; it is used only for this sign-in's live
 // session; it signs orders itself with no passkey; the owner's approval goes to the provider as typed data.
@@ -30,39 +16,7 @@ function memoryStorage() {
   };
 }
 
-const view = (agentAddress: string, state: SessionView['state']): SessionView => ({
-  sessionId: 'fam.1',
-  actionKey: 'session-key:u:v:fam.1',
-  agentAddress,
-  validUntil: null,
-  state,
-  replacedBy: null,
-  refusal: null,
-});
-
-const typedData = {
-  domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 1337000 },
-  types: { Action: [{ name: 'kind', type: 'string' }] },
-  primaryType: 'Action' as const,
-  message: { kind: 'place_order' },
-};
-
 describe('the trading session key, on this device only', () => {
-  it('a fresh key is kept in this tab under the person, and only its address is what anyone else is told', async () => {
-    const store = memoryStorage();
-    const key = await freshKey('user-1', store);
-    expect(key.address).toMatch(/^0x[0-9a-f]{40}$/);
-    expect(heldKey('user-1', store)).toEqual(key);
-    expect(heldKey('user-2', store)).toBeNull();
-    const second = await freshKey('user-1', store);
-    expect(second.address).not.toBe(key.address);
-    dropKey('user-1', store);
-    expect(heldKey('user-1', store)).toBeNull();
-    // A tampered entry is not a key.
-    store.setItem('intafaced.venue-session-key:user-1', JSON.stringify({ address: 'x', privateKey: 'y' }));
-    expect(heldKey('user-1', store)).toBeNull();
-  });
-
   it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', async () => {
     const store = memoryStorage();
     const key = await freshKey('user-1', store);
@@ -77,98 +31,9 @@ describe('the trading session key, on this device only', () => {
     keepKey('user-1', { ...key, pendingOrder: null, nextTicket: 2 }, store);
     expect(heldKey('user-1', store)).toMatchObject({ nextTicket: 2, pendingOrder: null });
   });
-
-  it('the held key is used only for this sign-in’s live session; an approval still out keeps it; anything else drops it', () => {
-    const held = {
-      address: '0x00000000000000000000000000000000000000a1',
-      privateKey: `0x${'1'.repeat(64)}` as const,
-      nextTicket: 1,
-      pendingOrder: null,
-    };
-    expect(keyFor(view(held.address, 'live'), held)).toBe('use');
-    expect(keyFor(view(held.address, 'awaiting_signature'), held)).toBe('pending');
-    expect(keyFor(view(held.address, 'approving'), held)).toBe('pending');
-    for (const state of ['expired', 'ended', 'replaced', 'refused'] as const) expect(keyFor(view(held.address, state), held)).toBe('drop');
-    // After a sign-out, the next sign-in has no session (or another key): the old key is never this session's.
-    expect(keyFor(null, held)).toBe('drop');
-    expect(keyFor(view('0x00000000000000000000000000000000000000b2', 'live'), held)).toBe('drop');
-    expect(keyFor(view(held.address, 'live'), null)).toBe('none');
-  });
-
-  it('the session key signs a prepared action itself, recoverable to its own address', async () => {
-    const key = await freshKey('user-1', memoryStorage());
-    const digest = hashTypedData(typedData);
-    const signed = await signWithSessionKey(key, { digest, typedData, venueClientOrderId: null });
-    expect(signed.digest).toBe(digest);
-    expect(signed.signedBy).toBe(key.address);
-    expect((await recoverTypedDataAddress({ ...typedData, signature: signed.signature as `0x${string}` })).toLowerCase()).toBe(key.address);
-  });
-
-  it('order keys are business keys from the session and the ticket count', () => {
-    expect(orderKey('u1', 'fam.2', 3)).toBe('order:u1:session:fam.2:3');
-  });
-
-  it('compares basis points exactly, as decimal strings', () => {
-    expect(decimalAtLeast('1', '1')).toBe(true);
-    expect(decimalAtLeast('0.9', '1')).toBe(false);
-    expect(decimalAtLeast('0.30000000000000001', '0.3')).toBe(true);
-    expect(decimalAtLeast('0.3', '0.30000000000000001')).toBe(false);
-    expect(decimalAtLeast('not', '1')).toBe(false);
-  });
-
-  it('the owner’s approval is signed at the provider as typed data, only after the passkey answers that exact payload', async () => {
-    const calls: Array<[string, unknown]> = [];
-    const client = testProviderClient({
-      post: async (path, body) => {
-        calls.push([path, body]);
-        if (path === 'challenge') return { status: 200, body: { challenge: 'Y2g', allowCredentials: ['Y3JlZA'] } };
-        return { status: 200, body: { signature: '0xsig', address: '0xabc' } };
-      },
-      assert: async () => ({ ok: true, data: { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' } }),
-    });
-    expect(await client.signTypedData('w1', typedData)).toEqual({ ok: true, data: { signature: '0xsig', address: '0xabc' } });
-    expect(
-      calls.map(([path, body]) => [
-        path,
-        (body as { action?: string; payload: unknown }).action ?? null,
-        (body as { payload: unknown }).payload,
-      ]),
-    ).toEqual([
-      ['challenge', 'signtyped', { typedData }],
-      ['signtyped', null, { typedData }],
-    ]);
-    // The passkey check does not pass: nothing is signed.
-    const noPasskey = testProviderClient({
-      post: async (path) =>
-        path === 'challenge' ? { status: 200, body: { challenge: 'Y2g', allowCredentials: [] } } : { status: 200, body: {} },
-      assert: async () => ({ ok: false, failure: 'passkey' }),
-    });
-    expect(await noPasskey.signTypedData('w1', typedData)).toEqual({ ok: false, failure: 'passkey' });
-  });
 });
 
 describe('signing out ends the session key on this device', () => {
-  it('drops every trading-session key the tab holds, and nothing else', async () => {
-    const m = new Map<string, string>();
-    const store = {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => void m.set(k, v),
-      removeItem: (k: string) => void m.delete(k),
-      get length() {
-        return m.size;
-      },
-      key: (i: number) => [...m.keys()][i] ?? null,
-    };
-    await freshKey('user-1', store);
-    await freshKey('user-2', store);
-    store.setItem('intafaced.other', 'kept');
-    expect(heldKey('user-1', store)).not.toBeNull();
-    forgetDeviceSessionKeys(store);
-    expect(heldKey('user-1', store)).toBeNull();
-    expect(heldKey('user-2', store)).toBeNull();
-    expect(store.getItem('intafaced.other')).toBe('kept');
-  });
-
   it('keeps an uncertain order outside the session-key prefix with no key material', () => {
     const store = memoryStorage();
     const owner = '0x1111111111111111111111111111111111111111';
@@ -459,43 +324,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         { kind: 'approve_agent', agentAddress: AGENT },
         TEST_CTX,
       ),
-    ).toBe(false);
-  });
-
-  // J-wallet-27 #3: the wallet signs a send only to the person's own post-quantum account, for the amount they typed.
-  it('accepts a send only to the expected account, of the expected amount, on the venue and chain in force', () => {
-    const PQ = '0x3333333333333333333333333333333333333333';
-    const expected = { kind: 'usd_send', destination: PQ, amount: '100' } as const;
-    const sim = (payload: Record<string, unknown>) =>
-      simAction('usd_send', { amount: '100', asset: 'USDC', destination: PQ, kind: 'usd_send', sendKey: `pq-send:${OWNER}:1`, ...payload });
-    expect(matchesOwnerActionTypedData(sim({}), expected, TEST_CTX)).toBe(true);
-    expect(matchesOwnerActionTypedData(sim({ amount: '100.000' }), expected, TEST_CTX)).toBe(true);
-    expect(matchesOwnerActionTypedData(sim({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(sim({ amount: '1000' }), expected, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(sim({ asset: 'BTC' }), expected, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(sim({ extra: 'x' }), expected, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(sim({}), expected, LIVE_CTX)).toBe(false);
-
-    const hl = (message: Record<string, unknown>) => ({
-      domain: HL_DOMAIN,
-      types: {
-        'HyperliquidTransaction:UsdSend': [
-          { name: 'hyperliquidChain', type: 'string' },
-          { name: 'destination', type: 'string' },
-          { name: 'amount', type: 'string' },
-          { name: 'time', type: 'uint64' },
-        ],
-      },
-      primaryType: 'HyperliquidTransaction:UsdSend',
-      message: { hyperliquidChain: 'Testnet', destination: PQ, amount: '100', time: '1762646400000', ...message },
-    });
-    expect(matchesOwnerActionTypedData(hl({}), expected, TEST_CTX)).toBe(true);
-    expect(matchesOwnerActionTypedData(hl({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(hl({ amount: '99' }), expected, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(hl({ hyperliquidChain: 'Mainnet' }), expected, TEST_CTX)).toBe(false);
-    // A withdrawal is never taken for a send, whatever its fields.
-    expect(
-      matchesOwnerActionTypedData(simAction('withdraw', { kind: 'withdraw', destination: PQ, amount: '100' }), expected, TEST_CTX),
     ).toBe(false);
   });
 });

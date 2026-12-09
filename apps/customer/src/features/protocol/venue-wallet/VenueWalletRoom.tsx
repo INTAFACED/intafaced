@@ -33,7 +33,6 @@ import {
 import { venueWalletCopy } from './venue-wallet-copy';
 import { DepositTerms, routeNetwork } from './DepositTerms';
 
-export { DepositTerms };
 import { NetworkSwitch } from './NetworkSwitch';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { useVenueMode, venueApi } from '../../trade';
@@ -71,7 +70,7 @@ type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
 /** One deposit's state in words, as the venue reports it. */
-export function depositStatusText(deposit: VenueDeposit, t: T): string {
+function depositStatusText(deposit: VenueDeposit, t: T): string {
   if (deposit.status === 'credited') return t('depositRowCredited');
   if (deposit.status === 'not_credited')
     return deposit.reason === 'below_minimum' ? t('depositRowBelowMinimum') : t('depositRowNotCredited');
@@ -94,7 +93,7 @@ function depositOutcome(
 }
 
 /** The venue's list of the deposits it has seen for this wallet, newest first. */
-export function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDeposit[]; t: T }) {
+function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDeposit[]; t: T }) {
   return (
     <section aria-label={t('onItsWay')}>
       <h3>{t('onItsWay')}</h3>
@@ -164,7 +163,7 @@ function feeText(fee: VenueWithdrawal['fee'], t: T): string {
 }
 
 /** One withdrawal as the venue records it: pending, then done (or failed), with the venue's fee and the network fee. */
-export function WithdrawalView({ amount, record, t }: { amount: string; record: VenueWithdrawal | null; t: T }) {
+function WithdrawalView({ amount, record, t }: { amount: string; record: VenueWithdrawal | null; t: T }) {
   const status = !record
     ? t('withdrawalUnknown')
     : record.status === 'pending'
@@ -204,7 +203,7 @@ export function WithdrawalView({ amount, record, t }: { amount: string; record: 
  * same jurisdiction guard as Connect, so the room says the region refusal in words, with its reason, and keeps Connect
  * (which the service refuses the same way); any other failure is a read that failed.
  */
-export function readFailedState(failure: Failed, refusal: Refusal | null, t: T, retry?: () => void): RoomState {
+function readFailedState(failure: Failed, refusal: Refusal | null, t: T, retry?: () => void): RoomState {
   if (codeOf(failure) === 'denied.region_blocked') return { kind: 'ready', partial: { missing: refusal ?? venueRefusal(failure, t) } };
   return {
     kind: 'refused',

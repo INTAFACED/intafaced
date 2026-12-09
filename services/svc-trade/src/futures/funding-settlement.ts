@@ -101,7 +101,7 @@ export interface FundingPlanShortfall {
 const SCALE = 10n ** 18n;
 
 /** Notional in quote scaled units: size * entry / SCALE. */
-export function notionalQuote(size: Amount, entryPrice: Amount): Amount {
+function notionalQuote(size: Amount, entryPrice: Amount): Amount {
   return mul(size, entryPrice, 'floor');
 }
 
@@ -109,7 +109,7 @@ export function notionalQuote(size: Amount, entryPrice: Amount): Amount {
  * Payment for one side pair in a period.
  * amount = |rate| * notional (both scaled amounts).
  */
-export function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
+function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
   if (notional <= 0n || rateAbs <= 0n) return 0n;
   return mul(notional, rateAbs, 'floor');
 }

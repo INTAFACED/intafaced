@@ -25,7 +25,7 @@ const uuid = z
 type AuthSessionRow = { id: string; user_id: string; revoked: boolean; expires_at: Date; user_status: 'active' | 'frozen' | 'closed' };
 
 /** Durable owner and current identity status determine whether a session is open. */
-export function mapAuthSessionRow(row: AuthSessionRow, now = new Date()): NavigatorSessionProjection {
+function mapAuthSessionRow(row: AuthSessionRow, now = new Date()): NavigatorSessionProjection {
   return {
     sessionId: row.id,
     userId: row.user_id,

@@ -53,12 +53,12 @@ export interface VenueMarket {
 }
 
 /** Business key of a venue market's file for one UTC day. */
-export function venueDatasetKeyFor(market: VenueMarket, kind: HistoryDatasetKind, day: string): string {
+function venueDatasetKeyFor(market: VenueMarket, kind: HistoryDatasetKind, day: string): string {
   return `history:venue:${market.venueId}:${market.symbol}:${kind}:${day}`;
 }
 
 /** The UTC day `at` falls in, as `YYYY-MM-DD`. */
-export function utcDayOf(at: Date): string {
+function utcDayOf(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
@@ -66,7 +66,7 @@ export function utcDayOf(at: Date): string {
  * Completeness of a day's prints from its reads: the share of reads that kept a new print and also returned a print
  * already kept, to two decimals. No such read: nothing was read that day, so nothing could be missed by a read.
  */
-export function readCompleteness(reads: number, unbroken: number): string {
+function readCompleteness(reads: number, unbroken: number): string {
   if (!Number.isSafeInteger(reads) || !Number.isSafeInteger(unbroken) || unbroken < 0 || unbroken > reads) {
     throw new RangeError(`reads ${reads} and unbroken ${unbroken} are not a count and a part of it`);
   }
@@ -76,7 +76,7 @@ export function readCompleteness(reads: number, unbroken: number): string {
 }
 
 /** The prints of one read to keep, oldest first, and whether the read could have missed some (a gap). */
-export function newPrintsOf(
+function newPrintsOf(
   read: readonly VenueTapePrint[],
   kept: ReadonlySet<string>,
   hadAny: boolean,

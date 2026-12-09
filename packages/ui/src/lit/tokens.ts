@@ -578,7 +578,7 @@ export const lit: RoleMap = { ...litBase, ...voltDark };
 export const litLight: Partial<RoleMap> = { ...litBaseLight, ...volt.light };
 /** Type roles, in Volt's sizes and weights. */
 export const litType: Record<TypeRole, { size: string; line: string; weight: string; tracking: string }> = { ...litBaseType, ...volt.type };
-export const flatTypeMap: Record<TypeRole, string> = {
+const flatTypeMap: Record<TypeRole, string> = {
   hero: 'hero',
   figure: 'xl',
   title: '2xl',

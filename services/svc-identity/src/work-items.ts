@@ -70,7 +70,7 @@ export function verificationItem(
 }
 
 /** The `new_device` item for one unanswered new-device sign-in, keyed by its notice key. */
-export function newDeviceItem(noticeKey: string): WorkItem {
+function newDeviceItem(noticeKey: string): WorkItem {
   return {
     id: `new_device:${noticeKey}`,
     kind: 'new_device',

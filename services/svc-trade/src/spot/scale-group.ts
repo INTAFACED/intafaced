@@ -11,7 +11,7 @@ import type { PlaceOrderInput } from './trade-service.js';
  * Remainder of totalQty after equal lot-sized slices is added to the LAST level.
  * Prices that do not land on the tick are refused; they are not rounded.
  */
-export const SCALE_REMAINDER_LEVEL = 'last' as const;
+const SCALE_REMAINDER_LEVEL = 'last' as const;
 
 /** Database-protection bound on how many child orders one group may place. Not a product ladder size. */
 export const SCALE_LEVELS_MAX = 50;
@@ -19,13 +19,13 @@ export const SCALE_LEVELS_MAX = 50;
 export const TRADE_SCALE_LEVELS_UNSET = 'trade.scale_levels_unset' as const;
 export const TRADE_SCALE_QTY_UNSET = 'trade.scale_qty_unset' as const;
 export const TRADE_SCALE_PRICE_UNSET = 'trade.scale_price_unset' as const;
-export const TRADE_SCALE_LEVEL_INVALID = 'trade.scale_level_invalid' as const;
-export const TRADE_SCALE_INSUFFICIENT_BALANCE = 'trade.scale_insufficient_balance' as const;
+const TRADE_SCALE_LEVEL_INVALID = 'trade.scale_level_invalid' as const;
+const TRADE_SCALE_INSUFFICIENT_BALANCE = 'trade.scale_insufficient_balance' as const;
 export const TRADE_SCALE_BALANCE_UNREADABLE = 'trade.scale_balance_unreadable' as const;
-export const TRADE_SCALE_GROUP_NOT_FOUND = 'trade.scale_group_not_found' as const;
+const TRADE_SCALE_GROUP_NOT_FOUND = 'trade.scale_group_not_found' as const;
 export const TRADE_SCALE_CLIENT_ID_UNSET = 'trade.scale_client_id_unset' as const;
-export const TRADE_SCALE_CHILD_REFUSED = 'trade.scale_child_refused' as const;
-export const TRADE_SCALE_ROLLBACK_INCOMPLETE = 'trade.scale_rollback_incomplete' as const;
+const TRADE_SCALE_CHILD_REFUSED = 'trade.scale_child_refused' as const;
+const TRADE_SCALE_ROLLBACK_INCOMPLETE = 'trade.scale_rollback_incomplete' as const;
 
 export type ScaleGroupState = 'open' | 'partial' | 'filled' | 'cancelled' | 'mixed';
 

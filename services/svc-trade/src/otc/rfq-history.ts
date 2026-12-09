@@ -8,8 +8,8 @@ import { csvCell } from '../convert/convert-history.js';
 export const RFQ_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
 export const RFQ_LIST_LIMIT_MAX = 500;
 
-export const TRADE_RFQ_LIST_WINDOW_UNSET = 'trade.rfq_list_window_unset' as const;
-export const TRADE_RFQ_LIST_WINDOW_TOO_WIDE = 'trade.rfq_list_window_too_wide' as const;
+const TRADE_RFQ_LIST_WINDOW_UNSET = 'trade.rfq_list_window_unset' as const;
+const TRADE_RFQ_LIST_WINDOW_TOO_WIDE = 'trade.rfq_list_window_too_wide' as const;
 export const TRADE_RFQ_LIST_LIMIT_UNSET = 'trade.rfq_list_limit_unset' as const;
 export const TRADE_RFQ_LIST_CURSOR_INVALID = 'trade.rfq_list_cursor_invalid' as const;
 

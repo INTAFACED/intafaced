@@ -193,13 +193,13 @@ function paperOptionCost(price: Amount, qty: Amount, contractSize: Amount): Amou
 }
 
 /** What one contract pays at expiry against `mark`: a call max(0, mark − strike), a put max(0, strike − mark). */
-export function intrinsicValue(type: 'call' | 'put', strike: Amount, mark: Amount): Amount {
+function intrinsicValue(type: 'call' | 'put', strike: Amount, mark: Amount): Amount {
   const v = type === 'call' ? sub(mark, strike) : sub(strike, mark);
   return v > 0n ? v : 0n;
 }
 
 /** Whether a paper order fills now, against the contract's own quote: a buy at or above the ask, a sell at or below the bid. */
-export function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote | undefined): PaperOptionOutcome {
+function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote | undefined): PaperOptionOutcome {
   const facing = side === 'buy' ? quote?.ask : quote?.bid;
   if (facing == null) return { kind: 'resting', reason: 'no_quote' };
   if (side === 'buy') {

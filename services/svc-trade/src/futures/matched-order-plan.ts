@@ -168,7 +168,7 @@ export interface MarginNeedInput {
 }
 
 /** Margin the cumulative fills need at the mark, with the adverse distance on top. Monotone in both inputs. */
-export function marginNeed(input: MarginNeedInput): Amount {
+function marginNeed(input: MarginNeedInput): Amount {
   if (input.filled === 0n) return 0n;
   const initial = initialMargin({ size: input.filled, entryPrice: input.mark, leverage: input.leverage });
   const adverse = (input.adverseNum + SCALE - 1n) / SCALE;

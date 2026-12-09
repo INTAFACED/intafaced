@@ -7,11 +7,11 @@ import type { OptionTestQuotes } from './options-test-quotes.js';
 import type { OptionQuoteSource, OutsideOptionQuote, OutsideQuoteRead } from './options-outside-quotes.js';
 
 export const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
-export const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
+const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
 export const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_cursor_invalid' as const;
 
 /** Quote fields stay null until a feed exists; only a paper contract on a test stack has figures, marked `test`. */
-export const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
+const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
 /** A quote feed is set, but the outside market lists no contract on these terms. */
 const OPTIONS_NO_OUTSIDE_CONTRACT = 'no_outside_contract' as const;
 /** A quote feed is set, but this contract's quote could not be read just now. */

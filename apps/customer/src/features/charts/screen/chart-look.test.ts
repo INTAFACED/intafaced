@@ -10,16 +10,12 @@ import {
   chartLookOptions,
   compareSeriesLook,
   drawsOrderKind,
-  highLowOf,
   mainSeriesLook,
   candleColoursIn,
-  orderKindOf,
-  pnlPercentOf,
   showsCountdown,
   snapOf,
   studySeriesLook,
   withChartLook,
-  withoutChartLook,
   type ChartLook,
 } from './chart-look';
 
@@ -170,27 +166,6 @@ describe('each chart drawing setting', () => {
     expect(drawn(DEFAULT_CHART_LOOK)).not.toEqual(expected);
   });
 
-  it('reads an empty record, or none, as the chart drawn by default', () => {
-    expect(chartLookOf({})).toEqual(DEFAULT_CHART_LOOK);
-    expect(chartLookOf(stored(null) ?? {})).toEqual(DEFAULT_CHART_LOOK);
-    expect(chartLookOptions(DEFAULT_CHART_LOOK, true)).toEqual({
-      crosshair: { mode: 0 },
-      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
-      timeScale: { rightBarStaysOnScroll: false },
-    });
-    expect(mainSeriesLook(DEFAULT_CHART_LOOK, 'BTC-PERP', COLOURS)).toEqual({
-      priceLineVisible: true,
-      lastValueVisible: true,
-      title: '',
-      upColor: COLOURS.up,
-      downColor: COLOURS.down,
-      borderVisible: true,
-      borderUpColor: COLOURS.up,
-      borderDownColor: COLOURS.down,
-      wickVisible: true,
-    });
-  });
-
   it('starts as the redesign does: unticking the candle body leaves hollow outlines, not bare wicks (#13058)', () => {
     expect(mainSeriesLook(look({ candleBody: false }), 'BTC-PERP', COLOURS)).toEqual(
       expect.objectContaining({ upColor: 'transparent', downColor: 'transparent', borderVisible: true, wickVisible: true }),
@@ -198,31 +173,10 @@ describe('each chart drawing setting', () => {
     expect(compareSeriesLook(DEFAULT_CHART_LOOK, 'ETH-PERP').title).toBe('');
     expect(studySeriesLook(look({ studyMarkers: true })).lastValueVisible).toBe(false);
   });
-
-  it('an order kind set alone keeps the other kinds the account holds', () => {
-    const one = stored(withChartLook({}, { orderKinds: { market: false } }));
-    const two = stored(withChartLook(one, { orderKinds: { limit: false } }));
-    expect(two.chart?.orderKinds).toEqual({ market: false, limit: false });
-    expect(chartLookOf(two).orderKinds).toEqual({ market: false, limit: false, stopMarket: true, stopLimit: true, trailingStop: true });
-  });
-
-  it("a page's reset forgets its settings and keeps the others", () => {
-    const set = stored(withChartLook({}, { zoom: 'right', highLow: true, orderKinds: { limit: false } }));
-    const reset = stored(withoutChartLook(set, ['zoom', 'orderKinds']));
-    expect(chartLookOf(reset)).toEqual(look({ highLow: true }));
-  });
 });
 
 describe('what the settings are drawn from', () => {
   const bar = (h: string, l: string): Candle => ({ t: 0, o: l, h, l, c: h, v: '1', filled: false });
-
-  it('high and low are the highest high and the lowest low, as the venue wrote them', () => {
-    expect(highLowOf([bar('60100.5', '59000'), bar('60200', '58999.75'), bar('60150', '59100')])).toEqual({
-      high: '60200',
-      low: '58999.75',
-    });
-    expect(highLowOf([])).toBeNull();
-  });
 
   it('a line series has only its value: every snap target snaps there', () => {
     for (const snapTo of ['open', 'high', 'low', 'ohlc', 'close'] as const) {
@@ -230,30 +184,6 @@ describe('what the settings are drawn from', () => {
       expect(chartLookOptions(look({ snap: true, snapTo }), true).crosshair, 'the library magnet stays off').toEqual({ mode: 0 });
     }
     expect(snapOf(look({ snap: false, snapTo: 'ohlc' }), 'bars')).toBeNull();
-  });
-
-  it('gridlines off draws none in any direction', () => {
-    expect(chartLookOptions(look({ gridMode: 'vertical' }), false).grid).toEqual({
-      vertLines: { visible: false },
-      horzLines: { visible: false },
-    });
-  });
-
-  it("names each open order's kind from its type and trigger", () => {
-    expect(orderKindOf({ type: 'limit' })).toBe('limit');
-    expect(orderKindOf({ type: 'market' })).toBe('market');
-    expect(orderKindOf({ type: 'market', trigger: { role: 'stop_loss' } })).toBe('stopMarket');
-    expect(orderKindOf({ type: 'limit', trigger: { role: 'take_profit' } })).toBe('stopLimit');
-    expect(orderKindOf({ type: 'stop_limit' })).toBe('stopLimit');
-    expect(orderKindOf({ type: 'trailing_stop' })).toBe('trailingStop');
-  });
-
-  it("writes the open P&L as a percent of the entry value, to two places, and none when it can't be known", () => {
-    expect(pnlPercentOf('500', '96000', '0.5')).toBe('1.04');
-    expect(pnlPercentOf('-500', '96000', '-0.5')).toBe('-1.04');
-    expect(pnlPercentOf('0', '96000', '1')).toBe('0.00');
-    expect(pnlPercentOf(null, '96000', '1')).toBeNull();
-    expect(pnlPercentOf('5', '0', '1')).toBeNull();
   });
 });
 

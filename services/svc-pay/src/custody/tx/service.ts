@@ -64,7 +64,7 @@ const STATE_OF: Record<WithdrawalStatus, CustodyTxState> = {
 };
 
 /** The custody lifecycle state of a withdrawal status and its latest travel-rule status (null when it has none). */
-export function custodyState(status: WithdrawalStatus, travelStatus: string | null): CustodyTxState {
+function custodyState(status: WithdrawalStatus, travelStatus: string | null): CustodyTxState {
   if (!TERMINAL.has(status) && travelStatus !== null) {
     if (BLOCKING_TRAVEL.has(travelStatus)) return 'BLOCKED';
     if (SCREENING_TRAVEL.has(travelStatus)) return 'PENDING_AML_SCREENING';

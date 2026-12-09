@@ -14,7 +14,7 @@ import type { UserVenueDoor } from './user-venue-door.js';
  * they leave it out. Nothing here posts or moves money.
  */
 
-export const HOUSE_EXPOSURE_ROUTED = 'none: routed' as const;
+const HOUSE_EXPOSURE_ROUTED = 'none: routed' as const;
 /** The most routed orders one report reads (newest first); a report that reached it says so. */
 export const ROUTED_ORDERS_LIMIT = 5_000;
 

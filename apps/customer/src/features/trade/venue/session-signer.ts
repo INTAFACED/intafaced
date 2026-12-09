@@ -12,7 +12,7 @@ import { preparedAnswerSchema, walletTypedData, type SubmitAnswer, type VenueInt
  * (`OWNER_ONLY_INTENTS`), and this list never offers them to one. Orders signed together stay the owner's too
  * (svc-trade `assertTogetherIntent`: an agent signs each order on its own, under its cap).
  */
-export const SESSION_SIGNED_KINDS: ReadonlySet<VenueIntent['kind']> = new Set<VenueIntent['kind']>([
+const SESSION_SIGNED_KINDS: ReadonlySet<VenueIntent['kind']> = new Set<VenueIntent['kind']>([
   'place_order',
   'cancel_order',
   'amend_order',

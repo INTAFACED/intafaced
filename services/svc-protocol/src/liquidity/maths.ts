@@ -8,7 +8,7 @@ const FEE_DENOM = 10_000n;
 const MINIMUM_LIQUIDITY = 1_000n;
 
 /** Integer square root (floor), as the contracts' `_sqrt`. */
-export function sqrt(y: bigint): bigint {
+function sqrt(y: bigint): bigint {
   if (y < 0n) throw new RangeError('sqrt of a negative');
   if (y < 4n) return y === 0n ? 0n : 1n;
   let z = y;

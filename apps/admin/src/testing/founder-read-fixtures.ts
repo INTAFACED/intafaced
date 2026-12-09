@@ -7,10 +7,10 @@
  * contract's own schema, so a contract change that this file misses fails a test instead of a page.
  */
 
-export const TEST_MERCHANT = '22222222-2222-4222-8222-222222222222';
+const TEST_MERCHANT = '22222222-2222-4222-8222-222222222222';
 const TEST_OTHER_MERCHANT = '55555555-5555-4555-8555-555555555555';
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-export const BIG = '9007199254740993.000000000000000001';
+const BIG = '9007199254740993.000000000000000001';
 const T = '2026-10-15T10:00:00.000Z';
 const T2 = '2026-10-16T08:30:00.000Z';
 
@@ -352,9 +352,9 @@ const profile = {
 };
 
 /** TEST DATA: payouts waiting for two founders, as `founderAdmin.approvals.list` returns them (masked destination only). */
-export const APPROVAL_ID = U(300);
-export const APPROVAL_FIRST_FOUNDER = U(104);
-export const approvalsFixture = {
+const APPROVAL_ID = U(300);
+const APPROVAL_FIRST_FOUNDER = U(104);
+const approvalsFixture = {
   approvals: [
     {
       approvalId: APPROVAL_ID,
@@ -397,7 +397,7 @@ export const approvalsFixture = {
 };
 
 /** TEST DATA: two tiers. The service returns `merchants` per tier, so the page shows a real count. */
-export const tiersFixture = [
+const tiersFixture = [
   {
     id: 'standard_test',
     name: 'TEST DATA Standard',

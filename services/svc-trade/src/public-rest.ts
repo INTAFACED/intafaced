@@ -235,21 +235,6 @@ export function bpsToRate(bps: number): string {
 }
 
 /**
- * Decimal places of a decimal-string amount.
- *
- * NOT used for CCXT `precision` any more — see `presentCcxtMarket`. Kept
- * because it is still the right answer for display rounding, where being one
- * place out costs a pixel rather than a rejected order.
- */
-export function decimalPlaces(amount: string): number {
-  const dot = amount.indexOf('.');
-  if (dot < 0) return 0;
-  // Strip trailing zeros so "0.010000" → 2.
-  const frac = amount.slice(dot + 1).replace(/0+$/, '');
-  return frac.length;
-}
-
-/**
  * Wire hours for a market — same table the order path evaluates.
  *
  * Unknown key → continuous-shaped refusal cannot be honest, so we emit a
@@ -617,7 +602,7 @@ export function presentCcxtMarket(
   };
 }
 
-export function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
+function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
   return {
     symbol,
     bids: depth.bids.map(([p, q]) => [p, q] as [string, string]),
@@ -699,7 +684,7 @@ export function presentTicker(
  * Public tape print — no order id, no fee, no user identity.
  * `side` is the taker's side (the aggressor), CCXT public-trade convention.
  */
-export function presentPublicTrade(symbol: string, print: PublicTapePrint) {
+function presentPublicTrade(symbol: string, print: PublicTapePrint) {
   const ts = print.ts.getTime();
   return {
     id: print.id,

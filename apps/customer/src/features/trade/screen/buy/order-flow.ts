@@ -170,7 +170,7 @@ export async function fetchFills(api: TradeApi, order: Order, pauseMs = 350): Pr
 }
 
 /** True when this order's fills in `trades` add up exactly to the order's filled amount. */
-export function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
+function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
   const filled = dec(order.filled);
   if (filled === null) return false;
   let sum = 0n;

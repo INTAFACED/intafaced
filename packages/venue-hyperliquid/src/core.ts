@@ -134,7 +134,7 @@ export const FILLS_GRID_MS = 3_600_000;
  * once more when the hold ends; any other read not kept is refused `venue_down` without a send, so open desks polling
  * every few seconds cannot keep the box over the limit.
  */
-export const READ_HOLD_MS = 10_000;
+const READ_HOLD_MS = 10_000;
 const READ_HOLD_MAX_MS = 60_000;
 /** A venue answer's text as JSON; `readOnce` has already checked that it parses. */
 const parseJson = (text: string): Json => JSON.parse(text);

@@ -17,16 +17,6 @@ export const CADENCES = ['daily', 'weekly', 'monthly'] as const;
 export type Cadence = (typeof CADENCES)[number];
 
 /**
- * How far a catch-up pass may go in one run.
- *
- * A schedule whose `startsAt` is years in the past would otherwise fire hundreds
- * of transfers the moment it is first considered. Bounding the pass means the
- * backlog drains over several runs, visibly, instead of arriving as one
- * unexplained wall of movements on a user's statement.
- */
-const MAX_CATCH_UP_PER_PASS = 12;
-
-/**
  * When occurrence `n` is due.
  *
  * Always computed FROM `startsAt`, never by repeatedly advancing the previous
@@ -120,68 +110,4 @@ export interface DuePlan {
   readonly nextRunAt: Date;
   /** True when the schedule's window has closed and it will never fire again. */
   readonly completed: boolean;
-}
-
-/**
- * What this pass should do with one schedule.
- *
- * `lastFired` comes from subscription executions — the record of what has
- * ALREADY happened — and never from a counter on the schedule row. That is
- * deliberate: a counter can be double-incremented by a retry, silently skipping
- * a charge, and nothing would ever notice. The executions table cannot skip,
- * because firing an occurrence and recording it are the same write.
- */
-export function planDue(input: {
-  startsAt: Date;
-  cadence: Cadence;
-  endsAt: Date | null;
-  /** Highest occurrence already recorded (settled OR rejected), or null if none. */
-  lastFired: number | null;
-  now: Date;
-  maxCatchUp?: number;
-}): DuePlan {
-  const { startsAt, cadence, endsAt, lastFired, now } = input;
-  const maxCatchUp = input.maxCatchUp ?? MAX_CATCH_UP_PER_PASS;
-
-  // `lastOccurrenceBefore` returns null for an omitted `endsAt` and for an
-  // `endsAt` at or before `startsAt`. Only the omitted end is an open window.
-  // The inverted pair contains no occurrence; reading it as unbounded would
-  // keep scheduling charges with no end. The end instant is the caller's —
-  // this does not invent a period to stand in for the missing window.
-  if (endsAt !== null && endsAt.getTime() <= startsAt.getTime()) {
-    return { occurrences: [], nextRunAt: new Date(endsAt.getTime()), completed: true };
-  }
-
-  const windowEnd = lastOccurrenceBefore(startsAt, cadence, endsAt);
-  const due = dueOccurrence(startsAt, cadence, now);
-
-  if (due === null) {
-    // Not started. Look again when occurrence 0 lands.
-    return { occurrences: [], nextRunAt: occurrenceStart(startsAt, cadence, 0), completed: false };
-  }
-
-  const ceiling = windowEnd === null ? due : Math.min(due, windowEnd);
-  const from = lastFired === null ? 0 : lastFired + 1;
-
-  if (from > ceiling) {
-    const completed = windowEnd !== null && from > windowEnd;
-    return {
-      occurrences: [],
-      nextRunAt: occurrenceStart(startsAt, cadence, completed ? ceiling : from),
-      completed,
-    };
-  }
-
-  const upTo = Math.min(ceiling, from + maxCatchUp - 1);
-  const occurrences: number[] = [];
-  for (let n = from; n <= upTo; n++) occurrences.push(n);
-
-  const nextIndex = upTo + 1;
-  const completed = windowEnd !== null && nextIndex > windowEnd;
-
-  return {
-    occurrences,
-    nextRunAt: occurrenceStart(startsAt, cadence, completed ? upTo : nextIndex),
-    completed,
-  };
 }

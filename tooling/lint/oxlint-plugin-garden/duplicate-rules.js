@@ -53,7 +53,7 @@ const KIND = {
 };
 
 /** The offsets each kind counts in one file, as the regex scan counted them. */
-export function duplicateHits(path, text) {
+function duplicateHits(path, text) {
   const out = {};
   const code = blankComments(text);
   for (const [name, k] of Object.entries(KIND)) {

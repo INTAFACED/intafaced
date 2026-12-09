@@ -162,10 +162,6 @@ export function setCaptureReconcileLogger(log: CaptureReconcileLog): void {
   reconcileLog = log;
 }
 
-export function resetCaptureReconcileLoggerForTests(): void {
-  reconcileLog = noopLog;
-}
-
 function safeWarn(fields: Record<string, unknown>, message: string): void {
   try {
     reconcileLog.warn(fields, message);
@@ -175,8 +171,8 @@ function safeWarn(fields: Record<string, unknown>, message: string): void {
 }
 
 /** Session advisory lock for this job. Not a commercial magnitude. */
-export const CAPTURE_RECONCILE_LOCK_A = 7411;
-export const CAPTURE_RECONCILE_LOCK_B = 2075;
+const CAPTURE_RECONCILE_LOCK_A = 7411;
+const CAPTURE_RECONCILE_LOCK_B = 2075;
 
 /**
  * A reserved postgres.js connection can run `BEGIN` (the driver allows it

@@ -16,10 +16,10 @@ export type RoomState = { kind: 'live'; state: LiveState } | { kind: 'parked'; b
 export type ParkedBlocker = 'owner.decision' | 'after.launch';
 
 /** Each open room tile and the edge module of the service its room reads. Launch's catalogue is served by svc-token. */
-export const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } as const;
+const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } as const;
 
 /** Each parked room tile and what it waits on. */
-export const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
+const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
   predict: 'owner.decision',
   mining: 'after.launch',
   blueprint: 'after.launch',

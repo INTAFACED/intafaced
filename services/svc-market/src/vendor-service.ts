@@ -110,7 +110,7 @@ export function assertListedVendorsListLimit(limit: number | undefined): number 
 }
 
 /** Owner-published applications page size. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertApplicationsListLimit(limit: number | undefined): number {
+function assertApplicationsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_APPLICATIONS_LIST_LIMIT_UNSET, MARKET_APPLICATIONS_LIST_LIMIT_UNSET);
   }
@@ -122,7 +122,7 @@ export function assertApplicationsListLimit(limit: number | undefined): number {
 }
 
 /** Owner-published history page size. Blank / non-finite / <1 refuses. Never invent 50. Cap 200 (existing door max). */
-export function assertHistoryLimit(limit: number | undefined): number {
+function assertHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_HISTORY_LIMIT_UNSET, MARKET_HISTORY_LIMIT_UNSET);
   }

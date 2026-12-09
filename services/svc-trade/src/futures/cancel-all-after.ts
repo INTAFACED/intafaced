@@ -48,28 +48,3 @@ export function armCancelAllAfter(input: {
     },
   };
 }
-
-export function expireCancelAllAfter(input: {
-  readonly armed: ArmedCancelAllAfter | null;
-  readonly nowMs: number;
-  readonly orders: readonly CancelAllAfterOrder[];
-  readonly alreadyExpiredIds: ReadonlySet<string>;
-}): { readonly orders: readonly CancelAllAfterOrder[]; readonly cancelledIds: readonly string[]; readonly releasedHold: Amount } {
-  const untouched = {
-    orders: input.orders,
-    cancelledIds: [] as const,
-    releasedHold: 0n as Amount,
-  };
-  if (input.armed == null || input.armed.timeoutSec === 0) return untouched;
-  if (input.alreadyExpiredIds.has(input.armed.countdownId)) return untouched;
-  if (input.nowMs < input.armed.deadlineMs) return untouched;
-  const cancelledIds: string[] = [];
-  let released = 0n;
-  const orders = input.orders.map((order) => {
-    if (order.callerId !== input.armed!.callerId || order.status !== 'open') return order;
-    cancelledIds.push(order.orderId);
-    released += order.holdAmount;
-    return { ...order, status: 'cancelled' as const, holdAmount: 0n as Amount };
-  });
-  return { orders, cancelledIds, releasedHold: released as Amount };
-}

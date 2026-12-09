@@ -91,7 +91,7 @@ const EARLY_RETRY_MS = 2_000;
 const EARLY_RETRIES = 3;
 
 /** Rolling-window request counter. */
-export class RequestBudget {
+class RequestBudget {
   private stamps: number[] = [];
   peak = 0;
   total = 0;

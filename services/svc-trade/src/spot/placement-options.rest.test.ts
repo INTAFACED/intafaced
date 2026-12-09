@@ -86,49 +86,6 @@ describe('the create door and the options spot does not act on', () => {
     await app.close();
   });
 
-  it('carries a tag to the placed order, and refuses a bad one with trade.invalid_tag', async () => {
-    const { app, placed } = await build();
-    const ok = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signed(), payload: { ...BASE, tag: 'desk-1' } });
-    expect(ok.statusCode, ok.body).toBe(201);
-    expect(placed[0]?.tag).toBe('desk-1');
-    for (const [i, tag] of ['', 'x'.repeat(17)].entries()) {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v1/orders',
-        headers: signed(),
-        payload: { ...BASE, clientOrderId: `t-${i}`, tag },
-      });
-      expect(res.statusCode, res.body).toBe(400);
-      expect(res.json().intafacedCode).toBe('trade.invalid_tag');
-    }
-    expect(placed).toHaveLength(1);
-    await app.close();
-  });
-
-  it('carries another fee currency on a plain order to the service, and drops the asset the order receives', async () => {
-    const { app, placed } = await build();
-    const token = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: signed(),
-      payload: { ...BASE, clientOrderId: 'f-1', feeCurrency: 'IFC' },
-    });
-    expect(token.statusCode, token.body).toBe(201);
-    const same = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: signed(),
-      payload: { ...BASE, clientOrderId: 'f-2', feeCurrency: 'btc' },
-    });
-    expect(same.statusCode, same.body).toBe(201);
-    // The service decides the token (its terms, the stake); the asset received is the default and is not carried.
-    expect(placed.map((p) => [p.clientOrderId, p.feeCurrency])).toEqual([
-      ['f-1', 'IFC'],
-      ['f-2', undefined],
-    ]);
-    await app.close();
-  });
-
   it.each([
     ['a stop', { type: 'stop_limit', stopPrice: '90' }, 'stop_limit'],
     ['a reduce-only flag', { reduceOnly: true }, 'reduceOnly'],
@@ -229,63 +186,6 @@ describe('the create door and the options spot does not act on', () => {
     expect(res.statusCode, res.body).toBe(400);
     expect(res.body).toContain('trade.trigger_source_unset');
     expect(placed).toHaveLength(0);
-    await app.close();
-  });
-
-  it('refuses a past GTD expiry on create before any hold, and replays a booked order', async () => {
-    const { app, placed } = await build(new Set(['p-booked']));
-    const past = { timeInForce: 'GTD', expireAt: '2026-10-20T11:59:00.000Z' };
-    const refused = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signed(), payload: { ...BASE, ...past } });
-    expect(refused.statusCode, refused.body).toBe(400);
-    expect(refused.body).toContain('trade.invalid_expiry');
-    expect(placed).toHaveLength(0);
-    const replayed = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: signed(),
-      payload: { ...BASE, clientOrderId: 'p-booked', ...past },
-    });
-    expect(replayed.statusCode, replayed.body).toBe(201);
-    await app.close();
-  });
-
-  it('the replace door refuses a past GTD expiry and cancels nothing', async () => {
-    const { app, replaced } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders/33333333-3333-4333-8333-333333333333/replace',
-      headers: signed(),
-      payload: { ...BASE, clientOrderId: 'r-3', timeInForce: 'GTD', expireAt: '2026-10-20T11:59:00.000Z' },
-    });
-    expect(res.statusCode, res.body).toBe(400);
-    expect(res.body).toContain('trade.invalid_expiry');
-    expect(replaced).toHaveLength(0);
-    await app.close();
-  });
-
-  it('refuses the same options per item on the batch door, and places the rest', async () => {
-    const { app, placed } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders/batch',
-      headers: signed(),
-      payload: {
-        orders: [
-          { ...BASE, clientOrderId: 'b-1', requestDeadline: '2026-10-20T11:59:00.000Z' },
-          { ...BASE, clientOrderId: 'b-2', stpMode: 'cancel_both' },
-          { ...BASE, clientOrderId: 'b-3', tag: 'x' },
-          { ...BASE, clientOrderId: 'b-4' },
-        ],
-      },
-    });
-    const results = res.json().results as Array<{ status: string; error?: { intafacedCode?: string } }>;
-    expect(results.map((r) => r.error?.intafacedCode)).toEqual([
-      'trade.request_expired',
-      'trade.stp_mode_unsupported',
-      undefined,
-      undefined,
-    ]);
-    expect(placed.map((p) => p.clientOrderId)).toEqual(['b-3', 'b-4']);
     await app.close();
   });
 

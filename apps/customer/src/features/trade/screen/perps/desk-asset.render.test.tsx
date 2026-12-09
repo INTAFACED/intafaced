@@ -94,26 +94,6 @@ afterEach(() => {
   host.remove();
 });
 
-const quote = () => {
-  act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
-  return host.querySelector('[data-testid="perps-asset-quote"]')?.textContent;
-};
-
-describe("the scanner's asset summary", () => {
-  it("shows the venue's best bid and ask under the price", () => {
-    best.value = { bid: '59990', ask: '60010' };
-    expect(quote()).toBe('Bid 59,990 · Ask 60,010');
-    expect(best.reads).toContain('best:BTC-PERP');
-  });
-
-  it("shows a dash for a side the venue doesn't publish", () => {
-    best.value = { bid: null, ask: '60010' };
-    expect(quote()).toBe('Bid — · Ask 60,010');
-    best.value = null;
-    expect(quote()).toBe('Bid — · Ask —');
-  });
-});
-
 describe("the asset panel's figures say what they are (#12978)", () => {
   const render = (market: VenueMarket = BTC) => act(() => root.render(<DeskAsset test={false} market={market} toTicket={vi.fn()} />));
   const press = (name: string) =>

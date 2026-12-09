@@ -42,7 +42,7 @@ function isIpv4MappedLoopback(host: string): boolean {
   return hi >> 8 === 0x7f;
 }
 
-export class ProdEngineConfigError extends Error {
+class ProdEngineConfigError extends Error {
   readonly code = PROD_ENGINE_CONFIG_CODE;
 
   constructor(message: string) {
@@ -57,7 +57,7 @@ export interface ProdEngineEnv {
   readonly BLUEPRINT_ENGINE_URL?: string;
 }
 
-export function isLoopbackEngineUrl(url: string): boolean {
+function isLoopbackEngineUrl(url: string): boolean {
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase();
