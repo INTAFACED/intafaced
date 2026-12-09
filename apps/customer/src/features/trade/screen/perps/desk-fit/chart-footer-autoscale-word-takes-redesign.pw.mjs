@@ -64,22 +64,26 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
 });
 
 // A chart narrower than the word's room (the spot desk at 1440, its book beside it) keeps the foot inside its own column:
-// every part whole, Auto-scale never running past the chart into the book, and the key still named Auto-scale.
-for (const [where, path] of [
-  ['futures', '/trade/futures'],
-  ['spot', '/trade/spot/PURR-USDC'],
+// every part whole, Auto-scale never running past the chart into the book, no key lying over another, and the key still
+// named Auto-scale.
+// Catches: a foot key added past the room the 487-wide chart has (S01's 5Y), where the interval favourites then lie over
+// the lock, a tap target under 24px apart; the spill and whole-part checks miss keys that overlap inside the row.
+for (const [where, path, signedIn] of [
+  ['futures', '/trade/futures', true],
+  ['spot', '/trade/spot/PURR-USDC', true],
+  ['signed-out home', '/', false],
 ])
   test(`${where} desk at 1440x900: the chart foot, Auto-scale included, lies whole inside the chart's column (#12921)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await prepareDemoPage(page, {
-      signedIn: true,
+      signedIn,
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
     await page.goto(path);
-    await connectDeskWallet(page);
+    if (signedIn) await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const chart = page.getByTestId('perps-chart');
     await expect(chart.locator('.chart-footer')).toBeVisible();
@@ -97,7 +101,14 @@ for (const [where, path] of [
           const box = el.getBoundingClientRect();
           return { text: el.textContent.trim(), left: box.left, right: box.right, cut: el.scrollWidth > el.clientWidth + 1 };
         });
-      return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts };
+      const keys = [...row.querySelectorAll('button, a')]
+        .filter((el) => drawn.includes(el))
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          return { name: el.getAttribute('aria-label') ?? el.textContent.trim(), left: box.left, right: box.right };
+        })
+        .sort((a, b) => a.left - b.left);
+      return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts, keys };
     });
     const at = JSON.stringify(foot);
     expect(foot.spill, at).toBeLessThanOrEqual(0);
@@ -106,4 +117,6 @@ for (const [where, path] of [
       expect(part.left, `${part.text}: ${at}`).toBeGreaterThanOrEqual(foot.start - 0.5);
       expect(part.right, `${part.text}: ${at}`).toBeLessThanOrEqual(foot.end + 0.5);
     }
+    for (const [before, after] of foot.keys.slice(0, -1).map((key, i) => [key, foot.keys[i + 1]]))
+      expect(after.left, `${after.name} over ${before.name}: ${at}`).toBeGreaterThanOrEqual(before.right - 0.5);
   });
