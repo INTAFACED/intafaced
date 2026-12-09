@@ -372,8 +372,9 @@
 }
 
 /* The chain's switches as the reference draws them (issue 13829): each choice a round button the size of the browser's
-   own (13), hidden under the words that are pressed, unchanged by the pointer or by being chosen; the words draw the
-   switch, and ring when their button has the keyboard. */
+   own (13), hidden under the words that are pressed; the words draw the switch, 8 at each side with corners 4, and ring
+   when their button has the keyboard. The chosen one stays still under the pointer; one not chosen fills 10% under the
+   pointer and while pressed, as his do (project-state issue 4571: his "Sell" and "Put" labels, read on his replay). */
 .pd .pdo-switch {
   position: relative;
   display: inline-flex;
@@ -381,7 +382,12 @@
   align-items: center;
   justify-content: center;
   gap: 0;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
   cursor: pointer;
+}
+.pd .pdo-switch:not(.is-active):is(:hover, :active) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd .pdo-switch:has(> input:focus-visible) {
   outline: 2px solid var(--lit-focus);
