@@ -120,13 +120,6 @@ export async function testVenue(path, body) {
   return testVenueAt(TEST_VENUE, path, body);
 }
 
-/** The deposit route the TEST venue itself publishes: its chain, token, address, asset, minimum and warning. */
-export async function venueDepositRoute() {
-  const res = await testVenue('/venue');
-  if (res.status !== 200 || !res.body?.deposit) throw new Error(`the TEST venue publishes no deposit route (${res.status})`);
-  return res.body.deposit;
-}
-
 /**
  * A read sent again once when the keep-alive socket it went out on had already been closed by the venue
  * (`SocketError: other side closed`, as after a stack restart left the connection idle). Only a GET: it changes
