@@ -333,6 +333,27 @@ function testCall(stmt) {
   return { kind: callee.name === 'describe' || callee.name === 'suite' ? 'describe' : 'test', title, dynamic, fn };
 }
 
+/** The `<describe> > <case>` names of the cases whose describe path or own title names a journey step (`J-<id> #<n>`):
+ *  under REVIEW.md's d76 entry a test titled for a journey step keeps every protection; the file's other cases are tests
+ *  like any other (project-state#4594). */
+export function journeyCases(file, src) {
+  const out = [];
+  const visit = (stmts, path) => {
+    for (const st of stmts) {
+      const t = testCall(st);
+      if (!t || t.title === null) continue;
+      if (t.kind === 'describe') {
+        if (t.fn?.body?.type === 'BlockStatement') visit(t.fn.body.body, [...path, t.title]);
+        continue;
+      }
+      const name = [...path, t.title].join(' > ');
+      if (JOURNEY_STEP.test(name)) out.push(name);
+    }
+  };
+  visit(parse(file, src).body, []);
+  return out;
+}
+
 /**
  * `src` cut down to the cases `keep` names (the 90-day list's `cases`: `<describe> > <case>`, or a case's own title):
  * every other plain-titled case goes, and a describe left with no case goes with it. A case whose title is built at run
@@ -383,7 +404,7 @@ export function cutCases(file, src, keep) {
           want.has(t.title) ||
           (t.dynamic &&
             [...want].some((w) => titleMatches([...path, t.title].join(' > '), w) || titleMatches(t.title, w.split(' > ').pop()))));
-      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(t.title) || wanted;
+      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(name) || wanted;
       if (wanted) matched++;
       if (stays) {
         left++;
@@ -664,7 +685,8 @@ function main() {
   // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
   // --cases: the list's files are kept files cut down to the cases test-catches.json names; none is deleted.
-  const casesMode = process.argv.includes('--cases');
+  const journeyMode = process.argv.includes('--journey-cases');
+  const casesMode = process.argv.includes('--cases') || journeyMode;
   const listed = casesMode ? [] : list.filter((f) => snappable(f) && existsSync(f) && !keeperTests.has(f));
   const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   // A test whose bug the list missed but its text or history shows in the window stays.
@@ -752,7 +774,16 @@ function main() {
   if (casesMode) {
     let cases = 0;
     for (const f of list) {
-      const names = caseNames[f];
+      let names = caseNames[f];
+      // --journey-cases: an uncaught file held whole only for a journey step keeps its step cases, and a file whose bug
+      // shows in the window stays whole.
+      if (journeyMode) {
+        if (catches.catches[f] || !existsSync(f) || f.startsWith('tooling/')) continue;
+        const text = readFileSync(f, 'utf8');
+        if (text.includes('\0') || bugEvidence(text, subjects.get(f) ?? [], runMin)) continue;
+        names = journeyCases(f, text);
+        if (!names.length) continue;
+      }
       // tooling/'s node:test files hold the merge checks' planted-fault proofs, and the scorer does not read them.
       if (!names || !existsSync(f) || JOURNEY.test(f) || f.startsWith('tooling/')) continue;
       const before = readFileSync(f, 'utf8');
