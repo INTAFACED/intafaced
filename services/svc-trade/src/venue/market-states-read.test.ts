@@ -19,8 +19,6 @@ import { UserVenueRouter } from './venue-router.js';
  */
 
 const NOW = new Date('2026-11-24T10:00:00.000Z');
-/** The door's clock: NOW, moved on only where a step reads past the door's shared tickers answer. */
-let doorNow = NOW;
 const HOUR = 3_600_000;
 
 let app: FastifyInstance;
@@ -68,7 +66,6 @@ async function mount(
   } = {},
 ) {
   app = Fastify();
-  doorNow = NOW;
   const door = new UserVenueDoor({
     connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
     appEnv: 'test',
@@ -78,7 +75,7 @@ async function mount(
     slippageCapBps: null,
     closeSlippageBps: 1000,
     spreadLimitBps: 100,
-    now: () => doorNow,
+    now: () => NOW,
     listings: gate(),
     ...(opts.maintenanceBoard ? { maintenanceBoard: opts.maintenanceBoard } : {}),
   });
@@ -215,8 +212,6 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
       throw new Error('TEST: the perpetual price read failed');
     };
     try {
-      // Past the 5 s every caller shares one tickers answer, so this read is the venue's own again.
-      doorNow = new Date(NOW.getTime() + 5_000);
       const partial = await a.inject({ url: '/api/v1/venue/tickers' });
       expect(partial.statusCode, partial.body).toBe(200);
       expect(partial.json().value['BTC-USDC']).toMatchObject({ symbol: 'BTC-USDC' });
