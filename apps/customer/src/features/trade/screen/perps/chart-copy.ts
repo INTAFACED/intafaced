@@ -110,6 +110,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Range 3M': 'Three months',
   'Range YTD': 'This year',
   'Range 1Y': 'One year',
+  'Range 5Y': 'Five years',
   'Range All': 'All the venue sends',
   Interval: 'Interval:',
   'Interval menu': 'Interval: {interval}. Pick another',
