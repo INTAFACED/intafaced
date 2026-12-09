@@ -263,16 +263,18 @@
     .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(n + 2):nth-child(-n + 7), :nth-child(10), :nth-child(11)) {
       order: 1;
     }
-    /* The keys, then the close control, on lines under those first columns, so every key and the close show whole with
-       nothing scrolled. */
+    /* The keys, then the close control, on lines under the figures, each line as wide as the panel shows, so every key
+       and the close show whole with nothing scrolled, and the keys keep one line wherever the panel holds them (issue
+       12921: in the first four columns' width they broke onto two lines, standing each position about 128 tall). */
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) {
-      grid-column: 1 / 5;
+      grid-column: 1 / -1;
       justify-self: start;
       order: 2;
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) > bdi {
       flex-wrap: wrap;
+      max-inline-size: calc(100cqi - 2.2857rem);
     }
   }
 }
