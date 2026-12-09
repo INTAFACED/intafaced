@@ -383,7 +383,7 @@
   gap: 0;
   cursor: pointer;
 }
-/* Each as the reference draws it (project-state#4571): 8 px across, 4 px corners; a choice not yet chosen fills with a tenth of
+/* Each as the reference draws it (issue 4571): 8 px across, 4 px corners; a choice not yet chosen fills with a tenth of
    the text's colour under the pointer and while pressed; the chosen and the unavailable stay as they are. */
 .pd .pdo-switch {
   padding-inline: 0.5714rem;

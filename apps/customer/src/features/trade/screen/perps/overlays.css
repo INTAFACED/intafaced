@@ -351,7 +351,7 @@
   min-height: 1.8571rem;
 }
 /* The reference's tick is a square box 18 px across holding the drawn tick: it fills with a tenth of the text's colour
-   under the pointer and while pressed, and is the same chosen or not (project-state#4571). Its margin keeps the row's width. */
+   under the pointer and while pressed, and is the same chosen or not (issue 4571). Its margin keeps the row's width. */
 .pd .lo-check-box {
   display: inline-flex;
   flex: 0 0 auto;
