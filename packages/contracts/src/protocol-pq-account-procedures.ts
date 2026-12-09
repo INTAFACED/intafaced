@@ -7,6 +7,10 @@ import {
   protocolPqAccountSchema,
   protocolPqAccountStatusOutputSchema,
   protocolPqAccountTurnOnInputSchema,
+  protocolPqEvmMovePrepareInputSchema,
+  protocolPqEvmMovePrepareOutputSchema,
+  protocolPqEvmMoveSendInputSchema,
+  protocolPqEvmMoveSendOutputSchema,
   protocolPqPasskeyRemovePrepareInputSchema,
   protocolPqPasskeyRemovePrepareOutputSchema,
   protocolPqPasskeyRemoveSendInputSchema,
@@ -285,6 +289,10 @@ const WITHDRAW_REFUSED = {
   'protocol.pq_withdraw_amount': 'BAD_REQUEST',
   /** More than is left of the day's limit. */
   'protocol.pq_withdraw_over_limit': 'PRECONDITION_FAILED',
+  /** From the HyperEVM side: an amount its token's decimals can't carry whole. Nothing was prepared or sent. */
+  'protocol.pq_evm_units': 'BAD_REQUEST',
+  /** From the HyperEVM side: more than it holds. Nothing was prepared or sent. */
+  'protocol.pq_evm_short': 'PRECONDITION_FAILED',
 } as const satisfies Refusals;
 
 /**
@@ -302,7 +310,9 @@ export const PROTOCOL_PQ_WITHDRAW_PREPARE = defineProcedure({
   output: protocolPqWithdrawPrepareOutputSchema,
   samples: [
     { verdict: 'accept', input: { to: TO, amount: '20' } },
+    { verdict: 'accept', input: { to: TO, amount: '10', from: 'evm' } },
     { verdict: 'refuse', input: { to: TO, amount: '-20' } },
+    { verdict: 'refuse', input: { to: TO, amount: '10', from: 'core' } },
   ],
 });
 
@@ -397,5 +407,64 @@ export const PROTOCOL_PQ_PASSKEY_REMOVE_SEND = defineProcedure({
   samples: [
     { verdict: 'accept', input: { remove: 'main', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` } },
     { verdict: 'refuse', input: { remove: 'main', deadline: '1800000000', by: 'backup', signature: '0xab' } },
+  ],
+});
+
+const EVM_MOVE_REFUSED = {
+  ...NO_ACCOUNT_REFUSED,
+  /** Not a positive amount the venue's 8 decimals can hold. */
+  'protocol.pq_withdraw_amount': 'BAD_REQUEST',
+  /** An amount the HyperEVM token's decimals can't carry whole. Nothing was prepared or sent. */
+  'protocol.pq_evm_units': 'BAD_REQUEST',
+} as const satisfies Refusals;
+
+/**
+ * What the person's passkey signs to move USDC from their account's venue account to its own HyperEVM side (J-wallet-27
+ * #9): read from the account itself (its next nonce), with a deadline. Nothing is sent or kept.
+ */
+export const PROTOCOL_PQ_EVM_MOVE_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.evmMovePrepare',
+  kind: 'mutation',
+  path: 'pqAccount.evmMovePrepare',
+  refusals: EVM_MOVE_REFUSED,
+  input: protocolPqEvmMovePrepareInputSchema,
+  output: protocolPqEvmMovePrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '10' } },
+    { verdict: 'refuse', input: { amount: '-10' } },
+  ],
+});
+
+/**
+ * Hands the person's post-quantum signature to the relayer, which sends the account's moveToEvm() and pays its gas; the
+ * account checks the signature, then asks the venue to send to the USDC system address. What the chain reports is
+ * returned; the venue's record and the HyperEVM side's balance, read apart, say whether the money went.
+ */
+export const PROTOCOL_PQ_EVM_MOVE_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.evmMoveSend',
+  kind: 'mutation',
+  path: 'pqAccount.evmMoveSend',
+  refusals: {
+    ...EVM_MOVE_REFUSED,
+    /** The passkey that signed was removed from the account: it approves nothing now. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
+    /** The signature is not one of the account's two keys over this move. Nothing was sent. */
+    'protocol.pq_signature': 'FORBIDDEN',
+    /** The signature's time has passed. Nothing was sent. */
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    /** The relayer that pays the gas took nothing. */
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Today's (UTC) relayer sends, the platform's or this person's share, are used up. Nothing was sent. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
+    /** Sent, and the chain has not reported it yet. */
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqEvmMoveSendInputSchema,
+  output: protocolPqEvmMoveSendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '10', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` } },
+    { verdict: 'refuse', input: { amount: '10', deadline: '1800000000', by: 'main', signature: '0xab' } },
   ],
 });

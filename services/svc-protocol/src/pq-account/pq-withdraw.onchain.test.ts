@@ -123,7 +123,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
     setting = {
-      factory: await deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT]),
+      factory: await deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
       relayUrl: 'http://relayer.invalid',
       relaySendsPerDay: 1000,
     };
@@ -145,7 +145,9 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
 
   it('a factory refuses a blank day’s limit (0)', async () => {
     const verifier = await deploy('PqSignatureVerifier', []);
-    await expect(deploy('PqAccountFactory', [verifier, DELAY, 0n])).rejects.toThrow();
+    await expect(
+      deploy('PqAccountFactory', [verifier, DELAY, 0n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
+    ).rejects.toThrow();
   }, 120_000);
 
   it('sends 20 USDC to a waited address under the backup passkey: one spot send from the account, the day’s limit less 20', async () => {

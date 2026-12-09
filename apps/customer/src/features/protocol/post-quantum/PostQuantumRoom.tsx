@@ -21,6 +21,7 @@ import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
 // The trading panel reads the venue through the trade feature, which the route table must not load with this room.
 const PqTrading = lazyRoom(() => import('./PqTrading').then((m) => ({ default: m.PqTrading })));
 const PqWithdraw = lazyRoom(() => import('./PqWithdraw').then((m) => ({ default: m.PqWithdraw })));
+const PqEvmSide = lazyRoom(() => import('./PqEvmSide').then((m) => ({ default: m.PqEvmSide })));
 
 const VISIT_KEY = 'intafaced.post-quantum-visit';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -187,6 +188,11 @@ export function PostQuantumRoom() {
               {userId ? (
                 <Suspense fallback={null}>
                   <PqWithdraw api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
+                </Suspense>
+              ) : null}
+              {userId ? (
+                <Suspense fallback={null}>
+                  <PqEvmSide api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
                 </Suspense>
               ) : null}
             </>

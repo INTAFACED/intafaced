@@ -367,6 +367,8 @@ describe('every function with an address input in the compiled contracts is clas
       "takes an address off the post-quantum account's list, only under one of its two post-quantum keys' signature; moves no asset",
     'PqAccount.withdraw(address,uint64,uint256,bool,bytes)':
       "sends the post-quantum account's own venue USDC (a HyperCore balance, no ERC20 of the calling account) only to one of its waited addresses, within the day's limit, only under one of its two post-quantum keys' signature, which no session key holds",
+    'PqAccount.withdrawFromEvm(address,uint64,uint256,bool,bytes)':
+      "sends the post-quantum account's own HyperEVM USDC (held by that account, not by the calling account) only to one of its waited addresses, within the day's limit, only under one of its two post-quantum keys' signature, which no session key holds",
     'PoolFactory.createPool(address,address,uint16)': 'permissionless pool creation; no asset of the calling account moves',
     'LiquidityFactory.createPool(address,address,uint16)': 'permissionless pool creation; no asset of the calling account moves',
     'RwaRegistry.register(address,bytes32)': 'registry entry keyed by msg.sender as issuer; moves no asset',

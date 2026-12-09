@@ -234,7 +234,8 @@ export async function serveTestVenue({
   if (deposit) await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log });
   // A HyperEVM contract's own venue account acts through CoreWriter (J-wallet-27 #4): the first venue reads its logs on
   // the same TEST chain, as HyperCore does (packages/venue-sim src/core-writer.ts).
-  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log });
+  // A spot send to the USDC system address is paid on the HyperEVM side in the TEST chain's USDC, the deposit token (J-wallet-27 #9).
+  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log, evm: { token: deposit.token, decimals: deposit.tokenDecimals } });
   log({
     msg: 'test-venue.listening',
     label: 'TEST',
