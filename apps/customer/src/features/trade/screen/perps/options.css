@@ -383,6 +383,15 @@
   gap: 0;
   cursor: pointer;
 }
+/* Each as the reference draws it (project-state#4571): 8 px across, 4 px corners; a choice not yet chosen fills with a tenth of
+   the text's colour under the pointer and while pressed; the chosen and the unavailable stay as they are. */
+.pd .pdo-switch {
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
+}
+.pd .pdo-switch:not(.is-active):not(:has(> input:disabled)):is(:hover, :active) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
 .pd .pdo-switch:has(> input:focus-visible) {
   outline: 2px solid var(--lit-focus);
   outline-offset: -2px;

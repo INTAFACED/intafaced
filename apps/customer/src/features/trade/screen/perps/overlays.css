@@ -298,7 +298,9 @@
   display: flex;
   align-items: center;
   gap: 0.5714rem;
-  min-height: 1.7143rem;
+  height: 1.1429rem;
+  min-height: 0;
+  margin-block: 0.2857rem;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
   cursor: pointer;
@@ -315,8 +317,15 @@
   background: transparent;
   cursor: pointer;
 }
-.pd input.lo-radio:hover {
-  border-color: color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
+/* A row reacts as the reference's: its whole row fills under the pointer and while pressed; the dot itself stays. */
+.pd .lo-radio-row:not(:has(> input:disabled)):is(:hover, :active) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
+.pd .lo-radio-row input.lo-radio:not(:checked):is(:hover, :active) {
+  border-color: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
+}
+.pd .lo-radio-row input.lo-radio:checked:is(:hover, :active) {
+  border-color: var(--lo-text);
 }
 .pd input.lo-radio:checked {
   border: 0.2857rem solid var(--lo-text);
@@ -340,6 +349,20 @@
 }
 :where(.pd) .lo-subchecks .lo-check-row {
   min-height: 1.8571rem;
+}
+/* The reference's tick is a square box 18 px across holding the drawn tick: it fills with a tenth of the text's colour
+   under the pointer and while pressed, and is the same chosen or not (project-state#4571). Its margin keeps the row's width. */
+.pd .lo-check-box {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.2857rem;
+  block-size: 1.2857rem;
+  margin-inline: -0.0714rem;
+}
+.pd .lo-check-row:not(:has(input:disabled)) .lo-check-box:is(:hover, :active) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd input.lo-check {
   appearance: none;

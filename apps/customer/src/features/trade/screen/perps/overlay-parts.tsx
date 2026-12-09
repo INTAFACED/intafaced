@@ -125,14 +125,16 @@ export function CheckRow({
 }) {
   return (
     <label className={standalone ? 'lo-check-row lo-check-row--standalone' : 'lo-check-row'}>
-      <DateOrInput
-        type="checkbox"
-        className="lo-check"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        data-testid={testId}
-      />
+      <span className="lo-check-box">
+        <DateOrInput
+          type="checkbox"
+          className="lo-check"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+          data-testid={testId}
+        />
+      </span>
       <span className="lo-check-label">{children}</span>
     </label>
   );
