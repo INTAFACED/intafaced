@@ -49,7 +49,7 @@ export const SESSION_KEY_TTL_MS = 8 * 60 * 60 * 1000;
 /**
  * The names session keys are approved under, one per sign-in at a time: a new session in a sign-in replaces
  * only that sign-in's own last key. The first is the name every session key had before, so a key approved then is
- * still read as one. Each is at most the 15 characters Hyperliquid takes in a name with an expiry (#14834).
+ * still read as one. Each is at most the 15 characters Hyperliquid takes in a name with an expiry.
  */
 export const SESSION_KEY_NAMES: readonly string[] = ['trading-session', 'trade-session2', 'trade-session3'];
 export const SESSION_KEY_NAME = 'trading-session';

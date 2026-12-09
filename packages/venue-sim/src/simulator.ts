@@ -214,7 +214,7 @@ export const MAX_NAMED_AGENTS_SUB = 2;
 export const MAX_AGENT_NAME_LENGTH = 16;
 /**
  * With an expiry, the live venue counts the space before ` valid_until <ms>` in the name: `trading-session` (15) is
- * approved there with one and `trading-session2` (16) refused in those words (hl-venue-daily run 47735498317, #14834).
+ * approved there with one and `trading-session2` (16) refused in those words on the live test network.
  */
 export const MAX_AGENT_NAME_LENGTH_WITH_EXPIRY = 15;
 /** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet, or action 6, spot send. */

@@ -110,7 +110,7 @@ function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
 export const AGENT_NAME_MAX_LENGTH = 16;
 /**
  * With an expiry the venue counts the space before ` valid_until <ms>`: `trading-session` (15) is approved with one and
- * `trading-session2` (16) refused in the words above (hl-venue-daily run 47735498317, #14834).
+ * `trading-session2` (16) refused in the words above on the live test network.
  */
 export const AGENT_NAME_WITH_EXPIRY_MAX_LENGTH = 15;
 

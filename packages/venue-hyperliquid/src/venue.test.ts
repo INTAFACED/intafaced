@@ -557,8 +557,8 @@ describe('prepare builds exactly what the wallet signs', () => {
   });
 
   // The venue refuses a longer name: "Extra agent name must be between 1 and 16 characters long". The adapter refuses it
-  // before the wallet is asked to sign. With an expiry the venue counts the space before it: 16 is refused live there
-  // (hl-venue-daily run 47735498317, #14834), 15 taken.
+  // before the wallet is asked to sign. With an expiry the venue counts the space before it: 16 is refused live there,
+  // 15 taken.
   it('approveAgent refuses a name over 16 characters, or over 15 with an expiry, before anything is signed', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
