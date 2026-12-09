@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import path from 'node:path';
 import test from 'node:test';
 import {
@@ -49,7 +50,7 @@ const THIRD = 'c'.repeat(40);
 const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
 
 function home() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-round-'));
+  const dir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-round-')));
   const paths = betaPaths(dir);
   fs.mkdirSync(path.join(paths.checkout, 'tooling', 'beta'), { recursive: true });
   fs.writeFileSync(path.join(paths.checkout, '.git'), 'gitdir: x\n');
@@ -267,7 +268,7 @@ test('readied: a market that is not a TEST pair has a last price; the TEST pairs
 // ── The front during a round ────────────────────────────────────────────────
 
 async function withFront(fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-'));
+  const dir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-')));
   const statusFile = path.join(dir, 'status.json');
   const app = http.createServer((req, res) => {
     if (req.url.startsWith('/api/')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
@@ -947,7 +948,7 @@ test('a hold ends on demand (`beta-host.mjs move`); a held commit that fails is 
 });
 
 test('`beta-host.mjs back` takes only a commit on main, other than the one served, and defaults to the one before it', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-back-'));
+  const home = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-back-')));
   const paths = betaPaths(home);
   const g = (...args) => {
     const r = spawnSync('git', ['-C', paths.checkout, ...args], { encoding: 'utf8' });
