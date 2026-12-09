@@ -9,14 +9,14 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
 export const DELTA_HEDGE_PATH = '/api/v1/greeks/delta-hedge' as const;
 
-export const DELTA_HEDGE_TARGET_ENV = 'TRADE_DELTA_HEDGE_TARGET' as const;
-export const DELTA_HEDGE_RANGE_ENV = 'TRADE_DELTA_HEDGE_RANGE' as const;
-export const DELTA_HEDGE_INSTRUMENT_ENV = 'TRADE_DELTA_HEDGE_INSTRUMENT' as const;
+const DELTA_HEDGE_TARGET_ENV = 'TRADE_DELTA_HEDGE_TARGET' as const;
+const DELTA_HEDGE_RANGE_ENV = 'TRADE_DELTA_HEDGE_RANGE' as const;
+const DELTA_HEDGE_INSTRUMENT_ENV = 'TRADE_DELTA_HEDGE_INSTRUMENT' as const;
 
-export const DELTA_HEDGE_TARGET_UNSET = 'trade.delta_hedge_target_unset' as const;
-export const DELTA_HEDGE_RANGE_UNSET = 'trade.delta_hedge_range_unset' as const;
-export const DELTA_HEDGE_INSTRUMENT_UNSET = 'trade.delta_hedge_instrument_unset' as const;
-export const DELTA_HEDGE_IEEE = 'trade.delta_hedge_ieee' as const;
+const DELTA_HEDGE_TARGET_UNSET = 'trade.delta_hedge_target_unset' as const;
+const DELTA_HEDGE_RANGE_UNSET = 'trade.delta_hedge_range_unset' as const;
+const DELTA_HEDGE_INSTRUMENT_UNSET = 'trade.delta_hedge_instrument_unset' as const;
+const DELTA_HEDGE_IEEE = 'trade.delta_hedge_ieee' as const;
 
 export type DeltaHedgeRefuseCode =
   typeof DELTA_HEDGE_TARGET_UNSET | typeof DELTA_HEDGE_RANGE_UNSET | typeof DELTA_HEDGE_INSTRUMENT_UNSET | typeof DELTA_HEDGE_IEEE;
@@ -74,15 +74,15 @@ function ownerInstrument(raw: unknown): string | null {
   return trimmed.length === 0 ? null : trimmed;
 }
 
-export function readOwnerDeltaHedgeTarget(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerDeltaHedgeTarget(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[DELTA_HEDGE_TARGET_ENV];
 }
 
-export function readOwnerDeltaHedgeRange(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerDeltaHedgeRange(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[DELTA_HEDGE_RANGE_ENV];
 }
 
-export function readOwnerDeltaHedgeInstrument(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerDeltaHedgeInstrument(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[DELTA_HEDGE_INSTRUMENT_ENV];
 }
 
@@ -179,14 +179,4 @@ export function checkAutoDeltaHedge(input: AutoDeltaHedgeInput = {}): AutoDeltaH
     range,
     instrument,
   };
-}
-
-/**
- * Live auto-hedge door. Refuses before any ledger post. Never places a
- * child order. Never lists an option. Does not fold MMP hedge.
- */
-export async function runAutoDeltaHedge(input: AutoDeltaHedgeInput = {}): Promise<AutoDeltaHedgeResult> {
-  const check = checkAutoDeltaHedge(input);
-  void input.post;
-  return check;
 }
