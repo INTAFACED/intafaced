@@ -7,6 +7,7 @@
 //!        shadow-drive --serve-floor PORT       a native server answering every request with one fixed body
 //!        shadow-drive --serve-upstream PORT    svc-matching's depth and svc-ops's hide list at fixed answers, natively
 //!        shadow-drive --fsync-floor DIR --n N --size BYTES
+//!        shadow-drive --journal-floor DIR --n N --size BYTES
 //! The request file is JSON lines: {"kind": "...", "method": "GET", "path": "/...", "headers": {..}, "body": "..."|null}.
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -239,6 +240,28 @@ fn fsync_floor(dir: &str, n: usize, size: usize) {
     println!("fsync-floor {size}B        n={n:>6} p50={:>6}us p99={:>6}us max={:>6}us", p50 / 1000, p99 / 1000, max / 1000);
 }
 
+/// The order journal's floor: a line written in place over zeros synced ahead of it, then `fdatasync`, as svc-dex's
+/// book does per order (crates/svc-dex/src/order/book.rs).
+fn journal_floor(dir: &str, n: usize, size: usize) {
+    use std::os::unix::fs::FileExt as _;
+    let path = format!("{dir}/journal-floor");
+    let mut f = std::fs::File::create(&path).expect("create");
+    f.write_all(&vec![0u8; n * size]).expect("zeros");
+    f.sync_all().expect("fsync");
+    let line = vec![b'x'; size];
+    let mut v = Vec::with_capacity(n);
+    for i in 0..n {
+        let t0 = Instant::now();
+        f.write_all_at(&line, (i * size) as u64).expect("write");
+        f.sync_data().expect("fdatasync");
+        v.push(t0.elapsed().as_nanos() as u64);
+    }
+    drop(f);
+    std::fs::remove_file(&path).expect("remove");
+    let (p50, p99, max) = (quantile(&mut v, 0.5), quantile(&mut v, 0.99), quantile(&mut v, 1.0));
+    println!("journal-floor {size}B      n={n:>6} p50={:>6}us p99={:>6}us max={:>6}us", p50 / 1000, p99 / 1000, max / 1000);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
@@ -248,6 +271,12 @@ fn main() {
     }
     if let Some(p) = opt("--serve-upstream") {
         serve(&p, upstream_body);
+        return;
+    }
+    if let Some(d) = opt("--journal-floor") {
+        let n = opt("--n").and_then(|v| v.parse().ok()).unwrap_or(1000);
+        let size = opt("--size").and_then(|v| v.parse().ok()).unwrap_or(1000);
+        journal_floor(&d, n, size);
         return;
     }
     if let Some(d) = opt("--fsync-floor") {
