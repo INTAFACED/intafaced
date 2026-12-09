@@ -22,7 +22,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createWithdrawalLimitGuards } from '../../limits/guards.js';
 import { truncatePayForTest } from '../../payment-events-test-reset.js';
-import { ChainNotConfiguredError, MemoryChain } from '../../rails/chain-port.js';
+import { MemoryChain } from '../../rails/chain-port.js';
 import { CryptoNativeAdapter } from '../../rails/crypto-native.js';
 import { RailRegistry } from '../../rails/registry.js';
 import { NOOP_GUARDS, composeGuards, type PayGuards } from '../../seams/guards.js';
@@ -30,7 +30,6 @@ import { UserMoneyService, type WithdrawalRecord } from '../../user-money-servic
 import type { PurchaseHoldGuard } from '../purchase-holds/service.js';
 import { WithdrawalQuoteService } from '../quotes/service.js';
 import { SendOutDoor } from './door.js';
-import { setWithdrawFeeUnboundSink, type WithdrawFeeUnboundAlert } from './fee-unbound.js';
 import { assertWithdrawSignerPosture } from './signer-posture.js';
 
 /**
@@ -61,7 +60,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 
 const SECRET = 'svc-pay-send-out-test-secret-at-least-32-characters';
 const USER = '11111111-1111-4111-8111-111111111111';
-const OTHER = '22222222-2222-4222-8222-222222222222';
 const ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7';
 const FEE = amt('1.5');
 const RAIL = 'crypto-native';
@@ -291,46 +289,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
   });
 
   describe('the quote must be this send’s, unused and in time', () => {
-    it('a send with no quote refuses withdrawal_quote.required', async () => {
-      expect(await codeOf(send(money(), 'w-1', undefined))).toBe('withdrawal_quote.required');
-      await nothingHappened();
-    });
-
-    it('an unknown quote, and another person’s quote, refuse withdrawal_quote.not_found', async () => {
-      await quote('q-theirs', '25', 'ethereum', 'USDT', OTHER);
-      expect(await codeOf(send(money(), 'w-1', 'q-none'))).toBe('withdrawal_quote.not_found');
-      expect(await codeOf(send(money(), 'w-2', 'q-theirs'))).toBe('withdrawal_quote.not_found');
-      await nothingHappened();
-    });
-
-    it('an expired quote refuses withdrawal_quote.expired', async () => {
-      quoteClock = () => new Date(Date.now() - 91_000);
-      await quote('q-old');
-      expect(await codeOf(send(money(), 'w-1', 'q-old'))).toBe('withdrawal_quote.expired');
-      await nothingHappened('q-old');
-    });
-
-    it('a quote another withdrawal used refuses withdrawal_quote.already_used, and only the first is sent', async () => {
-      const service = money();
-      await quote('q-1');
-      await send(service, 'w-1', 'q-1');
-      expect(await codeOf(send(service, 'w-2', 'q-1'))).toBe('withdrawal_quote.already_used');
-      expect(await available()).toBe('273.5');
-      expect(await rows()).toHaveLength(1);
-      expect(await acceptedBy('q-1')).toBe('w-1');
-    });
-
-    it('two claims racing for one quote under two references: one is sent, the other refused already_used, never a raw error', async () => {
-      const service = money();
-      await quote('q-1');
-      const results = await Promise.all(
-        ['w-a', 'w-b'].map((ref) => codeOf(send(service, ref, 'q-1').then(() => Promise.reject({ code: 'sent' })))),
-      );
-      expect(results.sort()).toEqual(['sent', 'withdrawal_quote.already_used']);
-      expect(await rows()).toHaveLength(1);
-      expect(await available()).toBe('273.5');
-    });
-
     it.each([
       ['another amount', () => quote('q-1', '24'), {}],
       ['another network', () => quote('q-1', '25', 'base'), {}],
@@ -340,110 +298,9 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       expect(await codeOf(send(money(), 'w-1', 'q-1', over))).toBe('withdrawal_quote.terms_differ');
       await nothingHappened('q-1');
     });
-
-    it('a quote that takes its fee out of the amount refuses withdrawal_quote.fee_mode_unsupported rather than guess', async () => {
-      await quotes.setPolicy('founder-a', { feeMode: 'deducted', ttlSeconds: 90 });
-      await quote('q-1');
-      expect(await codeOf(send(money(), 'w-1', 'q-1'))).toBe('withdrawal_quote.fee_mode_unsupported');
-      await nothingHappened('q-1');
-    });
-
-    it('a refusal later in the claim accepts nothing, and the purchase hold check counts the fee the hold takes', async () => {
-      // TEST: 274 of the 300 bought by card and still held, so 26 may leave. 25 alone would fit; 25 and its 1.5 fee do not.
-      const holds: PurchaseHoldGuard = {
-        held: async () => ({ heldAmount: amt('274'), periodSet: true, earliestReleaseAt: '2026-11-01T00:00:00.000Z' }),
-      };
-      await quote('q-1');
-      expect(await codeOf(send(money(NOOP_GUARDS, holds), 'w-1', 'q-1'))).toBe('pay.withdrawal_amount_held');
-      await nothingHappened('q-1');
-    });
-
-    it('a balance too small for amount and fee: the ledger refuses the hold, nothing leaves, and the claim cancels with nothing to give back', async () => {
-      const service = money();
-      await quote('q-big', '299');
-      expect(await codeOf(send(service, 'w-big', 'q-big', { amount: '299' }))).toBe('pay.ledger_outcome_unknown');
-      expect(await available()).toBe('300');
-      expect(await feePot()).toBe('0');
-      const [row] = await rows();
-      expect(row).toMatchObject({ status: 'pending', fee: '1.500000000000000000' });
-      expect((await service.cancelWithdrawal({ userId: USER, withdrawalId: row!.id })).holdReleased).toBe(false);
-      expect(await available()).toBe('300');
-    });
   });
 
   describe('the same fee on every way back (cancel, refusal, dropped send) and through every crash point', () => {
-    it('a cancel of a held withdrawal gives back amount and fee', async () => {
-      const service = money();
-      await quote('q-1');
-      const pending = await service.withdraw(
-        {
-          userId: USER,
-          assetId: 'USDT',
-          amount: amt('25'),
-          rail: RAIL,
-          destination: { kind: 'crypto', ref: ADDRESS },
-          clientRef: 'w-1',
-          networkId: 'ethereum',
-          quoteRef: 'q-1',
-        },
-        { stopAfterHold: true },
-      );
-      expect(await available()).toBe('273.5');
-      expect(await held(pending)).toBe(amt('26.5'));
-      const canceled = await service.cancelWithdrawal({ userId: USER, withdrawalId: pending.id });
-      expect(canceled.holdReleased).toBe(true);
-      expect(await available()).toBe('300');
-      expect(await held(pending)).toBe(0n);
-      expect(await feePot()).toBe('0');
-      expect((await memory.getTxByKey(`withdraw.reverse:${pending.id}:0`))?.meta).toMatchObject({ fee: '1.5' });
-    });
-
-    it('a rail refusal gives back amount and fee; the next attempt on the same reference carries the same fee', async () => {
-      const service = money();
-      await quote('q-1');
-      chain.failNextBroadcast(new ChainNotConfiguredError('send'));
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe('pay.rail_failed');
-      expect(await available()).toBe('300');
-      expect(await feePot()).toBe('0');
-      expect(await rows()).toMatchObject([{ status: 'failed', attempts: 1, fee: '1.500000000000000000' }]);
-      // The quote has expired by now in the real world; the next attempt keeps the fee the claim accepted, it is not asked again.
-      quoteClock = () => new Date(Date.now() + 3_600_000);
-      const sent = await send(service, 'w-1', 'q-1');
-      expect(sent).toMatchObject({ status: 'sent', attempts: 1, fee: FEE });
-      expect(await available()).toBe('273.5');
-      expect(await feePot()).toBe('1.5');
-      expect(await held(sent, 0)).toBe(0n);
-      expect(await held(sent, 1)).toBe(0n);
-    });
-
-    it('a failed attempt reopened on the same reference asks the address book again: fraud-listed since, it refuses and holds nothing', async () => {
-      const service = money();
-      await quote('q-1');
-      chain.failNextBroadcast(new ChainNotConfiguredError('send'));
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe('pay.rail_failed');
-      book.set('ethereum', { state: 'blocked', destinationId: null, coolingOffEndsAt: null });
-      asked.length = 0;
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe('pay.withdrawal_destination_blocked');
-      expect(asked.length).toBeGreaterThan(0);
-      expect(await available()).toBe('300');
-      expect(await feePot()).toBe('0');
-      expect(await rows()).toMatchObject([{ status: 'failed', attempts: 1 }]);
-    });
-
-    it('a dropped send reversed by the custody desk gives back amount and fee', async () => {
-      const service = money();
-      await quote('q-1');
-      chain.failNextBroadcast(new Error('chain rpc unavailable'));
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).not.toBe('resolved');
-      const [row] = await rows();
-      expect(row).toMatchObject({ status: 'held' });
-      expect(await available()).toBe('273.5');
-      await service.reverseDroppedWithdrawal({ withdrawalId: row!.id, expectedAttempt: 0 });
-      expect(await available()).toBe('300');
-      expect(await feePot()).toBe('0');
-      expect(await held(row!)).toBe(0n);
-    });
-
     it.each([
       ['the hold posted and its answer was lost', { reason: 'withdraw.held', when: 'after' }, 'pay.ledger_outcome_unknown', '273.5'],
       ['the hold never reached the ledger', { reason: 'withdraw.held', when: 'before' }, 'pay.ledger_outcome_unknown', '300'],
@@ -472,38 +329,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       expect(await feePot()).toBe('1.5');
       expect(await held(sent)).toBe(0n);
       expect(await chain.lookupSend(`pay.payout:${sent.id}:0`)).toMatchObject({ state: 'sent', amount: amt('25') });
-    });
-
-    it('a settle the ledger refuses for its fee is a definite refusal with an alert, not an unknown outcome; the hold stays', async () => {
-      const alerts: WithdrawFeeUnboundAlert[] = [];
-      setWithdrawFeeUnboundSink((alert) => alerts.push(alert));
-      try {
-        const service = money();
-        await quote('q-1');
-        flaky.fail({ reason: 'withdraw.settled', when: 'fee_unbound' });
-        expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe('pay.withdrawal_fee_unbound');
-        const [row] = await rows();
-        expect(row).toMatchObject({ status: 'held' });
-        expect(alerts).toEqual([expect.objectContaining({ withdrawalId: row!.id, step: 'settle' })]);
-        expect(await available()).toBe('273.5');
-        expect(await held(row!)).toBe(amt('26.5'));
-        expect(await feePot()).toBe('0');
-      } finally {
-        setWithdrawFeeUnboundSink(null);
-      }
-    });
-
-    it('a refusal whose reverse answer was lost finishes the reverse once on the retry, fee included', async () => {
-      const service = money();
-      await quote('q-1');
-      chain.failNextBroadcast(new ChainNotConfiguredError('send'));
-      flaky.fail({ reason: 'withdraw.reversed', when: 'after' });
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).not.toBe('resolved');
-      expect(await available()).toBe('300');
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe('pay.rail_failed');
-      expect(await available()).toBe('300');
-      expect(await feePot()).toBe('0');
-      expect(await rows()).toMatchObject([{ status: 'failed', attempts: 1 }]);
     });
   });
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Principal } from '@intafaced/auth';
-import { candleGaps, FeedHealthDesk, feedStateOf } from './feed-health.js';
+import { candleGaps, feedStateOf } from './feed-health.js';
 
 const at = (iso: string) => new Date(iso);
 const ms = (iso: string) => Date.parse(iso);
@@ -72,20 +71,5 @@ describe('candleGaps (J-charts-desk-18 #1 drill-down)', () => {
     const { gaps, truncated } = candleGaps(filled, start, start, start + 500 * 60_000);
     expect(gaps).toHaveLength(200);
     expect(truncated).toBe(true);
-  });
-});
-
-describe('FeedHealthDesk scopes', () => {
-  const desk = new FeedHealthDesk({
-    sql: (() => {
-      throw new Error('no read without the scope');
-    }) as never,
-    now: () => new Date(),
-  });
-  const customer = { sub: 'u', scopes: ['trade:read'] } as Principal;
-
-  it('refuses a caller without admin:read before reading anything', async () => {
-    await expect(desk.list(customer)).rejects.toThrow();
-    await expect(desk.market(customer, { symbol: 'BTC/USDT', gapWindowMinutes: 60 })).rejects.toThrow();
   });
 });

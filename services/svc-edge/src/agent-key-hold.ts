@@ -47,7 +47,7 @@ export function agentHeldAction(method: string, pathname: string): AgentHeldActi
   return undefined;
 }
 
-export function requestBodyHash(body: Buffer | Uint8Array | undefined): string {
+function requestBodyHash(body: Buffer | Uint8Array | undefined): string {
   return `sha256:${createHash('sha256')
     .update(body ?? Buffer.alloc(0))
     .digest('hex')}`;

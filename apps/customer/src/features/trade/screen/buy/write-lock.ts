@@ -19,7 +19,7 @@ const pendingSchema = z.object({
 });
 export type Pending = z.infer<typeof pendingSchema>;
 
-export const pendingKey = (userId: string) => `trade-pending:${userId}`;
+const pendingKey = (userId: string) => `trade-pending:${userId}`;
 const lockName = (userId: string) => `trade-account:${userId}`;
 
 export type PendingState =

@@ -85,7 +85,7 @@ function sentOf(row: StoredVenueAction): { sent: VenueOrderSent; refusal: VenueR
 }
 
 /** The reject reason in the venue's own words, or null when none is recorded. */
-export function rejectOf(refusal: VenueRefusal | null, order: UserVenueOrder | null): VenueOrderReject | null {
+function rejectOf(refusal: VenueRefusal | null, order: UserVenueOrder | null): VenueOrderReject | null {
   if (refusal) return { source: 'venue_refusal', code: refusal.code, detail: refusal.detail };
   if (order?.status === 'rejected' && order.trigger?.failure)
     return { source: 'trigger_failure', code: 'trigger_failed', detail: order.trigger.failure };

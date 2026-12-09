@@ -116,7 +116,7 @@ function decimalField(value: unknown): Amount | null | undefined {
 }
 
 /** Reads a place body into the service input, or answers why it cannot. Exported for the route test. */
-export function readPlaceBody(
+function readPlaceBody(
   userId: string,
   raw: unknown,
 ): { ok: true; input: PlaceMatchedOrderInput } | { ok: false; code: string; message: string } {

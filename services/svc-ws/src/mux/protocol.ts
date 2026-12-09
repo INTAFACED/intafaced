@@ -27,7 +27,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  */
 
 /** Candle intervals this door serves. A subset of `TIMEFRAMES` in `@intafaced/exchange-contract` (same spellings, same spans). */
-export const MUX_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
+const MUX_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export type MuxInterval = (typeof MUX_INTERVALS)[number];
 
 export const MUX_INTERVAL_MS: Readonly<Record<MuxInterval, number>> = {
@@ -39,13 +39,13 @@ export const MUX_INTERVAL_MS: Readonly<Record<MuxInterval, number>> = {
   '1d': 86_400_000,
 };
 
-export function isMuxInterval(value: unknown): value is MuxInterval {
+function isMuxInterval(value: unknown): value is MuxInterval {
   return typeof value === 'string' && (MUX_INTERVALS as readonly string[]).includes(value);
 }
 
 /** Protocol bounds. These are wire-format constants, not tunable ceilings. */
 export const MUX_MAX_PAYLOAD_BYTES = 8 * 1024;
-export const MUX_MAX_CHANNELS_PER_OP = 64;
+const MUX_MAX_CHANNELS_PER_OP = 64;
 /** Operations accepted but not yet answered. Past this the client is not waiting for answers. */
 export const MUX_MAX_PENDING_OPS = 16;
 export const MUX_MAX_ID_LENGTH = 64;

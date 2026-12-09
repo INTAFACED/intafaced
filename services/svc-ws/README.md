@@ -648,11 +648,11 @@ detach on close, and the HTTP half including CORS and the `502`-not-`500` rule.
 `depth/source.test.ts` covers refusing a JSON number where a price belongs, refusing a response with no engine
 sequence, and asserting no credential is ever attached to an upstream request.
 
-`mux/` tests: `protocol.test.ts` (the closed vocabulary and its bounds), `ticker-hub.test.ts` (the throttle on a fake
+`mux/` tests: `protocol.test.ts` (an unknown op is ignored, not refused), `ticker-hub.test.ts` (the throttle on a fake
 clock, snapshot-on-connect, lag repair and eviction), `candle-hub.test.ts` (current candle, rollover and `closed`, no
 invented buckets), `sources.test.ts` (JSON numbers where an amount belongs are refused; no credential is sent),
-`poller.test.ts` (nothing is read while nobody watches; the bounded `since` window), `session.test.ts` (multiplexing,
-sequence and resync rebuilt through `applyDelta`, every limit, slow-consumer close) and `gateway.test.ts` (the same over
+`poller.test.ts` (nothing is read while nobody watches; the bounded `since` window), `session.test.ts` (unknown
+messages are ignored but still cost an operation; every answer carries the server's times) and `gateway.test.ts` (the same over
 a real TCP socket, **plus the backward-compatibility test**: the `?market=` doors are byte-for-byte what they were and
 still ignore inbound frames).
 
