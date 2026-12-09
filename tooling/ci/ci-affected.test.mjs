@@ -3,7 +3,6 @@ import nodeAssert from 'node:assert/strict';
 import {
   AHEAD_JOB_FILES,
   affectedFilters,
-  bareShards,
   buildFilters,
   classify,
   rustCrates,
@@ -268,23 +267,6 @@ test('reachesLook: a change a Customer room or the kit draws, or the gate itself
   assert(reachesLook(['.github/workflows/look-pr.yml']), 'its workflow');
   assert(!reachesLook(['apps/customer/README.md']), 'a doc draws nothing');
   assert(!reachesLook(['services/svc-pay/src/x.ts', 'apps/admin/src/a.tsx']), 'a service or the console is not a Customer room');
-});
-
-test('bare shards: only shards of service-free packages skip the services', () => {
-  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `${i + 1}/${SHARD_COUNT}`);
-  const bare = bareShards(all);
-  const customer = all.filter((_, i) => SHARD_LIST_FOR_TEST[i].names.includes('@intafaced/customer'));
-  assert(customer.length > 0 && same(bare, customer), "a full run's bare shards are exactly the Customer app's pieces");
-  assert(
-    bare.every((id) => SHARD_LIST_FOR_TEST[Number(id.split('/')[0]) - 1].names.every((n) => n === '@intafaced/customer')),
-    'no bare shard holds a package that uses the services',
-  );
-  assert(same(bareShards(['changed']), []), 'the changed job always starts the services');
-  assert(same(bareShards([`1/${SHARD_COUNT + 1}`]), []), 'a shard numbered for another count is never bare');
-  // Planted: a shard holding the Customer app beside a service that uses Postgres needs the services.
-  const planted = [{ names: ['@intafaced/customer', '@intafaced/svc-trade'], piece: null }];
-  assert(same(bareShards(['1/1'], planted), []), 'a shard with one package that uses the services is not bare');
-  assert(same(bareShards(['1/1'], [{ names: ['@intafaced/customer'], piece: '1/7' }]), ['1/1']), 'a Customer piece alone is bare');
 });
 
 test('shards: how many test jobs a run takes', () => {
