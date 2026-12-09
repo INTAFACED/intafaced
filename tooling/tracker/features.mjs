@@ -332,11 +332,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot'],
-    requires: [
-      'services/svc-trade/src/futures/futures-policy.ts',
-      'services/svc-trade/src/futures/futures-ladder-owner-gate.ts',
-
-    ],
+    requires: ['services/svc-trade/src/futures/futures-policy.ts', 'services/svc-trade/src/futures/futures-ladder-owner-gate.ts'],
     note:
       '**Done 2026-08-23:** isolated live re-leverage (POST /positions/leverage, ledger IM delta, sealed 10×). ' +
       'Owner D3 ladder/funding compose pass-through (blank = refuse). TRADE_FUTURES_MAX_LEVERAGE empty = DIRECTION 10× (D26-P0-07), not refuse-unset.',
@@ -646,10 +642,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['matching.engine', 'ws.depth'],
-    requires: [
-      'services/svc-ws/src/gateway-policy.ts',
-      'packages/market-data',
-    ],
+    requires: ['services/svc-ws/src/gateway-policy.ts', 'packages/market-data'],
     note:
       '**D26-P4-06 Done 2026-08-21:** depth/trade/private fan-out (`gateway-mount-vs-tracker.ts`); empty book stays empty. ' +
       'Matching-down → depth.engine_unavailable; never invent quiet market or positions blotter. ' +
@@ -957,10 +950,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'shehzad002',
     dependsOn: ['protocol.smart-accounts'],
-    requires: [
-      'services/svc-protocol/src/amm/mint-swap-onchain.test.ts',
-      'services/svc-protocol/contracts/amm',
-    ],
+    requires: ['services/svc-protocol/src/amm/mint-swap-onchain.test.ts', 'services/svc-protocol/contracts/amm'],
     note:
       '**D26-P1-A2 Done 2026-08-21:** constant-product pools mounted (`mount-vs-tracker.ts`); mint/swap on-chain proven. ' +
       'quoteExactIn + quoteFromPool + buildCreatePool + buildSwapExactIn on router. ' +
@@ -1603,10 +1593,7 @@ export const FEATURES = [
     module: 'mining-pool',
     phase: '5',
     dependsOn: ['token.emissions'],
-    requires: [
-      'services/svc-mining-pool/src/server.ts',
-      'services/svc-edge/src/routes.ts',
-    ],
+    requires: ['services/svc-mining-pool/src/server.ts', 'services/svc-edge/src/routes.ts'],
   }),
   f('ops.custody', 'Custody operations — cold/warm/hot wallet tiers, multi-sig approval workflow', {
     module: 'core-ops',
@@ -1699,10 +1686,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['infra.events'],
-    requires: [
-      'services/svc-notify/src/channels/mountain-vs-sockets.ts',
-      'services/svc-notify/src/router.ts',
-    ],
+    requires: ['services/svc-notify/src/channels/mountain-vs-sockets.ts', 'services/svc-notify/src/router.ts'],
     note:
       '**D26-P1-O5 Done 2026-08-21:** fan-out mountain backend complete — in-app inbox + delivery rows (`mount-vs-tracker.ts`, `mountain-vs-sockets.ts`). ' +
       'Out-of-app email/push/SMS are §13 credential sockets; adapters refuse when unset — never invent providers. ' +
@@ -1963,10 +1947,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'ZenYoda3',
     dependsOn: ['ledger.double-entry', 'indexer.readmodels'],
-    requires: [
-      'packages/portfolio-view/src/portfolio-view.ts',
-      'crates/svc-ledger/src/balances.rs',
-    ],
+    requires: ['packages/portfolio-view/src/portfolio-view.ts', 'crates/svc-ledger/src/balances.rs'],
     note:
       '**D26-P1-P2 Done 2026-08-21:** Stage-1 custodial ledger view mounted (`mount-vs-tracker.ts`). ' +
       'Indexer half named absent (`indexer.portfolio_positions_unwired`) — never zero chain balance. ' +
@@ -2004,10 +1985,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['ops.support'],
-    requires: [
-      'services/svc-support/src/kb-catalog.ts',
-      'services/svc-support/src/kb-catalog.test.ts',
-    ],
+    requires: ['services/svc-support/src/kb-catalog.ts', 'services/svc-support/src/kb-catalog.test.ts'],
     note:
       '**D26-P1-O4 Done 2026-08-21:** versioned i18n-keyed KB catalog (`kb-workflow-mount-vs-tracker.ts`); list/search/get doors. ' +
       'Published-only public wire; never invent SLA timings or vendor names in keys. ' +
