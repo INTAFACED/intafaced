@@ -3,7 +3,7 @@
 // that key is the table's own Customise view, drawn in the panel's head: its 16px mark in the ⋮'s grey, its middle 28
 // before the ⋮'s and level with it, as S01 measures (sliders 1647 to 1659, ⋮ at 1681). It arranges the table, and the
 // table draws no second key of its own. The watchlist's key stays in its table, before Market. Checked on the Trade
-// layout at 1710x985 and 1440x900.
+// layout at 1710x985 and 1440x900. Recent orders' heading row sits as S01 draws it, its middle 43 under the title's words.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -43,6 +43,20 @@ for (const { width, height } of [
       // The table keeps no key of its own.
       await expect(panel.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
     }
+
+    // Catches: Recent orders' heading row drifting down from its title (S01: the heads' middle 42.5 under the title's
+    // words' middle); no other check measures that gap, and the TEST mark must stay clear of it.
+    const orders = page.locator('section.pd-panel[data-type="orders"]').first();
+    const gap = await orders.evaluate((p) => {
+      const title = p.querySelector(':scope > .widget-title');
+      const words = document.createRange();
+      words.selectNodeContents(title.firstChild);
+      const w = words.getBoundingClientRect();
+      const head = p.querySelector('table[data-view] > thead').getBoundingClientRect();
+      const mark = title.querySelector('.lit-tag')?.getBoundingClientRect();
+      return { gap: Math.round(head.top + head.height / 2 - (w.top + w.height / 2)), markClear: !mark || mark.bottom <= head.top };
+    });
+    expect(gap).toEqual({ gap: 43, markClear: true });
 
     // Pressed, it still arranges its table: Positions' Mark column hides and shows again.
     const positions = page.locator('section.pd-panel[data-type="positions"]').first();
