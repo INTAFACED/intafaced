@@ -367,12 +367,22 @@ jobs:
           # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
           filter: blob:none
+      # The two scripts below import only node's own modules and run one package, turbo, for its dry run
+      # (ci-affected.mjs testedPackages): turbo alone, at the lockfile's version, instead of restoring the pnpm store and
+      # installing the workspace, 16 of this job's 35 s on main run 48201293167, while every test job waits on it
+      # (project-state#4566). A turbo that cannot answer makes the run wide (more tests, never fewer).
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - name: turbo alone, at the lockfile's version
+        run: |
+          version=$(sed -nE 's/^  turbo@([0-9]+\.[0-9]+\.[0-9]+):$/\1/p' pnpm-lock.yaml | head -n 1)
+          if [ -z "$version" ]; then echo "::error::no turbo@<version> in pnpm-lock.yaml"; exit 1; fi
+          npm install --global --no-audit --no-fund "turbo@$version"
+          # The call ci-affected.mjs makes, answered without the workspace installed: a run that classifies wide never
+          # makes it, so it is made here on every run.
+          pnpm -s turbo run test --dry-run=json --filter=@intafaced/config | node -e "let s='';process.stdin.on('data',(d)=>(s+=d)).on('end',()=>{if(!JSON.parse(s).tasks.some((t)=>t.task==='test'&&t.package==='@intafaced/config'))process.exit(1)})"
       # A push to main tests what changed since main's newest green CI run; none (the day's first run, a red full run
       # since, no green run) tests everything, as every push to main did before (project-state#4566).
       - id: base
