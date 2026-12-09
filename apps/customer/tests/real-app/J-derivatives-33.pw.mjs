@@ -368,7 +368,7 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
 
   // Watch the leg submits and every venue read-back request after the last leg's submit finishes. The desk's own pollers
   // read the same two paths with the same arguments as the flatten's settle read, so the read the verdict was built from
-  // is found by its time below, never by being the first request after the submits (#14846).
+  // is found by its time below, never by being the first request after the submits.
   let submits = 0;
   let allSubmitsDone = false;
   const afterPosReqs = [];
