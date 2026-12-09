@@ -36,17 +36,22 @@ import './scanner.css';
 
 const TABS = ['Summary', 'Volatility', 'Fundamentals', 'Contract', 'Whos trading'] as const;
 type Tab = (typeof TABS)[number];
+/** A spot pair's tabs: it has no contract (funding, leverage), so no Contract tab. */
+const SPOT_TABS: readonly Tab[] = TABS.filter((one) => one !== 'Contract');
 
 /**
  * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
  * under them (the same read as the ticket's), keys that bring the order
  * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, its contract, and who is
  * trading it (WhosTrading.tsx); its Fundamentals are the coin's market cap, supply and description from a public coin-data
- * source the panel names (svc-trade `facts.coin`). The tab `/trade/analytics/:pair` opens for a perpetual (places.ts).
+ * source the panel names (svc-trade `facts.coin`). The tab `/trade/analytics/:pair` opens (places.ts). On a spot desk the
+ * keys read Buy and Sell, and a spot pair has no contract: no Contract tab, no open interest (issue 14329).
  */
 export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
+  const spot = market.kind === 'spot';
+  const tabs = spot ? SPOT_TABS : TABS;
   const whos = useDeskPlace() === 'whos-trading';
   const [tab, setTab] = useState<Tab>(whos ? 'Whos trading' : 'Summary');
   useWhenSet<Tab>(whos ? 'Whos trading' : null, setTab);
@@ -95,22 +100,22 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
           <Button
             tone="bare"
             className="scan-trade-btn scan-trade-buy"
-            aria-label={t('Ticket long', { symbol })}
+            aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
             onClick={() => toTicket('buy')}
           >
-            {t('Long')}
+            {t(spot ? 'Buy' : 'Long')}
           </Button>
           <Button
             tone="bare"
             className="scan-trade-btn scan-trade-short"
-            aria-label={t('Ticket short', { symbol })}
+            aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
             onClick={() => toTicket('sell')}
           >
-            {t('Short')}
+            {t(spot ? 'Sell' : 'Short')}
           </Button>
         </div>
         <div className="scan-tabs lt-scroll-row" role="group" aria-label={t('Asset detail', { symbol })}>
-          {TABS.map((one) => (
+          {tabs.map((one) => (
             <Button
               key={one}
               tone="bare"
@@ -138,7 +143,9 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
                 [t('Volume day'), inBaseAsset(ticker?.baseVolume24h)],
                 [t('Volume month'), inBaseAsset(averageVolume(year, 30))],
                 [t('Volume week'), inBaseAsset(averageVolume(year, 7))],
-                [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
+                ...(spot
+                  ? []
+                  : [[t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)] as const]),
                 [t('Options today'), optionsToday === 'none' ? t('Options none') : inBaseAsset(optionsToday)],
               ]}
             />

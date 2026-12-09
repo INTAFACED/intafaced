@@ -19,6 +19,8 @@ import { pendingOrders } from './venue-desk';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueSpotGate } from './VenueSpotGate';
 import { LAYOUTS_KEY, SPOT_LAYOUTS_KEY } from '../perps/layouts-book';
+import { whosTradingDesk } from '../perps/whos-trading-place';
+import { DESK_PERP_ROWS, deskWorkspaceV2Schema } from '@intafaced/contracts/desk-layouts-preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,6 +155,9 @@ vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
   useVenueMarketStates: () => ({ status: 'empty' }),
+  // The asset panel's day and year reads: answered with none, not under test.
+  useVenueDays: () => ({ status: 'empty' }),
+  useVenueYear: () => ({ status: 'empty' }),
 }));
 // The trading wallet, connected: the account panel shows its address.
 vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
@@ -585,6 +590,44 @@ async function renderGate(pair: string) {
   const mode = { mode: 'on' as const, status: STATUS, reload: () => undefined };
   await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />));
 }
+
+// Issue 14329: /trade/analytics/:pair forwards a spot pair to its desk's Who's trading (`?open=whos-trading`), as a
+// perpetual's goes to the futures desk's. The spot desk had no panel holding that tab, so the address drew no figures.
+describe('the spot desk opens on Who’s trading from its address (#14329)', () => {
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('?open=whos-trading opens a Who’s trading layout, its asset panel on that tab, with Buy and Sell keys and no contract', async () => {
+    history.replaceState(null, '', `/trade/spot/${market.symbol}?open=whos-trading`);
+    await renderSpot();
+    await vi.waitFor(() => expect(count('perps-whos-trading')).toBe(1));
+    const panel = document.querySelector('[data-testid="perps-whos-trading"]')!.closest('.pd-own')!;
+    const keys = [...panel.querySelectorAll('.scan-trade-row button')].map((b) => b.textContent);
+    expect(keys).toEqual(['Buy', 'Sell']);
+    const tabs = [...panel.querySelectorAll('.scan-tabs button')].map((b) => b.textContent);
+    expect(tabs).not.toContain('Contract');
+    expect(panel.querySelector('.scan-tabs [aria-pressed="true"]')?.textContent).toBe('Who’s trading');
+    // On a layout of its own, shown, the asset panel the whole height of the desk, so no figure is cut off.
+    const shown = document.querySelector('[data-testid="perps-layouts"] [aria-current="true"]');
+    expect(shown?.textContent).toContain('Who’s trading');
+  });
+
+  it('the Who’s trading layout is a desk the layouts accept, its asset panel the whole height at the desk’s start', () => {
+    const markets = {
+      desk: { symbol: market.symbol, venue: STATUS.venue.id, kind: 'spot' as const },
+      other: { symbol: market.symbol, venue: STATUS.venue.id, kind: 'spot' as const },
+    };
+    const desk = whosTradingDesk(markets);
+    expect(deskWorkspaceV2Schema.safeParse(desk).success).toBe(true);
+    expect(desk.panels.find((p) => p.type === 'asset')?.grid).toEqual({ x: 0, y: 0, w: 7, h: DESK_PERP_ROWS });
+    expect(desk.panels.every((p) => SPOT_PANEL_TYPES.some((t) => t === p.type))).toBe(true);
+  });
+
+  it('with no place in its address, the spot desk opens with no asset panel, as before', async () => {
+    history.replaceState(null, '', `/trade/spot/${market.symbol}`);
+    await renderSpot();
+    expect(count('perps-whos-trading')).toBe(0);
+  });
+});
 
 describe('/trade/spot opens the new desk (#12918)', () => {
   it('a pair the venue lists draws the new desk’s frame inside the spot desk, on that market', async () => {
