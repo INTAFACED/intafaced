@@ -2,20 +2,24 @@ import type { ChartInterval } from '../chart/candles';
 import { CANDLE_LIMIT } from '../desk/VenueMarketData';
 
 /** The chart's ranges at its foot (the redesign's bottom bar), each read at the interval that draws it in full. */
-export const CHART_RANGES = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'All'] as const;
+export const CHART_RANGES = ['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y', 'All'] as const;
 export type ChartRange = (typeof CHART_RANGES)[number];
 
 /**
  * Each range as the venue is asked for it: the interval and how many candles cover exactly that span, so the chart,
- * fitted to what it holds, shows the range and nothing else. `All` is the most the desk asks for, a week a candle.
+ * fitted to what it holds, shows the range and nothing else. A year is 52 weeks, so five are 260. `All` is the most the
+ * venue door serves a chart in one read (`UserVenueDoor.CHART_CANDLE_DEPTH`), a week a candle: deeper than five years.
  */
+const ALL_RANGE_DEPTH = 720;
+
 const RANGE_READ: Record<Exclude<ChartRange, 'YTD'>, { interval: ChartInterval; limit: number }> = {
   '1D': { interval: '15m', limit: 96 },
   '1W': { interval: '1h', limit: 168 },
   '1M': { interval: '4h', limit: 180 },
   '3M': { interval: '1d', limit: 90 },
   '1Y': { interval: '1w', limit: 52 },
-  All: { interval: '1w', limit: CANDLE_LIMIT },
+  '5Y': { interval: '1w', limit: 260 },
+  All: { interval: '1w', limit: ALL_RANGE_DEPTH },
 };
 
 const DAY_MS = 86_400_000;

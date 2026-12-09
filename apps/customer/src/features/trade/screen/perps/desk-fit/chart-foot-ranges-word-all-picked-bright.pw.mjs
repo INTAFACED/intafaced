@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 useDemoNode();
 
 // Issue 12921, set beside the redesign's workspace and scanner pictures (shots/ S01, S03 at 1710x985): the chart foot's
-// ranges read 1D 1W 1M 3M YTD 1Y … All, "All" in its own case, never "ALL"; each 13px bold. With no range picked (S01) every
+// ranges read 1D 1W 1M 3M YTD 1Y 5Y All, "All" in its own case, never "ALL"; each 13px bold. With no range picked (S01) every
 // range is the same muted grey; a picked range (S03's 1D) is drawn in the main text colour, the others muted.
 const rangesOf = (chart) =>
   chart.getByTestId('perps-chart-ranges').evaluate((row) =>
@@ -40,7 +40,7 @@ test('desk at 1710x985: the chart foot writes All as S01 does, and a picked rang
   expect(
     first.map((r) => r.word),
     at,
-  ).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', 'All']);
+  ).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y', 'All']);
   for (const r of first) expect(r.font, at).toBe('13px 700');
   expect(new Set(first.map((r) => r.colour)).size, at).toBe(1);
   expect(first[0].colour, at).not.toBe(bright);
