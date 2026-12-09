@@ -28,7 +28,7 @@ export type MerchantPayGrantPathRequest = MerchantPayScopeGrantRequest;
  * Named issuance operation. Returns the scopes the published law allows
  * for one merchant, or throws `auth.merchant_pay_scope_grant_refused`.
  */
-export function issueMerchantPayScopesViaGrantPath(request: MerchantPayGrantPathRequest): {
+function issueMerchantPayScopesViaGrantPath(request: MerchantPayGrantPathRequest): {
   scopes: readonly OwnerMerchantPayScope[];
   merchantId: string;
 } {

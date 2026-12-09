@@ -48,7 +48,7 @@ function founderReadCaller(merchantId: string, founderUserId: string): MerchantC
 }
 
 /** Ratio truncated to the ledger scale. Null when there is nothing to share. Not rounded. */
-export function concentrationShare(part: Amount, total: Amount): string | null {
+function concentrationShare(part: Amount, total: Amount): string | null {
   if (total <= 0n || part < 0n) return null;
   return formatAmount((part * SCALE) / total);
 }

@@ -51,7 +51,7 @@ function isNotifyChannelSocketId(value: string): value is NotifyChannelSocketId 
 }
 
 /** Every out-of-app channel maps 1:1 onto a distinct §13 socket. */
-export function channelSocketMatrixComplete(): boolean {
+function channelSocketMatrixComplete(): boolean {
   if (OUT_OF_APP_CHANNELS.length !== NOTIFY_CHANNEL_SOCKET_IDS.length) return false;
   const seen = new Set<string>();
   for (const id of OUT_OF_APP_CHANNELS) {

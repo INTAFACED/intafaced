@@ -44,7 +44,7 @@ export class KybError extends Error {
 }
 
 /** kyb.history page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertKybHistoryLimit(limit: number | undefined): number {
+function assertKybHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new KybError(
       'kyb.history page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',

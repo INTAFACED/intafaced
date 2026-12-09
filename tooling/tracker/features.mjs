@@ -333,18 +333,9 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot'],
     requires: [
-      'services/svc-trade/src/futures/mount-vs-tracker.ts',
-      'services/svc-trade/src/futures/mount-vs-tracker.test.ts',
       'services/svc-trade/src/futures/futures-policy.ts',
-      'services/svc-trade/src/futures/mark-gap-series-honesty.test.ts',
-      'services/svc-trade/src/futures/adl-disclosure.test.ts',
       'services/svc-trade/src/futures/futures-ladder-owner-gate.ts',
 
-      'services/svc-trade/src/futures/futures-compose-wiring.ts',
-      'services/svc-trade/src/futures/futures-compose-wiring.test.ts',
-      'services/svc-trade/src/futures/futures-tracker-status-pin.test.ts',
-      'services/svc-trade/src/futures/futures-leverage-501-notsupported.test.ts',
-      'services/svc-trade/src/futures/futures-live-releverage.test.ts',
     ],
     note:
       '**Done 2026-08-23:** isolated live re-leverage (POST /positions/leverage, ledger IM delta, sealed 10×). ' +
@@ -379,7 +370,6 @@ export const FEATURES = [
     dependsOn: ['trade.spot', 'token.staking'],
     requires: [
       'services/svc-trade/src/otc/mount-vs-tracker.ts',
-      'services/svc-trade/src/otc/mount-vs-tracker.test.ts',
       'services/svc-trade/src/otc/otc-rfq-settle-donebar.test.ts',
       'services/svc-trade/src/otc/otc-mount.reachable.test.ts',
       'services/svc-trade/src/otc/otc-policy.ts',
@@ -401,11 +391,9 @@ export const FEATURES = [
     dependsOn: ['trade.spot'],
     requires: [
       'services/svc-trade/src/copy/mount-vs-tracker.ts',
-      'services/svc-trade/src/copy/mount-vs-tracker.test.ts',
       'services/svc-trade/src/copy/copy-policy.ts',
       'services/svc-trade/src/copy/copy-auto-mirror-place-done-bar.test.ts',
       'services/svc-trade/src/copy/copy-compose-wiring.ts',
-      'services/svc-trade/src/copy/copy-compose-wiring.test.ts',
       'services/svc-trade/src/copy/copy-tracker-status-pin.test.ts',
     ],
     note:
@@ -422,7 +410,6 @@ export const FEATURES = [
       'services/svc-trade/src/spot/forex-settlement.ts',
       'services/svc-trade/src/spot/forex-settlement-public-doors.test.ts',
       'services/svc-trade/src/spot/forex-mount-vs-tracker.ts',
-      'services/svc-trade/src/spot/forex-mount-vs-tracker.test.ts',
       'services/svc-trade/src/spot/forex-compose-wiring.ts',
       'services/svc-trade/src/spot/forex-compose-wiring.test.ts',
       'services/svc-trade/src/spot/forex-tracker-status-pin.test.ts',
@@ -586,9 +573,6 @@ export const FEATURES = [
       'packages/execution-arb/src/arbitrage.ts',
       'packages/execution-arb/src/arbitrage.test.ts',
       'packages/execution-arb/src/arb-classes.ts',
-      'packages/execution-arb/src/arb-classes.test.ts',
-      'packages/execution-arb/src/mount-vs-tracker.ts',
-      'packages/execution-arb/src/mount-vs-tracker.test.ts',
       'packages/execution-arb/src/arb-policy.ts',
     ],
     note:
@@ -604,7 +588,6 @@ export const FEATURES = [
     dependsOn: ['execution.sor', 'trade.mm-bot'],
     requires: [
       'packages/execution-mm/src/mount-vs-tracker.ts',
-      'packages/execution-mm/src/mount-vs-tracker.test.ts',
       'packages/execution-mm/src/market-making.ts',
       'packages/execution-mm/src/mm-policy.ts',
       'packages/execution-mm/src/mm-spread-skew-bands.ts',
@@ -740,7 +723,6 @@ export const FEATURES = [
     dependsOn: ['pay.psp'],
     requires: [
       'services/svc-pay/src/payfac-permissions.ts',
-      'services/svc-pay/src/public-rest.payfac-permissions.test.ts',
       'services/svc-pay/src/router.payfac-area.test.ts',
     ],
     note:
@@ -773,11 +755,7 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['pay.rails'],
     requires: [
-      'services/svc-pay/src/routing/mount-vs-tracker.ts',
-      'services/svc-pay/src/routing/mount-vs-tracker.test.ts',
       'services/svc-pay/src/routing/decide.ts',
-      'services/svc-pay/src/routing-policy.ts',
-      'services/svc-pay/src/routing-no-invent.test.ts',
     ],
     note:
       '**D26-P1-P3 Done 2026-08-21:** geo/method/risk smart rail selection (`mount-vs-tracker.ts`); hosted checkout + routing doors. ' +
@@ -853,7 +831,6 @@ export const FEATURES = [
       'services/svc-pay/src/plugins/plugins-policy.ts',
       'services/svc-pay/src/plugins/plugins-done-bar.test.ts',
       'services/svc-pay/src/plugins/cms-adapters.ts',
-      'services/svc-pay/src/plugins/cms-adapters.test.ts',
       'plugins/woocommerce-intafaced-pay/intafaced-pay.php',
     ],
     note:
@@ -985,8 +962,6 @@ export const FEATURES = [
     owner: 'shehzad002',
     dependsOn: ['protocol.smart-accounts'],
     requires: [
-      'services/svc-protocol/src/amm/mount-vs-tracker.ts',
-      'services/svc-protocol/src/amm/mount-vs-tracker.test.ts',
       'services/svc-protocol/src/amm/mint-swap-onchain.test.ts',
       'services/svc-protocol/contracts/amm',
     ],
@@ -1634,7 +1609,6 @@ export const FEATURES = [
     dependsOn: ['token.emissions'],
     requires: [
       'services/svc-mining-pool/src/server.ts',
-      'services/svc-mining-pool/src/submit-share.test.ts',
       'services/svc-edge/src/routes.ts',
     ],
   }),
@@ -1657,8 +1631,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['identity.accounts'],
     requires: [
-      'services/svc-support/src/mount-vs-tracker.ts',
-      'services/svc-support/src/mount-vs-tracker.test.ts',
       'services/svc-support/src/ticket-kb-loop.process.test.ts',
       'services/svc-support/src/http-app.ts',
       'docker-compose.apps.yml',
@@ -1676,8 +1648,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['ledger.double-entry'],
     requires: [
-      'services/svc-identity/src/affiliates/mount-vs-tracker.ts',
-      'services/svc-identity/src/affiliates/mount-vs-tracker.test.ts',
       'services/svc-identity/src/affiliates/accrual-tree-authority.ts',
       'services/svc-identity/src/affiliates/payout-engine.ts',
       'services/svc-identity/src/affiliates/producer-accrue.ts',
@@ -1735,8 +1705,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['infra.events'],
     requires: [
-      'services/svc-notify/src/mount-vs-tracker.ts',
-      'services/svc-notify/src/mount-vs-tracker.test.ts',
       'services/svc-notify/src/channels/mountain-vs-sockets.ts',
       'services/svc-notify/src/router.ts',
     ],
@@ -1860,7 +1828,6 @@ export const FEATURES = [
     requires: [
       'packages/quant-honesty/src/quant-honesty.ts',
       'packages/quant-honesty/src/quant-studio-mount-vs-tracker.ts',
-      'packages/quant-honesty/src/quant-studio-mount-vs-tracker.test.ts',
       'packages/quant-honesty/src/quant-studio-tracker-status-pin.test.ts',
       'services/svc-quant/src/studio/save.ts',
       'services/svc-quant/src/studio/store.ts',
@@ -1880,7 +1847,6 @@ export const FEATURES = [
     requires: [
       'packages/quant-honesty/src/quant-honesty.ts',
       'packages/quant-honesty/src/quant-backtest-mount-vs-tracker.ts',
-      'packages/quant-honesty/src/quant-backtest-mount-vs-tracker.test.ts',
       'packages/quant-honesty/src/quant-backtest-tracker-status-pin.test.ts',
       'services/svc-quant/src/backtest/run.ts',
     ],
@@ -2003,8 +1969,6 @@ export const FEATURES = [
     owner: 'ZenYoda3',
     dependsOn: ['ledger.double-entry', 'indexer.readmodels'],
     requires: [
-      'packages/portfolio-view/src/mount-vs-tracker.ts',
-      'packages/portfolio-view/src/mount-vs-tracker.test.ts',
       'packages/portfolio-view/src/portfolio-view.ts',
       'crates/svc-ledger/src/balances.rs',
     ],
@@ -2046,8 +2010,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['ops.support'],
     requires: [
-      'services/svc-support/src/kb-workflow-mount-vs-tracker.ts',
-      'services/svc-support/src/kb-workflow-mount-vs-tracker.test.ts',
       'services/svc-support/src/kb-catalog.ts',
       'services/svc-support/src/kb-catalog.test.ts',
     ],
@@ -2369,7 +2331,6 @@ export const FEATURES = [
     dependsOn: ['pay.fraud'],
     requires: [
       'services/svc-pay/src/chargeback-ledger.ts',
-      'services/svc-pay/src/chargeback-unwired.test.ts',
       'services/svc-pay/src/payment-service.ts',
       'packages/ledger-client/src/recipes/live-path-inventory.test.ts',
     ],

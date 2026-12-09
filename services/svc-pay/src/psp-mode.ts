@@ -36,7 +36,7 @@ export class PspModeError extends Error {
 }
 
 /** psp.pricingHistory page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertPricingHistoryLimit(limit: number | undefined): number {
+function assertPricingHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new PspModeError(
       'psp.pricingHistory page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',

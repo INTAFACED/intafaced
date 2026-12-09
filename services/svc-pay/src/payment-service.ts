@@ -94,13 +94,7 @@ import {
 } from './payment-service/internal.js';
 import { allocateReceivingAddress } from './receiving-wallet/wallet.js';
 
-export {
-  PayError,
-  assertPaymentHistoryLimit,
-  assertPaymentListLimit,
-  assertSettlementListLimit,
-  publishedDefaultFeeBps,
-} from './payment-service/internal.js';
+export { PayError, assertPaymentHistoryLimit, publishedDefaultFeeBps } from './payment-service/internal.js';
 
 /**
  * svc-pay — THE PAYMENTS CORE (§6.1).
@@ -605,7 +599,7 @@ export type PayErrorCode =
   | 'pay.link_price_terms_differ';
 
 /** Owner link default lifetime unpublished. Blank PAY_LINK_DEFAULT_TTL_DAYS is not 30. */
-export function publishedLinkDefaultTtlDays(days: number | null | undefined): number {
+function publishedLinkDefaultTtlDays(days: number | null | undefined): number {
   if (days == null) {
     throw new PayError(
       'PAY_LINK_DEFAULT_TTL_DAYS is unset. Blank refuses — never 30. Owner must set a positive integer (30 is allowed if explicit).',
@@ -619,7 +613,7 @@ export function publishedLinkDefaultTtlDays(days: number | null | undefined): nu
 }
 
 /** Owner link max lifetime unpublished. Blank PAY_LINK_MAX_TTL_DAYS is not 365. */
-export function publishedLinkMaxTtlDays(days: number | null | undefined): number {
+function publishedLinkMaxTtlDays(days: number | null | undefined): number {
   if (days == null) {
     throw new PayError(
       'PAY_LINK_MAX_TTL_DAYS is unset. Blank refuses — never 365. Owner must set a positive integer (365 is allowed if explicit).',
@@ -633,7 +627,7 @@ export function publishedLinkMaxTtlDays(days: number | null | undefined): number
 }
 
 /** Owner checkout-session handoff unpublished. Blank PAY_CHECKOUT_SESSION_TTL_SECONDS is not 900. */
-export function publishedCheckoutSessionTtlSeconds(seconds: number | null | undefined): number {
+function publishedCheckoutSessionTtlSeconds(seconds: number | null | undefined): number {
   if (seconds == null) {
     throw new PayError(
       'PAY_CHECKOUT_SESSION_TTL_SECONDS is unset. Blank refuses — never 900. Owner must set an integer 60..86400 (900 is allowed if explicit).',
@@ -647,7 +641,7 @@ export function publishedCheckoutSessionTtlSeconds(seconds: number | null | unde
 }
 
 /** Owner open-session cap unpublished. Blank PAY_CHECKOUT_MAX_OPEN_SESSIONS is not 25. */
-export function publishedMaxOpenSessionsPerLink(n: number | null | undefined): number {
+function publishedMaxOpenSessionsPerLink(n: number | null | undefined): number {
   if (n == null) {
     throw new PayError(
       'PAY_CHECKOUT_MAX_OPEN_SESSIONS is unset. Blank refuses — never 25. Owner must set an integer 1..10000 (25 is allowed if explicit).',
@@ -661,7 +655,7 @@ export function publishedMaxOpenSessionsPerLink(n: number | null | undefined): n
 }
 
 /** merchant.listLinks page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertPaymentLinkListLimit(limit: number | undefined): number {
+function assertPaymentLinkListLimit(limit: number | undefined): number {
   return assertOwnerPageLimit(
     limit,
     'pay.payment_link_list_limit_unset',

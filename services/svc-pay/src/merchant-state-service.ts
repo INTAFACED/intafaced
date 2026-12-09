@@ -50,7 +50,7 @@ import { transaction } from '@intafaced/db';
  * moment earlier by a different request.
  */
 
-export class MerchantStateError extends Error {
+class MerchantStateError extends Error {
   constructor(
     message: string,
     readonly code: string,
@@ -62,7 +62,7 @@ export class MerchantStateError extends Error {
 }
 
 /** merchantState.history page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertMerchantStateHistoryLimit(limit: number | undefined): number {
+function assertMerchantStateHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MerchantStateError(
       'merchantState.history page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',

@@ -99,7 +99,7 @@ export interface FraudReviewQueue {
 }
 
 /** Process-local queue. Production reads and writes `PostgresFraudReviewQueue`. */
-export class MemoryFraudReviewQueue implements FraudReviewQueue {
+class MemoryFraudReviewQueue implements FraudReviewQueue {
   private readonly cases = new Map<string, FraudReviewCase>();
   /** Memory cases are merchant fraud reviews. A found id with another merchant or source is not found. */
   private readonly sources = new Map<string, 'fraud.review'>();

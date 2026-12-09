@@ -11,7 +11,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DRIZZLE = join(HERE, '..', 'drizzle');
 
-export const BOOT_SECRET = 'p'.repeat(48);
+const BOOT_SECRET = 'p'.repeat(48);
 export const BOOT_INTERNAL_SECRET = 'i'.repeat(48);
 
 const migrations = (): string[] =>

@@ -98,7 +98,7 @@ export class SubMerchantError extends Error {
 }
 
 /** submerchant.list page size unpublished. Blank / non-finite / <1 refuses. Never invent 100. */
-export function assertSubMerchantListLimit(limit: number | undefined): number {
+function assertSubMerchantListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SubMerchantError(
       'submerchant.list page size is unset. Blank refuses — never 100. Pass a positive integer (100 is allowed if explicit).',
@@ -116,7 +116,7 @@ export function assertSubMerchantListLimit(limit: number | undefined): number {
 }
 
 /** submerchantPermission.list page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertPermissionListLimit(limit: number | undefined): number {
+function assertPermissionListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SubMerchantError(
       'submerchantPermission.list page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
@@ -134,7 +134,7 @@ export function assertPermissionListLimit(limit: number | undefined): number {
 }
 
 /** submerchantPermission.history page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertPermissionHistoryLimit(limit: number | undefined): number {
+function assertPermissionHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SubMerchantError(
       'submerchantPermission.history page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',

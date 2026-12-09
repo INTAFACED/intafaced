@@ -43,11 +43,6 @@
  */
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-/** Preserve an explicitly named positive cap. Missing stays missing. */
-export function resolveMaxLeverage(configured?: Amount | null): Amount | null {
-  return configured != null && configured > 0n ? configured : null;
-}
-
 /** Parse the owner cap. Empty → null/refuse-closed; this function never supplies a magnitude. */
 export function parseConfiguredMaxLeverage(raw: string): Amount | null {
   const s = raw.trim();
@@ -60,9 +55,9 @@ export function parseConfiguredMaxLeverage(raw: string): Amount | null {
 }
 
 /** Leverage was zero, negative, or not a number this path can use. */
-export const LEVERAGE_INVALID = 'trade.leverage_invalid';
+const LEVERAGE_INVALID = 'trade.leverage_invalid';
 /** Leverage was positive and above the cap. */
-export const LEVERAGE_TOO_HIGH = 'trade.leverage_too_high';
+const LEVERAGE_TOO_HIGH = 'trade.leverage_too_high';
 /** No listing/owner source named the cap, so no money path may guess one. */
 export const LEVERAGE_CAP_UNSET = 'trade.leverage_cap_unset';
 
@@ -107,17 +102,6 @@ export function initialMargin(input: { size: Amount; entryPrice: Amount; leverag
   const margin = div(mul(input.size, input.entryPrice, 'ceil'), input.leverage, 'ceil');
   if (margin <= 0n) throw new Error('initial margin rounds to zero — raise size/price or lower leverage');
   return margin;
-}
-
-/** Test helper: parse decimal strings into Amounts then compute. */
-export function initialMarginFromDecimals(size: string, entryPrice: string, leverage: string): string {
-  const m = initialMargin({
-    size: parseAmount(size),
-    entryPrice: parseAmount(entryPrice),
-    leverage: parseAmount(leverage),
-  });
-  // format as integer string of scaled amount is internal; tests compare via parse
-  return m.toString();
 }
 
 /** Leverage is set in hundredths: the order path refuses a finer step, and so does the calculator. */

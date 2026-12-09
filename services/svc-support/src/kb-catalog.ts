@@ -121,7 +121,7 @@ function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
 }
 
 /** Public doors: published === true only. Missing flag is not a public article. */
-export function publishedOnly(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
+function publishedOnly(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   return latestById(catalog.filter((a) => a.published === true)).map(toPublicKb);
 }
 
