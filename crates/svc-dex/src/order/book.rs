@@ -538,11 +538,16 @@ impl Book {
         let Some(journal) = self.journal.as_ref() else {
             return Err("dex.orders.journal is not open".to_owned());
         };
-        let zeros = vec![0u8; usize::try_from(JOURNAL_ZEROS).unwrap_or(usize::MAX)];
-        journal
-            .write_all_at(&zeros, self.journal_len)
-            .and_then(|()| journal.sync_all())
-            .map_err(|e| e.to_string())?;
+        // Written from one static block, so growing the journal holds no megabyte of zeros in memory.
+        static ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
+        let mut at = self.journal_len;
+        while at < self.journal_len.saturating_add(JOURNAL_ZEROS) {
+            journal
+                .write_all_at(&ZEROS, at)
+                .map_err(|e| e.to_string())?;
+            at = at.saturating_add(ZEROS.len() as u64);
+        }
+        journal.sync_all().map_err(|e| e.to_string())?;
         self.journal_len = self.journal_len.saturating_add(JOURNAL_ZEROS);
         Ok(())
     }
