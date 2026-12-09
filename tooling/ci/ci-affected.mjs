@@ -29,7 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT, shardCount, shardList, testPackages } from './test-shards.mjs';
+import { SPLIT, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 
 /** Run-everything list: a change here can break a consumer in any package, so the whole suite runs. */
@@ -438,6 +438,17 @@ export function baseRef(env = process.env) {
   return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
+/**
+ * The numbered shards of `matrix` that need no services (test-shards.mjs NO_SERVICES): ci.yml's Tests job starts no
+ * service container and skips test-infra for these. `changed` always gets them.
+ */
+export function bareShards(matrix, list = SHARD_LIST) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m !== null && Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
+  });
+}
+
 function gitChangedFiles() {
   const base = baseRef();
   try {
@@ -462,9 +473,12 @@ function githubOutput(flags, tested = []) {
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const shards = `shards=${JSON.stringify(shardMatrix(flags, tested))}`;
-  if (dest) writeFileSync(dest, `${shards}\n`, { flag: 'a' });
+  const matrix = shardMatrix(flags, tested);
+  const shards = `shards=${JSON.stringify(matrix)}`;
+  const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
+  if (dest) writeFileSync(dest, `${shards}\n${bare}\n`, { flag: 'a' });
   console.log(shards);
+  console.log(bare);
 }
 
 function runSeal() {

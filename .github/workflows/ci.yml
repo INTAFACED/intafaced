@@ -372,6 +372,7 @@ jobs:
       rust_crates: ${{ steps.cls.outputs.rust_crates }}
       look: ${{ steps.cls.outputs.look }}
       shards: ${{ steps.cls.outputs.shards }}
+      bare: ${{ steps.cls.outputs.bare }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -840,9 +841,11 @@ jobs:
       contents: read
       actions: read # main's runs on and before this pull request's base: jobs and test-results artifacts (base-failures.mjs)
 
+    # A shard whose packages use none of these (ci-affected.mjs bareShards, test-shards.mjs NO_SERVICES: the Customer
+    # app's pieces) starts neither: an empty image starts no service container (project-state#4566).
     services:
       postgres:
-        image: postgres:16-alpine
+        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'postgres:16-alpine' || '' }}
         env:
           POSTGRES_USER: intafaced
           POSTGRES_PASSWORD: intafaced
@@ -855,7 +858,7 @@ jobs:
           --health-retries 20
 
       redis:
-        image: redis:7-alpine
+        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'redis:7-alpine' || '' }}
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
@@ -884,6 +887,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - uses: ./.github/actions/test-infra
+        if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+      # The same test environment without the services: turbo's hashes match main's cache, and REQUIRE_POSTGRES and
+      # REQUIRE_EVM_CHAIN make a test that starts to probe either fail on the missing server instead of skipping.
+      - name: Test environment, no services (this shard's tests use none)
+        if: ${{ contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
 
       - id: pick
         name: Pick this job's packages
