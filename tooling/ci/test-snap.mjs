@@ -700,6 +700,7 @@ function main() {
     const exportsBy = new Map();
     for (const f of added.filter((x) => x.includes('#'))) {
       const [file, name] = f.split('#');
+      if (held.has(file)) continue;
       if (!exportsBy.has(file)) exportsBy.set(file, []);
       exportsBy.get(file).push(name);
     }
@@ -764,7 +765,7 @@ function main() {
     const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f) && !held.has(f);
     // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
     // compile: it goes too, and so on (mpc/index.ts re-exported the custody.ts the cut left dead).
-    const files = withDeadReferrers(
+    let files = withDeadReferrers(
       added.filter(deletable),
       new Set(found.filter(deletable)),
       git(['ls-files']).stdout.split('\n'),
@@ -799,16 +800,17 @@ function main() {
       // --cases deletes no test file: what a cut case alone reached and a path still reads stays, with what it imports.
       if (casesMode) {
         for (const t of targets) held.add(t);
-        console.log(`--cases: ${targets.size ?? targets.length} file(s) held, the cut goes on`);
-        continue;
-      }
-      if (!keep.length) {
-        console.log('no test of this cut reaches them: left for a person');
-        process.exitCode = 1;
+        console.log(`--cases: ${held.size} file(s) held, the cut goes on`);
+        files = files.filter((f) => !held.has(f));
+      } else {
+        if (!keep.length) {
+          console.log('no test of this cut reaches them: left for a person');
+          process.exitCode = 1;
+          return;
+        }
+        process.exitCode = 3;
         return;
       }
-      process.exitCode = 3;
-      return;
     }
     for (const f of files) {
       rmSync(f);
