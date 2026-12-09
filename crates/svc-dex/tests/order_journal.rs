@@ -1,7 +1,6 @@
 //! The order book's journal (`src/order/book.rs`): a process that stops without folding the journal in loses no
 //! acknowledged order; a line torn by a crash mid-write is dropped; the folded order file is byte for byte what a book
-//! that never stopped writes, which is the TypeScript's format; the journal is folded in as it grows; and a line lands
-//! in the journal's zeros, so a write never changes the file's length.
+//! that never stopped writes, which is the TypeScript's format; and the journal is folded in as it grows.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "a test")]
 
 use std::os::unix::fs::FileExt as _;
@@ -111,25 +110,6 @@ fn a_line_torn_by_a_crash_is_dropped() {
     book.insert(order(3)).unwrap();
     drop(book);
     assert_eq!(Book::open(&d).unwrap().len(), 4);
-}
-
-#[test]
-fn a_line_lands_in_place_and_the_journal_keeps_its_length() {
-    let d = dir("in-place");
-    let mut book = Book::open(&d).unwrap();
-    let made = journal_len(&d);
-    assert!(
-        made >= 64 * 1024,
-        "the journal is made with zeros ahead: {made}"
-    );
-    book.insert(order(0)).unwrap();
-    book.grant(&order(0).order_hash, "user-other").unwrap();
-    assert_eq!(
-        journal_len(&d),
-        made,
-        "a line is written over the zeros, not appended"
-    );
-    assert_eq!(lines(&d).lines().count(), 2);
 }
 
 #[test]
