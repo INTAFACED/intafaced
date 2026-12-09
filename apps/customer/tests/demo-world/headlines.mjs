@@ -11,6 +11,12 @@ const TEST_FEED = { name: 'TEST feed', url: 'https://example.com/test-feed' };
 /** How long before the demo world's clock each TEST headline is dated: 48 minutes, 3 hours, 2 days. */
 const AGES_MS = [48 * 60_000, 3 * 3_600_000, 2 * 86_400_000];
 
+/**
+ * What follows each TEST title's name, so the rows are as long as real headlines (issue 12921): the first two run past
+ * two lines in the asset panel, as the redesign's scanner picture's do (S03), and the third keeps to one.
+ */
+const TAILS = [', a TEST line long enough to run past two lines of the panel', ', a TEST line that runs onto a second line', ''];
+
 const ok = (data) => ({ status: 200, json: { result: { data } } });
 
 /** The headlines answer for one read, or null when it is not a headlines read (or its input is malformed: refused). */
@@ -29,7 +35,7 @@ export function headlinesAnswer(url, method, { now }) {
   return ok({
     asset: coin,
     headlines: AGES_MS.map((age, i) => ({
-      title: `TEST headline ${i + 1} naming ${named}`,
+      title: `TEST headline ${i + 1} naming ${named}${TAILS[i]}`,
       url: `https://example.com/test-feed/${encodeURIComponent(coin.toLowerCase())}-${i + 1}`,
       source: TEST_FEED.name,
       publishedAt: new Date(now - age).toISOString(),

@@ -243,12 +243,13 @@
 :where(.rd) .scan-section {
   margin-block-start: 1.714285714rem;
 }
+/* A section's title as the redesign's scanner (S03) draws it: 15 on 20, weight 400. */
 :where(.rd) .scan-section-head {
   margin: 0;
   color: var(--text);
-  font-size: var(--lit-type-heading-size);
-  font-weight: 500;
-  line-height: 1.5rem;
+  font-size: var(--lit-type-notice-size);
+  font-weight: var(--lit-type-notice-weight);
+  line-height: var(--lit-type-notice-line);
 }
 :where(.rd) .range-bar {
   position: relative;
