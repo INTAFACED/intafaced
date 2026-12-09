@@ -366,18 +366,20 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   expect(startOrders.filter((o) => RESTING.includes(o.symbol))).toHaveLength(RESTING.length);
   const totalLegs = startPositions.length + startOrders.length;
 
-  // Watch the leg submits and the venue read-back requests after the last leg's submit finishes.
+  // Watch the leg submits and every venue read-back request after the last leg's submit finishes. The desk's own pollers
+  // read the same two paths with the same arguments as the flatten's settle read, so the read the verdict was built from
+  // is found by its time below, never by being the first request after the submits (#14846).
   let submits = 0;
   let allSubmitsDone = false;
-  let settlePosReq = null;
-  let settleOrdReq = null;
+  const afterPosReqs = [];
+  const afterOrdReqs = [];
   const readResponseStarted = new Set();
   const readResponses = new Map();
   page.on('request', (req) => {
     if (!allSubmitsDone || req.method() !== 'GET') return;
     const p = new URL(req.url()).pathname;
-    if (p === '/api/v1/venue/positions' && !settlePosReq) settlePosReq = req;
-    if (p === '/api/v1/venue/orders/open' && !settleOrdReq) settleOrdReq = req;
+    if (p === '/api/v1/venue/positions') afterPosReqs.push(req);
+    if (p === '/api/v1/venue/orders/open') afterOrdReqs.push(req);
   });
   page.on('response', (r) => {
     const p = new URL(r.url()).pathname;
@@ -413,7 +415,7 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
     // Every leg is done, while the venue read-back is held: "All clear" must not show yet.
     await expect(flatten.getByTestId('venue-flatten-verdict')).toHaveCount(0);
     await expect(flatten).not.toContainText('All clear');
-    await expect.poll(() => Boolean(settlePosReq && settleOrdReq), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => afterPosReqs.length > 0 && afterOrdReqs.length > 0, { timeout: 10_000 }).toBe(true);
     await expect
       .poll(
         async () => {
@@ -425,8 +427,14 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
       .toBe(true);
     // Let React flush any render triggered by the last leg finishing; the verdict still waits for the held read-back.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    expect(readResponseStarted.has(settlePosReq), 'the read-back /positions is still held at the venue').toBe(false);
-    expect(readResponseStarted.has(settleOrdReq), 'the read-back /open-orders is still held at the venue').toBe(false);
+    expect(
+      afterPosReqs.filter((r) => readResponseStarted.has(r)),
+      'every read-back /positions is still held at the venue',
+    ).toEqual([]);
+    expect(
+      afterOrdReqs.filter((r) => readResponseStarted.has(r)),
+      'every read-back /open-orders is still held at the venue',
+    ).toEqual([]);
     await expect(flatten.getByTestId('venue-flatten-verdict')).toHaveCount(0);
     await expect(flatten).not.toContainText('All clear');
     await expect(button).toHaveText('Flattening…');
@@ -439,24 +447,29 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
     await switches({ holdAccountReads: false, submitDelayMs: 0 });
   }
 
-  await expect.poll(() => readResponses.has(settlePosReq) && readResponses.has(settleOrdReq), { timeout: 10_000 }).toBe(true);
-  const posRead = readResponses.get(settlePosReq);
-  const ordRead = readResponses.get(settleOrdReq);
+  const verdict = flatten.getByTestId('venue-flatten-verdict');
+  await expect(verdict).toHaveAttribute('data-verdict', 'clear');
+  await expect(verdict).toContainText('All clear');
+  await expect(verdict).toContainText('reads no open position and no open order');
+  // The exact time the venue stamped its read-back is the <time> element's: the later of one /positions and one
+  // /open-orders read, both asked after every leg finished, held, answered after the release, and both empty.
+  const readAt = await verdict.locator('time').getAttribute('datetime');
+  const answered = (reqs) => reqs.map((r) => readResponses.get(r)).filter(Boolean);
+  const builtFrom = () => {
+    for (const pos of answered(afterPosReqs))
+      for (const ord of answered(afterOrdReqs))
+        if ((Date.parse(pos.asOf) >= Date.parse(ord.asOf) ? pos.asOf : ord.asOf) === readAt) return { posRead: pos, ordRead: ord };
+    return null;
+  };
+  await expect.poll(() => builtFrom() !== null, { message: `a venue read-back pair stamped ${readAt}`, timeout: 10_000 }).toBe(true);
+  const { posRead, ordRead } = builtFrom();
   expect(posRead).toMatchObject({ status: 200, value: [] });
   expect(ordRead).toMatchObject({ status: 200, value: [] });
   expect(Number.isNaN(Date.parse(posRead.asOf))).toBe(false);
   expect(Number.isNaN(Date.parse(ordRead.asOf))).toBe(false);
   expect(Date.parse(posRead.asOf)).toBeGreaterThanOrEqual(releasedAt);
   expect(Date.parse(ordRead.asOf)).toBeGreaterThanOrEqual(releasedAt);
-  const expectedReadAt = Date.parse(posRead.asOf) >= Date.parse(ordRead.asOf) ? posRead.asOf : ordRead.asOf;
-
-  const verdict = flatten.getByTestId('venue-flatten-verdict');
-  await expect(verdict).toHaveAttribute('data-verdict', 'clear');
-  await expect(verdict).toContainText('All clear');
-  await expect(verdict).toContainText('reads no open position and no open order');
-  // The exact time the venue stamped its read-back is the <time> element's, its words in the trader's own clock.
-  const readAt = await verdict.locator('time').getAttribute('datetime');
-  expect(readAt).toBe(expectedReadAt);
+  const expectedReadAt = readAt;
   const ownClock = await page.evaluate((iso) => {
     const at = new Date(iso);
     const month = at.toLocaleString('en-GB', { month: 'short' });
