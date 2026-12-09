@@ -29,6 +29,9 @@ export default defineConfig((env) => {
       onUnhandledError: (error) => !String((error as Error)?.stack ?? '').includes('vendor/lightweight-charts.standalone'),
     },
   });
+  // The app config's split into shared and isolated projects (tooling/vitest/shared-modules.mjs) is the app files':
+  // the recordings run as one project, each file isolated.
+  delete config.test?.projects;
   // The year-ahead run takes only the recordings that read the real clock (scripts/clock-readers.mjs); mergeConfig
   // would add the app config's own list to this one, so the list is set here, after the merge.
   if (clockAhead()) config.test = { ...config.test, include: aheadFiles('render') };

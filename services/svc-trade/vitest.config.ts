@@ -1,5 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
+import { shareModules } from '../../tooling/vitest/shared-modules.mjs';
+
+/** Plain test files that read what other files leave behind, so they run isolated (tooling/vitest/shared-modules.mjs). */
+const ISOLATED = {
+  'src/copy/copy-session-key.test.ts': 'fails shared and passes alone: it reads state other files leave in the copy modules (9 Dec 2026)',
+};
 
 // Business fixtures exercise trade behaviour with an explicitly unconfigured
 // screening socket (the same stance as svc-bank / svc-agents / svc-token). Tests
@@ -12,6 +18,7 @@ import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 export default defineConfig({
   test: {
     ...TEST_BUDGET,
+    ...shareModules(import.meta.url, { isolated: ISOLATED }),
     // Worker threads, not processes, where the workers take no node flags (CI): a thread starts and loads each file's
     // modules sooner than a new process. Each file's test schema is still its own (packages/db testing.ts names it by
     // process and thread).

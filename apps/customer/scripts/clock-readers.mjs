@@ -71,7 +71,9 @@ function write() {
     const r = spawnSync('npx', ['vitest', 'run', '--config', config, '--reporter=dot'], {
       cwd: PACKAGE_ROOT,
       stdio: 'inherit',
-      env: { ...process.env, INTAFACED_CLOCK_READS: out },
+      // Every file isolated (tooling/vitest/shared-modules.mjs): with modules shared, a module that reads the clock as it
+      // loads is read once, by whichever file loads it first, and the list would miss the others.
+      env: { ...process.env, INTAFACED_CLOCK_READS: out, INTAFACED_SHARED_MODULES: '0' },
     });
     if (r.status !== 0) {
       rmSync(dir, { recursive: true, force: true });

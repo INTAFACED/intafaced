@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { shareModules } from '../../tooling/vitest/shared-modules.mjs';
 
 /**
  * THE OPERATOR CONSOLE'S TESTS.
@@ -43,6 +44,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 export default defineConfig({
   test: {
     ...TEST_BUDGET,
+    ...shareModules(import.meta.url),
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     environment: 'node',
   },
