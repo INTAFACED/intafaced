@@ -96,12 +96,6 @@ export function sumTallies(orders: readonly AdminOrderRow[]): OrderTally {
   return t;
 }
 
-/** Whole-number percent of open orders that are seeded. null when there are no open orders (not 0%). */
-export function seededPercent(t: OrderTally | null): number | null {
-  if (!t || t.open === 0) return null;
-  return Math.round((t.seeded * 100) / t.open);
-}
-
 const SCALE_DIGITS = 18;
 
 /** An exact unsigned decimal string as an integer scaled by 10^18; null when it is not one. */

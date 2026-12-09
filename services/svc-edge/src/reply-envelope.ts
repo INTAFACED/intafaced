@@ -83,7 +83,7 @@ const FRAMEWORK_CODES: Readonly<Record<string, string>> = {
 /** A code we put in a URL fragment. Our codes are lowercase dotted words; anything else is not linked by name. */
 const LINKABLE = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
-export function docsFor(code: string | undefined): string {
+function docsFor(code: string | undefined): string {
   if (!code || !LINKABLE.test(code)) return ERRORS_DOCS;
   return `${AUTH_CODE.test(code) ? AUTH_ERRORS_DOCS : ERRORS_DOCS}#${code}`;
 }
@@ -123,7 +123,7 @@ export interface RenamedError {
 }
 
 /** An error body the edge itself answered with: completed into the one shape. Returns the text unchanged when it is not a JSON object. */
-export function completeEdgeErrorBody(
+function completeEdgeErrorBody(
   text: string,
   input: { requestId: string; status: number; onRenamed?: (original: RenamedError) => void },
 ): string {
@@ -164,7 +164,7 @@ export function completeEdgeErrorBody(
  * A proxied service error: `requestId` inserted, every other byte as the service sent it.
  * A body that already has a `requestId`, or is not a JSON object, comes back unchanged.
  */
-export function stampProxiedErrorBody(text: string, requestId: string): string {
+function stampProxiedErrorBody(text: string, requestId: string): string {
   const body = plainObject(text);
   if (!body || Object.hasOwn(body, 'requestId')) return text;
   const end = text.lastIndexOf('}');

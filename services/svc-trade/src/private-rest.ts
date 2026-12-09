@@ -613,7 +613,7 @@ export function presentCcxtBalances(
 }
 
 /** Map internal order status → CCXT `orderSchema.status`. */
-export function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'canceled' | 'expired' | 'rejected' {
+function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'canceled' | 'expired' | 'rejected' {
   switch (status) {
     case 'pending':
     case 'open':

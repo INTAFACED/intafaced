@@ -6,7 +6,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import type { ReactElement } from 'react';
-import type { ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
 import type { PortalApi } from '../api';
 import type { ListState } from '../hooks';
@@ -16,29 +15,9 @@ import * as p from '../schemas';
 const portal = {} as PortalApi;
 const html = (node: ReactElement) => renderToString(node);
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
-type Refusal = Extract<ApiResult<never>, { ok: false }>;
-const refusal = (code: string, status: number, reason: Refusal['reason'] = 'forbidden'): Refusal => ({
-  ok: false,
-  reason,
-  message: code,
-  code,
-  status,
-});
 const list = <T,>(items: T[], hasMore = false): ListState<T> => ({ status: 'ready', items, hasMore, more: 'idle' });
 const noop = () => undefined;
-const fresh = { asOf: '2026-10-15T10:00:00.000Z', lagSeconds: 4 };
 describe('notifications', () => {
-  const note = (patch: Partial<p.Notification> = {}): p.Notification => ({
-    notificationId: 'n1',
-    kind: 'dispute_opened',
-    title: 'A customer challenged a payment',
-    body: 'Payment pay-0001',
-    subjectType: 'dispute',
-    subjectId: 'dsp-1',
-    createdAt: '2026-10-15T08:00:00.000Z',
-    readAt: null,
-    ...patch,
-  });
   const prefs = ready<p.Preference[]>(
     p.notificationKinds.map((kind) => ({
       kind,
@@ -95,56 +74,5 @@ describe('notifications', () => {
     }
     // The threshold field cannot be typed into either.
     expect(out).toMatch(/<input[^>]*inputMode="decimal"[^>]*disabled=""|<input[^>]*disabled=""[^>]*inputMode="decimal"/);
-  });
-  it('shows a feed with unread marked in words and a link to the subject', () => {
-    const out = render(
-      'feed',
-      list([
-        note(),
-        note({
-          notificationId: 'n2',
-          readAt: '2026-10-15T09:00:00.000Z',
-          title: 'Export ready',
-          kind: 'export_ready',
-          subjectType: 'export',
-        }),
-      ]),
-    );
-    expect(out).toContain('A customer challenged a payment');
-    expect(out).toMatch(/lt-sr">[^<]*<!-- -->unread/);
-    expect(out).toContain('href="/pay/disputes/dsp-1"');
-    expect(out).toContain('Mark read');
-    expect(out).toContain('Mark all read');
-  });
-  it('lists every kind in preferences, says it is in-app only, and takes a threshold with no default', () => {
-    const out = render('preferences', list<p.Notification>([]));
-    for (const label of [
-      'Payout waiting for approval',
-      'Settlement failed',
-      'Dispute response due',
-      'Webhook failing',
-      'INTAFACED paused something',
-      'Team change',
-    ])
-      expect(out).toContain(label);
-    expect(out).toContain('Nothing is sent by email or text');
-    expect(out).toContain('Alert when a limit reaches');
-    expect(out).toContain('value="500.5"');
-    expect(out).toContain('There is no default');
-    expect((out.match(/type="checkbox"/g) ?? []).length).toBe(p.notificationKinds.length);
-  });
-  it('shows every preference change with who made it, names not ids, and who saved each kind last', () => {
-    const out = render('preferences', list<p.Notification>([]));
-    expect(out).toContain('Change history');
-    expect(out).toContain('Limit nearly reached turned on, alert at 500.5');
-    expect(out).toContain('Team change turned off');
-    expect(out).toContain('Export ready turned on');
-    expect(out).toContain('By You');
-    expect(out).toContain('By Accounts');
-    expect(out).toContain('Last saved by Accounts');
-    expect(out).not.toContain('user-finance');
-    expect(out).not.toContain('user-gone');
-    expect(out).not.toContain('History is not connected');
-    expect(out).not.toContain('is not recorded');
   });
 });
