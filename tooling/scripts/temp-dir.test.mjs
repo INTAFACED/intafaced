@@ -30,10 +30,14 @@ function leftAfter(end) {
   }
 }
 
+// Catches: removedAtExit no longer removing the folders (a dropped exit hook, or a folder with files in it kept), which
+// lets the box's tmp prune keep fixtures for good; nothing typed or linted sees what a process leaves on disk.
 test('a passing process leaves nothing in TMPDIR', () => {
   assert.deepEqual(leftAfter(''), { status: 0, left: [] });
 });
 
+// Catches: cleanup only on a passing run (an `after()` that a thrown error skips), the case that left 1,395 beta-round
+// folders; no type, schema or lint sees what a failing process leaves behind.
 test('a failing process leaves nothing in TMPDIR', () => {
   const { status, left } = leftAfter("throw new Error('the test failed');");
   assert.notEqual(status, 0);
