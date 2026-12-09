@@ -1,7 +1,7 @@
 <div>
-<div class="if-app web3-app" data-shell="web3">
+<div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb web3-bar" data-obscures="top">
+<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,42 +12,63 @@
 </svg>
 </span>
 </a>
-<nav class="web3-switch" aria-label="Switch between the Exchange and Web3">
-<a href="/">Exchange</a>
-<a href="/wallet/venue" aria-current="page">Web3</a>
-</nav>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Web3 navigation">
+<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
 <ul>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex">Swap</a>
+<li data-testid="tb-item" class="tb-item ">
+<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
 </li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex/pools">Pools</a>
+<li data-testid="tb-item" class="tb-item ">
+<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false" aria-current="page">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</a>
 </li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex/positions">Positions</a>
+<li data-testid="tb-item" class="tb-item ">
+<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</a>
 </li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/wallet" aria-current="page">Wallet</a>
+<li data-testid="tb-item" class="tb-item ">
+<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</a>
 </li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/chain">Explorer</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/protocol">Protocol</a>
+<li data-testid="tb-item" class="tb-item ">
+<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</a>
 </li>
 </ul>
 </nav>
-<nav class="web3-tools" aria-label="Web3 tools">
-<a class="tb-tab" href="/quant/editor">Algo dev</a>
+<div data-testid="tb-right" class="tb-right">
+<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
+<a href="/wallet/venue" aria-current="page">Exchange</a>
+<a href="/dex">Web3</a>
 </nav>
-<div data-testid="tb-right" class="tb-right web3-chips">
-<span class="web3-chip" data-chip="network" role="status" title="Network unreachable · The Protocol service did not answer">Network unreachable · The Protocol service did not answer</span>
-<span class="web3-chip web3-chip--pill" data-chip="label">Not INTACHAIN · not audited</span>
-<span class="web3-chip" data-chip="wallet">No wallet connected</span>
+<div class="tb-search ">
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
+<kbd aria-hidden="true">Ctrl K</kbd>
 </div>
-<div class="tb-right web3-keys">
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
+</div>
+</span>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
@@ -106,41 +127,39 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors web3-doors" data-obscures="bottom" aria-label="Web3 sections on phone">
-<a href="/dex">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-repeat-2" aria-hidden="true" focusable="false">
-<path d="m2 9 3-3 3 3">
+<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<a href="/home">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
+<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
 </path>
-<path d="M13 18H7a2 2 0 0 1-2-2V6">
+<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
 </path>
-<path d="m22 15-3 3-3-3">
-</path>
-<path d="M11 6h6a2 2 0 0 1 2 2v10">
-</path>
-</svg>Swap</a>
-<a href="/dex/pools">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers lucide-layers-3" aria-hidden="true" focusable="false">
-<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z">
-</path>
-<path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12">
-</path>
-<path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17">
-</path>
-</svg>Pools</a>
-<a href="/wallet" aria-current="page">
+</svg>Home</a>
+<a href="/money" aria-current="page">
 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
 <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
 </path>
 <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
 </path>
-</svg>Wallet</a>
-<a href="/chain">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+</svg>Money</a>
+<a href="/trade">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
+<path d="M5 21v-6">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>Explorer</a>
+<path d="M12 21V3">
+</path>
+<path d="M19 21V9">
+</path>
+</svg>Trade</a>
+<a href="/pay">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
+<rect width="18" height="18" x="3" y="3" rx="2">
+</rect>
+<path d="m16 12-4-4-4 4">
+</path>
+<path d="M12 16V8">
+</path>
+</svg>Pay</a>
 <a href="/more">
 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
 <rect width="7" height="7" x="3" y="3" rx="1">
@@ -151,7 +170,7 @@
 </rect>
 <rect width="7" height="7" x="3" y="14" rx="1">
 </rect>
-</svg>All</a>
+</svg>More</a>
 </nav>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">

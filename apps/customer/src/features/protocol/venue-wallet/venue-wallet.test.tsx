@@ -10,6 +10,7 @@ import {
   type SummaryRead,
 } from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
+import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
   createVenueAccountApi,
@@ -226,8 +227,27 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     const bare = renderToStaticMarkup(<DepositTerms route={{ ...route, minimum: null, confirmations: null, network: null }} t={t} />);
     expect(bare).toContain('The venue publishes no minimum.');
     expect(bare).toContain('The venue publishes no confirmation count.');
-    expect(bare).toContain('chain 84532');
+    expect(bare).toContain('<dt>Network</dt><dd>Base Sepolia test network</dd>');
     expect(bare).not.toMatch(/Deposits under|after \d+ confirmations/);
+  });
+
+  // Catches: the Deposit terms naming the network differently from Money, or dropping the asset or fee; the markup is free text, so no type or schema holds it.
+  it('names the network as Money does, the asset and the fee, with the venue’s own name beside it when it differs (#14801)', () => {
+    const html = renderToStaticMarkup(<DepositTerms route={route} t={t} />);
+    expect(html).toContain('<dt>Network</dt><dd>Base Sepolia test network</dd>');
+    expect(html).toContain('<dt>The venue’s name for it</dt><dd>TEST chain</dd>');
+    expect(html).toContain('<dt>Asset</dt><dd>USDC</dd>');
+    expect(html).toContain(
+      '<dt>Fee</dt><dd>INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays Base Sepolia test network’s network fee, in ETH.</dd>',
+    );
+    const same = renderToStaticMarkup(<DepositTerms route={{ ...route, network: 'Base Sepolia test network' }} t={t} />);
+    expect(same).not.toContain('The venue’s name for it');
+  });
+
+  // Catches: the withdraw form's network relabelled away from the venue's own name, which only a full journey run saw; both labels are plain strings, so no type tells them apart.
+  it('the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)', () => {
+    expect(withdrawNetwork(route)).toBe('TEST chain');
+    expect(withdrawNetwork({ ...route, network: null })).toBe('Base Sepolia test network');
   });
 
   it('each row says the venue’s state: confirming k of N, credited, or below the minimum and not credited', () => {
