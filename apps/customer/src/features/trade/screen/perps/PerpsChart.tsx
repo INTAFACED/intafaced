@@ -502,7 +502,7 @@ export function PerpsChart({
           <Menu
             align="end"
             triggerLabel={p('Panel menu')}
-            label={<RdIcon name="gear" />}
+            label={<DeskIcon name="kebab" />}
             tone="bare"
             className="icon-btn chart-tool"
             container={menus}
