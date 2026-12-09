@@ -786,7 +786,7 @@ function recoveryWindowMs(seconds: number | undefined): number {
  * stays on `sessions_user_idx` (`user_id`, `revoked`) instead of scanning
  * every session row. `clearPredecessorSeal` and the plan test share this text.
  */
-export function predecessorSealCleanup(userId: string, sessionId: string): { text: string; values: string[] } {
+function predecessorSealCleanup(userId: string, sessionId: string): { text: string; values: string[] } {
   return {
     text: 'UPDATE sessions SET successor_refresh = NULL WHERE user_id = $1 AND revoked = true AND successor_id = $2 AND successor_refresh IS NOT NULL',
     values: [userId, sessionId],

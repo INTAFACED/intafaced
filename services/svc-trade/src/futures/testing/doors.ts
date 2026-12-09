@@ -10,10 +10,9 @@ import type { AnyRouter } from '@trpc/server';
 import type { Principal } from '@intafaced/auth';
 import { loadEnv } from '@intafaced/config';
 import { partial } from '@intafaced/service-kit/testing';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { tradeEnvSchema, type Env } from '../../env.js';
 import { registerPrivateRest, type PrivateRestDeps } from '../../private-rest.js';
-import { registerPublicRest, type PublicRestDeps } from '../../public-rest.js';
 import { createTradeRouter } from '../../router.js';
 import type { TradeService } from '../../spot/trade-service.js';
 import { PositionService, type PositionRow, type PositionServiceDeps } from '../position-service.js';
@@ -26,12 +25,6 @@ export const DOOR_USER_ID = '11111111-1111-4111-8111-111111111111';
 export function tradeRouterPaths(): string[] {
   const router: AnyRouter = createTradeRouter({} as TradeService);
   return Object.keys(router._def.procedures as Record<string, unknown>).sort();
-}
-
-/** A caller of the trade router as an anonymous public client (no principal), with no optional desk wired. */
-export function publicTradeCaller(trade: TradeService = {} as TradeService) {
-  const context = createEdgeContext({ secret: DOOR_SECRET, serviceName: 'svc-trade' });
-  return createTradeRouter(trade).createCaller(context({ headers: {}, id: 'req-futures-door' }));
 }
 
 /**
@@ -128,22 +121,6 @@ export function doorHeaders(userId: string = DOOR_USER_ID): Record<string, strin
     'x-intafaced-principal-sig': signPrincipalHeader(encoded, DOOR_SECRET, 'DE'),
     'x-intafaced-region': 'DE',
   };
-}
-
-/** The public REST app as `registerPublicRest` builds it, over no markets unless the test names some. */
-export async function publicRestDoor(deps: Partial<PublicRestDeps> = {}): Promise<FastifyInstance> {
-  const app = Fastify();
-  registerPublicRest(app, {
-    markets: async () => [],
-    marketBySymbol: async () => null,
-    depth: async () => ({ bids: [], asks: [], sequence: 0 }),
-    publicTape: async () => [],
-    candles: async () => [],
-    now: () => 1_700_000_000_000,
-    ...deps,
-  });
-  await app.ready();
-  return app;
 }
 
 /** The private REST app as `registerPrivateRest` builds it, with only the deps the test names. */

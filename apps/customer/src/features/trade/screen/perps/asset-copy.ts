@@ -15,6 +15,8 @@ export const assetCopy = defineCopy('trade.perps.asset', {
   Volatility: 'Volatility',
   Fundamentals: 'Fundamentals',
   'Recent headlines': 'Recent headlines',
+  'Headlines tip label': 'About Recent headlines',
+  'Headlines tip': 'The newest headlines naming this coin, read from outside news sites. Each opens its article on its own site.',
   'Headlines reading': 'Reading the latest headlines…',
   'Headlines none': '{name} is in no recent headline from {sites}.',
   'Headlines unset': 'No news source is set here, so no headlines are shown.',

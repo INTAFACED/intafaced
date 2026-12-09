@@ -8,8 +8,8 @@
  * Close writes `passed` | `rejected` only. Grant / listing execution is
  * `token.governance_execute_unwired` — this module does not move value.
  */
-export const GOVERNANCE_QUORUM_BPS_ENV = 'TOKEN_GOVERNANCE_QUORUM_BPS';
-export const GOVERNANCE_THRESHOLD_BPS_ENV = 'TOKEN_GOVERNANCE_THRESHOLD_BPS';
+const GOVERNANCE_QUORUM_BPS_ENV = 'TOKEN_GOVERNANCE_QUORUM_BPS';
+const GOVERNANCE_THRESHOLD_BPS_ENV = 'TOKEN_GOVERNANCE_THRESHOLD_BPS';
 
 export const GOVERNANCE_QUORUM_UNSET = 'token.governance_quorum_unset' as const;
 export const GOVERNANCE_EXECUTE_UNWIRED = 'token.governance_execute_unwired' as const;
@@ -22,7 +22,7 @@ export type ProposalKind = 'listing' | 'fee_param' | 'curriculum' | 'grant';
  * Read one owner bps field. Missing / blank / garbage is unset — never coerced
  * to 0 (0-as-free would be invented). Range is 0..=10000 inclusive.
  */
-export function readGovernanceBps(raw: string | undefined): GovernanceBps {
+function readGovernanceBps(raw: string | undefined): GovernanceBps {
   if (raw === undefined) return { present: false };
   const trimmed = raw.trim();
   if (trimmed.length === 0) return { present: false };
