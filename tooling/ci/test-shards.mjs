@@ -96,6 +96,21 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
   return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
 }
 
+/**
+ * Packages whose tests use none of the Tests job's services (Postgres, Redis, NATS, the chains, the JDK): a shard holding
+ * only these starts no service container and skips the test-infra setup, about 27 s of each of its jobs (14 s starting
+ * the containers, 13 s of test-infra on main run 48201293167). It still writes the same test environment
+ * (tooling/ci/test-env.sh), so turbo's hashes match main's cache, and REQUIRE_POSTGRES and REQUIRE_EVM_CHAIN stay set: a
+ * test that starts to probe Postgres or a chain then fails on the missing server, never skips.
+ * The Customer app: its vitest suites probed nothing on main run 48201293167 (`Tests (13/34)`, infra-verdict: "Nothing
+ * in this run probed Postgres or a chain"), and the only files of it that name the stack's addresses are Playwright
+ * journeys (`tests/*.pw.mjs`), which `pnpm test` does not run (project-state#4566).
+ */
+export const NO_SERVICES = new Set(['@intafaced/customer']);
+
+/** Whether a shard ({ names }) needs the Tests job's services: unless every package of it is in `free`. */
+export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
+
 /** Longest-processing-time packing: heaviest package first into the lightest shard. Deterministic. */
 export function plan(packages, count) {
   const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));
