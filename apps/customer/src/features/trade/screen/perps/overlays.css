@@ -354,6 +354,21 @@
 :where(.pd) .lo-subchecks .lo-check-row {
   min-height: 1.8571rem;
 }
+/* The reference's tick is a square box 18 px across holding the drawn tick: it fills with a tenth of the text's colour
+   under the pointer and while pressed, and is the same chosen or not (project-state issue 4571). Its margin keeps the row's
+   width. */
+.pd .lo-check-box {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.2857rem;
+  block-size: 1.2857rem;
+  margin-inline: -0.0714rem;
+}
+.pd .lo-check-box:not(.is-disabled):is(:hover, :active) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
 .pd input.lo-check {
   appearance: none;
   -webkit-appearance: none;
