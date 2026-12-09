@@ -230,6 +230,25 @@ export type CoreWriterAction =
 
 /** HyperCore's USDC: spot token 0, counted in wei of 8 decimals. */
 const USDC_TOKEN = '0';
+/**
+ * HyperCore's system address for token 0 (USDC): a spot send to it moves the sender's USDC to the sender's own address on
+ * the HyperEVM (J-wallet-27 #9).
+ */
+export const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
+
+/**
+ * One move of USDC from a venue account to the same address on the HyperEVM (J-wallet-27 #9), as the venue owes it: the
+ * TEST chain side pays it there (core-writer.ts) and records the transaction that did.
+ */
+export interface EvmCredit {
+  /** The CoreWriter log's id: one credit per log. */
+  readonly ref: string;
+  /** The address on the HyperEVM it goes to: the sending contract's own. */
+  readonly to: string;
+  readonly amount: Amount;
+  /** The transaction that paid it on the HyperEVM; null until one did. */
+  txHash: string | null;
+}
 const USDC_WEI_DECIMALS = 8;
 
 export const MAX_AGENT_VALIDITY_MS = 180 * 24 * 60 * 60 * 1000;
@@ -932,6 +951,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly accounts = new Map<string, AccountState>();
   /** The CoreWriter logs already taken (core-writer.ts), by their id, so a log read twice does nothing more. */
   private readonly coreActionsTaken = new Set<string>();
+  /** Every move to the HyperEVM the venue took, oldest first (J-wallet-27 #9). */
+  private readonly evmCredits: EvmCredit[] = [];
   /** The venue's published fee tiers and how it counts volume (J-cex-spot-10 #2 #6). */
   private feeSchedule: VenueFeeTiers = { tiers: null, volumeAsset: 'USDC', volumeDays: 14 };
   private readonly submitted = new Map<string, Map<string, SubmittedRecord>>(); // account → nonce → record
@@ -1426,6 +1447,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (destination === state.owner) return { taken: false, refused: 'a spot send goes to another address' };
     const whole = action.wei.padStart(USDC_WEI_DECIMALS + 1, '0');
     const amount = parseAmount(`${whole.slice(0, -USDC_WEI_DECIMALS)}.${whole.slice(-USDC_WEI_DECIMALS)}`);
+    if (destination === USDC_SYSTEM_ADDRESS) return this.coreSendToEvm(state, amount, actionRef);
     const to = this.account({ venueId: this.venue.id, owner: destination, subAccount: null });
     const fee = this.isOpen(to) ? ZERO : parseAmount(TEST_VENUE_ACCOUNT_FEE);
     const from = state.mode === 'standard' ? this.spotOf(state, 'USDC') : this.balance(state, 'USDC');
@@ -1449,6 +1471,41 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...(fee === ZERO ? {} : { accountFee: fee }),
     });
     return { taken: true, refused: null };
+  }
+
+  /**
+   * A spot send to the USDC system address (J-wallet-27 #9): the sender's USDC moves to its own address on the HyperEVM, as
+   * HyperCore does. No account is opened, so no fee is taken. The sender's record is a departure to the system address;
+   * the credit on the HyperEVM is owed until the TEST chain side pays it (`evmCreditsOwed`, `evmCreditPaid`).
+   */
+  private coreSendToEvm(state: AccountState, amount: Amount, actionRef: string): { taken: boolean; refused: string | null } {
+    const from = state.mode === 'standard' ? this.spotOf(state, 'USDC') : this.balance(state, 'USDC');
+    if (compare(from.free, amount) < 0)
+      return { taken: false, refused: `free USDC (${formatAmount(from.free)}) does not cover the move of ${formatAmount(amount)}` };
+    from.free = sub(from.free, amount);
+    state.departures.push({
+      departureId: `core-send:${actionRef}`,
+      kind: 'transfer_out',
+      asset: 'USDC',
+      amount,
+      destination: USDC_SYSTEM_ADDRESS,
+      leftAt: this.clock(),
+    });
+    this.evmCredits.push({ ref: actionRef, to: state.owner, amount, txHash: null });
+    return { taken: true, refused: null };
+  }
+
+  /** The moves to the HyperEVM not yet paid there, oldest first (J-wallet-27 #9). */
+  evmCreditsOwed(): readonly EvmCredit[] {
+    return this.evmCredits.filter((c) => c.txHash === null);
+  }
+
+  /** Records the HyperEVM transaction that paid one move; false when it is unknown or already paid. */
+  evmCreditPaid(ref: string, txHash: string): boolean {
+    const credit = this.evmCredits.find((c) => c.ref === ref);
+    if (!credit || credit.txHash !== null) return false;
+    credit.txHash = txHash.toLowerCase();
+    return true;
   }
 
   /** The coins this account sent out to another address, oldest first (J-wallet-27 #6). */

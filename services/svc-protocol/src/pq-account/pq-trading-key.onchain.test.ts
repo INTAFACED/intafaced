@@ -83,7 +83,7 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
     setting = {
-      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n]),
+      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
       relayUrl: 'http://relayer.invalid',
       relaySendsPerDay: 1000,
     };

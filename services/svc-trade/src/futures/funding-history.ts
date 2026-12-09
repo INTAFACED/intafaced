@@ -61,7 +61,7 @@ function refusal(status: number, code: string, message: string, intafacedCode: s
   return { status, body: { code, message, intafacedCode } };
 }
 
-export function presentFundingHistory(input: {
+function presentFundingHistory(input: {
   readonly symbol: string;
   readonly market: FundingHistoryListing | null;
   readonly rows: readonly FundingHistoryRow[] | null;

@@ -1,4 +1,4 @@
-import { isWeb3Path } from './routes';
+import { WALLET_SECTIONS, isWeb3Path } from './routes';
 
 /**
  * The Exchange | Web3 switch remembers the last route in each shell, per viewer. It is a preference only: it moves no
@@ -8,8 +8,16 @@ export type ShellName = 'exchange' | 'web3';
 const keys: Record<ShellName, string> = { exchange: 'if.shell.exchange', web3: 'if.shell.web3' };
 const SHELL_DEFAULT: Record<ShellName, string> = { exchange: '/', web3: '/dex' };
 
+/**
+ * A Web3 route the Exchange frame draws: the venue account, where Money's Deposit and Withdraw lead, keeps Money in the
+ * main menu bar and the venue's own network, never the Web3 rooms' (intafaced#14801).
+ */
+export function inExchangeFrame(path: string): boolean {
+  return path === WALLET_SECTIONS.venue;
+}
+
 function shellOf(path: string): ShellName {
-  return isWeb3Path(path) ? 'web3' : 'exchange';
+  return isWeb3Path(path) && !inExchangeFrame(path) ? 'web3' : 'exchange';
 }
 
 export function rememberShellRoute(path: string, store: Pick<Storage, 'setItem'> | undefined = safeStore()): void {

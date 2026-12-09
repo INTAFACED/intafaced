@@ -608,7 +608,9 @@ fn disk_row(dir: &Path, hash: &str) -> Option<Json> {
     {
         found = rows.iter().find(|r| s(r, "orderHash") == hash).cloned();
     }
-    if let Ok(text) = std::fs::read_to_string(dir.join("dex.orders.journal")) {
+    if let Ok(bytes) = std::fs::read(dir.join("dex.orders.journal")) {
+        let written = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
+        let text = String::from_utf8(written.to_vec()).unwrap();
         let complete = text.rfind('\n').map_or("", |e| &text[..e]);
         for line in complete.split('\n').filter(|l| !l.is_empty()) {
             let row = json::parse(line).unwrap();
@@ -1491,7 +1493,9 @@ fn a_restarted_book_reads_the_stored_hash_and_does_not_send_round_1_for_size_alr
     assert_eq!(keys, [key(&hash, 1), key(&hash, 2)]);
     drop(h2);
     let orders = std::fs::read_to_string(dir.join("dex.orders.json")).unwrap_or_default();
-    let journal = std::fs::read_to_string(dir.join("dex.orders.journal")).unwrap_or_default();
+    let journal =
+        String::from_utf8_lossy(&std::fs::read(dir.join("dex.orders.journal")).unwrap_or_default())
+            .into_owned();
     assert!(!orders.contains("balance") && !journal.contains("balance"));
     let attempts = std::fs::read_to_string(dir.join("dex.order_attempts.json")).unwrap();
     assert!(attempts.contains("predicate_false"));

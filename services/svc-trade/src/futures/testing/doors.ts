@@ -45,8 +45,8 @@ export function tradeEnvWith(set: Record<string, string> = {}, unset: readonly s
   return loadEnv(tradeEnvSchema, source);
 }
 
-export const DOOR_MARKET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-export const DOOR_NOW = new Date('2026-09-03T00:00:00.000Z');
+const DOOR_MARKET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const DOOR_NOW = new Date('2026-09-03T00:00:00.000Z');
 
 /** One stored open futures row as `SELECT p.*, m.symbol, m.contract_size` returns it. */
 export function storedPositionRow(over: Partial<PositionRow> = {}): PositionRow {

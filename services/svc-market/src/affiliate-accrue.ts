@@ -12,7 +12,7 @@ import { formatAmount, mulBps, type Amount } from '@intafaced/ledger-client';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-export const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
+const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
 
 export type AffiliateMarketFeeLeg = {
   readonly userId: string;

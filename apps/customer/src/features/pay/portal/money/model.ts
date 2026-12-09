@@ -1,5 +1,4 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import type { PayStatementLine as StatementLine, PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
 import type {
   Approval,
@@ -170,12 +169,6 @@ export function pricingAssets(rules: readonly PricingRule[] | null): string[] {
   return rules ? [...new Set(rules.map((r) => r.assetCode))].sort() : [];
 }
 
-/** A decimal string rounded to `places` for a headline figure (half up, by integer arithmetic). Never a JS number. */
-export function roundedDecimal(value: string, places: number): string {
-  const scaled = dec(value);
-  return scaled === null ? '0' : toFixedString(roundScaled(scaled, places), places);
-}
-
 /** True when the exact amount has digits beyond `places`, so a compact figure would hide something. */
 export const hasHiddenDigits = (value: string, places: number): boolean => /[1-9]/.test((value.split('.')[1] ?? '').slice(places));
 
@@ -183,13 +176,6 @@ export const hasHiddenDigits = (value: string, places: number): boolean => /[1-9
 export function refundableAmount(captured: string, refunded: string): string {
   const left = parseAmount(captured) - parseAmount(refunded);
   return formatAmount(left > 0n ? left : 0n);
-}
-
-/** Per-asset sums by integer arithmetic. Two assets are never added together. */
-export function sumByAsset(rows: ReadonlyArray<{ assetCode: string; amount: string }>): AssetAmount[] {
-  const by = new Map<string, bigint>();
-  for (const r of rows) by.set(r.assetCode, (by.get(r.assetCode) ?? 0n) + parseAmount(r.amount));
-  return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([assetCode, v]) => ({ assetCode, amount: formatAmount(v) }));
 }
 
 export type RailWords = 'crypto' | 'bank' | 'other';

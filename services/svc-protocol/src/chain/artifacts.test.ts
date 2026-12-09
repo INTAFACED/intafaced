@@ -637,7 +637,7 @@ describe('committed post-quantum account artefacts match the Solidity in this tr
   });
 });
 
-describe('the committed post-quantum account can approve a trading key, keep waited withdrawal addresses and send to them, and only that (J-wallet-27 #4, #5, #6)', () => {
+describe('the committed post-quantum account can approve a trading key, keep waited withdrawal addresses, send to them, move to its HyperEVM side and send from there, and remove a passkey, and only that (J-wallet-27 #4, #5, #6, #8, #9)', () => {
   // Read from the committed file itself, so the check holds whatever names the artefact list carries.
   const committed = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
@@ -650,7 +650,22 @@ describe('the committed post-quantum account can approve a trading key, keep wai
     expect(approve?.inputs?.map((i) => i.type)).toEqual(['address', 'string', 'uint256', 'bool', 'bytes']);
     expect(approve?.stateMutability).toBe('nonpayable');
     const writes = abi.filter((e) => e.type === 'function' && !['view', 'pure'].includes(e.stateMutability ?? ''));
-    expect(writes.map((e) => e.name).sort()).toEqual(['addWithdrawalAddress', 'approveTradingKey', 'cancelWithdrawalAddress', 'withdraw']);
+    expect(writes.map((e) => e.name).sort()).toEqual([
+      'addWithdrawalAddress',
+      'approveTradingKey',
+      'cancelWithdrawalAddress',
+      'moveToEvm',
+      'removePasskey',
+      'withdraw',
+      'withdrawFromEvm',
+    ]);
+  });
+
+  it('removes a passkey only with which one, a deadline and the other passkey’s signature; it adds no key and takes no payment', () => {
+    const abi = committed('PqAccount').abi;
+    const remove = abi.find((e) => e.type === 'function' && e.name === 'removePasskey');
+    expect(remove?.inputs?.map((i) => i.type)).toEqual(['bool', 'uint256', 'bytes']);
+    expect(remove?.stateMutability).toBe('nonpayable');
   });
 
   it('sends money out only with the address, an amount, a deadline, which passkey signed and the signature; it takes no payment', () => {
@@ -664,6 +679,18 @@ describe('the committed post-quantum account can approve a trading key, keep wai
       expect(abi.some((e) => e.type === 'error' && e.name === name)).toBe(true);
   });
 
+  it('moves to its HyperEVM side only with an amount, a deadline, which passkey signed and the signature, and sends from there as from the venue; it takes no payment', () => {
+    const abi = committed('PqAccount').abi;
+    const move = abi.find((e) => e.type === 'function' && e.name === 'moveToEvm');
+    expect(move?.inputs?.map((i) => i.type)).toEqual(['uint64', 'uint256', 'bool', 'bytes']);
+    expect(move?.stateMutability).toBe('nonpayable');
+    const out = abi.find((e) => e.type === 'function' && e.name === 'withdrawFromEvm');
+    expect(out?.inputs?.map((i) => i.type)).toEqual(['address', 'uint64', 'uint256', 'bool', 'bytes']);
+    expect(out?.stateMutability).toBe('nonpayable');
+    for (const name of ['evmBalance', 'evmUsdc', 'evmUsdcDecimals', 'moveToEvmDigest', 'withdrawFromEvmDigest'])
+      expect(abi.find((e) => e.type === 'function' && e.name === name)?.stateMutability).toBe('view');
+  });
+
   it('adds or cancels a withdrawal address only with the address, a deadline, which passkey signed and the signature; it pays nothing out', () => {
     const abi = committed('PqAccount').abi;
     for (const name of ['addWithdrawalAddress', 'cancelWithdrawalAddress']) {
@@ -675,11 +702,27 @@ describe('the committed post-quantum account can approve a trading key, keep wai
       expect(abi.find((e) => e.type === 'function' && e.name === name)?.stateMutability).toBe('view');
   });
 
-  it('is made with the factory’s one signature checker, its one address wait and its one day’s limit, which nobody can change afterwards', () => {
+  it('is made with the factory’s one signature checker, its one address wait, its one day’s limit and its one HyperEVM token, which nobody can change afterwards', () => {
     const ctor = committed('PqAccount').abi.find((e) => e.type === 'constructor');
-    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address', 'uint256', 'uint256']);
+    expect(ctor?.inputs?.map((i) => i.type)).toEqual([
+      'address',
+      'bytes32',
+      'bytes32',
+      'address',
+      'uint256',
+      'uint256',
+      'address',
+      'uint8',
+    ]);
     const factory = committed('PqAccountFactory').abi;
-    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256', 'uint256']);
+    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual([
+      'address',
+      'uint256',
+      'uint256',
+      'address',
+      'uint8',
+    ]);
+    expect(factory.some((e) => e.type === 'error' && e.name === 'NoEvmUsdc')).toBe(true);
     expect(factory.some((e) => e.type === 'error' && e.name === 'DelayTooShort')).toBe(true);
     expect(factory.some((e) => e.type === 'error' && e.name === 'NoDayLimit')).toBe(true);
     expect(factory.some((e) => e.type === 'function' && e.name === 'made')).toBe(true);

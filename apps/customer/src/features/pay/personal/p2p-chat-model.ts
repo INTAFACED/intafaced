@@ -64,7 +64,7 @@ export function serviceFailureKind(failure: { reason: string; code?: string; sta
  * Whether a refused send proves nothing was stored. A named pre-write refusal or a plain request rejection counts.
  * A timeout, a 5xx, a dropped connection or "still being saved" may follow a stored message, so those are unconfirmed.
  */
-export function sendRefusalIsDefinite(failure: { reason: string; code?: string; status?: number }): boolean {
+function sendRefusalIsDefinite(failure: { reason: string; code?: string; status?: number }): boolean {
   // `aborted` is the client declining to dispatch (account changed, view left); nothing left the browser.
   if (failure.reason === 'aborted') return true;
   if (failure.reason === 'uncertain' || failure.reason === 'unreachable') return false;
@@ -84,10 +84,7 @@ export function senderRole(senderId: string, trade: { buyerId: string; sellerId:
 }
 
 /** Add what the service returned, keeping oldest first and never listing a message twice. Returns how many were new. */
-export function mergeMessages(
-  existing: readonly ChatMessage[],
-  incoming: readonly ChatMessage[],
-): { messages: ChatMessage[]; added: number } {
+function mergeMessages(existing: readonly ChatMessage[], incoming: readonly ChatMessage[]): { messages: ChatMessage[]; added: number } {
   const known = new Set(existing.map((message) => message.id));
   const fresh = incoming.filter((message) => !known.has(message.id));
   if (fresh.length === 0) return { messages: existing as ChatMessage[], added: 0 };
@@ -101,7 +98,7 @@ export function mergeMessages(
  * The first message of the viewer's unread run. The service counts unread as the other side's messages newer than the
  * last read, so those are exactly the last `unread` messages from anyone but the viewer.
  */
-export function firstUnreadId(messages: readonly ChatMessage[], viewer: string | null, unread: number): string | null {
+function firstUnreadId(messages: readonly ChatMessage[], viewer: string | null, unread: number): string | null {
   if (unread <= 0) return null;
   let left = unread;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -123,17 +120,17 @@ export function chatTime(iso: string, locale: string, now: number): string {
     : localeDateTime(date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, locale);
 }
 
-export const POLL_ACTIVE_MS = 5_000;
-export const POLL_IDLE_MAX_MS = 30_000;
-export const POLL_CLOSED_MS = 30_000;
-export const POLL_ERROR_MAX_MS = 60_000;
+const POLL_ACTIVE_MS = 5_000;
+const POLL_IDLE_MAX_MS = 30_000;
+const POLL_CLOSED_MS = 30_000;
+const POLL_ERROR_MAX_MS = 60_000;
 
 /**
  * How long to wait before the next read. There is no push channel for order chat (svc-ws carries market and trade
  * data only), so the thread is read on a timer: quick while it is busy, slower each quiet round, slow after errors,
  * and not at all while the page is hidden (reading would mark messages read that nobody saw).
  */
-export function pollDelay(input: { quietRounds: number; failures: number; closed: boolean }): number {
+function pollDelay(input: { quietRounds: number; failures: number; closed: boolean }): number {
   if (input.failures > 0) return Math.min(POLL_ERROR_MAX_MS, POLL_ACTIVE_MS * 2 ** input.failures);
   if (input.closed) return POLL_CLOSED_MS;
   return Math.min(POLL_IDLE_MAX_MS, Math.round(POLL_ACTIVE_MS * 1.5 ** input.quietRounds));

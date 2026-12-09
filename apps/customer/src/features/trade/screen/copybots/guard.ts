@@ -25,7 +25,7 @@ function read(key: string): { pending: Marker | null; blocked: boolean; storage:
 }
 
 /** Removes the marker only when it is still the one the caller checked (another tab may have replaced it meanwhile). */
-export function clearIfSame(storage: Pick<Storage, 'getItem' | 'removeItem'>, key: string, expected: Marker): boolean {
+function clearIfSame(storage: Pick<Storage, 'getItem' | 'removeItem'>, key: string, expected: Marker): boolean {
   try {
     const wire = storage.getItem(key);
     if (!wire) return false;

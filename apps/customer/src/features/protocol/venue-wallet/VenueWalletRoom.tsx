@@ -10,9 +10,10 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
-import { useWallet } from '../wallet/WalletProvider';
+import { WalletProvider, useWallet } from '../wallet/WalletProvider';
 import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
 import { transferCalldata } from '../wallet/transfer';
+import { WALLET_SECTIONS } from '../routes';
 import { codeOf, connectWallet, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
@@ -30,9 +31,12 @@ import {
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
+import { DepositTerms, withdrawNetwork } from './DepositTerms';
+
+export { DepositTerms };
 import { NetworkSwitch } from './NetworkSwitch';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
-import { venueApi } from '../../trade';
+import { useVenueMode, venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -87,31 +91,6 @@ function depositOutcome(
   if (row?.status === 'credited') return { status: 'credited' };
   if (row?.status === 'not_credited') return { status: 'not_credited', belowMinimum: row.reason === 'below_minimum' };
   return null;
-}
-
-/** The deposit's terms as the venue publishes them: each one it does not publish says so, never a made-up figure. */
-export function DepositTerms({ route, t }: { route: VenueDepositRoute; t: T }) {
-  const network = route.network ?? t('networkChain', { id: String(route.chainId) });
-  return (
-    <dl data-testid="deposit-terms" aria-label={t('termsTitle')}>
-      <div>
-        <dt>{t('termsNetwork')}</dt>
-        <dd>{network}</dd>
-      </div>
-      <div>
-        <dt>{t('termsMinimum')}</dt>
-        <dd>{route.minimum ? t('termsMinimumValue', { amount: plainDecimal(route.minimum) }) : t('termsMinimumNone')}</dd>
-      </div>
-      <div>
-        <dt>{t('termsArrival')}</dt>
-        <dd>{route.confirmations ? t('termsArrivalValue', { n: String(route.confirmations), network }) : t('termsArrivalNone')}</dd>
-      </div>
-      <div>
-        <dt>{t('termsSigned')}</dt>
-        <dd>{t('termsSignedValue')}</dd>
-      </div>
-    </dl>
-  );
 }
 
 /** The venue's list of the deposits it has seen for this wallet, newest first. */
@@ -239,7 +218,22 @@ export function readFailedState(failure: Failed, refusal: Refusal | null, t: T, 
   };
 }
 
-export function VenueWalletRoom() {
+/**
+ * /wallet/venue as the Exchange frame draws it (intafaced#14801): the room's wallet works on the venue's own chain, the one
+ * Money reads the wallet on and names, never the Web3 rooms' chain. Until the venue door answers, the app's chain.
+ */
+export function VenueWalletPage() {
+  const venue = useVenueMode();
+  const chainId = venue.mode === 'on' && venue.status.available ? (venue.status.chainId ?? APP_CHAIN_ID) : APP_CHAIN_ID;
+  return (
+    <WalletProvider key={chainId} chainId={chainId} scope={WALLET_SECTIONS.venue}>
+      <VenueWalletRoom chainId={chainId} />
+    </WalletProvider>
+  );
+}
+
+/** `chainId`: the chain the room's wallet is held to (its WalletProvider's), where a deposit can be sent. */
+export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number } = {}) {
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
@@ -295,12 +289,20 @@ export function VenueWalletRoom() {
         setRefusal(
           result.status === 'refused'
             ? venueRefusal(result.failure, t)
-            : {
-                variant: 'refused',
-                title: t(result.status === 'rejected' ? 'rejectedTitle' : 'walletFailedTitle'),
-                body: t(result.status === 'rejected' ? 'rejectedBody' : 'walletFailedBody'),
-                reference: result.status === 'failed' ? result.reason : 'rejected',
-              },
+            : result.status === 'rejected' && result.detail
+              ? // The wallet said no, in its own words: never called the person's cancel (intafaced#14801).
+                {
+                  variant: 'refused',
+                  title: t('walletDeclinedTitle'),
+                  body: t('walletDeclinedBody', { words: result.detail }),
+                  reference: 'rejected',
+                }
+              : {
+                  variant: 'refused',
+                  title: t(result.status === 'rejected' ? 'rejectedTitle' : 'walletFailedTitle'),
+                  body: t(result.status === 'rejected' ? 'rejectedBody' : 'walletFailedBody'),
+                  reference: result.status === 'failed' ? result.reason : 'rejected',
+                },
         );
         return;
       }
@@ -422,12 +424,16 @@ export function VenueWalletRoom() {
     title: t('amountTitle'),
     body: t('amountBody', { decimals: String(decimals) }),
   });
-  const walletRefusal = (status: 'rejected' | 'failed', reason?: string): Refusal => ({
-    variant: 'refused',
-    title: t(status === 'rejected' ? 'signRejectedTitle' : 'signFailedTitle'),
-    body: t(status === 'rejected' ? 'signRejectedBody' : 'signFailedBody'),
-    reference: status === 'rejected' ? 'rejected' : reason,
-  });
+  /** `detail`: the wallet's own words when the wallet, not the sheet, said no; never called the person's cancel. */
+  const walletRefusal = (status: 'rejected' | 'failed', reason?: string, detail?: string): Refusal =>
+    status === 'rejected' && detail
+      ? { variant: 'refused', title: t('walletDeclinedTitle'), body: t('signDeclinedBody', { words: detail }), reference: 'rejected' }
+      : {
+          variant: 'refused',
+          title: t(status === 'rejected' ? 'signRejectedTitle' : 'signFailedTitle'),
+          body: t(status === 'rejected' ? 'signRejectedBody' : 'signFailedBody'),
+          reference: status === 'rejected' ? 'rejected' : reason,
+        };
 
   /** The connection must be live for this action (svc-protocol): an expired or missing one refuses by name. */
   async function connectionLive(action: VenueWalletAction): Promise<boolean> {
@@ -479,8 +485,8 @@ export function VenueWalletRoom() {
       if (closed) return setRefusal(closed);
       const route = found && found.enabled && found.available ? (found.deposit ?? null) : null;
       if (!route) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
-      // A route on another network than the app's is no deposit this room can make (the wallet itself is held to the app's).
-      if (route.chainId !== APP_CHAIN_ID) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
+      // A route on another network than the wallet's is no deposit this room can make (the wallet is held to its chain).
+      if (route.chainId !== chainId) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
       const units = toTokenUnits(amount, route.tokenDecimals);
       const sentAmount = canonicalAmount(amount);
       if (units === null || sentAmount === null) return setRefusal(amountRefusal(route.tokenDecimals));
@@ -490,7 +496,13 @@ export function VenueWalletRoom() {
       // The person's own transfer, from their wallet to the venue's deposit address. INTAFACED sends nothing.
       const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
       if (sent.status === 'rejected' || sent.status === 'failed') {
-        return setRefusal(walletRefusal(sent.status, sent.status === 'failed' ? sent.reason : undefined));
+        return setRefusal(
+          walletRefusal(
+            sent.status,
+            sent.status === 'failed' ? sent.reason : undefined,
+            sent.status === 'rejected' ? sent.detail : undefined,
+          ),
+        );
       }
       if (sent.status !== 'sent') return setRefusal(walletRefusal('failed', 'wallet_error'));
       setDepositNote({ amount: sentAmount, hash: sent.hash, credited: null });
@@ -610,7 +622,13 @@ export function VenueWalletRoom() {
         // Nothing signed reached the venue: the same key is tried again.
         if (withdrawalAfter({ at: 'sign', signed: false }) === 'retry') again();
         if (signed.status === 'rejected' || signed.status === 'failed') {
-          return setRefusal(walletRefusal(signed.status, signed.status === 'failed' ? signed.reason : undefined));
+          return setRefusal(
+            walletRefusal(
+              signed.status,
+              signed.status === 'failed' ? signed.reason : undefined,
+              signed.status === 'rejected' ? signed.detail : undefined,
+            ),
+          );
         }
         return setRefusal(walletRefusal('failed', 'wallet_error'));
       }
@@ -730,6 +748,8 @@ export function VenueWalletRoom() {
           ) : (
             <p>{t('noKey')}</p>
           )}
+          {/* Before the account is connected, the terms a deposit will have (intafaced#14801); once it is, they sit with the actions. */}
+          {!live && venueReady && route ? <DepositTerms route={route} t={t} /> : null}
           {message ? (
             <details open>
               <summary>{t('messageTitle')}</summary>
@@ -808,11 +828,7 @@ export function VenueWalletRoom() {
                     value={route ? String(route.chainId) : ''}
                     disabled={!editing || busy}
                     onChange={() => undefined}
-                    options={
-                      route
-                        ? [{ value: String(route.chainId), label: route.network ?? t('networkChain', { id: String(route.chainId) }) }]
-                        : []
-                    }
+                    options={route ? [{ value: String(route.chainId), label: withdrawNetwork(route) }] : []}
                   />
                   {!editing ? (
                     <Button

@@ -41,7 +41,6 @@ const en = {
   colRequested: 'Requested',
   colStatus: 'Status',
   // dashboard
-  accountStatus: 'Account status',
   feeNotPublished: 'Not published',
   modeGateway: 'Gateway',
   modePsp: 'Payment service provider',

@@ -97,12 +97,14 @@ jobs:
       PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      # fetch-depth: 0 — full history with `origin/main`. It was first set for
-      # value-gate (removed); later steps may compare against main, so it stays.
-      # 49 MiB of pack for 818 commits; the pnpm install below costs more.
+      # fetch-depth: 0 — full history with `origin/main`: the gates compare against main and the merge base (dead-code,
+      # truth-check, lint-ratchet). Every commit and tree, but only the files the checkout needs: an older file a gate
+      # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
+      # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
       # Main as it is now (project-state#3035): main fetched afresh and the pull request's head merged onto it again, in
       # the shape of GitHub's merge commit (main the first parent, the head the second, so the steps below that read
       # HEAD^1 as the base still see only the pull request's own change, and origin/main is that main). So this job runs
@@ -251,6 +253,17 @@ jobs:
           guard=tooling/ci/test-diff-guard.mjs
           node "$GITHUB_WORKSPACE/$guard"
 
+      # The keep bar (docs/agents/testing.md, project-state#4595): each test case a file gains names the regression it
+      # catches in a `Catches:` comment, and a change growing the suite past +8 cases, +150 test lines or with a new test
+      # file is named on the run. Main holds no copy only until the pull request adding it merges.
+      - name: Test keep bar (rules from main)
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/pr"
+          guard=tooling/ci/test-delta.mjs
+          [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
+          node "$GITHUB_WORKSPACE/$guard" guard
+
       # The journeys baseline's rules (docs/runbooks/regression-issue-state.md): a step that passed on main is never added
       # as unbuilt, only a pass on main takes a step off, and the file is rewritten only from a finished run on main it
       # names (tooling/ci/journey-baseline-guard.mjs). It does nothing when the PR leaves the baseline alone; otherwise it
@@ -359,6 +372,7 @@ jobs:
       rust_crates: ${{ steps.cls.outputs.rust_crates }}
       look: ${{ steps.cls.outputs.look }}
       shards: ${{ steps.cls.outputs.shards }}
+      bare: ${{ steps.cls.outputs.bare }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -367,12 +381,22 @@ jobs:
           # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
           filter: blob:none
+      # The two scripts below import only node's own modules and run one package, turbo, for its dry run
+      # (ci-affected.mjs testedPackages): turbo alone, at the lockfile's version, instead of restoring the pnpm store and
+      # installing the workspace, 16 of this job's 35 s on main run 48201293167, while every test job waits on it
+      # (project-state#4566). A turbo that cannot answer makes the run wide (more tests, never fewer).
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - name: turbo alone, at the lockfile's version
+        run: |
+          version=$(sed -nE 's/^  turbo@([0-9]+\.[0-9]+\.[0-9]+):$/\1/p' pnpm-lock.yaml | head -n 1)
+          if [ -z "$version" ]; then echo "::error::no turbo@<version> in pnpm-lock.yaml"; exit 1; fi
+          npm install --global --no-audit --no-fund "turbo@$version"
+          # The call ci-affected.mjs makes, answered without the workspace installed: a run that classifies wide never
+          # makes it, so it is made here on every run.
+          pnpm -s turbo run test --dry-run=json --filter=@intafaced/config | node -e "let s='';process.stdin.on('data',(d)=>(s+=d)).on('end',()=>{if(!JSON.parse(s).tasks.some((t)=>t.task==='test'&&t.package==='@intafaced/config'))process.exit(1)})"
       # A push to main tests what changed since main's newest green CI run; none (the day's first run, a red full run
       # since, no green run) tests everything, as every push to main did before (project-state#4566).
       - id: base
@@ -817,9 +841,11 @@ jobs:
       contents: read
       actions: read # main's runs on and before this pull request's base: jobs and test-results artifacts (base-failures.mjs)
 
+    # A shard whose packages use none of these (ci-affected.mjs bareShards, test-shards.mjs NO_SERVICES: the Customer
+    # app's pieces) starts neither: an empty image starts no service container (project-state#4566).
     services:
       postgres:
-        image: postgres:16-alpine
+        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'postgres:16-alpine' || '' }}
         env:
           POSTGRES_USER: intafaced
           POSTGRES_PASSWORD: intafaced
@@ -832,7 +858,7 @@ jobs:
           --health-retries 20
 
       redis:
-        image: redis:7-alpine
+        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'redis:7-alpine' || '' }}
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
@@ -861,6 +887,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - uses: ./.github/actions/test-infra
+        if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+      # The same test environment without the services: turbo's hashes match main's cache, and REQUIRE_POSTGRES and
+      # REQUIRE_EVM_CHAIN make a test that starts to probe either fail on the missing server instead of skipping.
+      - name: Test environment, no services (this shard's tests use none)
+        if: ${{ contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
 
       - id: pick
         name: Pick this job's packages

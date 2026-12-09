@@ -328,7 +328,8 @@
   font-size: var(--lit-type-micro-size);
   line-height: 1;
 }
-/* The chosen contract's own chart in the chart panel: its name and the way back, its quote, its candles and the two keys. */
+/* The chosen contract's own chart in the chart panel: its name, its quote, its candles, the two keys and the foot whose
+   Option picker turns it back to the market's chart. */
 .pdo-chart {
   display: flex;
   flex-direction: column;
@@ -347,10 +348,6 @@
   font-size: var(--lit-type-menu-size);
   font-weight: 600;
 }
-.pdo-chart-back {
-  color: var(--muted);
-  font-size: var(--lit-type-label-size);
-}
 .pdo-chart-quote {
   margin: 0;
   color: var(--muted);
@@ -364,14 +361,20 @@
   display: flex;
   gap: 0.5714rem;
 }
+.pdo-chart > .pdo-chart-foot {
+  justify-content: flex-end;
+  margin-inline: -1.1429rem;
+  margin-block-end: -0.8571rem;
+}
 /* The figures' names line up with their figures, at the end of each column. */
 .pdo .chain-head .chain-cell:nth-child(n + 3) {
   text-align: end;
 }
 
 /* The chain's switches as the reference draws them (issue 13829): each choice a round button the size of the browser's
-   own (13), hidden under the words that are pressed, unchanged by the pointer or by being chosen; the words draw the
-   switch, and ring when their button has the keyboard. */
+   own (13), hidden under the words that are pressed; the words draw the switch, 8 at each side with corners 4, and ring
+   when their button has the keyboard. The chosen one stays still under the pointer; one not chosen fills 10% under the
+   pointer and while pressed, as his do (project-state issue 4571: his "Sell" and "Put" labels, read on his replay). */
 .pd .pdo-switch {
   position: relative;
   display: inline-flex;
@@ -379,7 +382,12 @@
   align-items: center;
   justify-content: center;
   gap: 0;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
   cursor: pointer;
+}
+.pd .pdo-switch:not(.is-active):is(:hover, :active) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd .pdo-switch:has(> input:focus-visible) {
   outline: 2px solid var(--lit-focus);

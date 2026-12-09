@@ -88,9 +88,9 @@ export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
 const PQ_TURN_ON_SELECTOR = '0x12dec501';
 /**
  * The calls that relayer sends to an account, each only under the person's post-quantum signature: approveTradingKey,
- * addWithdrawalAddress, cancelWithdrawalAddress and withdraw.
+ * addWithdrawalAddress, cancelWithdrawalAddress, withdraw, removePasskey, moveToEvm and withdrawFromEvm.
  */
-const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775', '0xed99f5dc']);
+const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775', '0xed99f5dc', '0xbe0638c3', '0x88501301', '0xf885b381']);
 /** PqAccountFactory.made(address): true only for an account that factory made. */
 const PQ_MADE_SELECTOR = '0x64909623';
 /** The largest call the relayer takes: an approval carries a 7,856-byte post-quantum signature, hex in JSON. */
@@ -420,7 +420,8 @@ async function pqRelay(req, res) {
   } else {
     if (!PQ_ACCOUNT_SELECTORS.has(selector))
       return answer(400, {
-        error: 'pq_relay.wrong_call: only approveTradingKey(), addWithdrawalAddress() and cancelWithdrawalAddress() are sent to an account',
+        error:
+          'pq_relay.wrong_call: only approveTradingKey(), addWithdrawalAddress(), cancelWithdrawalAddress(), withdraw() and removePasskey() are sent to an account',
       });
     const made = await anvilRpc('eth_call', [
       { to: record.pqFactory, data: `${PQ_MADE_SELECTOR}${to.slice(2).toLowerCase().padStart(64, '0')}` },

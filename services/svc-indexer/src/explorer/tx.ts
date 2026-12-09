@@ -4,7 +4,7 @@ import { ChainDataError, type ChainTx, type ChainTxLog } from '../chain/source.j
  * D-explorer-02. How long a hash we already saw in the mempool may stay
  * unseen before it is `dropped`. Blank is unpublished — never a guessed window.
  */
-export const INDEXER_TX_DROP_WINDOW_UNSET = 'indexer.tx_drop_window_unset' as const;
+const INDEXER_TX_DROP_WINDOW_UNSET = 'indexer.tx_drop_window_unset' as const;
 
 /** A clock can apply this. Larger than 100 years is not a usable window. */
 const DROP_WINDOW_MAX_SECONDS = 3_153_600_000;

@@ -64,6 +64,20 @@ const ACCOUNT_ABI = parseAbi([
   'function withdrawDigest(address to, uint64 amount, uint256 nonce, uint256 deadline) view returns (bytes32)',
   'function withdraw(address to, uint64 amount, uint256 deadline, bool byBackup, bytes signature)',
   'event Withdrawn(address indexed to, uint64 amount, uint256 nonce, bool byBackup)',
+  'function removePasskeyDigest(bytes32 key, bool backup, uint256 nonce, uint256 deadline) view returns (bytes32)',
+  'function removePasskey(bool backup, uint256 deadline, bytes signature)',
+  'event PasskeyRemoved(bytes32 indexed key, bool wasBackup, uint256 nonce)',
+  'function evmBalance() view returns (uint256)',
+  'function evmUsdcDecimals() view returns (uint8)',
+  'function moveToEvmDigest(uint64 amount, uint256 nonce, uint256 deadline) view returns (bytes32)',
+  'function moveToEvm(uint64 amount, uint256 deadline, bool byBackup, bytes signature)',
+  'event MovedToEvm(uint64 amount, uint256 nonce, bool byBackup)',
+  'function withdrawFromEvmDigest(address to, uint64 amount, uint256 nonce, uint256 deadline) view returns (bytes32)',
+  'function withdrawFromEvm(address to, uint64 amount, uint256 deadline, bool byBackup, bytes signature)',
+  'event WithdrawnFromEvm(address indexed to, uint64 amount, uint256 nonce, bool byBackup)',
+  'error NotWholeUnits()',
+  'error TransferFailed()',
+  'error PasskeyGone()',
   'error AddressWaiting()',
   'error NoAmount()',
   'error OverDayLimit()',
@@ -94,6 +108,11 @@ const sameKey = () =>
 export async function readPqAccount(chain: PqAccountChain, factory: Address, owner: Address): Promise<ProtocolPqAccount | null> {
   const account = await chain.readContract({ address: factory, abi: PQ_FACTORY_ABI, functionName: 'accountOf', args: [owner] });
   if (account === zeroAddress) return null;
+  return readPqKeys(chain, account);
+}
+
+/** The account's two keys as the chain reports them; a removed one reads as 32 zero bytes. */
+async function readPqKeys(chain: PqAccountChain, account: Address): Promise<ProtocolPqAccount> {
   const [mainKey, backupKey] = await Promise.all([
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'mainKey' }),
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'backupKey' }),
@@ -249,6 +268,13 @@ export async function tradingKeyToSign({ chain, chainId, account, key, validUnti
   return { account, chainId, key: getAddress(key), name, nonce: String(nonce), deadline: String(deadline), digest: digest.toLowerCase() };
 }
 
+const passkeyRemoved = () =>
+  pqRefusal(
+    'FORBIDDEN',
+    'protocol.pq_passkey_removed',
+    'that passkey was removed from your account and approves nothing now; nothing was sent.',
+  );
+
 const PQ_REVERTED: Record<string, () => TRPCError> = {
   NotPqSignature: () =>
     pqRefusal(
@@ -258,6 +284,7 @@ const PQ_REVERTED: Record<string, () => TRPCError> = {
     ),
   Expired: () =>
     pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_expired', 'the signature’s time has passed; sign again. Nothing was sent.'),
+  PasskeyGone: () => passkeyRemoved(),
 };
 
 /**
@@ -305,11 +332,12 @@ export type WithdrawalAddressAction = keyof typeof WITHDRAWAL_ADDRESS_ACTION;
  * chain seconds, and the account's own wait for a new one. The chain is the record; nothing is kept here.
  */
 export async function readWithdrawalAddresses(chain: PqAccountChain, account: Address) {
-  const [delay, [addresses, usableAts], dayLimit, leftToday] = await Promise.all([
+  const [delay, [addresses, usableAts], dayLimit, leftToday, evmBalance] = await Promise.all([
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'addressDelay' }),
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'withdrawalAddresses' }),
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'dayLimit' }),
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'leftToday' }),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'evmBalance' }),
   ]);
   return {
     account: getAddress(account),
@@ -317,6 +345,7 @@ export async function readWithdrawalAddresses(chain: PqAccountChain, account: Ad
     addresses: addresses.map((address, i) => ({ address: getAddress(address), usableAt: String(usableAts[i]) })),
     dayLimit: usdcOfWei(dayLimit),
     leftToday: usdcOfWei(leftToday),
+    evmBalance: usdcOfWei(evmBalance),
   };
 }
 
@@ -459,7 +488,28 @@ const withdrawRefusal = {
       'protocol.pq_withdraw_over_limit',
       `that is more than is left of today’s limit (${left} USDC left); nothing was prepared or sent.`,
     ),
+  evmUnits: (decimals: number) =>
+    pqRefusal(
+      'BAD_REQUEST',
+      'protocol.pq_evm_units',
+      `the HyperEVM side counts USDC to ${decimals} decimals, so the amount must too; nothing was prepared or sent.`,
+    ),
+  evmShort: (held: string) =>
+    pqRefusal(
+      'PRECONDITION_FAILED',
+      'protocol.pq_evm_short',
+      `that is more than the HyperEVM side holds (${held} USDC); nothing was prepared or sent.`,
+    ),
 };
+
+/** Where a withdrawal leaves from: the account's venue account (#6) or its HyperEVM side (#9). */
+export type WithdrawFrom = 'venue' | 'evm';
+
+/** Refuses an amount the HyperEVM token's decimals can't carry whole, as the account would (`NotWholeUnits`). */
+async function checkEvmUnits(chain: PqAccountChain, account: Address, wei: bigint): Promise<void> {
+  const decimals = await chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'evmUsdcDecimals' });
+  if (wei % 10n ** BigInt(USDC_WEI_DECIMALS - decimals) !== 0n) throw withdrawRefusal.evmUnits(decimals);
+}
 
 interface WithdrawPrepare {
   chain: PqAccountChain;
@@ -467,6 +517,8 @@ interface WithdrawPrepare {
   account: Address;
   to: Address;
   amount: string;
+  /** The venue account (#6) unless named: the HyperEVM side (#9) signs its own action. */
+  from?: WithdrawFrom;
 }
 
 /**
@@ -475,7 +527,7 @@ interface WithdrawPrepare {
  * account, its next nonce and a deadline. The account's own refusals are read first, so nothing is signed that it would
  * refuse: an address not listed, one still waiting, or more than is left of the day's limit.
  */
-export async function withdrawToSign({ chain, chainId, account, to, amount }: WithdrawPrepare) {
+export async function withdrawToSign({ chain, chainId, account, to, amount, from = 'venue' }: WithdrawPrepare) {
   const wei = weiOfUsdc(amount);
   if (wei === null) throw withdrawRefusal.amount();
   const [usableAt, left, nonce, block] = await Promise.all([
@@ -487,16 +539,22 @@ export async function withdrawToSign({ chain, chainId, account, to, amount }: Wi
   if (usableAt === 0n) throw withdrawRefusal.notListed();
   if (block.timestamp < usableAt) throw withdrawRefusal.waiting();
   if (wei > left) throw withdrawRefusal.overLimit(usdcOfWei(left));
+  if (from === 'evm') {
+    await checkEvmUnits(chain, account, wei);
+    const held = await chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'evmBalance' });
+    if (wei > held) throw withdrawRefusal.evmShort(usdcOfWei(held));
+  }
   const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
   const digest = await chain.readContract({
     address: account,
     abi: ACCOUNT_ABI,
-    functionName: 'withdrawDigest',
+    functionName: from === 'evm' ? 'withdrawFromEvmDigest' : 'withdrawDigest',
     args: [to, wei, nonce, deadline],
   });
   return {
     account,
     chainId,
+    from,
     to: getAddress(to),
     amount: usdcOfWei(wei),
     amountWei: String(wei),
@@ -517,16 +575,17 @@ export async function withdrawToSign({ chain, chainId, account, to, amount }: Wi
 export async function sendPqWithdrawal(
   relayDeps: Relay,
   account: Address,
-  input: { to: string; amount: string; deadline: string; by: 'main' | 'backup'; signature: string },
+  input: { to: string; amount: string; from?: WithdrawFrom; deadline: string; by: 'main' | 'backup'; signature: string },
 ) {
   const { chain } = relayDeps;
+  const from = input.from ?? 'venue';
   const wei = weiOfUsdc(input.amount);
   if (wei === null) throw withdrawRefusal.amount();
   const to = getAddress(input.to);
   const call = {
     address: account,
     abi: ACCOUNT_ABI,
-    functionName: 'withdraw',
+    functionName: from === 'evm' ? 'withdrawFromEvm' : 'withdraw',
     args: [to, wei, BigInt(input.deadline), input.by === 'backup', hex(input.signature)],
   } as const;
   try {
@@ -543,12 +602,18 @@ export async function sendPqWithdrawal(
       AddressWaiting: withdrawRefusal.waiting,
       NoAmount: withdrawRefusal.amount,
     };
+    if (from === 'evm') {
+      // The account's own refusals of a send from its HyperEVM side, read back the way the prepare reads them.
+      if (name === 'NotWholeUnits') await checkEvmUnits(chain, account, wei);
+      const held = await chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'evmBalance' });
+      if (!refused[name] && wei > held) throw withdrawRefusal.evmShort(usdcOfWei(held));
+    }
     throw refused[name]?.() ?? err;
   }
   const sent = await relay(relayDeps, account, encodeFunctionData(call));
   const receipt = await chain.waitForTransactionReceipt({ hash: sent, timeout: RECEIPT_MS }).catch(() => null);
   const withdrawn = receipt
-    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName: 'Withdrawn', logs: receipt.logs }).find(
+    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName: from === 'evm' ? 'WithdrawnFromEvm' : 'Withdrawn', logs: receipt.logs }).find(
         (log) => log.address.toLowerCase() === account.toLowerCase() && log.args.to.toLowerCase() === to.toLowerCase(),
       )
     : undefined;
@@ -557,10 +622,157 @@ export async function sendPqWithdrawal(
   const block = await chain.getBlock({ blockHash: receipt.blockHash });
   return {
     account: getAddress(account),
+    from,
     to,
     amount: usdcOfWei(withdrawn.args.amount),
     nonce: String(withdrawn.args.nonce),
     txHash: receipt.transactionHash.toLowerCase(),
     sentAt: String(block.timestamp),
   };
+}
+
+/**
+ * What one of the person's passkeys signs to move `amount` of the venue's USDC from the account's venue account to its own
+ * HyperEVM side (J-wallet-27 #9): the digest the account itself computes over the amount in the venue's 8-decimal wei,
+ * this chain, the account, its next nonce and a deadline. An amount the HyperEVM token can't carry whole is refused first.
+ */
+export async function moveToEvmToSign(prepare: { chain: PqAccountChain; chainId: number; account: Address; amount: string }) {
+  const { chain, chainId, account, amount } = prepare;
+  const wei = weiOfUsdc(amount);
+  if (wei === null) throw withdrawRefusal.amount();
+  await checkEvmUnits(chain, account, wei);
+  const [nonce, block] = await Promise.all([
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'nonce' }),
+    chain.getBlock(),
+  ]);
+  const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
+  const digest = await chain.readContract({
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'moveToEvmDigest',
+    args: [wei, nonce, deadline],
+  });
+  return {
+    account,
+    chainId,
+    amount: usdcOfWei(wei),
+    amountWei: String(wei),
+    nonce: String(nonce),
+    deadline: String(deadline),
+    digest: digest.toLowerCase(),
+  };
+}
+
+/**
+ * Hands the person's post-quantum signature over one move to the HyperEVM side to the relayer, and answers what the chain
+ * then reports: the account's own MovedToEvm event in that transaction, and the block's time. That event says only that the
+ * account asked the venue to send: the venue's record, and the HyperEVM side's balance, say the money went.
+ */
+export async function sendMoveToEvm(
+  relayDeps: Relay,
+  account: Address,
+  input: { amount: string; deadline: string; by: 'main' | 'backup'; signature: string },
+) {
+  const { chain } = relayDeps;
+  const wei = weiOfUsdc(input.amount);
+  if (wei === null) throw withdrawRefusal.amount();
+  const call = {
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'moveToEvm',
+    args: [wei, BigInt(input.deadline), input.by === 'backup', hex(input.signature)],
+  } as const;
+  try {
+    await chain.simulateContract(call);
+  } catch (err) {
+    const name = revertName(err) ?? '';
+    if (name === 'NotWholeUnits') await checkEvmUnits(chain, account, wei);
+    const refused: Record<string, () => TRPCError> = { ...PQ_REVERTED, NoAmount: withdrawRefusal.amount };
+    throw refused[name]?.() ?? err;
+  }
+  const sent = await relay(relayDeps, account, encodeFunctionData(call));
+  const receipt = await chain.waitForTransactionReceipt({ hash: sent, timeout: RECEIPT_MS }).catch(() => null);
+  const moved = receipt
+    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName: 'MovedToEvm', logs: receipt.logs }).find(
+        (log) => log.address.toLowerCase() === account.toLowerCase() && log.args.amount === wei,
+      )
+    : undefined;
+  if (!receipt || !moved) throw pqRefusal('CONFLICT', 'protocol.pq_account_pending', 'it was sent and the chain has not reported it yet.');
+  const block = await chain.getBlock({ blockHash: receipt.blockHash });
+  return {
+    account: getAddress(account),
+    amount: usdcOfWei(moved.args.amount),
+    nonce: String(moved.args.nonce),
+    txHash: receipt.transactionHash.toLowerCase(),
+    sentAt: String(block.timestamp),
+  };
+}
+
+/** A removed key reads as 32 zero bytes (PqAccount.removePasskey). */
+const REMOVED_KEY = `0x${'0'.repeat(64)}`;
+export type PqPasskey = 'main' | 'backup';
+const other = (which: PqPasskey): PqPasskey => (which === 'main' ? 'backup' : 'main');
+
+/**
+ * What the account's other passkey signs to remove one of its two passkeys (J-wallet-27 #8): the digest the account itself
+ * computes over the removed key, which one it is, this chain, the account, its next nonce and a deadline. Refused before
+ * anything is signed when that passkey is already removed, or the other one is, which leaves nothing to sign it.
+ */
+export async function removePasskeyToSign(prepare: { chain: PqAccountChain; chainId: number; account: Address; remove: PqPasskey }) {
+  const { chain, chainId, account, remove } = prepare;
+  const [keys, nonce, block] = await Promise.all([
+    readPqKeys(chain, account),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'nonce' }),
+    chain.getBlock(),
+  ]);
+  const key = remove === 'main' ? keys.mainKey : keys.backupKey;
+  const signer = remove === 'main' ? keys.backupKey : keys.mainKey;
+  if (key === REMOVED_KEY || signer === REMOVED_KEY) throw passkeyRemoved();
+  const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
+  const digest = await chain.readContract({
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'removePasskeyDigest',
+    args: [hex(key), remove === 'backup', nonce, deadline],
+  });
+  return { account, chainId, remove, key, nonce: String(nonce), deadline: String(deadline), digest: digest.toLowerCase() };
+}
+
+/**
+ * Hands the other passkey's post-quantum signature over removing one passkey to the relayer, and answers the account's
+ * keys as the chain then reports them, once the account's own PasskeyRemoved is in the receipt. The account checks the
+ * signature as the other passkey's and spends its nonce, so a second send of the same signature reverts and changes nothing.
+ */
+export async function sendRemovePasskey(
+  relayDeps: Relay,
+  account: Address,
+  input: { remove: PqPasskey; deadline: string; by: PqPasskey; signature: string },
+): Promise<ProtocolPqAccount> {
+  const { chain } = relayDeps;
+  if (input.by !== other(input.remove))
+    throw pqRefusal(
+      'BAD_REQUEST',
+      'protocol.pq_passkey_self',
+      'a passkey can’t approve its own removal; the other one does. Nothing was sent.',
+    );
+  const call = {
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'removePasskey',
+    args: [input.remove === 'backup', BigInt(input.deadline), hex(input.signature)],
+  } as const;
+  try {
+    await chain.simulateContract(call);
+  } catch (err) {
+    throw PQ_REVERTED[revertName(err) ?? '']?.() ?? err;
+  }
+  const sent = await relay(relayDeps, account, encodeFunctionData(call));
+  const receipt = await chain.waitForTransactionReceipt({ hash: sent, timeout: RECEIPT_MS }).catch(() => null);
+  const removed = receipt
+    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName: 'PasskeyRemoved', logs: receipt.logs }).some(
+        (log) => log.address.toLowerCase() === account.toLowerCase() && log.args.wasBackup === (input.remove === 'backup'),
+      )
+    : false;
+  if (!removed) throw pqRefusal('CONFLICT', 'protocol.pq_account_pending', 'it was sent and the chain has not reported it yet.');
+  return readPqKeys(chain, account);
 }

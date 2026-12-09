@@ -58,6 +58,8 @@ import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, BOOK_ZOOM_OPEN, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
+import { ChartOf } from './ChartOf';
+import type { DeskOptions } from './options-state';
 import { perpsCopy } from './copy';
 import { spotVenueCopy } from '../desk/venue-copy';
 import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
@@ -205,6 +207,7 @@ export function PerpsChart({
   spot,
   own,
   onHost,
+  chartOf,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -233,6 +236,8 @@ export function PerpsChart({
   own?: ChartOwn;
   /** Told the drawn chart whenever it changes (null when it goes): a layout's charts follow each other through it. */
   onHost?: (host: ChartHost | null) => void;
+  /** The Options layout's shared contract choice: the foot then carries the redesign's Option ⇕ picker before Auto-scale (S02). */
+  chartOf?: DeskOptions;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -497,7 +502,7 @@ export function PerpsChart({
           <Menu
             align="end"
             triggerLabel={p('Panel menu')}
-            label={<RdIcon name="gear" />}
+            label={<DeskIcon name="kebab" />}
             tone="bare"
             className="icon-btn chart-tool"
             container={menus}
@@ -873,6 +878,7 @@ export function PerpsChart({
                 <ChartSession host={host} session={market.session.value} newestMs={latest.t} stepMs={stepOf(interval)} />
               ) : null}
               <div className="footer-spacer" />
+              {chartOf ? <ChartOf options={chartOf} container={menus} /> : null}
               <div className="autoscale-cell">
                 <Button
                   id={autoScaleKey}

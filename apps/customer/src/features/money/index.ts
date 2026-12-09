@@ -5,8 +5,7 @@ export { StepUpInline } from './bank-settings/StepUpInline';
 export { PartnerHolds, usePartnerWithdrawable, type PartnerWithdrawable } from './partner-holds/PartnerHolds';
 export { PartnerSend } from './partner-send/PartnerSend';
 export { useSupportedAssets, type SupportedAssets, supportedAssetsSchema } from './supported-assets-reads';
-/** Activity's Orders tab, loaded on use: it carries the desk's venue kit, which no other importer of this entry needs. */
-export const loadOrdersPanel = () => import('./screen/TradeTabs').then((module) => module.OrdersPanel);
+export { loadOrdersPanel } from './loaders';
 export type { VenueRow, WalletRead } from './screen/where-it-sits';
 export { AccountDetailsByCurrency } from './AccountDetails';
 export { DerivedTotalTag } from './screen/total-note';

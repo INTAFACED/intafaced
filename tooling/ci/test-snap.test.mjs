@@ -8,6 +8,10 @@ import {
   dynamicReads,
   emptied,
   namedTests,
+  dropClockReaders,
+  keptTargets,
+  carrySubjects,
+  keptByKept,
   prune,
   reachers,
   readsBuildOf,
@@ -195,7 +199,7 @@ test('a target reached by path, not import, keeps the tests naming its file (cus
   );
 });
 
-test('a test another kept file names by path stays: a done bar, the tracker, a verdict; history, fixtures and docs never hold one', () => {
+test('a test another kept file names by path stays: a done bar, the tracker; history, fixtures and docs never hold one', () => {
   const tests = [
     'services/svc-notify/src/alerts/evaluate.test.ts',
     'services/svc-notify/src/a.test.ts',
@@ -215,6 +219,45 @@ test('a test another kept file names by path stays: a done bar, the tracker, a v
   assert.deepEqual(
     namedTests(tests, Object.keys(text), (f) => text[f]),
     ['services/svc-notify/src/a.test.ts', 'services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
+  );
+});
+
+test('a list about tests never holds one: the source-text verdicts (a finished purge) and clock-readers.json', () => {
+  const tests = ['services/svc-pay/src/a.test.ts', 'apps/customer/src/b.test.ts', 'services/svc-pay/src/c.test.ts'];
+  const text = {
+    'tooling/lint/source-text/verdicts/pay.json':
+      '[{ "file": "services/svc-pay/src/a.test.ts", "guard": { "kind": "test", "ref": "services/svc-pay/src/c.test.ts#t" } }]',
+    'apps/customer/scripts/clock-readers.json': '{ "files": ["src/b.test.ts"] }',
+    'tooling/lint/source-text/verdicts/nested/x.json': '"services/svc-pay/src/c.test.ts"',
+  };
+  assert.deepEqual(
+    namedTests(tests, Object.keys(text), (f) => text[f]),
+    ['services/svc-pay/src/c.test.ts'],
+  );
+});
+
+test('clock-readers.json loses the deleted customer tests and nothing else; with none of them it is left as it was', () => {
+  const text = `${JSON.stringify({ about: 'x', files: ['src/a.test.ts', 'src/b.test.ts', 'tests/c.test.ts'] }, null, 2)}\n`;
+  assert.deepEqual(JSON.parse(dropClockReaders(text, ['apps/customer/src/a.test.ts', 'services/svc-pay/src/b.test.ts'])), {
+    about: 'x',
+    files: ['src/b.test.ts', 'tests/c.test.ts'],
+  });
+  assert.equal(dropClockReaders(text, ['apps/admin/src/a.test.ts']), text);
+});
+
+test('a kept file the cut would delete keeps what it imports from the cut reached, and nothing else (svc-pay dump-openapi.ts)', () => {
+  const text = {
+    's/scripts/dump-openapi.ts': "import { a } from '../src/hooks.ts';\nimport { b } from '../src/kept.ts';\n",
+  };
+  const files = ['s/scripts/dump-openapi.ts', 's/src/hooks.ts', 's/src/kept.ts'];
+  assert.deepEqual(
+    keptTargets(
+      ['s/scripts/dump-openapi.ts'],
+      new Set(['s/scripts/dump-openapi.ts', 's/src/hooks.ts', 's/src/other.ts']),
+      (f) => text[f],
+      (p) => files.includes(p),
+    ),
+    ['s/scripts/dump-openapi.ts', 's/src/hooks.ts'],
   );
 });
 
@@ -309,5 +352,54 @@ test('a name a kept test reads through a mock or a dynamic import counts as read
   assert.deepEqual(
     dynamicReads('a/src/partner-settings.ts', ['mergePartnerSettings'], ['a/src/other.test.ts'], (f) => text[f], isFile),
     [],
+  );
+});
+
+test('a fix commit that touched a test before it moved is still its evidence; a file it never was gets none', () => {
+  const by = new Map([
+    ['a/screens/x.test.ts', ['fix(charts): the scale holds (#13388)']],
+    ['a/other.test.ts', ['docs: words']],
+  ]);
+  const out = carrySubjects(by, [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+  ]);
+  assert.deepEqual(out.get('a/features/z/x.test.ts'), ['fix(charts): the scale holds (#13388)']);
+  assert.ok(bugEvidence('', out.get('a/features/z/x.test.ts'), 1).startsWith('touched by'));
+  assert.equal(out.get('a/new.test.ts'), undefined);
+});
+
+test('a test kept for its bug keeps the test file it imports, and that one its own (Sol, ps#4594)', () => {
+  const text = {
+    'src/renamed.test.ts': "import { h } from './helper.test';\n",
+    'src/helper.test.ts': "import { g } from './deeper.test';\n",
+    'src/deeper.test.ts': '',
+    'src/alone.test.ts': '',
+  };
+  const listed = Object.keys(text);
+  const named = new Set();
+  const shown = new Map([['src/renamed.test.ts', 'touched by "fix: x"']]);
+  const isFile = (p) => p in text;
+  for (
+    let more = keptByKept(listed, named, shown, (f) => text[f], isFile);
+    more.length;
+    more = keptByKept(listed, named, shown, (f) => text[f], isFile)
+  )
+    for (const f of more) named.add(f);
+  assert.deepEqual([...named].sort(), ['src/deeper.test.ts', 'src/helper.test.ts']);
+});
+
+test('a kept test loading a test file through vitest (vi.importActual, vi.mock) keeps it (Sol, ps#4594)', () => {
+  const text = {
+    'src/root.test.ts':
+      "const h = await vi.importActual<typeof import('./helper.test.js')>('./helper.test.js');\nvi.mock('./mocked.test');\n",
+    'src/helper.test.ts': '',
+    'src/mocked.test.ts': '',
+    'src/alone.test.ts': '',
+  };
+  const isFile = (p) => p in text;
+  assert.deepEqual(
+    namedTests(['src/helper.test.ts', 'src/mocked.test.ts', 'src/alone.test.ts'], ['src/root.test.ts'], (f) => text[f], isFile),
+    ['src/helper.test.ts', 'src/mocked.test.ts'],
   );
 });

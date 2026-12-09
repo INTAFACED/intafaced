@@ -10,6 +10,8 @@ export interface PqWithdrawApproval {
   /** The post-quantum account (the contract) that will check the signature, and send. */
   readonly account: string;
   readonly chainId: number;
+  /** Where it leaves from: the account's venue account (#6) or its HyperEVM side (#9); each signs its own action. */
+  readonly from: PqWithdrawFrom;
   /** The waited withdrawal address it goes to. */
   readonly to: string;
   /** How much USDC, as a decimal: shown. */
@@ -29,6 +31,8 @@ export interface PqWithdrawApproval {
   readonly backupKey: string;
 }
 
+export type PqWithdrawFrom = 'venue' | 'evm';
+
 const SIGN = 'sign.';
 const MODE = 'withdraw';
 const VISIT = /^[0-9a-f]{32}$/;
@@ -37,11 +41,15 @@ const KEY = /^0x[0-9a-f]{64}$/;
 const WHOLE = /^(0|[1-9][0-9]{0,30})$/;
 const USDC = /^(0|[1-9][0-9]{0,10})(\.[0-9]{1,8})?$/;
 const WEI = /^[1-9][0-9]{0,19}$/;
-/** Names what the signature approves; the account's own constant (PqAccount.WITHDRAW). */
-const WITHDRAW = keccak256(toHex('INTAFACED post-quantum account v1: withdraw'));
+/** Names what the signature approves; the account's own constants (PqAccount.WITHDRAW, PqAccount.WITHDRAW_FROM_EVM). */
+const WITHDRAW: Record<PqWithdrawFrom, `0x${string}`> = {
+  venue: keccak256(toHex('INTAFACED post-quantum account v1: withdraw')),
+  evm: keccak256(toHex('INTAFACED post-quantum account v1: withdraw from HyperEVM')),
+};
 const FIELDS = [
   'account',
   'chainId',
+  'from',
   'to',
   'amount',
   'amountWei',
@@ -67,8 +75,21 @@ export function withdrawApprovalFrom(
   test: boolean,
   keys: Pick<PqWithdrawApproval, 'mainKey' | 'backupKey'>,
 ): PqWithdrawApproval {
-  const { account, chainId, to, amount, amountWei, leftToday, nonce, deadline } = prepared;
-  return { account, chainId, to, amount, amountWei, leftToday, test, nonce, deadline, mainKey: keys.mainKey, backupKey: keys.backupKey };
+  const { account, chainId, from, to, amount, amountWei, leftToday, nonce, deadline } = prepared;
+  return {
+    account,
+    chainId,
+    from,
+    to,
+    amount,
+    amountWei,
+    leftToday,
+    test,
+    nonce,
+    deadline,
+    mainKey: keys.mainKey,
+    backupKey: keys.backupKey,
+  };
 }
 
 /** The signing page's address for this approval, from the app's own page. */
@@ -88,6 +109,7 @@ function isWithdrawApproval(value: unknown): value is PqWithdrawApproval {
     typeof a.chainId === 'number' &&
     Number.isSafeInteger(a.chainId) &&
     a.chainId > 0 &&
+    (a.from === 'venue' || a.from === 'evm') &&
     typeof a.to === 'string' &&
     ADDRESS.test(a.to) &&
     typeof a.amount === 'string' &&
@@ -123,7 +145,10 @@ export function withdrawApprovalOf(signing: string): { visit: string; approval: 
   }
 }
 
-/** The 32 bytes the account checks the signature over (PqAccount.withdrawDigest), from the approval's own fields. */
+/**
+ * The 32 bytes the account checks the signature over (PqAccount.withdrawDigest, or withdrawFromEvmDigest from the HyperEVM
+ * side), from the approval's own fields.
+ */
 export function withdrawApprovalDigest(a: PqWithdrawApproval): `0x${string}` {
   return keccak256(
     encodeAbiParameters(
@@ -137,7 +162,7 @@ export function withdrawApprovalDigest(a: PqWithdrawApproval): `0x${string}` {
         { type: 'uint256' },
       ],
       [
-        WITHDRAW,
+        WITHDRAW[a.from],
         BigInt(a.chainId),
         a.account as `0x${string}`,
         a.to as `0x${string}`,

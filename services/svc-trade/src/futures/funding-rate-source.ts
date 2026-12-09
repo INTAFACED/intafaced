@@ -30,7 +30,7 @@ function isFiniteDecimal(s: string): boolean {
   return /^-?\d+(\.\d+)?$/.test(s.trim());
 }
 
-export function isRateFresh(entry: FundingRateEntry, atMs: number, maxAgeMs: number): boolean {
+function isRateFresh(entry: FundingRateEntry, atMs: number, maxAgeMs: number): boolean {
   if (maxAgeMs <= 0) return true;
   return atMs - entry.asOfMs <= maxAgeMs && atMs >= entry.asOfMs;
 }

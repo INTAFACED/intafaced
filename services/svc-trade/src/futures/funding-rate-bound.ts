@@ -44,7 +44,7 @@ export class FundingRateBoundError extends Error {
  * Empty → `null` (unset; settle/publish must refuse rate application).
  * Present but not a positive absolute decimal → throws (typo at boot / wire).
  */
-export function parseFundingMaxAbsRate(raw: string | undefined): string | null {
+function parseFundingMaxAbsRate(raw: string | undefined): string | null {
   const trimmed = (raw ?? '').trim();
   if (trimmed === '') return null;
   // Absolute bound only — sign would be a second decision about floor/ceiling.

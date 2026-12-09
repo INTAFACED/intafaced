@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeAbiParameters } from 'viem';
-import { decodeCoreWriterAction, takeCoreWriterLogs, type CoreWriterLog } from './core-writer.js';
-import { TestVenueSimulator } from './simulator.js';
+import { decodeCoreWriterAction, payEvmCredits, takeCoreWriterLogs, type CoreWriterLog, type EvmCreditPayer } from './core-writer.js';
+import { TestVenueSimulator, USDC_SYSTEM_ADDRESS } from './simulator.js';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 
 /**
@@ -156,5 +156,87 @@ describe('the TEST venue takes a contract’s CoreWriter spot send (J-wallet-27 
     expect(await usdc(from)).toBe('20');
     expect(await usdc(to)).toBe('0');
     expect((await sim.departures(from)).value).toEqual([]);
+  });
+});
+
+/**
+ * J-wallet-27 #9 at the venue: a contract's spot send to the USDC system address moves its USDC to its own address on the
+ * HyperEVM, as HyperCore does: no account is opened, so no fee; the venue's record is a departure to the system address;
+ * the credit there is owed until the TEST chain side pays it, once.
+ */
+describe('the TEST venue moves a contract’s USDC to its own HyperEVM address (J-wallet-27 #9)', () => {
+  const spotSend = (to: string, wei: bigint) =>
+    `0x01000006${encodeAbiParameters([{ type: 'address' }, { type: 'uint64' }, { type: 'uint64' }], [to as `0x${string}`, 0n, wei]).slice(2)}`;
+  const USDC = (whole: bigint) => whole * 10n ** 8n;
+
+  function funded(amount: string) {
+    const sim = new TestVenueSimulator({ clock: () => AT, markets: [] });
+    const from = { venueId: sim.venue.id, owner: CONTRACT, subAccount: null };
+    sim.deposit(from, 'USDC', parseAmount(amount), 'TEST-fund');
+    const usdc = async () => {
+      const row = (await sim.balances(from)).value.find((b) => b.asset === 'USDC');
+      return row ? formatAmount(row.free) : '0';
+    };
+    return { sim, from, usdc };
+  }
+
+  /** A TEST chain that records every transfer and answers each receipt as told. */
+  function chain(receipts: Array<boolean | null> = []) {
+    const transfers: Array<{ to: string; units: bigint; hash: string }> = [];
+    const payer: EvmCreditPayer = {
+      async send(to, units) {
+        const hash = `0x${(transfers.length + 1).toString(16).padStart(64, '0')}`;
+        transfers.push({ to, units, hash });
+        return hash;
+      },
+      async receipt() {
+        return receipts.length ? (receipts.shift() as boolean | null) : true;
+      },
+    };
+    return { transfers, payer };
+  }
+
+  it('takes 10 USDC out of the venue account with no fee, names the system address, and owes the contract 10 on the HyperEVM, once per log', async () => {
+    const { sim, from, usdc } = funded('73');
+    const log = logOf(spotSend(USDC_SYSTEM_ADDRESS, USDC(10n)));
+    expect(takeCoreWriterLogs(sim, [log]).taken).toHaveLength(1);
+    expect(await usdc()).toBe('63');
+    const [departure] = (await sim.departures(from)).value;
+    expect(departure).toMatchObject({ kind: 'transfer_out', asset: 'USDC', destination: USDC_SYSTEM_ADDRESS });
+    expect(formatAmount(departure!.amount)).toBe('10');
+    expect(departure!.accountFee).toBeUndefined();
+    expect(sim.evmCreditsOwed()).toEqual([{ ref: expect.any(String), to: CONTRACT, amount: parseAmount('10'), txHash: null }]);
+    expect(takeCoreWriterLogs(sim, [log])).toEqual({ taken: [], skipped: [] });
+    expect(await usdc()).toBe('63');
+    expect(sim.evmCreditsOwed()).toHaveLength(1);
+  });
+
+  it('skips a move it can’t cover; nothing moves and nothing is owed', async () => {
+    const { sim, from, usdc } = funded('5');
+    const out = takeCoreWriterLogs(sim, [logOf(spotSend(USDC_SYSTEM_ADDRESS, USDC(10n)))]);
+    expect(out.skipped[0]?.reason).toMatch(/does not cover the move of 10/);
+    expect(await usdc()).toBe('5');
+    expect((await sim.departures(from)).value).toEqual([]);
+    expect(sim.evmCreditsOwed()).toEqual([]);
+  });
+
+  it('pays the move on the HyperEVM once, in the token’s own decimals; a slow receipt is waited on, a reverted one sent again', async () => {
+    const { sim } = funded('73');
+    takeCoreWriterLogs(sim, [logOf(spotSend(USDC_SYSTEM_ADDRESS, USDC(10n)))]);
+    const { transfers, payer } = chain([null, false, true]);
+    const sent = new Map<string, string>();
+    // No receipt yet: sent once, still owed.
+    expect(await payEvmCredits({ sim, payer, decimals: 6, sent })).toEqual([]);
+    expect(transfers).toEqual([{ to: CONTRACT, units: 10_000_000n, hash: expect.any(String) }]);
+    // Reverted: still owed, and the next pass sends it again.
+    expect(await payEvmCredits({ sim, payer, decimals: 6, sent })).toEqual([]);
+    expect(transfers).toHaveLength(1);
+    const [paid] = [await payEvmCredits({ sim, payer, decimals: 6, sent })];
+    expect(transfers).toHaveLength(2);
+    expect(paid).toHaveLength(1);
+    expect(sim.evmCreditsOwed()).toEqual([]);
+    // Paid: nothing more is sent.
+    expect(await payEvmCredits({ sim, payer, decimals: 6, sent })).toEqual([]);
+    expect(transfers).toHaveLength(2);
   });
 });

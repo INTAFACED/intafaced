@@ -80,7 +80,7 @@ export type CcxtCapabilityRow = {
  * Price fields a caller may not send on position open/close.
  * Must match `PRICE_FIELDS` in private-rest.ts — pin test enforces.
  */
-export const CALLER_REFUSED_PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
+const CALLER_REFUSED_PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
 
 /**
  * Explicit refuse arms (done bar: setMarginMode, funding-rate when unsupported,
@@ -610,67 +610,9 @@ export function refuseArmById(id: string): CcxtRefuseArm | undefined {
   return CCXT_REFUSE_ARMS.find((a) => a.id === id);
 }
 
-/** All matrix rows that are pure refuse mounts. */
-export function refuseOnlyRoutes(): readonly CcxtCapabilityRow[] {
-  return CCXT_CAPABILITY_MATRIX.filter((r) => r.kind === 'refuse');
-}
-
-/** REST_ROUTES names claimed by the matrix (excludes open/close extensions). */
-export function matrixRestRouteNames(): readonly string[] {
-  return CCXT_CAPABILITY_MATRIX.filter((r) => r.name in REST_ROUTES).map((r) => r.name);
-}
-
-/** Every refuse arm id referenced by the matrix exists in CCXT_REFUSE_ARMS. */
-export function danglingRefuseArmIds(): readonly string[] {
-  const known = new Set(CCXT_REFUSE_ARMS.map((a) => a.id));
-  const dangling: string[] = [];
-  for (const row of CCXT_CAPABILITY_MATRIX) {
-    for (const id of row.refuseArmIds) {
-      if (!known.has(id)) dangling.push(`${row.name}:${id}`);
-    }
-  }
-  return dangling;
-}
-
-/** Refuse arms that no matrix row points at (orphan inventory). */
-export function orphanRefuseArmIds(): readonly string[] {
-  const used = new Set(CCXT_CAPABILITY_MATRIX.flatMap((r) => [...r.refuseArmIds]));
-  return CCXT_REFUSE_ARMS.filter((a) => !used.has(a.id)).map((a) => a.id);
-}
-
 /**
  * Live margin-mode change — always refuse. Isolated re-leverage is supported.
  */
-export const CCXT_LEVERAGE_REFUSE_IDS = ['setMarginMode'] as const;
+const CCXT_LEVERAGE_REFUSE_IDS = ['setMarginMode'] as const;
 
 export type CcxtLeverageRefuseId = (typeof CCXT_LEVERAGE_REFUSE_IDS)[number];
-
-/**
- * Drift strings if setMarginMode is claimed as a happy path
- * (supported/conditional) or anything other than 501 NotSupported.
- * Empty = pin holds.
- */
-export function leverageRefuseDrift(): readonly string[] {
-  const drift: string[] = [];
-  for (const id of CCXT_LEVERAGE_REFUSE_IDS) {
-    const arm = refuseArmById(id);
-    if (!arm) {
-      drift.push(`${id}: missing refuse arm`);
-      continue;
-    }
-    if (arm.httpStatus !== 501) drift.push(`${id}: httpStatus ${arm.httpStatus} (want 501)`);
-    if (arm.ccxtCode !== 'NotSupported') drift.push(`${id}: ccxtCode ${arm.ccxtCode} (want NotSupported)`);
-    const row = CCXT_CAPABILITY_MATRIX.find((r) => r.name === id);
-    if (!row) {
-      drift.push(`${id}: missing matrix row`);
-      continue;
-    }
-    if (row.kind !== 'refuse') {
-      drift.push(`${id}: kind ${row.kind} (must be refuse — never a 200 happy path)`);
-    }
-    if (!row.refuseArmIds.includes(id)) {
-      drift.push(`${id}: matrix row does not reference its refuse arm`);
-    }
-  }
-  return drift;
-}

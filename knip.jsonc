@@ -28,6 +28,8 @@
         "crates/*/scripts/*.mjs",
         // Run by hand: the prune of the kit ceilings, and the beta's rooms from a journeys report.
         "tooling/design/volt-prune.mjs",
+        // Started by path from .github/workflows/dex-shadow.yml: the svc-dex shadow bench (project-state#4572).
+        "tooling/bench/shadow/{dex-requests,floor-server}.mjs",
         // Run by hand: the list of Rust code nothing reaches in crates/ (#12186).
         "tooling/scripts/rust-dead-code.mjs",
         // Started by path: the codemods' oxlint plugins (jsPlugins), the setup script runtime-safety.test.mjs runs, the
