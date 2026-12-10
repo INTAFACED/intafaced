@@ -47,7 +47,7 @@ const nextSteps = (page: HTMLElement) => {
 };
 
 describe('J-p2p empty offer board (issue 14896)', () => {
-  // Catches: an empty board that offers no next step, a dead end for a trader with no counterparty (#14896); the notice's links are free markup, so no type, schema or lint asks for them.
+  // Catches: an empty board that offers no next step, a dead end for a trader with no counterparty; the notice's links are free markup, so no type, schema or lint asks for them.
   it('tells the trader what to do next: post an offer, deposit, or convert', async () => {
     expect(nextSteps(await renderBoard())).toEqual([
       ['/uc/ad/create', 'Post your own offer'],
@@ -56,7 +56,7 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     ]);
   });
 
-  // Catches: the beta dropping the posting link with no word on why, or a funding link to a room the beta hides (#14896: /uc/recharge is); beta-links.ts drops hidden links silently, so only a render with the beta's room list shows it.
+  // Catches: the beta dropping the posting link with no word on why, or a funding link to a room the beta hides (/uc/recharge is one); beta-links.ts drops hidden links silently, so only a render with the beta's room list shows it.
   it('in the beta, where posting is off, names what posting waits for and keeps deposit and Convert, which the beta shows', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const page = await renderBoard();
@@ -66,7 +66,7 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     expect(betaHidden('/trade/convert')).toBe(false);
   });
 
-  // Catches: Asset back to a blank text box a first-time trader must know to fill with USDT (#14896); the filter's input type is markup, untouched by the BoardQuery schema.
+  // Catches: Asset as a blank text box a first-time trader must know to fill with USDT; the filter's input type is markup, untouched by the BoardQuery schema.
   it('Asset offers USDT and USDC to pick, not a blank text box', async () => {
     const filters = (await renderBoard()).querySelector('[data-testid="pay-filters"]')!;
     const label = [...filters.querySelectorAll('label')].find((node) => node.textContent?.startsWith('Asset'));

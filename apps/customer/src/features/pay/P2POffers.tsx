@@ -69,7 +69,7 @@ function boardAssetOptions(chosen: string, all: string): { value: string; label:
 const CREATE_OFFER = '/uc/ad/create';
 
 /**
- * An empty offer board says what to do next (issue 14896): post an offer, or fund another way. Where the beta keeps
+ * An empty offer board says what to do next: post an offer, or fund another way. Where the beta keeps
  * posting off, its link draws nothing (beta-links.ts), so the board names what posting waits for instead.
  */
 function EmptyBoard() {
