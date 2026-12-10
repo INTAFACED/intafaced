@@ -470,6 +470,7 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
   const fundingLine = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-funding"]');
   const at = new Date(Date.now() + 30 * 60_000 + 30_000).toISOString();
 
+  // Catches: the ticket losing its funding line or naming the wrong payer for the side picked (a sign flip in who pays); types allow any row list, and no other test reads the ticket's cost lines for funding.
   it('shows the rate, the next payment and that a short receives it at a positive rate', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
     world.markets = [{ ...BTC, funding: { known: true, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: at } } }];
@@ -482,6 +483,7 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
     expect(fundingLine()!.closest('dd')?.textContent).toContain('A short receives this rate');
   });
 
+  // Catches: an unpublished rate drawn as 0% or dropped silently; the market's funding is a maybe-known value and nothing else checks the ticket's unknown branch.
   it('says the rate is not published where the venue publishes none, never a zero', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
     render();

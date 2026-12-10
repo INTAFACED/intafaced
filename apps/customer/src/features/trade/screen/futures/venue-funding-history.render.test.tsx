@@ -78,6 +78,7 @@ afterEach(() => {
 const draw = () =>
   act(() => root.render(<VenueFunding market={ETH} owner="0x1111111111111111111111111111111111111111" venueName="Venue" test />));
 
+// Catches: the history drawn oldest first, a premium the venue left out shown as 0, or the rate a year recomputed differently from the door's; the schema accepts any order and null, and no other test draws the history.
 it("shows the rate a year beside the venue's rate, and the last day's rates newest first with premium and rate a year", () => {
   draw();
   const now = host.querySelector('[data-testid="venue-funding-now"]')!;
@@ -90,6 +91,7 @@ it("shows the rate a year beside the venue's rate, and the last day's rates newe
   expect(cells(rows[1]!)).toEqual(['0.001%', '-0.03%', '8.76%']);
 });
 
+// Catches: an empty day drawn as an empty table with no words; nothing else covers the history's empty branch.
 it('says so when the venue published no rate over the day, never an empty table', () => {
   world.history = { symbol: 'ETH-PERP', intervalSeconds: 3600, test: true, value: [] };
   draw();
