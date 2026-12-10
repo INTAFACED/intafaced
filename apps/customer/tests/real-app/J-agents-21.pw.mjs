@@ -1952,13 +1952,14 @@ const MCP_SERVER = fileURLToPath(new URL('../../../../packages/assistant-mcp/src
 
 /**
  * The assistant's own MCP client: the server as its own process over stdio, with the agent key in its environment and
- * nothing else of ours, one JSON-RPC message per line each way.
+ * nothing else of ours, one JSON-RPC message per line each way. Its API URL is the one the copied setup names (#6: the
+ * Customer origin), so the order goes where a person's copied setup sends it.
  */
 function mcpClient({ agentKey, agentSecret }) {
   const child = spawn(process.execPath, [MCP_SERVER], {
     env: {
       PATH: process.env.PATH ?? '',
-      INTAFACED_API_URL: EDGE,
+      INTAFACED_API_URL: PASSKEY_ORIGIN,
       INTAFACED_AGENT_KEY: agentKey,
       INTAFACED_AGENT_SIGNING_SECRET: agentSecret ?? '',
     },
