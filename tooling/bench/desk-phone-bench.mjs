@@ -489,6 +489,8 @@ async function main(opts) {
           const login = await context.request.post(`${front ? app : t.edge}/api/identity/trpc/auth.login`, {
             headers: { origin: app, 'content-type': 'application/json' },
             data: { identifier: who.email, password: who.password, deviceKey: t.deviceKey },
+            // Playwright's own client, not the browser: it trusts the front's throwaway certificate by this flag alone.
+            ignoreHTTPSErrors: Boolean(front),
           });
           if (login.status() !== 200) throw new Error(`login ${who.handle}: ${login.status()} ${(await login.text()).slice(0, 300)}`);
           const page = await context.newPage();
