@@ -64,16 +64,29 @@ for (const { width, height } of [
         rankHeadDrawn:
           rankHead.textContent.trim() === '' ? 0 : words(rankHead).width * (parseFloat(getComputedStyle(rankHead).fontSize) > 0),
         rankIn: Math.round(rank.left - panel.left),
+        marketIn: Math.round(marketWords.left - panel.left),
+        firstMarketIn: Math.round(
+          words(el.querySelector('tbody tr td:nth-child(2) .lt-market-full') ?? el.querySelectorAll('tbody tr td')[1]).left - panel.left,
+        ),
       };
     });
     const said = JSON.stringify(seen);
     expect(seen.nameCut, said).toBe(false);
     expect(seen.drawnBetween, said).toEqual([]);
-    // S01: 30 from the name's middle to the headings'; ours is 39, the headings keeping their 40px row.
-    expect(seen.nameToHeads, said).toBeGreaterThan(0);
-    expect(seen.nameToHeads, said).toBeLessThanOrEqual(40);
+    // Catches: the headings set closer under the list's name than S01 sets them; no other test reads this gap. S01 at
+    // 1710, measured on its ink: 41.25 from the name's middle to the headings' (Recent orders, by the same measure, 42.25
+    // in S01 and 42.5 here).
+    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(41);
+    expect(seen.nameToHeads, said).toBeLessThanOrEqual(42);
     expect(seen.rankHeadDrawn, said).toBe(0);
     expect(seen.rankIn, said).toBeGreaterThanOrEqual(12);
+    // Catches: the rank column narrower than S01's, so the market's words start nearer the ranks; no other test reads
+    // where they start. S01 at 1710, on its ink: "Symbol" and "AAOI" 49.5 in from the panel's edge.
+    if (width === 1710) {
+      expect(seen.marketIn, said).toBeGreaterThanOrEqual(49);
+      expect(seen.marketIn, said).toBeLessThanOrEqual(51);
+      expect(seen.firstMarketIn, said).toBe(seen.marketIn);
+    }
 
     // The name's switcher holds what the tabs held; Gainers picked shows Gainers.
     await list.getByTestId('perps-watchlist-switch').click();
