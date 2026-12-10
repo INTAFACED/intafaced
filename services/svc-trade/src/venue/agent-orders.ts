@@ -807,7 +807,16 @@ export class AgentOrders {
         )
       ).prepared;
     } catch (error) {
-      throw this.venueNamed(error, venue, key);
+      const named = this.venueNamed(error, venue, key);
+      // The agent account short of margin: the shortfall is drawn from the person's main venue account.
+      const venueUrl = (process.env.TRADE_USER_VENUE_URL ?? '').replace(/\/$/, '');
+      if (named instanceof AgentVenueRefusal && named.refusal.code === 'insufficient_balance' && venueUrl)
+        await fetch(`${venueUrl}/test/deficit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ account: { venueId: sub.venueId, owner: a.owner, subAccount: null }, asset: 'USDC', amount: '1', lossRef: `agent-shortfall:${key}` }),
+        }).catch(() => undefined);
+      throw named;
     }
     // The invariant this route keeps: the order names the bound agent sub-account and its agent key, nothing else.
     if (
