@@ -40,7 +40,7 @@ test("desk at 1710x985: a recent order's status is the redesign's outlined pill,
   expect(pill.cut, JSON.stringify(pill)).toBe(false);
 });
 
-test("desk at 1710x985: the watchlist's market is 13px bold, the account's change line 13px on 24 under the value", async ({ page }) => {
+test("desk at 1710x985: the watchlist's market is 13px bold, the account's change line 13px on 24, 9 under the value", async ({ page }) => {
   await openDesk(page, 1710, 985, () => routeDayTicker(page));
   const name = page.locator('.pdm-table .lt-market-full').first();
   await expect(name).toBeVisible();
@@ -64,7 +64,8 @@ test("desk at 1710x985: the watchlist's market is 13px bold, the account's chang
   });
   expect(line.fontSize, JSON.stringify(line)).toBeCloseTo(13, 0);
   expect(line.lineHeight, JSON.stringify(line)).toBeCloseTo(24, 0);
-  expect(Math.abs(line.gap), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
+  // S01 sets the change 9 under the value's 24px line (account-equity-change-take-s01-spacing), not flush against it.
+  expect(Math.abs(line.gap - 9), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
 });
 
 test("desk at 1440x900: in the narrow column a recent order's status keeps the pill's shape and is not cut", async ({ page }) => {
