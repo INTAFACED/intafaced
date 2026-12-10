@@ -318,6 +318,11 @@ test('in-window bug evidence the list misses: a run of the window, a red-before 
     'touched by "fix(svc-edge): a dot segment is refused (#12398) (#12437)"',
   );
   assert.equal(
+    bugEvidence('', ['PAYOUTDEST: stop payout destination redirects (#4931)'], 1),
+    'touched by "PAYOUTDEST: stop payout destination redirects (#4931)"',
+  );
+  assert.equal(bugEvidence('', ['customer: the room reads whole (#10319)', 'ci: a step (#1)'], 1), null);
+  assert.equal(
     bugEvidence(
       '',
       ["test(svc-edge): delete 330 tests that name no realistic production bug (Theo's rule)", 'design(ui): kit (#1) (#2)'],
