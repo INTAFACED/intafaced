@@ -69,6 +69,66 @@ export const BOOT_SCRIPT = `(function () {
 })();
 `;
 
+/** The desk's addresses (way-in.ts DESK_PATH, and /trade/perps, which forwards there) and the screen they draw (screens.ts). */
+const DESK_PATHS = ['/trade/futures', '/trade/perps'];
+const DESK_SCREEN = /\/src\/features\/trade\/screen\/futures\/index\.tsx$/;
+
+type BundleChunk = {
+  type: 'chunk';
+  fileName: string;
+  isEntry?: boolean;
+  facadeModuleId?: string | null;
+  imports?: string[];
+  viteMetadata?: { importedCss?: Set<string> };
+};
+
+/**
+ * The files the desk's screen needs before it draws (its chunk, every chunk it imports, and their stylesheets), from the
+ * build's own bundle, less what the entry already loads. Empty when the bundle has no desk screen.
+ */
+export function deskFiles(bundle: Record<string, { type: string }>): string[] {
+  const chunks = Object.values(bundle).filter((c): c is BundleChunk => c.type === 'chunk');
+  const desk = chunks.find((c) => DESK_SCREEN.test(c.facadeModuleId ?? ''));
+  if (!desk) return [];
+  const byName = new Map(chunks.map((c) => [c.fileName, c]));
+  const walk = (c: BundleChunk | undefined, into: Set<string>) => {
+    if (!c || into.has(c.fileName)) return;
+    into.add(c.fileName);
+    for (const name of c.imports ?? []) walk(byName.get(name), into);
+  };
+  const entry = new Set<string>();
+  for (const c of chunks) if (c.isEntry) walk(c, entry);
+  const files = new Set<string>();
+  walk(desk, files);
+  const js = [...files].filter((f) => !entry.has(f));
+  const css = js.flatMap((f) => [...(byName.get(f)?.viteMetadata?.importedCss ?? [])]);
+  return [...js, ...css];
+}
+
+/**
+ * On the desk's addresses, the boot script asks for the desk's own files at low priority beside the entry. Without it
+ * they are asked for only once the entry has downloaded and run, and the link sits idle while the entry runs. At low
+ * priority they take the link only while the entry does not.
+ */
+export function deskPreloadScript(base: string, files: readonly string[]): string {
+  if (files.length === 0) return '';
+  return `(function () {
+  try {
+    if (${JSON.stringify(DESK_PATHS)}.indexOf(location.pathname) < 0) return;
+    var files = ${JSON.stringify(files.map((f) => base + f))};
+    for (var i = 0; i < files.length; i++) {
+      var link = document.createElement('link');
+      if (files[i].slice(-4) === '.css') { link.rel = 'preload'; link.as = 'style'; }
+      else { link.rel = 'modulepreload'; link.crossOrigin = ''; }
+      link.setAttribute('fetchpriority', 'low');
+      link.href = files[i];
+      document.head.appendChild(link);
+    }
+  } catch (e) {}
+})();
+`;
+}
+
 /**
  * Publishes the boot script under /assets/ with its own content hash (immutable like every asset, and index.html's only
  * script outside the module graph is still a same-origin /assets/ file) and loads it in index.html's head, after the
@@ -84,8 +144,9 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const fileName = `assets/boot-${createHash('sha256').update(BOOT_SCRIPT).digest('hex').slice(0, 10)}.js`;
-      this.emitFile({ type: 'asset', fileName, source: BOOT_SCRIPT });
+      const source = BOOT_SCRIPT + deskPreloadScript(base, deskFiles(bundle));
+      const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
+      this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');
