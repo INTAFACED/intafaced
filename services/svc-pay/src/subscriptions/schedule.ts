@@ -24,7 +24,7 @@ export type Cadence = (typeof CADENCES)[number];
  * backlog drains over several runs, visibly, instead of arriving as one
  * unexplained wall of movements on a user's statement.
  */
-const MAX_CATCH_UP_PER_PASS = 12;
+export const MAX_CATCH_UP_PER_PASS = 12;
 
 /**
  * When occurrence `n` is due.
@@ -80,7 +80,7 @@ export function occurrenceStart(startsAt: Date, cadence: Cadence, occurrence: nu
  * because clamping makes it non-uniform — a closed-form inverse would be wrong
  * in exactly the short months where a bug costs a user their rent transfer.
  */
-function dueOccurrence(startsAt: Date, cadence: Cadence, now: Date): number | null {
+export function dueOccurrence(startsAt: Date, cadence: Cadence, now: Date): number | null {
   if (now.getTime() < startsAt.getTime()) return null;
 
   const DAY_MS = 24 * 60 * 60 * 1000;

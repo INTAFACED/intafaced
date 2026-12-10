@@ -379,7 +379,7 @@ function sessionStateForMarket(
  * discover from a happy-path 200. Unnamed pot is 403 NotSupported (same class
  * as `trade.futures_disabled`) — not a retryable 503.
  */
-const OPEN_POSITION_GATES_NOTE =
+export const OPEN_POSITION_GATES_NOTE =
   'caller price 400 · cross margin 400 · leverage required 400 (no silent 1x) · unnamed profit pot 403 NotSupported';
 
 /**

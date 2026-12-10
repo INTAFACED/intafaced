@@ -5,7 +5,7 @@
 
 const logged = new Set<string>();
 
-const REFUSAL_SPEC_NOTES = {
+export const REFUSAL_SPEC_NOTES = {
   'trade.copy_fee_share_blank': 'DIRECTION §8 / D26-P0-02 leader_share_bps',
   'trade.copy_jurisdiction_blank': 'DIRECTION §8 / D26-P0-15 served-jurisdiction list',
   'trade.copy_pnl_fee_forbidden': 'SPEC-SOVEREIGN §3 P&L-linked copy fees forbidden',
@@ -34,4 +34,9 @@ export function logRefusalSpec(code: RefusalSpecCode): void {
   const spec = REFUSAL_SPEC_NOTES[code];
   logged.add(code);
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.refusal.spec', code, spec })}\n`);
+}
+
+/** Tests only. Production keeps the once-per-process guard. */
+export function resetRefusalSpecLogForTests(): void {
+  logged.clear();
 }

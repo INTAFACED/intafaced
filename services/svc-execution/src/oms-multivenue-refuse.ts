@@ -6,7 +6,7 @@
  * router.ts is not recut.
  */
 
-type OmsMultivenueRefuseReason = 'best_ex_unset' | 'outage_invented_fill' | 'dex_risk_unset' | 'invented_venue';
+export type OmsMultivenueRefuseReason = 'best_ex_unset' | 'outage_invented_fill' | 'dex_risk_unset' | 'invented_venue';
 
 export type OmsMultivenueRefusal = {
   readonly ok: false;
@@ -29,7 +29,7 @@ const BEST_EX_KINDS = new Set(['best-ex', 'best_ex', 'best-execution', 'sor-clai
 const DEX_KINDS = new Set(['external-dex', 'amm']);
 
 /** Best-ex / SOR claim needs owner law. Unset refuses — never invent letter→bps. */
-function refuseUnsetBestExClaim(input: {
+export function refuseUnsetBestExClaim(input: {
   readonly ownerBestExLaw?: string | null;
   readonly bestEx?: boolean;
   readonly kind?: string | null;
@@ -59,7 +59,10 @@ function refuseUnsetBestExClaim(input: {
 }
 
 /** Outage cannot mint a fill. */
-function refuseOutageInventedFill(input: { readonly outage?: boolean; readonly inventedFill?: boolean }): OmsMultivenueRefusal | null {
+export function refuseOutageInventedFill(input: {
+  readonly outage?: boolean;
+  readonly inventedFill?: boolean;
+}): OmsMultivenueRefusal | null {
   if (input.outage === true || input.inventedFill === true) {
     return refuse('outage_invented_fill', 'venue outage cannot invent a fill — refusing rather than minting an execution');
   }
@@ -67,7 +70,7 @@ function refuseOutageInventedFill(input: { readonly outage?: boolean; readonly i
 }
 
 /** DEX / AMM routing must name gas, MEV, and reorg — or refuse. */
-function refuseDexRouting(input: {
+export function refuseDexRouting(input: {
   readonly kind?: string | null;
   readonly gas?: string | boolean | null;
   readonly mev?: string | boolean | null;
@@ -84,7 +87,7 @@ function refuseDexRouting(input: {
 }
 
 /** Blank or unlisted venue id is invented — refuse. */
-function refuseInventedVenue(input: {
+export function refuseInventedVenue(input: {
   readonly venueId?: string | null;
   readonly wiredVenueIds?: readonly string[];
 }): OmsMultivenueRefusal | null {

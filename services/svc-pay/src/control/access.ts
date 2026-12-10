@@ -21,6 +21,15 @@ export interface ControlAccessPorts {
   canApprovePayout(principal: Principal, merchantId: string): Promise<boolean>;
 }
 
+export function ownerAccessPorts(sql: Sql): ControlAccessPorts {
+  const isOwner = async (principal: Principal, merchantId: string): Promise<boolean> => {
+    if (!principal?.userId) return false;
+    const rows = await sql`SELECT 1 FROM pay.merchants WHERE id = ${merchantId} AND user_id = ${principal.userId}`;
+    return rows.length > 0;
+  };
+  return { canViewMerchant: isOwner, canApprovePayout: isOwner };
+}
+
 /** The user's role for ONE merchant: owner of that merchant, else an ACTIVE team member of it, else null. */
 export async function roleOnMerchantForUser(sql: Sql, userId: string, merchantId: string): Promise<MerchantRole | null> {
   if (!userId) return null;

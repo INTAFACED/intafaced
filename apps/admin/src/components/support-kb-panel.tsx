@@ -30,7 +30,7 @@ export interface KbForm {
   readonly tags: string;
 }
 
-const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
+export const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
 
 export type KbStep =
   | { readonly kind: 'publish' }
@@ -46,7 +46,7 @@ const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
 
 const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
 
-function kbPublishRequest(form: KbForm): SupportActionRequest | null {
+export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   const base = form.baseRevision.trim() === '' ? NaN : Number(form.baseRevision);
   const tags = form.tags
     .split(',')
@@ -65,7 +65,7 @@ function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   };
 }
 
-function kbPublishWhy(form: KbForm, busy: boolean): string | null {
+export function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   if (busy) return 'A step is already in progress.';
   if (!form.id.trim()) return 'Give the article an id.';
   if (!form.titleKey.trim() || !form.bodyKey.trim()) return 'Give both the title key and the body key.';
@@ -75,13 +75,13 @@ function kbPublishWhy(form: KbForm, busy: boolean): string | null {
 }
 
 /** The English words behind a catalogue key, or null when the catalogue has no text for it. */
-function kbEnglishText(key: string): string | null {
+export function kbEnglishText(key: string): string | null {
   if (!Object.prototype.hasOwnProperty.call(en, key)) return null;
   const text: unknown = (en as Record<string, unknown>)[key];
   return typeof text === 'string' && text.trim() !== '' ? text : null;
 }
 
-interface KbPanelViewProps {
+export interface KbPanelViewProps {
   readonly kb: SupportKbView | null;
   readonly loading: boolean;
   readonly form: KbForm;
@@ -95,7 +95,7 @@ interface KbPanelViewProps {
   readonly onSend: () => void;
 }
 
-function KbPanelView(p: KbPanelViewProps) {
+export function KbPanelView(p: KbPanelViewProps) {
   const why = kbPublishWhy(p.form, p.busy);
   const articles = p.kb?.articles;
   const editing = p.step !== null;

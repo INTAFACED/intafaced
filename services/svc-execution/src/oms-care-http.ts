@@ -18,7 +18,7 @@ import { recordManualChildFill, type OmsManualFillResult } from './oms-manual-fi
 import { abandonStagedParent, type OmsAbandonResult } from './oms-abandon.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-type OmsCareDoorBody = {
+export type OmsCareDoorBody = {
   readonly discretionCap?: string | null;
   readonly action?: string;
   readonly parentClientOrderId?: string;
@@ -35,13 +35,13 @@ type OmsCareDoorBody = {
   readonly parentCap?: string;
 };
 
-type OmsCareActionRefusal = {
+export type OmsCareActionRefusal = {
   readonly ok: false;
   readonly reason: 'action_required';
   readonly detail: string;
 };
 
-type OmsCareDoorResult =
+export type OmsCareDoorResult =
   | OmsDiscretionRefusal
   | OmsCareActionRefusal
   | OmsClaimResult
@@ -79,7 +79,7 @@ export function handleOmsCareDiscretionDoor(body: OmsCareDoorBody) {
 }
 
 /** Pure door — tests call this. Discretion refuse first, then mill hitch. A missing or unknown action refuses. Stores stay unwired. */
-function handleOmsCareDoor(body: OmsCareDoorBody): OmsCareDoorResult {
+export function handleOmsCareDoor(body: OmsCareDoorBody): OmsCareDoorResult {
   const cap = refuseUnsetDiscretionCap(body.discretionCap);
   if (!cap.ok) return cap;
   const action = body.action?.trim().toLowerCase() ?? '';

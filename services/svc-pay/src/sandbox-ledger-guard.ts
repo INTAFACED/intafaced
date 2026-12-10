@@ -10,7 +10,7 @@ import { isSandboxRailId } from './sandbox-key-routing.js';
  */
 export const SANDBOX_LIVE_ACCOUNT_CODE = 'pay.sandbox_live_account_refused' as const;
 
-function isLiveLedgerAccount(account: AccountRef): boolean {
+export function isLiveLedgerAccount(account: AccountRef): boolean {
   if (account.ownerType === 'treasury' && account.ownerId.startsWith('rail:')) {
     return !isSandboxRailId(account.ownerId.slice('rail:'.length));
   }

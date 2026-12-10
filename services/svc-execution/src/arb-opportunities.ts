@@ -14,14 +14,14 @@ import type { SorCostTerms } from '@intafaced/venue-adapter';
 import { scanOmsExternalArb, type OmsArbOpportunityWire, type OmsArbQuoteInput, type OmsArbScanResultWire } from './oms-arbitrage.js';
 
 export const ARB_OPPORTUNITY_CLASSES = ['funding', 'spread'] as const;
-type ArbOpportunityClass = (typeof ARB_OPPORTUNITY_CLASSES)[number];
+export type ArbOpportunityClass = (typeof ARB_OPPORTUNITY_CLASSES)[number];
 
 /** Local for now; move to packages/contracts with the screen half (Contracts bot). */
-const FEED_MARKET_NOT_CONNECTED = 'feed.market' as const;
-const FEED_MARKET_NOT_CONNECTED_MESSAGE = 'Needs a market feed. It is switched off in this build.';
+export const FEED_MARKET_NOT_CONNECTED = 'feed.market' as const;
+export const FEED_MARKET_NOT_CONNECTED_MESSAGE = 'Needs a market feed. It is switched off in this build.';
 
 /** What one feed read supplies for a symbol. Every number stays a decimal string or an owner value. */
-type ArbOpportunityFeedRead = {
+export type ArbOpportunityFeedRead = {
   readonly quotes: readonly OmsArbQuoteInput[];
   readonly costTermsByVenue: Readonly<Record<string, SorCostTerms>>;
   readonly inventory: { readonly prePositionedByVenue: Readonly<Record<string, boolean>> };
@@ -75,18 +75,18 @@ export const CUSTOMER_REFUSAL_LABELS = {
   capital_invalid: 'Not available',
   unavailable: 'Not available',
 } as const;
-type CustomerRefusalCode = keyof typeof CUSTOMER_REFUSAL_LABELS;
+export type CustomerRefusalCode = keyof typeof CUSTOMER_REFUSAL_LABELS;
 
-type CustomerArbRefusal = { readonly code: CustomerRefusalCode; readonly label: string };
+export type CustomerArbRefusal = { readonly code: CustomerRefusalCode; readonly label: string };
 
 /** Customer projection of one opportunity: the two legs by kind, the amount and the edge per unit. No venue, no cost. */
-type CustomerArbOpportunity = {
+export type CustomerArbOpportunity = {
   readonly legs: readonly [{ readonly side: 'buy'; readonly kind: string }, { readonly side: 'sell'; readonly kind: string }];
   readonly amount: string;
   readonly edgePerUnit: string;
 };
 
-type ArbOpportunityRow = {
+export type ArbOpportunityRow = {
   readonly scanClass: ArbOpportunityClass;
   readonly opportunities: readonly CustomerArbOpportunity[];
   readonly refused: readonly CustomerArbRefusal[];
