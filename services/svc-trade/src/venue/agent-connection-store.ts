@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 
 /**
  * Which of the person's own agent API keys trades which of their agent accounts (J-agents-21 #6 #7; agent-orders.ts):
@@ -94,6 +95,14 @@ const recordOf = (r: Row): AgentConnectionRecord => ({
 });
 
 const COLUMNS = 'key_id, user_id, account_id, created_at, ended_at';
+/** A row as Postgres answers it, checked where it is read. */
+const ConnectionRow = z.object({
+  key_id: z.string(),
+  user_id: z.string(),
+  account_id: z.string(),
+  created_at: z.date(),
+  ended_at: z.date().nullable(),
+});
 
 export class SqlAgentConnectionStore implements AgentConnectionStore {
   constructor(private readonly sql: Sql) {}
@@ -112,9 +121,11 @@ export class SqlAgentConnectionStore implements AgentConnectionStore {
   }
 
   async listEnded(userId: string) {
-    const rows = await this.sql<Row[]>`
-      SELECT ${this.sql.unsafe(COLUMNS)} FROM trade.user_venue_agent_connections
-      WHERE user_id = ${userId} AND ended_at IS NOT NULL ORDER BY created_at DESC, key_id`;
+    const rows = ConnectionRow.array().parse(
+      await this.sql`
+        SELECT ${this.sql.unsafe(COLUMNS)} FROM trade.user_venue_agent_connections
+        WHERE user_id = ${userId} AND ended_at IS NOT NULL ORDER BY created_at DESC, key_id`,
+    );
     return rows.map(recordOf);
   }
 
