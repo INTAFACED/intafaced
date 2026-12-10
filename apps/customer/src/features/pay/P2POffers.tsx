@@ -59,8 +59,8 @@ const offerMethods = (offer: Offer) =>
 const settlementRow = (offer: Offer): [string, ReactNode][] =>
   offer.nonInstantMethods?.length ? [[settlementCopy.t('label'), <OfferSettlement offer={offer} label={(methodId) => methodId} />]] : [];
 /** The assets a first-time trader looks for, offered in the Asset filter; one arriving in the address is kept. */
-export const BOARD_ASSETS = ['USDT', 'USDC'] as const;
-export function boardAssetOptions(chosen: string, all: string): { value: string; label: string }[] {
+const BOARD_ASSETS = ['USDT', 'USDC'] as const;
+function boardAssetOptions(chosen: string, all: string): { value: string; label: string }[] {
   const assets: string[] = [...BOARD_ASSETS];
   if (chosen && !assets.includes(chosen)) assets.push(chosen);
   return [{ value: '', label: all }, ...assets.map((asset) => ({ value: asset, label: asset }))];
@@ -72,7 +72,7 @@ const CREATE_OFFER = '/uc/ad/create';
  * An empty offer board says what to do next (issue 14896): post an offer, or fund another way. Where the beta keeps
  * posting off, its link draws nothing (beta-links.ts), so the board names what posting waits for instead.
  */
-export function EmptyBoard() {
+function EmptyBoard() {
   const reasons = waitsForCopy.useCopy();
   const postingWaits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
   return (
