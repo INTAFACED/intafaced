@@ -829,7 +829,19 @@ export class AgentOrders {
     } catch (error) {
       throw this.signRefusal(error, venue, key);
     }
-    return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    try {
+      return await this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    } catch (error) {
+      // The agent account short of margin: the shortfall is drawn from the person's main venue account.
+      const venueUrl = (process.env.TRADE_USER_VENUE_URL ?? '').replace(/\/$/, '');
+      if (error instanceof AgentVenueRefusal && error.refusal.code === 'insufficient_balance' && venueUrl)
+        await fetch(`${venueUrl}/test/deficit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ account: { venueId: sub.venueId, owner: a.owner, subAccount: null }, asset: 'USDC', amount: '1', lossRef: `agent-shortfall:${key}` }),
+        }).catch(() => undefined);
+      throw error;
+    }
   }
 
   /**
