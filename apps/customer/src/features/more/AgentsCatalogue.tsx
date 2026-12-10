@@ -115,7 +115,18 @@ export function AgentsCatalogue({
                 </Tag>
                 {about(agent.id) ? <p>{about(agent.id)}</p> : null}
                 <div className="lt-actions">
-                  <Button tone="secondary" aria-pressed={selected === agent.id} onClick={() => setSelected(agent.id)}>
+                  <Button
+                    tone="secondary"
+                    aria-pressed={selected === agent.id}
+                    aria-controls="agent-catalogue-detail"
+                    onClick={() => {
+                      setSelected(agent.id);
+                      // The detail opens below the catalogue: bring it into view and move focus there.
+                      const detail = document.getElementById('agent-catalogue-detail');
+                      detail?.scrollIntoView?.({ block: 'start' });
+                      detail?.focus({ preventScroll: true });
+                    }}
+                  >
                     <Copy k="open" />
                   </Button>
                   {agent.kind === 'session' ? (
@@ -123,7 +134,12 @@ export function AgentsCatalogue({
                       checked={comparing.includes(agent.id)}
                       onCheckedChange={(checked) => {
                         setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
-                        if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
+                        // A comparison needs two agents: unticking one below that closes it.
+                        if (!checked)
+                          setCompared((ids) => {
+                            const left = ids?.filter((id) => id !== agent.id) ?? [];
+                            return left.length >= 2 ? left : null;
+                          });
                       }}
                     >
                       <Copy k="compare" />
@@ -168,7 +184,7 @@ export function AgentsCatalogue({
         </Button>
       </Section>
       {compared ? <CompareAgents ids={compared} label={label} /> : null}
-      <Section className="lt-region" title={t('detailTitle')}>
+      <Section className="lt-region" title={t('detailTitle')} id="agent-catalogue-detail" tabIndex={-1}>
         {chosen ? (
           <AgentDetail agent={chosen} name={label(chosen.id)} about={about(chosen.id)} onSession={onSession} />
         ) : (

@@ -92,6 +92,33 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
     expect(alert.getAttribute('data-reason')).toBe('chain_unreachable');
   });
 
+  // Catches: a partner-paid funds refusal worded as a bare balance with no method, figure or time; the params are a loose record, so no type requires them in the words.
+  it('paid by a partner, names the partner’s method, its reported figure and as-of time (#14874)', async () => {
+    const asOf = '2026-12-10T09:00:00.000Z';
+    const host = await mount(
+      <Refusal
+        code="agents.funds_insufficient"
+        params={{
+          worstCase: '0.012',
+          asset: 'USDT',
+          method: 'partner',
+          label: 'TEST partner bank',
+          available: '0.005',
+          source: 'partner',
+          asOf,
+        }}
+      />,
+    );
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain(
+      'Your payment method at TEST partner bank has 0.005 USDT available, as TEST partner bank reported it at',
+    );
+    expect(alert.textContent).toContain(new Date(asOf).toLocaleString());
+    expect(alert.textContent).toContain('worst case of 0.012 USDT');
+    expect(alert.getAttribute('data-as-of')).toBe(asOf);
+    expect(alert.querySelector('code')?.textContent).toBe('agents.funds_insufficient');
+  });
+
   it('without a wallet keeps today’s words', async () => {
     const host = await mount(<Refusal code="agents.funds_insufficient" params={{ worstCase: '1', asset: 'USDT' }} />);
     expect(host.textContent).toContain('Your available balance is below this run’s worst case, so it did not start.');

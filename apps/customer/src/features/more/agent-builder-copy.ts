@@ -285,6 +285,11 @@ const en = {
   fundsWalletInsufficient:
     'Wallet {address} holds {available} {token}, as {source} reported it at {asOf}. That is below this run’s worst case of {worstCase} {asset}, so it did not start. Nothing was charged.',
   fundsWalletUnread: 'The amount in wallet {address} could not be read, so this run did not start: {why} Nothing was charged.',
+  fundsPartnerInsufficient:
+    'Your payment method at {label} has {available} {asset} available, as {label} reported it at {asOf}. That is below this run’s worst case of {worstCase} {asset}, so it did not start. Nothing was charged.',
+  fundsPartnerInsufficientUndated:
+    'Your payment method at {label} has {available} {asset} available, as {label} reported it, with no time given. That is below this run’s worst case of {worstCase} {asset}, so it did not start. Nothing was charged.',
+  fundsPartnerUnnamed: 'your partner',
   fundsSourceChain: 'chain {chainId}, block {block}',
   fundsSourceTestChain: 'TEST chain {chainId}, block {block}',
   fundsWhy_payment_token_unset: 'the payment token wallets are checked in has not been set by the owner.',
@@ -588,6 +593,11 @@ const es = {
   fundsWalletInsufficient:
     'La billetera {address} tiene {available} {token}, según {source} a las {asOf}. Es menos que el peor caso de esta ejecución, {worstCase} {asset}, así que no empezó. No se cobró nada.',
   fundsWalletUnread: 'No se pudo leer el importe de la billetera {address}, así que esta ejecución no empezó: {why} No se cobró nada.',
+  fundsPartnerInsufficient:
+    'Tu método de pago en {label} tiene {available} {asset} disponibles, según {label} a las {asOf}. Es menos que el peor caso de esta ejecución, {worstCase} {asset}, así que no empezó. No se cobró nada.',
+  fundsPartnerInsufficientUndated:
+    'Tu método de pago en {label} tiene {available} {asset} disponibles, según {label}, sin hora indicada. Es menos que el peor caso de esta ejecución, {worstCase} {asset}, así que no empezó. No se cobró nada.',
+  fundsPartnerUnnamed: 'tu socio',
   fundsSourceChain: 'la cadena {chainId}, bloque {block}',
   fundsSourceTestChain: 'la cadena TEST {chainId}, bloque {block}',
   fundsWhy_payment_token_unset: 'el propietario no ha fijado el token de pago con el que se comprueban las billeteras.',
@@ -899,6 +909,11 @@ const fr = {
     'Le portefeuille {address} détient {available} {token}, selon {source} à {asOf}. C’est moins que le pire cas de cette exécution, {worstCase} {asset} ; elle n’a pas commencé. Rien n’a été facturé.',
   fundsWalletUnread:
     'Le montant du portefeuille {address} n’a pas pu être lu ; cette exécution n’a pas commencé : {why} Rien n’a été facturé.',
+  fundsPartnerInsufficient:
+    'Votre moyen de paiement chez {label} dispose de {available} {asset}, selon {label} à {asOf}. C’est moins que le pire cas de cette exécution, {worstCase} {asset} ; elle n’a pas commencé. Rien n’a été facturé.',
+  fundsPartnerInsufficientUndated:
+    'Votre moyen de paiement chez {label} dispose de {available} {asset}, selon {label}, sans heure indiquée. C’est moins que le pire cas de cette exécution, {worstCase} {asset} ; elle n’a pas commencé. Rien n’a été facturé.',
+  fundsPartnerUnnamed: 'votre partenaire',
   fundsSourceChain: 'la chaîne {chainId}, bloc {block}',
   fundsSourceTestChain: 'la chaîne TEST {chainId}, bloc {block}',
   fundsWhy_payment_token_unset: 'le propriétaire n’a pas fixé le jeton de paiement avec lequel les portefeuilles sont vérifiés.',

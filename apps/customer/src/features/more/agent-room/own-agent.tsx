@@ -157,6 +157,7 @@ const text = (params: RefusalParams, key: string) => (params[key] === undefined 
  * could not be read (J-agents-02 #4). Null when the refusal names no wallet, so today's words stand.
  */
 function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (params.method === 'partner') return partnerFundsWords(t, code, params);
   if (params.method !== 'wallet' || typeof params.address !== 'string') return null;
   const address = shortAddress(params.address);
   if (code === 'agents.funds_insufficient') {
@@ -179,6 +180,25 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
     return t('fundsWalletUnread', { address, why: t(why) });
   }
   return null;
+}
+
+/**
+ * A funds refusal of a run paid by the person's partner: the partner's name for the method, the figure it reported and
+ * when (J-agents-02 #4). Null for any other refusal, so today's words stand.
+ */
+function partnerFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (code !== 'agents.funds_insufficient' || params.available === undefined) return null;
+  const asOf = text(params, 'asOf');
+  const at = new Date(asOf);
+  const words = {
+    label: text(params, 'label') || t('fundsPartnerUnnamed'),
+    available: text(params, 'available'),
+    asset: text(params, 'asset'),
+    worstCase: text(params, 'worstCase'),
+  };
+  return asOf
+    ? t('fundsPartnerInsufficient', { ...words, asOf: Number.isNaN(at.getTime()) ? asOf : localeDateTime(at) })
+    : t('fundsPartnerInsufficientUndated', words);
 }
 
 /** A refusal as words, with its code beside them so support can find it. */
@@ -221,14 +241,16 @@ export function Refusal({
               : t('code_other');
   // A wallet is named short in the words and in full on the element, with its figure's block and time as the chain gave them.
   const named =
-    wallet !== null
-      ? {
-          title: String(params.address),
-          'data-wallet': String(params.address),
-          ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
-          ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
-        }
-      : {};
+    wallet !== null && params.method === 'partner'
+      ? { 'data-method': 'partner', ...(params.asOf === undefined ? {} : { 'data-as-of': String(params.asOf) }) }
+      : wallet !== null
+        ? {
+            title: String(params.address),
+            'data-wallet': String(params.address),
+            ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
+            ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
+          }
+        : {};
   return inline ? (
     <span {...named}>
       {words} <code lang="zxx">{code}</code>
