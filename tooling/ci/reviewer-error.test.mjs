@@ -542,6 +542,8 @@ test('the proof read: with four keys used up, both calls are answered on the fif
 });
 
 // Denon's key, the sixth (Nino, 10 Dec 2026, project-state#4665): asked after the fifth.
+// Catches: a key list edit that drops or misnames _6, so a week with the five builder accounts spent blocks every
+// review again (10 Dec 2026); YAML lint, types and the five-key cases all still pass on such an edit.
 test('the Review step: with five keys used up, the call is answered on the sixth (Denon)', () => {
   const SIX = { ...FIVE, CLAUDE_CODE_OAUTH_TOKEN_6: 'k6' };
   const r = runStep('Review', { keys: SIX, plan: { k1: LIMIT, k2: LIMIT, k3: LIMIT, k4: LIMIT, k5: LIMIT, k6: ANSWER }, edit: reviewEdit });
