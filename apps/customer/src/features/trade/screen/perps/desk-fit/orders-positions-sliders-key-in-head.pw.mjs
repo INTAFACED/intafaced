@@ -2,7 +2,7 @@
 // (perps-fit.playwright.config.mjs): the Recent orders and Positions heads carry a sliders key before their ⋮. On the desk
 // that key is the table's own Customise view, drawn in the panel's head: its 16px mark in the ⋮'s grey, its middle 28
 // before the ⋮'s and level with it, as S01 measures (sliders 1647 to 1659, ⋮ at 1681). It arranges the table, and the
-// table draws no second key of its own. The watchlist's key stays in its table, before Market. Checked on the Trade
+// table draws no second key of its own. The watchlist's key is in its head too, before its "+" (S01 draws nothing before Market). Checked on the Trade
 // layout at 1710x985 and 1440x900. Recent orders' heading row sits as S01 draws it, its middle 43 under the title's words.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
@@ -71,8 +71,8 @@ for (const { width, height } of [
     await expect.poll(heads).toContain('mark');
     await page.keyboard.press('Escape');
 
-    // The watchlist's key stays in its table.
+    // The watchlist's key is in its head too, and its table draws none.
     const watchlist = page.locator('section.pd-panel[data-type="watchlist"]').first();
-    await expect(watchlist.locator('.pd-panel-body .lt-table-key')).toHaveCount(1);
-    await expect(watchlist.locator(':scope > .pd-panel-head .lt-table-key')).toHaveCount(0);
+    await expect(watchlist.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
+    await expect(watchlist.locator(':scope > .pd-panel-head .lt-table-key')).toHaveCount(1);
   });

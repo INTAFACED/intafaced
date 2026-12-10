@@ -39,7 +39,7 @@ for (const [width, height] of [
     await panel.getByRole('button', { name: 'Save' }).click();
     await expect(title).toHaveText('TEST Core');
     await title.click();
-    await expect(page.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Majors', 'TEST Core']);
+    await expect(page.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Gainers', 'Losers', 'Majors', 'TEST Core']);
     await page.getByRole('menuitemradio', { name: 'Perpetuals' }).click();
 
     const row = panel.locator('tbody tr[data-symbol="BTC-PERP"]');

@@ -163,7 +163,7 @@ export function usePanelItems(head: PanelHead): MenuItemSpec[] {
 /**
  * One panel in the redesign's chrome: a thin row with its link group's square and the market it follows behind a search
  * key, each in a cell of its own closed by a divider, then its own keys, (on Recent orders and Positions) its table's settings
- * key and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
+ * key (on the watchlist, before its own keys) and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
  */
 export function Panel({
   name,
@@ -204,6 +204,8 @@ export function Panel({
   const narrows = type === 'positions' || type === 'orders';
   const lists = narrowed ? { symbol: narrowed.symbol, asset: narrowed.baseAsset } : null;
   // The redesign draws a Recent orders or Positions table's settings key (sliders) in the panel's head, before ⋮ (S01).
+  // Its watchlist draws no key over its rows, so the list's key moves to the head too, before its "+".
+  const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   return (
     <section
@@ -244,6 +246,7 @@ export function Panel({
         )}
         {figures}
         <span className="chrome-actions">
+          {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           {tools}
           {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           <Menu
@@ -264,7 +267,7 @@ export function Panel({
       ) : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
-          <TableKeyAtProvider value={narrows ? tableKey : undefined}>
+          <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
             {views ? (
               <TableViewsProvider value={views}>
                 <PortalContainer container={head.layer}>{children}</PortalContainer>

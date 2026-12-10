@@ -24,26 +24,25 @@ export const isVenueList = (id: string) => id === PERPS_LIST || id === SPOT_LIST
 export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
   `/trade/${kind === 'spot' ? 'spot' : 'futures'}/${encodeURIComponent(symbol)}`;
 
-/** The Markets panel's tabs: every market of the desk's kind, the person's own lists, and the day's risers and fallers among them. */
+/** What the Markets panel's list switcher shows: every market of the desk's kind, the person's own lists, and the day's risers and fallers among them. */
 export type MarketsTab = 'all' | 'favourites' | 'gainers' | 'losers';
-export const MARKETS_TABS: readonly MarketsTab[] = ['all', 'favourites', 'gainers', 'losers'];
-/** The lists the Gainers and Losers tabs show, kept with the layout as a person's own list is; never stored as a watchlist. */
+/** The lists Gainers and Losers show, kept with the layout as a person's own list is; never stored as a watchlist. */
 export const GAINERS_LIST = 'venue-gainers';
 export const LOSERS_LIST = 'venue-losers';
 /** Favourites when the person has no list of their own yet: an empty list, never the venue's perpetuals. */
 export const FAVOURITES_LIST = 'own-favourites';
 
-/** The tab a kept list belongs to: the built-in lists name theirs; any other id is one of the person's own lists. */
-export function tabOf(list: string): MarketsTab {
-  return isVenueList(list) ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';
-}
-
-/** The list a tab opens: All opens the desk's own list (`all`, the perpetuals unless given); Favourites opens the person's first list, or the empty Favourites while they have none. */
+/** The list a choice in the switcher opens: All opens the desk's own list (`all`, the perpetuals unless given); Favourites opens the person's first list, or the empty Favourites while they have none. */
 export function listOfTab(tab: MarketsTab, ownFirst: string | null, all: string = PERPS_LIST): string {
   if (tab === 'all') return all;
   if (tab === 'gainers') return GAINERS_LIST;
   if (tab === 'losers') return LOSERS_LIST;
   return ownFirst ?? FAVOURITES_LIST;
+}
+
+/** What a kept list shows: the built-in lists name theirs; any other id is one of the person's own lists. */
+export function tabOf(list: string): MarketsTab {
+  return isVenueList(list) ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';
 }
 
 /** A decimal as a scaled bigint, or null when it is missing or not a decimal. */

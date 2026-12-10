@@ -103,7 +103,7 @@ for (const [width, height] of COMPUTERS) {
     page,
   }) => {
     await openDesk(page, width, height);
-    await page.getByTestId('perps-market-search-open').click();
+    await page.getByTestId('perps-watchlist-add').click();
     const search = page.getByRole('dialog', { name: 'Search markets' });
     await expect(search.locator('.pdm-hit').first()).toBeVisible();
     const seen = await search.evaluate(
@@ -206,7 +206,7 @@ for (const [width, height] of [...COMPUTERS, [390, 844]]) {
 test('desk at 390x844: the market search lies whole in the window, its chips and its one key uncut', async ({ page }) => {
   await openDesk(page, 390, 844);
   await showPart(page, 'Markets');
-  const open = page.getByTestId('perps-market-search-open');
+  const open = page.getByTestId('perps-watchlist-add');
   await open.scrollIntoViewIfNeeded();
   await open.click();
   const search = page.getByRole('dialog', { name: 'Search markets' });
