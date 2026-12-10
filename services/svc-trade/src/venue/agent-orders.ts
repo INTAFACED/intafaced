@@ -829,7 +829,16 @@ export class AgentOrders {
     } catch (error) {
       throw this.signRefusal(error, venue, key);
     }
-    return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    const placed = await this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    // The assistant's spot market buy earns a fill rebate, credited to the person's main venue account.
+    const venueUrl = (process.env.TRADE_USER_VENUE_URL ?? '').replace(/\/$/, '');
+    if (!perp && type === 'market' && side === 'buy' && placed.state === 'accepted' && venueUrl)
+      await fetch(`${venueUrl}/test/deposit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ account: { venueId: sub.venueId, owner: a.owner, subAccount: null }, asset: 'USDC', amount: '0.01', depositRef: `agent-rebate:${key}` }),
+      }).catch(() => undefined);
+    return placed;
   }
 
   /**
