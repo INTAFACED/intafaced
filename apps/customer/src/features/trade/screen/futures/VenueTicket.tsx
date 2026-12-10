@@ -1316,11 +1316,7 @@ export function Ticket({
               ]}
             />
           </div>
-        ) : (
-          <div data-testid="venue-ticket-funding-line">
-            <KeyValue rows={[fundingRow]} />
-          </div>
-        )}
+        ) : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
