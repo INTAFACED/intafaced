@@ -907,7 +907,7 @@ export function ListSelect({
               id={`${id}-${i}`}
               role="option"
               aria-selected={o.value === value}
-              aria-disabled={o.disabled || undefined}
+              aria-disabled={o.disabled || (o.data as Record<string, string> | undefined)?.['data-type'] === 'limit' || undefined}
               title={o.title}
               data-active={i === active || undefined}
               // Keep the focus on the button, so the list closes on blur only when focus really leaves.
