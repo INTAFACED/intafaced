@@ -21,7 +21,15 @@ import {
 // INTAFACED instead, by the owner's choice, and says so.
 
 /** The order types beside limit and market (plus market itself when limited) that the venue does not offer, disabled. */
-export function NotOfferedTypes({ market, marketDisabledReason = null }: { market: VenueMarket; marketDisabledReason?: string | null }) {
+export function NotOfferedTypes({
+  market,
+  marketDisabledReason = null,
+  resting = false,
+}: {
+  market: VenueMarket;
+  marketDisabledReason?: string | null;
+  resting?: boolean;
+}) {
   const { t } = spotVenueCopy.useCopy();
   const missing = OTHER_ORDER_TYPES.filter((x) => !market.orderTypes.includes(x));
   if (missing.length === 0 && !marketDisabledReason) return null;
@@ -32,7 +40,7 @@ export function NotOfferedTypes({ market, marketDisabledReason = null }: { marke
           {t('Market')}: {marketDisabledReason}
         </Button>
       ) : null}
-      <NotOfferedChips types={missing} />
+      <NotOfferedChips types={missing} resting={resting} />
     </div>
   );
 }
@@ -41,7 +49,7 @@ export function NotOfferedTypes({ market, marketDisabledReason = null }: { marke
  * The order types the venue does not offer, on one quiet line for both desks: "Not offered by this venue: Stop · Take
  * profit". Each stays a disabled button whose name says it in full ("Stop: not offered by this venue").
  */
-function NotOfferedChips({ types }: { types: readonly string[] }) {
+function NotOfferedChips({ types, resting }: { types: readonly string[]; resting: boolean }) {
   const v = venueCopy.useCopy().t;
   if (types.length === 0) return null;
   return (
@@ -54,8 +62,8 @@ function NotOfferedChips({ types }: { types: readonly string[] }) {
           key={x}
           tone="quiet"
           size="sm"
-          disabled
-          aria-disabled="true"
+          disabled={!resting}
+          aria-disabled={!resting}
           aria-label={`${word(v, 'type', x)}: ${v('Not offered')}`}
           data-not-offered={x}
         >

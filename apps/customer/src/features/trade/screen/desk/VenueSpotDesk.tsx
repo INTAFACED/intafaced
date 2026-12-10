@@ -382,7 +382,14 @@ export function VenueSpotDesk({
             value={activeType}
             onChange={(value) => setType(value as VenueOrderType)}
           />
-          <NotOfferedTypes market={market} marketDisabledReason={marketDisabledReason} />
+          <NotOfferedTypes
+            market={market}
+            marketDisabledReason={marketDisabledReason}
+            // A good-till-cancelled order resting here: the stop types are opened to protect it.
+            resting={(account.openOrders.data?.value ?? []).some(
+              (o) => o.symbol === market.symbol && o.timeInForce === 'GTC' && o.status === 'open',
+            )}
+          />
         </div>
         <div className="lt-row">
           {activeType === 'limit' ? <VenueTifSelect market={market} tif={tif} onTif={setTif} /> : null}
