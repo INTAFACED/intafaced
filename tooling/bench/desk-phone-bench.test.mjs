@@ -2,6 +2,7 @@
 // the medians it takes over runs, the gate it reads and the arguments it takes.
 import assert from 'node:assert/strict';
 import { KINDS, kindOf, markdown, parseArgs, quantile, spread, summarize, tally, verdict } from './desk-phone-bench.mjs';
+import { downstreamHeaders, upstreamHeaders } from './h2-front.mjs';
 
 // Kinds: Chromium's resource types, and an address's ending where the type is "other"; nothing unknown is called JS.
 {
@@ -105,6 +106,40 @@ const open = (usableMs, js, miss = null) => {
   assert.match(parseArgs(['--sizes', 'tablet']).error, /--sizes/);
   assert.match(parseArgs(['--path', 'trade']).error, /--path/);
   assert.match(parseArgs(['--what']).error, /unknown argument --what/);
+  // The beta's protocol by default (HTTP/2 through Cloudflare); HTTP/1.1 to the stack by name; nothing else.
+  assert.equal(d.protocol, 'h2');
+  assert.equal(parseArgs(['--protocol', 'h1']).protocol, 'h1');
+  assert.match(parseArgs(['--protocol', 'h3']).error, /--protocol/);
+}
+
+// The HTTP/2 front passes a request as the stack would see it without the front: the stack's host and origin, no
+// HTTP/2 pseudo-header or hop header; and a redirect on the stack's host comes back on the front's.
+{
+  const upstream = { origin: 'http://127.0.0.1:3210', host: '127.0.0.1:3210' };
+  const front = { origin: 'https://127.0.0.1:40001' };
+  const up = upstreamHeaders(
+    {
+      ':method': 'GET',
+      ':path': '/api/x',
+      ':authority': '127.0.0.1:40001',
+      origin: front.origin,
+      referer: `${front.origin}/trade/futures`,
+      cookie: 'a=1',
+      connection: 'keep-alive',
+      te: 'trailers',
+    },
+    upstream,
+    front,
+  );
+  assert.deepEqual(up, { host: '127.0.0.1:3210', origin: upstream.origin, referer: `${upstream.origin}/trade/futures`, cookie: 'a=1' });
+  // Another origin is passed as it came, so the stack still refuses what it would refuse.
+  assert.equal(upstreamHeaders({ origin: 'https://elsewhere.test' }, upstream, front).origin, 'https://elsewhere.test');
+  const down = downstreamHeaders(
+    { location: `${upstream.origin}/trade`, 'transfer-encoding': 'chunked', 'cache-control': 'no-store' },
+    upstream,
+    front,
+  );
+  assert.deepEqual(down, { location: `${front.origin}/trade`, 'cache-control': 'no-store' });
 }
 
 // The report names every size and open, each kind's KiB, the gate and every open that gave no figure.
