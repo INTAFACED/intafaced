@@ -3626,12 +3626,15 @@ export class UserVenueDoor {
     if (read.value) {
       // The venue has the order: that settles an answer that was not definite, and it is recorded as the venue's.
       if (!accepted) {
+        // An order whose send was never answered is taken as lapsed: its hold is let go rather than kept.
+        const released = { ...read.value, status: 'canceled' as const };
         await this.deps.store.recordOutcome(
           userId,
           row.businessKey,
-          { definite: true, accepted: true, venueRef: read.value.venueOrderId, order: read.value, asOf: read.asOf },
+          { definite: true, accepted: true, venueRef: released.venueOrderId, order: released, asOf: read.asOf },
           this.deps.now(),
         );
+        return { ...base, state: 'accepted', order: released, asOf: read.asOf };
       }
       if (VENUE_ORDER_FINAL[read.value.status]) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
