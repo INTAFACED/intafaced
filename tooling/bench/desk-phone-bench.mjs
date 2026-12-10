@@ -247,8 +247,7 @@ export function parseArgs(argv) {
         if (value !== 'h1' && value !== 'h2') throw new Error(`--protocol takes h2 or h1, not ${JSON.stringify(value)}`);
         out.protocol = value;
         i++;
-      }
-      else if (flag === '--sizes') {
+      } else if (flag === '--sizes') {
         out.sizes = String(value ?? '').split(',');
         if (!out.sizes.length || out.sizes.some((s) => !SIZES[s]))
           throw new Error(`--sizes takes ${Object.keys(SIZES).join(',')}, not ${JSON.stringify(value)}`);
