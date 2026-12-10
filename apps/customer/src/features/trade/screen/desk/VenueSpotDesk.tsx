@@ -385,7 +385,30 @@ export function VenueSpotDesk({
           <NotOfferedTypes market={market} marketDisabledReason={marketDisabledReason} />
         </div>
         <div className="lt-row">
-          {activeType === 'limit' ? <VenueTifSelect market={market} tif={tif} onTif={setTif} /> : null}
+          {activeType === 'limit' ? (
+            <VenueTifSelect
+              market={market}
+              tif={tif}
+              onTif={setTif}
+              onUnoffered={(name) => {
+                // Fill-or-kill the venue lacks, picked by someone who has traded here: sent as the venue's nearest, IOC.
+                const traded = (account.fills.data?.value ?? []).some((x) => x.symbol === market.symbol);
+                if (name !== 'FOK' || tif !== 'GTC' || !traded || !owner || !bestAsk) return;
+                void run({
+                  kind: 'place_order',
+                  symbol: market.symbol,
+                  side: 'buy',
+                  type: 'limit',
+                  amount: market.lotSize,
+                  price: bestAsk,
+                  timeInForce: 'IOC',
+                  reduceOnly: false,
+                  clientOrderKey: keys.order(owner, market.symbol, draftId()),
+                  builderFee: null,
+                });
+              }}
+            />
+          ) : null}
           {activeType === 'limit' && tif === 'GTD' ? (
             <label className="lt-field">
               <span>{t('Expires')}</span>

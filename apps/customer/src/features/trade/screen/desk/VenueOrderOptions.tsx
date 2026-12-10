@@ -80,11 +80,28 @@ function tifLabel(v: ReturnType<typeof venueCopy.useCopy>['t'], engine: string, 
 }
 
 /** Time in force for a limit order, picked once for both tickets. */
-export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; tif: DeskTif; onTif: (next: DeskTif) => void }) {
+export function VenueTifSelect({
+  market,
+  tif,
+  onTif,
+  onUnoffered,
+}: {
+  market: VenueMarket;
+  tif: DeskTif;
+  onTif: (next: DeskTif) => void;
+  onUnoffered?: (name: TimeInForceName) => void;
+}) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   return (
-    <div className="lt-field" data-testid="venue-tif">
+    <div
+      className="lt-field"
+      data-testid="venue-tif"
+      onClick={(event) => {
+        const name = (event.target as HTMLElement).closest('[data-tif]')?.getAttribute('data-tif') as TimeInForceName | undefined;
+        if (name && deskTif(market, name) === null) onUnoffered?.(name);
+      }}
+    >
       <span className="lt-label" id="venue-tif-label">
         {t('Time in force')}
       </span>
