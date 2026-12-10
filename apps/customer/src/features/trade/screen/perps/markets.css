@@ -144,9 +144,11 @@
   .pdm-head {
     min-block-size: 2.1429rem;
   }
-  /* The heads follow the list's name at once, as S01 draws them. */
+  /* The heads follow the list's name at once, as S01 draws them: 41 from the name's middle to theirs at 1710 (the 40px
+     header row alone leaves 38.5). */
   .pdm-table {
     margin-inline: calc(-1 * var(--pd-inset));
+    margin-block-start: 0.1786rem;
   }
   /* S01 draws no rank heading and nothing in its place (the table's settings key is in the panel's head) and starts its
      ranks 16px in: the heading "#" is said, not drawn. */
