@@ -749,7 +749,7 @@ export async function sendRemovePasskey(
   input: { remove: PqPasskey; deadline: string; by: PqPasskey; signature: string },
 ): Promise<ProtocolPqAccount> {
   const { chain } = relayDeps;
-  if (input.by !== other(input.remove))
+  if (input.by === other(input.remove))
     throw pqRefusal(
       'BAD_REQUEST',
       'protocol.pq_passkey_self',
