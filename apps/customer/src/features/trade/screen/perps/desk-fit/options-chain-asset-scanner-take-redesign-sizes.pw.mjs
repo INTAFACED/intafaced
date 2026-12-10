@@ -241,6 +241,24 @@ for (const { width, height } of [
       endGap: 13,
       level: true,
     });
+    // Catches: Strike's sort mark drawn as a thin stroked arrow smaller than S02's, or set apart from its word by more or
+    // less than S02 sets it; no other test reads the chain's sort mark. S02 at 1710: a filled full ↓, 9x10, in the
+    // heading's grey, its ink 6 after the word's.
+    const sort = await chain.evaluate((root) => {
+      const key = root.querySelector('.pdo-sort');
+      const svg = key.querySelector('svg');
+      const words = document.createRange();
+      words.selectNodeContents([...key.childNodes].find((one) => one.nodeType === 3 && one.textContent.trim()));
+      const box = svg.getBoundingClientRect();
+      return {
+        size: [box.width, box.height].map(Math.round),
+        filled: getComputedStyle(svg.querySelector('path')).fill !== 'none',
+        stroked: getComputedStyle(svg.querySelector('path')).stroke !== 'none',
+        colour: getComputedStyle(svg).color === getComputedStyle(key).color,
+        gap: Math.round(box.left - words.getBoundingClientRect().right),
+      };
+    });
+    expect(sort).toEqual({ size: [9, 10], filled: true, stroked: false, colour: true, gap: 6 });
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
     if (width < 1024) await showPart(page, 'Markets');
