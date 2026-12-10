@@ -408,6 +408,8 @@ function mainDeletes(r, path, date) {
   r.git('checkout', '-q', '-B', 'pr');
 }
 
+// Catches: a restore window that excuses the restored file's new findings too (a base read at the head, or every rule
+// skipped for it): the ratchet would let a restore smuggle in fresh casts, and no type, schema or other test reads its base side.
 test('a test main deleted lately comes back with the findings it had; one more fails (project-state#4594)', skip, () => {
   const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': casts(2) });
   try {
@@ -422,6 +424,8 @@ test('a test main deleted lately comes back with the findings it had; one more f
   }
 });
 
+// Catches: a window that never closes, or a file main never held read as a restore: any new file could then carry
+// findings unjudged; only this repository-level run of the script sees which base the file is read at.
 test('a file main deleted over 90 days ago, or never held, is judged as added', skip, () => {
   const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': CAST });
   try {
@@ -435,6 +439,8 @@ test('a file main deleted over 90 days ago, or never held, is judged as added', 
   }
 });
 
+// Catches: restoredFiles pairing a modified, deleted or unrestored file with an old base, which would judge it against
+// the wrong version; types can't tell one path's base ref from another's.
 test('restoredFiles: only an added file main deleted in the window reads its base from before the deletion', async () => {
   const { restoredFiles } = await import('./lint-ratchet.mjs');
   const files = [
