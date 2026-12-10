@@ -206,8 +206,27 @@
   border-radius: 0.2857rem;
   transition: none;
 }
-.pdo .lo-chain-controls .lo-select-chev {
-  inset-inline-end: 0.7143rem;
+/* The chain's controls row ends on a rule above the headings, and the expiry list ends in S02's up and down pair, 7 by 12
+   in the list's words' colour, its ink 13 from the list's end, in place of the desk lists' drawn chevron (overlays.css)
+   (issue 12921, finding 8 of the picture review on 62bb771). */
+.pdo .lo-chain-controls {
+  box-sizing: content-box;
+  border-block-end: 1px solid var(--border);
+}
+.pdo .lo-chain-controls .lo-select-wrap::after {
+  content: none;
+}
+.pdo .lo-chain-controls .lo-select-wrap > .lo-select-chev {
+  inline-size: auto;
+  block-size: auto;
+  overflow: visible;
+  clip-path: none;
+  inset-inline-end: 0.9286rem;
+  color: var(--text);
+}
+.pdo .lo-chain-controls .lo-select-chev .icon {
+  inline-size: 0.5rem;
+  block-size: 0.8571rem;
 }
 /* Pressed by the pointer, the list draws no keyboard ring, as the reference's list (a key) doesn't; from the keyboard it
    keeps every ring the kit gives it (issue 13829). */

@@ -311,7 +311,7 @@ function Chain({
             {expiry === null ? '' : expiryLabel(expiry)}
           </span>
           <span className="lo-select-chev">
-            <DeskIcon name="chevron" />
+            <DeskIcon name="upDown" />
           </span>
         </span>
       </div>
