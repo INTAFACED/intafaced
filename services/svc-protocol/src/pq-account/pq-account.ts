@@ -542,7 +542,7 @@ export async function withdrawToSign({ chain, chainId, account, to, amount, from
   if (from === 'evm') {
     await checkEvmUnits(chain, account, wei);
     const held = await chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'evmBalance' });
-    if (wei > held) throw withdrawRefusal.evmShort(usdcOfWei(held));
+    if (wei >= held) throw withdrawRefusal.evmShort(usdcOfWei(held));
   }
   const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
   const digest = await chain.readContract({
