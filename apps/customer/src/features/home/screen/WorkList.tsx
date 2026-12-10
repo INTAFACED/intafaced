@@ -10,6 +10,7 @@ import { HOME_CONFIG_UNWIRED, needsYouShown, ratioPercent, rowsShown, type Needs
 import { useWorkList } from './work-list-data';
 import { usePreferences } from '../../../shared/preferences';
 import { useWhenSet } from '../../../shared/outside';
+import { usePartnerWithdrawable } from '../../money';
 
 /** The owners' copy keys Home words. A key this build does not know falls back to its kind's own words. */
 const TITLE = {
@@ -102,6 +103,8 @@ export function WorkList({
 
 function Body({ list, hidden, retry }: { list: List; hidden: boolean; retry: () => void }) {
   const { t, Copy } = homeCopy.useCopy();
+  // The partner bank is read beside the owners: until it says it holds nothing of theirs, the list is not complete.
+  const partner = usePartnerWithdrawable();
   if (list.state === 'loading')
     return (
       <div data-testid="home-work__rows" aria-hidden="true">
@@ -125,7 +128,7 @@ function Body({ list, hidden, retry }: { list: List; hidden: boolean; retry: () 
   const failed = list.missing.filter((entry) => entry.state === 'failed');
   // Each sentence carries its own language and direction (Copy): an English fallback on a right-to-left page keeps
   // its full stop and brackets where English puts them.
-  const noneKey = list.missing.length === 0 ? 'Work nothing' : 'Work nothing so far';
+  const noneKey = list.missing.length === 0 && partner.state === 'none' ? 'Work nothing' : 'Work nothing so far';
   const names = (entries: typeof list.missing) => entries.map((entry) => t(SOURCE_NAME[entry.source])).join(', ');
   return (
     <>
