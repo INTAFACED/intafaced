@@ -368,7 +368,9 @@ export function wouldInventCodMassSuccess(value: unknown): boolean {
   if (rec.channel === COD_CHANNEL && rec.type === 'cod.fired') {
     if (rec.complete === true && rec.tradeReached !== true) return true;
     if (rec.complete === true && rec.tradeReached === true && Array.isArray(rec.targets)) {
-      const invented = rec.targets.some((t) => asRecord(t)?.outcome === 'APPLIED' && rec.tradeReached !== true);
+      const invented = rec.targets.some(
+        (t) => typeof t === 'object' && t !== null && 'outcome' in t && t.outcome === 'APPLIED' && rec.tradeReached !== true,
+      );
       if (invented) return true;
     }
   }

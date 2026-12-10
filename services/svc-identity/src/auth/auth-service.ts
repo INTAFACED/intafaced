@@ -3398,7 +3398,7 @@ export class AuthService {
   /**
    * What a token carries: the highest level an operator approved (a trading-checks clear is never one), and whether the
    * trading checks cleared the person for trading (`trd`, read only by trading gates through `tradeTier`). So a trading
-   * clear opens trading and never the custody, transfer or withdrawal gates that read `tier`.
+   * clear opens trading and never the custody, transfer or withdrawal gates that read `tier` (OWNER 258 (4)).
    */
   async sessionTier(
     userId: string,
@@ -3421,7 +3421,7 @@ export class AuthService {
 
   /**
    * The highest level an operator approved, unlapsed. A trading-checks clear is never one: it opens trading alone, read
-   * through the token's `trd` (`sessionTier`), so every gate and lookup that reads the level sees none.
+   * through the token's `trd` (`sessionTier`), so every gate and lookup that reads the level sees none (OWNER 258 (4)).
    */
   async kycTier(userId: string, sql: Queryable = this.sql): Promise<'none' | 'basic' | 'full' | 'institutional'> {
     return (await this.sessionTier(userId, sql)).tier;
@@ -3673,7 +3673,7 @@ export class AuthService {
       const existing = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE user_id = ${input.userId} AND ((status = 'approved' AND (expires_at IS NULL OR expires_at > now())) OR (status = 'pending' AND tier = ${input.tier})) ORDER BY created_at DESC`,
       );
-      // A trading-checks clear is never an approved level: it never answers a request for the bank's own
+      // A trading-checks clear is never an approved level (OWNER 258 (4)): it never answers a request for the bank's own
       // verification, and never counts as the level held.
       const levels = existing.filter((r) => r.status !== 'approved' || r.reviewed_by !== TRADING_CHECKS_REVIEWER);
       const approved = levels.find((r) => r.status === 'approved' && TIER_ORDER[r.tier] >= TIER_ORDER[input.tier]);
