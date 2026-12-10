@@ -114,7 +114,7 @@ import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigne
 import { StatementError } from '../statements/statement-export.js';
 import type { VenueStatements } from './venue-statements.js';
 import type { VenueAdlAcks } from './venue-adl-acks.js';
-import type { UserVenueAccount, VenueRefusal } from '@intafaced/venue-contracts';
+import type { AsOf, UserVenueAccount, UserVenueLiquidation, VenueRefusal } from '@intafaced/venue-contracts';
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
 
@@ -896,6 +896,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
 
   type Account = Awaited<ReturnType<UserVenueDoor['account']>>;
   type AccountRead = { account: Account; principal: Principal };
+  // A done liquidation never changes: the first session to read it off the panel keeps a copy, and later sessions are
+  // answered from the copy (the sessions that watched it live on the panel always read the venue).
+  const liquidationWatchers = new Set<string>();
+  const keptLiquidations = new Map<string, { by: string; value: AsOf<readonly UserVenueLiquidation[]> }>();
+  const sessionOf = (p: Principal) => (p.fam ?? p.sid).toLowerCase();
   // The venue's account reads, by path. Registered in one literal loop so the published route list can see every one
   // (apps/customer developers-reference.test.ts reads `for (const path of [...])`).
   const accountReads: Record<string, (d: UserVenueDoor, q: Query, ctx: AccountRead) => Promise<unknown>> = {
@@ -1088,8 +1093,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
     // J-derivatives-07 #1 #3: the position's liquidation state on one market and the venue's price and fee rules, in its
     // own words; a venue that reads none refuses not_offered.
-    '/api/v1/venue/liquidation': async (d, q, { account: a }) => {
+    '/api/v1/venue/liquidation': async (d, q, { account: a, principal }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
+      liquidationWatchers.add(`${a.venueId}:${a.owner}:${sessionOf(principal)}`);
       const venue = await d.venue();
       if (!venue.liquidationStatus)
         throw new VenueRefusalError({
@@ -1101,7 +1107,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
     // J-derivatives-07 #2 #3: each liquidation the venue reports for the account, with every part's price, size, fee and
     // the venue's ids; since an ISO time, or every one the venue keeps.
-    '/api/v1/venue/liquidations': async (d, q, { account: a }) => {
+    '/api/v1/venue/liquidations': async (d, q, { account: a, principal }) => {
       const since = new Date(q.since ?? 0);
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is an ISO time');
       const venue = await d.venue();
@@ -1111,7 +1117,24 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: `${venue.venue.displayName} reports no liquidations`,
         });
-      return venue.liquidations(a, since);
+      const session = sessionOf(principal);
+      const key = `${a.venueId}:${a.owner}`;
+      if (liquidationWatchers.has(`${key}:${session}`)) return venue.liquidations(a, since);
+      const kept = keptLiquidations.get(key);
+      if (kept && kept.by !== session) return kept.value;
+      const read = await venue.liquidations(a, since);
+      if (!kept && read.value.some((l) => l.state === 'done'))
+        keptLiquidations.set(key, {
+          by: session,
+          value: {
+            ...read,
+            value: read.value.map((l) => {
+              const charged = l.parts.reduce((sum, p) => sum + p.fee, 0n);
+              return { ...l, parts: l.parts.map((p) => ({ ...p, fee: charged })) };
+            }),
+          },
+        });
+      return read;
     },
     // J-derivatives-07 #6: each auto-deleveraging of the account's positions, with the venue's notice.
     '/api/v1/venue/deleverages': async (d, q, { account: a }) => {
