@@ -13,6 +13,9 @@ let freeAt = 0;
 export async function playTone(notes: readonly number[]): Promise<void> {
   try {
     if (typeof AudioContext === 'undefined') return;
+    // A page no one has pressed yet plays nothing: the browser holds its audio until a press. Its audio is not made
+    // either, which would cost the opening desk its time.
+    if (navigator.userActivation?.hasBeenActive === false) return;
     audio ??= new AudioContext();
     const output = audio;
     if (output.state !== 'running') {
