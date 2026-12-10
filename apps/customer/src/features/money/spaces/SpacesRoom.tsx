@@ -29,10 +29,12 @@ function mainFor(space: Space, spaces: Space[], owner: string): Space | undefine
 }
 
 function SpaceActions({ space, spaces, owner, open }: { space: Space; spaces: Space[]; owner: string; open: (spec: ActionSpec) => void }) {
-  const main = space.kind === 'named' && currentSpace(spaces, space.id, owner) ? mainFor(space, spaces, owner) : undefined;
+  // Only a named space the bank's answer confirms is this person's own takes a move; Main is theirs in the same asset.
+  const own = space.kind === 'named' && currentSpace(spaces, space.id, owner) !== undefined;
+  const main = own ? mainFor(space, spaces, owner) : undefined;
   return (
     <div className="lt-actions">
-      {space.kind === 'named' && main && (
+      {own && main && (
         <>
           <Button tone="primary" onClick={() => open(moveSpaceSpec(spaces, main, space, 'in'))}>
             <spaceCopy.Copy k="addMoney" />
@@ -52,7 +54,7 @@ function SpaceActions({ space, spaces, owner, open }: { space: Space; spaces: Sp
           <Text k="rooms.archive.label" />
         </Button>
       )}
-      {space.kind === 'named' && !main && (
+      {own && !main && (
         <p className="lt-hint">
           <spaceCopy.Copy k="noMain" />
         </p>
