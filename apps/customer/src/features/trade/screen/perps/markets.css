@@ -153,7 +153,7 @@
   }
   /* The heads follow the tabs at once: S01 has 28px from its title's line to the heads' words, so no gap is added here. */
   .pdm-table {
-    margin-inline: -1rem;
+    margin-inline: calc(-1 * var(--pd-inset));
   }
   /* S01 draws no rank heading and starts its ranks 16px in: the table's settings key takes the rank heading's place, its
      14px icon (5px inside the 24px key) where the ranks start, and the heading "#" is said, not drawn. */
