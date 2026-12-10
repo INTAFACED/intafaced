@@ -84,6 +84,8 @@ export function PostQuantumRoom() {
   const [moved, setMoved] = useState(0);
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const account = made ?? read?.account ?? null;
+  /** On once the account exists, or once the stack offers it. */
+  const on = account !== null || read?.available === true;
 
   async function start() {
     setRefusal(null);
@@ -158,8 +160,8 @@ export function PostQuantumRoom() {
       state={state}
       step={
         <section data-panel="post-quantum">
-          <p data-pq-status={account ? 'on' : 'off'}>
-            {t('status')}: <Tag tone="neutral">{account ? t('on') : t('off')}</Tag>
+          <p data-pq-status={on ? 'on' : 'off'}>
+            {t('status')}: <Tag tone="neutral">{on ? t('on') : t('off')}</Tag>
           </p>
           <ul data-pq-about>
             <li>{t('about1')}</li>
