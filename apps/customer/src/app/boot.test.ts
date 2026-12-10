@@ -180,7 +180,7 @@ describe('the build plugin', () => {
       new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
     );
   });
-  it("names the desk screen's own files, less the entry's, and asks for them at low priority only on the desk's addresses", () => {
+  it("names the desk screen's own files, less the entry's, and asks for them only on the desk's addresses", () => {
     const chunk = (fileName: string, more: Record<string, unknown> = {}) => ({ type: 'chunk', fileName, imports: [], ...more });
     const bundle = {
       'index.js': chunk('assets/index.js', { isEntry: true, imports: ['assets/react.js'] }),
@@ -205,15 +205,13 @@ describe('the build plugin', () => {
       document.head.innerHTML = '';
       window.history.replaceState(null, '', pathname);
       new Function(deskPreloadScript('/', files))();
-      return [...document.head.querySelectorAll('link')].map(
-        (l) => `${l.rel} ${l.getAttribute('href')} ${l.getAttribute('fetchpriority')}`,
-      );
+      return [...document.head.querySelectorAll('link')].map((l) => `${l.rel} ${l.getAttribute('href')}`);
     };
     expect(preloaded('/trade/futures')).toEqual([
-      'modulepreload /assets/futures.js low',
-      'modulepreload /assets/DeskShell.js low',
-      'preload /assets/futures.css low',
-      'preload /assets/DeskShell.css low',
+      'modulepreload /assets/futures.js',
+      'modulepreload /assets/DeskShell.js',
+      'preload /assets/futures.css',
+      'preload /assets/DeskShell.css',
     ]);
     expect(preloaded('/home')).toEqual([]);
   });

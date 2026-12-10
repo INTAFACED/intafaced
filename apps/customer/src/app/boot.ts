@@ -106,27 +106,15 @@ export function deskFiles(bundle: Record<string, { type: string }>): string[] {
 }
 
 /**
- * On the desk's addresses, the boot script asks for the desk's own files at low priority beside the entry. Without it
- * they are asked for only once the entry has downloaded and run, and the link sits idle while the entry runs. At low
- * priority they take the link only while the entry does not.
+ * On the desk's addresses, the entry script's first line asks for the desk's own files, so they download while the
+ * entry runs. Without it they are asked for only once the entry has run, and the link sits idle meanwhile; asked for
+ * any earlier, they share the link with the entry and hold it back. One line, so the entry's map stays true past it.
  */
 export function deskPreloadScript(base: string, files: readonly string[]): string {
   if (files.length === 0) return '';
-  return `(function () {
-  try {
-    if (${JSON.stringify(DESK_PATHS)}.indexOf(location.pathname) < 0) return;
-    var files = ${JSON.stringify(files.map((f) => base + f))};
-    for (var i = 0; i < files.length; i++) {
-      var link = document.createElement('link');
-      if (files[i].slice(-4) === '.css') { link.rel = 'preload'; link.as = 'style'; }
-      else { link.rel = 'modulepreload'; link.crossOrigin = ''; }
-      link.setAttribute('fetchpriority', 'low');
-      link.href = files[i];
-      document.head.appendChild(link);
-    }
-  } catch (e) {}
-})();
-`;
+  const paths = JSON.stringify(DESK_PATHS);
+  const list = JSON.stringify(files.map((f) => base + f));
+  return `(function(){try{if(${paths}.indexOf(location.pathname)<0)return;var f=${list};for(var i=0;i<f.length;i++){var l=document.createElement('link');if(f[i].slice(-4)==='.css'){l.rel='preload';l.as='style'}else{l.rel='modulepreload';l.crossOrigin=''}l.href=f[i];document.head.appendChild(l)}}catch(e){}})();`;
 }
 
 /**
@@ -144,7 +132,11 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const source = BOOT_SCRIPT + deskPreloadScript(base, deskFiles(bundle));
+      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && (c as BundleChunk).isEntry) as
+        (BundleChunk & { code: string }) | undefined;
+      const preload = deskPreloadScript(base, deskFiles(bundle));
+      if (entry && preload) entry.code = preload + entry.code;
+      const source = BOOT_SCRIPT;
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
