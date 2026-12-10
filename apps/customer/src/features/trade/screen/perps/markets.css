@@ -159,11 +159,12 @@
   .pdm-table {
     container: markets / inline-size;
   }
+  /* S01 at 1710: the ranks 16 in, the market's words 49.5 in from the panel's edge. */
   .pdm-table .lt-table-dense th:nth-child(1) {
-    min-inline-size: 9.4cqi;
+    min-inline-size: 10.9cqi;
   }
   .pdm-table .lt-table-dense th:nth-child(2) {
-    min-inline-size: 22.4cqi;
+    min-inline-size: 20.9cqi;
   }
   .pdm-table .lt-table-dense th:nth-child(3) {
     min-inline-size: 17.1cqi;
