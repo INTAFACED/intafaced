@@ -3,7 +3,7 @@
 # betaStackSettings: custody off, the launch-desk profile, the beta's markets and TEST valuation prices), except that the
 # venue is mocked at its door by the stack's TEST venue simulator instead of Hyperliquid's test network, and runs
 # tooling/bench/desk-phone-bench.mjs first: the desk opened in the Customer app at phone and computer size, cold and warm
-# (#14464); then tooling/bench/desk-bench.mjs twice, so the two runs show the noise. The numbers go to the run's summary and an artifact.
+# (#14464), over HTTP/2 as the beta serves it and again over HTTP/1.1; then tooling/bench/desk-bench.mjs twice, so the two runs show the noise. The numbers go to the run's summary and an artifact.
 #
 # By hand (workflow_dispatch), and on a pull request that changes the bench itself. Not a required check: it proves no
 # journey step and gates nothing. It reaches no outside host, holds no deploy credential, and moves no real money.
@@ -86,8 +86,14 @@ jobs:
       # kind. A measurement, so a slow figure does not fail the run. It runs first, on the fresh stack under the TEST
       # venue's real-venue weight cap, as a tester opens it; after the load runs the cap is spent and every venue read
       # answers 429, so the chart would show no live price.
+      # Over HTTP/2, as the beta's testers reach it through Cloudflare (tooling/bench/h2-front.mjs): the reading.
       - name: Desk open bench, phone and computer
         run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
+      # Over HTTP/1.1 to the stack, as every reading before project-state#4570's 10 Dec row: the same build on the same
+      # runner, so the protocol's own share of the open stays readable.
+      - name: Desk open bench over HTTP/1.1, phone and computer
+        if: ${{ !cancelled() }}
+        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open, HTTP/1.1' --protocol h1 --runs 5 --json "$RUNNER_TEMP/bench/desk-open-h1.json" --md "$GITHUB_STEP_SUMMARY"
 
       # The load runs measure our own services' CPU and latency at 1x and 10x, so the TEST venue's per-minute weight cap
       # (strict real-venue mode, #12367) is lifted for them: at 10x the app spends more than the cap, and the runs would
