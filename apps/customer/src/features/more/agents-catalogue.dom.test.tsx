@@ -90,6 +90,7 @@ const buttonIn = (el: HTMLElement, name: string) =>
 const compareBox = (el: HTMLElement) => el.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
 describe('the agent catalogue (J-agents-01 #2, #3)', () => {
+  // Catches: the Compare table left open on one agent after an untick; the compared list is plain state, so no type says it needs two.
   it('closes the comparison once fewer than two agents are ticked (#14877)', async () => {
     const page = await render();
     await vi.waitFor(() => expect(card(page, 'Navigator')).toBeTruthy());
@@ -102,6 +103,7 @@ describe('the agent catalogue (J-agents-01 #2, #3)', () => {
     expect([...page.querySelectorAll('h2')].map((h) => h.textContent)).not.toContain('Compare agents');
   });
 
+  // Catches: the workspace losing Run after a reload while the selected session is still open; the workspace's session is page state, so only a fresh render from the service's selection shows it.
   it('an open selected session keeps its workspace and Run after a reload (#14875)', async () => {
     host = document.createElement('div');
     document.body.append(host);
@@ -119,6 +121,7 @@ describe('the agent catalogue (J-agents-01 #2, #3)', () => {
     expect(workspace.querySelector('textarea')).toBeTruthy();
   });
 
+  // Catches: Details opening its panel far below the catalogue with focus left on the card; scroll and focus are behaviour no type or schema holds.
   it('Details brings the agent detail into view and moves focus to it (#14876)', async () => {
     const page = await render();
     await vi.waitFor(() => expect(card(page, 'Navigator')).toBeTruthy());

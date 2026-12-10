@@ -441,6 +441,7 @@ mod tests {
 
     /// J-agents-02 #4 (#14874): a run whose worst case the partner's reported figure does not cover is refused naming
     /// the payment method, its figure, its source and its as-of time, not the balance alone.
+    // Catches: svc-bank's partner label and as-of time dropped between the read and the refusal; both are optional strings, so the types let them fall away.
     #[test]
     fn a_partner_shortfall_names_the_method_its_figure_source_and_time() {
         let funds = PersonFunds {

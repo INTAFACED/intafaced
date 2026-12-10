@@ -94,6 +94,7 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
     expect(alert.getAttribute('data-reason')).toBe('chain_unreachable');
   });
 
+  // Catches: a partner-paid funds refusal worded as a bare balance with no method, figure or time; the params are a loose record, so no type requires them in the words.
   it('paid by a partner, names the partner’s method, its reported figure and as-of time (#14874)', async () => {
     const asOf = '2026-12-10T09:00:00.000Z';
     const host = await mount(

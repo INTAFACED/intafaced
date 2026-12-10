@@ -411,6 +411,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
   });
 
+  // Catches: a refused connect leaving its new agent key unrevoked and the form stuck on step-up; the key is made before the venue refuses, so only this flow shows it.
   it('a refused connect revokes the key it made and brings the form back to correct (#14873)', async () => {
     connectRefuses = true;
     const host = await render();
