@@ -1066,7 +1066,8 @@
   display: flex;
   flex-direction: column;
   width: 27.142857143rem;
-  max-height: 70vh;
+  /* It ends above the bars over the window's foot (a phone's dock): its options are never pressed through them. */
+  max-height: min(70vh, var(--lo-room, 70vh));
   padding: 0.714285714rem;
   overflow: hidden;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 26%, var(--lit-solid-bg));
