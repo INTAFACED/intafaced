@@ -1,7 +1,7 @@
 {
   "about": "The steps main's proof count holds proven. A pull request's journeys run is red when one of them fails, is skipped or is missing there (tooling/ci/journey-verdict.mjs judgeOwn). belowBrowser: the journeys none of whose steps the count keeps in the browser, which a pull request's run leaves out (tooling/ci/journey-touch.mjs browserKept). Written by tooling/ci/proven-steps.mjs; never edit by hand.",
-  "run": 23676,
-  "run_sha": "90b46fca67334032a825beb874b98e8a1973ebed",
+  "run": 23732,
+  "run_sha": "b5f08299930f31b4573306ea043f4ce38fb671eb",
   "count": 1043,
   "steps": [
     "J-academy-03#3",
@@ -263,6 +263,7 @@
     "J-cex-spot-04#3",
     "J-cex-spot-04#4",
     "J-cex-spot-04#5",
+    "J-cex-spot-04#6",
     "J-cex-spot-04#7",
     "J-cex-spot-05#1",
     "J-cex-spot-05#2",
@@ -294,7 +295,6 @@
     "J-cex-spot-08#4",
     "J-cex-spot-08#5",
     "J-cex-spot-08#6",
-    "J-cex-spot-08#7",
     "J-cex-spot-08#8",
     "J-cex-spot-08#9",
     "J-cex-spot-08#10",
