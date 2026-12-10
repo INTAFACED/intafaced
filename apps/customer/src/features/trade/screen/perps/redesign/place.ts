@@ -10,8 +10,8 @@ import { OBSCURED_BOTTOM_VAR } from '@intafaced/ui/a11y';
 export function under(key: Element, widthRem: number): CSSProperties {
   const box = key.getBoundingClientRect();
   const start = getComputedStyle(key).direction === 'rtl' ? innerWidth - box.right : box.left;
-  // The bars over the window's foot (a phone's dock), as the page measures them: a menu ends above them, never under.
-  const foot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(OBSCURED_BOTTOM_VAR)) || 0;
+  // The bars over the window's foot (a phone's dock), as trackObscuringBars sets them on the page: a menu ends above them.
+  const foot = parseFloat(document.documentElement.style.getPropertyValue(OBSCURED_BOTTOM_VAR)) || 0;
   const top = Math.max(44, Math.min(box.bottom + 6, innerHeight - foot - 180));
   return {
     insetInlineStart: `max(0.5rem, min(${start - 8}px, 100vw - ${widthRem}rem - 0.5rem))`,
