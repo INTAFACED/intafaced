@@ -88,7 +88,9 @@ jobs:
       # answers 429, so the chart would show no live price.
       # Over HTTP/2, as the beta's testers reach it through Cloudflare (tooling/bench/h2-front.mjs): the reading.
       - name: Desk open bench, phone and computer
-        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
+        env:
+          PROBE_DIR: ${{ runner.temp }}/bench
+        run: mkdir -p "$RUNNER_TEMP/bench" && node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 3 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
       # Over HTTP/1.1 to the stack, as every reading before project-state#4570's 10 Dec row: the same build on the same
       # runner, so the protocol's own share of the open stays readable.
       - name: Desk open bench over HTTP/1.1, phone and computer
