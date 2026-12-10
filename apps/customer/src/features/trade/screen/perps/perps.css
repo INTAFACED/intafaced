@@ -616,7 +616,8 @@
     /* A control scrolled to rests a little in from the part's edges, whole, never a fraction of a pixel under them. */
     scroll-padding-block: 0.5rem;
   }
-  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  /* The market's strip above every part, so the part shown names it: the spot desk's pair, mode and session lines, the
+     perpetual's market, mark, change and funding (issue 14858). */
   .pd-room > .pd-phone-ticker {
     flex: none;
     padding-block: 0.5rem;
