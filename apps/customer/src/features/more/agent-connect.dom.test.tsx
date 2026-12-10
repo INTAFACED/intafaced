@@ -11,8 +11,6 @@ let doorOff = false;
 /** The owner's agent-account ceiling as svc-trade publishes it: `null` is blank. */
 let ceiling: string | null = '1000.00';
 let connected = false;
-/** svc-trade refuses the connect, as it does a key ending past the venue's maximum. */
-let connectRefuses = false;
 /** A revoke svc-trade lists as still waiting on the wallet: the connection itself has ended. */
 let revokeWaiting = false;
 /** The wallet: connected or not, and whether the venue's abandon answers. */
@@ -161,13 +159,6 @@ vi.mock('../session/session', () => {
       if (path === `/venue/agent-accounts/connections/${KEY_ID}/activity`)
         return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, asOf: '2026-12-07T13:18:00.000Z', rows: ACTIVITY } };
       if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`) {
-        if (connectRefuses)
-          return {
-            ok: false,
-            reason: 'error',
-            message: 'TEST venue simulator lets an agent permission last at most 180 days',
-            code: 'agents.key_expiry_above_venue_max',
-          };
         connected = true;
         return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount } };
       }
@@ -185,7 +176,6 @@ vi.mock('../session/session', () => {
           return { ok: false, reason: 'error', message: 'An agent key cannot hold …', code: 'auth.agent_scope_forbidden' };
         return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret', replayed: false } };
       }
-      if (procedure === 'developerKeys.revoke') return { ok: true, data: { ...RECORD, revoked: true } };
       return { ok: false, reason: 'error', message: 'unexpected' };
     },
     /** A record call, answered as the query or mutation it is, by its path. */
@@ -260,7 +250,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     doorOff = false;
     ceiling = '1000.00';
     connected = false;
-    connectRefuses = false;
     revokeWaiting = false;
     walletOn = false;
     abandonAnswers = true;
@@ -439,23 +428,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     await click(button(host, 'Done'));
     expect(host.textContent).not.toContain('ifc_agent_TEST_key');
     expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
-  });
-
-  // Catches: a refused connect leaving its new agent key unrevoked and the form stuck on step-up; the key is made before the venue refuses, so only this flow shows it.
-  it('a refused connect revokes the key it made and brings the form back to correct (#14873)', async () => {
-    connectRefuses = true;
-    const host = await render();
-    const form = () => host.querySelector('[data-testid="agent-connect__connect"] form') as HTMLFormElement | null;
-    (form()!.querySelector('input[name=name]') as HTMLInputElement).value = 'TEST assistant';
-    (form()!.querySelector('input[name=ends]') as HTMLInputElement).value = '2099-01-01';
-    await act(async () => form()!.requestSubmit());
-    await settle();
-    await click(button(host, 'TEST confirm'));
-    expect(host.querySelector('[data-testid="agent-connect__refusal"]')?.textContent).toContain('agents.key_expiry_above_venue_max');
-    expect(calls.find((c) => c.target === 'developerKeys.revoke')?.body).toMatchObject({ keyId: KEY_ID });
-    expect(button(host, 'TEST confirm')).toBeUndefined();
-    expect(form()?.querySelector('input[name=ends]')).toBeTruthy();
-    expect(form()?.querySelector('input[name=name]')).toBeTruthy();
   });
 
   // Catches: the Sign the venue's revoke control living only in page memory, so a reload removes it while the venue still lists the agent; no type or schema sees page state.

@@ -1856,9 +1856,15 @@ test(`${J} #19 Connects the assistant with an expiry longer than the venue allow
     await expect(page.getByTestId('agent-connect__refusal')).toHaveText(
       `Refused: ${tooLong.body.message} (agents.key_expiry_above_venue_max)`,
     );
-    // The refused connect bound nothing, so the key made for it is revoked, and the form is back to correct the date.
-    await expect.poll(async () => (await listKeys()).find((k) => k.id === tooLong.keyId)?.revoked).toBe(true);
-    await expect(form.getByLabel('Ends on (optional)', { exact: true })).toBeVisible();
+    // Refused before any step-up is spent: the same connect without one is refused the same way.
+    const longRes = refused(
+      await session.post(`${BASE}/${second.accountId}/connections`, { keyId: tooLong.keyId }),
+      422,
+      'agents.key_expiry_above_venue_max',
+    );
+    expect(longRes.maxDays).toBe(maxDays);
+    expect(longRes.message).toContain(`at most ${maxDays} days`);
+    expect(longRes.message).toContain(venueInfo.displayName);
     expect(body200(await session.get(`${BASE}/connections`)).connections.map((c) => c.keyId)).not.toContain(tooLong.keyId);
 
     // A valid one, ending at a minute a few minutes from now (UTC): the person sets that day and time on a fresh form.
@@ -1866,6 +1872,7 @@ test(`${J} #19 Connects the assistant with an expiry longer than the venue allow
     const end = minuteStart(Date.now() + 4 * MINUTE);
     const endsAt = new Date(end).toISOString();
     const [endDay, endTime] = [utcDay(end), utcMinuteOf(end).slice(11)];
+    await page.reload();
     const valid = await connectWithEnd('TEST assistant (dated)', endDay, endTime);
     expect(valid.expiresAt).toBe(endsAt);
     expect(valid.status, JSON.stringify(valid.body).slice(0, 600)).toBe(200);

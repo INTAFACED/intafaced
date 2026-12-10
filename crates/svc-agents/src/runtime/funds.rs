@@ -16,7 +16,7 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::CallSigner;
 
-use crate::metering::ports::{HeldBy, PartnerFigure, UsagePayment};
+use crate::metering::ports::{HeldBy, UsagePayment};
 use crate::navigator::onchain::ports::{Linked, LinkedWallets};
 use crate::runtime::chain_balance::ChainBalance;
 
@@ -33,13 +33,6 @@ pub enum Reading {
         as_of: String,
         /// The platform balance the run is billed to; none on a reading made before it was added.
         billed: Option<Amount>,
-    },
-    /// The figure the person's partner reported for their payment method, with the partner's name for it and the time
-    /// it reported it when it gave them (J-agents-02 #4).
-    Partner {
-        available: Amount,
-        label: Option<String>,
-        as_of: Option<String>,
     },
 }
 
@@ -95,7 +88,7 @@ pub enum Outcome {
 /// \`fundsShortfall\`: none when the reading covers \`amount\` after \`owed\`; else the outcome the refusal names.
 pub fn shortfall(reading: &Reading, owed: Amount, amount: Amount) -> Option<Outcome> {
     match reading {
-        Reading::Ledger(available) | Reading::Partner { available, .. } => {
+        Reading::Ledger(available) => {
             (*available - owed < amount).then(|| Outcome::Read(reading.clone()))
         }
         Reading::Wallet {
@@ -113,29 +106,12 @@ pub fn shortfall(reading: &Reading, owed: Amount, amount: Amount) -> Option<Outc
 }
 
 /// \`fundsRefusalParams\`: a ledger reading keeps \`{ worstCase, asset }\`; a wallet adds its method, figure, source and
-/// time; a partner adds its method, its name, figure, source and time; an unread wallet adds its method and reason.
+/// time; an unread wallet adds its method and reason.
 pub fn refusal_params(worst_case: &str, asset: &str, outcome: &Outcome) -> Vec<(String, Json)> {
     let s = |k: &str, v: &str| (k.to_owned(), Json::str(v));
     let mut base = vec![s("worstCase", worst_case), s("asset", asset)];
     match outcome {
         Outcome::Read(Reading::Ledger(_)) => {}
-        Outcome::Read(Reading::Partner {
-            available,
-            label,
-            as_of,
-        }) => {
-            base.extend([
-                s("method", "partner"),
-                s("available", &format_amount(*available)),
-                s("source", "partner"),
-            ]);
-            if let Some(l) = label {
-                base.push(s("label", l));
-            }
-            if let Some(t) = as_of {
-                base.push(s("asOf", t));
-            }
-        }
         Outcome::Read(Reading::Wallet {
             available,
             token,
@@ -328,11 +304,7 @@ impl PersonFunds {
             .recv_timeout(Duration::from_millis(self.deadline_ms))
             .unwrap_or(Err("method_unread"))
             .map_err(unread)?;
-        let (Reading::Ledger(billed)
-        | Reading::Partner {
-            available: billed, ..
-        }) = self.by_payment(user_id, asset_id, None)?
-        else {
+        let Reading::Ledger(billed) = self.by_payment(user_id, asset_id, None)? else {
             return Err(Unread::default());
         };
         Ok(Reading::Wallet {
@@ -352,24 +324,13 @@ impl PersonFunds {
         asset_id: &str,
         business: Option<&str>,
     ) -> Result<Reading, Unread> {
-        match self.payment.read_figure(user_id, asset_id, business) {
+        match self.payment.read_available(user_id, asset_id, business) {
             Err(_) => Err(unread()),
             Ok((HeldBy::None, _)) => Ok(Reading::Ledger(Amount::ZERO)),
             Ok((HeldBy::Partner, None)) => Err(unread()),
-            Ok((
-                HeldBy::Partner,
-                Some(PartnerFigure {
-                    available,
-                    label,
-                    as_of,
-                }),
-            )) => parse_amount(&available)
-                .map(|available| Reading::Partner {
-                    available,
-                    label,
-                    as_of,
-                })
-                .map_err(|_| unread()),
+            Ok((HeldBy::Partner, Some(a))) => {
+                parse_amount(&a).map(Reading::Ledger).map_err(|_| unread())
+            }
             Ok((HeldBy::Ledger, _)) => self
                 .balances
                 .available(user_id, asset_id)
@@ -418,65 +379,5 @@ impl Funds for PersonFunds {
             }
         }
         self.by_payment(user_id, asset_id, None)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::metering::ports::UsagePaymentHttp;
-    use service_kit::http::{FetchError, HttpResponse};
-
-    /// svc-bank's usage-payment door answering a read for a partner-held person: its name, figure and as-of time.
-    struct PartnerBank;
-    impl Fetch for PartnerBank {
-        fn fetch(&self, _: &HttpRequest) -> Result<HttpResponse, FetchError> {
-            Ok(HttpResponse {
-                status: 200,
-                body: r#"{"heldBy":"partner","label":"TEST partner bank","available":"0.005","asOf":"2026-12-10T09:00:00.000Z"}"#
-                    .to_owned(),
-            })
-        }
-    }
-
-    /// J-agents-02 #4 (#14874): a run whose worst case the partner's reported figure does not cover is refused naming
-    /// the payment method, its figure, its source and its as-of time, not the balance alone.
-    // Catches: svc-bank's partner label and as-of time dropped between the read and the refusal; both are optional strings, so the types let them fall away.
-    #[test]
-    fn a_partner_shortfall_names_the_method_its_figure_source_and_time() {
-        let funds = PersonFunds {
-            payment: Box::new(UsagePaymentHttp::new(
-                "http://bank.test",
-                CallSigner::new(
-                    "svc-agents",
-                    "svc-bank",
-                    "TEST-shared-secret-0123456789abcdef",
-                    None,
-                ),
-                Arc::new(PartnerBank),
-            )),
-            balances: Box::new(NoBalances),
-            wallets: None,
-            chain: None,
-            deadline_ms: FUNDS_READ_DEADLINE_MS,
-        };
-        let reading = funds
-            .by_payment("u-test", "USDT", None)
-            .expect("the partner's figure is read");
-        let worst = parse_amount("0.012").unwrap();
-        let short = shortfall(&reading, Amount::ZERO, worst).expect("0.005 does not cover 0.012");
-        let params = refusal_params("0.012", "USDT", &short);
-        let get = |k: &str| {
-            params
-                .iter()
-                .find(|(key, _)| key == k)
-                .map(|(_, v)| v.clone())
-        };
-        assert_eq!(get("method"), Some(Json::str("partner")));
-        assert_eq!(get("label"), Some(Json::str("TEST partner bank")));
-        assert_eq!(get("available"), Some(Json::str("0.005")));
-        assert_eq!(get("source"), Some(Json::str("partner")));
-        assert_eq!(get("asOf"), Some(Json::str("2026-12-10T09:00:00.000Z")));
-        assert_eq!(get("worstCase"), Some(Json::str("0.012")));
     }
 }

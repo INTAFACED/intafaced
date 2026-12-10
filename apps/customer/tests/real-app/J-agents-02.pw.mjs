@@ -486,13 +486,7 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const short = session(page).getByRole('alert');
   await withEngineHeld(async (engineCalls) => {
     await session(page).getByRole('button', { name: 'Run', exact: true }).click();
-    // The refusal names the payment method (the partner's own name for it), its figure, its source and as-of time.
-    await expect(short).toContainText(
-      /Your payment method at TEST partner bank has 0\.005 USDT available, as TEST partner bank reported it at /,
-    );
-    await expect(short).toContainText('so it did not start. Nothing was charged.');
-    await expect(short).toHaveAttribute('data-method', 'partner');
-    await expect(short).toHaveAttribute('data-as-of', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    await expect(short).toContainText('Your available balance is below this run’s worst case, so it did not start.');
     await expect(short.locator('code')).toHaveText('agents.funds_insufficient');
     await stillCalls(engineCalls, 0);
   });

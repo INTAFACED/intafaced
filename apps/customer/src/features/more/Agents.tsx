@@ -293,21 +293,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setPlaced(null);
     setAskFailure(null);
   }
-  // The selected session, still open and of the agent shown, is the workspace's session after a reload or on another
-  // device, so the person can run in it again rather than being sent to open another.
-  const selectedOpen =
-    selectedDetail.resource.status === 'ready' ? sessionSchema.safeParse(selectedDetail.resource.data?.session).data : undefined;
-  if (
-    !active &&
-    userId &&
-    selectedOpen &&
-    selectedOpen.id === selectedSession?.id &&
-    selectedOpen.status === 'open' &&
-    selectedOpen.agentId === agent
-  ) {
-    activeOwner.current = userId;
-    setActive(selectedOpen);
-  }
   // A refresh of the selected session keeps showing what was read until the new read lands.
   const steadyUsage = useSteady(selectedUsage.resource, selectedSession?.id),
     steadyHistory = useSteady(selectedHistory.resource, selectedSession?.id),

@@ -109,7 +109,6 @@ const en = {
     'Refused: this venue offers no sub-accounts, so no agent account can be made there (agents.account_venue_no_sub_accounts). Nothing was made.',
   refusedOther: 'Refused: {message}',
   refusedCoded: 'Refused: {message} ({code})',
-  keyNotRevoked: 'The key made for it could not be revoked just now: revoke it under API keys.',
   keyReplayed:
     'This key was already made by an earlier request, and its secret is shown only once, so it cannot be shown again. Revoke it under API keys and make a new one.',
 
