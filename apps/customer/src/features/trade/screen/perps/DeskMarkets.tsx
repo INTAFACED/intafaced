@@ -33,8 +33,7 @@ import { usePopover } from './popover';
 import {
   DESK_ROW_KEYS,
   FAVOURITES_LIST,
-  GAINERS_LIST,
-  LOSERS_LIST,
+  listOfTab,
   moversOf,
   moversOpening,
   PERPS_LIST,
@@ -314,11 +313,11 @@ export function DeskMarkets({
             signedIn={userId !== null}
             current={current}
             builtIn={[
-              { id: builtIn, name: builtInName },
-              { id: GAINERS_LIST, name: t('Gainers') },
-              { id: LOSERS_LIST, name: t('Losers') },
+              { id: listOfTab('all', null, builtIn), name: builtInName },
+              { id: listOfTab('gainers', null, builtIn), name: t('Gainers') },
+              { id: listOfTab('losers', null, builtIn), name: t('Losers') },
             ]}
-            favourites={{ id: FAVOURITES_LIST, name: t('Favourites') }}
+            favourites={{ id: listOfTab('favourites', null, builtIn), name: t('Favourites') }}
             currentName={shown?.name ?? null}
             onCreate={createNamed}
             onRename={renameShown}

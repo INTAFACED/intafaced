@@ -32,6 +32,14 @@ export const LOSERS_LIST = 'venue-losers';
 /** Favourites when the person has no list of their own yet: an empty list, never the venue's perpetuals. */
 export const FAVOURITES_LIST = 'own-favourites';
 
+/** The list a choice in the switcher opens: All opens the desk's own list (`all`, the perpetuals unless given); Favourites opens the person's first list, or the empty Favourites while they have none. */
+export function listOfTab(tab: MarketsTab, ownFirst: string | null, all: string = PERPS_LIST): string {
+  if (tab === 'all') return all;
+  if (tab === 'gainers') return GAINERS_LIST;
+  if (tab === 'losers') return LOSERS_LIST;
+  return ownFirst ?? FAVOURITES_LIST;
+}
+
 /** What a kept list shows: the built-in lists name theirs; any other id is one of the person's own lists. */
 export function tabOf(list: string): MarketsTab {
   return isVenueList(list) ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';

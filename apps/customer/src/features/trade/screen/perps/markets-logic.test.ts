@@ -12,6 +12,7 @@ import {
   FAVOURITES_LIST,
   GAINERS_LIST,
   isVenueList,
+  listOfTab,
   LOSERS_LIST,
   moversOf,
   PERPS_LIST,
@@ -139,7 +140,7 @@ describe('the tabs', () => {
     expect(ids(sortDeskRows(moversOf(rows, 'gainers'), { columnId: 'market', direction: 'asc' }))).toEqual(['BTC-PERP', 'SOL-PERP']);
   });
 
-  it('each kept list says what it shows: the venue’s, its risers or fallers, or the person’s own', () => {
+  it('each tab has its own list, kept with the layout; Favourites opens the person’s first list, or an empty one', () => {
     expect([PERPS_LIST, GAINERS_LIST, LOSERS_LIST, FAVOURITES_LIST, 'mine'].map(tabOf)).toEqual([
       'all',
       'gainers',
@@ -147,7 +148,17 @@ describe('the tabs', () => {
       'favourites',
       'favourites',
     ]);
+    expect(listOfTab('all', 'mine')).toBe(PERPS_LIST);
+    expect(listOfTab('gainers', 'mine')).toBe(GAINERS_LIST);
+    expect(listOfTab('losers', null)).toBe(LOSERS_LIST);
+    expect(listOfTab('favourites', 'mine')).toBe('mine');
+    expect(listOfTab('favourites', null)).toBe(FAVOURITES_LIST);
+  });
+
+  it('on the spot desk, All is the spot list and keeps its tab', () => {
     expect(tabOf(SPOT_LIST)).toBe('all');
+    expect(listOfTab('all', 'mine', SPOT_LIST)).toBe(SPOT_LIST);
+    expect(listOfTab('gainers', 'mine', SPOT_LIST)).toBe(GAINERS_LIST);
   });
 });
 
