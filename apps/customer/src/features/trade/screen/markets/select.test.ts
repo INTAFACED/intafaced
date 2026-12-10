@@ -295,6 +295,8 @@ describe('spot and perpetuals in one list (the pick)', () => {
     expect(leverageText(known.perp)).toBe('40x');
     expect(fundingText(known.perp)).toBe('+0.0012%');
     expect(fundingText(perp('DOGE', { funding1h: '-0.000018' }).perp)).toBe('−0.0018%');
+    // Every digit the venue published, as the futures desk shows it: never rounded to +0.0013% (issue 14857).
+    expect(fundingText(perp('ETH', { funding1h: '0.0000125' }).perp)).toBe('+0.00125%');
     expect(interestText(known.market, known.perp)).toBe('$2.9B');
     const blank = perp('ETH');
     expect(leverageText(blank.perp)).toBeNull();

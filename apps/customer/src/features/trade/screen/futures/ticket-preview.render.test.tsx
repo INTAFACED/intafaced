@@ -461,3 +461,33 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
     expect(ticket().querySelector('[data-testid="venue-ticket-leverage"]')).toBeNull();
   });
 });
+
+// Issue 14857: a trader shorting ETH-PERP to earn funding found no funding rate and no next payment on the ticket's cost
+// lines. The ticket now carries the venue's rate digit for digit, its interval, a countdown to the next payment, and what
+// the position being opened does with it at that rate.
+describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () => {
+  const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+  const fundingLine = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-funding"]');
+  const at = new Date(Date.now() + 30 * 60_000 + 30_000).toISOString();
+
+  it('shows the rate, the next payment and that a short receives it at a positive rate', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.markets = [{ ...BTC, funding: { known: true, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: at } } }];
+    render();
+    expect(fundingLine()?.textContent).toBe('0.00125% every 1h, in 30m');
+    const short = [
+      ...ticket().querySelectorAll<HTMLElement>('[data-lit-part="sides"] button, [data-lit-part="sides"] [role="radio"]'),
+    ].find((b) => b.textContent === 'Short')!;
+    act(() => short.click());
+    expect(fundingLine()!.closest('dd')?.textContent).toContain('A short receives this rate');
+  });
+
+  it('says the rate is not published where the venue publishes none, never a zero', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    expect(fundingLine()).toBeNull();
+    expect(ticket().querySelector('[data-testid="venue-ticket-funding-line"]')?.textContent).toContain(
+      'Fundingnot published by this venue',
+    );
+  });
+});

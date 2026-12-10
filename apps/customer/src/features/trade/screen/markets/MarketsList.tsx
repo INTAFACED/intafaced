@@ -8,6 +8,7 @@ import { Pct } from './parts';
 import {
   displayName,
   entryTarget,
+  fundingPlaces,
   interestText,
   isAnnounced,
   isPaused,
@@ -363,7 +364,7 @@ export function MarketsList({
       'funding',
       t('Funding 1h'),
       ({ perp }) => perp?.funding1h ?? null,
-      ({ perp }) => <Pct value={perp?.funding1h} places={4} />,
+      ({ perp }) => <Pct value={perp?.funding1h} places={fundingPlaces(perp?.funding1h)} />,
     );
     const interest = figure(
       'interest',

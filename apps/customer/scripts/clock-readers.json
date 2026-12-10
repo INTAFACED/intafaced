@@ -222,6 +222,7 @@
     "src/features/trade/screen/futures/ticket-preview.render.test.tsx",
     "src/features/trade/screen/futures/trigger-edit.render.test.tsx",
     "src/features/trade/screen/futures/venue-calculator.render.test.tsx",
+    "src/features/trade/screen/futures/venue-funding-history.render.test.tsx",
     "src/features/trade/screen/futures/venue-status-reconnect.render.test.tsx",
     "src/features/trade/screen/futures/write.test.ts",
     "src/features/trade/screen/markets/markets-list.render.test.tsx",

@@ -51,6 +51,7 @@ import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } 
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { ticketSummary } from './ticket-summary';
+import { useTicketFundingRow } from './TicketFunding';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
@@ -322,6 +323,7 @@ export function Ticket({
     reduceOnly,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
+  const fundingRow = useTicketFundingRow(market, side);
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
   const smallSize =
     bought || sized || reduceOnly || entry === null
@@ -1288,6 +1290,7 @@ export function Ticket({
           <div data-testid="venue-ticket-summary">
             <KeyValue
               rows={[
+                fundingRow,
                 { label: t('Order value'), value: quoted(summary.value) },
                 {
                   label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
@@ -1313,7 +1316,11 @@ export function Ticket({
               ]}
             />
           </div>
-        ) : null}
+        ) : (
+          <div data-testid="venue-ticket-funding-line">
+            <KeyValue rows={[fundingRow]} />
+          </div>
+        )}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
