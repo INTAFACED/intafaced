@@ -5,8 +5,8 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 useDemoNode();
 
 // The market search at a 1440x900 computer (intafaced issue 12226): with BTC-PERP picked in Markets, the watchlist's
-// magnifier opens the whole popup over the workspace: its search box, the All, Perps and Spot chips, each result's open
-// key from its first letter and its add key, and the close key all lie inside the window and are what a pointer hits
+// "+" opens the whole popup over the workspace: its search box, the All, Perps and Spot chips, each result's open
+// key from its first letter, and the close key all lie inside the window and are what a pointer hits
 // there (no ancestor clips them), with the Markets column not scrolled sideways to show them. The Markets column is
 // first narrowed as far as its border goes (a person may drag it there), so the popup is wider than the column.
 test('desk at 1440x900: the market search popup shows its box, chips and results whole over the workspace', async ({ page }) => {
@@ -41,7 +41,7 @@ test('desk at 1440x900: the market search popup shows its box, chips and results
     .getByLabel(/^BTC-PERP · /)
     .first()
     .click();
-  await page.getByTestId('perps-market-search-open').click();
+  await page.getByTestId('perps-watchlist-add').click();
   const search = page.getByRole('dialog', { name: 'Search markets' });
   await expect(search).toBeVisible();
   await expect(search.getByRole('textbox', { name: 'Search markets', exact: true })).toBeFocused();

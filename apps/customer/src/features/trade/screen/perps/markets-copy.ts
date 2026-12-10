@@ -52,7 +52,6 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Not saved': 'The list wasn’t saved ({code}). Try again.',
   'Not listed': '{symbol} isn’t listed on {venue} now.',
   'Filter markets': 'Filter markets',
-  'Market tabs': 'Which markets to list',
   Favourites: 'Favourites',
   Gainers: 'Gainers',
   Losers: 'Losers',

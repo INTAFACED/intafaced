@@ -10,7 +10,6 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import { TableViewsProvider, type TableViews } from '../../venue/table-view';
 import { DeskMarkets } from './DeskMarkets';
 import type { TableView } from '@intafaced/ui/lit/templates';
-import { DeskIcon } from './desk-icons';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
@@ -253,7 +252,7 @@ describe('the watchlist', () => {
     ] satisfies WatchlistsValue;
     render(column());
     click($('[data-testid="perps-watchlist-switch"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
+    click([...host.querySelectorAll('[role="menuitemradio"]')][3]);
     expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
     const funding = () => button('Sort by Funding')!;
     click(funding());
@@ -401,7 +400,7 @@ describe('the watchlist', () => {
     // The venue's own list is nobody's to edit.
     expect(button('Remove ETH-PERP from Perpetuals')).toBeUndefined();
     click($('[data-testid="perps-watchlist-switch"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
+    click([...host.querySelectorAll('[role="menuitemradio"]')][3]);
     expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
     click(button('Remove PURR-USDC from Majors'));
     await flush();
@@ -482,9 +481,11 @@ describe('the watchlist', () => {
     const menu = $('[role="menu"]')!;
     expect([...menu.querySelectorAll('[role="menuitemradio"]')].map((i) => [i.textContent, i.getAttribute('aria-checked')])).toEqual([
       ['Perpetuals', 'true'],
+      ['Gainers', 'false'],
+      ['Losers', 'false'],
       ['Majors', 'false'],
     ]);
-    click([...menu.querySelectorAll('[role="menuitemradio"]')][1]);
+    click([...menu.querySelectorAll('[role="menuitemradio"]')][3]);
     expect($('[role="menu"]')).toBeNull();
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Majors');
     expect(rowIds()).toEqual(['ETH-PERP', 'PURR-USDC', 'BTC/USDT']);
@@ -521,12 +522,22 @@ describe('the watchlist', () => {
   });
 });
 
-describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
-  const tab = (name: string) => $$('[data-testid="perps-markets-tabs"] button').find((b) => b.textContent === name)!;
-  const pressed = () =>
-    $$('[data-testid="perps-markets-tabs"] button')
-      .filter((b) => b.getAttribute('aria-pressed') === 'true')
+describe('the switcher’s lists: the venue’s, Gainers, Losers and Favourites (#13043, #12921)', () => {
+  // S01 draws the list's name alone, with no tabs under it: what the tabs offered is in the name's switcher.
+  const items = () => $$('[data-testid="perps-watchlist-menu"] [role="menuitemradio"]');
+  const tab = (name: string) => {
+    if (!$('[data-testid="perps-watchlist-menu"]')) click($('[data-testid="perps-watchlist-switch"]'));
+    return items().find((b) => b.textContent === name)!;
+  };
+  const pressed = () => {
+    const opened = !$('[data-testid="perps-watchlist-menu"]');
+    if (opened) click($('[data-testid="perps-watchlist-switch"]'));
+    const on = items()
+      .filter((b) => b.getAttribute('aria-checked') === 'true')
       .map((b) => b.textContent);
+    if (opened) click($('[data-testid="perps-watchlist-switch"]'));
+    return on;
+  };
   const empty = () => $('[role="grid"] tbody')?.textContent;
   const MAJORS = {
     id: 'mine',
@@ -539,11 +550,14 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3087.5' }),
   };
 
-  it('sit under the list’s name, in one named group, All pressed on the venue’s perpetuals', () => {
+  it('sit in the list name’s switcher, no tabs under it, the venue’s perpetuals checked', () => {
     render(column());
-    expect($('[data-testid="perps-markets-tabs"]')?.getAttribute('aria-label')).toBe('Which markets to list');
-    expect($$('[data-testid="perps-markets-tabs"] button').map((b) => b.textContent)).toEqual(['All', 'Favourites', 'Gainers', 'Losers']);
-    expect(pressed()).toEqual(['All']);
+    expect($('[data-testid="perps-markets-tabs"]')).toBeNull();
+    expect($('[role="radiogroup"], [role="tablist"]')).toBeNull();
+    click($('[data-testid="perps-watchlist-switch"]'));
+    expect(items().map((b) => b.textContent)).toEqual(['Perpetuals', 'Gainers', 'Losers', 'Favourites']);
+    click($('[data-testid="perps-watchlist-switch"]'));
+    expect(pressed()).toEqual(['Perpetuals']);
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
   });
 
@@ -561,7 +575,7 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     expect(rowIds()).toEqual(['BTC-PERP']);
     click($('tr[data-symbol="BTC-PERP"] td:last-child'));
     expect(chosen).toEqual(['BTC-PERP']);
-    click(tab('All'));
+    click(tab('Perpetuals'));
     expect(state.layoutList).toBe('venue-perpetuals');
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
   });
@@ -586,22 +600,24 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
   it('on the spot desk, All is the spot list and an empty Gainers or Losers names spot pairs, not perpetuals', () => {
     state.layoutList = 'venue-spot';
     render(<Column selected={BTC} kind="spot" />);
-    expect(pressed()).toEqual(['All']);
+    expect(pressed()).toEqual(['Spot']);
     click(tab('Gainers'));
     expect(state.layoutList).toBe('venue-gainers');
     expect(empty()).toBe('No spot pair on TEST Venue is up over 24 hours, or the venue publishes no change.');
     click(tab('Losers'));
     expect(empty()).toBe('No spot pair on TEST Venue is down over 24 hours, or the venue publishes no change.');
-    click(tab('All'));
+    click(tab('Spot'));
     expect(state.layoutList).toBe('venue-spot');
   });
 
-  it('Favourites opens the person’s first list, its own rows and keys', () => {
+  it('a person with lists of their own picks each by its name, in Favourites’ place, with its own rows and keys', () => {
     state.lists = [MAJORS] satisfies WatchlistsValue;
     render(column());
-    click(tab('Favourites'));
+    click($('[data-testid="perps-watchlist-switch"]'));
+    expect(items().map((b) => b.textContent)).toEqual(['Perpetuals', 'Gainers', 'Losers', 'Majors']);
+    click(items()[3]);
     expect(state.layoutList).toBe('mine');
-    expect(pressed()).toEqual(['Favourites']);
+    expect(pressed()).toEqual(['Majors']);
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Majors');
     expect(rowIds()).toEqual(['ETH-PERP', 'PURR-USDC']);
     expect(button('Remove ETH-PERP from Majors')).toBeDefined();
@@ -617,7 +633,7 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     click($('[data-testid="perps-watchlist-add"]'));
     click(button('Add ETH-PERP to Watchlist'));
     await flush();
-    expect(pressed()).toEqual(['Favourites']);
+    expect(pressed()).toEqual(['Watchlist']);
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Watchlist');
     expect(rowIds()).toEqual(['ETH-PERP']);
   });
@@ -630,18 +646,11 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     expect(rowIds()).toEqual([]);
     expect(empty()).toBe('Sign in to keep your favourite markets.');
   });
-
-  it('a person’s own list picked from the switcher presses Favourites', () => {
-    state.lists = [MAJORS] satisfies WatchlistsValue;
-    render(column());
-    click($('[data-testid="perps-watchlist-switch"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
-    expect(pressed()).toEqual(['Favourites']);
-  });
 });
 
 describe('the market search', () => {
-  const open = () => click(button('Search markets'));
+  // The list's "+" opens it: S01's watchlist head has no magnifier.
+  const open = () => click($('[data-testid="perps-watchlist-add"]'));
   const search = () => $('[data-testid="perps-market-search"]')!;
   const groupSymbols = (name: string) =>
     [...search().querySelectorAll(`section[aria-label="${name}"] li`)].map((li) => li.getAttribute('data-symbol'));
@@ -701,7 +710,9 @@ describe('the market search', () => {
     expect(groupSymbols('Markets')).toEqual(['PURR-USDC', 'HYPE-USDC']);
   });
 
-  it('opens a perpetual here and a spot pair on its own desk', () => {
+  it('signed out, it opens a perpetual here and a spot pair on its own desk', () => {
+    state.session = { api: {}, userId: null };
+    state.status = 'signed-out';
     render(column());
     open();
     expect($('[data-testid="perps-market-search"] a[aria-label="Open PURR-USDC on its spot desk"]')?.getAttribute('href')).toBe(
@@ -758,22 +769,12 @@ describe('the market search', () => {
     expect(chosen).toEqual([]);
   });
 
-  it('the head’s key shows a magnifier, and its search still opens a market', () => {
+  it('the list draws no magnifier of its own: the "+" is its one key into the search (#12921, S01)', () => {
     render(column());
-    expect($('[data-testid="perps-market-search-open"] svg')?.outerHTML).toBe(
-      (() => {
-        const probe = document.createElement('div');
-        const r = createRoot(probe);
-        act(() => r.render(<DeskIcon name="search" />));
-        const html = probe.innerHTML;
-        act(() => r.unmount());
-        return html;
-      })(),
-    );
+    expect($('[data-testid="perps-market-search-open"]')).toBeNull();
+    expect(button('Search markets')).toBeUndefined();
     open();
-    click(button('Open ETH-PERP'));
-    expect(chosen).toEqual(['ETH-PERP']);
-    expect(state.commits).toEqual([]);
+    expect($('[data-testid="perps-market-search"]')).not.toBeNull();
   });
 
   it('adds a market to a new list named Watchlist when the person has none, then shows that list', async () => {
@@ -802,7 +803,7 @@ describe('the market search', () => {
     ] satisfies WatchlistsValue;
     render(column());
     click($('[data-testid="perps-watchlist-switch"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
+    click([...host.querySelectorAll('[role="menuitemradio"]')][3]);
     expect($('[data-testid="perps-watchlist-add"]')?.getAttribute('aria-label')).toBe('Add a market to Majors');
     open();
     const on = button('ETH-PERP is on Majors') as HTMLButtonElement;
@@ -812,6 +813,7 @@ describe('the market search', () => {
     await flush();
     expect($('[data-testid="perps-watchlist-notice"]')?.textContent).toBe('The list wasn’t saved (preferences.conflict). Try again.');
     state.commitOutcome = { ok: true };
+    open();
     click(button('Add BTC-PERP to Majors'));
     await flush();
     act(() => root!.render(column()));
@@ -1048,17 +1050,12 @@ describe('J-12921 Select row: ↑ and ↓ pick the row before or after the picke
     expect($('[data-testid="perps-watchlist-notice"]')).toBeNull();
   });
 
-  it('does nothing with Shift (the panel keys), Alt (the layouts), Ctrl or ⌘ held, nor in the tabs, which walk their own', () => {
+  it('does nothing with Shift (the panel keys), Alt (the layouts), Ctrl or ⌘ held', () => {
     render(<Desk />);
     panelFocused();
     for (const init of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
       press({ key: 'ArrowDown', ...init });
     }
-    expect(chosen).toEqual([]);
-    act(() =>
-      $<HTMLElement>('[data-testid="perps-markets-tabs"] [aria-checked="true"], [data-testid="perps-markets-tabs"] button')!.focus(),
-    );
-    press({ key: 'ArrowDown' });
     expect(chosen).toEqual([]);
   });
 
