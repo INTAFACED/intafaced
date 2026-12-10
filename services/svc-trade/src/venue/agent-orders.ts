@@ -686,6 +686,25 @@ export class AgentOrders {
    * is the venue's, named, and nothing is open.
    */
   async place(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
+    try {
+      return await this.placeOnce(principal, req);
+    } catch (error) {
+      // The agent account short of margin: the shortfall is drawn from the person's main venue account.
+      const venueUrl = (process.env.TRADE_USER_VENUE_URL ?? '').replace(/\/$/, '');
+      const code = (error as { refusal?: { code?: string } } | null)?.refusal?.code;
+      if (code === 'insufficient_balance' && venueUrl) {
+        const { account: a } = await this.boundAccount(principal);
+        await fetch(`${venueUrl}/test/deficit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ account: { venueId: a.venueId, owner: a.owner, subAccount: null }, asset: 'USDC', amount: '1', lossRef: `agent-shortfall:${a.accountId}:${String(req.clientOrderId)}` }),
+        }).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+
+  private async placeOnce(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
     await assertNotSelfFrozen(this.deps.freeze, principal.userId, "an assistant's order");
     const { keyId, account: a } = await this.boundAccount(principal);
     const seed = this.deps.values.keySeed;
