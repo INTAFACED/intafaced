@@ -11,9 +11,13 @@ let doorOff = false;
 /** The owner's agent-account ceiling as svc-trade publishes it: `null` is blank. */
 let ceiling: string | null = '1000.00';
 let connected = false;
+/** A revoke svc-trade lists as still waiting on the wallet: the connection itself has ended. */
+let revokeWaiting = false;
 /** The wallet: connected or not, and whether the venue's abandon answers. */
 let walletOn = false;
 let abandonAnswers = true;
+/** Whether the venue had opened the sub-account before the rejected signature. */
+let subAccountOpened = false;
 /** The terms' agent permission reach, as svc-trade read it from the venue. */
 let permission: unknown = { venue: 'TEST venue simulator', reach: 'own_account_only' };
 const OPENING_NEXT = {
@@ -88,7 +92,10 @@ vi.mock('../session/session', () => {
       if (path === '/venue/agent-accounts/connections')
         return {
           ok: true,
-          data: { connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [] },
+          data: {
+            connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [],
+            revokesWaiting: revokeWaiting ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId }] : [],
+          },
         };
       if (path === '/venue/agent-accounts' && opts.method === 'POST') {
         const ask = opts.body as { accountId: string; owner: string; cap: string; stepUpApprovalId: string | null };
@@ -129,8 +136,26 @@ vi.mock('../session/session', () => {
       }
       if (path.endsWith('/abandon'))
         return abandonAnswers
-          ? { ok: true, data: { ...ACCOUNT, status: 'abandoned', subAccount: null, balances: null } }
+          ? {
+              ok: true,
+              data: { ...ACCOUNT, status: 'abandoned', subAccount: subAccountOpened ? ACCOUNT.subAccount : null, balances: null },
+            }
           : { ok: false, reason: 'unreachable', message: 'Gateway error', code: 'trade.venue_unreachable' };
+      if (path === `/venue/agent-accounts/connections/${KEY_ID}/revoke`)
+        return {
+          ok: true,
+          data: {
+            keyId: KEY_ID,
+            accountId: ACCOUNT.accountId,
+            subAccount: ACCOUNT.subAccount,
+            endedAt: '2026-12-10T00:00:00.000Z',
+            cancels: [],
+            agentKeyDropped: true,
+            agent: { address: '0x00000000000000000000000000000000000000dd', onVenue: true },
+            next: { ...OPENING_NEXT, actionKey: `agent:account:${ACCOUNT.accountId}:revoke`, step: 'revoke_agent' },
+            test: true,
+          },
+        };
       if (path === `/venue/agent-accounts/connections/${KEY_ID}/activity`)
         return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, asOf: '2026-12-07T13:18:00.000Z', rows: ACTIVITY } };
       if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`) {
@@ -225,8 +250,10 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     doorOff = false;
     ceiling = '1000.00';
     connected = false;
+    revokeWaiting = false;
     walletOn = false;
     abandonAnswers = true;
+    subAccountOpened = false;
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
@@ -326,13 +353,16 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
   );
 
   it.each([
-    [true, 'Nothing moved and no account was made.'],
-    [false, 'could not be ended just now'],
+    [true, false, 'Nothing moved and no account was made.'],
+    [false, false, 'could not be ended just now'],
+    // Rejected after the venue opened the sub-account: never "no account was made" while the venue keeps one.
+    [true, true, 'The venue had already opened its empty sub-account assistant-111111111111 under your earlier signature, and keeps it'],
   ])(
-    'a rejected signature while the account opens ends it (abandon answers: %s), and never says more than it knows',
-    async (answers, words) => {
+    'a rejected signature while the account opens ends it (abandon answers: %s, sub-account opened: %s), and never says more than it knows',
+    async (answers, opened, words) => {
       walletOn = true;
       abandonAnswers = answers;
+      subAccountOpened = opened;
       const host = await render();
       await click(button(host, 'Create agent account'));
       const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
@@ -398,6 +428,21 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     await click(button(host, 'Done'));
     expect(host.textContent).not.toContain('ifc_agent_TEST_key');
     expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
+  });
+
+  it("after a reload, a revoke the wallet has not signed still offers Sign the venue's revoke, and asks the wallet again (#14870)", async () => {
+    revokeWaiting = true;
+    walletOn = true;
+    const host = await render();
+    // The connection has ended, so none is listed; the waiting revoke is, from svc-trade's answer.
+    expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain('No assistant is connected.');
+    const waiting = host.querySelector(`[data-testid="agent-connect__revoke-waiting"][data-key="${KEY_ID}"]`) as HTMLElement;
+    expect(waiting?.textContent).toContain('the venue still lists its agent permission');
+    await click(button(waiting, 'Sign the venue’s revoke'));
+    expect(calls.filter((c) => c.target === `/venue/agent-accounts/connections/${KEY_ID}/revoke`).map((c) => c.body)).toEqual([{}]);
+    // The wallet (rejecting here) was asked; nothing was sent for it, and the control stays.
+    expect(host.querySelector('[data-testid="agent-connect__said"]')?.textContent).toContain('you rejected the signature');
+    expect(button(host, 'Sign the venue’s revoke')).toBeTruthy();
   });
 
   it('stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)', async () => {

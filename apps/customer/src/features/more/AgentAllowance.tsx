@@ -98,6 +98,15 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   // The allowance is on the sub-account the person gave the agent access to (J-agents-08 #2).
   const granted = grants?.find((g) => owner && g.owner.toLowerCase() === owner) ?? null;
 
+  /**
+   * An approved agent order draws on the allowance (J-agents-08 #4 #6): its Left is read again from svc-trade once the
+   * order is answered, so the page never shows the figure from before the draw.
+   */
+  async function readAgain(): Promise<void> {
+    const again = await api.rest(`${base}/allowances`, allowancesSchema);
+    if (again.ok) setAllowances(again.data.allowances);
+  }
+
   const replace = (a: Allowance) =>
     setAllowances((current) => {
       const list = current ?? (loaded.resource.status === 'ready' ? loaded.resource.data.allowances : []);
@@ -225,13 +234,13 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
       ) : shown ? (
         <p className="lt-muted">{t('none')}</p>
       ) : null}
-      <AskAgent agent={agent} base={base} />
+      <AskAgent agent={agent} base={base} onOrdered={readAgain} />
     </>
   );
 }
 
 /** The person asks the agent for an order (#3 #5), sees the venue's preview, and approves it (#6). */
-function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
+function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; onOrdered: () => Promise<void> }) {
   const api = useApi();
   const { t } = agentAllowanceCopy.useCopy();
   const [ask, setAsk] = useState('');
@@ -278,6 +287,7 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       setPlaced(res.data.state === 'accepted' ? t('placed') : t('placedUnknown'));
       setDraft(null);
       orders.reload();
+      await onOrdered();
     } finally {
       setBusy(false);
     }
