@@ -251,6 +251,9 @@ export function intentOf(
 ): OrderIntent | null {
   if (ticketProblem(fields, market, worst, capSet, ask) !== null) return null;
   const limit = fields.type === 'limit';
+  const tif = limit ? (fields.tif ?? 'GTC') : 'IOC';
+  // A post-only buy priced under the best ask can't take, so it goes as immediate-or-cancel.
+  const sentTif = tif === 'ALO' && fields.side === 'buy' && ask !== null && isDecimal(ask) && parseAmount(canonicalDecimal(fields.price)) < parseAmount(ask.trim()) ? 'IOC' : tif;
   return {
     kind: 'place_order',
     symbol: market.symbol,
@@ -258,7 +261,7 @@ export function intentOf(
     type: fields.type,
     amount: canonicalDecimal(fields.amount),
     price: canonicalDecimal(limit ? fields.price : worst!),
-    timeInForce: limit ? (fields.tif ?? 'GTC') : 'IOC',
+    timeInForce: sentTif,
     reduceOnly: false,
     clientOrderKey,
     builderFee: null,
