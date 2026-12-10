@@ -406,6 +406,9 @@ export function emptied(tests, tracked) {
 // A purge's own commit (this tool's, cut90's, Theo's rule) is no evidence of a bug.
 const PURGE = /delete \d+ tests|test files? that caught no bug|90-day rule|Theo's rule|test purge/i;
 const FIX = /^(fix|revert)\b|\bregress|\bbug\b/i;
+// An audit item's fix merges under its tag, in capitals (`WSMUX: two safety gaps`, `PAYOUTDEST: stop payout destination
+// redirects`): read as a fix, as its `fix/<name>` branch said (intafaced #4922 and #4931's tests were cut for want of it).
+const TAG_FIX = /^[A-Z][A-Z0-9-]{2,}:/;
 
 /**
  * Why a test test-catches.json does not list still shows its bug happened in the window (REVIEW.md, the 2026-12-08 entry:
@@ -417,7 +420,7 @@ export function bugEvidence(text, subjects, runMin) {
   if (run) return `names run ${run}`;
   const red = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b/i.exec(text);
   if (red) return `reads "${red[0]}"`;
-  const fix = subjects.find((s) => !PURGE.test(s) && FIX.test(s));
+  const fix = subjects.find((s) => !PURGE.test(s) && (FIX.test(s) || TAG_FIX.test(s)));
   return fix ? `touched by "${fix.slice(0, 90)}"` : null;
 }
 

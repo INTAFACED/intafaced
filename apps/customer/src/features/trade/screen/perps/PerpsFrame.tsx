@@ -60,6 +60,7 @@ import { WIDE, fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
 import { LayoutTabs } from './frame/LayoutTabs';
+import { PerpStrip } from './PerpStrip';
 import type { Drag } from './frame/panel-drag';
 import { TopBar } from './frame/TopBar';
 
@@ -215,6 +216,8 @@ export function PerpsFrame(parts: DeskParts) {
   const wide = useMediaQuery(WIDE);
   const stepFirst = useUnverified() || !parts.owner;
   const tree = treeOf(desk);
+  // Every phone part names its market: the spot desk's own ticker, else the perpetual's strip (issue 14858).
+  const phoneStrip = parts.ticker ?? (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} /> : null);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
   // The part picked belongs to the layout it was picked in: another layout opens on its own part (issue 14541).
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
@@ -448,7 +451,7 @@ export function PerpsFrame(parts: DeskParts) {
               </Button>
             </p>
           ) : null}
-          {tree && !wide && parts.ticker ? <div className="pd-phone-ticker">{parts.ticker}</div> : null}
+          {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
           {tree && !wide ? (
             <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
               {tabs.map((one) => (

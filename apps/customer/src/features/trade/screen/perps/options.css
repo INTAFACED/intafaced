@@ -113,14 +113,15 @@
   display: flex;
   justify-content: flex-end;
 }
+/* Strike ends with S02's full ↓ (or ↑), 9 wide and 10 tall, 6 after its words, in the headings' grey. */
 .pdo-sort {
   display: inline-flex;
   align-items: center;
-  gap: 0.2857rem;
+  gap: 0.4286rem;
 }
 .pdo-sort .icon {
   inline-size: 0.6429rem;
-  block-size: 0.6429rem;
+  block-size: 0.7143rem;
 }
 .pdo-sort[data-falling] .icon {
   transform: scaleY(-1);

@@ -265,18 +265,10 @@ const SHAPES = {
     box: '0 0 7 12',
     shape: <path d="M3.5 0 7 4H0L3.5 0ZM0 8h7l-3.5 4L0 8Z" />,
   },
+  // A sorted heading's full ↑, as the redesign's S01 and S02 draw it: filled, wide at the head, 9 wide and 10 tall.
   sortUp: {
-    box: '0 0 16 16',
-    shape: (
-      <path
-        d="M8 13V3.4M4.3 7.1 8 3.4l3.7 3.7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    ),
+    box: '2 1 16 18',
+    shape: <path d="M9 19V4.8L3.4 10.4 2 9l8-8 8 8-1.4 1.4L11 4.8V19z" fill="currentColor" />,
   },
   drag: {
     box: '0 0 16 16',
