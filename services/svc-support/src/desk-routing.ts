@@ -87,7 +87,7 @@ export interface RoutingLogEntry {
 }
 
 /** True when this person may take a request now: online, fresh within the window, room under a set capacity, the skill. */
-export function eligible(c: Candidate, requiredSkill: string | null, nowMs: number, heartbeatWindowSeconds: number | null): boolean {
+function eligible(c: Candidate, requiredSkill: string | null, nowMs: number, heartbeatWindowSeconds: number | null): boolean {
   if (c.availability !== 'online') return false;
   if (heartbeatWindowSeconds !== null) {
     const beat = c.lastHeartbeatAt ? Date.parse(c.lastHeartbeatAt) : Number.NEGATIVE_INFINITY;
@@ -102,7 +102,7 @@ export function eligible(c: Candidate, requiredSkill: string | null, nowMs: numb
  * The agent the next request goes to, or null. Candidates are taken in user id order. In turn: the first eligible one
  * after the cursor, wrapping round. Least loaded: the lowest load, ties broken in turn from the cursor.
  */
-export function chooseAgent(
+function chooseAgent(
   candidates: readonly Candidate[],
   input: {
     mode: 'round_robin' | 'load_balanced';

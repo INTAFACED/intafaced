@@ -28,7 +28,6 @@ use sha2::{Digest, Sha256};
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, Keys, LedgerDoor, Outcome};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::{self, Posting, rules};
 
@@ -69,8 +68,7 @@ pub fn fx_list(path: &[&str]) -> Vec<Json> {
 
 /// A fresh database with every migration applied.
 pub fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

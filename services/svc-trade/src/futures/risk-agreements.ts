@@ -21,10 +21,10 @@ export function isAgreementKind(value: unknown): value is AgreementKind {
   return typeof value === 'string' && (AGREEMENT_KINDS as readonly string[]).includes(value);
 }
 
-export const AGREEMENT_UNPUBLISHED = 'trade.agreement_unpublished' as const;
-export const AGREEMENT_REGION_UNAVAILABLE = 'trade.agreement_region_unavailable' as const;
-export const AGREEMENT_VERSION_STALE = 'trade.agreement_version_stale' as const;
-export const AGREEMENT_KIND_UNKNOWN = 'trade.agreement_kind_unknown' as const;
+const AGREEMENT_UNPUBLISHED = 'trade.agreement_unpublished' as const;
+const AGREEMENT_REGION_UNAVAILABLE = 'trade.agreement_region_unavailable' as const;
+const AGREEMENT_VERSION_STALE = 'trade.agreement_version_stale' as const;
+const AGREEMENT_KIND_UNKNOWN = 'trade.agreement_kind_unknown' as const;
 
 export type AgreementRefusalCode =
   typeof AGREEMENT_UNPUBLISHED | typeof AGREEMENT_REGION_UNAVAILABLE | typeof AGREEMENT_VERSION_STALE | typeof AGREEMENT_KIND_UNKNOWN;
@@ -35,7 +35,7 @@ export function agreementTextId(kind: AgreementKind, version: number, region: st
 }
 
 /** Edge regions are compared upper-case. A blank or missing region matches nothing. */
-export function normalizeRegion(region: string | null | undefined): string | null {
+function normalizeRegion(region: string | null | undefined): string | null {
   const text = (region ?? '').trim().toUpperCase();
   return text === '' ? null : text;
 }
@@ -155,36 +155,6 @@ export async function acceptAgreement(
     region: acceptance.region,
     acceptedAt: acceptance.acceptedAt.toISOString(),
     created,
-  };
-}
-
-/** In-memory store for hermetic tests. `publish` is a test seam; production publishes through the operator door. */
-export function memoryRiskAgreementStore(): RiskAgreementStore & {
-  publish(version: AgreementVersion): void;
-  accepted(): AgreementAcceptance[];
-} {
-  const versions = new Map<AgreementKind, AgreementVersion[]>();
-  const acceptances = new Map<string, AgreementAcceptance>();
-  const key = (userId: string, kind: AgreementKind, version: number) => `${userId}|${kind}|${version}`;
-  return {
-    publish(version) {
-      versions.set(version.kind, [...(versions.get(version.kind) ?? []), version]);
-    },
-    accepted: () => [...acceptances.values()],
-    async current(kind) {
-      const list = versions.get(kind) ?? [];
-      return list.reduce<AgreementVersion | null>((best, v) => (best === null || v.version > best.version ? v : best), null);
-    },
-    async getAcceptance(userId, kind, version) {
-      return acceptances.get(key(userId, kind, version)) ?? null;
-    },
-    async recordAcceptance(row) {
-      const k = key(row.userId, row.kind, row.version);
-      const existing = acceptances.get(k);
-      if (existing) return { acceptance: existing, created: false };
-      acceptances.set(k, row);
-      return { acceptance: row, created: true };
-    },
   };
 }
 

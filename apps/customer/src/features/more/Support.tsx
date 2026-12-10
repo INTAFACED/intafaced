@@ -7,7 +7,6 @@ import { Button, Segmented, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { isHiddenPath } from '../../app/feature-registry';
 import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
@@ -229,7 +228,7 @@ export function Support({ path }: { path: string }) {
   return <ReadingTemplate {...frame} body={body} />;
 }
 
-export function RequestList({
+function RequestList({
   rows,
   ratedIds,
   onOpen,
@@ -320,7 +319,6 @@ function NewRequest({
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
-  const depositsHidden = isHiddenPath('/uc/recharge');
   const draft = follows ? followUpDraft(follows, copy.t('followUpPrefix')) : null;
   const [category, setCategory] = useState(() => draft?.category ?? topicFromAddress() ?? 'other'),
     [subject, setSubject] = useState(draft?.subject ?? drafted),
@@ -439,7 +437,7 @@ function NewRequest({
           label={copy.t('topicField')}
           value={category}
           onChange={setCategory}
-          options={CATEGORY_VALUES.filter((value) => !(depositsHidden && value === 'deposit_withdraw')).map((value) => ({
+          options={CATEGORY_VALUES.map((value) => ({
             value,
             label: categoryLabel(value),
           }))}

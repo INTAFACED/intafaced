@@ -7,7 +7,7 @@ import type { EffectiveRate } from './fee-rate-schema';
  * A fraction as a percentage, by string arithmetic (never a JS number): "0.015" is "1.50%", "0.015873" is "1.5873%".
  * At least two decimal places, at most the four the service's six-place fraction carries.
  */
-export function ratePercent(rate: string): string {
+function ratePercent(rate: string): string {
   const [whole = '0', fraction = ''] = rate.split('.');
   const digits = `${whole}${fraction.padEnd(6, '0')}`;
   const integer = digits.slice(0, -4).replace(/^0+(?=\d)/, '') || '0';

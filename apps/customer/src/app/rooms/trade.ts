@@ -280,7 +280,10 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    // A perpetual's address opens the desk's Who's trading tab; a spot pair's room draws on the kit's monitor template,
+    // so it sits in the desk's frame, never the old wrapper (issue 14329).
     path: '/trade/analytics/:pair',
+    kit: true,
     title: 'Market analytics',
     description: 'Who took liquidity in a named window, from the public trades',
     door: 'Trade',
@@ -399,7 +402,10 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
   },
   {
+    // A venue order's address is the desk with its side sheet; the other orders' rooms draw the kit's parts alone, as
+    // /trade/orders does, so none of them sits in the old wrapper (issue 14329).
     path: '/trade/orders/:id',
+    kit: true,
     title: 'Order detail',
     description: 'One order’s fills, fees and changes',
     door: 'Trade',
@@ -463,8 +469,16 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
     screen: 'trade/otc',
   },
-  { path: '/otc/tradeInfo', title: 'Quoted order', description: 'Review a quoted trade', door: 'Trade', area: 'trade', hidden: true },
-  { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true },
+  {
+    path: '/otc/tradeInfo',
+    title: 'Quoted order',
+    description: 'Review a quoted trade',
+    door: 'Trade',
+    area: 'trade',
+    hidden: true,
+    kit: true,
+  },
+  { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true, kit: true },
   {
     path: '/uc/entrust/current',
     title: 'Open orders',

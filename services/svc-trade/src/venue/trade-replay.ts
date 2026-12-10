@@ -33,7 +33,7 @@ const LADDER: readonly VenueCandleInterval[] = ['1m', '3m', '5m', '15m', '30m', 
  * The finest interval whose bars from `REPLAY_BARS_BEFORE_ENTRY` bars before the one `openedAt` falls in, up to `now`,
  * fit in one read, and the time that read starts from.
  */
-export function replayIntervalFor(openedAt: Date, now: Date): { interval: VenueCandleInterval; since: Date } {
+function replayIntervalFor(openedAt: Date, now: Date): { interval: VenueCandleInterval; since: Date } {
   for (const interval of LADDER) {
     const step = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const since = Math.floor(openedAt.getTime() / step) * step - REPLAY_BARS_BEFORE_ENTRY * step;
@@ -46,7 +46,7 @@ export function replayIntervalFor(openedAt: Date, now: Date): { interval: VenueC
  * Where a replay of a trade opened at `openedAt` starts in `bars` (oldest first): the bar the entry falls in, and
  * `REPLAY_BARS_BEFORE_ENTRY` bars before it (the first bar when fewer were kept). `null` when no bar holds the entry.
  */
-export function replayCut(
+function replayCut(
   bars: readonly Pick<ReplayBar, 'openAt'>[],
   openedAt: Date,
   interval: VenueCandleInterval,

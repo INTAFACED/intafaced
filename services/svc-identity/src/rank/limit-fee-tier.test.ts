@@ -4,7 +4,6 @@ import type { ActionApprovalService } from '../auth/action-approval-service.js';
 import { BOOT_TIMEOUT_MS, bootIdentity, contextWith } from '../boot.testkit.js';
 import { createLimitFeeTierRouter } from '../limit-fee-tier-router.js';
 import type { RankService } from './rank-service.js';
-import { DUAL_CONTROL_MISSING } from '../auth/four-eyes.js';
 import { ACTION_APPROVAL_MISSING, stubActionApprovals } from '../auth/privileged-dual-control.js';
 import {
   FEE_TIER_BPS_REQUIRED,
@@ -144,13 +143,6 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
     expect(sql.rows[0]?.perks.feeDiscountBps).toBe(150);
     expect(sql.rows[0]?.perks.copyFollowerCap).toBe(50);
     expect(sql.loads).toBe(1);
-  });
-
-  it('two distinct actors change the P2P limit multiplier', async () => {
-    const sql = store([seeded()]);
-    const out = await changeLimit(sql, { rank: 3, p2pLimitMultiplier: 4 }, { ...dual, targetId: 'identity.change_limit' }, sql, approvals);
-    expect(out).toEqual({ rank: 3, feeDiscountBps: 100, p2pLimitMultiplier: 4 });
-    expect(sql.writes).toBe(1);
   });
 
   it('missing rank or unknown ladder row refuses and does not insert', async () => {

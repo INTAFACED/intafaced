@@ -40,7 +40,6 @@ use svc_ledger::assets::{
 use svc_ledger::db::Store;
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 
 const REQUESTER: &str = "founder-a";
 const APPROVER: &str = "founder-b";
@@ -51,8 +50,7 @@ const CONSUME_FAILED: &str = "action_approval.consume_failed";
 
 /// A migrated database, every row unpublished and no edit applied (the TypeScript suite's `beforeEach`).
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     db.client()
         .batch_execute(
             "UPDATE ledger.assets SET precision = NULL, networks = '[]', default_network_id = NULL, allowed_actions = '{}', revision = 0",

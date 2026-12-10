@@ -11,6 +11,7 @@ import {
   api,
   fund,
   json,
+  mailedAnywhere,
   mailedCodes,
   mailedLines,
   nextMailedCode,
@@ -352,8 +353,8 @@ test(`${J} #4 replacing the authenticator on the new phone ends the old device's
   for (const old of codes) expect(fresh).not.toContain(old);
   await card.getByLabel('I saved these codes somewhere safe', { exact: true }).check();
   await card.getByRole('button', { name: 'I saved them', exact: true }).click();
-  await expect(card.getByTestId('security__recovery')).toHaveCount(0);
   await expect(card).toContainText(`Recovery codes left: ${fresh.length}`);
+  await expect(card.getByTestId('security__recovery')).toHaveCount(0);
 
   // The old phone's session has ended.
   await page.goto('/money');
@@ -512,6 +513,11 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   await elsewhere.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 });
   await elsewhere.goto('/uc/safe');
   await expect(elsewhere.getByRole('button', { name: 'Start authenticator setup', exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  // The agent never sees it, in any inbox either: long after the send, the whole outbox carries the token once, on the
+  // person's own mail (a copy to the agent or anyone else would show here).
+  const carriers = mailedAnywhere(token);
+  expect(carriers, 'mail lines carrying the recovery token').toHaveLength(1);
+  expect(carriers[0]).toContain(` email=${who.email.replace(/\s+/g, '')} `);
   await lost.close();
 });
 

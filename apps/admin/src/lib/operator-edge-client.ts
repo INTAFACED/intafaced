@@ -11,7 +11,7 @@ import { toolById, type OperatorTool, type ToolAuthority } from '@/lib/operator-
 
 const TIMEOUT_MS = 15_000;
 
-export type WireStatus = 'wired' | 'not-wired';
+type WireStatus = 'wired' | 'not-wired';
 
 export interface ToolWireState {
   readonly toolId: string;
@@ -61,7 +61,7 @@ function configFor(
   return { edgeUrl: status.edgeUrl, token: (process.env[state.tokenVar] ?? '').trim() };
 }
 
-export function wireStateFor(tool: OperatorTool, interactiveToken?: string): ToolWireState {
+function wireStateFor(tool: OperatorTool, interactiveToken?: string): ToolWireState {
   const cfg = configFor(tool, interactiveToken);
   if ('reason' in cfg) {
     return {
@@ -93,7 +93,7 @@ export function listToolWireStates(tools: readonly OperatorTool[], interactiveTo
  * Coerce form values into the shape the procedure expects.
  * Empty strings for optional fields are dropped; JSON fields are parsed.
  */
-export function coerceToolInput(tool: OperatorTool, raw: Record<string, unknown>): { input: unknown } | { error: string } {
+function coerceToolInput(tool: OperatorTool, raw: Record<string, unknown>): { input: unknown } | { error: string } {
   const out: Record<string, unknown> = {};
 
   for (const field of tool.fields) {

@@ -105,25 +105,25 @@
     },
     {
       "files": [
-        "apps/customer/src/screens/trade/perps/perps-fit.pw.mjs",
-        "apps/customer/src/screens/trade/perps/desk-fit/*.pw.mjs",
-        "apps/customer/src/screens/trade/perps/desk-render/*.test.tsx"
+        "apps/customer/src/features/trade/screen/perps/perps-fit.pw.mjs",
+        "apps/customer/src/features/trade/screen/perps/desk-fit/*.pw.mjs",
+        "apps/customer/src/features/trade/screen/perps/desk-render/*.test.tsx"
       ],
       "rules": { "max-lines": ["error", { "max": 350 }] }
     },
     {
-      "files": ["apps/customer/src/screens/trade/perps/perps-desk.render.test.tsx"],
+      "files": ["apps/customer/src/features/trade/screen/perps/perps-desk.render.test.tsx"],
       "rules": { "max-lines": ["error", { "max": 923 }] }
     },
     {
       "files": [
-        "apps/customer/src/screens/trade/perps/testing/*.test-util.mjs",
-        "apps/customer/src/screens/trade/perps/testing/*.test-util.tsx"
+        "apps/customer/src/features/trade/screen/perps/testing/*.test-util.mjs",
+        "apps/customer/src/features/trade/screen/perps/testing/*.test-util.tsx"
       ],
       "rules": { "max-lines": ["error", { "max": 600 }] }
     },
     {
-      "files": ["apps/customer/src/screens/trade/desk/VenueSpotDesk.tsx"],
+      "files": ["apps/customer/src/features/trade/screen/desk/VenueSpotDesk.tsx"],
       "rules": {
         "max-lines": ["error", { "max": 600 }],
         "react/no-multi-comp": "error"
@@ -139,13 +139,13 @@
       }
     },
     {
-      "files": ["apps/customer/src/screens/trade/desk/OrderForm.tsx", "apps/customer/src/screens/trade/desk/EditOrder.tsx"],
+      "files": ["apps/customer/src/features/trade/screen/desk/OrderForm.tsx", "apps/customer/src/features/trade/screen/desk/EditOrder.tsx"],
       "rules": {
         "garden/no-random-request-key": ["error", { "anyRandomUUID": true }]
       }
     },
     {
-      "files": ["apps/customer/src/screens/trade/copybots/*.tsx"],
+      "files": ["apps/customer/src/features/trade/screen/copybots/*.tsx"],
       "rules": {
         "garden/no-service-sentence": "error"
       }

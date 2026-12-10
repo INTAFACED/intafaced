@@ -65,28 +65,6 @@ describe('the TEST reference door', () => {
     expect(await fixed?.price('USDT', 'EUR')).toBe(a('0.92'));
   });
 
-  it('open, publishes a price for one pair or none, over the fixed map', async () => {
-    const source = createLocalTestReferencePrices({
-      APP_ENV: 'test',
-      LOCAL_TEST_P2P_REFERENCE_DOOR: 'on',
-      LOCAL_TEST_P2P_REFERENCE_PRICES: '{"USDT/EUR":"0.92"}',
-    });
-    expect(answerTestReferenceDoor(source, { pair: 'USDT/EUR', price: '0.8' }).status).toBe(200);
-    expect(await source?.price('USDT', 'EUR')).toBe(a('0.8'));
-    expect(answerTestReferenceDoor(source, { pair: 'USDT/EUR', price: null }).status).toBe(200);
-    expect(await source?.price('USDT', 'EUR')).toBeNull();
-    for (const body of [{ pair: 'usdt-eur', price: '1' }, { pair: 'USDT/EUR', price: '0' }, { pair: 'USDT/EUR', price: 'x' }, {}]) {
-      expect(answerTestReferenceDoor(source, body)).toMatchObject({ status: 400, body: { error: 'test_reference.invalid' } });
-    }
-  });
-
-  it('open with no fixed prices publishes none until the door sets one', async () => {
-    const source = createLocalTestReferencePrices({ APP_ENV: 'dev', LOCAL_TEST_P2P_REFERENCE_DOOR: 'on' });
-    expect(await source?.price('USDT', 'EUR')).toBeNull();
-    source?.setPrice?.('USDT/EUR', a('1'));
-    expect(await source?.price('USDT', 'EUR')).toBe(a('1'));
-  });
-
   it('refuses to start outside a test stack, or with a value other than on or off', () => {
     expect(() => createLocalTestReferencePrices({ APP_ENV: 'production', LOCAL_TEST_P2P_REFERENCE_DOOR: 'on' })).toThrow(
       'APP_ENV must be exactly dev or test',

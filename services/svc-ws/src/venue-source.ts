@@ -217,21 +217,42 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   }
 }
 
+/**
+ * How long svc-ws keeps the venue's tickers before reading them again. The mux polls every second while a ticker
+ * subscriber is open, and each of svc-trade's venue ticker reads costs one venue read per listed spot market: with about
+ * twenty listed, reading every second spent the venue's whole per-minute request weight, so a desk's next market read
+ * was refused HTTP 429. Kept 5 s here, svc-ws's polling costs a fifth of that; a page's own ticker read stays fresh.
+ */
+export const VENUE_TICKERS_KEEP_MS = 5_000;
+
 /** Reads public tickers and spreads from the venue when the door is on, else from the own-engine source. */
 export class VenueOrEngineTickerSource implements TickerSource {
+  /** The venue's last ticker answer and when its read started; the own engine's are never kept. */
+  #kept: { at: number; rows: readonly RawTicker[] } | null = null;
+
   constructor(
     private readonly engine: TickerSource,
-    private readonly options: VenueFeedOptions,
+    private readonly options: VenueFeedOptions & { readonly now?: () => number },
   ) {}
 
   async fetch(): Promise<readonly RawTicker[]> {
+    const now = (this.options.now ?? Date.now)();
+    if (this.#kept && now - this.#kept.at < VENUE_TICKERS_KEEP_MS) return this.#kept.rows;
+    this.#kept = null;
+    const rows = await this.readVenue();
+    if (rows !== null) this.#kept = { at: now, rows };
+    return rows ?? this.engine.fetch();
+  }
+
+  /** The venue's tickers, or null when svc-trade's venue door is off. */
+  private async readVenue(): Promise<readonly RawTicker[] | null> {
     let res: ProbeResult;
     try {
       res = await probeVenue(this.options, '/api/v1/venue/tickers');
     } catch (err) {
       throw new MuxSourceError(err instanceof Error ? err.message : String(err), err instanceof DepthSourceError ? err.status : null);
     }
-    if (res.kind === 'door_off') return this.engine.fetch();
+    if (res.kind === 'door_off') return null;
     if (res.kind !== 'ok') throw new MuxSourceError('venue tickers unavailable', null);
     const map = objOf(res.body.value);
     if (map === null) {

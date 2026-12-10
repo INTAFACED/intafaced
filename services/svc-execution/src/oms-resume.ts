@@ -15,9 +15,9 @@ export type OmsResumeInput = {
   readonly pauseStore?: AlgoPauseStore;
 };
 
-export type OmsResumeChildOutcome = 'live' | 'unknown' | 'already_stopped';
+type OmsResumeChildOutcome = 'live' | 'unknown' | 'already_stopped';
 
-export type OmsResumeChild = {
+type OmsResumeChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsResumeChildOutcome;
@@ -25,14 +25,14 @@ export type OmsResumeChild = {
   readonly reason?: string;
 };
 
-export type OmsResumeOk = {
+type OmsResumeOk = {
   readonly ok: true;
   readonly algo: { readonly parentClientOrderId?: string; readonly executionGroupId?: string };
   readonly paused: false;
   readonly children: readonly OmsResumeChild[];
 };
 
-export type OmsResumeRefuse =
+type OmsResumeRefuse =
   | { readonly ok: false; readonly reason: 'missing_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_paused'; readonly detail: string }

@@ -71,7 +71,7 @@ export interface RepresentationStore {
 }
 
 /** The exact text the wallet signs. Scoped to one chain, one address and one version; it authorises nothing. */
-export function representationMessage(args: { setting: RepresentationSetting; chainId: number; address: Address }): string {
+function representationMessage(args: { setting: RepresentationSetting; chainId: number; address: Address }): string {
   return [
     'INTAFACED — representation before signing',
     '',
@@ -147,24 +147,4 @@ export async function acceptRepresentation(
     throw new RepresentationRefusedError(REPRESENTATION_SIGNATURE_NOT_OWNER, 'The signature does not come from this wallet address.');
   }
   return store.put({ chainId, address: owner, version: current.version, message, signature: input.signature });
-}
-
-/** In-memory store for tests. */
-export class MemoryRepresentationStore implements RepresentationStore {
-  readonly rows = new Map<string, RepresentationRecord>();
-  constructor(private readonly now: () => Date = () => new Date()) {}
-  private key(chainId: number, address: Address, version: string) {
-    return `${chainId}:${toChecksum(address)}:${version}`;
-  }
-  async find(chainId: number, address: Address, version: string) {
-    return this.rows.get(this.key(chainId, address, version)) ?? null;
-  }
-  async put(record: Omit<RepresentationRecord, 'acceptedAt'>) {
-    const key = this.key(record.chainId, record.address, record.version);
-    const existing = this.rows.get(key);
-    if (existing) return existing;
-    const stored = { ...record, acceptedAt: this.now() };
-    this.rows.set(key, stored);
-    return stored;
-  }
 }

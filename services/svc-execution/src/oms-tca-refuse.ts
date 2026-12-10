@@ -5,7 +5,7 @@
  * not recut. router.ts is not recut.
  */
 
-export type OmsTcaClaimRefuseReason = 'tca_claim_unset';
+type OmsTcaClaimRefuseReason = 'tca_claim_unset';
 
 export type OmsTcaClaimRefusal = {
   readonly ok: false;

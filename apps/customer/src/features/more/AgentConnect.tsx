@@ -27,6 +27,7 @@ import {
   readAgentConnections,
   readAgentTerms,
   readKeys,
+  revokeAssistantKey,
   submitAgentAction,
   venueTotal,
   walletTypedData,
@@ -34,6 +35,7 @@ import {
   type AgentConnection,
   type AgentPermission,
   type AgentTerms,
+  type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { STEP_KEY, refusalText, type Words } from './agent-connect-shared';
@@ -41,7 +43,15 @@ import { AccountControls, Connections } from './AgentAccountControls';
 
 /** `off`: svc-trade's user-venue door is off here, so there are no agent accounts to read or make. */
 type Ready =
-  { off: true } | { off: false; terms: AgentTerms; accounts: AgentAccount[]; connections: AgentConnection[]; keys: ApiKeyList['keys'] };
+  | { off: true }
+  | {
+      off: false;
+      terms: AgentTerms;
+      accounts: AgentAccount[];
+      connections: AgentConnection[];
+      revokesWaiting: RevokeWaiting[];
+      keys: ApiKeyList['keys'];
+    };
 
 async function readRoom(api: ReturnType<typeof useSession>['api'], signal: AbortSignal): Promise<ApiResult<Ready>> {
   const terms = await readAgentTerms(api, signal);
@@ -61,6 +71,7 @@ async function readRoom(api: ReturnType<typeof useSession>['api'], signal: Abort
       terms: terms.data,
       accounts: accounts.data.accounts,
       connections: connections.data.connections,
+      revokesWaiting: connections.data.revokesWaiting,
       keys: keys.data.keys,
     },
   };
@@ -210,7 +221,7 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
         <CreateAccount terms={data.terms} reload={reload} />
       </Section>
       <ConnectAssistant open={open} keys={data.keys} reload={reload} />
-      <Connections connections={data.connections} keys={data.keys} accounts={data.accounts} reload={reload} />
+      <Connections connections={data.connections} waiting={data.revokesWaiting} keys={data.keys} accounts={data.accounts} reload={reload} />
     </>
   );
 }
@@ -297,8 +308,11 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
       if (signed.status !== 'signed') {
         if (signed.status === 'rejected' && view.status === 'opening') {
           const ended = await abandonAgentAccount(api, view.accountId);
-          // Nothing was signed, so nothing moved either way; only an ended account is "no account made".
+          // Nothing was signed, so nothing moved either way; only an ended account is "no account made". A sub-account the
+          // venue already opened under an earlier signature stays on the venue (it has no delete), and is said so.
           if (!ended.ok) return setMessage({ text: t('rejectedNotEnded', { message: refusalText(t, ended) }), failed: true });
+          if (ended.data.subAccount !== null)
+            return setMessage({ text: t('rejectedSubAccountKept', { name: ended.data.name }), failed: true });
           return setMessage({ text: t('rejected'), failed: true });
         }
         const reason = signed.status === 'failed' ? signed.message : signed.status;
@@ -486,7 +500,18 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
     try {
       const bound = await connectAssistant(api, pending.account.accountId, pending.made.record.id, stepUpApprovalId);
       if (!alive.current) return;
-      if (!bound.ok) return setRefusal(refusalText(t, bound));
+      if (!bound.ok) {
+        // A lost answer may have bound the key: it stays pending, so the retry is the same connect.
+        if (bound.reason === 'uncertain') return setRefusal(refusalText(t, bound));
+        // A definite refusal binds nothing, so the key made for it is revoked and the form comes back to be corrected;
+        // a revoke that fails says so, since that key still exists unbound.
+        const off = await revokeAssistantKey(api, pending.made.record.id);
+        if (!alive.current) return;
+        setPending(null);
+        setRefusal(off.ok ? refusalText(t, bound) : `${refusalText(t, bound)} ${t('keyNotRevoked')}`);
+        reload();
+        return;
+      }
       setShown(pending);
       setPending(null);
     } finally {

@@ -194,8 +194,7 @@ fn code_of(r: Refusal) -> String {
 }
 
 fn tdb() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

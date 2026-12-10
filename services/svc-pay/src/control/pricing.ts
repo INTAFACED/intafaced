@@ -1,4 +1,4 @@
-import { formatAmount, mulBps, parseAmount, type Amount, type Rounding } from '@intafaced/ledger-client';
+import { mulBps, type Amount, type Rounding } from '@intafaced/ledger-client';
 import { MAX_FEE_BPS } from '../fee-bps-bound.js';
 
 /**
@@ -63,7 +63,7 @@ export function resolvePricingRule(candidates: readonly PricingRule[], assetCode
   return { rule, chain: forAsset.map((r) => ({ layer: r.layer, ruleId: r.id, version: r.version.toString() })) };
 }
 
-export function roundingMode(beneficiary: RoundingBeneficiary): Extract<Rounding, 'ceil' | 'floor'> {
+function roundingMode(beneficiary: RoundingBeneficiary): Extract<Rounding, 'ceil' | 'floor'> {
   if (beneficiary === 'platform') return 'ceil';
   if (beneficiary === 'merchant') return 'floor';
   throw new PricingConfigError('rounding beneficiary must be platform or merchant');
@@ -126,7 +126,7 @@ export interface PricingQuote {
   readonly net: Amount;
 }
 
-export function selectBand(rule: Pick<PricingRule, 'bands'>, monthlyVolumeBefore: Amount): PricingBand {
+function selectBand(rule: Pick<PricingRule, 'bands'>, monthlyVolumeBefore: Amount): PricingBand {
   let chosen = rule.bands[0];
   for (const band of rule.bands) if (band.fromAmount <= monthlyVolumeBefore) chosen = band;
   if (!chosen) throw new PricingConfigError('rule has no bands');
@@ -185,7 +185,3 @@ export function computeReserve(net: Amount, config: ReserveConfig, beneficiary: 
   const amount = mulBps(net < 0n ? 0n : net, config.bps, roundingMode(beneficiary));
   return { bps: config.bps, holdDays: config.holdDays, amount, releaseAt: new Date(at.getTime() + config.holdDays * 86_400_000) };
 }
-
-/** Wire helpers: decimal strings in and out. */
-export const toAmount = (value: string): Amount => parseAmount(value);
-export const fromAmount = (value: Amount): string => formatAmount(value);

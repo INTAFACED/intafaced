@@ -50,7 +50,7 @@ export type AccountCloseReasonCode = (typeof CLOSE_REASON_CODES)[number];
 export const ARCHIVE_REASON_CODES = ['dormant', 'customer_request', 'duplicate', 'other'] as const;
 export type AccountArchiveReasonCode = (typeof ARCHIVE_REASON_CODES)[number];
 
-export const PACKET_PREFIX = 'ifa1.';
+const PACKET_PREFIX = 'ifa1.';
 const MAX_PACKET_CHARS = 6_000;
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const VERSION = /^[\x20-\x7e]{1,128}$/;

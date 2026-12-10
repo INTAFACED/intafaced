@@ -5,7 +5,7 @@
  * the kit's.
  */
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
 import { currentPreferences } from '../../../shared/preferences';
@@ -110,7 +110,9 @@ export function LessonArticle({
             lesson && (
               <div className="lt-stack">
                 <div className="lt-stack">
-                  <h2 lang="und">{lesson.title}</h2>
+                  <KitText as="h2" variant="heading" lang="und">
+                    {lesson.title}
+                  </KitText>
                   <div className="lt-actions lt-hint">
                     <span>
                       <Copy k="readingMinutes" params={{ minutes: lesson.estimatedMinutes }} />
@@ -130,9 +132,9 @@ export function LessonArticle({
                   </p>
                 )}
                 <section className="lt-stack">
-                  <h3>
+                  <KitText as="h3" variant="label">
                     <Text k="academy.learning.objectives" />
-                  </h3>
+                  </KitText>
                   <ul className="lt-stack" lang="und">
                     {lesson.objectives.map((o) => (
                       <li key={o}>{o}</li>
@@ -143,9 +145,9 @@ export function LessonArticle({
                   <LessonBody body={lesson.body} title={lesson.title} />
                 </article>
                 <section className="lt-stack">
-                  <h3>
+                  <KitText as="h3" variant="label">
                     <Text k="academy.key.terms" />
-                  </h3>
+                  </KitText>
                   <div lang="und">
                     <KitDetails items={lesson.keyTerms.map((term) => [term.term, term.definition])} />
                   </div>
@@ -153,9 +155,9 @@ export function LessonArticle({
                 <Assessment slug={lesson.slug} prompts={lesson.selfCheck} onFinished={onProgress} />
                 {receiptMatches && receipt?.success && (
                   <section className="lt-stack" aria-label={t('completionReceipt')}>
-                    <h3>
+                    <KitText as="h3" variant="label">
                       <Copy k="completionReceipt" />
-                    </h3>
+                    </KitText>
                     <p>
                       <Copy k="completionBoundary" />
                     </p>
@@ -241,7 +243,9 @@ export function LearningPath({
           p &&
           selected && (
             <div className="lt-stack">
-              <h2 lang="und">{p.title}</h2>
+              <KitText as="h2" variant="heading" lang="und">
+                {p.title}
+              </KitText>
               <p role="status">
                 <Copy k="completedCount" params={{ completed: p.completedCount, required: p.requiredCount }} />
               </p>
@@ -253,9 +257,9 @@ export function LearningPath({
                   <Copy k="refreshProgress" />
                 </Button>
               </div>
-              <h3>
+              <KitText as="h3" variant="label">
                 <Copy k="requiredLessons" />
-              </h3>
+              </KitText>
               <KitRead resource={pathItems.resource} retry={pathItems.reload}>
                 {(rows) => (
                   <div className="lt-stack">
@@ -283,9 +287,9 @@ export function LearningPath({
                     </ul>
                     {p.missingItemSlugs.length > 0 ? (
                       <div className="lt-stack">
-                        <h3>
+                        <KitText as="h3" variant="label">
                           <Copy k="nextLesson" />
-                        </h3>
+                        </KitText>
                         <strong lang={rows.some((r) => r.slug === p.missingItemSlugs[0]) ? 'und' : 'zxx'}>
                           {rows.find((r) => r.slug === p.missingItemSlugs[0])?.title ?? p.missingItemSlugs[0]}
                         </strong>

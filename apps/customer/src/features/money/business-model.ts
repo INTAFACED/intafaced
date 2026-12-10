@@ -53,12 +53,6 @@ export function thresholdProblem(value: string): 'invalid' | 'zero' | null {
   return parseAmount(value) > 0n ? null : 'zero';
 }
 
-/** Does this payment need a second person? At or above the threshold, in exact units; below it posts straight away. */
-export function needsSecondPerson(amount: string, threshold: string): boolean | null {
-  if (!decimalSchema.safeParse(amount).success || !decimalSchema.safeParse(threshold).success) return null;
-  return parseAmount(amount) >= parseAmount(threshold);
-}
-
 /**
  * The reply to a payment proposal must be the one that was asked for. Pending: the approval carries the request id,
  * the same account, accounts and amount to the digit. Posted: a ledger transaction exists.

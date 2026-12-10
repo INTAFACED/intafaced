@@ -17,9 +17,9 @@ import { shellCopy } from './shell-copy';
 import { ShellIcon, type ShellIconName } from './icons';
 import { useSignOut } from './Shell';
 import { AccountButton } from './TopBar';
-import { BellPopover } from '../screens/notifications/BellPopover';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
 import '../features/protocol/web3-shell.css';
-import { AlertPopups } from '../screens/notifications/AlertPopups';
+import { AlertPopups } from '../features/notifications/screen/AlertPopups';
 
 /** Web3 nav (IA-SPEC 2.8): label key, route, and the path prefixes that mark it current. */
 const NAV = [

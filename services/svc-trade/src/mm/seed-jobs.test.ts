@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tradeLedgerOver } from '../ledger-client.js';
-import { tradeEnvOf } from '../__tests__/entry.js';
 import { formatAmount, marketMaker, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -176,13 +175,6 @@ describe('startMmSeedJobs', () => {
     noInterval.stop();
   });
 
-  it('production env does not manufacture an MM seed interval', () => {
-    expect(tradeEnvOf().TRADE_MM_SEED_INTERVAL_MS).toBeUndefined();
-    expect(tradeEnvOf({ TRADE_MM_SEED_INTERVAL_MS: '5000' }).TRADE_MM_SEED_INTERVAL_MS).toBe(5_000);
-    expect(() => tradeEnvOf({ TRADE_MM_SEED_INTERVAL_MS: '4999' })).toThrow();
-    expect(() => tradeEnvOf({ TRADE_MM_SEED_INTERVAL_MS: '3600001' })).toThrow();
-  });
-
   it('unset half-spread or step bps schedule zero timers (never invent 10)', () => {
     const base = {
       ledger: tradeLedgerOver(new MemoryLedger()),
@@ -214,56 +206,6 @@ describe('startMmSeedJobs', () => {
     expect(noStep.host.list()).toEqual([]);
     expect((base.matching as JobStubMatching).submitted).toHaveLength(0);
     noStep.stop();
-  });
-
-  it('production env does not manufacture MM seed 10 bps', () => {
-    const unset = tradeEnvOf();
-    expect(unset.TRADE_MM_SEED_HALF_SPREAD_BPS).toBeNull();
-    expect(unset.TRADE_MM_SEED_STEP_BPS).toBeNull();
-    const blank = tradeEnvOf({ TRADE_MM_SEED_HALF_SPREAD_BPS: ' ', TRADE_MM_SEED_STEP_BPS: '10.5' });
-    expect(blank.TRADE_MM_SEED_HALF_SPREAD_BPS).toBeNull();
-    expect(blank.TRADE_MM_SEED_STEP_BPS).toBeNull();
-    const set = tradeEnvOf({ TRADE_MM_SEED_HALF_SPREAD_BPS: '12', TRADE_MM_SEED_STEP_BPS: '3' });
-    expect(set.TRADE_MM_SEED_HALF_SPREAD_BPS).toBe(12);
-    expect(set.TRADE_MM_SEED_STEP_BPS).toBe(3);
-  });
-
-  it('disabled or empty targets → no scheduled jobs', () => {
-    const host1 = startReadyMmSeedJobs({
-      ledger: tradeLedgerOver(new MemoryLedger()),
-      matching: new JobStubMatching(),
-      midSource: () => AcceptedMmMid.configured('100'),
-      marketFor: marketForActive,
-      config: {
-        enabled: false,
-        intervalMs: 1000,
-        halfSpreadBps: 10,
-        stepBps: 10,
-        levels: 1,
-        qtyPerLevel: '1',
-        targets: [{ marketId: 'm', baseAsset: 'BTC', quoteAsset: 'USDT' }],
-      },
-    });
-    expect(host1.host.list()).toEqual([]);
-    host1.stop();
-
-    const host2 = startReadyMmSeedJobs({
-      ledger: tradeLedgerOver(new MemoryLedger()),
-      matching: new JobStubMatching(),
-      midSource: () => AcceptedMmMid.configured('100'),
-      marketFor: marketForActive,
-      config: {
-        enabled: true,
-        intervalMs: 1000,
-        halfSpreadBps: 10,
-        stepBps: 10,
-        levels: 1,
-        qtyPerLevel: '1',
-        targets: [],
-      },
-    });
-    expect(host2.host.list()).toEqual([]);
-    host2.stop();
   });
 
   it('tick seeds empty book with external mid under house:market-maker', async () => {

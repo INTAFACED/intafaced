@@ -14,8 +14,8 @@ import { fundingPeriodIdRefusal } from './funding-settlement.js';
 import { assertFundingRateWithinBound, FundingRateBoundError } from './funding-rate-bound.js';
 import type { FundingHistoryRow } from './funding-history.js';
 
-export const FUNDING_PUBLISH_TWO_APPROVALS_REQUIRED = 'trade.funding_publish_two_approvals_required' as const;
-export const FUNDING_PUBLISH_APPROVERS_NOT_DISTINCT = 'trade.funding_publish_approvers_not_distinct' as const;
+const FUNDING_PUBLISH_TWO_APPROVALS_REQUIRED = 'trade.funding_publish_two_approvals_required' as const;
+const FUNDING_PUBLISH_APPROVERS_NOT_DISTINCT = 'trade.funding_publish_approvers_not_distinct' as const;
 
 /** Clock-skew allowance on a publisher's `asOfMs`. Anything beyond is refused. */
 const FUTURE_SKEW_MS = 60_000;

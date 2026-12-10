@@ -55,15 +55,6 @@ export function parseGasPercentileSetting(
   return { percentiles: [low, average, high], blocks };
 }
 
-export function requireGasPercentileSetting(
-  percentilesRaw: string | null | undefined,
-  blocksRaw: string | number | null | undefined,
-): GasPercentileSetting {
-  const setting = parseGasPercentileSetting(percentilesRaw, blocksRaw);
-  if (!setting) throw new GasPercentilesUnsetError();
-  return setting;
-}
-
 export interface GasPriceQuote {
   asOf: string;
   chainId: number;
@@ -104,7 +95,7 @@ function reportedBaseFee(baseFeePerGas: readonly bigint[] | null, reward: readon
   return baseFeePerGas[baseFeePerGas.length - 1]!;
 }
 
-export function quoteFromHistory(input: {
+function quoteFromHistory(input: {
   gasPrice: bigint;
   baseFeePerGas: readonly bigint[] | null;
   reward: readonly (readonly bigint[])[] | null;
@@ -147,7 +138,7 @@ function causeChain(err: unknown): unknown[] {
 }
 
 /** The node answered, and it does not offer `eth_feeHistory`. A dead node is not this. */
-export function feeHistoryUnsupported(err: unknown): boolean {
+function feeHistoryUnsupported(err: unknown): boolean {
   for (const link of causeChain(err)) {
     const name = typeof (link as { name?: unknown }).name === 'string' ? (link as { name: string }).name : '';
     const code = (link as { code?: unknown }).code;

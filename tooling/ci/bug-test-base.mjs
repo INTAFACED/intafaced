@@ -108,7 +108,7 @@ const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
  * file imports either kind; a `testing/` folder is not one, as product fakes and published subpaths import from it.
  */
 const TEST_HELPER = /\.(?:test-util|testkit)\.[cm]?[jt]sx?$/;
-// `render-record`: the Customer app's recorded render, a snapshot render.compare.tsx compares against (#13817).
+// `render-record`: the Customer app's recorded render, a snapshot compare-parts.tsx compares against (#13817).
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test', 'render-record']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;

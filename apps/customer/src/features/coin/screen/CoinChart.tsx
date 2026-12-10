@@ -17,8 +17,8 @@ import { useChartOptionsInPlace, useMainSeriesBars, type StageSeries, type Stage
 import { useSeriesMarkers } from '../../../shared/series-markers';
 import { ChartCanvas } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
-import { planUpdate, priceFormat, toLinePoint } from '../../../screens/trade/chart/chart-data';
-import { axisTime, tickMark } from '../../../screens/trade/chart/PriceChart';
+import { planUpdate, priceFormat, toLinePoint } from '../../trade';
+import { axisTime, tickMark } from '../../trade';
 import { fmtPrice, type Candle } from './deps';
 import { highLow, type Direction } from './coin-math';
 import { boxColours } from '../../../shared/box-colours';

@@ -4,16 +4,16 @@
  */
 
 export const DELIVERY_STATUSES = ['pending', 'accepted', 'refused', 'failed', 'abandoned'] as const;
-export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
-export interface ChannelDeliveries {
+interface ChannelDeliveries {
   readonly channel: string;
   readonly total: number;
   readonly byStatus: Readonly<Record<DeliveryStatus, number>>;
   readonly failures: number;
 }
 
-export interface SweepReport {
+interface SweepReport {
   readonly markets: number;
   readonly fired: number;
   readonly held: number;

@@ -35,20 +35,6 @@ export function getAmountOut(amountIn: bigint, reserveIn: bigint, reserveOut: bi
   return numerator / denominator;
 }
 
-/** Exact-out → required in (ceil), for limit-style quotes. */
-export function getAmountIn(amountOut: bigint, reserveIn: bigint, reserveOut: bigint, feeBps: number): bigint {
-  if (amountOut <= 0n) throw new AmmMathError('amountOut must be positive', 'amm.zero_input');
-  if (reserveIn <= 0n || reserveOut <= 0n) throw new AmmMathError('empty reserves', 'amm.no_liquidity');
-  if (amountOut >= reserveOut) throw new AmmMathError('insufficient liquidity for amountOut', 'amm.no_liquidity');
-  if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 1000) {
-    throw new AmmMathError('feeBps out of range', 'amm.bad_fee');
-  }
-
-  const numerator = reserveIn * amountOut * FEE_DENOM;
-  const denominator = (reserveOut - amountOut) * (FEE_DENOM - BigInt(feeBps));
-  return numerator / denominator + 1n; // ceil
-}
-
 /** Spot price of tokenOut per tokenIn, as a rational (num/den) in wei terms. */
 export function spotPrice(reserveIn: bigint, reserveOut: bigint): { num: bigint; den: bigint } {
   if (reserveIn <= 0n || reserveOut <= 0n) throw new AmmMathError('empty reserves', 'amm.no_liquidity');

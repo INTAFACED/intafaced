@@ -16,8 +16,6 @@ import { useCatalogMode } from './mode';
 import { catalogCopy as c } from './copy';
 import { blankProduct, checkImage, draftProblem, imageRequestId, productBody, sizeText, type ProductDraft } from './model';
 
-export { ProductList } from './ProductList';
-
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 const IMAGE_NOTE_OK = 'lt-note-good';
 const IMAGE_NOTE_BAD = 'lt-callout lt-callout-bad';
@@ -27,7 +25,7 @@ export function ProductNewRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="products.read">{() => <ProductCreate portal={portal} />}</FlowRoom>;
 }
 
-export function ProductCreate({ portal }: { portal: PortalApi }) {
+function ProductCreate({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
   const rules = useResource((signal) => portal.productImageRules(signal), 'portal:catalog:image-rules');

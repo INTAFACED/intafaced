@@ -46,13 +46,13 @@ const UNTHROTTLED = new Set(['/health', '/ready']);
  * Institutional / fill-ratio / privileged-tier policy is owner-set and absent;
  * this file does not invent capacity for them.
  */
-export const EDGE_IP_RATE_BUCKET = 'edge.ip' as const;
+const EDGE_IP_RATE_BUCKET = 'edge.ip' as const;
 export const EDGE_API_KEY_RATE_BUCKET = 'edge.api_key' as const;
 
 /** Every request the address throttle counts costs 1. A key's calls cost their route's owner-set cost (`rate-bucket.ts`). */
 export const EDGE_RATE_COST = 1 as const;
 
-export const RATE_LIMIT_HEADER = {
+const RATE_LIMIT_HEADER = {
   limit: 'x-ratelimit-limit',
   remaining: 'x-ratelimit-remaining',
   reset: 'x-ratelimit-reset',
@@ -71,7 +71,7 @@ type HeaderReply = {
  * Bucket/cost only when the limiter actually counted. The request id is not a capacity claim and is not
  * stamped here: `reply-envelope.ts` puts it on every reply, refusals included.
  */
-export function stampRateLimitDisclosure(reply: HeaderReply): void {
+function stampRateLimitDisclosure(reply: HeaderReply): void {
   if (reply.getHeader?.(RATE_LIMIT_HEADER.remaining) === undefined) return;
   if (reply.getHeader?.(RATE_LIMIT_HEADER.bucket) === undefined) {
     reply.header(RATE_LIMIT_HEADER.bucket, EDGE_IP_RATE_BUCKET);

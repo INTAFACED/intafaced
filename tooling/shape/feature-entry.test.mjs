@@ -44,7 +44,7 @@ test('reads the import forms it rewrites, and names the ones it leaves by hand',
   const mock = "vi.mock('../s/s', async (o) => ({ ...(await o<typeof import('../s/s')>()) }));\n";
   assert.deepEqual(at("import '@/lib/x/y';\n", '@/lib/x/y'), { hand: 'a side-effect import or another form' });
   const site = siteOf(mock, mock.lastIndexOf("'../s/s'"), mock.lastIndexOf("'../s/s'") + 8);
-  assert.deepEqual(site, { names: [], mock: { start: 8, end: 16 } });
+  assert.deepEqual(site, { names: [] });
   assert.match(at("import X from '@/lib/x/y';\n", '@/lib/x/y').hand, /default or namespace/u);
   assert.match(at("import * as X from '@/lib/x/y';\n", '@/lib/x/y').hand, /default or namespace/u);
   assert.match(at("const m = await import('@/lib/x/y');\n", '@/lib/x/y').hand, /dynamic/u);
@@ -66,14 +66,19 @@ test("rewrites a scratch copy of main's kinds of site, leaves the unsafe one by 
     [`${C}/session/session.ts`]: 'export function useApi(): number {\n  return 1;\n}\n',
     [`${C}/more/room.test.tsx`]:
       "import { vi } from 'vitest';\n\nvi.mock('../session/session', async (original) => ({\n  ...(await original<typeof import('../session/session')>()),\n}));\n",
+    // A Playwright spec reading another feature's mock: Node cannot load the TypeScript entry, so by hand.
+    [`${C}/trade/buy/trade.mock.mjs`]: 'export const refusal = 1;\n',
+    [`${C}/coin/coin.pw.mjs`]: "import { refusal } from '../trade/buy/trade.mock.mjs';\n\nexport const r = refusal;\n",
   });
   try {
     const paths = ['apps/admin/src', 'apps/customer/src'];
     const first = findings(dir, paths);
-    assert.equal(first.length, 4, JSON.stringify(first));
+    assert.equal(first.length, 5, JSON.stringify(first));
     const p = plan(first, dir);
-    assert.deepEqual(p.hand, [
+    // The linter's findings come in no fixed order across files.
+    assert.deepEqual([...p.hand].sort(), [
       'apps/admin/src/lib/ops-desk/direct-model.ts: `@/lib/desk/approval-packet`: a value from the server-only entry of `lib/desk` into a file the browser may load',
+      'apps/customer/src/features/coin/coin.pw.mjs: `../trade/buy/trade.mock.mjs`: a plain-JavaScript module cannot read the TypeScript entry: move what both use into shared/',
     ]);
     await apply(p);
     const read = (f) => readFileSync(join(dir, f), 'utf8');
@@ -85,14 +90,15 @@ test("rewrites a scratch copy of main's kinds of site, leaves the unsafe one by 
       /^export \{ readDeskRequest, describeRequest, type DeskRequest \} from '\.\/approval-packet';$/mu,
     );
     assert.match(read(`${A}/ledger/account-metadata.test.ts`), /from '@\/lib\/desk';/u);
-    // The mock and its type move together, so the test still mocks what its subject imports.
-    assert.match(read(`${C}/more/room.test.tsx`), /vi\.mock\('\.\.\/session', async[\s\S]*typeof import\('\.\.\/session'\)/u);
+    // The type moves to the entry; the mock stays on the file, so it still reaches a subject that imports the file directly.
+    assert.match(read(`${C}/more/room.test.tsx`), /vi\.mock\('\.\.\/session\/session', async[\s\S]*typeof import\('\.\.\/session'\)/u);
     assert.match(read(`${A}/ops-desk/direct-model.ts`), /from '@\/lib\/desk\/approval-packet';/u);
+    assert.match(read(`${C}/coin/coin.pw.mjs`), /from '\.\.\/trade\/buy\/trade\.mock\.mjs';/u);
     const second = findings(dir, paths);
-    assert.equal(second.length, 1);
+    assert.equal(second.length, 2);
     const again = plan(second, dir);
     assert.equal(again.edits.size, 0);
-    assert.equal(again.hand.length, 1);
+    assert.equal(again.hand.length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

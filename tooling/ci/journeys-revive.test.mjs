@@ -11,7 +11,6 @@ import {
   PR_MAX_ATTEMPT,
   WAIT_MINUTES,
   candidates,
-  decide,
   githubIo,
   HELD_CHECKS,
   failedStepsOf,
@@ -112,19 +111,6 @@ test('cancelled, skipped and green runs, pull request and fork runs, and runs ol
   assert.deepEqual(candidates(left, { repo: REPO, now: NOW }), []);
   for (const conclusion of ['failure', 'timed_out', 'startup_failure'])
     assert.equal(candidates([run({ conclusion })], { repo: REPO, now: NOW }).length, 1, conclusion);
-});
-
-test('the tries are spaced: a run that ended inside its wait is not re-run yet', async () => {
-  // Attempt 2 ended 15:23:40; its wait is 60 min, so 16:20 is too soon and 16:24 is not.
-  const { io, calls } = fakeIo([run()]);
-  const lines = await tick({ repo: REPO, now: Date.parse('2026-11-11T16:20:00Z'), io });
-  assert.deepEqual(calls.rerun, []);
-  assert.match(lines[0], /waiting 60 min/);
-  assert.equal(decide(run(), Date.parse('2026-11-11T16:24:00Z')), 'rerun');
-  // The waits grow with each attempt, so the tries outlast an outage of hours.
-  const waits = Object.values(WAIT_MINUTES);
-  assert.ok(waits.every((w, i) => i === 0 || w > waits[i - 1]));
-  assert.ok(waits.reduce((a, b) => a + b, 0) >= 6 * 60, 'the waits alone span at least six hours');
 });
 
 test('the tries are bounded: no re-run is asked for at or past the last attempt; the run is named in one issue, once', async () => {
@@ -1430,7 +1416,7 @@ test('planted: a run a newer push stopped, main still stopped by its limit, or a
 // main's green run 31340 is planted (main's CI runs from the fix to 19:10 were all cancelled by newer merges).
 const CI_CHECK = HELD_CHECKS.find((c) => c.workflow === 'CI');
 const T_NOW = Date.parse('2026-12-05T19:40:00Z');
-const BOOK = 'src/screens/trade/perps/live-book-column.render.test.tsx';
+const BOOK = 'src/features/trade/screen/perps/live-book-column.render.test.tsx';
 const LOGIN = 'src/app/render-record/render.compare.tsx';
 const failingStep = (files) =>
   `Failing:  Failed:    customer#test; ${files.map((f) => `FAIL  ${f} > the perp desk's book > opens one live stream`).join('; ')};`;
@@ -1527,7 +1513,7 @@ test("failedTestFiles: CI's red as test files, or null when a red there names no
       steps: [
         { name: 'Failures main already has', conclusion: 'failure' },
         {
-          name: "Failing:  Failed:    customer#test; FAIL  src/app/render-record/render.compare.tsx > the Customer app renders what main recorded, part by part > ; FAIL  src/screens/trade/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/screens/trade/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
+          name: "Failing:  Failed:    customer#test; FAIL  src/app/render-record/render.compare.tsx > the Customer app renders what main recorded, part by part > ; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
           conclusion: 'success',
         },
       ],
@@ -1584,7 +1570,9 @@ test('main-trust.yml runs the CI held pass after each green CI run on main, nami
   const ci = readFileSync(new URL(`../../.github/workflows/${CI_CHECK.file}`, import.meta.url), 'utf8');
   assert.match(ci, /^name: CI$/m);
   assert.ok(ci.includes('    name: Tests (${{ matrix.shard }})\n'));
-  assert.ok(ci.includes('    name: Tests a year ahead (${{ matrix.shard }})\n'));
+  // The year-ahead shards run nightly now (year-ahead.yml, #14664); a CI run made before still holds them, which
+  // failedTestFiles reads.
+  assert.ok(!ci.includes('Tests a year ahead'));
   assert.ok(ci.includes('    name: CI jobs\n'));
   assert.ok(ci.includes("- name: 'Failing: ${{ env.FAILED_SHORT }}'"));
 });

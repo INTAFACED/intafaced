@@ -25,7 +25,7 @@ export type ContactsView =
  * Follow and block as the service holds them. Every disabled button names its reason in the line under it, and the
  * buttons reflect only what `contacts.list` or the last change returned.
  */
-export function ContactButtons({
+function ContactButtons({
   view,
   self,
   busy,
@@ -126,7 +126,7 @@ export function ContactButtons({
 }
 
 /** What blocking does, in the words of the confirmation. */
-export function BlockConfirmBody({
+function BlockConfirmBody({
   busy,
   failure,
   partial = false,

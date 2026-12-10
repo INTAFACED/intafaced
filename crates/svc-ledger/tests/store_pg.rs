@@ -145,8 +145,9 @@ fn unapplied_files_are_ignored_and_a_missing_applied_reversal_refuses_before_any
 
 #[test]
 fn a_booked_transaction_refuses_down_and_keeps_every_tracking_row() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     // A raw booked row stands in for a posting (the `posting` slice ports the poster): what the guard reads is that
     // `ledger_tx` holds a row at all.
     db.client()
@@ -165,8 +166,9 @@ fn a_booked_transaction_refuses_down_and_keeps_every_tracking_row() {
 
 #[test]
 fn a_genesis_snapshot_anchor_refuses_down_atomically() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let mut c = db.client();
     let id: String = c
         .query_one(
@@ -195,8 +197,9 @@ fn a_genesis_snapshot_anchor_refuses_down_atomically() {
 
 #[test]
 fn malformed_freeze_intents_are_refused_and_a_published_switch_refuses_down() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let mut c = db.client();
     let insert = |c: &mut Client, key: &str, payload: &str| {
         c.execute(
@@ -415,8 +418,9 @@ fn the_boot_checks_read_the_book() {
 
 #[test]
 fn the_startup_policy_can_freeze_and_never_thaws() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let store = db.store();
     let bus = MemoryBus::default();
     let relay = relay(&bus);
@@ -492,8 +496,9 @@ fn the_startup_policy_can_freeze_and_never_thaws() {
 
 #[test]
 fn a_book_frozen_by_an_operator_boots_frozen_by_that_operator() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let store = db.store();
     freeze::write(&store, halt("operator halt", "op-1")).unwrap();
     let bus = MemoryBus::default();
@@ -547,8 +552,9 @@ fn get(app: &App<LedgerDoor>, path: &str) -> (u16, String) {
 
 #[test]
 fn health_and_ready_say_what_the_database_says() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let app = served(&db);
     assert_eq!(get(&app, "/ready"), (200, r#"{"ready":true}"#.to_owned()));
     assert_eq!(
@@ -602,8 +608,9 @@ fn health_and_ready_say_what_the_database_says() {
 /// leaves the gauges out and the scrape answers.
 #[test]
 fn metrics_gauges_follow_the_latest_ok_run_and_a_failed_read_leaves_them_out() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let app = served(&db);
     let scrape = |app: &App<LedgerDoor>| {
         let a = app.route("GET", "/metrics", &[], "", "req-1");
@@ -674,8 +681,7 @@ fn sqlstate<T: std::fmt::Debug>(r: Result<T, postgres::Error>) -> String {
 
 /// A booked schema whose freeze row is set by `set`.
 fn freeze_db(set: &str) -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     db.client()
         .batch_execute(&format!(
             "UPDATE ledger.posting_freeze SET {set} WHERE id = true"
@@ -772,8 +778,7 @@ fn guard_block(sql: &str) -> &str {
 }
 
 fn outbox_db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

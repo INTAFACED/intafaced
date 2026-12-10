@@ -46,7 +46,7 @@ function usePublishedApi(): ProtocolApi {
 }
 
 /** The EIP-3085 request a wallet needs to add this network. Only built from published fields. */
-export function addChainParams(network: NetworkEntry) {
+function addChainParams(network: NetworkEntry) {
   if (!canAddToWallet(network)) return null;
   return {
     chainId: toHexChainId(network.chainId),

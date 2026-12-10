@@ -4,6 +4,8 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
 
 - **Link:** `https://beta.intafaced.com/`, behind a login only invited emails pass
 - **TEST mailbox** (the codes the app sends): `https://beta-mail.intafaced.com/`, behind the same login
+- **Join host** (the stack's invitation site): `https://join.intafaced.com/`, behind the same login
+  (project-state decision PR #4539, 7 Dec 2026)
 - **On the box itself:** `http://localhost:6210/` and `http://localhost:6290/`
 - **State now:** `node tooling/beta/beta-host.mjs status` on the box (`~/.intafaced/beta/status.json`): its first line
   names the state, the commit served, main's commit when it differs, and why (`up`, `updating` while a round moves it,
@@ -23,10 +25,11 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
   testers: within 15 seconds it goes back to `<sha>`, a commit on main (default: the one before the commit served), and
   holds there until main moves past the main of that moment; `status` names the held commit and why, and `move` ends the
   hold at once (#11065).
-- **Keep it for a tester:** `node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]`, which the 48-hour tester script
-  asks once its first visit passes: the beta stays on `<sha>`, the commit it serves, until `<until>` (at most 30 hours
-  from the ask), so the tester's later visits and the build's count read the same build; `keep <sha> now` or `move`
-  ends it.
+- **Keep it for the launch candidate:** `node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]`, which the 48-hour
+  tester script asks for the build whose own run proves every launch journey: within 15 seconds the beta moves to
+  `<sha>`, a commit on main, and stays there until `<until>` (at most 30 hours from the ask), so a tester's whole day and
+  the build's count read the same build; `keep <sha> now` or `move` ends it, and a kept commit that fails to come up
+  ends it too.
 
 ## How it works
 
@@ -67,11 +70,11 @@ in front of both names: a one-time PIN mailed to an email on the invite list, an
 tunnel itself also refuses any request that does not carry an Access token for its app (cloudflared's
 `originRequest.access`), so a request can't skip the login even if the Access app were removed.
 
-| Piece                                          | On the box                                                                                                              | What it does                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `intafaced-beta-tunnel.service` (systemd user) | `~/.local/bin/cloudflared`, config `~/.cloudflared/intafaced-beta.yml`, credentials beside it (mode 600)                | `beta.intafaced.com` → `127.0.0.1:6211`, `beta-mail.intafaced.com` → `127.0.0.1:6291`, anything else 404 |
-| `intafaced-beta-front.service` (systemd user)  | `~/.intafaced/beta/checkout/tooling/beta/beta-front.mjs`; `serve` writes its unit and restarts it when the file changes | maps the public origin onto the stack's loopback names (below); shows the updating page                  |
-| `intafaced-beta.service`                       | `tooling/beta/beta-host.mjs serve`                                                                                      | the stack itself, unchanged                                                                              |
+| Piece                                          | On the box                                                                                                              | What it does                                                                                                                                                                                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intafaced-beta-tunnel.service` (systemd user) | `~/.local/bin/cloudflared`, config `~/.cloudflared/intafaced-beta.yml`, credentials beside it (mode 600)                | `beta.intafaced.com` → `127.0.0.1:6211`, `beta-mail.intafaced.com` → `127.0.0.1:6291`, `join.intafaced.com` → `127.0.0.1:6221` (the host check's exact public paths first, without the Access check), anything else 404 |
+| `intafaced-beta-front.service` (systemd user)  | `~/.intafaced/beta/checkout/tooling/beta/beta-front.mjs`; `serve` writes its unit and restarts it when the file changes | maps the public origin onto the stack's loopback names (below); shows the updating page                                                                                                                                 |
+| `intafaced-beta.service`                       | `tooling/beta/beta-host.mjs serve`                                                                                      | the stack itself, unchanged                                                                                                                                                                                             |
 
 **Why the front:** the stack knows only its loopback origin. Its Customer server refuses any other `Host`, and Edge and
 svc-ws accept only `http://localhost:6210` as an `Origin`. The front rewrites the `Host`, and rewrites the `Origin` only
@@ -80,8 +83,12 @@ mailbox's links at the public name, and strips Access's token before the stack s
 changes, so the TEST funds check below stays as strict as before. Test: `node --test tooling/beta/beta-front.test.mjs
 tooling/beta/beta-round.test.mjs`.
 
-**The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the two Access apps and their invite
-list) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
+**The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the Access apps and their invite list,
+and the Bypass apps that open exactly the host check's paths to anyone: the apex's `/apex-deployment.json`, the
+beta's `/customer-deployment.json`, and the join host's `/invitation-deployment.json`, each also routed by the tunnel without the Access check; every other path stays
+behind the login, the join host's api included, so J-home-ia-11 #5 reads the live hosts with no secret: the hosts,
+project-state decision PR #4539; the three public descriptor paths and nothing else,
+project-state decision PR #4543) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
 
 **TEST funds only, shown by a check:** after every round, `beta-host.mjs check` reads the environment of every process
 the stack started and fails when any address names a host other than this machine, so no service has a route to a real
@@ -147,9 +154,9 @@ every invited person opens the mailbox for their sign-up code. An Access service
 names no email: the front passes the one walker token `SERVICE_VIEWER` (`tooling/beta/beta-front.mjs`, #11637), so the
 walk signs up at that token, a dot and its handle, and reads only that mail. Every 15 seconds `serve` runs one pass: an account whose
 address is a recorded token, or the token, a dot and more, at `local-test.invalid` has its pending Full (or Basic)
-request approved through the stack's two-person TEST door, and once it holds Full gets 1000 TEST USDT through the real
+request approved through the stack's two-person TEST door, and once it holds Full gets 1000 TEST USDC through the real
 ledger, once per account (a fixed ledger reference) and for at most 3 accounts per person
-(`~/.intafaced/beta/granted.json`; the agents' own invite, whose walks each sign up anew, is not capped, #11104). The same 1000 TEST USDT is kept in that account's TEST partner account, where the
+(`~/.intafaced/beta/granted.json`; the agents' own invite, whose walks each sign up anew, is not capped, #11104). The same 1000 TEST USDC is kept in that account's TEST partner account, where the
 launch model holds a person's money and which Home and Money read (#10632); every pass puts it back after an svc-bank
 restart through svc-bank's signed loopback tool door (#12422, #12441), whether or not they are signed in, and the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`
 (the ops profile's labelled TEST price list, `USDC=1,USDT=1`) so Home and Money value that holding with a TEST total.

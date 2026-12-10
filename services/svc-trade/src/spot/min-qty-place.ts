@@ -21,12 +21,12 @@ function wantsMinQty(rec: Record<string, unknown>): boolean {
 }
 
 /** Caller min qty. Missing, null, or zero is not set. */
-export function readMinQty(order: { readonly minQty?: Amount | null }): Amount | null {
+function readMinQty(order: { readonly minQty?: Amount | null }): Amount | null {
   if (order.minQty === undefined || order.minQty === null || order.minQty <= ZERO) return null;
   return order.minQty;
 }
 
-export function minQtyRefuse(qty: Amount, minQty: Amount | null): TradeError | null {
+function minQtyRefuse(qty: Amount, minQty: Amount | null): TradeError | null {
   if (minQty === null) return null;
   if (minQty > qty) {
     return new TradeError('minQty must not exceed remaining qty; trade does not invent a fill', 'trade.min_qty_exceeds_qty');

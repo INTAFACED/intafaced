@@ -5,7 +5,7 @@ import { held, useResource } from '../../../shared/resource';
 import { pageWindow } from '../../../shared/page-window';
 import { useEventListener, useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
 import { SectionTabs } from '@intafaced/ui/lit/templates';
 import { DataTable, Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
@@ -157,6 +157,7 @@ const text = (params: RefusalParams, key: string) => (params[key] === undefined 
  * could not be read (J-agents-02 #4). Null when the refusal names no wallet, so today's words stand.
  */
 function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (params.method === 'partner') return partnerFundsWords(t, code, params);
   if (params.method !== 'wallet' || typeof params.address !== 'string') return null;
   const address = shortAddress(params.address);
   if (code === 'agents.funds_insufficient') {
@@ -179,6 +180,25 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
     return t('fundsWalletUnread', { address, why: t(why) });
   }
   return null;
+}
+
+/**
+ * A funds refusal of a run paid by the person's partner: the partner's name for the method, the figure it reported and
+ * when (J-agents-02 #4). Null for any other refusal, so today's words stand.
+ */
+function partnerFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (code !== 'agents.funds_insufficient' || params.available === undefined) return null;
+  const asOf = text(params, 'asOf');
+  const at = new Date(asOf);
+  const words = {
+    label: text(params, 'label') || t('fundsPartnerUnnamed'),
+    available: text(params, 'available'),
+    asset: text(params, 'asset'),
+    worstCase: text(params, 'worstCase'),
+  };
+  return asOf
+    ? t('fundsPartnerInsufficient', { ...words, asOf: Number.isNaN(at.getTime()) ? asOf : localeDateTime(at) })
+    : t('fundsPartnerInsufficientUndated', words);
 }
 
 /** A refusal as words, with its code beside them so support can find it. */
@@ -221,14 +241,16 @@ export function Refusal({
               : t('code_other');
   // A wallet is named short in the words and in full on the element, with its figure's block and time as the chain gave them.
   const named =
-    wallet !== null
-      ? {
-          title: String(params.address),
-          'data-wallet': String(params.address),
-          ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
-          ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
-        }
-      : {};
+    wallet !== null && params.method === 'partner'
+      ? { 'data-method': 'partner', ...(params.asOf === undefined ? {} : { 'data-as-of': String(params.asOf) }) }
+      : wallet !== null
+        ? {
+            title: String(params.address),
+            'data-wallet': String(params.address),
+            ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
+            ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
+          }
+        : {};
   return inline ? (
     <span {...named}>
       {words} <code lang="zxx">{code}</code>
@@ -344,7 +366,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
               setCap(event.target.value);
             }}
           />
-          <h3>{t('toolsTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('toolsTitle')}
+          </Text>
           {tools.length ? (
             <ul aria-label={t('toolsTitle')}>
               {tools.map((tool) => (
@@ -368,7 +392,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
           {tools.length ? (
             // Each attached tool's declared shape and refusals, as the service's registry holds them (AG-tools-01).
             <section role="group" aria-label={t('toolShapesTitle')}>
-              <h3>{t('toolShapesTitle')}</h3>
+              <Text as="h3" variant="label">
+                {t('toolShapesTitle')}
+              </Text>
               <Read resource={catalogue.resource} retry={catalogue.reload}>
                 {({ tools: offered }) => (
                   <>
@@ -376,9 +402,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
                       const declared = offered.find((tool) => tool.name === name);
                       return (
                         <article key={name} aria-label={name}>
-                          <h4>
+                          <Text as="h4" variant="label">
                             <code lang="zxx">{name}</code>
-                          </h4>
+                          </Text>
                           {declared?.shape ? (
                             <dl>
                               <dt>{t('shapeInput')}</dt>
@@ -828,7 +854,7 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
  * or none (the available balance). svc-agents lists the linked wallets through its own door to identity; with none
  * linked the page says so and links to where wallets are linked.
  */
-export function PaymentMethod({ agent }: { agent: OwnAgent }) {
+function PaymentMethod({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const loaded = useResource(
     (signal) => api.call(AGENTS_OWN_PAYMENT_METHOD_GET, { id: agent.id }, { signal }),
@@ -1412,7 +1438,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
   return (
     <>
       <section role="region" aria-label={t('surfacesTitle')}>
-        <h3>{t('surfacesTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('surfacesTitle')}
+        </Text>
         <ul aria-label={t('surfacesTitle')}>
           {publication.surfaces.map((surface) => (
             <li key={surface.surface} data-surface={surface.surface}>
@@ -1423,7 +1451,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
         </ul>
       </section>
       <section role="region" aria-label={t('versionsTitle')}>
-        <h3>{t('versionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('versionsTitle')}
+        </Text>
         <p className="lt-muted">{t('versionsNote')}</p>
         {publication.versions.length ? (
           <ul aria-label={t('versionsTitle')}>
@@ -1440,7 +1470,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
         )}
       </section>
       <section role="region" aria-label={t('openSessionsTitle')}>
-        <h3>{t('openSessionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('openSessionsTitle')}
+        </Text>
         <p className="lt-muted">{t('openSessionsNote')}</p>
         {publication.openSessions.length ? (
           <ul aria-label={t('openSessionsTitle')}>

@@ -30,6 +30,13 @@ const TableViewsContext = createContext<TableViews | null>(null);
 export const TableViewsProvider = TableViewsContext.Provider;
 
 /**
+ * Where a desk table draws its settings key instead of beside the table: its panel's head, before the ⋮ (the redesign's
+ * Recent orders and Positions heads, S01). Undefined outside such a panel; null until the head is drawn.
+ */
+const TableKeyAtContext = createContext<HTMLElement | null | undefined>(undefined);
+export const TableKeyAtProvider = TableKeyAtContext.Provider;
+
+/**
  * A table's sortable and filterable columns, by column key: how each compares, the value it compares and filters by, and
  * its filter (text by default, a range for a figure; `false`: none).
  */
@@ -97,6 +104,7 @@ export function useDeskTable<Row>(
   fixed: readonly string[] = ['market'],
 ) {
   const views = useContext(TableViewsContext);
+  const keyAt = useContext(TableKeyAtContext);
   const words = useTableViewWords();
   const [own, setOwn] = useState<{ table: string; view: TableView } | null>(null);
   const view: TableView = own?.table === table ? own.view : (views?.of(table) ?? {});
@@ -119,6 +127,7 @@ export function useDeskTable<Row>(
     filters,
     total: rows.length,
     words,
+    ...(keyAt === undefined ? {} : { keyAt }),
     onChange: (next) => {
       setOwn({ table, view: next });
       views?.keep(table, next);

@@ -50,6 +50,7 @@ import {
   type VoteChoice,
 } from './token-ballot';
 import './token-governance.css';
+import { Text as KitText } from '@intafaced/ui/lit';
 /** The stake statuses `listStakes` filters by. */
 const STAKE_STATUSES = ['all', 'active', 'pending', 'closed'] as const;
 const proposalSchema = tokenProposalViewSchema.extend({ id: proposalIdSchema });
@@ -649,7 +650,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               ]}
             />
             <section className="token-proposal-section">
-              <h3>{G.t('body')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('body')}
+              </KitText>
               <pre className="token-proposal-body" lang="und">
                 {JSON.stringify(p.body, null, 2)}
               </pre>
@@ -659,7 +662,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               <ChoiceTallyView choices={p.choices} tally={p.choiceTally} closedRanked={p.status === 'closed_ranked'} />
             )}
             <section className="token-proposal-section" hidden={p.votingType !== 'basic'}>
-              <h3>{G.t('tally')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('tally')}
+              </KitText>
               <dl className="token-tally">
                 {[
                   ['for', p.tally.forWeight],

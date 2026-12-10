@@ -13,10 +13,13 @@ import {
   reachesLook,
   runsEverything,
   sealNeeded,
+  SHARD_COUNT,
   shardMatrix,
   testedPackages,
 } from './ci-affected.mjs';
 import { detectedEdges } from './cross-package-reads.mjs';
+import { SPLIT, shardList, testPackages } from './test-shards.mjs';
+import { fileURLToPath } from 'node:url';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, normalize, relative } from 'node:path';
 
@@ -24,6 +27,8 @@ const assert = (cond, msg) => nodeAssert.ok(cond, msg);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const none = { full: false, affected: false };
 const pick = ({ full, affected }) => ({ full, affected });
+const ROOT_FOR_TEST = fileURLToPath(new URL('../..', import.meta.url));
+const SHARD_LIST_FOR_TEST = shardList(testPackages(ROOT_FOR_TEST), SHARD_COUNT);
 
 test('classify: each path lands in full, affected or neither', () => {
   const cases = [
@@ -265,23 +270,52 @@ test('reachesLook: a change a Customer room or the kit draws, or the gate itself
 });
 
 test('shards: how many test jobs a run takes', () => {
+  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `${i + 1}/${SHARD_COUNT}`);
+  assert(same(shardMatrix({ full: true }), all), 'a full run is split SHARD_COUNT ways');
+  assert(same(shardMatrix({ full: false, affected: true }), ['changed']), 'an affected run is one job');
+  const narrow = ['@intafaced/svc-edge', '@intafaced/ui', 'mobile'];
+  assert(same(shardMatrix({ full: false, affected: true }, narrow), ['changed']), 'a narrow affected run stays one job');
+  // A wide run: the shards holding what it tests, every piece of a SPLIT package, and the one holding svc-protocol.
+  const holding = (names) => all.filter((_, i) => SHARD_LIST_FOR_TEST[i].names.some((n) => names.includes(n)));
+  const wide = shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/svc-trade']);
+  assert(
+    same(wide, holding([...narrow, '@intafaced/svc-trade', '@intafaced/svc-protocol'])),
+    'an affected run that tests a SPLIT package takes the shards holding what it tests and svc-protocol',
+  );
+  assert(wide.length < all.length, 'a wide run of a few packages leaves out the shards that test none of them');
   assert(
     same(
-      shardMatrix({ full: true }),
-      Array.from({ length: 16 }, (_, i) => `${i + 1}/16`),
+      shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/customer']),
+      holding([...narrow, '@intafaced/customer', '@intafaced/svc-protocol']),
     ),
-    'a full run is split sixteen ways',
+    "an affected run that tests the Customer app takes every one of the Customer app's pieces",
   );
-  assert(same(shardMatrix({ full: false, affected: true }), ['changed']), 'an affected run is one job');
-  const sixteen = Array.from({ length: 16 }, (_, i) => `${i + 1}/16`);
-  const narrow = ['@intafaced/customer', '@intafaced/mobile', '@intafaced/svc-edge', '@intafaced/ui'];
-  assert(same(shardMatrix({ full: false, affected: true }, narrow), ['changed']), 'a narrow affected run stays one job');
   assert(
-    same(shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/svc-trade']), sixteen),
-    'an affected run that tests a SPLIT package takes the sixteen shards',
+    same(shardMatrix({ full: false, affected: true }, ['@intafaced/customer', '@intafaced/no-such-package']), all),
+    'a tested package in no shard takes all the shards',
   );
-  assert(same(shardMatrix({ full: false, affected: true }, null), sixteen), 'an unknown tested set takes the sixteen shards');
+  assert(same(shardMatrix({ full: false, affected: true }, null), all), 'an unknown tested set takes all the shards');
   assert(same(shardMatrix({ full: false, affected: false }, null), ['changed']), 'docs only stays as it was');
+});
+
+test('shards: a wide affected run runs every test of what it tests, on any tested set', () => {
+  const packages = testPackages(ROOT_FOR_TEST);
+  const names = packages.map((p) => p.name).sort();
+  const splitNames = names.filter((n) => SPLIT[n]);
+  // A seeded walk over tested sets: each holds a SPLIT package (else the run is one `changed` job) and up to 8 others.
+  let seed = 4566;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  for (let round = 0; round < 300; round += 1) {
+    const tested = [splitNames[Math.floor(next() * splitNames.length)]];
+    for (let k = Math.floor(next() * 9); k > 0; k -= 1) tested.push(names[Math.floor(next() * names.length)]);
+    const picked = new Set(shardMatrix({ full: false, affected: true }, tested));
+    const ran = SHARD_LIST_FOR_TEST.filter((_, i) => picked.has(`${i + 1}/${SHARD_COUNT}`));
+    for (const name of [...tested, '@intafaced/svc-protocol']) {
+      const whole = ran.some((s) => !s.piece && s.names.includes(name));
+      const pieces = ran.filter((s) => s.piece && s.names[0] === name).length;
+      assert(whole || pieces === SPLIT[name], `${name} runs whole or in all ${SPLIT[name]} pieces (tested ${tested.join(' ')})`);
+    }
+  }
 });
 
 test('tested packages: what turbo says a filter tests', () => {

@@ -66,6 +66,8 @@ const en = {
   step_move_out: 'the move back',
   step_revoke_agent: 'the venue’s revoke',
   rejected: 'You rejected the signature. Nothing moved and no account was made.',
+  rejectedSubAccountKept:
+    'You rejected the signature, so nothing moved and the agent account is not open. The venue had already opened its empty sub-account {name} under your earlier signature, and keeps it: it is listed above as Not opened.',
   payloadUnreadable: 'The venue sent an action your wallet cannot read, so nothing was signed or sent.',
   rejectedNotEnded:
     'You rejected the signature, so nothing moved, but the opening account could not be ended just now ({message}). It is listed above as Opening.',
@@ -107,6 +109,7 @@ const en = {
     'Refused: this venue offers no sub-accounts, so no agent account can be made there (agents.account_venue_no_sub_accounts). Nothing was made.',
   refusedOther: 'Refused: {message}',
   refusedCoded: 'Refused: {message} ({code})',
+  keyNotRevoked: 'The key made for it could not be revoked just now: revoke it under API keys.',
   keyReplayed:
     'This key was already made by an earlier request, and its secret is shown only once, so it cannot be shown again. Revoke it under API keys and make a new one.',
 
@@ -135,6 +138,8 @@ const en = {
   revokedVenueWaits:
     'Assistant revoked: its key is switched off and it can place nothing more. The venue still lists its agent permission until your wallet signs the venue’s revoke ({why}).',
   signVenueRevoke: 'Sign the venue’s revoke',
+  revokeWaiting:
+    'You revoked {name} on {account}: its key is switched off, but the venue still lists its agent permission until your wallet signs the venue’s revoke.',
   rejectedSignature: 'you rejected the signature',
 
   activityTitle: 'Activity of',
@@ -189,4 +194,3 @@ const en = {
 } as const;
 
 export const agentConnectCopy = defineCopy('more.agents.connect', en);
-export type AgentConnectCopyKey = keyof typeof en;

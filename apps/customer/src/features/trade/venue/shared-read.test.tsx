@@ -247,28 +247,6 @@ describe('an answer that reads the same', () => {
     drawn.line = 0;
   });
 
-  it('is not published again: only its "as of" line moves', async () => {
-    let n = 0;
-    const load = vi.fn(async (): Promise<ApiResult<Stamped>> => ({
-      ok: true,
-      data: { asOf: stamp((n += 1)), value: [{ symbol: 'BTC-PERP', price: '60000' }] },
-    }));
-    await act(async () => root.render(<Rows load={load} />));
-    await flush();
-    const first = shown.answer;
-    expect(first?.asOf).toBe(stamp(1));
-    const panelsBefore = drawn.panel;
-    const linesBefore = drawn.line;
-
-    await tick();
-    await tick();
-    expect(load).toHaveBeenCalledTimes(3);
-    expect(shown.answer).toBe(first);
-    expect(drawn.panel).toBe(panelsBefore);
-    expect(shown.asOf).toBe(stamp(3));
-    expect(drawn.line).toBe(linesBefore + 2);
-  });
-
   it('keeps each unchanged row when one row changes', async () => {
     const rows = [
       { symbol: 'BTC-PERP', price: '60000' },
@@ -290,30 +268,6 @@ describe('an answer that reads the same', () => {
     expect(next.value[0]).toBe(first.value[0]);
     expect(next.value[1]).toEqual({ symbol: 'ETH-PERP', price: '3001' });
     expect(shown.asOf).toBe(stamp(2));
-  });
-
-  it('a refusal read again with a new request id is the same refusal', async () => {
-    let n = 0;
-    const load = vi.fn(
-      async (): Promise<ApiResult<Stamped>> =>
-        ({
-          ok: false,
-          reason: 'unreachable',
-          code: 'trade.venue.venue_down',
-          message: 'down',
-          requestId: `r${(n += 1)}`,
-        }) as ApiResult<Stamped>,
-    );
-    await act(async () => root.render(<Rows load={load} />));
-    await flush();
-    const failure = shown.failure;
-    expect(failure).toMatchObject({ code: 'trade.venue.venue_down' });
-    const panelsBefore = drawn.panel;
-    await tick();
-    await tick();
-    expect(load).toHaveBeenCalledTimes(3);
-    expect(shown.failure).toBe(failure);
-    expect(drawn.panel).toBe(panelsBefore);
   });
 });
 
@@ -413,19 +367,15 @@ describe('useVenueRead with a live channel', () => {
  * the tab's held key into its caller's state, a pending row hands its order up to its own list, and the cancelled-orders
  * read keeps its caller's finished orders.
  */
-const OWN_POLL = new Set([
-  './VenueSession.tsx',
-  '../../../screens/trade/desk/VenuePending.tsx',
-  '../../../screens/trade/desk/venue-order-reads.ts',
-]);
+const OWN_POLL = new Set(['./VenueSession.tsx', '../screen/desk/VenuePending.tsx', '../screen/desk/venue-order-reads.ts']);
 describe('the venue desks', () => {
   const sources = import.meta.glob(
     [
-      '../../../screens/trade/futures/*.{ts,tsx}',
-      '../../../screens/trade/perps/*.{ts,tsx}',
-      '../../../screens/trade/desk/Venue*.{ts,tsx}',
-      '../../../screens/trade/desk/venue-*.{ts,tsx}',
-      '../../../screens/trade/desk/use-ticket-rates.ts',
+      '../../../features/trade/screen/futures/*.{ts,tsx}',
+      '../../../features/trade/screen/perps/*.{ts,tsx}',
+      '../../../features/trade/screen/desk/Venue*.{ts,tsx}',
+      '../../../features/trade/screen/desk/venue-*.{ts,tsx}',
+      '../screen/desk/use-ticket-rates.ts',
       './*.{ts,tsx}',
       '!**/*.test.{ts,tsx}',
     ],

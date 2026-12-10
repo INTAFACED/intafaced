@@ -60,5 +60,4 @@ const en = {
   refusedUnreadable:
     'Today’s loss could not be counted, so your daily loss limit of {limit} {asset} could not be checked and this opening order was refused. Nothing was sent.',
 } as const;
-export type DailyLossCopyKey = keyof typeof en;
 export const dailyLossCopy = defineCopy('trade.dailyLoss', en);

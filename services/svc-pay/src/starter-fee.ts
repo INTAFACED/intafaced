@@ -13,7 +13,7 @@ import { MAX_FEE_BPS } from './fee-bps-bound.js';
 
 export const STARTER_FEE_ENV = 'PAY_MERCHANT_STARTER_FEE_BPS';
 
-export class MerchantStarterFeeBootError extends Error {
+class MerchantStarterFeeBootError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MerchantStarterFeeBootError';

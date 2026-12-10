@@ -9,11 +9,9 @@
  * or below a **named** maintenance threshold. There is no product default of
  * 50% — omitted `maintenanceBps` is D3 unset, not an invented table.
  */
-import { formatAmount, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
-
-const SCALE = 10n ** 18n;
 
 export interface LiquidationPosition {
   positionId: string;
@@ -191,9 +189,4 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
     calls,
     reason,
   };
-}
-
-export function summarizeLiquidation(d: LiquidationDecision): string {
-  if (!d.liquidate) return `skip equity=${formatAmount(d.equity)} (${d.reason})`;
-  return `liquidate loss=${formatAmount(d.loss)} margin=${formatAmount(d.fromMargin)} insurance=${formatAmount(d.fromInsurance)} release=${formatAmount(d.residualRelease)} (${d.reason})`;
 }

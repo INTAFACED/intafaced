@@ -14,7 +14,7 @@ const UNMET_LOOK = 'lt-refusal';
 
 /** One check's reason in words. The service sends a code; the words are the app's. */
 
-export function eligibilityReason(t: CopyT, check: Check): string {
+function eligibilityReason(t: CopyT, check: Check): string {
   const { id, state, reason } = check;
   if (id === 'verification') {
     if (state === 'met') return t('reason_verified', { tier: reason.replace(/^tier\./, '') });

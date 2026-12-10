@@ -7,7 +7,7 @@ import { useLocation, navigate } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
-import { ApplyView } from '../features/account/View';
+import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
@@ -23,7 +23,7 @@ import { shellCopy } from './shell-copy';
 import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
-import { rememberShellRoute } from '../features/protocol/shell-state';
+import { inExchangeFrame, rememberShellRoute } from '../features/protocol/shell-state';
 import { TeamDesk, teamConsoleHref } from './TeamDesk';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
@@ -130,6 +130,8 @@ export function App() {
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
   const room = findRoom(path);
+  // A Web3 room in its own frame; the venue account is drawn in the Exchange frame, under Money (intafaced issue 14801).
+  const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
   // The beta's build reads what the account can use and draws the menus again when it changes (beta-volt.ts).
   useBetaAccess();
@@ -218,7 +220,8 @@ export function App() {
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
     else if (room.area === 'public') quiet(loadPublic);
-    else if (room.area === 'web3') [loadWeb3Shell, loadProtocol].forEach(quiet);
+    else if (web3Frame) [loadWeb3Shell, loadProtocol].forEach(quiet);
+    else if (room.area === 'web3') quiet(loadProtocol);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
@@ -227,14 +230,13 @@ export function App() {
   const fallback = <RoomLoading label={t('Opening room')} />;
   // While a room's code loads, the bar is drawn already: no page opens on bare black. A Web3 room keeps the bare
   // fallback: the Exchange bar would put a second Exchange | Web3 switch on the page, whose Exchange link is this path.
-  const framedFallback =
-    room?.area === 'web3' ? (
-      fallback
-    ) : (
-      <Shell door={room?.door} path={path}>
-        {fallback}
-      </Shell>
-    );
+  const framedFallback = web3Frame ? (
+    fallback
+  ) : (
+    <Shell door={room?.door} path={path}>
+      {fallback}
+    </Shell>
+  );
   const area = room ? legacyArea(room) : undefined;
   let body: ReactNode;
   if (devFeatures)
@@ -274,6 +276,12 @@ export function App() {
       </Suspense>
     );
   } else if (area) body = <LegacyRoom area={area} path={current} />;
+  else if (room?.area === 'web3')
+    body = (
+      <Suspense fallback={fallback}>
+        <ProtocolRoutes path={path} />
+      </Suspense>
+    );
   else
     body = (
       <div className="legacy-room">
@@ -311,7 +319,7 @@ export function App() {
       {ribbon}
       <TeamDesk href={teamHref} />
     </Shell>
-  ) : room?.area === 'web3' ? (
+  ) : web3Frame ? (
     // Web3 rooms have their own frame and stay out of customerRoomHref, so they are never a sign-in return target. The
     // frame, and the wallet connection in it, outlast a move between Web3 rooms; only the room inside remounts.
     <Suspense fallback={framedFallback}>
@@ -323,7 +331,7 @@ export function App() {
       </Web3Shell>
     </Suspense>
   ) : (
-    <Shell door={room?.door} path={path}>
+    <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}
       {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
@@ -335,7 +343,7 @@ export function App() {
       <div onClick={followLink} aria-hidden={coveredByModal}>
         <ApplyView />
         <AccountViewSync />
-        <RoomBoundary key={`${room?.area === 'web3' ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+        <RoomBoundary key={`${web3Frame ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
       </div>
       {wayIn ? (
         <div onClick={followLink}>

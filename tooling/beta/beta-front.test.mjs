@@ -1160,7 +1160,7 @@ test('the tour: each fresh browser and each Start over takes an address no earli
   const { tourScript } = await import('./beta-front.mjs');
   const alice = viewerToken('alice@gmail.com');
   // One browser: its own storage; the script runs on a page with no fields, and the chip's text is read back.
-  const browser = (stored = {}) => {
+  const browser = (stored = {}, world = {}) => {
     const items = new Map(Object.entries(stored));
     const nodes = {};
     const node = (id) => (nodes[id] ??= { textContent: '', onclick: null });
@@ -1178,6 +1178,7 @@ test('the tour: each fresh browser and each Start over takes an address no earli
       location: { href: '' },
       addEventListener() {},
       Event: class {},
+      ...world,
     };
     const run = () => vm.runInNewContext(tourScript(alice), page);
     run();
@@ -1208,6 +1209,74 @@ test('the tour: each fresh browser and each Start over takes an address no earli
   }
   assert.match(one.password(), /^Tour-[0-9a-f]{18}-Aa1$/, 'the chip still shows the password in use');
 
+  // #14435: every Start over inside one millisecond, with the same random draw each time, still takes a new address.
+  const still = {
+    Date: { now: () => 1_765_000_000_000 },
+    crypto: { getRandomValues: (b) => b.fill(7) },
+  };
+  const fast = browser({}, still);
+  const fastSeen = new Set([fast.address()]);
+  for (let i = 0; i < 20; i += 1) {
+    fast.again();
+    fast.run();
+    assert.match(fast.address(), pattern);
+    assert.ok(!fastSeen.has(fast.address()), `Start over ${i + 1} in the same millisecond takes an address no earlier tour used`);
+    fastSeen.add(fast.address());
+  }
+
   const old = browser({ 'intafaced-tour': JSON.stringify({ n: 3, pw: 'Tour-0123456789abcdef01-Aa1', used: [] }) });
   assert.equal(old.address(), `${alice}.tour3@local-test.invalid`, 'a browser mid-tour by the old counter keeps its account');
+});
+
+test('the join front serves the invitation site at join.intafaced.com, with the app front rewrites, and refuses any other host', async () => {
+  const http = await import('node:http');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { frontJoin, JOIN_PUBLIC_ORIGIN } = await import('./beta-front.mjs');
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const invitedFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-join-')), 'invited.json');
+  revokeInvited(invitedFile, viewerToken('alice@gmail.com'));
+  const seen = [];
+  const site = http.createServer((req, res) => {
+    seen.push(req.headers);
+    if (req.url === '/away') res.writeHead(302, { location: 'http://localhost:6220/join' }).end();
+    else res.writeHead(200, { 'content-type': 'text/html' }).end('<div id="app"></div>');
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const front = frontJoin({ upstream: site.address().port, invitedFile, cacheMs: 0 });
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  const ask = (path, headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: front.address().port, path, headers }, (res) => {
+          let body = '';
+          res.on('data', (c) => (body += c));
+          res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body }));
+        })
+        .on('error', reject),
+    );
+  try {
+    const host = new URL(JOIN_PUBLIC_ORIGIN).host;
+    const page = await ask('/join', { host, origin: JOIN_PUBLIC_ORIGIN, 'cf-access-jwt-assertion': 'h.p.s', cookie: 'CF_Authorization=x' });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /id="app"/);
+    assert.equal(seen[0].host, 'localhost:6220');
+    assert.equal(seen[0].origin, 'http://localhost:6220');
+    assert.equal(seen[0]['cf-access-jwt-assertion'], undefined);
+    assert.equal(seen[0].cookie, undefined);
+    assert.equal((await ask('/away', { host })).location, `${JOIN_PUBLIC_ORIGIN}/join`);
+    assert.equal((await ask('/join', { host: 'beta.intafaced.com' })).status, 403);
+    assert.equal(seen.length, 2);
+    // A removed tester keeps their Access seat, so the join host refuses them as the app does (refusalFrom), before
+    // anything reaches the stack; an odd path and a refused call are refused the same way.
+    assert.equal((await ask('/join', { host, ...accessCookie('alice@gmail.com') })).status, 403);
+    assert.equal((await ask('/api/ops/trpc/x', { host, ...accessCookie('alice@gmail.com') })).status, 403);
+    assert.equal((await ask('/a/../join', { host })).status, 400);
+    assert.equal((await ask('/join', { host, ...accessCookie('bob@x.io') })).status, 200);
+    assert.equal(seen.length, 3, 'only the one allowed request reached the site');
+  } finally {
+    front.close();
+    site.close();
+  }
 });

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Select, Tag, Text } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -106,14 +106,27 @@ export function AgentsCatalogue({
             const parked = agent.kind === 'unwired' || agent.kind === 'staff';
             return (
               <article key={agent.id} className="lt-region" aria-current={selected === agent.id}>
-                <h3>{label(agent.id)}</h3>
+                <Text as="h3" variant="label">
+                  {label(agent.id)}
+                </Text>
                 <Tag tone={agent.kind === 'session' ? 'accent' : 'neutral'}>{t(`kind_${agent.kind}`)}</Tag>
                 <Tag tone={usable ? 'accent' : 'neutral'}>
                   <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
                 </Tag>
                 {about(agent.id) ? <p>{about(agent.id)}</p> : null}
                 <div className="lt-actions">
-                  <Button tone="secondary" aria-pressed={selected === agent.id} onClick={() => setSelected(agent.id)}>
+                  <Button
+                    tone="secondary"
+                    aria-pressed={selected === agent.id}
+                    aria-controls="agent-catalogue-detail"
+                    onClick={() => {
+                      setSelected(agent.id);
+                      // The detail opens below the catalogue: bring it into view and move focus there.
+                      const detail = document.getElementById('agent-catalogue-detail');
+                      detail?.scrollIntoView?.({ block: 'start' });
+                      detail?.focus({ preventScroll: true });
+                    }}
+                  >
                     <Copy k="open" />
                   </Button>
                   {agent.kind === 'session' ? (
@@ -121,7 +134,12 @@ export function AgentsCatalogue({
                       checked={comparing.includes(agent.id)}
                       onCheckedChange={(checked) => {
                         setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
-                        if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
+                        // A comparison needs two agents: unticking one below that closes it.
+                        if (!checked)
+                          setCompared((ids) => {
+                            const left = ids?.filter((id) => id !== agent.id) ?? [];
+                            return left.length >= 2 ? left : null;
+                          });
                       }}
                     >
                       <Copy k="compare" />
@@ -166,7 +184,7 @@ export function AgentsCatalogue({
         </Button>
       </Section>
       {compared ? <CompareAgents ids={compared} label={label} /> : null}
-      <Section className="lt-region" title={t('detailTitle')}>
+      <Section className="lt-region" title={t('detailTitle')} id="agent-catalogue-detail" tabIndex={-1}>
         {chosen ? (
           <AgentDetail agent={chosen} name={label(chosen.id)} about={about(chosen.id)} onSession={onSession} />
         ) : (
@@ -201,7 +219,9 @@ function AgentDetail({
   );
   return (
     <>
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       {about ? <p>{about}</p> : null}
       {agent.kind === 'unwired' || agent.kind === 'staff' ? (
         <p className="lt-muted" role="note">

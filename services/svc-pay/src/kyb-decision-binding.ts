@@ -66,7 +66,7 @@ export function kybIdentityOf(row: IdentityRow): KybIdentity {
 }
 
 /** Hash of the identity a KYB reviewer was shown. Not a profile version. */
-export function kybIdentityHash(identity: KybIdentity): string {
+function kybIdentityHash(identity: KybIdentity): string {
   return founderChangeHash(
     {
       kind: 'merchant_kyb_identity',
@@ -83,11 +83,7 @@ export function kybIdentityHash(identity: KybIdentity): string {
  * Field order is part of the hash. Proposal and consume both call this, so a
  * hand-built object with different key order cannot approve a different identity.
  */
-export function kybDecisionFields(input: {
-  merchantId: string;
-  decision: 'approved' | 'rejected';
-  identityHash: string;
-}): Record<string, string> {
+function kybDecisionFields(input: { merchantId: string; decision: 'approved' | 'rejected'; identityHash: string }): Record<string, string> {
   return {
     decision: input.decision,
     identityHash: input.identityHash,

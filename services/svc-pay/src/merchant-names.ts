@@ -1,4 +1,4 @@
-import { MERCHANT_NAME_MAX, cleanMerchantName, merchantNameInputSchema } from '@intafaced/contracts/pay-call-schemas';
+import { MERCHANT_NAME_MAX, cleanMerchantName } from '@intafaced/contracts/pay-call-schemas';
 
 export interface MerchantNames {
   displayName: string | null;
@@ -29,4 +29,4 @@ export function resolveMerchantNames(input: {
   return { displayName, legalName };
 }
 
-export { MERCHANT_NAME_MAX, cleanMerchantName, merchantNameInputSchema };
+export { MERCHANT_NAME_MAX, cleanMerchantName };

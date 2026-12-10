@@ -68,8 +68,7 @@ struct Book {
 }
 
 fn book() -> Option<Book> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     let store = db.store();
     Some(Book {
         db,

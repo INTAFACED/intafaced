@@ -1,18 +1,20 @@
 // volt-room: /trade/analytics/:pair
 import { useMemo, useState } from 'react';
+import { Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
-import { whosTradingHref } from '../../../screens/trade/perps/places';
+import { whosTradingHref } from '../screen/perps/places';
+import { useVenueMode } from '../use-venue-mode';
 import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
 
 /**
- * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. A perpetual's
- * address opens the desk on that market with its market details panel on Who's trading, which shows the same figures; a
- * spot pair keeps this room until the spot desk takes spot markets. Figures as
- * `useMarketAnalytics` reads them: the venue's public trade tape when the user-venue door is on, else our own engine's.
+ * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9). The address opens the desk on that
+ * market with its asset panel on Who's trading, which shows the same figures: a perpetual's the futures desk, a spot
+ * pair's its spot desk while the user-venue door is on (issue 14329). With the door off, a spot pair keeps this room on
+ * the monitor template, its figures read from our own engine's tape (`useMarketAnalytics`).
  */
 
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
@@ -30,8 +32,11 @@ const isPerpetual = (pair: string) => venueSymbolOf(pair).endsWith('-PERP');
 
 export function MarketAnalyticsRoom({ pair }: { pair: string }) {
   const perpetual = isPerpetual(pair);
-  useWhenSet(perpetual ? venueSymbolOf(pair) : null, (symbol) => navigate(whosTradingHref(symbol), true));
-  return perpetual ? null : <SpotAnalytics pair={pair} />;
+  const venue = useVenueMode(perpetual).mode;
+  const symbol = venueSymbolOf(pair);
+  const desk = perpetual ? whosTradingHref(symbol) : venue === 'on' ? whosTradingHref(symbol, 'spot') : null;
+  useWhenSet(desk, (href) => navigate(href, true));
+  return perpetual || venue !== 'off' ? null : <SpotAnalytics pair={pair} />;
 }
 
 function SpotAnalytics({ pair }: { pair: string }) {
@@ -93,13 +98,13 @@ function SpotAnalytics({ pair }: { pair: string }) {
       mode="pro"
       figures={figures}
       actions={
-        <div role="group" aria-label={t('window')} data-testid="analytics-windows">
-          {ANALYTICS_WINDOWS.map((w) => (
-            <button key={w} type="button" aria-pressed={w === window} onClick={() => setWindow(w)}>
-              {t(`window_${w}`)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t('window')}
+          marks={{ 'data-testid': 'analytics-windows' }}
+          options={ANALYTICS_WINDOWS.map((w) => ({ value: w, label: t(`window_${w}`) }))}
+          value={window}
+          onChange={setWindow}
+        />
       }
       panels={
         data ? (

@@ -95,8 +95,7 @@ struct Book {
 }
 
 fn book() -> Option<Book> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     let store = db::open(&db.url, "svc-ledger", 10, false).unwrap();
     Some(Book { db, store })
 }
