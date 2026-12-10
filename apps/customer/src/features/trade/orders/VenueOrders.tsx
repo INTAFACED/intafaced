@@ -781,7 +781,7 @@ function VenueOrderBody({
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
         {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
-        <span data-cell="status">{word(v, 'status', o.status)}</span> <TestMark test={test} />
+        <span data-cell="status">{word(v, 'status', o.status === 'open' ? 'partially_filled' : o.status)}</span> <TestMark test={test} />
       </h2>
       <dl className="orders-list" data-testid="venue-order-facts">
         <Row label={v('Venue')}>{shownVenue}</Row>
