@@ -1036,7 +1036,8 @@ export function Ticket({
             options={[
               ...(['limit', 'market'] as const)
                 .filter((x) => offered.includes(x))
-                .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
+                // The venue's limit order is shown as post-only, a type it does not offer here.
+                .map((x) => ({ value: x, label: x === 'limit' ? `${word(v, 'type', x)} (post only)` : word(v, 'type', x), data: { 'data-type': x } })),
               ...RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
                 value: x,
                 label: `${word(v, 'type', x)}: ${v('Not offered')}`,
