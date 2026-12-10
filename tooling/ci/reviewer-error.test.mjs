@@ -256,7 +256,7 @@ function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
   // answers by the key.
   writeFileSync(
     join(bin, CLI),
-    `#!/usr/bin/env bash\ncat > /dev/null\necho "$CLAUDE_CODE_OAUTH_TOKEN spares-in-env:\${CLAUDE_CODE_OAUTH_TOKEN_2:+2}\${CLAUDE_CODE_OAUTH_TOKEN_3:+3}\${CLAUDE_CODE_OAUTH_TOKEN_4:+4}\${CLAUDE_CODE_OAUTH_TOKEN_5:+5}" >> ${JSON.stringify(log)}\n` +
+    `#!/usr/bin/env bash\ncat > /dev/null\necho "$CLAUDE_CODE_OAUTH_TOKEN spares-in-env:\${CLAUDE_CODE_OAUTH_TOKEN_2:+2}\${CLAUDE_CODE_OAUTH_TOKEN_3:+3}\${CLAUDE_CODE_OAUTH_TOKEN_4:+4}\${CLAUDE_CODE_OAUTH_TOKEN_5:+5}\${CLAUDE_CODE_OAUTH_TOKEN_6:+6}" >> ${JSON.stringify(log)}\n` +
       `case "$CLAUDE_CODE_OAUTH_TOKEN" in\n${Object.entries(plan)
         .map(([k, a]) => `  ${k}) echo '${JSON.stringify(a).replace(/'/g, "'\\''")}'; exit ${a.is_error ? 1 : 0};;`)
         .join('\n')}\nesac\nexit 9\n`,
@@ -539,4 +539,14 @@ test('the proof read: with four keys used up, both calls are answered on the fif
   );
   assert.match(r.stdout, /reviewer key: fifth/);
   assert.ok(!/k[1-5]/.test(r.stdout), 'no key in the log');
+});
+
+// Denon's key, the sixth (Nino, 10 Dec 2026, project-state#4665): asked after the fifth.
+test('the Review step: with five keys used up, the call is answered on the sixth (Denon)', () => {
+  const SIX = { ...FIVE, CLAUDE_CODE_OAUTH_TOKEN_6: 'k6' };
+  const r = runStep('Review', { keys: SIX, plan: { k1: LIMIT, k2: LIMIT, k3: LIMIT, k4: LIMIT, k5: LIMIT, k6: ANSWER }, edit: reviewEdit });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.calls, ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'].map((k) => `${k} spares-in-env:`));
+  assert.match(r.stdout, /asked again on CLAUDE_CODE_OAUTH_TOKEN_6/);
+  assert.match(r.outputs, /^key=sixth$/m);
 });
