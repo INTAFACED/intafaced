@@ -210,7 +210,7 @@ const CONDITION_WORDS: Record<AlertCondition, string> = {
 };
 
 /** Fill the message placeholders. The values are the alert's own facts and the mark that fired it; nothing is invented. */
-export function renderAlertMessage(template: string, alert: PriceAlert, markPrice: string, at: Date): string {
+function renderAlertMessage(template: string, alert: PriceAlert, markPrice: string, at: Date): string {
   const values: Record<(typeof ALERT_PLACEHOLDERS)[number], string> = {
     market: alert.marketId,
     price: markPrice,

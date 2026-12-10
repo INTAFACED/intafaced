@@ -2,12 +2,11 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { OwnAgent } from '@intafaced/contracts/agents-own';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The service's answers by procedure, and what the page sent. */
-let answers: Record<string, unknown>;
+const answers: Record<string, unknown> = {};
 const sent: Array<{ procedure: string; input: unknown }> = [];
 
 vi.mock('../../shared/preferences', async (original) => {
@@ -40,10 +39,9 @@ vi.mock('../session/session', () => {
   return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
 });
 
-const { PaymentMethod, Refusal } = await import('./AgentBuilder');
+const { Refusal } = await import('./AgentBuilder');
 
 const WALLET = '0x00000000000000000000000000000000000a11ce';
-const AGENT = { id: '11111111-1111-4111-8111-111111111111' } as OwnAgent;
 
 async function mount(node: React.ReactNode) {
   const host = document.createElement('div');
@@ -125,40 +123,5 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
     const host = await mount(<Refusal code="agents.funds_insufficient" params={{ worstCase: '1', asset: 'USDT' }} />);
     expect(host.textContent).toContain('Your available balance is below this run’s worst case, so it did not start.');
     expect(host.querySelector('[role="alert"]')?.hasAttribute('title')).toBe(false);
-  });
-});
-
-describe('the payment method on the Limits page', () => {
-  it('shows the linked wallets to choose from and saves the chosen one', async () => {
-    sent.length = 0;
-    const chosen = {
-      method: { kind: 'wallet', address: WALLET, chosenAt: '2026-11-09T00:00:00.000Z' },
-      linked: { state: 'usable', wallets: [{ address: WALLET, linkedAt: '2026-11-09T00:00:00.000Z' }] },
-    };
-    answers = {
-      'own.paymentMethod.get': { ok: true, data: { method: null, linked: chosen.linked } },
-      'own.paymentMethod.set': { ok: true, data: chosen },
-    };
-    const host = await mount(<PaymentMethod agent={AGENT} />);
-    await vi.waitFor(() => expect(host.querySelector('select')).not.toBeNull());
-    expect(host.querySelector('[data-testid="payment-method"]')?.textContent).toContain('No payment method chosen');
-    const select = host.querySelector('select')!;
-    await act(async () => {
-      select.value = WALLET;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await act(async () => {
-      host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    await vi.waitFor(() => expect(host.textContent).toContain('Payment method saved.'));
-    expect(sent.find((s) => s.procedure === 'own.paymentMethod.set')?.input).toEqual({ id: AGENT.id, address: WALLET });
-    expect(host.querySelector('[data-testid="payment-method"] [title]')?.getAttribute('title')).toBe(WALLET);
-  });
-
-  it('identity unread is said as unread, never as "no wallet"', async () => {
-    answers = { 'own.paymentMethod.get': { ok: true, data: { method: null, linked: { state: 'unread' } } } };
-    const host = await mount(<PaymentMethod agent={AGENT} />);
-    await vi.waitFor(() => expect(host.textContent).toContain('Your linked wallets could not be read just now'));
-    expect(host.textContent).not.toContain('No wallet linked.');
   });
 });

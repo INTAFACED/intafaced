@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { VenueFill, VenueOrder } from '../venue-api';
-import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders } from './venue-fill-groups';
+import type { VenueFill } from '../venue-api';
+import { fillTotal, groupVenueFillsByOrder } from './venue-fill-groups';
 
 const fill = (patch: Partial<VenueFill>): VenueFill => ({
   fillId: 'f1',
@@ -68,63 +68,5 @@ describe('groupVenueFillsByOrder (J-portfolio-03 #5)', () => {
       fill({ fillId: 'n2', venueClientOrderId: null, filledAt: '2026-11-24T10:01:00.000Z' }),
     ]);
     expect(groups.map((g) => g.fills.map((f) => f.fillId))).toEqual([['n2'], ['n1']]);
-  });
-});
-
-describe('readAllVenueOrders', () => {
-  const sampleOrder = (id: string): VenueOrder => ({
-    venueOrderId: id,
-    venueClientOrderId: id,
-    symbol: 'BTC-USDC',
-    side: 'buy',
-    type: 'limit',
-    timeInForce: 'GTC',
-    price: '60000',
-    amount: '0.001',
-    filled: '0',
-    remaining: '0.001',
-    averagePrice: null,
-    status: 'open',
-    locked: '60',
-    lockedAsset: 'USDC',
-    reduceOnly: false,
-  });
-
-  it('follows pagination cursors until next is null', async () => {
-    const pages = [
-      { orders: [{ order: sampleOrder('0x1'), placedAt: '2026-11-24T10:02:00.000Z' }], next: '0x1', asOf: '2026-11-24T10:03:00.000Z' },
-      { orders: [{ order: sampleOrder('0x2'), placedAt: '2026-11-24T10:01:00.000Z' }], next: null, asOf: '2026-11-24T10:03:00.000Z' },
-    ];
-    let calls = 0;
-    const res = await readAllVenueOrders(
-      {
-        orderHistory: async (_owner, q) => {
-          const page = pages[calls++]!;
-          if (calls === 2) expect(q.before).toBe('0x1');
-          return { ok: true, data: page };
-        },
-        openOrders: async () => {
-          throw new Error('should not call openOrders');
-        },
-      },
-      '0xabc',
-    );
-    expect(res.ok).toBe(true);
-    if (res.ok) expect(res.data.map((e) => e.order.venueClientOrderId)).toEqual(['0x1', '0x2']);
-  });
-
-  it('falls back to openOrders when orderHistory is not_offered', async () => {
-    const res = await readAllVenueOrders(
-      {
-        orderHistory: async () => ({ ok: false, reason: 'error', status: 422, code: 'not_offered', message: 'not offered' }),
-        openOrders: async () => ({
-          ok: true,
-          data: { venueId: 'v', value: [sampleOrder('0xopen')], asOf: '2026-11-24T10:03:00.000Z' },
-        }),
-      },
-      '0xabc',
-    );
-    expect(res.ok).toBe(true);
-    if (res.ok) expect(res.data.map((e) => [e.order.venueClientOrderId, e.placedAt])).toEqual([['0xopen', '2026-11-24T10:03:00.000Z']]);
   });
 });

@@ -12,7 +12,8 @@
  *   POST /api/v1/venue/agent-accounts/:id/cap               { cap }
  *   POST /api/v1/venue/agent-accounts/:id/limits            { maxOrderNotional?, maxLeverage?, maxDailyLoss? } (#16)
  *   POST /api/v1/venue/agent-accounts/:id/close
- *   GET  /api/v1/venue/agent-accounts/connections           the person's agent keys and the agent account each trades
+ *   GET  /api/v1/venue/agent-accounts/connections           the person's agent keys and the agent account each trades, and
+ *                                                             each revoked one whose venue revoke still waits on the wallet
  *   POST /api/v1/venue/agent-accounts/:id/connections       { keyId, stepUpApprovalId }: bind an own agent key (#6)
  *   POST /api/v1/venue/agent-accounts/connections/:keyId/revoke   {} or { actionKey, signature }: revoke the assistant (#12):
  *                                                             its connection ends, its resting orders are cancelled once,
@@ -161,7 +162,10 @@ export function attachAgentAccountRoutes(
   app.get(`${AGENT_ACCOUNTS_PATH}/connections`, privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
-    return answerOrders(reply, async (o) => ({ connections: await o.connections(principal) }));
+    return answerOrders(reply, async (o) => ({
+      connections: await o.connections(principal),
+      revokesWaiting: await o.revokesWaiting(principal),
+    }));
   });
 
   app.post<Id>(`${AGENT_ACCOUNTS_PATH}/:id/connections`, privateWrite, async (req, reply) => {

@@ -854,7 +854,7 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
  * or none (the available balance). svc-agents lists the linked wallets through its own door to identity; with none
  * linked the page says so and links to where wallets are linked.
  */
-export function PaymentMethod({ agent }: { agent: OwnAgent }) {
+function PaymentMethod({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const loaded = useResource(
     (signal) => api.call(AGENTS_OWN_PAYMENT_METHOD_GET, { id: agent.id }, { signal }),

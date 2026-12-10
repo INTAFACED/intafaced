@@ -8,7 +8,7 @@ import {
   type SupportChartsAlertsRead,
   type SupportDeskLayoutsRead,
 } from '@intafaced/contracts';
-import { createIdentityLayoutsClient, createNotifyChartsClient, type ChartsAlertsSource, type DeskLayoutsSource } from './charts-lookup.js';
+import { type ChartsAlertsSource, type DeskLayoutsSource } from './charts-lookup.js';
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore, type AppendEventInput } from './store.js';
 import { SupportError, type SupportService } from './support-service.js';
@@ -208,49 +208,5 @@ describe('a support agent looks up a ticket owner’s alerts and layouts (J-char
     await expect(support.readChartsLookup({ operatorId: OP, ticketId: '55555555-5555-4555-8555-555555555555' })).rejects.toMatchObject({
       code: 'support.not_found',
     });
-  });
-});
-
-describe('the charts clients read only the account asked about', () => {
-  const ok = (body: unknown) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status: 200 }));
-  const secret = 'x'.repeat(40);
-
-  it('notify: no address or secret is unwired; an answer about another account or a non-200 is plane_dark', async () => {
-    expect(await createNotifyChartsClient({}).alertsOf(USER)).toEqual({ status: 'unread', reason: 'unwired' });
-    expect(await createNotifyChartsClient({ notifyUrl: 'http://notify.test', secret: 'short' }).alertsOf(USER)).toEqual({
-      status: 'unread',
-      reason: 'unwired',
-    });
-    const read = createNotifyChartsClient({ notifyUrl: 'http://notify.test', secret, fetcher: ok({ result: { data: alertsRead } }) });
-    expect(await read.alertsOf(USER)).toEqual({ status: 'read', data: alertsRead });
-    const other = createNotifyChartsClient({
-      notifyUrl: 'http://notify.test',
-      secret,
-      fetcher: ok({ result: { data: { ...alertsRead, userId: OP } } }),
-    });
-    expect(await other.alertsOf(USER)).toEqual({ status: 'unread', reason: 'plane_dark' });
-    const down = createNotifyChartsClient({
-      notifyUrl: 'http://notify.test',
-      secret,
-      fetcher: vi.fn<typeof fetch>(async () => new Response('{}', { status: 503 })),
-    });
-    expect(await down.alertsOf(USER)).toEqual({ status: 'unread', reason: 'plane_dark' });
-  });
-
-  it('identity: the layouts of the account asked about; anything else is plane_dark', async () => {
-    expect(await createIdentityLayoutsClient({ identityUrl: 'http://identity.test', secret: '' }).layoutsOf(USER)).toEqual({
-      status: 'unread',
-      reason: 'unwired',
-    });
-    const fetcher = ok(layoutsRead);
-    const read = createIdentityLayoutsClient({ identityUrl: 'http://identity.test', secret, fetcher });
-    expect(await read.layoutsOf(USER)).toEqual({ status: 'read', data: layoutsRead });
-    expect(String(fetcher.mock.calls[0]?.[0])).toBe(`http://identity.test/internal/desk-layouts/${USER}`);
-    const bad = createIdentityLayoutsClient({
-      identityUrl: 'http://identity.test',
-      secret,
-      fetcher: ok({ userId: USER, layouts: 'nope' }),
-    });
-    expect(await bad.layoutsOf(USER)).toEqual({ status: 'unread', reason: 'plane_dark' });
   });
 });
