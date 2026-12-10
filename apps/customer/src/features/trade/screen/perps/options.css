@@ -206,11 +206,10 @@
   border-radius: 0.2857rem;
   transition: none;
 }
-/* The chain's controls row ends on a rule above the headings, and the expiry list ends in S02's up and down pair, 7 by 12
-   in the list's words' colour, its ink 13 from the list's end, in place of the desk lists' drawn chevron (overlays.css)
-   (issue 12921, finding 8 of the picture review on 62bb771). */
+/* The chain's controls row ends on a rule above the headings, inside its 48 as the headings' is inside their 40, and the
+   expiry list ends in S02's up and down pair, 7 by 12 in the list's words' colour, its ink 13 from the list's end, in
+   place of the desk lists' drawn chevron (overlays.css) (issue 12921, finding 8 of the picture review on 62bb771). */
 .pdo .lo-chain-controls {
-  box-sizing: content-box;
   border-block-end: 1px solid var(--border);
 }
 .pdo .lo-chain-controls .lo-select-wrap::after {
