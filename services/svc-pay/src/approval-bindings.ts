@@ -61,6 +61,10 @@ export function fraudResolveReviewFields(input: {
   };
 }
 
+export function fraudResolveReviewPayloadHash(input: Parameters<typeof fraudResolveReviewFields>[0]): string {
+  return payActionPayloadHash(PAY_FRAUD_RESOLVE_REVIEW, fraudResolveReviewFields(input));
+}
+
 export function fraudContestDisputeFields(input: { disputeId: string }): Record<string, string> {
   return { disputeId: input.disputeId };
 }
@@ -79,6 +83,10 @@ export function merchantProfileReviewFields(input: {
     expectedChangeHash: input.expectedChangeHash,
     reason: boundText(input.reason),
   };
+}
+
+export function merchantProfileReviewPayloadHash(input: Parameters<typeof merchantProfileReviewFields>[0]): string {
+  return payActionPayloadHash(PAY_MERCHANT_PROFILE_REVIEW, merchantProfileReviewFields(input));
 }
 
 export function depositCreditFields(input: {

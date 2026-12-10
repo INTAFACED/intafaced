@@ -13,30 +13,30 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { MerchantWatchMetricsStore } from './merchant-watch-metrics-store.js';
 
 export const MERCHANT_WATCH_METRICS_PATH = '/internal/agents/merchant-watch-metrics' as const;
-const MERCHANT_WATCH_METRICS_PUBLISH_PATH = '/internal/agents/merchant-watch-metrics/publish' as const;
-const MERCHANT_WATCH_METRICS_REFRESH_PATH = '/internal/agents/merchant-watch-metrics/refresh' as const;
+export const MERCHANT_WATCH_METRICS_PUBLISH_PATH = '/internal/agents/merchant-watch-metrics/publish' as const;
+export const MERCHANT_WATCH_METRICS_REFRESH_PATH = '/internal/agents/merchant-watch-metrics/refresh' as const;
 
-type MerchantWatchMetricsRefuse = {
+export type MerchantWatchMetricsRefuse = {
   readonly ok: false;
   readonly reason: 'no_live_metrics';
 };
 
-type MerchantWatchMetricsPublishRefuse = {
+export type MerchantWatchMetricsPublishRefuse = {
   readonly ok: false;
   readonly reason: 'no_metrics_store' | 'invalid_publish_body';
 };
 
-type MerchantWatchMetricsRefreshRefuse = {
+export type MerchantWatchMetricsRefreshRefuse = {
   readonly ok: false;
   readonly reason: 'no_metrics_store' | 'no_live_metrics';
 };
 
-type MerchantWatchMetricsRefreshOk = {
+export type MerchantWatchMetricsRefreshOk = {
   readonly ok: true;
   readonly materialized: number;
 };
 
-type MerchantWatchMetricsPublishOk = {
+export type MerchantWatchMetricsPublishOk = {
   readonly ok: true;
 };
 
@@ -50,6 +50,8 @@ export type MerchantWatchMetricsOk = {
     readonly maxAgeMs: number;
   }[];
 };
+
+export type MerchantWatchMetricsBody = MerchantWatchMetricsRefuse | MerchantWatchMetricsOk;
 
 export type MerchantWatchMetricsRouteDeps = {
   readonly internalSecret: string;

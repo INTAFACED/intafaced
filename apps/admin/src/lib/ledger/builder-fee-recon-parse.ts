@@ -366,7 +366,7 @@ export const TOTALS_UNKNOWN_WORDS: Readonly<Record<BuilderFeeVenueTotalsUnknown,
 };
 
 /** How long ago `iso` was, from `now`, in whole minutes, hours or days: "4 minutes", "2 hours", "3 days". */
-export function agoText(iso: string, now: Date): string {
+function agoText(iso: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000));
   const [n, unit] =
     minutes < 120 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];

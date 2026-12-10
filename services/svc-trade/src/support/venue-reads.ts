@@ -58,7 +58,7 @@ export async function venueBalances(
 }
 
 /** Of `withdrawalIds`, the venue withdrawals this customer's own wallet signed through our door, with where each goes. */
-export async function venueWithdrawals(
+async function venueWithdrawals(
   store: Pick<PreparedActionStore, 'find'>,
   userId: string,
   withdrawalIds: readonly string[],

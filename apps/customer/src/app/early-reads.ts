@@ -6,9 +6,7 @@ import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferen
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import type { ApiClient } from '../shared/api';
-
-/** The desk's addresses (way-in.ts DESK_PATH, and /trade/perps, which forwards there). */
-const DESK_PATHS: ReadonlySet<string> = new Set(['/trade/futures', '/trade/perps']);
+import { DESK_PATHS } from './desk-paths';
 
 /**
  * The reads the futures desk makes as it opens, signed in: measured on the desk bench's phone

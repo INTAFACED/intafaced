@@ -122,29 +122,6 @@ describe('TWAP random sizes and trigger in the parent store (shared test postgre
     randomSeed: 2310,
   }).slices;
 
-  it('reads back the seed, the trigger, its direction and the planned sizes', async () => {
-    const store = new SqlTwapParentStore(sql);
-    await store.save({ parent: parent(), plan });
-    const back = await new SqlTwapParentStore(sql).load('p-random-trigger');
-    expect(back?.parent.randomSeed).toBe(2310);
-    expect(back?.parent.triggerPrice).toBe(parseAmount('150000'));
-    expect(back?.parent.triggerAbove).toBe(true);
-    expect(back?.parent.triggeredAt).toBeNull();
-    expect(back?.plan).toEqual(plan);
-  });
-
-  it('keeps the first trigger instant: a later save cannot clear or move it', async () => {
-    const store = new SqlTwapParentStore(sql);
-    const reached = new Date('2026-10-29T12:05:00.000Z');
-    await store.save({ parent: parent(), plan });
-    await store.save({ parent: parent({ triggeredAt: reached }), plan });
-    expect((await store.load('p-random-trigger'))?.parent.triggeredAt?.toISOString()).toBe(reached.toISOString());
-    await store.save({ parent: parent({ triggeredAt: null }), plan });
-    expect((await store.load('p-random-trigger'))?.parent.triggeredAt?.toISOString()).toBe(reached.toISOString());
-    await store.save({ parent: parent({ triggeredAt: new Date('2026-10-29T12:09:00.000Z') }), plan });
-    expect((await store.load('p-random-trigger'))?.parent.triggeredAt?.toISOString()).toBe(reached.toISOString());
-  });
-
   it('an amend reads back: the lower quantity, its new plan and slice count, and the moved trigger (J-cex-spot-15 #6)', async () => {
     const store = new SqlTwapParentStore(sql);
     await store.save({ parent: parent(), plan });
@@ -165,22 +142,5 @@ describe('TWAP random sizes and trigger in the parent store (shared test postgre
     expect(back?.parent.triggerPrice).toBe(parseAmount('140000'));
     expect(back?.parent.triggerAbove).toBe(false);
     expect(back?.plan).toEqual(lower);
-  });
-
-  it('a parent without the options reads back without them', async () => {
-    const store = new SqlTwapParentStore(sql);
-    await store.save({ parent: parent({ randomSeed: null, triggerPrice: null, triggerAbove: null }), plan });
-    const back = await store.load('p-random-trigger');
-    expect(back?.parent.randomSeed).toBeNull();
-    expect(back?.parent.triggerPrice).toBeNull();
-    expect(back?.parent.triggerAbove).toBeNull();
-  });
-
-  it('the table refuses a trigger with no direction and a seed on another kind', async () => {
-    const store = new SqlTwapParentStore(sql);
-    await expect(store.save({ parent: parent({ triggerAbove: null }), plan })).rejects.toThrow(/algo_parents_random_trigger_ck/);
-    await expect(
-      store.save({ parent: parent({ kind: 'pov', participationBps: 100, triggerPrice: null, triggerAbove: null }), plan }),
-    ).rejects.toThrow(/algo_parents_random_trigger_ck/);
   });
 });

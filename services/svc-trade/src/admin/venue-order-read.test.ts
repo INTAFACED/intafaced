@@ -9,7 +9,7 @@ import { venueClientOrderId, type PlaceUserOrderIntent, type UserVenue } from '@
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { TradeOpsError, type AuditWrite } from './common.js';
-import { readVenueOrder, rejectOf, venueOrderReadWire } from './venue-order-read.js';
+import { readVenueOrder, venueOrderReadWire } from './venue-order-read.js';
 
 // J-cex-spot-18 #1 #2 #5: the support desk reads a customer's routed order from the venue by the customer's own address,
 // and every read that found it writes one audit row naming the operator and the customer.
@@ -129,11 +129,5 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     expect(read.sent).toBe('refused');
     expect(read.order).toBeNull();
     expect(read.reject).toMatchObject({ source: 'venue_refusal', code: (outcome as { refusal: { code: string } }).refusal.code });
-  });
-});
-
-describe('rejectOf', () => {
-  it('names none when nothing is recorded', () => {
-    expect(rejectOf(null, null)).toBeNull();
   });
 });

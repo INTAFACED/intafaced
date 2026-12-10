@@ -42,7 +42,7 @@ import * as store from './store.js';
  * this is a mirror, injectable via `knownVenueKeys`; a test pins it to the source
  * file's literal list so the two cannot drift silently.
  */
-const KNOWN_VENUE_KEYS: readonly string[] = ['binance-spot', 'bybit-spot', 'okx-spot'];
+export const KNOWN_VENUE_KEYS: readonly string[] = ['binance-spot', 'bybit-spot', 'okx-spot'];
 
 /** The action an identity approval must be issued for. */
 export const REGISTRY_CHANGE_ACTION = 'pay.registry_change';

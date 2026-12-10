@@ -9,7 +9,7 @@ import { refuseLiveOmsMultivenue, type OmsMultivenueRefusal } from './oms-multiv
 import { planOmsRoute, type OmsPlanInput, type OmsPlanResult } from './oms-plan.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-type OmsMultivenueDoorBody = {
+export type OmsMultivenueDoorBody = {
   readonly kind?: string | null;
   readonly bestEx?: boolean;
   readonly ownerBestExLaw?: string | null;
@@ -44,7 +44,7 @@ function withWired(body: OmsMultivenueDoorBody, deps: OmsMultivenueDoorDeps): Om
 }
 
 /** Pure door — tests call this. Claim refuse first, then existing plan hitch. */
-function handleOmsBestExClaimDoor(body: OmsMultivenueDoorBody): OmsMultivenueRefusal | { readonly ok: true } {
+export function handleOmsBestExClaimDoor(body: OmsMultivenueDoorBody): OmsMultivenueRefusal | { readonly ok: true } {
   const extra = refuseLiveOmsMultivenue({
     kind: body.kind ?? 'best-ex',
     bestEx: body.bestEx ?? true,
@@ -62,7 +62,7 @@ function handleOmsBestExClaimDoor(body: OmsMultivenueDoorBody): OmsMultivenueRef
   return { ok: true };
 }
 
-function handleOmsDexRouteDoor(body: OmsMultivenueDoorBody): OmsMultivenueRefusal | { readonly ok: true } {
+export function handleOmsDexRouteDoor(body: OmsMultivenueDoorBody): OmsMultivenueRefusal | { readonly ok: true } {
   const extra = refuseLiveOmsMultivenue({
     kind: body.kind ?? 'external-dex',
     bestEx: body.bestEx,
@@ -80,7 +80,7 @@ function handleOmsDexRouteDoor(body: OmsMultivenueDoorBody): OmsMultivenueRefusa
   return { ok: true };
 }
 
-type OmsPlanSideRefusal = {
+export type OmsPlanSideRefusal = {
   readonly ok: false;
   readonly reason: 'side_unset';
   readonly detail: string;
@@ -91,7 +91,7 @@ function namedPlanSide(raw: unknown): 'buy' | 'sell' | null {
   return raw === 'buy' || raw === 'sell' ? raw : null;
 }
 
-async function handleOmsPlanDoor(body: OmsMultivenueDoorBody): Promise<OmsMultivenueRefusal | OmsPlanSideRefusal | OmsPlanResult> {
+export async function handleOmsPlanDoor(body: OmsMultivenueDoorBody): Promise<OmsMultivenueRefusal | OmsPlanSideRefusal | OmsPlanResult> {
   const extra = refuseLiveOmsMultivenue({
     kind: body.kind,
     bestEx: body.bestEx,
