@@ -54,7 +54,7 @@ export function downstreamHeaders(headers, upstream, front) {
 }
 
 /** A throwaway self-signed certificate for 127.0.0.1 and localhost, and its SPKI hash as Chromium reads it. */
-export function throwawayCertificate() {
+function throwawayCertificate() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-bench-h2-'));
   try {
     const keyFile = path.join(dir, 'key.pem');
