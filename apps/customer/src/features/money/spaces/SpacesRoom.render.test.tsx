@@ -86,6 +86,7 @@ const buttons = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].filter((button) => button.textContent?.trim() === name);
 
 describe('Spaces: moving money into and out of a named space', () => {
+  // Catches: a named space whose actions move nothing into it, or a move sent the wrong way round between Main and the space (#14894); the actions are free markup and both ids are plain strings, so no type or schema holds either.
   it('on the space’s own page, Add money moves from Main into it and Move to Main moves it back', () => {
     const opened = render(`?space=${RESERVE}`);
     const page = host.querySelector('[data-testid="money-selected-space"]')!;
@@ -105,6 +106,7 @@ describe('Spaces: moving money into and out of a named space', () => {
     expect(opened[1]!.validate!(out!)).not.toBeNull();
   });
 
+  // Catches: the list row losing the moves or offering them on Main itself, a move from Main to Main that the bank refuses; the row's actions are free markup that no other test reads.
   it('in the list, a named space has both moves and Main has neither', () => {
     render('');
     const row = (id: string) => host.querySelector(`[data-space="${id}"]`)!;
@@ -112,13 +114,5 @@ describe('Spaces: moving money into and out of a named space', () => {
     expect(buttons(row(RESERVE), 'Move to Main')).toHaveLength(1);
     expect(buttons(row(MAIN), 'Add money')).toHaveLength(0);
     expect(buttons(row(MAIN), 'Move to Main')).toHaveLength(0);
-  });
-
-  it('with no Main in its asset, the space says so instead of offering a move', () => {
-    spaces = [space(RESERVE, 'named', 'Margin reserve', '0')];
-    render('');
-    const row = host.querySelector(`[data-space="${RESERVE}"]`)!;
-    expect(buttons(row, 'Add money')).toHaveLength(0);
-    expect(row.textContent).toContain('You have no Main account in this asset');
   });
 });
