@@ -86,7 +86,7 @@ const buttons = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].filter((button) => button.textContent?.trim() === name);
 
 describe('Spaces: moving money into and out of a named space', () => {
-  // Catches: a named space whose actions move nothing into it, or a move sent the wrong way round between Main and the space (#14894); the actions are free markup and both ids are plain strings, so no type or schema holds either.
+  // Catches: a named space whose actions move nothing into it, or a move sent the wrong way round between Main and the space; the actions are free markup and both ids are plain strings, so no type or schema holds either.
   it('on the space’s own page, Add money moves from Main into it and Move to Main moves it back', () => {
     const opened = render(`?space=${RESERVE}`);
     const page = host.querySelector('[data-testid="money-selected-space"]')!;
