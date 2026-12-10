@@ -195,7 +195,7 @@ for (const { width, height } of [
     expect(pill.height).toBe(32);
     expect(pill.width).toBeGreaterThanOrEqual(66);
     expect([pill.weight, pill.cut]).toEqual(['700', false]);
-    // The controls row: 48 tall; each switch a 32-tall track with 4 inside, its chosen half 24 tall in text-1 700, not green.
+    // The controls row: 48 tall, its rule inside; each switch a 32-tall track with 4 inside, its chosen half 24 tall in text-1 700, not green.
     // Its halves are the words drawn over hidden round buttons, as the reference's (issue 13829).
     const controls = await chain.locator('.lo-chain-controls').boundingBox();
     expect(Math.round(controls.height)).toBe(48);
@@ -211,6 +211,36 @@ for (const { width, height } of [
       expect(other.cut, name).toBe(false);
     }
     inPanel(await look(chain.getByLabel('Expiry')), 'expiry');
+    // Catches: the chain's controls row losing S02's rule above the headings, or its expiry list a second mark or a grey
+    // chevron in place of S02's white up and down pair; no type, lint or other test reads the row's rule or the list's
+    // mark. S02 at 1710: the rule at the row's foot, in the headings' rule colour; the mark 7x12, filled, in the words'
+    // colour, its ink 13 from the list's end, level with its middle.
+    const mark = await chain.evaluate((root) => {
+      const row = getComputedStyle(root.querySelector('.lo-chain-controls'));
+      const select = root.querySelector('.lo-chain-controls select');
+      const svg = root.querySelector('.lo-chain-controls .lo-select-chev svg');
+      const box = (el) => el.getBoundingClientRect();
+      return {
+        rule: [row.borderBlockEndWidth, row.borderBlockEndStyle, row.borderBlockEndColor],
+        headRule: getComputedStyle(root.querySelector('.chain-head')).borderBlockEndColor,
+        size: [box(svg).width, box(svg).height].map(Math.round),
+        filled: getComputedStyle(svg.querySelector('path')).fill !== 'none',
+        colour: getComputedStyle(svg).color === getComputedStyle(select).color,
+        drawnChevron: getComputedStyle(select.closest('.lo-select-wrap'), '::after').content,
+        endGap: Math.round(box(select).right - box(svg).right),
+        level: Math.abs(box(svg).top + box(svg).height / 2 - (box(select).top + box(select).height / 2)) <= 0.5,
+      };
+    });
+    expect(mark).toEqual({
+      rule: ['1px', 'solid', mark.headRule],
+      headRule: mark.headRule,
+      size: [7, 12],
+      filled: true,
+      colour: true,
+      drawnChevron: 'none',
+      endGap: 13,
+      level: true,
+    });
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
     if (width < 1024) await showPart(page, 'Markets');
