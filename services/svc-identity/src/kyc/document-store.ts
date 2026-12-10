@@ -112,7 +112,7 @@ function assertReader(reader: DocReader | null | undefined): DocReader {
  * Owner may only touch their row. Compliance may touch any row that exists.
  * Wrong-owner → not_found (no cross-user oracle). Missing → not_found.
  */
-function assertDocAccess(rowUserId: string, reader: DocReader): void {
+export function assertDocAccess(rowUserId: string, reader: DocReader): void {
   const r = assertReader(reader);
   if (r.kind === 'compliance') return;
   if (r.userId !== rowUserId) {

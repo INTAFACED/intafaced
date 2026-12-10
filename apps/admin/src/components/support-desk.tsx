@@ -66,7 +66,7 @@ function QueueMetricsView({ read }: { read: QueueRead }) {
   );
 }
 
-interface DeskViewProps {
+export interface DeskViewProps {
   readonly queue: SupportQueueView | null;
   readonly ticket: SupportTicketView | null;
   readonly ticketId: string | null;
@@ -313,7 +313,7 @@ function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFa
   );
 }
 
-function SupportDeskView(p: DeskViewProps) {
+export function SupportDeskView(p: DeskViewProps) {
   const q = p.queue;
   // A due time shows only once a response target is active and a request on this page started a clock under it.
   const showsDue = q?.queue.kind === 'ok' && q.queue.data.entries.some((e) => e.responseDue !== null);
@@ -435,7 +435,7 @@ function SupportDeskView(p: DeskViewProps) {
 }
 
 /** The request id an address names (`/support/<id>`), or null for the desk itself. */
-function addressTicketId(pathname: string): string | null {
+export function addressTicketId(pathname: string): string | null {
   const match = /\/support\/([0-9a-fA-F-]{36})$/.exec(pathname);
   return match ? match[1]! : null;
 }

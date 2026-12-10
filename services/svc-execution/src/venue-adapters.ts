@@ -43,7 +43,7 @@ export class ExecutionVenueCredentialsUnsetError extends Error {
   }
 }
 
-type ExecutionVenueTradeWire = {
+export type ExecutionVenueTradeWire = {
   readonly submit: OmsSubmitFn;
   readonly cancel: OmsCancelFn;
   readonly fetch: OmsFetchFn;
@@ -77,7 +77,7 @@ export function parseExecutionVenueIds(raw: string): readonly string[] {
   return out;
 }
 
-function executionVenueCredentialEnvPrefix(venueId: string): string {
+export function executionVenueCredentialEnvPrefix(venueId: string): string {
   return `EXECUTION_VENUE_${venueId.trim().toUpperCase().replace(/-/g, '_')}`;
 }
 
@@ -106,7 +106,7 @@ export function loadExecutionVenueCredentials(venueId: string, env: NodeJS.Proce
   return loadVenueOperatorCredentials(venueId, env);
 }
 
-function describeExecutionVenueCredentialSources(
+export function describeExecutionVenueCredentialSources(
   venueId: string,
   env: NodeJS.ProcessEnv = process.env,
 ): {
@@ -130,7 +130,7 @@ function describeExecutionVenueCredentialSources(
   };
 }
 
-type ExecutionVenueCredentialBoardEntry = ReturnType<typeof describeExecutionVenueCredentialSources>;
+export type ExecutionVenueCredentialBoardEntry = ReturnType<typeof describeExecutionVenueCredentialSources>;
 
 export type ExecutionVenueCredentialBoard = {
   readonly venues: readonly ExecutionVenueCredentialBoardEntry[];
@@ -210,7 +210,7 @@ export function wireExecutionVenueTradeAdapter(
   return wireTradeAdapter(adapter);
 }
 
-function buildExecutionVenueTradeMaps(
+export function buildExecutionVenueTradeMaps(
   venueIds: readonly string[],
   options: BuildExecutionVenueTradeMapsOptions = {},
 ): ExecutionVenueTradeMaps {

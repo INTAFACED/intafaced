@@ -59,26 +59,26 @@ export interface EmailConfirmDeps {
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
 }
 
-function publishedEmailConfirmTtlSeconds(value: number | undefined): number | undefined {
+export function publishedEmailConfirmTtlSeconds(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > MAX_TTL_SECONDS) return undefined;
   return value;
 }
 
 /** Both numbers must be published. Either one missing stays unpublished. */
-function publishedEmailConfirmRate(max: number | undefined, windowSeconds: number | undefined): EmailConfirmRate | undefined {
+export function publishedEmailConfirmRate(max: number | undefined, windowSeconds: number | undefined): EmailConfirmRate | undefined {
   if (max === undefined || windowSeconds === undefined) return undefined;
   if (!Number.isInteger(max) || max < 1 || max > MAX_RATE) return undefined;
   if (!Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > MAX_TTL_SECONDS) return undefined;
   return { max, windowSeconds };
 }
 
-function publishedEmailConfirmResendSeconds(value: number | undefined): number | undefined {
+export function publishedEmailConfirmResendSeconds(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isInteger(value) || value < 1 || value > MAX_RESEND_SECONDS) return undefined;
   return value;
 }
 
-function publishedEmailConfirmCodeAttempts(value: number | undefined): number | undefined {
+export function publishedEmailConfirmCodeAttempts(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isInteger(value) || value < 1 || value > MAX_CODE_ATTEMPTS) return undefined;
   return value;
 }
@@ -101,7 +101,7 @@ export function normalizeConfirmEmail(email: string): string {
 }
 
 /** SHA-256 compare. A length mismatch still runs a compare so the branch is not a short cut. */
-function hashesEqual(storedHex: string, presentedHex: string): boolean {
+export function hashesEqual(storedHex: string, presentedHex: string): boolean {
   const left = Buffer.from(storedHex, 'hex');
   const right = Buffer.from(presentedHex, 'hex');
   const dummy = Buffer.from(DUMMY_HASH, 'hex');

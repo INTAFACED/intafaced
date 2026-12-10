@@ -69,7 +69,7 @@ export interface PublicRestDeps {
   markets(limit: number): Promise<Market[]>;
   marketBySymbol(symbol: string): Promise<Market | null>;
   /**
-   * The published fee schedule's regular-tier maker/taker bps per listed symbol, the rates fills charge (#4679).
+   * The published fee schedule's regular-tier maker/taker bps per listed symbol, the rates fills charge.
    * Null: no schedule is published. A symbol missing from the map has a row that refuses. Absent: rates are null.
    */
   publishedFeeRates?(markets: readonly Market[]): Promise<ReadonlyMap<string, { makerBps: number; takerBps: number }> | null>;
@@ -379,7 +379,7 @@ function sessionStateForMarket(
  * discover from a happy-path 200. Unnamed pot is 403 NotSupported (same class
  * as `trade.futures_disabled`) — not a retryable 503.
  */
-const OPEN_POSITION_GATES_NOTE =
+export const OPEN_POSITION_GATES_NOTE =
   'caller price 400 · cross margin 400 · leverage required 400 (no silent 1x) · unnamed profit pot 403 NotSupported';
 
 /**
@@ -449,7 +449,7 @@ export function presentCcxtMarket(
     readonly pairHalt?: PairHalt | null;
     readonly maintenance?: UpcomingMaintenance;
     /**
-     * The published schedule's regular-tier rates for this market, the ones fills charge (#4679). Null or absent: none
+     * The published schedule's regular-tier rates for this market, the ones fills charge. Null or absent: none
      * is published or the row refuses, and the listing says null rather than the listing row's own bps.
      */
     readonly feeRates?: { readonly makerBps: number; readonly takerBps: number } | null;

@@ -3,7 +3,7 @@
  * Job HMAC twins (mintEpoch / yield.runWindow / buyback.runWindow) stay
  * service doors — not this. No invented second caller.
  */
-const MISSING_OPERATOR = 'missing_operator' as const;
+export const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {
   readonly code = MISSING_OPERATOR;
@@ -13,7 +13,14 @@ export class DualControlError extends Error {
   }
 }
 
-function dualControlRefuse(
+export function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string | null }): string | null {
+  const raw = cmd.confirmOperatorId;
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
+export function dualControlRefuse(
   operatorId: string | null,
   confirmOperatorId: string | null,
 ): { readonly code: typeof MISSING_OPERATOR; readonly message: string } | null {

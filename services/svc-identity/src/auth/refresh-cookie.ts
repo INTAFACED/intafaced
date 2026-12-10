@@ -40,12 +40,12 @@ import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { DEVICE_COOKIE_MAX_AGE_SECONDS, DEVICE_COOKIE_NAME, DEVICE_COOKIE_PATH } from './trusted-devices.js';
 
-const REFRESH_COOKIE_NAME = 'ifc_rt';
+export const REFRESH_COOKIE_NAME = 'ifc_rt';
 /**
  * Exact paths on svc-identity. A prefix such as `/trpc/auth.` does not
  * match `/trpc/auth.refresh` under the cookie path algorithm.
  */
-const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
+export const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
 /** Paths the browser sees after svc-edge. */
 export const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
 
@@ -122,6 +122,18 @@ export function serializeRefreshCookie(token: string, options: { maxAgeSeconds: 
 
 export function refreshCookieLines(token: string, options: { maxAgeSeconds: number; secure: boolean }): string[] {
   return REFRESH_COOKIE_PATHS.map((path) => serializeRefreshCookie(token, { ...options, path }));
+}
+
+/**
+ * RFC 6265 path-match. The cookie is sent only when the paths are identical,
+ * or the cookie path is a directory prefix (it ends in `/`, or the next
+ * request character is `/`).
+ */
+export function cookiePathMatches(cookiePath: string, requestPath: string): boolean {
+  const req = requestPath.split('?')[0] ?? '';
+  if (cookiePath === req) return true;
+  if (cookiePath.endsWith('/') && req.startsWith(cookiePath)) return true;
+  return req.startsWith(cookiePath) && req[cookiePath.length] === '/';
 }
 
 export function readRefreshCookie(header: string | undefined, name: string = REFRESH_COOKIE_NAME): string | null {

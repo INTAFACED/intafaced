@@ -5,7 +5,7 @@
  */
 import { assertMarketingLanguageAllowed } from '@intafaced/config';
 
-const INSURED_REFUSED = 'identity.insured_refused' as const;
+export const INSURED_REFUSED = 'identity.insured_refused' as const;
 export const INSURED_REFUSED_MESSAGE = 'identity does not claim insured; never describe accounts or deposits as insured';
 
 export type InsuredRefuse = {

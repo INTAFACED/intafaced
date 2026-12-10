@@ -18,7 +18,7 @@ export const ORDERS_MARKET_PRELAUNCH = 'orders.market_prelaunch' as const;
 export const ORDERS_MARKET_EXPIRED = 'orders.market_expired' as const;
 export const ORDERS_MARKET_DELISTED = 'orders.market_delisted' as const;
 /** A halt this seat already heard is gone. Not OPEN, not a price, not a depth code. */
-const ORDERS_SUBMITS_RESUMED = 'orders.submits_resumed' as const;
+export const ORDERS_SUBMITS_RESUMED = 'orders.submits_resumed' as const;
 
 export type DepthMatchingTradingCode =
   | typeof DEPTH_MARKET_HALTED

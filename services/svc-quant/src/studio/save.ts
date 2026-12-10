@@ -91,6 +91,10 @@ export function buildSavedStrategy(input: StudioSaveInput, id: string): SavedStr
   };
 }
 
+export function saveStudio(input: StudioSaveInput, store: StudioStore, accountId: string): SavedStrategy {
+  return store.save(accountId, buildSavedStrategy(input, `studio_${crypto.randomUUID()}`));
+}
+
 /** Replace one strategy already stored for this account. A missing id is not found. */
 export function replaceStudio(input: StudioSaveInput, store: StudioStore, accountId: string, id: string): SavedStrategy {
   if (!store.get(accountId, id)) {

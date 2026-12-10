@@ -200,7 +200,7 @@ function parseL3Levels(raw: unknown, side: string, marketId: string): NativeL3Le
 }
 
 /** Matching native L3 only. L2 tuples / missing hitch → unavailable, never a copy. */
-function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
+export function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
   if (l3RefuseCode(body) !== null) throw new DepthL3UnavailableError(marketId);
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new DepthL3UnavailableError(marketId);

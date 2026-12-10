@@ -135,7 +135,7 @@ export function leaseRangeFromEnv(min: number | undefined, max: number | undefin
   return { minTtlMs: min, maxTtlMs: max };
 }
 
-function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
+export function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
   return receivedAtMs + ttlMs;
 }
 
@@ -158,7 +158,7 @@ function isScope(value: unknown): value is CodScope {
  * Unknown types stay ignored (private stream is still push-only except COD).
  * Client clock fields are accepted and discarded.
  */
-function parseCodCommand(raw: unknown): ParsedCodCommand {
+export function parseCodCommand(raw: unknown): ParsedCodCommand {
   const rec = asRecord(raw);
   if (!rec) return { kind: 'ignore' };
   const type = rec.type;
@@ -213,7 +213,7 @@ export type ArmDecision =
   | { readonly ok: true; readonly lease: Omit<CodLease, 'fired' | 'userId' | 'accessToken'> & { readonly cancelExecutable: boolean } }
   | { readonly ok: false; readonly code: CodRefuseCode };
 
-function decideArm(input: {
+export function decideArm(input: {
   readonly command: CodArmCommand;
   readonly range: CodLeaseRange | null;
   readonly nowMs: number;
@@ -286,11 +286,11 @@ export function selectorFor(scope: CodScope, marketId?: string): string {
   return scope;
 }
 
-function targetsFromCancel(input: { readonly scope: CodScope; readonly marketId?: string; readonly result: TradeCancelResult | null }): {
-  readonly tradeReached: boolean;
-  readonly complete: boolean;
-  readonly targets: readonly CodTargetResult[];
-} {
+export function targetsFromCancel(input: {
+  readonly scope: CodScope;
+  readonly marketId?: string;
+  readonly result: TradeCancelResult | null;
+}): { readonly tradeReached: boolean; readonly complete: boolean; readonly targets: readonly CodTargetResult[] } {
   const selector = selectorFor(input.scope, input.marketId);
   if (input.scope === 'session' || input.result === null) {
     return {
@@ -334,7 +334,7 @@ function targetsFromCancel(input: { readonly scope: CodScope; readonly marketId?
   };
 }
 
-function firedFrame(input: {
+export function firedFrame(input: {
   readonly lease: CodLease;
   readonly activation: CodActivation;
   readonly firedAtMs: number;
@@ -359,6 +359,30 @@ function firedFrame(input: {
     targets: input.targets,
   };
   return JSON.stringify(body);
+}
+
+/** Mass-success without reaching trade — the lie this lease must not tell. */
+export function wouldInventCodMassSuccess(value: unknown): boolean {
+  const rec = asRecord(value);
+  if (!rec) return false;
+  if (rec.channel === COD_CHANNEL && rec.type === 'cod.fired') {
+    if (rec.complete === true && rec.tradeReached !== true) return true;
+    if (rec.complete === true && rec.tradeReached === true && Array.isArray(rec.targets)) {
+      const invented = rec.targets.some((t) => asRecord(t)?.outcome === 'APPLIED' && rec.tradeReached !== true);
+      if (invented) return true;
+    }
+  }
+  if (rec.type === 'snapshot' && rec.channel === 'orders' && rec.codComplete === true) return true;
+  return false;
+}
+
+export function wouldInventCodMassSuccessFrame(frame: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(frame);
+    return wouldInventCodMassSuccess(parsed);
+  } catch {
+    return false;
+  }
 }
 
 export interface CodSchedule {
