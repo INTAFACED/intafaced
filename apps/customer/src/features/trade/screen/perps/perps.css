@@ -399,6 +399,9 @@
   .pd-panel .account-head {
     margin-block-start: 1.142857143rem;
   }
+  .pd-panel > .widget-title {
+    margin-inline: var(--pd-inset);
+  }
   .pd-panel .pdm-head {
     min-block-size: 0;
     margin-block-start: calc(1.142857143rem - 0.5px);
@@ -406,10 +409,10 @@
   .pd-panel .pdm .watchlist-title {
     padding: 0;
   }
-  /* The positions' list draws its panel's edge 1px above its title: the title comes that much nearer. */
+  /* The positions' list draws its panel's edge 1px around its title: the title comes that much nearer, above and before. */
   .pd-panel .pd-blotter > .widget-title {
     margin-block-start: calc(1.142857143rem - 1px);
-    margin-inline: 0;
+    margin-inline: -1px 0;
   }
   .pd-panel .account-head > h2 {
     margin: 0;
@@ -498,18 +501,30 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
+/* The words' inset from the panel tile's edge (issue 12921): at a computer's width 17, in line with the head's link square,
+   as S01, S02 and S03 start each panel's title, figures and notes; a phone's stacked panels keep 14. A list that runs to
+   the panel's edges sets itself out by the same measure. */
+.pd-panel {
+  --pd-inset: 1rem;
+}
+@container room (min-width: 1024px) {
+  .pd-panel {
+    --pd-inset: 1.2143rem;
+  }
+}
 .pd-panel-body {
   flex: 1;
   min-block-size: 0;
   overflow: auto;
-  padding-inline: 1rem;
+  padding-inline: var(--pd-inset);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
-/* These panels bring the redesign's own insets. */
+/* These panels bring the redesign's own insets: 1rem each, which the body brings up to the desk's. */
 [data-type='account'] > .pd-panel-body {
   padding: 0;
+  padding-inline: calc(var(--pd-inset) - 1rem);
   gap: 0;
 }
 [data-type='account'] > .pd-panel-body > .lt-note {
