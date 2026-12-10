@@ -1468,6 +1468,9 @@ export class VenueSpotConditionals {
       );
       // The stop loss covers what the take profit has not filled.
       await engineLeg('stop_loss', tp ? sub(size, tp.filled) : size);
+      // A take profit part filled on the venue leaves what remains of the pair with the venue.
+      if (tp && tp.filled !== ZERO && tp.status !== 'filled')
+        legs[legs.length - 1] = { ...legs[legs.length - 1]!, restsOn: 'venue', signedBy: 'wallet' };
     }
     if (row.kind === 'oto')
       await venueLeg('close', spotKeys.leg(row, 'close'), exitSide, row.closePrice!, row.exitQuantity ?? row.quantity, 'agent', 'entry');
@@ -1481,7 +1484,7 @@ export class VenueSpotConditionals {
       // A cancel asked while its exits are on their way reads as being cancelled.
       status: row.status === 'placing' && row.cancelReason !== null ? 'cancelling' : row.status,
       restsOn: 'engine',
-      label: SPOT_ENGINE_LABEL,
+      label: legs.some((l) => l.role === 'stop_loss' && l.restsOn === 'venue') ? 'Run on the venue' : SPOT_ENGINE_LABEL,
       agentPermission: { agentAddress: row.agentAddress },
       triggerSource: 'last',
       triggerPrice: fmt(row.triggerPrice),
