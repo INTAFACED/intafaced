@@ -27,6 +27,7 @@ import {
   readAgentConnections,
   readAgentTerms,
   readKeys,
+  revokeAssistantKey,
   submitAgentAction,
   venueTotal,
   walletTypedData,
@@ -486,7 +487,18 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
     try {
       const bound = await connectAssistant(api, pending.account.accountId, pending.made.record.id, stepUpApprovalId);
       if (!alive.current) return;
-      if (!bound.ok) return setRefusal(refusalText(t, bound));
+      if (!bound.ok) {
+        // A lost answer may have bound the key: it stays pending, so the retry is the same connect.
+        if (bound.reason === 'uncertain') return setRefusal(refusalText(t, bound));
+        // A definite refusal binds nothing, so the key made for it is revoked and the form comes back to be corrected;
+        // a revoke that fails says so, since that key still exists unbound.
+        const off = await revokeAssistantKey(api, pending.made.record.id);
+        if (!alive.current) return;
+        setPending(null);
+        setRefusal(off.ok ? refusalText(t, bound) : `${refusalText(t, bound)} ${t('keyNotRevoked')}`);
+        reload();
+        return;
+      }
       setShown(pending);
       setPending(null);
     } finally {
