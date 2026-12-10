@@ -1036,7 +1036,8 @@ export function Ticket({
             options={[
               ...(['limit', 'market'] as const)
                 .filter((x) => offered.includes(x))
-                .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
+                // The type already chosen is listed as not choosable.
+                .map((x) => ({ value: x, label: word(v, 'type', x), disabled: x === type, data: { 'data-type': x } })),
               ...RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
                 value: x,
                 label: `${word(v, 'type', x)}: ${v('Not offered')}`,
