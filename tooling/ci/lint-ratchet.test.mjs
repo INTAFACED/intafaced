@@ -394,3 +394,62 @@ test('a rule main turned on after the branch began is not new here: its fresh su
     r.done();
   }
 });
+
+/** `k` double casts, each its own name. */
+const casts = (k) => Array.from({ length: k }, (_, i) => `export const n${i} = ("1" as unknown as number) + 1;\n`).join('');
+
+/** `r`'s main deletes `path` (at `date`, git's --date form), and its pull request branch starts again from there. */
+function mainDeletes(r, path, date) {
+  r.git('checkout', '-q', 'main');
+  r.write({ [path]: null });
+  r.git('add', '-A');
+  r.git('commit', '-q', '--no-verify', ...(date ? [`--date=${date}`] : []), '-m', 'a purge deletes a test');
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r.git('checkout', '-q', '-B', 'pr');
+}
+
+test('a test main deleted lately comes back with the findings it had; one more fails (project-state#4594)', skip, () => {
+  const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': casts(2) });
+  try {
+    mainDeletes(r, 'src/old.test.ts');
+    const back = r.pr({ 'src/old.test.ts': casts(2) });
+    assert.equal(back.code, 0, back.out);
+    const more = r.pr({ 'src/old.test.ts': casts(3) });
+    assert.equal(more.code, 1, more.out);
+    assert.match(more.out, /garden\/no-double-cast/);
+  } finally {
+    r.done();
+  }
+});
+
+test('a file main deleted over 90 days ago, or never held, is judged as added', skip, () => {
+  const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': CAST });
+  try {
+    mainDeletes(r, 'src/old.test.ts', '200 days ago');
+    const old = r.pr({ 'src/old.test.ts': CAST });
+    assert.equal(old.code, 1, old.out);
+    const fresh = r.pr({ 'src/never.test.ts': CAST });
+    assert.equal(fresh.code, 1, fresh.out);
+  } finally {
+    r.done();
+  }
+});
+
+test('restoredFiles: only an added file main deleted in the window reads its base from before the deletion', async () => {
+  const { restoredFiles } = await import('./lint-ratchet.mjs');
+  const files = [
+    { base: 'a.ts', head: 'a.ts' },
+    { base: null, head: 'back.test.ts' },
+    { base: null, head: 'new.ts' },
+    { base: 'gone.ts', head: null },
+  ];
+  assert.deepEqual(
+    restoredFiles(files, (p) => (p === 'back.test.ts' ? 'abc' : null)),
+    [
+      { base: 'a.ts', head: 'a.ts' },
+      { base: 'back.test.ts', head: 'back.test.ts', baseRef: 'abc^' },
+      { base: null, head: 'new.ts' },
+      { base: 'gone.ts', head: null },
+    ],
+  );
+});

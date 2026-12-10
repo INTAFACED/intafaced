@@ -81,6 +81,25 @@ export function restoredFrom(files, from, has = (ref, path) => show(ref, path) !
     .filter((f) => f.base || f.head);
 }
 
+/** How long after main deleted a file a change may add it back as a restore (row d76's 90 days, project-state#4594). */
+export const RESTORE_DAYS = 90;
+/** The touched files with each one this change adds at a path main deleted within RESTORE_DAYS read, on its base side, as
+ *  main last held it (`baseRef`, the deleting commit's parent): putting back a test a purge cut wrongly carries the findings
+ *  it had and adds none, as an automatic revert's files are judged against the code they restore (restoredFrom). A
+ *  restore that adds a finding still fails, and a file never on main is judged as added. `deletedAt(path)`: the commit on
+ *  the base's history that deleted `path` within the window, else null. */
+export function restoredFiles(files, deletedAt) {
+  return files.map((f) => {
+    if (f.base || !f.head) return f;
+    const c = deletedAt(f.head);
+    return c ? { base: f.head, head: f.head, baseRef: `${c}^` } : f;
+  });
+}
+const deletedOn = (base) => (path) => {
+  const [sha, at] = (gitOr(['log', '-1', '--diff-filter=D', '--format=%H%x09%at', base, '--', path]) ?? '').trim().split('\t');
+  return sha && Date.now() / 1000 - Number(at) <= RESTORE_DAYS * 86400 ? sha : null;
+};
+
 /** `garden(no-double-cast)` → `garden/no-double-cast`; a diagnostic with no code is an unused suppression. A message that
  * starts with `[kind]` is counted as `<rule>[kind]`, so one rule holding several kinds is still ratcheted kind by kind. */
 export const ruleOf = (d) => {
@@ -331,7 +350,7 @@ export function run(argv = process.argv.slice(2)) {
     console.log(
       `lint-ratchet: main-bisect's automatic revert of ${restored.slice(0, 10)}, judged against ${restored.slice(0, 10)}^, the code it restores`,
     );
-  const files = restoredFrom(changedFiles(base, head), from === base ? null : from);
+  const files = restored ? restoredFrom(changedFiles(base, head), from) : restoredFiles(changedFiles(base, head), deletedOn(base));
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
   try {
     const rules = rulesFrom(main, dir);
@@ -344,7 +363,7 @@ export function run(argv = process.argv.slice(2)) {
         files
           .filter((f) => f[key])
           .flatMap((f) => {
-            const text = show(ref, f[key]);
+            const text = show(key === 'base' ? (f.baseRef ?? ref) : ref, f[key]);
             return text === null ? [] : [[f[key], text]];
           }),
       );
