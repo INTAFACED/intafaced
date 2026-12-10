@@ -726,6 +726,11 @@ test(`${J} #7 a partial fill hits the take-profit leg: the remaining venue lock 
       ]);
     await expect(leg(page, clientId, 'stop_loss')).toContainText('Stop loss: Sell 0.6', { timeout: 15_000 });
     await expect(leg(page, clientId, 'take_profit')).toContainText(`0.6 ${s.market.base} locked`);
+    // After the part fill the remaining stop loss is still ours: run by INTAFACED on our engine under the agent permission.
+    expect(await conditional(s, clientId)).toMatchObject({ restsOn: 'engine', label: ENGINE });
+    expect((await conditional(s, clientId)).legs.find((l) => l.role === 'stop_loss')).toMatchObject({ restsOn: 'engine', signedBy: 'agent' });
+    await expect(cell(page, clientId, 'where')).toHaveText(ENGINE);
+    await expect(leg(page, clientId, 'stop_loss')).toContainText('run by INTAFACED on our engine');
     const held = await balanceOf(s.owner, s.market.base);
     expect(fromUnits(toUnits(held.locked) - toUnits(before.locked))).toBe(fromUnits(toUnits('0.6')));
     // Still open after a pass of our engine: a part fill ends nothing.
