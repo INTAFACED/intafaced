@@ -301,15 +301,6 @@ pub enum Collected {
     Refused(String),
 }
 
-/// A partner's reported balance, with the partner's own name for the method and when it reported the figure, so a
-/// refusal can name all three (J-agents-02 #4).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PartnerFigure {
-    pub available: String,
-    pub label: Option<String>,
-    pub as_of: Option<String>,
-}
-
 /// `UsagePaymentUnavailable`: how this person pays could not be read. Never read as "no payment method".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaymentUnavailable;
@@ -331,26 +322,6 @@ pub trait UsagePayment: Send + Sync {
         business_id: Option<&str>,
     ) -> Result<(HeldBy, Option<String>), PaymentUnavailable> {
         self.read(user_id, asset_id, business_id).map(|h| (h, None))
-    }
-    /// `read_available` with the partner's name and as-of time beside its figure; a port that reports neither leaves
-    /// them out.
-    fn read_figure(
-        &self,
-        user_id: &str,
-        asset_id: &str,
-        business_id: Option<&str>,
-    ) -> Result<(HeldBy, Option<PartnerFigure>), PaymentUnavailable> {
-        self.read_available(user_id, asset_id, business_id)
-            .map(|(h, a)| {
-                (
-                    h,
-                    a.map(|available| PartnerFigure {
-                        available,
-                        label: None,
-                        as_of: None,
-                    }),
-                )
-            })
     }
     fn collect(
         &self,
@@ -503,16 +474,6 @@ impl UsagePayment for UsagePaymentHttp {
         asset_id: &str,
         business_id: Option<&str>,
     ) -> Result<(HeldBy, Option<String>), PaymentUnavailable> {
-        self.read_figure(user_id, asset_id, business_id)
-            .map(|(h, f)| (h, f.map(|f| f.available)))
-    }
-
-    fn read_figure(
-        &self,
-        user_id: &str,
-        asset_id: &str,
-        business_id: Option<&str>,
-    ) -> Result<(HeldBy, Option<PartnerFigure>), PaymentUnavailable> {
         let answer = self.call(&with_business(
             vec![
                 ("action", Json::str("read")),
@@ -542,11 +503,7 @@ impl UsagePayment for UsagePaymentHttp {
             {
                 Ok((
                     HeldBy::Partner,
-                    str_of(&answer, "available").map(|available| PartnerFigure {
-                        available: available.to_owned(),
-                        label: str_of(&answer, "label").map(str::to_owned),
-                        as_of: str_of(&answer, "asOf").map(str::to_owned),
-                    }),
+                    str_of(&answer, "available").map(str::to_owned),
                 ))
             }
             _ => Err(PaymentUnavailable),
