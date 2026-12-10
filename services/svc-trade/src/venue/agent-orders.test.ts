@@ -771,6 +771,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect(await total(sub, 'BTC')).toBe(btc);
     });
 
+    // Catches: a revoke the wallet has not signed dropping out of every read once its connection ends, so a reload loses the only way to finish it; types miss it, the connection list is right to be empty.
     it('a revoke the wallet has not signed stays listed after the connection ends, until the venue takes it (#14870)', async () => {
       const { keyId, account } = await withResting();
       expect(await orders.revokesWaiting(person)).toEqual([]);

@@ -132,6 +132,7 @@ const settle = () =>
   });
 
 describe('Allowance page after an approved agent order (J-agents-08 #4 #6)', () => {
+  // Catches: the allowance's Left staying at its figure from before an approved agent order drew on it, until a reload; types and schemas pass with a stale figure.
   it("shows the allowance's Left as svc-trade holds it after the draw, with no reload (#14872)", async () => {
     const host = document.createElement('div');
     document.body.append(host);

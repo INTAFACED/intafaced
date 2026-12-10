@@ -430,6 +430,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
   });
 
+  // Catches: the Sign the venue's revoke control living only in page memory, so a reload removes it while the venue still lists the agent; no type or schema sees page state.
   it("after a reload, a revoke the wallet has not signed still offers Sign the venue's revoke, and asks the wallet again (#14870)", async () => {
     revokeWaiting = true;
     walletOn = true;
