@@ -120,7 +120,6 @@ export function deskPreloadScript(base: string, files: readonly string[]): strin
       var link = document.createElement('link');
       if (files[i].slice(-4) === '.css') { link.rel = 'preload'; link.as = 'style'; }
       else { link.rel = 'modulepreload'; link.crossOrigin = ''; }
-      link.setAttribute('fetchpriority', 'low');
       link.href = files[i];
       document.head.appendChild(link);
     }

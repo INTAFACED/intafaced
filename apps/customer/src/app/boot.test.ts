@@ -210,10 +210,10 @@ describe('the build plugin', () => {
       );
     };
     expect(preloaded('/trade/futures')).toEqual([
-      'modulepreload /assets/futures.js low',
-      'modulepreload /assets/DeskShell.js low',
-      'preload /assets/futures.css low',
-      'preload /assets/DeskShell.css low',
+      'modulepreload /assets/futures.js null',
+      'modulepreload /assets/DeskShell.js null',
+      'preload /assets/futures.css null',
+      'preload /assets/DeskShell.css null',
     ]);
     expect(preloaded('/home')).toEqual([]);
   });
