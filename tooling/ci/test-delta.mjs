@@ -198,14 +198,14 @@ export function unrestored(unnamed, heldAt) {
     return n === 0;
   });
 }
-const heldOn = (base) => (path) => {
+const heldOn = (base, now) => (path) => {
   let sha, at;
   try {
     [sha, at] = git(['log', '-1', '--diff-filter=D', '--format=%H%x09%at', base, '--', path]).trim().split('\t');
   } catch {
     return null;
   }
-  if (!sha || Date.now() / 1000 - Number(at) > RESTORE_DAYS * 86400) return null;
+  if (!sha || (now ?? Date.now() / 1000) - Number(at) > RESTORE_DAYS * 86400) return null;
   const kind = kindOf(path);
   try {
     return git(['show', `${sha}^:${path}`])
@@ -257,15 +257,18 @@ function guard(base) {
 }
 
 function read(n) {
-  const log = git(['log', '--first-parent', '--format=%H %s', `-${n * 3}`, 'HEAD'])
+  const log = git(['log', '--first-parent', '--format=%H %ct %s', `-${n * 3}`, 'HEAD'])
     .trim()
     .split('\n');
   const rows = [];
   for (const l of log) {
     const pr = /\(#(\d+)\)$/.exec(l);
     if (!pr) continue;
-    const sha = l.slice(0, 40);
-    rows.push({ pr: Number(pr[1]), sha: sha.slice(0, 10), ...countTestDelta(diffOf(`${sha}^`, sha)) });
+    const [sha, at] = l.split(' ');
+    const delta = countTestDelta(diffOf(`${sha}^`, sha));
+    // As the guard judged it at the merge: a restore's cases are main's own tests, not new ones (project-state#4594).
+    delta.unnamed = unrestored(delta.unnamed, heldOn(`${sha}^`, Number(at)));
+    rows.push({ pr: Number(pr[1]), sha: sha.slice(0, 10), ...delta });
     if (rows.length === n) break;
   }
   for (const r of rows) {
