@@ -546,7 +546,10 @@ test('the Review step: with five keys used up, the call is answered on the sixth
   const SIX = { ...FIVE, CLAUDE_CODE_OAUTH_TOKEN_6: 'k6' };
   const r = runStep('Review', { keys: SIX, plan: { k1: LIMIT, k2: LIMIT, k3: LIMIT, k4: LIMIT, k5: LIMIT, k6: ANSWER }, edit: reviewEdit });
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.calls, ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'].map((k) => `${k} spares-in-env:`));
+  assert.deepEqual(
+    r.calls,
+    ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'].map((k) => `${k} spares-in-env:`),
+  );
   assert.match(r.stdout, /asked again on CLAUDE_CODE_OAUTH_TOKEN_6/);
   assert.match(r.outputs, /^key=sixth$/m);
 });
