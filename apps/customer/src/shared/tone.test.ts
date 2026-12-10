@@ -27,6 +27,9 @@ describe('a tone', () => {
     return made;
   };
 
+  // Catches: the guard dropped, so every desk open makes its audio again before the first press (about 60 ms of a phone's
+  // slowed CPU on the desk bench), and a guard written too wide, silencing tones after a press or in a browser that
+  // doesn't report presses. Nothing else sees either: the browser plays nothing before a press in both cases.
   it('makes no audio on a page no one has pressed yet', async () => {
     const made = audio();
     vi.stubGlobal('navigator', { userActivation: { hasBeenActive: false } });
