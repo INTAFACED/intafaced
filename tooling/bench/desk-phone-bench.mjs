@@ -9,9 +9,16 @@
  *
  *   node tooling/bench/desk-phone-bench.mjs [--runs 5] [--sizes phone,computer] [--path /trade/futures]
  *     [--label <text>] [--json <file>] [--md <file>] [--timeout-ms 60000] [--settle-ms 10000] [--no-throttle]
+ *     [--protocol h2|h1]
+ *
+ * `--protocol h2` (the default) opens the app through the bench's HTTP/2 front (h2-front.mjs), as the beta's testers
+ * reach it through Cloudflare; `--protocol h1` opens the stack's Customer server directly over HTTP/1.1, as every
+ * reading before project-state#4570's 10 Dec row did.
  *
  * Each run is one TEST person, verified by the stack's TEST operators and signed in through the app's own door (a
  * signed-in trader is the case the beta's testers feel; the device cookie is the journeys' LOCAL TEST browser key).
+ * The TEST venue charts only what traded on it, so before each open it is given one past trade on the desk's market, as
+ * J-cex-spot-01 #1 does; without it the chart has no candle and no open ever shows a live price.
  *   - cold: a new browser context (empty cache, no service worker), signed in by its own request, the desk opened by
  *     its address.
  *   - warm: the same context after `about:blank` and a pause (the app's page gone, the browser's cache kept), the desk
@@ -38,6 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
+import { startH2Front } from './h2-front.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -154,6 +162,15 @@ export function verdict(phone, baseline = null) {
   return out;
 }
 
+/** The desk's first market, and the one past trade the TEST venue is given before each open (J-cex-spot-01 #1's). */
+const SEED_SYMBOL = 'BTC-PERP';
+function seedPrints(now = Date.now()) {
+  return {
+    symbol: SEED_SYMBOL,
+    entries: [{ tradedAt: new Date(now - 60_000).toISOString(), price: '60000', amount: '0.1', takerSide: 'buy' }],
+  };
+}
+
 const kb = (n) => (n === null || n === undefined ? '-' : `${Math.round(n / 1024)}`);
 const ms = (n) => (n === null || n === undefined ? '-' : `${Math.round(n)}`);
 
@@ -161,6 +178,7 @@ const ms = (n) => (n === null || n === undefined ? '-' : `${Math.round(n)}`);
 export function markdown(report) {
   const lines = [`### Desk open bench: ${report.label} (${report.at}, ${report.commit ?? 'unknown commit'})`, ''];
   lines.push(`Stack: ${report.stack}`, `Desk: \`${report.path}\`; ${report.runs} runs per size and mode; ${report.throttle}`, '');
+  if (report.protocol) lines.push(`Protocol: ${report.protocol}`, '');
   lines.push('**Time** (ms from navigation start; median and worst of the runs that showed it)', '');
   lines.push('| size | open | frame median | frame worst | usable median | usable worst | runs with a figure |');
   lines.push('|---|---|---|---|---|---|---|');
@@ -209,6 +227,7 @@ export function parseArgs(argv) {
     settleMs: 10_000,
     pauseMs: 2_000,
     throttle: true,
+    protocol: 'h2',
   };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
@@ -224,7 +243,11 @@ export function parseArgs(argv) {
       else if (flag === '--settle-ms') out.settleMs = num();
       else if (flag === '--pause-ms') out.pauseMs = num();
       else if (flag === '--no-throttle') out.throttle = false;
-      else if (flag === '--sizes') {
+      else if (flag === '--protocol') {
+        if (value !== 'h1' && value !== 'h2') throw new Error(`--protocol takes h2 or h1, not ${JSON.stringify(value)}`);
+        out.protocol = value;
+        i++;
+      } else if (flag === '--sizes') {
         out.sizes = String(value ?? '').split(',');
         if (!out.sizes.length || out.sizes.some((s) => !SIZES[s]))
           throw new Error(`--sizes takes ${Object.keys(SIZES).join(',')}, not ${JSON.stringify(value)}`);
@@ -309,6 +332,17 @@ async function makePerson(t, tag, n) {
   }
   if (!trpcData(kyc.body)?.id) throw new Error(`kyc.submit ${handle}: ${short(kyc.status, kyc.body)}`);
   return who;
+}
+
+/** Gives the TEST venue one past trade (TEST setup), so its chart has a candle to draw; refuses on any other answer. */
+async function seedVenue(venue) {
+  const res = await fetch(`${venue}/test/seed-prints`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(seedPrints()),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status !== 200) throw new Error(`TEST venue /test/seed-prints: ${res.status} ${(await res.text()).slice(0, 300)}`);
 }
 
 /** Counts every response and WebSocket frame on one page by kind, through Chromium's own network events. */
@@ -437,7 +471,10 @@ async function main(opts) {
   if (refused.length) throw new Error(`TEST verification refused: ${JSON.stringify(refused.slice(0, 3))}`);
   say(`${people.length} TEST people made and verified`);
 
-  const browser = await chromium.launch();
+  // The address the browser opens: the HTTP/2 front before the stack (h2), or the stack's Customer server itself (h1).
+  const front = opts.protocol === 'h2' ? await startH2Front(t.origin) : null;
+  const app = front?.origin ?? t.origin;
+  const browser = await chromium.launch(front ? { args: [`--ignore-certificate-errors-spki-list=${front.spki}`] } : {});
   const sizes = {};
   let largest = [];
   try {
@@ -447,9 +484,10 @@ async function main(opts) {
         const who = people.shift();
         const context = await browser.newContext({ ...SIZES[size], storageState: facts.localTestDeviceState(['127.0.0.1']) });
         try {
-          // Signed in by the context's own request, so the refresh cookie is this browser's and nothing is cached.
-          const login = await context.request.post(`${t.edge}/api/identity/trpc/auth.login`, {
-            headers: { origin: t.origin, 'content-type': 'application/json' },
+          // Signed in by the context's own request, so the refresh cookie is this browser's and nothing is cached; through
+          // the front when there is one, so the cookie comes from the address the desk opens on.
+          const login = await context.request.post(`${front ? app : t.edge}/api/identity/trpc/auth.login`, {
+            headers: { origin: app, 'content-type': 'application/json' },
             data: { identifier: who.email, password: who.password, deviceKey: t.deviceKey },
           });
           if (login.status() !== 200) throw new Error(`login ${who.handle}: ${login.status()} ${(await login.text()).slice(0, 300)}`);
@@ -464,13 +502,15 @@ async function main(opts) {
               uploadThroughput: PHONE_THROTTLE.uploadBps,
             });
           }
-          const cold = await openDesk(page, m, opts, t.origin);
+          await seedVenue(t.venue);
+          const cold = await openDesk(page, m, opts, app);
           if (size === opts.sizes[0] && run === 0) largest = m.largest();
           opens.cold.push(cold);
           // The app sleeps: its page is gone, the browser keeps what it cached; then the desk is opened again.
           await page.goto('about:blank');
           await pause(opts.pauseMs);
-          opens.warm.push(await openDesk(page, m, opts, t.origin));
+          await seedVenue(t.venue);
+          opens.warm.push(await openDesk(page, m, opts, app));
           say(
             `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
           );
@@ -482,6 +522,7 @@ async function main(opts) {
     }
   } finally {
     await browser.close();
+    await front?.close();
   }
   const commit = (() => {
     try {
@@ -495,6 +536,9 @@ async function main(opts) {
     at: new Date().toISOString(),
     commit: process.env.GITHUB_SHA ?? commit,
     stack: `LOCAL TEST stack in ${t.state}, the Customer app at ${t.origin}, the TEST venue simulator`,
+    protocol: front
+      ? `HTTP/2 over TLS through the bench's front at ${front.origin}, as the beta is served through Cloudflare`
+      : 'HTTP/1.1 to the Customer server directly (at most six connections)',
     path: opts.path,
     runs: opts.runs,
     settleMs: opts.settleMs,
