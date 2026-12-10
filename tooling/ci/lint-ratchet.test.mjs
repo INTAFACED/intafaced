@@ -439,9 +439,9 @@ test('a file main deleted over 90 days ago, or never held, is judged as added', 
   }
 });
 
-// Catches: restoredFiles pairing a modified, deleted or unrestored file with an old base, which would judge it against
+// Catches: restoredFiles pairing a modified, deleted, unrestored or product file with an old base, which would judge it against
 // the wrong version; types can't tell one path's base ref from another's.
-test('restoredFiles: only an added file main deleted in the window reads its base from before the deletion', async () => {
+test('restoredFiles: only an added test file main deleted in the window reads its base from before the deletion', async () => {
   const { restoredFiles } = await import('./lint-ratchet.mjs');
   const files = [
     { base: 'a.ts', head: 'a.ts' },

@@ -83,14 +83,15 @@ export function restoredFrom(files, from, has = (ref, path) => show(ref, path) !
 
 /** How long after main deleted a file a change may add it back as a restore (row d76's 90 days, project-state#4594). */
 export const RESTORE_DAYS = 90;
-/** The touched files with each one this change adds at a path main deleted within RESTORE_DAYS read, on its base side, as
- *  main last held it (`baseRef`, the deleting commit's parent): putting back a test a purge cut wrongly carries the findings
+/** The touched files with each test file this change adds at a path main deleted within RESTORE_DAYS read, on its base
+ *  side, as main last held it (`baseRef`, the deleting commit's parent): putting back a test a purge cut wrongly carries the findings
  *  it had and adds none, as an automatic revert's files are judged against the code they restore (restoredFrom). A
- *  restore that adds a finding still fails, and a file never on main is judged as added. `deletedAt(path)`: the commit on
+ *  restore that adds a finding still fails; a file never on main, and product code (main-bisect's exact revert alone
+ *  restores that: restoredFrom), is judged as added. `deletedAt(path)`: the commit on
  *  the base's history that deleted `path` within the window, else null. */
 export function restoredFiles(files, deletedAt) {
   return files.map((f) => {
-    if (f.base || !f.head) return f;
+    if (f.base || !f.head || !TEST_FILE.test(f.head)) return f;
     const c = deletedAt(f.head);
     return c ? { base: f.head, head: f.head, baseRef: `${c}^` } : f;
   });
