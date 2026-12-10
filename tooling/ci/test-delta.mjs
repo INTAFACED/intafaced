@@ -179,6 +179,44 @@ const median = (xs) => {
   return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
 };
 
+/** How long after main deleted a test file a change may put its cases back unnamed (row d76's 90 days, project-state#4594). */
+const RESTORE_DAYS = 90;
+/** The unnamed cases left once a restore's are set aside. A restore brings a case back as it was: in a file at a path main deleted within RESTORE_DAYS, each case
+ *  whose declaration line the deleted file held (as many times as it held it). Putting back a regression test a purge cut
+ *  wrongly returns main's own tests, as main-bisect's revert does; a case the restore adds beyond them still needs naming.
+ *  `heldAt(path)`: the declaration lines of `path` as main last held it before deleting it in the window, else null. */
+export function unrestored(unnamed, heldAt) {
+  const left = new Map();
+  return unnamed.filter((u) => {
+    if (!left.has(u.path)) {
+      const held = heldAt(u.path);
+      left.set(u.path, held ? held.reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map()) : null);
+    }
+    const counts = left.get(u.path);
+    const n = counts?.get(u.text) ?? 0;
+    if (n > 0) counts.set(u.text, n - 1);
+    return n === 0;
+  });
+}
+const heldOn = (base) => (path) => {
+  let sha, at;
+  try {
+    [sha, at] = git(['log', '-1', '--diff-filter=D', '--format=%H%x09%at', base, '--', path]).trim().split('\t');
+  } catch {
+    return null;
+  }
+  if (!sha || Date.now() / 1000 - Number(at) > RESTORE_DAYS * 86400) return null;
+  const kind = kindOf(path);
+  try {
+    return git(['show', `${sha}^:${path}`])
+      .split('\n')
+      .filter((l) => kind && CASE[kind].test(l))
+      .map((l) => l.trim());
+  } catch {
+    return null;
+  }
+};
+
 function guard(base) {
   const reverted = autoRevertOf(process.env, base, git);
   if (reverted) {
@@ -198,6 +236,12 @@ function guard(base) {
     console.log(`::warning title=This change grows the test suite::${note.replace(/\n/g, '%0A')}`);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`);
   }
+  const left = unrestored(delta.unnamed, heldOn(base));
+  if (left.length < delta.unnamed.length)
+    console.log(
+      `${delta.unnamed.length - left.length} case(s) come back as a test file main deleted in the last ${RESTORE_DAYS} days held them: main's own tests, so they need no naming`,
+    );
+  delta.unnamed = left;
   for (const u of delta.unnamed) {
     console.log(
       `::error file=${u.path},line=${u.line},title=A test with no Catches: line::${u.text.slice(0, 120)} — ` +
