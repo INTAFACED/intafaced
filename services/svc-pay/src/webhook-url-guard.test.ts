@@ -282,8 +282,7 @@ describe('pinnedPost — connect uses the vetted address', () => {
   });
 
   it('times out instead of hanging on a receiver that never answers', async () => {
-    server = createServer(() => {
-    });
+    server = createServer(() => {});
     await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
     if (!addr || typeof addr === 'string') throw new Error('no port');

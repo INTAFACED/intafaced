@@ -1,8 +1,5 @@
 export type ChainRefusalCode =
-  | 'protocol.chain_not_configured'
-  | 'protocol.chain_unreachable'
-  | 'protocol.contract_not_deployed'
-  | 'protocol.chain_id_mismatch';
+  'protocol.chain_not_configured' | 'protocol.chain_unreachable' | 'protocol.contract_not_deployed' | 'protocol.chain_id_mismatch';
 
 export const CHAIN_PUBLIC_TEXT: Record<ChainRefusalCode, string> = {
   'protocol.chain_not_configured': 'The chain is not configured.',

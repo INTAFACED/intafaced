@@ -847,8 +847,7 @@ export class SubscriptionService {
     } catch {
       try {
         await this.setNextRun(subscriptionId, new Date(now.getTime() + 1), now);
-      } catch {
-      }
+      } catch {}
     }
     report.outcomes.push({
       subscriptionId,

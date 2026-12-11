@@ -23,8 +23,7 @@ export function refuseIfFeeUnbound(error: unknown, withdrawalId: string, step: W
   const message = error instanceof Error ? error.message : LEDGER_WITHDRAW_FEE_UNBOUND;
   try {
     sink({ withdrawalId, step, message });
-  } catch {
-  }
+  } catch {}
   throw new PayError(
     `The ledger refused this withdrawal's ${step}: its fee is not the one its hold carries. Nothing was posted; an operator must look`,
     'pay.withdrawal_fee_unbound',

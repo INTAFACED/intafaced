@@ -14,8 +14,7 @@ export async function recordOwned(sql: Sql, input: SupportRecordOwnershipInput):
     input.kind === 'withdrawal'
       ? await sql<Array<{ n: number }>>`
           SELECT count(*)::int AS n FROM pay.withdrawals WHERE id = ${input.recordId} AND user_id = ${input.userId}`
-      :
-        await sql<Array<{ n: number }>>`
+      : await sql<Array<{ n: number }>>`
           SELECT (SELECT count(*) FROM pay.deposits WHERE id = ${input.recordId} AND user_id = ${input.userId})::int
                + (SELECT count(*) FROM pay.custody_deposits WHERE id = ${input.recordId} AND user_id = ${input.userId})::int AS n`;
   return (rows[0]?.n ?? 0) > 0;

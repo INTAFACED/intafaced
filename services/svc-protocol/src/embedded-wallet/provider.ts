@@ -207,8 +207,7 @@ function requireIdentityUrl(raw: string | undefined): string {
   try {
     const url = new URL(value);
     if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin;
-  } catch {
-  }
+  } catch {}
   throw new Error(
     'PROTOCOL_EMBEDDED_WALLET_PROVIDER=turnkey needs IDENTITY_URL, svc-identity’s URL, which holds the provider’s key. Refusing to boot.',
   );

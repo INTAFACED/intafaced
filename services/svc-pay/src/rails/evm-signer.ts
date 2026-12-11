@@ -8,13 +8,7 @@ export interface EvmSigner {
   account(): Account;
 }
 
-export const TESTNET_CHAIN_IDS: ReadonlySet<number> = new Set([
-  31337,
-  1337,
-  11155111,
-  17000,
-  84532,
-]);
+export const TESTNET_CHAIN_IDS: ReadonlySet<number> = new Set([31337, 1337, 11155111, 17000, 84532]);
 
 export class SignerUnsetError extends Error {
   readonly code = 'pay.signer_unset';

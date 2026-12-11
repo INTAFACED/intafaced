@@ -193,10 +193,7 @@ export function assertRailMayMoveValue(adapter: RailAdapter, capability: RailCap
 
 export type PublicCheckoutUnavailableReason = 'sandbox' | 'absent' | 'none-configured' | 'unhealthy' | 'psp-unset';
 
-export type PublicCheckoutUnavailableCode =
-  | 'pay.checkout_rail_not_live'
-  | 'pay.checkout_rails_unset'
-  | 'pay.psp_unset';
+export type PublicCheckoutUnavailableCode = 'pay.checkout_rail_not_live' | 'pay.checkout_rails_unset' | 'pay.psp_unset';
 
 export function publicCheckoutUnavailableCode(reason: PublicCheckoutUnavailableReason): PublicCheckoutUnavailableCode {
   if (reason === 'none-configured') return 'pay.checkout_rails_unset';

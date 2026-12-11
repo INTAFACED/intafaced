@@ -215,9 +215,7 @@ describe('selectSmartCheckoutRail — geo/method/risk product path', () => {
   });
 
   it('skips rails that omit a dimension allowlist (unset ≠ wildcard)', () => {
-    const profiles: RailRoutingProfile[] = [
-      { railId: 'crypto-native', methods: ['crypto'], riskBands: ['low'] },
-    ];
+    const profiles: RailRoutingProfile[] = [{ railId: 'crypto-native', methods: ['crypto'], riskBands: ['low'] }];
     try {
       selectSmartCheckoutRail({
         inputs: { geoCountry: 'DE', method: 'crypto', riskBand: 'low' },

@@ -268,8 +268,7 @@ async function permitDomain(chain: FeeRelayChain, token: Address, chainId: numbe
     ];
     if (Number(domainChain) === chainId && verifying.toLowerCase() === token.toLowerCase())
       return { name, version, chainId, verifyingContract: getAddress(token) };
-  } catch {
-  }
+  } catch {}
   try {
     const [name, version] = (await Promise.all([
       chain.readContract({ ...at, functionName: 'name' }),

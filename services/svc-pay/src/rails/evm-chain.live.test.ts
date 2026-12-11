@@ -120,8 +120,7 @@ describeLive('EvmLiveChain against a real node', () => {
     });
   });
 
-  afterAll(() => {
-  });
+  afterAll(() => {});
 
   it('reports posture live and derives a stable acceptance address', async () => {
     expect(port.posture).toBe('live');

@@ -677,4 +677,3 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
 function flipHexChar(c: string): string {
   return c === '0' ? '1' : '0';
 }
-

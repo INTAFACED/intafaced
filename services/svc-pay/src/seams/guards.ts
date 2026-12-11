@@ -25,8 +25,7 @@ export async function settleGuardRefusal(error: unknown): Promise<void> {
   error.afterRollback = undefined;
   try {
     await followUp();
-  } catch {
-  }
+  } catch {}
 }
 
 const RETRYABLE_PG = new Set(['40001', '40P01']);
