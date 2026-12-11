@@ -1,4 +1,3 @@
-// volt-room: /wallet
 import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';

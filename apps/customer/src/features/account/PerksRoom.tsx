@@ -1,4 +1,3 @@
-// volt-room: /uc/promotion/perks
 import { useMemo } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';

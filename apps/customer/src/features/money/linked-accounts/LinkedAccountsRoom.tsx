@@ -1,4 +1,3 @@
-// volt-room: /bank/ramps/accounts
 import { BANK_LINKED_ACCOUNTS_REMOVE } from '@intafaced/contracts/bank-linked-accounts-procedures';
 import { BANK_LINKED_ACCOUNTS_LINK } from '@intafaced/contracts/bank-linked-accounts-procedures';
 import { BANK_LINKED_ACCOUNTS_LIST } from '@intafaced/contracts/bank-linked-accounts-procedures';

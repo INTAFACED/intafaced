@@ -1,4 +1,3 @@
-// volt-room: /money/activity/:id
 import { useRef, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { ArrowLeft, Check, Copy } from 'lucide-react';

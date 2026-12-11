@@ -1,4 +1,3 @@
-// volt-room: /bank/calendar
 import { useState, type ReactNode } from 'react';
 import { Button, EmptyState, Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';

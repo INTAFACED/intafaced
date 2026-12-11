@@ -1,4 +1,3 @@
-// volt-room: /money/activity
 import { useMemo, useRef, useState } from 'react';
 import { useRestart } from '../../../shared/chart-binding';
 import { useWhenSet } from '../../../shared/outside';

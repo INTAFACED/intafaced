@@ -1,5 +1,3 @@
-// volt-room: /uc/safe
-// volt-room: /uc/safe/staff-access
 import { useRef, useState, type FormEvent } from 'react';
 import { StaffAccessLink, StaffAccessPart } from './StaffAccess';
 import { useFocusStep } from '../../shared/focus-step';

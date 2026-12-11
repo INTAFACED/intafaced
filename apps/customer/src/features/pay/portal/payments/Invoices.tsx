@@ -1,7 +1,3 @@
-// volt-room: /pay/invoices
-// volt-room: /pay/invoices/:invoiceId
-// volt-room: portal:invoices
-// volt-room: portal:invoice
 import { useMemo, useState } from 'react';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';

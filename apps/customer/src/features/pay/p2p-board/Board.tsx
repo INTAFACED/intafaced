@@ -1,4 +1,3 @@
-// volt-room: /p2p
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
 import { payCopy } from '../copy';
 import { P2PTabs } from '../p2p-tabs';

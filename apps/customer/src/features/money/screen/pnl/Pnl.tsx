@@ -1,4 +1,3 @@
-// volt-room: /money/pnl
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Field, InfoTip, Select, Switch } from '@intafaced/ui/lit';
 import { MonitorTemplate, Skeleton } from '@intafaced/ui/lit/templates';

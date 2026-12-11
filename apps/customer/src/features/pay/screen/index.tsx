@@ -1,9 +1,3 @@
-// volt-room: /pay
-// volt-room: /pay/send
-// volt-room: /pay/receive
-// volt-room: /pay/request
-// volt-room: /pay/bills
-// volt-room: /pay/global
 import { useMemo } from 'react';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { FlowTemplate, OverviewTemplate, TabList } from '@intafaced/ui/lit/templates';

@@ -1,4 +1,3 @@
-// volt-room: /wallet/scan
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { ScanPanel } from './ScanPanel';
 import { useWalletFrame } from './wallet-frame';

@@ -1,4 +1,3 @@
-// volt-room: /home
 import { Suspense, useMemo } from 'react';
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronRight, Eye, EyeOff, QrCode, Send, TrendingUp } from 'lucide-react';
 import { ActionButton, ActionRow, Button, Fold, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';

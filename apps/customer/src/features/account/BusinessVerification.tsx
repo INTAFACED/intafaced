@@ -1,4 +1,3 @@
-// volt-room: /identbusiness
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { isHiddenPath } from '../../app/feature-registry';
 import { businessCopy } from './business-verification-copy';

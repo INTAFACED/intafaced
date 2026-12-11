@@ -1,5 +1,3 @@
-// volt-room: /help/category/:id
-// volt-room: /help/section/:id
 import type { ReactNode } from 'react';
 import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
 import { Button, EmptyState } from '@intafaced/ui/lit';

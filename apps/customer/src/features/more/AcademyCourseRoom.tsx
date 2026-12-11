@@ -1,4 +1,3 @@
-// volt-room: /academy/learning/course/:slug
 import { Text as KitText } from '@intafaced/ui/lit';
 import { ACADEMY_CURRICULUM_PATHS } from '@intafaced/contracts/academy-catalogue';
 import { ACADEMY_PUBLIC_COURSE } from '@intafaced/contracts/academy-public-course-procedures';
