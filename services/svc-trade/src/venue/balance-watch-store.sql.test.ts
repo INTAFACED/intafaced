@@ -6,9 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlBalanceWatchStore } from './balance-watch-store.js';
 
-// trade.user_venue_balance_watch_* (J-cex-spot-15 #9): the watch's cursor reads back as it was written, a later write
-// replaces the totals and adds to what was seen, and each account's cursor is its own.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

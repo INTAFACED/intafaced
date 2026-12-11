@@ -14,7 +14,6 @@ import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHE
 import { TradeError, type Market } from './types.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withOcoPlace);
 
 function thrownTrade(fn: () => void): TradeError {

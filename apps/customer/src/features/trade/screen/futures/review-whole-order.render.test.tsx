@@ -299,8 +299,8 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     const sheet = review()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe('56000 USDC, attached to this order once you confirm it');
-    expect(row(sheet, 'take_profit')?.textContent).toBe('95000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
   });
 
   it("a short's review says short, and a market order's names no limit price", async () => {
@@ -321,7 +321,7 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     type(ticketField('Stop loss (optional)'), '56000');
     await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await press(button(ticket(), 'Review long'));
-    expect(row(review()!, 'stop_loss')?.textContent).toBe('56000 USDC: not sent, a reduce-only order carries no stop loss or take profit');
+    expect(row(review()!, 'stop_loss')?.textContent).toBe('56,000 USDC: not sent, a reduce-only order carries no stop loss or take profit');
   });
 
   it('Confirm attaches the stop the review named, not one typed on the ticket since', async () => {

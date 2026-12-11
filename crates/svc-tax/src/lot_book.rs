@@ -1,8 +1,3 @@
-//! The lot book (`lot-book.ts`): profit and loss as an indicator, built only from the customer's own
-//! fills, arrivals, moves and withdrawals. Not a tax form and not tied to a jurisdiction. A figure that cannot be known is
-//! null with its reason named, never zero. Its answer is written in `lotBookSchema`'s key order, which is the order the
-//! TypeScript router sends it in (tRPC parses the output through that schema).
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::json::Json;
@@ -20,17 +15,14 @@ use crate::time::Instant;
 
 pub const TAX_TERM_RULE_UNSET: &str = "tax.term_rule_unset";
 pub const INDICATOR_LABEL: &str = "indicator_not_tax_advice";
-/// `DEFAULT_LOT_BOOK_METHOD`.
 pub const DEFAULT_LOT_BOOK_METHOD: EngineMethod = EngineMethod::Fifo;
 
-/// `PAR_ASSETS`: counted as exactly 1 USD.
 pub fn is_par(asset_id: &str) -> bool {
     matches!(asset_id.to_uppercase().as_str(), "USDT" | "USDC" | "USD")
 }
 
 const DAY_MS: i64 = 86_400_000;
 
-/// `Withdrawal`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Withdrawal {
     pub tx_id: String,
@@ -40,7 +32,6 @@ pub struct Withdrawal {
     pub value_usd: Option<Amount>,
 }
 
-/// `Inflow`: a coin that reached the customer other than by a fill, already valued.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inflow {
     pub tx_id: String,
@@ -54,7 +45,6 @@ pub struct Inflow {
     pub space_id: Option<String>,
 }
 
-/// `CarriedLot`: a lot carried in from a book built apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CarriedLot {
     pub lot_id: String,
@@ -72,7 +62,6 @@ pub struct CarriedLot {
     pub price_lot_id: Option<String>,
 }
 
-/// `BookFee`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookFee {
     Known {
@@ -123,7 +112,6 @@ pub struct BookLot {
     pub remaining_cost_usd: Option<Amount>,
     pub valued_at: Option<ValuedAt>,
     pub days_held: Option<i64>,
-    /// `basisSource: 'customer-entered'`.
     pub customer_entered: bool,
     pub space_id: Option<String>,
     pub basis_lot_id: Option<String>,
@@ -183,7 +171,6 @@ pub struct BookSale {
     pub venue_account: Option<String>,
 }
 
-/// `BookChoices`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookChoices {
     Saved {
@@ -197,7 +184,6 @@ pub enum BookChoices {
     Unavailable,
 }
 
-/// `BookSpaces`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookSpaces {
     Read(Vec<OwnSpace>),
@@ -214,7 +200,6 @@ pub struct VenueAccountRef {
     pub as_of: String,
 }
 
-/// `LotBookVenue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookVenue {
     Read {
@@ -226,7 +211,6 @@ pub enum BookVenue {
     Unavailable,
 }
 
-/// `ManualPosition`: a customer-typed position held apart from balances.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManualPosition {
     pub id: String,
@@ -238,7 +222,6 @@ pub struct ManualPosition {
     pub source_note: String,
 }
 
-/// `LotBook`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LotBook {
     pub method: EngineMethod,
@@ -265,7 +248,6 @@ fn opt_str(v: Option<&String>) -> Json {
     v.map_or(Json::Null, |s| Json::str(s.clone()))
 }
 
-/// Builds an object, leaving out each `None` field (an absent optional key).
 fn object(fields: Vec<(&str, Option<Json>)>) -> Json {
     Json::Object(
         fields
@@ -577,7 +559,6 @@ impl ManualPosition {
 }
 
 impl LotBook {
-    /// The answer as the router sends it (`lotBookSchema`'s order).
     pub fn json(&self) -> Json {
         let strings = |v: &[String]| Json::Array(v.iter().map(|s| Json::str(s.clone())).collect());
         object(vec![
@@ -628,10 +609,8 @@ impl LotBook {
     }
 }
 
-/// What one named space holds now: its id, and each coin's quantity.
 pub type SpaceHeld = (String, Vec<(String, Amount)>);
 
-/// What `buildLotBook` takes. `Default` is the TypeScript's absent fields.
 pub struct BookInput<'a> {
     pub fills: &'a [Fill],
     pub held: &'a HashMap<String, Amount>,
@@ -647,7 +626,6 @@ pub struct BookInput<'a> {
     pub moves: &'a [OwnMove],
     pub carried_in: &'a [CarriedLot],
     pub spaces: Option<BookSpaces>,
-    /// What each named space holds now, by coin, in the order the spaces were read.
     pub space_held: Option<&'a [SpaceHeld]>,
     pub withdrawals: &'a [Withdrawal],
     pub include_transfers: bool,
@@ -707,7 +685,6 @@ pub(crate) fn movements_of(
     out
 }
 
-/// `feeOf`: the fee a fill took and its dollar value at the fill's own price.
 fn fee_of(fill: &Fill) -> (BookFee, Option<Amount>) {
     let Some(fee) = fill.fee else {
         return (BookFee::Unknown, None);
@@ -841,7 +818,6 @@ struct Open {
     cost: Option<Amount>,
 }
 
-/// `buildLotBook`.
 pub fn build_lot_book(input: BookInput<'_>) -> LotBook {
     let mut residuals: BTreeSet<&'static str> = BTreeSet::new();
     if input.truncated {

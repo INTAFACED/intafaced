@@ -1,10 +1,3 @@
-/**
- * Persistence sink gate — connect.data-lake capture log → TSDB (D-S-18 / D27-P4).
- *
- * Refuses flush when owner env is incomplete. When TSDB URL and retention days
- * are both set, measured rows INSERT into connect_lake.lake_ticks.
- */
-
 import type { CaptureRecord } from './capture.js';
 import { persistCaptureRecordsToPostgres, type PersistenceSqlClient } from './postgres-persistence-sink.js';
 import { retentionPersistenceGate, type DataLakeRetentionRefuseReason } from './retention-policy.js';
@@ -25,9 +18,7 @@ export type PersistenceSinkOk = {
 export type PersistenceSinkResult = PersistenceSinkRefuse | PersistenceSinkOk;
 
 export type PersistenceSinkDeps = {
-  /** Injectable postgres client for tests — omit to connect from tsdbUrl. */
   readonly sql?: PersistenceSqlClient;
-  /** Factory when sql is omitted. Defaults to postgres npm client. */
   readonly connect?: (url: string) => Promise<PersistenceSqlClient>;
 };
 
@@ -36,10 +27,6 @@ async function defaultConnect(url: string): Promise<PersistenceSqlClient> {
   return postgres(url, { max: 1, onnotice: () => undefined });
 }
 
-/**
- * Hand capture rows to persistence. Refuse-closed when env blank; otherwise
- * INSERT measured rows. Absent rows are never written.
- */
 export async function flushCaptureLogToPersistenceSink(
   records: readonly CaptureRecord[],
   env: NodeJS.ProcessEnv = process.env,

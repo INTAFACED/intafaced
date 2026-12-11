@@ -1,14 +1,3 @@
-// Records the posts the door's Postgres tests send, made by the TypeScript recipes with the same arguments as the
-// TypeScript tests they port, so the Rust tests book the same bodies:
-//
-// - `tests/fixtures/door-books.golden.json`: per ported file, its setup posts, the bodies its cases send (forged ones
-//   made by the same edits the TypeScript test makes), the accounts it reads, and the property run of
-//   `post-recipe-door.test.ts` (fast-check, its own seed and run count) with the post each call builds.
-//
-// It reads only `packages/ledger-client`, which outlives the TypeScript service, so `--check` keeps working after it.
-//   node --import tsx crates/svc-ledger/scripts/record-door-books.mjs          writes the file
-//   node --import tsx crates/svc-ledger/scripts/record-door-books.mjs --check  fails when it is stale
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -22,7 +11,6 @@ const { recipes, formatAmount, parseAmount: amt, ledgerPostWire } = lc;
 const { userAvailable, houseFees, rewardsEngine, campaignLockAccount, withdrawalHoldAccount, railBoundary } = lc;
 const fc = (await import(pathToFileURL(createRequire(`${ROOT}packages/ledger-client/package.json`).resolve('fast-check')).href)).default;
 
-/** The tests' own `toWire`: amounts as decimal strings, meta only when the post has one. */
 const toWire = (post) => ({
   idempotencyKey: post.idempotencyKey,
   module: post.module,
@@ -34,7 +22,6 @@ const deposit = (userId, assetId, value, railRef, rail = 'test') =>
   toWire(recipes.deposit({ userId, assetId, amount: amt(value), rail, railRef }));
 const reKey = (wire, key) => Object.assign({ ...wire }, { idempotencyKey: key });
 
-// ── campaign-lock-binding.pg.test.ts ─────────────────────────────────────────────────────────────────────────────────
 const campaignLock = (() => {
   const CUSTOMER = '11111111-1111-4111-8111-111111111111';
   const OTHER = '33333333-3333-4333-8333-333333333333';
@@ -48,7 +35,6 @@ const campaignLock = (() => {
   const r5wire = unlock(reward('5'));
   const r6forfeit = forfeit(reward('6'));
   return {
-    // beforeAll: a rewards engine funded the way production funds it, then another reward's pot locked with 500.
     setup: [
       deposit(PAYER, 'USDT', '5000', 'pot'),
       toWire(
@@ -105,7 +91,6 @@ const campaignLock = (() => {
   };
 })();
 
-// ── maker-rebate-binding.pg.test.ts ──────────────────────────────────────────────────────────────────────────────────
 const makerRebate = (() => {
   const TAKER = '11111111-1111-4111-8111-111111111111';
   const MAKER = '22222222-2222-4222-8222-222222222222';
@@ -126,7 +111,6 @@ const makerRebate = (() => {
     makerRebateBps: 5,
     ...over,
   });
-  /** `postFill`: both sides funded and held, then the fill. */
   const postFill = (input) => [
     deposit(TAKER, 'USDT', '900', `t-${input.fillId}`),
     deposit(MAKER, 'BTC', '1', `m-${input.fillId}`),
@@ -137,7 +121,6 @@ const makerRebate = (() => {
   const rebate = (input) => toWire(recipes.tradeFillMakerRebate(input));
   const f7 = fill('f7', { takerSide: 'sell' });
   return {
-    // beforeAll: other fills' fees already in house trade fees, 1 BTC.
     setup: [
       deposit(OTHER, 'BTC', '1', 'pool-btc'),
       toWire({
@@ -187,7 +170,6 @@ const makerRebate = (() => {
   };
 })();
 
-// ── withdraw-fee-binding.pg.test.ts ──────────────────────────────────────────────────────────────────────────────────
 const withdrawFee = (() => {
   const USER = '66666666-6666-4666-8666-666666666666';
   const RAIL = 'crypto-native';
@@ -254,7 +236,6 @@ const withdrawFee = (() => {
   };
 })();
 
-// ── withdraw-return-binding.pg.test.ts ───────────────────────────────────────────────────────────────────────────────
 const withdrawReturn = (() => {
   const USER = '44444444-4444-4444-8444-444444444444';
   const OTHER = '55555555-5555-4555-8555-555555555555';
@@ -305,7 +286,6 @@ const withdrawReturn = (() => {
   };
 })();
 
-// ── post-recipe-door.pg.test.ts and post-recipe-door.test.ts ─────────────────────────────────────────────────────────
 const postRecipe = (() => {
   const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const WALLET = '0x00000000000000000000000000000000000000aa';
@@ -323,7 +303,6 @@ const postRecipe = (() => {
     purchase: { recipe: 'academyPurchase', input: PURCHASE },
     purchaseOther: { recipe: 'academyPurchase', input: { ...PURCHASE, amount: '3' } },
     purchaseNumber: { recipe: 'academyPurchase', input: { ...PURCHASE, amount: 2.5 } },
-    // The .pg test's refund and the in-memory test's (`refundInput()`): the same call.
     refund: { recipe: 'academyPurchaseRefund', input: { ...rest, from: to, paymentId: `0x${'cd'.repeat(32)}` } },
     viaPost: ledgerPostWire(recipes.academyPurchase({ ...PURCHASE, n: 1n, amount: amt('2.5') })),
     revenue: houseFees('academy', 'USDC'),
@@ -346,8 +325,6 @@ const validCall = fc.record({
   pay: hex(64).map((h) => `0x${h}`),
   refundPay: hex(64).map((h) => `0x${h}`),
 });
-// The property's runs, as fast-check draws them for its seed: each purchase and refund, sent to postRecipe as the test
-// sends them (`wire`), and the post `recipes[name](input)` builds for /trpc/post.
 const property = [];
 fc.assert(
   fc.property(validCall, (c) => {
@@ -366,7 +343,6 @@ fc.assert(
   { seed: 3343, numRuns: 60 },
 );
 
-// ── buyback-grant.test.ts and caller-binding.test.ts's buyback bodies (TEST amounts only) ───────────────────────────
 const buybackBodies = (orderId, fillId, ask, makerId) => ({
   buybackOrderHold: toWire(recipes.buybackOrderHold({ orderId, quoteAsset: 'USDT', amount: amt('10') })),
   buybackOrderHoldRelease: toWire(recipes.buybackOrderHoldRelease({ orderId, quoteAsset: 'USDT', amount: amt('10'), sequence: 0 })),
@@ -384,7 +360,6 @@ const buybackBodies = (orderId, fillId, ask, makerId) => ({
     }),
   ),
 });
-/** What a buyback body needs on the book first: a funded rewards engine, then the order's hold or the maker's ask. */
 const buybackBook = (orderId, ask, makerId) => {
   const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   return {
@@ -421,7 +396,6 @@ const buyback = {
   },
 };
 
-// ── staff-hold-grant.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
 const staffHold = (() => {
   const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   return {
@@ -432,7 +406,6 @@ const staffHold = (() => {
   };
 })();
 
-// ── caller-binding.test.ts, "POST /trpc/post caller binding" ────────────────────────────────────────────────────────
 const callerBinding = (() => {
   const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const feeCharge = (module) =>

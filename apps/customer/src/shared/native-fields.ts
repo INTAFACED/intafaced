@@ -1,9 +1,3 @@
-/**
- * The native fields of a form kept in step with the form being on screen (garden/no-effect-in-product). When the form
- * leaves, every input and select inside `box` is blanked, so a control the browser still holds keeps no typed value; when
- * React shows the same form again (a development replay), each field takes its value back from `values()` by its name,
- * or stays as it is when `values()` is null. Knows no screen.
- */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 type Field = HTMLInputElement | HTMLSelectElement;

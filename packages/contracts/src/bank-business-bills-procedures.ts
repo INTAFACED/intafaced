@@ -8,9 +8,6 @@ import {
 } from './bank-business-bills.js';
 import { accountInput, amountString, billInput, day, MAX_SPLIT_LINES, stepUpApprovalField, fileBase64 } from './bank-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `businessBills.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const BANK_BUSINESS_BILLS_LIST = defineProcedure({
@@ -172,7 +169,6 @@ export const BANK_BUSINESS_BILLS_APPROVE = defineProcedure({
   ],
 });
 
-/** Pays an approved bill now, or schedules it: one partner instruction under its own key, sent once. */
 export const BANK_BUSINESS_BILLS_PAY = defineProcedure({
   ...base,
   name: 'bank.businessBills.pay',
@@ -219,7 +215,6 @@ export const BANK_BUSINESS_BILLS_CANCEL = defineProcedure({
   ],
 });
 
-/** A payment whose partner answer was not definite, sent again under the same key: made at most once. */
 export const BANK_BUSINESS_BILLS_RESEND = defineProcedure({
   ...base,
   name: 'bank.businessBills.resend',

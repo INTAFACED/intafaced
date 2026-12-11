@@ -1,8 +1,3 @@
-/**
- * The queue fill estimate's volume (J-charts-desk-14 #8), on real Postgres: taker prints at or through a resting order's
- * price, on the side that would fill it, inside the window, one row per match, seeded makers included (the queue the
- * volume is set against counts seeded orders too).
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -53,7 +48,6 @@ async function order(marketId: string, side: 'buy' | 'sell', seeded = false): Pr
 }
 
 let seq = 0;
-/** One match: the taker leg on `takerSide` and the maker leg, at `price` for `qty`, `agoMs` before NOW. */
 async function print(marketId: string, takerSide: 'buy' | 'sell', price: string, qty: string, agoMs: number, seededMaker = false) {
   const taker = await order(marketId, takerSide);
   const maker = await order(marketId, takerSide === 'buy' ? 'sell' : 'buy', seededMaker);
@@ -76,12 +70,12 @@ async function print(marketId: string, takerSide: 'buy' | 'sell', price: string,
 describe('tradedThrough', () => {
   it('a resting buy at 100 counts taker sells at or below 100 inside the window, once per match', async () => {
     const m = await market();
-    await print(m, 'sell', '100', '0.25', 10_000); // at my price: counts
-    await print(m, 'sell', '99.5', '0.5', 20_000); // through my price: counts
-    await print(m, 'sell', '100.5', '7', 5_000); // above my bid: a sell there never reaches me
-    await print(m, 'buy', '99', '3', 5_000); // a taker buy does not fill a resting buy
-    await print(m, 'sell', '100', '9', 400_000); // outside a 300 s window
-    await print(m, 'sell', '100', '4', 1_000, true); // a seeded maker: counted, as the queue counts seeded orders
+    await print(m, 'sell', '100', '0.25', 10_000);
+    await print(m, 'sell', '99.5', '0.5', 20_000);
+    await print(m, 'sell', '100.5', '7', 5_000);
+    await print(m, 'buy', '99', '3', 5_000);
+    await print(m, 'sell', '100', '9', 400_000);
+    await print(m, 'sell', '100', '4', 1_000, true);
     expect(await tradedThrough(svc, m, 'buy', parseAmount('100'), NOW - 300_000)).toBe(parseAmount('4.75'));
   });
 

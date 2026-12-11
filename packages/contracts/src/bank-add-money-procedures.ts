@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { request, assetId, amount, country, ONRAMP_METHODS, rail, quote } from './bank-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `addMoney.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** One of the customer's own requests, for the tracker from created to credited. */
 export const BANK_ADD_MONEY_REQUEST = defineProcedure({
   ...base,
   name: 'bank.addMoney.request',
@@ -23,7 +19,6 @@ export const BANK_ADD_MONEY_REQUEST = defineProcedure({
   ],
 });
 
-/** The customer's own requests, newest first, for the tracker. */
 export const BANK_ADD_MONEY_REQUESTS = defineProcedure({
   ...base,
   name: 'bank.addMoney.requests',
@@ -39,7 +34,6 @@ export const BANK_ADD_MONEY_REQUESTS = defineProcedure({
   ],
 });
 
-/** Every way to pay in, each with its quote or the reason there is none (`blocker`, with the rail it needs). */
 export const BANK_ADD_MONEY_METHODS = defineProcedure({
   ...base,
   name: 'bank.addMoney.methods',

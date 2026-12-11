@@ -45,7 +45,6 @@ type Env = Record<string, unknown>;
 
 export const PRODUCTION_POSTURE_REFUSE_CODE = 'config.dev_material_in_production_posture' as const;
 
-/** The twenty well-known Anvil / Hardhat account keys (public in every tutorial; Anvil ships ten, Hardhat twenty). */
 export const KNOWN_DEV_PRIVATE_KEYS = [
   '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
   '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
@@ -69,11 +68,6 @@ export const KNOWN_DEV_PRIVATE_KEYS = [
   '0xdf57089febbacf7ba0bc227dafbffa9fc08a93fdc68e1e42411a14efcf23656e',
 ] as const;
 
-/**
- * Addresses nobody should hold real value at: the twenty Anvil / Hardhat accounts and the first ten contract
- * addresses account 0 deploys (the `PROTOCOL_*_ADDRESS` values in `.env.example`). Whoever holds the
- * public account-0 key controls them on any chain. Compared case-insensitively.
- */
 export const KNOWN_DEV_ADDRESSES = [
   '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
   '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
@@ -107,18 +101,10 @@ export const KNOWN_DEV_ADDRESSES = [
   '0x8A791620dd6260079BF849Dc5567aDC3F2FdC318',
 ] as const;
 
-/** The standard Anvil / Hardhat test mnemonic. */
 const KNOWN_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 
-/** Local development chain ids: Anvil/Hardhat 31337, Ganache 1337. */
 const DEV_CHAIN_IDS = new Set([31337, 1337]);
 
-/**
- * Database passwords that are published in this repo's compose files, init SQL and docs. The init SQL creates every
- * `svc_<name>` role with its own name as the password (list kept in step with `tooling/infra/postgres-init/01-service-schemas.sql`
- * by a test), plus `intafaced_ops`, and compose connects the data lake as `svc_connect_lake`. An exact list, not a
- * prefix: a strong password that merely starts `svc_` is fine.
- */
 const SERVICE_ROLE_NAMES = [
   'identity',
   'ledger',
@@ -156,12 +142,9 @@ export const PUBLISHED_DATABASE_PASSWORDS: ReadonlySet<string> = new Set([
   'changeme',
 ]);
 
-/** "dev-only-" / "test-only-" at a word start, or a whole-word "replace-me" / "change-me" (not "exchange-metrics"). */
 const PLACEHOLDER = /(?:^|[^a-z0-9])(?:dev|test)[-_]only[-_]|(?:^|[^a-z0-9])(?:replace|change)[-_]?me(?:$|[^a-z0-9])/i;
-/** Service names compose gives the local chain node. */
 const LOCAL_CHAIN_HOSTNAMES = new Set(['evm', 'anvil', 'hardhat', 'ganache', 'host.docker.internal']);
 
-/** True for loopback in any spelling, `*.localhost`, and the local chain node's compose name. */
 function isLocalChainHost(hostname: string): boolean {
   const host = hostname
     .toLowerCase()
@@ -173,7 +156,6 @@ function isLocalChainHost(hostname: string): boolean {
   return LOCAL_CHAIN_HOSTNAMES.has(host);
 }
 
-/** True when this process must be treated as a real (staging or production) server. */
 export function isProductionPosture(env: Env = process.env): boolean {
   const appEnv = typeof env.APP_ENV === 'string' ? env.APP_ENV : undefined;
   if (isExplicitDevOrTest(appEnv)) return false;
@@ -189,7 +171,6 @@ function urlParts(value: string): URL | null {
   }
 }
 
-/** decodeURIComponent that never throws: a malformed escape is compared as written. */
 function decoded(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -201,10 +182,8 @@ function decoded(value: string): string {
 const KNOWN_DEV_KEYS_LOWER = KNOWN_DEV_PRIVATE_KEYS.flatMap((k) => [k, k.slice(2)]);
 const KNOWN_DEV_ADDRESSES_LOWER = KNOWN_DEV_ADDRESSES.map((a) => a.toLowerCase());
 const DB_URL = /^(?:postgres|postgresql|redis|rediss|nats|tls|amqp|amqps):\/\//i;
-/** Variables only the test runner sets (TEST_DATABASE_URL points at a throwaway database). */
 const TEST_RUNNER_KEY = /^TEST_DATABASE_URL(?:_[A-Z0-9_]+)?$/;
 
-/** What is wrong with the credentials inside one connection URL, by kind. Empty when nothing. */
 function credentialIssues(key: string, value: string, env: Env): string[] {
   const issues: string[] = [];
   for (const part of value.split(',')) {
@@ -227,7 +206,6 @@ function credentialIssues(key: string, value: string, env: Env): string[] {
   return issues;
 }
 
-/** Every piece of development material found in `env`, by variable name. Empty when none, or when not in production posture. */
 export function productionPostureIssues(env: Env = process.env): string[] {
   if (!isProductionPosture(env)) return [];
   const issues: string[] = [];
@@ -251,7 +229,6 @@ export function productionPostureIssues(env: Env = process.env): string[] {
       issues.push(`${key} holds a well-known Anvil/Hardhat address (its keys are public, so anyone controls it on a real chain)`);
     }
     if (/CHAIN_IDS?$/i.test(key)) {
-      // The schemas parse these with Number(), so 0x7a69, 031337 and 31337.0 all boot as chain 31337. A list counts too.
       for (const part of value.split(/[,\s]+/)) {
         const id = Number(part);
         if (part !== '' && Number.isFinite(id) && DEV_CHAIN_IDS.has(id))
@@ -264,7 +241,6 @@ export function productionPostureIssues(env: Env = process.env): string[] {
         if (host !== undefined && isLocalChainHost(host)) issues.push(`${key} points at a local chain node (${host.toLowerCase()})`);
       }
     }
-    // By the shape of the value, not the variable name: DATABASE_URL, OPS_DB_URL, CONNECT_DATA_LAKE_TSDB_URL, ...
     issues.push(...credentialIssues(key, value, env));
     if (/^PGPASSWORD$/i.test(key) && PUBLISHED_DATABASE_PASSWORDS.has(value.toLowerCase())) {
       issues.push(`${key} is a database password that is published in this repo`);
@@ -273,15 +249,8 @@ export function productionPostureIssues(env: Env = process.env): string[] {
   return issues;
 }
 
-/** Refusal code for a production-posture process that holds the service secret but does not bind signed calls to their body. */
 export const S2S_BODY_BIND_REFUSE_CODE = 'config.s2s_body_bind_not_required' as const;
 
-/**
- * What is wrong with S2S body binding, as one line per problem. Empty when not in production posture, when the
- * process holds no `INTERNAL_SERVICE_SECRET` (it does not speak service-to-service), or when
- * `INTERNAL_SERVICE_BODY_BIND` is exactly `require`. Unset, `accept-both`, a typo and a different case all refuse:
- * only the exact value closes the replay, and the schema's own default is the weak one.
- */
 export function productionPostureS2sIssues(env: Env = process.env): string[] {
   if (!isProductionPosture(env)) return [];
   const mode = env.S2S_AUTH_MODE;
@@ -323,12 +292,6 @@ export class ProductionPostureError extends Error {
   }
 }
 
-/**
- * Throws `ProductionPostureError` if a production-posture process carries development material or does not bind
- * service calls to their body. Everything wrong is listed in one error, so a fix is one restart, not two: the code is
- * `config.dev_material_in_production_posture` when any development material is present (the S2S line rides along),
- * `config.s2s_body_bind_not_required` when that setting is the only problem.
- */
 export function assertProductionPosture(env: Env = process.env): void {
   const material = productionPostureIssues(env);
   const s2s = productionPostureS2sIssues(env);

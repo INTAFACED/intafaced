@@ -31,38 +31,23 @@ use service_kit::approvals::{
 
 use ports::{Bus, ExtraControls, NoBus, NoIdentity, PartyHandles, RecipientState, SecurityLock};
 
-/// The owner's values the slice reads, each as `index.ts` hands it in; blank is `None`. Each is checked at start-up by
-/// `env.rs`, and parsed where it is used, so a refusal names it as the TypeScript's does.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// `BANK_PERSONAL_SEND_REVIEW_JSON`.
     pub send_review: Option<String>,
-    /// `BANK_REQUEST_REMIND_POLICY_JSON`.
     pub remind_policy: Option<String>,
-    /// `BANK_STRANGER_HOLD_DAYS`.
     pub stranger_hold_days: Option<i64>,
-    /// `BANK_SCHEDULE_EDIT_CUTOFF_MINUTES`.
     pub schedule_edit_cutoff: Option<String>,
     /// `BANK_STEP_UP_MONEY_OUT` is `required`.
     pub step_up_required: bool,
-    /// `BANK_BLOCKED_REGION_NOTICE`.
     pub blocked_region_notice: Option<String>,
-    /// `SCHEDULED_TRANSFERS_ENABLED`: on unless the owner turns it off (`env.ts`'s default).
     pub scheduled_transfers: bool,
-    /// `TRANSFER_BATCH_SIZE`.
     pub batch_size: Option<i64>,
-    /// `SERVICE_NAME`: the producer each notice names.
     pub producer: String,
-    /// `BANK_BUSINESS_INVITE_MINUTES`: how long a business team invite lasts (slice `business-team`, which shares these
-    /// dependencies); blank refuses every invite.
     pub business_invite_minutes: Option<String>,
-    /// `BANK_BILL_READER` as published (`off` or `test-lines`; slice `business-spend`, which shares these
-    /// dependencies). It stands in only where the TEST partner bank does.
     pub bill_reader: Option<String>,
 }
 
 impl Default for Settings {
-    /// Every value blank, and standing orders running, as `env.ts` defaults `SCHEDULED_TRANSFERS_ENABLED` to on.
     fn default() -> Settings {
         Settings {
             send_review: None,
@@ -82,8 +67,6 @@ impl Default for Settings {
 
 /// `ActionApprovalConsumer`: svc-identity's consume of a person's own approval.
 pub trait Approvals: Send + Sync {
-    /// Consumes one approval, bound to the person and session when it is their own, and answers it with its kind and
-    /// expiry.
     fn consume(
         &self,
         input: &ConsumeInput<'_>,
@@ -116,12 +99,9 @@ impl Approvals for NoApprovals {
     }
 }
 
-/// What the door holds for the slice, built once at start-up.
 pub struct Wiring {
     pub recipients: Box<dyn RecipientState>,
     pub lock: Box<dyn SecurityLock>,
-    /// Live KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07). Always wired in `main.rs`; `None` only in
-    /// unit tests that build `Wiring::none()` without identity.
     pub kyc_gates: Option<Box<dyn crate::kyc_gates::KycGates>>,
     /// None without `IDENTITY_URL`: a receipt names no handle and says why.
     pub handles: Option<Box<dyn PartyHandles>>,
@@ -129,12 +109,10 @@ pub struct Wiring {
     pub approvals: Box<dyn Approvals>,
     pub bus: Box<dyn Bus>,
     pub settings: Settings,
-    /// `onCreditPosted`: who a posted send is handed to (the income sorter); none hands it to nobody.
     pub credit_posted: Option<Box<dyn ports::CreditPosted>>,
 }
 
 impl Wiring {
-    /// No identity, no bus and every owner value blank: what a door built without the environment holds.
     pub fn none() -> Wiring {
         Wiring {
             recipients: Box::new(NoIdentity),
@@ -150,8 +128,6 @@ impl Wiring {
     }
 }
 
-/// What every part of the slice is handed for one call or one pass: the store, svc-ledger, whose book holds each
-/// person's money, the spaces slice's and the partner slice's wiring, this slice's wiring, and the time.
 pub struct Deps<'a> {
     pub store: &'a crate::db::Store,
     pub ledger: &'a dyn crate::spaces::ports::Ledger,
@@ -178,7 +154,6 @@ pub fn custody_guard(d: &Deps<'_>) -> Result<(), crate::errors::Refusal> {
 }
 
 impl Deps<'_> {
-    /// Where a person's money is read (`spaces::space::Money`).
     pub fn money(&self) -> crate::spaces::space::Money<'_> {
         crate::spaces::space::Money {
             ledger: self.ledger,
@@ -187,7 +162,6 @@ impl Deps<'_> {
         }
     }
 
-    /// The slice's notices, sent now.
     pub fn notices(&self) -> notices::Notices<'_> {
         notices::Notices {
             bus: self.w.bus.as_ref(),

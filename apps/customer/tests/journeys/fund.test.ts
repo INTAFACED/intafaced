@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { verifyServiceHeaders } from '@intafaced/contracts';
 import { fundJourneyCustomer, journeyDepositWire } from '../../../../tooling/scripts/journey-fund.mjs';
 
-// The journeys' TEST funding (tooling/scripts/journey-fund.mjs). It runs here, with the app's tests, because the journeys
-// are its only caller; the journeys themselves need the assembled stack and run only in the Order-path CX-8 workflow.
 const userId = '11111111-1111-4111-8111-111111111111';
 const secret = 'dev-only-journey-fund-test-secret-xxxxxxxx';
 type Entry = { account: unknown; direction: 'debit' | 'credit'; amount: unknown };

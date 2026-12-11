@@ -1,6 +1,3 @@
-/**
- * trade.options fleet compose wiring — P0-05 + D7 owner env pass-through.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -44,9 +44,6 @@ const OTHER: &str = "33333333-3333-4333-8333-333333333333";
 const SID: &str = "99999999-9999-4999-8999-999999999999";
 const ADDRESS: &str = r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","city":"London","postalCode":"SW1A 1AA","country":"GB"}"#;
 
-// ---------------------------------------------------------------------------------------------------------------
-// Identity's same-person consume
-
 struct Approval {
     user_id: String,
     action_type: String,
@@ -131,10 +128,6 @@ impl Approvals for FakeIdentity {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
-
-/// How one test's door is wired: the issuer, the module switch and the step-up mode.
 struct Setup {
     issuer: Issuer,
     enabled: bool,
@@ -220,7 +213,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -233,7 +225,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -247,7 +238,6 @@ impl Answer {
             (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
         }
     }
-    /// tRPC's code (`FORBIDDEN`, `BAD_REQUEST`, ...).
     fn trpc(&self) -> String {
         match self
             .1
@@ -331,7 +321,6 @@ fn db() -> Option<TestDb> {
     Some(db)
 }
 
-/// `user.cards.issue({ cardId, assetId: 'USDT', perAuthorizationLimit })`.
 fn issue(b: &BankDoor, user: &str, card_id: &str, per: &str) -> Answer {
     call(
         b,
@@ -353,9 +342,6 @@ fn set_status(b: &BankDoor, card_id: &str, status: &str, extra: &str) -> Answer 
 fn list(b: &BankDoor, user: &str) -> Vec<Json> {
     arr(&call(b, user, "cards.list", r#"{"limit":10}"#).ok())
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Issue
 
 #[test]
 fn issues_a_card_that_says_it_is_simulated_and_no_card_number_exists_anywhere() {
@@ -447,7 +433,6 @@ fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue
     refused(&issued, "bank.card_sim_not_live", "PRECONDITION_FAILED");
     assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
 
-    // CARD_ISSUER=none under live posture still refuses as no issuer.
     let none = bank(
         &db,
         Setup {
@@ -566,9 +551,6 @@ fn a_card_row_stays_simulated_simulated_false_is_refused_on_insert_and_update() 
         Some(Some("cards_simulated_true".to_owned()))
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Status, limits and channels
 
 #[test]
 fn refuses_to_reopen_a_closed_card() {
@@ -829,9 +811,6 @@ fn unfreeze_and_issue_need_one_freeze_and_close_never_do_unfreezing_twice_with_o
     assert_eq!(text(&issued, "id"), fresh);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Controls
-
 #[test]
 fn blocks_a_category_a_merchant_and_a_country_once_each_and_a_lifted_block_is_gone() {
     let Some(db) = db() else { return };
@@ -859,7 +838,6 @@ fn blocks_a_category_a_merchant_and_a_country_once_each_and_a_lifted_block_is_go
         )
     };
     block("category", "gambling").ok();
-    // Blocking again is the same control, never a second row.
     block("category", "gambling").ok();
     block("merchant", "  TEST Casino Shop ").ok();
     let blocked = block("country", "us").ok();
@@ -939,7 +917,6 @@ fn refuses_a_control_it_cannot_keep_and_records_each_lock_and_unlock_in_the_card
     assert_eq!(get().get("controls").unwrap().compact(), "[]");
 
     set_status(&b, &card_id, "frozen", "").ok();
-    // Freezing a frozen card changes nothing, so it adds no history.
     set_status(&b, &card_id, "frozen", "").ok();
     set_status(&b, &card_id, "active", "").ok();
     let history: Vec<_> = arr(get().get("history").unwrap())
@@ -994,7 +971,6 @@ fn never_shows_or_changes_another_persons_card_controls() {
         .compact(),
         "[]"
     );
-    // Nor its status or ceilings.
     assert_eq!(
         call(
             &b,
@@ -1007,9 +983,6 @@ fn never_shows_or_changes_another_persons_card_controls() {
     );
     assert!(list(&b, OTHER).is_empty());
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Replace
 
 #[test]
 fn replaces_a_card_and_keeps_the_asset_ceilings_and_channels() {

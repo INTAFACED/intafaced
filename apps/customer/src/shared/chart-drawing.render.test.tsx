@@ -84,7 +84,6 @@ describe('useTouchAction and useAttributeChanges', () => {
     expect(element.style.touchAction).toBe('pan-y');
     element.setAttribute('data-other', '1');
     element.setAttribute('data-mark', '1');
-    // A mutation record is delivered as a microtask.
     await act(async () => {
       await Promise.resolve();
     });
@@ -192,7 +191,6 @@ describe('chart stage', () => {
     const log: string[] = [];
     const hosts: Array<string | null> = [];
     const chart = fakeChart(log);
-    /** A part drawn on the chart, as a drawing or a study is: it lets go of the chart when the page goes. */
     function Part() {
       useEffect(() => () => void log.push('part-lets-go'), []);
       return null;
@@ -238,13 +236,11 @@ describe('chart stage', () => {
       'update:s1',
       'remove:s1',
       'add:s2',
-      // A new series in the same commit: its bars are set before the view is centred, and the new host updates them once more.
       'set:s2:3',
       'range:30-70',
       'update:s2',
       'unsub-move',
       'unsub-range',
-      // The chart goes after the parts drawn on it, or the library throws "Object is disposed".
       'part-lets-go',
       'remove-chart',
     ]);

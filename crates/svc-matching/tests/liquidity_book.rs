@@ -45,7 +45,6 @@ fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// The tests' `order(spec)`: a market order without a price, a limit with one; every other part absent.
 fn order(
     id: &str,
     account: &str,
@@ -89,7 +88,6 @@ fn text(j: Option<&Json>) -> String {
     }
 }
 
-/// Bids then asks, unsorted (the `liveIds` of the peg and auction tests).
 fn live_ids(book: &OrderBook) -> Vec<String> {
     let state = book.to_state();
     let mut ids = ids_of(state.get("bids"));
@@ -97,7 +95,6 @@ fn live_ids(book: &OrderBook) -> Vec<String> {
     ids
 }
 
-/// Bids, asks and stops, sorted (the `liveIds` of the aon tests).
 fn live_ids_sorted(book: &OrderBook) -> Vec<String> {
     let state = book.to_state();
     let mut ids = live_ids(book);
@@ -115,7 +112,6 @@ fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// `book.toState()[side][0].orders`.
 fn first_level_orders(book: &OrderBook, side: &str) -> Vec<Json> {
     let state = book.to_state();
     let Some(Json::Array(levels)) = state.get(side) else {
@@ -127,12 +123,10 @@ fn first_level_orders(book: &OrderBook, side: &str) -> Vec<Json> {
     orders.clone()
 }
 
-/// `book.toState()[side][0].orders[0]`.
 fn first_order(book: &OrderBook, side: &str) -> Json {
     first_level_orders(book, side)[0].clone()
 }
 
-/// `book.toState()[side][0].orders.find((o) => o.orderId === id)`.
 fn find_order(book: &OrderBook, side: &str, id: &str) -> Json {
     first_level_orders(book, side)
         .into_iter()
@@ -140,7 +134,6 @@ fn find_order(book: &OrderBook, side: &str, id: &str) -> Json {
         .unwrap()
 }
 
-/// `book.depth(50).bids` and `.asks`, as `[price, qty]` text pairs.
 fn depth_bids(book: &OrderBook) -> Vec<(String, String)> {
     book.depth(50)
         .0
@@ -178,7 +171,6 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(&journal.read().unwrap())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,
@@ -209,8 +201,6 @@ fn fill_pairs(r: &SubmitResult) -> Vec<(String, String)> {
         .collect()
 }
 
-// ── iceberg.test.ts ─────────────────────────────────────────────────────
-
 const ICE: &str = "11111111-1111-4111-8111-111111111111";
 const ICE_TAKE: &str = "22222222-2222-4222-8222-222222222222";
 const ICE_TAKE2: &str = "33333333-3333-4333-8333-333333333333";
@@ -218,7 +208,6 @@ const ICE_MISS: &str = "44444444-4444-4444-8444-444444444444";
 const ICE_BIG: &str = "55555555-5555-4555-8555-555555555555";
 const ICE_OTHER: &str = "66666666-6666-4666-8666-666666666666";
 
-/// `order({ ..., displayQty })`: `iceberg: true` and the display (`null` is `Opt::Null`).
 fn with_display(mut o: EngineOrder, display: Option<&str>) -> EngineOrder {
     o.iceberg = true;
     o.display_qty = display.map_or(Opt::Null, |d| Opt::Some(a(d)));
@@ -453,15 +442,12 @@ fn iceberg_helpers_refuse_missing_and_not_smaller_display() {
     )));
 }
 
-// ── peg.test.ts ─────────────────────────────────────────────────────────
-
 const PEG_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const PEG_BID: &str = "22222222-2222-4222-8222-222222222222";
 const PEG_TAKE: &str = "33333333-3333-4333-8333-333333333333";
 const PEG_MISS: &str = "44444444-4444-4444-8444-444444444444";
 const PEG_PLAIN: &str = "55555555-5555-4555-8555-555555555555";
 
-/// The peg spec's flags and terms: each `None` is absent.
 #[derive(Default, Clone, Copy)]
 struct PegSpec<'a> {
     peg: Option<bool>,
@@ -786,8 +772,6 @@ fn peg_journal_replay_of_a_refused_peg_does_not_invent_a_book() {
     assert!(engine.existing_book(MARKET).is_none());
 }
 
-/// The read helpers are checked through `peg_intent_refuse` (what each value reads as decides the refusal) and
-/// `pegPrice` through `bind_peg_relative` (see the header).
 #[test]
 fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_numbers() {
     let base = || order(PEG_TAKE, "desk", Side::Buy, "1", None, Tif::Gtc);
@@ -802,7 +786,6 @@ fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_number
         peg_intent_refuse(&o).map(|r| r.code)
     };
 
-    // readPeg({}) is false; readPeg / readRelative / readMidpoint({ x: true }) is true.
     assert_eq!(refuse(PegSpec::default()), None);
     assert_eq!(
         refuse(PegSpec {
@@ -825,7 +808,6 @@ fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_number
         }),
         Some("midpoint_unsupported".to_owned())
     );
-    // readReference: missing, null and 0 are not set; 100 is.
     let peg_off = PegSpec {
         peg: Some(true),
         offset: Some("1"),
@@ -850,7 +832,6 @@ fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_number
         }),
         None
     );
-    // readOffset: missing and null are not set; 0 and -1 are.
     let peg_ref = PegSpec {
         peg: Some(true),
         reference: Some("100"),
@@ -875,7 +856,6 @@ fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_number
         }),
         None
     );
-    // pegIntentRefuse.
     assert_eq!(
         refuse(PegSpec {
             peg: Some(true),
@@ -903,7 +883,6 @@ fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_number
         }),
         Some("midpoint_unsupported".to_owned())
     );
-    // pegPrice(100, 1) = 101, pegPrice(100, -1) = 99, and bindPegRelative.
     let bound = |offset: &str| {
         bind_peg_relative(&pegged(
             base(),
@@ -919,8 +898,6 @@ fn peg_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_number
     assert_eq!(bound("1"), Some(a("101")));
     assert_eq!(bound("-1"), Some(a("99")));
 }
-
-// ── aon.test.ts ─────────────────────────────────────────────────────────
 
 const AON_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const AON_ASK2: &str = "22222222-2222-4222-8222-222222222222";
@@ -1178,8 +1155,6 @@ fn aon_read_aon_treats_missing_and_false_as_not_set_iceberg_combo_refuses() {
     assert!(can_fill_aon(a("2"), a("10"), false));
 }
 
-// ── auction.test.ts ─────────────────────────────────────────────────────
-
 const AU_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const AU_TAKE: &str = "33333333-3333-4333-8333-333333333333";
 const AU_MISS: &str = "44444444-4444-4444-8444-444444444444";
@@ -1291,8 +1266,6 @@ fn auction_journal_replay_of_a_refused_benchmark_does_not_invent_a_book() {
     assert!(engine.existing_book(MARKET).is_none());
 }
 
-/// `readAuction`, `readBenchmark`, `auctionRefuse` and `benchmarkRefuse` are checked through
-/// `auction_intent_refuse` (see the header).
 #[test]
 fn auction_read_helpers_treat_missing_and_false_as_not_set_true_refuses() {
     let refuse = |auction: Opt<bool>, benchmark: Opt<bool>| {
@@ -1303,7 +1276,6 @@ fn auction_read_helpers_treat_missing_and_false_as_not_set_true_refuses() {
         ))
         .map(|r| r.code)
     };
-    // readAuction / auctionRefuse: missing, null and false are not set; true refuses.
     assert_eq!(refuse(Opt::Absent, Opt::Absent), None);
     assert_eq!(refuse(Opt::Null, Opt::Absent), None);
     assert_eq!(refuse(Opt::Some(false), Opt::Absent), None);
@@ -1311,7 +1283,6 @@ fn auction_read_helpers_treat_missing_and_false_as_not_set_true_refuses() {
         refuse(Opt::Some(true), Opt::Absent),
         Some("auction_unsupported".to_owned())
     );
-    // readBenchmark / benchmarkRefuse: missing and false are not set; true refuses.
     assert_eq!(refuse(Opt::Absent, Opt::Some(false)), None);
     assert_eq!(
         refuse(Opt::Absent, Opt::Some(true)),

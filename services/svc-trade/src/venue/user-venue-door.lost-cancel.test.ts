@@ -25,12 +25,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 
-// A stop loss's cancel whose answer was lost while the venue still held the stop. Every later press of Cancel
-// (or Move, which cancels first) was given the first, stuck cancel back and sent nothing, so the person kept a stop they
-// could not change. A cancel is safe to send twice, so the next press is a new try that reaches the venue. The same for
-// an open order's Cancel, one at a time or in one signed batch. Against the TEST venue simulator over loopback HTTP, on a
-// TEST long of 1 ETH-PERP. Every figure is TEST.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111113511';
 const principal = {
@@ -71,10 +65,8 @@ const order = (k: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOr
   builderFee: null,
   ...over,
 });
-/** A stop loss for the whole TEST long, below the TEST mark (3000). */
 const stopLoss = (k: string) =>
   order(k, { type: 'market', timeInForce: 'IOC', price: a('2660'), trigger: { price: a('2800'), source: 'mark', role: 'stop_loss' } });
-/** An open limit buy resting under the TEST mark. */
 const openBuy = (k: string) => order(k, { side: 'buy', price: a('2500'), amount: a('0.1'), reduceOnly: false });
 
 function closeServer(server: http.Server) {
@@ -91,7 +83,6 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
   const cloid = (k: string) => venueClientOrderId(venue.sim.venue.id, `order:${owner}:${k}`);
   const resting = async (k: string) => (await venue.sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid(k));
-  /** The venue answers this owner's next submit with a 5xx and applies nothing, as near its request limit. */
   const loseNextAnswer = async () => {
     const body = JSON.stringify(encodeVenueWire({ owner, failBeforeApply: 1 }));
     const [status] = await answerTestVenue(venue.sim, 'POST', '/test/account-switches', body);
@@ -124,7 +115,6 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
   });
   afterAll(async () => closeServer(venue.server));
 
-  /** One press: prepare, sign what is not signed yet, submit. */
   async function press(intent: VenueIntent, actionKey?: string) {
     const prepared = await d.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
     const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
@@ -143,20 +133,16 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
     const first = await press(cancel);
     expect(first.prepared.actionKey).toBe(`cancel:order:${owner}:sl`);
     expect(first.sent.outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    // The venue still holds the stop at its old price: nothing cancelled it.
     expect(await resting('sl')).toMatchObject([{ trigger: { price: a('2800'), state: 'waiting' } }]);
 
-    // The next press is a new try under its own key, prepared afresh, never the stuck cancel given back.
     const before = await submits();
     const second = await press(cancel);
     expect(second.prepared).toMatchObject({ actionKey: `cancel:order:${owner}:sl:retry:2`, reused: false, signed: false });
     expect(second.sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await submits()).toBeGreaterThan(before);
     expect(await resting('sl')).toHaveLength(0);
-    // The first try keeps its own stored answer.
     expect((await store.find(USER, first.prepared.actionKey))?.lastOutcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
 
-    // Taken: a press after that is that answer again, nothing new sent.
     const third = await d.prepare(principal, { owner, signer, intent: cancel });
     expect(third).toMatchObject({ actionKey: `cancel:order:${owner}:sl:retry:2`, reused: true, signed: true });
     expect(third.lastOutcome).toMatchObject({ definite: true, accepted: true });
@@ -169,8 +155,6 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
     expect((await run(cancel)).outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
     expect(await resting('mv')).toHaveLength(1);
 
-    // Move = cancel, then place the new stop (the desk's Exit orders on a venue that moves no trigger in place). Its cancel
-    // is a new try the person signs, never the stuck one given back as "not known".
     const again = await press(cancel);
     expect(again.prepared).toMatchObject({ actionKey: `cancel:order:${owner}:mv:retry:2`, reused: false, signed: false });
     expect(again.sent.outcome).toMatchObject({ definite: true, accepted: true });

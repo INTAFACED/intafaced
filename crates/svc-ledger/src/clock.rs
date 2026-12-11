@@ -10,17 +10,13 @@ use service_kit::time::Instant;
 
 use crate::db::{Store, StoreError, with_client};
 
-/// `SKEW_BOUND_UNSET`.
 pub const SKEW_BOUND_UNSET: &str = "ledger.skew_bound_unset";
-/// `WRITES_BLOCKED_CLOCK_SKEW`.
 pub const WRITES_BLOCKED_CLOCK_SKEW: &str = "ledger.writes_blocked_clock_skew";
 
-/// `ClockSkewView`. Instants are milliseconds since the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
     pub ok: bool,
     pub code: Option<&'static str>,
-    /// None when the owner has not set a bound. Never a made-up number.
     pub bound_ms: Option<i64>,
     pub skew_ms: i128,
     pub app_now: i64,
@@ -28,7 +24,6 @@ pub struct View {
 }
 
 impl View {
-    /// The body the door answers, in `assessClockSkew`'s key order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("ok", Json::Bool(self.ok)),
@@ -45,7 +40,6 @@ impl View {
     }
 }
 
-/// `assessClockSkew({ boundMs, appNow, databaseNow })`.
 pub fn assess(bound_ms: Option<i64>, app_now: i64, database_now: i64) -> View {
     let skew_ms = (i128::from(app_now) - i128::from(database_now)).abs();
     let (ok, code) = match bound_ms {
@@ -63,7 +57,6 @@ pub fn assess(bound_ms: Option<i64>, app_now: i64, database_now: i64) -> View {
     }
 }
 
-/// `sampleClocks(now, readNow)`: the app clock at the midpoint of the read, and the database's.
 pub fn sample(
     now: fn() -> i64,
     read_now: impl FnOnce() -> Result<i64, StoreError>,
@@ -74,7 +67,6 @@ pub fn sample(
     Ok((before + (after - before).div_euclid(2), database_now))
 }
 
-/// `readDatabaseNow(sql)`: `clock_timestamp()` as a JavaScript `Date` holds it, whole milliseconds.
 pub fn read_database_now(store: &Store) -> Result<i64, StoreError> {
     with_client(store.pool()?, |c| {
         Ok(c.query_one(
@@ -85,7 +77,6 @@ pub fn read_database_now(store: &Store) -> Result<i64, StoreError> {
     })
 }
 
-/// `LedgerService.clockSkew()`.
 pub fn clock_skew(
     store: &Store,
     bound_ms: Option<i64>,
@@ -95,7 +86,6 @@ pub fn clock_skew(
     Ok(assess(bound_ms, app_now, database_now))
 }
 
-/// The wall clock in milliseconds.
 pub fn system_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -109,7 +99,6 @@ mod tests {
 
     use super::*;
 
-    // `clock-skew.test.ts`, `assessClockSkew` and `sampleClocks`, case for case.
     #[test]
     fn a_blank_bound_refuses_and_invents_none() {
         let v = assess(None, 1_000, 1_000);

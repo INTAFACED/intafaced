@@ -2,14 +2,10 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `holds.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const ruleView = z.object({
   strangers: z.enum(['pay_in', 'hold']),
-  /** Whole days a held payment waits for an answer; null while the owner has published none. */
   holdDays: z.number().int().min(1).max(365).nullable(),
 });
 
@@ -30,7 +26,6 @@ export const holdView = z.object({
 
 export const transferIdInput = z.object({ transferId: z.string().min(8).max(64) }).strict();
 
-/** The caller's rule for payments from people not in their contacts, and the owner's release period. */
 export const BANK_HOLDS_RULE = defineProcedure({
   ...base,
   name: 'bank.holds.rule',
@@ -43,7 +38,6 @@ export const BANK_HOLDS_RULE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Set the rule. "hold" while no release period is published refuses `bank.stranger_hold_period_unset`. */
 export const BANK_HOLDS_SET_RULE = defineProcedure({
   ...base,
   name: 'bank.holds.setRule',
@@ -59,7 +53,6 @@ export const BANK_HOLDS_SET_RULE = defineProcedure({
   ],
 });
 
-/** The caller's payments waiting for an answer, newest first. */
 export const BANK_HOLDS_WAITING = defineProcedure({
   ...base,
   name: 'bank.holds.waiting',
@@ -72,7 +65,6 @@ export const BANK_HOLDS_WAITING = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Accept: the whole held payment goes into the caller's balance, once. */
 export const BANK_HOLDS_ACCEPT = defineProcedure({
   ...base,
   name: 'bank.holds.accept',
@@ -88,7 +80,6 @@ export const BANK_HOLDS_ACCEPT = defineProcedure({
   ],
 });
 
-/** Deny: the whole held payment goes back to the person who sent it, once. */
 export const BANK_HOLDS_DENY = defineProcedure({
   ...base,
   name: 'bank.holds.deny',

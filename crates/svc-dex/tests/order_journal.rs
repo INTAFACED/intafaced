@@ -1,6 +1,3 @@
-//! The order book's journal (`src/order/book.rs`): a process that stops without folding the journal in loses no
-//! acknowledged order; a line torn by a crash mid-write is dropped; the folded order file is byte for byte what a book
-//! that never stopped writes, which is the TypeScript's format; and the journal is folded in as it grows.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "a test")]
 
 use std::os::unix::fs::FileExt as _;
@@ -32,7 +29,6 @@ fn order(i: usize) -> NewOrder {
     }
 }
 
-/// The same changes, in order: three orders, a second reader on the first.
 fn changes(book: &mut Book) {
     for i in 0..3 {
         book.insert(order(i)).unwrap();
@@ -44,7 +40,6 @@ fn read(path: PathBuf) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// The journal's lines: its text up to the first zero byte.
 fn lines(d: &std::path::Path) -> String {
     let bytes = std::fs::read(d.join("dex.orders.journal")).unwrap_or_default();
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
@@ -73,7 +68,7 @@ fn a_stopped_process_loses_no_order_and_the_fold_is_what_a_running_one_writes() 
     let crashed = dir("crashed");
     let mut book = Book::open(&crashed).unwrap();
     changes(&mut book);
-    drop(book); // no fold: the journal holds every change
+    drop(book);
     assert!(!lines(&crashed).is_empty());
 
     let book = Book::open(&crashed).unwrap();
@@ -93,7 +88,6 @@ fn a_line_torn_by_a_crash_is_dropped() {
     let mut book = Book::open(&d).unwrap();
     changes(&mut book);
     drop(book);
-    // A crash mid-write: the next line's start landed, and a later piece of it landed past bytes that did not.
     let at = lines(&d).len() as u64;
     let j = std::fs::OpenOptions::new()
         .write(true)
@@ -106,7 +100,6 @@ fn a_line_torn_by_a_crash_is_dropped() {
     let mut book = Book::open(&d).unwrap();
     assert_eq!(book.len(), 3);
     assert_eq!(lines(&d), "", "the torn pieces went with the fold");
-    // What lands next is read back whole, with nothing of the torn line after it.
     book.insert(order(3)).unwrap();
     drop(book);
     assert_eq!(Book::open(&d).unwrap().len(), 4);

@@ -1,12 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { academyAssignmentViewSchema, academyMarkFeedbackReadInputSchema } from './academy-courses.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-assignments-02: the caller read the feedback on one of their graded hand-ins; changes no grade. */
 export const ACADEMY_MARK_FEEDBACK_READ = defineProcedure({
   ...base,
   name: 'academy.markFeedbackRead',

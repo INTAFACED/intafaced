@@ -647,7 +647,6 @@ test('a known original reply with failed device cleanup recovers locally without
     await expect(page.locator('.p2p-order-core')).toContainText('released');
     expect(await page.evaluate((key) => localStorage.getItem(key), originalKey)).toBeNull();
     expect(state.writes).toHaveLength(1);
-    // One ordinary fresh GET after successful local cleanup; no proof GET or replay.
     await expect.poll(() => state.reads.filter((r) => r.procedure === 'trades.get').length).toBe(reads + 1);
   });
 });

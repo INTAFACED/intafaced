@@ -1,6 +1,6 @@
 import type { ProtectionView } from '@intafaced/contracts/trade-venue-door';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
-import { displayAmount, parseAmount } from '../../../../shared/money';
+import { displayAmount, displayMoney, parseAmount } from '../../../../shared/money';
 import { drawsOrderKind, orderKindOf, pnlPercentOf, type ChartLook, type OrderKind, type PnlUnit } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { exitOf } from './exit-figures';
@@ -76,7 +76,7 @@ export function engineProtectionLines(
 }
 
 export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | undefined, pnlUnit: PnlUnit = 'amount'): ChartOrderLine {
-  const signed = (v: string | null) => (v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayAmount(v, 2)}`);
+  const signed = (v: string | null) => (v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayMoney(v)}`);
   const side = position?.side === 'short' ? 'sell' : 'buy';
   if (line.kind === 'entry') {
     const percent = pnlUnit === 'percent' && position ? pnlPercentOf(line.result, position.entryPrice, position.size) : null;

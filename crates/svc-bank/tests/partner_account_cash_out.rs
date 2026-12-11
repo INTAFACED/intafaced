@@ -158,7 +158,6 @@ fn refuses_a_zero_or_malformed_amount_and_more_than_the_available_balance_before
             "bank.cash_out_over_available".to_owned()
         )
     );
-    // Exactly the balance is allowed.
     assert_eq!(f(&quote(&d, ADA, "USDT", "50", &id).ok(), "amount"), "50");
 }
 

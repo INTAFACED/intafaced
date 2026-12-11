@@ -1,8 +1,3 @@
-//! The person's own venue accounts in their lot book (`venue-book.ts`, J-cex-spot-01 #11): each
-//! account is a book of its own, built by the same lot engine from the venue's own fills and checked against the venue's
-//! own balances, then listed beside the ledger book. Moves between a main account and its own sub-accounts carry the lots
-//! both ways in time order (J-portfolio-04 #2). Nothing is stored and nothing is posted.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::lot_book::{
@@ -23,20 +18,17 @@ use crate::tax::{
 use crate::time::{Instant, js_date};
 
 pub const TAX_VENUE_UNAVAILABLE: &str = "tax.venue_unavailable";
-/// `VENUE_TRANSFER_IN`: the reason a venue transfer in carries into the lot book.
 pub const VENUE_TRANSFER_IN: &str = "venue.transfer_in";
 
 fn amount(text: &str) -> Result<Amount, Failure> {
     parse_amount(text).map_err(Failure::Internal)
 }
 
-/// `new Date(text)` on a venue time; an invalid one fails the read as `toISOString` does.
 fn when(text: &str) -> Result<Instant, Failure> {
     js_date(crate::basis::js_trim(text))
         .ok_or_else(|| Failure::Internal("Invalid time value".to_owned()))
 }
 
-/// `venueAccountKey`.
 pub fn venue_account_key(venue_id: &str, owner: &str, sub_account: Option<&str>) -> String {
     match sub_account {
         None => format!("venue:{venue_id}:{owner}"),
@@ -48,7 +40,6 @@ pub fn key_of(a: &VenueAccountActivity) -> String {
     venue_account_key(&a.venue_id, &a.owner, a.sub_account.as_deref())
 }
 
-/// `venueFillToFill`.
 pub fn venue_fill_to_fill(account: &str, f: &VenueFill) -> Result<Fill, Failure> {
     let qty = amount(&f.amount)?;
     let notional = mul_rounded(amount(&f.price)?, qty, Rounding::Ceil);
@@ -81,7 +72,6 @@ pub fn venue_fill_to_fill(account: &str, f: &VenueFill) -> Result<Fill, Failure>
     })
 }
 
-/// `venueArrivalLines`: one account's credits from outside, as arrivals (none: no `arrivals`).
 pub fn venue_arrival_lines(a: &VenueAccountActivity) -> Result<Vec<InflowLine>, Failure> {
     let account = key_of(a);
     a.arrivals
@@ -104,7 +94,6 @@ pub fn venue_arrival_lines(a: &VenueAccountActivity) -> Result<Vec<InflowLine>, 
         .collect()
 }
 
-/// `venueOwnMoves`: the moves between a main account and its sub-accounts, in both directions.
 pub fn venue_own_moves(a: &VenueAccountActivity) -> Result<Vec<OwnMove>, Failure> {
     if a.sub_account.is_some() {
         return Ok(Vec::new());
@@ -133,7 +122,6 @@ pub fn venue_own_moves(a: &VenueAccountActivity) -> Result<Vec<OwnMove>, Failure
         .collect()
 }
 
-/// What every venue account's book shares with the ledger book (`BookShared`).
 pub struct BookShared<'a> {
     pub method: EngineMethod,
     pub rules: &'a SaleRules<'a>,
@@ -143,7 +131,6 @@ pub struct BookShared<'a> {
     pub now: Instant,
 }
 
-/// `VenueExtras`.
 #[derive(Default)]
 pub struct VenueExtras<'a> {
     pub inflows: HashMap<String, Vec<Inflow>>,
@@ -158,8 +145,6 @@ struct PreparedAccount {
     initial_residuals: BTreeSet<&'static str>,
 }
 
-/// Builds every account in one `(venue_id, owner)` family together in time order so moves into and back out of
-/// sub-accounts carry lots both ways while each account reconciles against its own balances.
 fn venue_group_books(
     group: &[&VenueAccountActivity],
     shared: &BookShared<'_>,
@@ -349,8 +334,6 @@ fn venue_group_books(
     Ok(out)
 }
 
-/// `venueBooks`: every account's book in the order the accounts came; each `(venue_id, owner)` family runs together in
-/// time order so moves carry lots both ways between the main account and its sub-accounts.
 pub fn venue_books(
     accounts: &[VenueAccountActivity],
     shared: &BookShared<'_>,
@@ -381,7 +364,6 @@ pub fn venue_books(
         .collect()
 }
 
-/// `sumOrNull`.
 fn sum_or_null(values: impl Iterator<Item = Option<Amount>>) -> Option<Amount> {
     let mut total: Amount = Amount::ZERO;
     for v in values {
@@ -390,7 +372,6 @@ fn sum_or_null(values: impl Iterator<Item = Option<Amount>>) -> Option<Amount> {
     Some(total)
 }
 
-/// `withVenue`: the ledger book with the person's venue accounts beside it.
 pub fn with_venue(
     main: LotBook,
     activity: Option<&VenueActivity>,

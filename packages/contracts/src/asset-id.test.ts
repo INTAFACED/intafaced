@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { assetIdSchema, type AssetId } from './asset-id.js';
 import type { WithdrawalAllowanceInput } from './withdrawal-allowance.js';
 
-// `tsc -p tsconfig.json` compiles this file: if the brand is dropped, each
-// `@ts-expect-error` below has nothing to expect and the typecheck fails.
 describe('asset ids are their own type', () => {
   it('an account or user id passed where an asset id is wanted does not compile', () => {
     const accountId: string = '7d1f1f8e-5b0e-4a5e-9a51-2a3f0c9d8b11';

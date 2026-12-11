@@ -146,7 +146,6 @@ describe('export', () => {
 describe('the four starts over perpetuals', () => {
   const perp = (base: string): MarketRow => ({ ...market(`${base}/USDC`), symbol: `${base}-PERP` });
   const perps = ['NEW', 'BTC', 'ETH', 'SOL'].map(perp);
-  // NEW publishes nothing yet. BTC trades the most by value and the least by coins.
   const prices = {
     'BTC-PERP': { ...ticker('BTC-PERP', '65000', '0.01', '10'), quoteVolume24h: '650000' },
     'ETH-PERP': { ...ticker('ETH-PERP', '3000', '-0.04', '100'), quoteVolume24h: '300000' },

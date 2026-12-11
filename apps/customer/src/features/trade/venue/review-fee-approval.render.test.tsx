@@ -26,7 +26,6 @@ const STATUS: VenueUp = {
   routes: false,
 };
 
-// A TEST limit long whose preview carries our builder fee, so the review asks for the approval first.
 const PREVIEW: VenuePreview = {
   symbol: 'BTC-PERP',
   kind: 'perpetual',
@@ -55,7 +54,6 @@ const INTENT: OrderIntent = {
   builderFee: null,
 };
 
-/** The account as the review reads it: only the venue's record of the builder approval, which says none yet. */
 const polled = { data: null, failure: null, reload: () => undefined } as const;
 const account: VenueAccount = {
   balances: polled,

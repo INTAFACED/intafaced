@@ -74,8 +74,6 @@ describe('explain — why a flag is in its state', () => {
   });
 
   it('distinguishes phase-gated from merely waiting', () => {
-    // The distinction an operator needs: `chain.mainnet` will NEVER turn on by
-    // waiting, however far the drop clock advances. `token.tge` will.
     expect(explain('chain.mainnet', { drop: 'V' })).toMatchObject({ enabled: false, source: 'phase-gated' });
     expect(explain('token.tge', { drop: 'III' })).toMatchObject({ source: 'drop-pending' });
   });
@@ -104,11 +102,6 @@ describe('explain — why a flag is in its state', () => {
     ).toMatchObject({ enabled: false, source: 'kill-switch' });
   });
 
-  /**
-   * The important one. `explain` mirrors `isEnabled`'s precedence by hand, so
-   * without this they could silently drift — and an operator acting on a wrong
-   * explanation is worse off than one with no explanation at all.
-   */
   it('never disagrees with isEnabled, across every flag and a spread of contexts', () => {
     const contexts: FlagContext[] = [
       { drop: '0' },
@@ -129,9 +122,6 @@ describe('explain — why a flag is in its state', () => {
 
 describe('§14 — every module needs a kill-switch', () => {
   it('leaves no module without one', () => {
-    // A module with no flag is a module whose Definition of Done can never
-    // pass, because the gate checks for exactly this. `market` and `indexer`
-    // were missing — both would have been blocked on the day they landed.
     expect(modulesWithoutKillSwitch(MODULE_IDS)).toEqual([]);
   });
 });
@@ -150,14 +140,6 @@ describe('registry hygiene', () => {
   });
 });
 
-/**
- * Product Done bar — `infra.drop-flags` / L14 wave 10.
- *
- * `isEnabled` is a registry read. Product surfaces (waitlist capture, referral
- * queue) must REFUSE when the drop clock (or an override) says off. Before
- * `assertEnabled`, nothing threw: wrong phase was silent open if a caller
- * forgot to branch on the boolean.
- */
 describe('assertEnabled — waitlist / referral refuse wrong phase', () => {
   it('lets waitlist and referral through at drop 0 (Tease — §11:449)', () => {
     expect(() => assertEnabled('waitlist.enabled', { drop: '0' })).not.toThrow();
@@ -219,7 +201,6 @@ describe('assertEnabled — waitlist / referral refuse wrong phase', () => {
   });
 
   it('refuses a later-phase flag before its drop (wrong phase)', () => {
-    // bank.cardWaitlist is drop II — at Tease it must not capture.
     expect(() => assertEnabled('bank.cardWaitlist', { drop: '0' })).toThrow(FlagDisabledError);
     try {
       assertEnabled('bank.cardWaitlist', { drop: 'I' });
@@ -247,13 +228,8 @@ describe('assertEnabled — waitlist / referral refuse wrong phase', () => {
   });
 });
 
-/**
- * Tracker Done bar: OFF for an unbuilt feature reads unbuilt, not "ready".
- * Enforced flags waiting on the drop clock read drop-pending (built control).
- */
 describe('offReadiness — OFF-and-unbuilt vs OFF-and-ready', () => {
   it('marks a built control waiting on the clock as drop-pending, not unbuilt', () => {
-    // trade.spot is service-env enforced — feature exists; drop III has not arrived.
     expect(isCapabilityBuilt('trade.spot')).toBe(true);
     expect(offReadiness('trade.spot', { drop: '0' })).toBe('drop-pending');
   });
