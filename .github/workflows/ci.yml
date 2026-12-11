@@ -264,6 +264,17 @@ jobs:
           [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
           node "$GITHUB_WORKSPACE/$guard" guard
 
+      # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (comment lines, suppressions,
+      # markdown lines) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
+      # Main holds no copy only until the pull request adding it merges.
+      - name: Ceilings (rules from main)
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/pr"
+          guard=tooling/ci/ceilings.mjs
+          [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
+          node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+
       # The journeys baseline's rules (docs/runbooks/regression-issue-state.md): a step that passed on main is never added
       # as unbuilt, only a pass on main takes a step off, and the file is rewritten only from a finished run on main it
       # names (tooling/ci/journey-baseline-guard.mjs). It does nothing when the PR leaves the baseline alone; otherwise it
