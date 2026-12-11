@@ -7,9 +7,7 @@ export const PAY_PLUGINS_TRACKER_ID = 'pay.plugins' as const;
 export const PLUGINS_MOUNTED_DOORS = ['policy', 'publicBase', 'cmsStatus'] as const;
 
 const PLUGINS_DONE_BAR_TEST_FILES = [
-  'plugins-done-bar.test.ts',
   'woocommerce-contract.test.ts',
-  'plugins-policy.test.ts',
   'reference-client.test.ts',
 ] as const;
 

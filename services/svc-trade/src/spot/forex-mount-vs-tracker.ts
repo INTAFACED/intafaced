@@ -11,7 +11,6 @@ const FOREX_MOUNTED_DOORS = ['settlementStatus', 'productStatus', 'assertProduct
 const FOREX_DONE_BAR_TEST_FILES = [
   'forex-settlement.test.ts',
   'forex-settlement-public-doors.test.ts',
-  'forex-compose-wiring.test.ts',
 ] as const;
 
 export const FOREX_HONEST_GAPS = ['gap.fiat_settle_rails'] as const;

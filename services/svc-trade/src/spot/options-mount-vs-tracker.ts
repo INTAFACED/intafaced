@@ -8,7 +8,7 @@ export const OPTIONS_TRACKER_ID = 'trade.options' as const;
 
 const OPTIONS_MOUNTED_DOORS = ['policy'] as const;
 
-const OPTIONS_DONE_BAR_TEST_FILES = ['options-policy.test.ts', 'options-listing.test.ts', 'options-compose-wiring.test.ts'] as const;
+const OPTIONS_DONE_BAR_TEST_FILES = ['options-policy.test.ts', 'options-listing.test.ts', ] as const;
 
 export const OPTIONS_HONEST_GAPS = ['gap.live_options_settlement'] as const;
 

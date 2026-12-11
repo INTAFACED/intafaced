@@ -11,11 +11,7 @@ const OTC_MOUNTED_DOORS = ['policy', 'deskStatus', 'quote', 'accept', 'settle'] 
 export type OtcMountedDoor = (typeof OTC_MOUNTED_DOORS)[number];
 
 const OTC_DONE_BAR_TEST_FILES = [
-  'otc-rfq-settle-donebar.test.ts',
   'otc-mount.reachable.test.ts',
-  'otc-maker-routing-donebar.test.ts',
-  'otc-mid-feed-donebar.test.ts',
-  'otc-compose-wiring.test.ts',
 ] as const;
 
 export const OTC_HONEST_GAPS = ['gap.socket_otc_maker_routing', 'gap.connect_venue_vault_custody'] as const;

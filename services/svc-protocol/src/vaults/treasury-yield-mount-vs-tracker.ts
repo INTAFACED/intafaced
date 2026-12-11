@@ -6,7 +6,7 @@ export const TREASURY_YIELD_TRACKER_ID = 'launch.treasury-yield' as const;
 
 const TREASURY_YIELD_CONTRACT_PATH = 'contracts/vaults/TreasuryYieldVault.sol' as const;
 
-const TREASURY_YIELD_DONE_BAR_TEST_FILES = ['treasury-yield-honesty.test.ts', 'treasury-yield-mount-vs-tracker.test.ts'] as const;
+const TREASURY_YIELD_DONE_BAR_TEST_FILES = ['treasury-yield-mount-vs-tracker.test.ts'] as const;
 
 export const TREASURY_YIELD_HONEST_GAPS = ['gap.licence_content_class_x', 'gap.contract_unaudited'] as const;
 

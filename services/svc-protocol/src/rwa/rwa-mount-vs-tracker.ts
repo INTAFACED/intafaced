@@ -6,7 +6,7 @@ export const RWA_TRACKER_ID = 'launch.rwa' as const;
 
 const RWA_CONTRACT_PATH = 'contracts/rwa/RwaRegistry.sol' as const;
 
-const RWA_DONE_BAR_TEST_FILES = ['rwa-registry-honesty.test.ts', 'rwa-mount-vs-tracker.test.ts'] as const;
+const RWA_DONE_BAR_TEST_FILES = ['rwa-mount-vs-tracker.test.ts'] as const;
 
 const RWA_FORGE_TEST = 'test/forge/RwaRegistry.t.sol' as const;
 

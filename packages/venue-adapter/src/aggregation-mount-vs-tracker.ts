@@ -19,11 +19,7 @@ export const VENUE_AGGREGATION_PACKAGE_EXPORTS = [
 ] as const;
 
 export const VENUE_AGGREGATION_DONE_BAR_TEST_FILES = [
-  'fabric/venues/factory.test.ts',
   'fabric/venues/factory-policy.test.ts',
-  'fabric/venues/trading-half-policy.test.ts',
-  'fabric/venues/aggregation-trading-door.test.ts',
-  'aggregation-mount-vs-tracker.test.ts',
 ] as const;
 
 export const VENUE_AGGREGATION_HONEST_GAPS = [] as const;

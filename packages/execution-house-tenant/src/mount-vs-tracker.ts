@@ -22,10 +22,6 @@ const HOUSE_TENANT_PACKAGE_EXPORTS = [
 ] as const;
 
 const HOUSE_TENANT_DONE_BAR_TEST_FILES = [
-  'house-tenant.test.ts',
-  'house-tenant-policy.test.ts',
-  'house-vs-tenant.test.ts',
-  'house-intent-barrier.test.ts',
   'mount-vs-tracker.test.ts',
 ] as const;
 

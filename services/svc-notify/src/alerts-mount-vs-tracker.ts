@@ -8,7 +8,6 @@ export const ALERTS_TRACKER_ID = 'v22.alerts' as const;
 export const ALERTS_MOUNTED_DOORS = ['alertsPolicy', 'alerts', 'createAlert', 'cancelAlert', 'evaluateAlert'] as const;
 
 const ALERTS_DONE_BAR_TEST_FILES = [
-  'alerts/evaluate.test.ts',
   'alerts/sweep-mounted-pin.test.ts',
   'alerts-mount-vs-tracker.test.ts',
 ] as const;

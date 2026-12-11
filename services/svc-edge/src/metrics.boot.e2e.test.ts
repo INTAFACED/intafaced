@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll } from 'vitest';
+import { PROMETHEUS_CONTENT_TYPE, REQUESTS_TOTAL, REQUEST_DURATION_SECONDS, parseExposition } from '@intafaced/telemetry';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
@@ -120,4 +121,83 @@ afterAll(async () => {
   child = null;
 });
 
+describe('the deployed svc-edge serves /metrics', () => {
+  it('answers 200 with the Prometheus content type from the real process', async () => {
+    const res = await fetch(`${base}/metrics`);
 
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(PROMETHEUS_CONTENT_TYPE);
+  });
+
+  it('emits both metric families through the real module-scope wiring', async () => {
+    const parsed = parseExposition(await (await fetch(`${base}/metrics`)).text());
+
+    expect(parsed.type[REQUESTS_TOTAL]).toBe('counter');
+    expect(parsed.type[REQUEST_DURATION_SECONDS]).toBe('histogram');
+  });
+
+  it('labels its samples with the SERVICE_NAME the process was given', async () => {
+    await fetch(`${base}/ready`);
+
+    const parsed = parseExposition(await (await fetch(`${base}/metrics`)).text());
+    const samples = parsed.samples.filter((s) => s.name === REQUESTS_TOTAL);
+
+    expect(samples.length).toBeGreaterThan(0);
+    expect(samples.every((s) => s.labels.service === 'svc-edge')).toBe(true);
+  });
+});
+
+describe('the deployed /ready does not leak the halt list', () => {
+  it('answers ready with routes/screening/cors and without disabledModules', async () => {
+    const res = await fetch(`${base}/ready`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.ready).toBe(true);
+    expect(Array.isArray(body.routes)).toBe(true);
+    expect(body.screening).toBeTypeOf('object');
+    expect(body.cors).toBeTypeOf('object');
+    expect(body.bodyLimitBytes).toBeTypeOf('number');
+    expect(Object.prototype.hasOwnProperty.call(body, 'disabledModules')).toBe(false);
+  });
+
+  it('still returns 502 with edge.upstream_unavailable when an upstream is absent', async () => {
+    const res = await fetch(`${base}/api/trade/trpc/orders.list`, { method: 'GET' });
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe('edge.upstream_unavailable');
+  });
+
+  it('returns 404 edge.no_route for an unlisted prefix', async () => {
+    const res = await fetch(`${base}/api/ledger/trpc/post`, { method: 'POST' });
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe('edge.no_route');
+  });
+
+  it('counts a failed proxy attempt — the outage goes in the denominator', async () => {
+    const proxied = await fetch(`${base}/api/trade/markets`);
+    expect(proxied.status).toBe(502);
+
+    const parsed = parseExposition(await (await fetch(`${base}/metrics`)).text());
+    const trade = parsed.samples.find((s) => s.name === REQUESTS_TOTAL && s.labels.module === 'trade');
+
+    expect(trade).toBeDefined();
+    expect(trade?.labels.status).toBe('5xx');
+    expect(trade?.labels.outcome).toBe('anonymous');
+
+    const count = parsed.samples.find((s) => s.name === `${REQUEST_DURATION_SECONDS}_count` && s.labels.module === 'trade');
+    expect(count?.value).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not expose a module label for a path it never routed', async () => {
+    await fetch(`${base}/api/definitely-not-a-module/x`);
+
+    const parsed = parseExposition(await (await fetch(`${base}/metrics`)).text());
+    const modules = new Set(parsed.samples.map((s) => s.labels.module));
+
+    expect(modules).toContain('_unrouted');
+    for (const m of modules) {
+      expect(m).not.toContain('definitely-not-a-module');
+    }
+  });
+});

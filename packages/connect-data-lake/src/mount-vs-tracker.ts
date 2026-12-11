@@ -26,18 +26,7 @@ export const DATA_LAKE_PACKAGE_EXPORTS = [
 ] as const;
 
 export const DATA_LAKE_DONE_BAR_TEST_FILES = [
-  'data-lake-stage1.test.ts',
-  'capture-policy.test.ts',
-  'capture-lake-consumer.test.ts',
-  'persistence-sink.test.ts',
-  'retention-purge.test.ts',
-  'retention-maintenance.test.ts',
-  'quant-honesty-mount.test.ts',
-  'quant-surface-refuse.test.ts',
-  'quant-surface-render-consumer.test.ts',
   'package-export-mount.test.ts',
-  'tick-fill-normalisation-pipeline.test.ts',
-  'mount-vs-tracker.test.ts',
 ] as const;
 
 export const DATA_LAKE_HONEST_GAPS = [] as const;

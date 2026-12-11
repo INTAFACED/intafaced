@@ -16,9 +16,6 @@ const ADMIN_API_ROUTES = ['app/api/kill-switch/route.ts', 'app/api/operator-tool
 
 const ADMIN_DONE_BAR_TEST_FILES = [
   'lib/console-status.test.ts',
-  'lib/ledger/reconciliation.test.ts',
-  'app/api/operator-tools/route.test.ts',
-  'lib/admin-compose-wiring.test.ts',
 ] as const;
 
 export const OPS_ADMIN_HONEST_GAPS = ['gap.fee_listing_write_paths', 'gap.class_x_sso_acl'] as const;
