@@ -17,10 +17,8 @@ describe('afterLoss: the trades opened after a losing close', () => {
         trade('won', '2026-11-20T09:00:00.000Z', '2026-11-20T09:05:00.000Z', '2', '0.4'),
         trade('loss', '2026-11-20T09:10:00.000Z', '2026-11-20T09:20:00.000Z', '-1', '-0.2'),
         trade('quick', '2026-11-20T09:31:30.000Z', '2026-11-20T09:40:00.000Z', '-3', null),
-        // Overlaps the trade before it: its last close before it opened is still the loss at 09:20.
         trade('overlap', '2026-11-20T09:35:00.000Z', '2026-11-20T09:50:00.000Z', '1.5', '0.3'),
         trade('unknown', '2026-11-20T09:55:00.000Z', '2026-11-20T10:00:00.000Z', null, null),
-        // After a close whose result is unknown: not counted as after a loss.
         trade('afterUnknown', '2026-11-20T10:05:00.000Z', '2026-11-20T10:10:00.000Z', '1', '0.2'),
       ]),
     );

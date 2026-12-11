@@ -77,11 +77,6 @@ export const TRADE_BUILDER_ACCOUNT_MODE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * How our builder address is recovered if the founder's passkey is lost, and when that was last tested (J-ops-console-28
- * #4). The console's own record, one entry per change: the newest entry is the recovery in force, a withdrawn entry or
- * none reads "No recovery recorded". Nothing here moves money or touches a key.
- */
 export const BUILDER_RECOVERY_METHOD_MAX = 2000;
 
 export const builderRecoveryRecordSchema = z.object({

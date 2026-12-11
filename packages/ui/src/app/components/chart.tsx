@@ -4,10 +4,6 @@ import { walk } from '../walk.js';
 
 export type ChartPoint = { value: string; at: string };
 
-/**
- * What a chart draws. A real series comes from the API. `walk()`'s shape is drawn only for an empty chart (quiet, in
- * greys) or labelled demo data (TEST pages), never in place of a series.
- */
 export type ChartData =
   | { kind: 'series'; points: readonly ChartPoint[] }
   | { kind: 'demo'; seed: number; count: number; start: string; end: string; volatility: number; at: (index: number) => string }
@@ -28,10 +24,6 @@ function plotted(data: ChartData, decimals: number): { points: ChartPoint[]; ys:
   };
 }
 
-/**
- * The chart: a line with a soft fill, a dotted base at the start, a crosshair and value pill under the pointer.
- * Lime when the range ends up, the down colour when it ends down, grey when empty.
- */
 export function Chart({
   data,
   decimals = 2,

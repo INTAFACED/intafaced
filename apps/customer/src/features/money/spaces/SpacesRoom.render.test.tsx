@@ -7,11 +7,6 @@ import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { ActionSpec } from '../components';
 import type { Space } from '../client';
 
-/**
- * A new space is funded from the Spaces page: a named space has its own Add money from Main and Move to Main, each the
- * one transfer between the two in the same asset.
- */
-
 const USDC = asAssetId('USDC');
 const OWNER = '99999999-9999-4999-8999-999999999999';
 const MAIN = '11111111-1111-4111-8111-111111111111';
@@ -54,7 +49,6 @@ vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
   useSession: () => ({ userId: OWNER, api: {} }),
 }));
-// The sections under the spaces read their own records; they are not what this test is about.
 vi.mock('./IncomeSorter', () => ({ IncomeSorter: () => null }));
 vi.mock('./InstantSavings', () => ({ InstantSavings: () => null }));
 vi.mock('./SharedPots', () => ({ SharedPots: () => null }));
@@ -101,7 +95,6 @@ describe('Spaces: moving money into and out of a named space', () => {
     const [into, out] = opened.map((spec) => spec.input({ amount: '200' }, 'request-1'));
     expect(into).toEqual({ fromSpaceId: MAIN, toSpaceId: RESERVE, amount: '200', transferId: 'request-1' });
     expect(out).toEqual({ fromSpaceId: RESERVE, toSpaceId: MAIN, amount: '200', transferId: 'request-1' });
-    // Checked against the balances last read: Main holds 1,000, the new space holds nothing yet.
     expect(opened[0]!.validate!(into!)).toBeNull();
     expect(opened[1]!.validate!(out!)).not.toBeNull();
   });

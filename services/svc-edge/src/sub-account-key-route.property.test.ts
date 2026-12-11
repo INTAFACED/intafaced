@@ -6,15 +6,6 @@ import { resetEdgeAuthorityState } from './live-authority.js';
 import { exchangePrincipal } from './principal-exchange.js';
 import { currentAuthorityTestReply } from './test-current-authority.js';
 
-/*
- * A key bound to a sub-account reaches only the routes that answer for that sub-account, whichever way the key shows
- * up at the edge: as the raw key or as the access token identity exchanged it for (a token naming a key carries kid).
- * A tab acting as a sub-account (a session token, no kid) and a token naming no sub-account are held to nothing here.
- * So, for any bearer token, sub-account or not, key or session, on any method and path: the edge refuses it as
- * "invalid", forwarding no principal, exactly when it names a key and a sub-account and the route is not on the
- * sub-account key allowlist; every other token goes through with its sub-account intact.
- */
-
 const tokens: TokenConfig = {
   secret: 'edge-test-jwt-signing-secret-32-chars',
   issuer: 'intafaced',
@@ -42,13 +33,11 @@ type Route = { readonly method: string; readonly path: string; readonly allowlis
 
 const segment = fc.stringMatching(/^[a-z][a-zA-Z.]{0,15}$/);
 const route: fc.Arbitrary<Route> = fc.oneof(
-  // the one read that answers for the token's sub-account, in any method spelling and with any query
   fc.record({
     method: fc.constantFrom('GET', 'get', 'Get'),
     path: fc.option(segment, { nil: undefined }).map((q) => '/api/v1/account/balance' + (q === undefined ? '' : `?${q}=1`)),
     allowlisted: fc.constant(true),
   }),
-  // the same read by another method or with a trailing slash, and any product or public API route
   fc.record({
     method: fc.constantFrom('POST', 'PUT', 'DELETE', 'PATCH'),
     path: fc.constant('/api/v1/account/balance'),

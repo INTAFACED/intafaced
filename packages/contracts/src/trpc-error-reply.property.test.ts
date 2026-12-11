@@ -4,10 +4,6 @@ import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { describe, expect, it } from 'vitest';
 import { publicProcedure, router, type Context } from './trpc.js';
 
-// An API error reply is copy for the customer: its code and its message, never the server's stack or the file paths in
-// it (raw-code-shown). Every TypeScript service's router formats its errors through this package's errorFormatter, so a
-// reply that carries the stack in one shape carries it on every route. Any code, either procedure type, a refusal or an
-// unexpected throw, and any stack of made-up frames go through the real fetch handler.
 const CODES = [
   'BAD_REQUEST',
   'UNAUTHORIZED',

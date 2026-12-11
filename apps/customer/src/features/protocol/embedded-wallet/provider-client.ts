@@ -173,8 +173,6 @@ const post: Post = async (path, body) => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      // Behind an access gate (the beta's), a request without the gate's cookie is redirected off the origin, which
-      // connect-src refuses. The stack's pass-through forwards only content-type, so no cookie reaches the TEST provider.
       credentials: 'same-origin',
     });
     let json: unknown = null;

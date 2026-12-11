@@ -23,13 +23,11 @@ import { SharedPots } from './SharedPots';
 import { SpaceInflows } from './SpaceInflows';
 import { EarlyUnlock, SpaceLockActions } from './SpaceLock';
 
-/** The person's Main in the space's asset: the other side of a space's own Add money and Move to Main. */
 function mainFor(space: Space, spaces: Space[], owner: string): Space | undefined {
   return spaces.find((row) => row.kind === 'primary' && row.assetId === space.assetId && currentSpace(spaces, row.id, owner));
 }
 
 function SpaceActions({ space, spaces, owner, open }: { space: Space; spaces: Space[]; owner: string; open: (spec: ActionSpec) => void }) {
-  // Only a named space the bank's answer confirms is this person's own takes a move; Main is theirs in the same asset.
   const own = space.kind === 'named' && currentSpace(spaces, space.id, owner) !== undefined;
   const main = own ? mainFor(space, spaces, owner) : undefined;
   return (

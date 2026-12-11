@@ -21,7 +21,6 @@ export interface CoolDownRecord extends CoolDownKey {
   readonly updatedAt: Date;
 }
 
-/** An opening order placed inside the person's cool-down set to warn, with the losing close that started it. */
 export interface CoolDownWarnedOrder {
   readonly venueClientOrderId: string;
   readonly minutes: number;
@@ -170,7 +169,6 @@ export class SqlCoolDownStore implements CoolDownStore {
   }
 }
 
-/** The TEST age door's `cool-down` subject: a waiting loosening of the owner's cool-down, made `ms` older. */
 export function ageCoolDown(sql: Sql) {
   return async (owner: string, ms: number) => {
     const rows = z

@@ -2,10 +2,6 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createSessionController, createSessionRefresher, type ChannelLike } from './session-restore';
 
-// Signing out in one tab signs this tab out too, whatever it was doing when the word arrived: still restoring its
-// sign-in at boot (the reply not back yet), signed in, or holding a session another tab just rotated. A boot reply
-// that lands after the sign-out never brings the session back.
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = Date.parse('2035-01-01T00:00:00.000Z');
 const session = (token: string, minutes: number) => ({
@@ -17,7 +13,6 @@ const ok = (data: unknown) => new Response(JSON.stringify({ result: { data } }),
 const refusal = (status: number, code: string) =>
   new Response(JSON.stringify({ error: { message: code, data: { intafacedCode: code } } }), { status });
 
-/** What the identity service answers the boot refresh with. */
 type Reply = { kind: 'session'; minutes: number } | { kind: 'refusal'; status: number; code: string } | { kind: 'down' };
 const reply: fc.Arbitrary<Reply> = fc.oneof(
   fc.record({ kind: fc.constant('session' as const), minutes: fc.integer({ min: 5, max: 240 }) }),
@@ -34,7 +29,6 @@ function answer(r: Reply): Response {
   return new Response('', { status: 503 });
 }
 
-/** A word another tab sends over the session channel. */
 type Word = { type: 'logout' } | { type: 'session'; minutes: number } | { type: 'used' };
 const word: fc.Arbitrary<Word> = fc.oneof(
   fc.constant({ type: 'logout' as const }),
@@ -85,7 +79,6 @@ describe("a sign-out in another tab ends this tab's session in every phase", () 
           controller.stop();
         }
       }),
-      // A seed of its own: fast-check's default seed reads the real clock, which this app's year-ahead run forbids.
       { includeErrorInReport: true, seed: Math.floor(Math.random() * 2 ** 31) },
     );
   });

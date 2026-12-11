@@ -15,11 +15,6 @@ import { nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import type { TradeLimitKey, TradeLimitMode, TradeLimitRecord, TradeLimitStore, TradeLimitTerms } from './trade-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
-// "Trade limit" (J-derivatives-35 #8): the person's own rule, off until they set it. At most `perHour` opening orders in
-// any hour and `perDay` in the UTC day, as the venue's own order history lists them since the limit was turned on; one
-// more warns (advisory) or is refused (blocking). A reducing order (reduce-only, a stop, a target, a spot sell) is never
-// counted or held. A higher cap, a cap removed, blocking to advisory, or off waits 24 hours.
-
 const HOUR_MS = 60 * 60 * 1000;
 
 export type TradeLimitErrorCode = 'trade.trade_limit_unavailable' | 'trade.trade_limit_request_invalid' | 'trade.trade_limit_field_invalid';
@@ -66,7 +61,6 @@ function capField(raw: number | null, name: string): number | null {
   return raw;
 }
 
-/** The new orders an intent places; an amend or replacement of a resting order places none. */
 function placed(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
   if (intent.kind === 'place_order') return [intent];
   if (intent.kind === 'place_orders') return intent.orders;
@@ -77,7 +71,6 @@ async function opening(o: { reduceOnly: boolean; side: 'buy' | 'sell'; symbol: s
   return !o.reduceOnly && (o.side === 'buy' || (await kindOf(o.symbol)) !== 'spot');
 }
 
-/** The times of the opening orders the venue lists from `from` to `now`, oldest first. */
 async function openingTimes(history: readonly UserVenueOrderRecord[], window: { from: Date; now: Date }, kindOf: Kind): Promise<number[]> {
   const times: number[] = [];
   for (const r of history) {
@@ -89,16 +82,13 @@ async function openingTimes(history: readonly UserVenueOrderRecord[], window: { 
   return times.sort((a, b) => a - b);
 }
 
-/** When `adding` more opening orders fit under `cap` again, given the hour's `times` (oldest first); null while they fit now. */
 function hourClearsAt(times: readonly number[], ask: { cap: number | null; adding: number }, now: Date): Date | null {
   const { cap, adding } = ask;
   if (cap === null || times.length + adding <= cap) return null;
-  // Enough of the hour's orders must turn an hour old; past the newest, the asked orders alone pass the cap.
   const leaving = times.length + adding - cap - 1;
   return new Date((times[leaving] ?? now.getTime()) + HOUR_MS);
 }
 
-/** The count against the terms, with `ask.adding` more opening orders asked: the cap passed first and when they fit again. */
 async function countOpening(
   history: readonly UserVenueOrderRecord[],
   ask: { terms: TradeLimitTerms; countsFrom: Date; now: Date; adding?: number },
@@ -113,7 +103,6 @@ async function countOpening(
   const day = await openingTimes(history, { from: later(countsFrom, since), now }, kindOf);
   const hourClears = hourClearsAt(hour, { cap: terms.perHour, adding }, now);
   const overDay = terms.perDay !== null && day.length + adding > terms.perDay;
-  // Past both caps, the one that clears later is the one named.
   const reached = overDay && (!hourClears || resetsAt.getTime() >= hourClears.getTime()) ? 'day' : hourClears ? 'hour' : null;
   const clearsAt = reached === 'day' ? resetsAt : hourClears;
   return {
@@ -174,7 +163,6 @@ export class VenueTradeLimits {
         to,
         now,
       );
-      // Turned on from off: the count starts now, so orders placed before the person set it are never held against them.
       return was?.active ? next : { ...next, countsFrom: next.active ? now : null };
     });
     return this.view(venue, account, inForce(saved, now));
