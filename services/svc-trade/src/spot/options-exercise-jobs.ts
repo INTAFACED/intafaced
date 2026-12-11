@@ -1,11 +1,3 @@
-/**
- * Options exercise / assignment / expiry JobHost (R-E5).
- *
- * Wires expired option markets into `runOptionsExerciseJob`. Default OFF.
- * Blank TRADE_OPTIONS_SETTLEMENT_FIXING / settlement asset refuses by name.
- * Never last trade / mark. Never invents a live listing. Does not post
- * (no approved options settlement recipe — PX-S08-O02).
- */
 import type { Sql } from 'postgres';
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
@@ -30,13 +22,9 @@ export interface OptionsExercisePositions {
 }
 
 export interface OptionsExerciseJobsConfig {
-  /** Master kill — false = host created but no intervals started. */
   enabled: boolean;
-  /** Scan interval. Default 15s when enabled. */
   intervalMs: number;
-  /** TRADE_OPTIONS_SETTLEMENT_ASSET_LAW. Empty refuses. Opaque — never parsed. */
   settlementAssetLaw: string | null | undefined;
-  /** TRADE_OPTIONS_SETTLEMENT_FIXING. Empty refuses. Opaque — never last trade. */
   settlementFixing: string | null | undefined;
 }
 
@@ -46,21 +34,10 @@ export interface OptionsExerciseJobsDeps {
   config: OptionsExerciseJobsConfig;
   now?: () => Date;
   onError?: (name: string, err: unknown) => void;
-  /**
-   * Owner decimal settlement price per expired option market.
-   * Empty / omitted → mill refuses. NEVER last trade or mark.
-   * Production omits this (refuse-closed until owner publishes a decimal).
-   */
   ownerSettlementPriceFor?: (marketId: string) => string | null | undefined | Promise<string | null | undefined>;
-  /**
-   * Owner-named settlement asset. Empty / omitted → mill refuses.
-   * NEVER parsed from TRADE_OPTIONS_SETTLEMENT_ASSET_LAW. Production omits.
-   */
   settlementAssetFor?: (marketId: string) => string | null | undefined | Promise<string | null | undefined>;
-  /** Test-only passthrough so JobHost tests prove last-trade / mark are ignored. */
   lastTradePrice?: string | null;
   markPrice?: string | null;
-  /** Override SQL loaders (hermetic JobHost tests). */
   exercise?: {
     markets?: OptionsExerciseMarkets;
     positions?: OptionsExercisePositions;
@@ -83,7 +60,6 @@ function parseStrike(raw: string | null): Amount | null {
   }
 }
 
-/** Expired option markets. Never invents a last-trade price or settlement asset. */
 function sqlOptionsExerciseMarketLoader(sql: Sql): OptionsExerciseMarkets {
   return {
     async listExpiredOptions(now) {
@@ -116,7 +92,6 @@ function sqlOptionsExerciseMarketLoader(sql: Sql): OptionsExerciseMarkets {
   };
 }
 
-/** Open positions on one option market. Never invents size or side. */
 function sqlOptionsExercisePositionLoader(sql: Sql): OptionsExercisePositions {
   return {
     async listOpenForMarket(marketId) {
@@ -152,13 +127,6 @@ async function resolveNamed(
   return (raw ?? '').trim();
 }
 
-/**
- * Scan expired option markets and classify exercise / assignment / expiry.
- *
- * Blank `settlementFixingConfigured` forces an empty owner price — the mill
- * refuses, last trade / mark are never read. Blank law stamp or blank
- * settlement asset refuses `trade.options_settlement_law_unset`.
- */
 async function runOptionsExerciseScan(input: {
   readonly now: Date;
   readonly settlementAssetLawConfigured: string | null | undefined;
@@ -204,7 +172,6 @@ async function runOptionsExerciseScan(input: {
   return results;
 }
 
-/** Assemble options expiry jobs. Does not invent markets, assets, or prices. */
 export function startOptionsExerciseJobs(deps: OptionsExerciseJobsDeps): OptionsExerciseJobsHandle {
   const host = createJobHost({
     onError: deps.onError,

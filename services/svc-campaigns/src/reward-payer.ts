@@ -4,85 +4,32 @@ import { LedgerError, REWARD_ASSET, classifyPostOutcome, formatAmount, parseAmou
 import type { CampaignsLedger } from './ledger-client.js';
 import { ledgerRewardId } from './payouts.js';
 
-/**
- * Paying a reward INTAFACED owes to the customer's own wallet (launch money model, docs/adr/2026-11-10-launch-money-model.md
- * rule 5: Pay; J-campaigns-03 #2 #3; #8195). This is the only place svc-campaigns sends money on a chain, and it books
- * each payment only through `rewardPayOut`, keyed by the chain transaction that paid it.
- *
- * A reward is due once it is owed and its hold, if any, has ended with the account active (a `released` line). It is
- * paid to the wallet the customer had connected when they claimed it (`pay_to_wallet`), from our own-funds place (the
- * rewards wallet our collected builder fees are moved to), in the token's units. Before anything is sent:
- *
- * - the ledger's platform posting freeze is read (`postingEnabled` on svc-ledger's `/health`): while it is on nothing is
- *   sent and the reward stays owed with reason `ledger.frozen` (one `refused` line per change). Unread: nothing is sent;
- * - our wallet's balance of the token is read from the chain: less than the reward and it waits, owed, with reason
- *   `campaigns.reward_wallet_short`.
- *
- * One payment per reward (`reward_payments`, keyed by the reward): the row (where to, how much, the chain's head) is
- * written BEFORE the send, so a send that threw is looked up on the chain by those facts and never sent twice. A send
- * not found on the chain after `LOST_PAYMENT_AFTER_MS` is never given up: a transfer the node took may still be mined
- * later (J-campaigns-03: an unknown chain result is read back from the chain, never sent again). It stays `sending`, is
- * looked for on every pass, and the reward stays owed with reason `campaigns.reward_payment_unconfirmed` for a person
- * (#8581, services/svc-campaigns/model/RewardPay.tla). A reverted one is `failed`, never sent again, and the reward stays
- * owed with that reason for a person. Once the receipt succeeds the payment is booked, and only the ledger's
- * answer makes the reward `paid`. A refused or lost booking leaves the payment `sent` and the reward owed with the reason;
- * the next pass books the same key again, so the ledger answers a booking that landed with its first transaction.
- *
- * A transfer on the chain is matched to its payment by (our wallet, their wallet, units, from block) alone, so no payment is
- * sent while another to the same wallet for the same units has no chain transaction yet: it waits, owed, with reason
- * `campaigns.reward_waits_on_unknown_payment`, and every transfer `settle` finds can only be its own payment's. Those
- * payments are recorded one at a time (a lock on those facts, held to commit), so two payers never both send, and `settle`
- * writes a found hash only while the row has none, so a pass working from a stale row never writes over another's.
- */
-
 type Sql = postgres.Sql;
 
 export const WALLET_SHORT = 'campaigns.reward_wallet_short';
 export const NO_WALLET = 'campaigns.no_connected_wallet';
-/** A send not found on the chain after the wait: still looked for, never sent again (#8581). */
 export const PAYMENT_UNCONFIRMED = 'campaigns.reward_payment_unconfirmed';
 const PAYMENT_REVERTED = 'campaigns.reward_payment_reverted';
 const AMOUNT_UNPAYABLE = 'campaigns.reward_amount_unpayable';
-/** A send whose answer was lost: it may be on the chain, so it is looked for there and never sent again (J-campaigns-19 #2). */
 export const SEND_UNANSWERED = 'campaigns.reward_send_unanswered';
-/**
- * A send waits while a payment from our wallet to the same wallet for the same units has no known chain transaction: the
- * chain tells those transfers apart by nothing `find` reads, so the later one's transfer could be booked on the earlier
- * reward. It goes once the earlier one is found on the chain.
- */
 const WAITS_ON_UNKNOWN_PAYMENT = 'campaigns.reward_waits_on_unknown_payment';
-/**
- * Reasons a waiting reward is stored with that are the ledger's own words, read by the app (`RewardsHub.tsx`): the posting
- * freeze, read from the switch before anything is sent, never from a failed post.
- */
 const LEDGER_WORDS = { postingFrozen: 'ledger.frozen' } as const;
 export const FROZEN = LEDGER_WORDS.postingFrozen;
 
-/** How long a send with no answer is looked for on the chain before its reward says so (the TEST chain mines at once). */
 const LOST_PAYMENT_AFTER_MS = 60_000;
 
-/** What the payer needs from a chain: our wallet's token balance, one token transfer from it, and its receipt. */
 export interface RewardChain {
   head(): Promise<bigint>;
   holds(from: string): Promise<bigint>;
-  /** `ref` names the reward the transfer pays (a TEST stack's pay faults are set per reward, `test-pay-fault.ts`). */
   send(from: string, to: string, units: bigint, ref?: { rewardKey: string }): Promise<string>;
-  /** `true` succeeded, `false` reverted, `null` not mined yet (or unread). */
   receipt(hash: string): Promise<boolean | null>;
-  /** Every transfer of exactly `units` from `from` to `to` since `fromBlock`, oldest first. */
   find(from: string, to: string, units: bigint, fromBlock: bigint): Promise<readonly string[]>;
-  /**
-   * What a mined transaction cost its sender in the chain's own coin, from its receipt (gas used times the price paid),
-   * in that coin's smallest unit; null when unread. Absent: the chain does not say, and the fee is recorded as unknown.
-   */
   networkFee?(hash: string): Promise<bigint | null>;
 }
 
-/** The coin a network fee is paid in on the chain rewards are paid on, and its decimals (18 on an EVM chain). */
 const NETWORK_FEE_ASSET = 'ETH';
 const NETWORK_FEE_DECIMALS = 18;
 
-/** Our own-funds place rewards are paid from: its ledger id (`<chain>:<name>`) and its address on the chain. */
 export interface RewardWallet {
   readonly walletId: string;
   readonly address: string;
@@ -94,7 +41,6 @@ export interface RewardPayerOptions {
   ledger: CampaignsLedger;
   chain: RewardChain;
   wallet: RewardWallet;
-  /** True while the ledger takes posts, false while the platform posting freeze is on, null when it could not be read. */
   postingEnabled: () => Promise<boolean | null>;
   now?: () => Date;
 }
@@ -113,18 +59,11 @@ type PaymentRow = {
   reason: string | null;
 };
 
-/** A scaled amount in the token's base units, or null when the token can't carry it exactly (never rounded). */
 export function unitsOf(amount: Amount, decimals: number): bigint | null {
   const scale = 10n ** BigInt(18 - decimals);
   return amount % scale === 0n ? amount / scale : null;
 }
 
-/**
- * What INTAFACED has paid one wallet as rewards, in USDC, from our own payout records (J-campaigns-04 #3): every payment
- * to it that left or may have left our wallet. Only a payment the chain refused or reverted (`failed`) is left out; one
- * still `sending` is counted, because it may have landed and its money could come back as a deposit. The welcome deposit
- * task counts a deposit only above this, so reward money sent back ticks nothing.
- */
 export function rewardsPaidToWallet(sql: Sql): (wallet: string) => Promise<Amount> {
   return async (wallet) => {
     const [row] = await sql<{ paid: string | null }[]>`
@@ -151,7 +90,6 @@ export class RewardPayer {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** One pass: finish every payment already sent, then pay what is due, then finish those. */
   async pass(limit = 50): Promise<{ sent: number; paid: number }> {
     let paid = await this.settleOpen(limit);
     const sent = await this.payDue(limit);
@@ -159,12 +97,6 @@ export class RewardPayer {
     return { sent, paid };
   }
 
-  /**
-   * Owed, paid-form USDC rewards whose hold ended with the account active (or had none), with no payment yet. Ones not yet
-   * looked at (no reason) come first, oldest first; ones already waiting (wallet short, no wallet, unpayable, frozen) follow,
-   * the one looked at longest ago first. Every look at a waiting reward moves it to the back (`waitWith`), so rewards that
-   * wait never fill the batch and crowd out payable ones behind them.
-   */
   private due(limit: number) {
     return this.sql<DueRow[]>`
       SELECT i.reward_key, i.campaign_id, i.amount::text AS amount, i.pay_to_wallet, i.reason
@@ -182,7 +114,6 @@ export class RewardPayer {
     const due = await this.due(limit);
     if (due.length === 0) return 0;
     const posting = await this.postingEnabled();
-    // Unread: nothing is sent and nothing is said; the next pass reads again.
     if (posting === null) return 0;
     if (!posting) {
       for (const r of due) await this.waitWith(r, FROZEN, 'refused');
@@ -205,9 +136,6 @@ export class RewardPayer {
         continue;
       }
       const fromBlock = await this.chain.head();
-      // Recorded before the send: a send that throws after the chain took it is found next pass, never sent again. The
-      // reward row is locked and read again first: a risk revocation (`risk.ts`) takes the same lock, so a reward it moved
-      // to `reclaiming` is never recorded for payment, and one recorded here is never reclaimed.
       const made = await transaction(this.sql, async (tx) => {
         const [still] = await tx<{ reward_key: string }[]>`
           SELECT reward_key FROM campaigns.reward_intents WHERE reward_key = ${r.reward_key} AND state = 'owed' FOR UPDATE`;
@@ -240,8 +168,6 @@ export class RewardPayer {
       try {
         hash = (await this.chain.send(this.wallet.address, r.pay_to_wallet, units, { rewardKey: r.reward_key })).toLowerCase();
       } catch {
-        // The send's answer is lost: it may have reached the chain. It is never sent again; it is looked for on the chain
-        // by the payment's own facts (`settle`), and the log says the result is unknown until it is found.
         await this.sql`
           INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${r.reward_key}, 'unknown', ${SEND_UNANSWERED})`;
         continue;
@@ -253,10 +179,6 @@ export class RewardPayer {
     return sent;
   }
 
-  /**
-   * Keeps a due reward owed with the reason it waits; a log line only when the reason changes and `outcome` is given. Its
-   * `updated_at` is moved on every look, so it goes to the back of the due list (`due`).
-   */
   private async waitWith(r: DueRow, reason: string, outcome: 'refused' | null): Promise<void> {
     if (r.reason === reason) {
       await this.sql`
@@ -284,9 +206,7 @@ export class RewardPayer {
     for (const p of open) {
       try {
         if (await this.settle(p)) paid += 1;
-      } catch {
-        // A chain read that failed: this payment is looked at again next pass, the others still are.
-      }
+      } catch {}
     }
     return paid;
   }
@@ -324,11 +244,6 @@ export class RewardPayer {
     return this.book(p, hash!);
   }
 
-  /**
-   * A send not found on the chain after the wait. It may still be mined, so it is neither failed nor sent again: it stays
-   * `sending` and is looked for on every pass. The reward says why it waits (one `unknown` line), and the payment goes to
-   * the back of the open list so payments that can still settle are not crowded out.
-   */
   private async unconfirmed(p: PaymentRow): Promise<void> {
     await transaction(this.sql, async (tx) => {
       const looked = await tx`
@@ -346,7 +261,6 @@ export class RewardPayer {
     });
   }
 
-  /** Never sent again: the reward stays owed with the reason, for a person to look at. */
   private async fail(p: PaymentRow, reason: string): Promise<void> {
     await transaction(this.sql, async (tx) => {
       const moved = await tx`
@@ -358,7 +272,6 @@ export class RewardPayer {
     });
   }
 
-  /** Books a payment the chain confirmed; only the ledger's answer makes the reward paid. */
   private async book(p: PaymentRow, chainTx: string): Promise<boolean> {
     let txId: string;
     try {
@@ -391,7 +304,6 @@ export class RewardPayer {
       }
       return false;
     }
-    // The network fee is our wallet's cost, as the chain's receipt states it; unread, it is recorded as unknown (null).
     const feeUnits = this.chain.networkFee ? await this.chain.networkFee(chainTx).catch(() => null) : null;
     const fee = feeUnits === null ? null : formatAmount(feeUnits * 10n ** BigInt(18 - NETWORK_FEE_DECIMALS));
     return transaction(this.sql, async (tx) => {

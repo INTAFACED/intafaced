@@ -21,10 +21,6 @@ afterEach(() => {
 
 describe('account state read port', () => {
   it('a dark source never invents an active account', async () => {
-    // Through the interface, not the class: what matters is that a consumer
-    // holding an `AccountStateSource` gets null, whichever implementation it is.
-    // 'active' is both the common case and the answer that makes a frozen
-    // account look usable, which is why the null source must not guess it.
     const dark: AccountStateSource = new DarkAccountState();
     expect(await dark.stateOf(USER)).toBeNull();
   });
@@ -44,9 +40,6 @@ describe('account state read port', () => {
     const [url, init] = spy.mock.calls[0]!;
     expect(String(url)).toBe(`http://identity:4002/internal/account/${USER}`);
     const headers = (init as RequestInit).headers as Record<string, string>;
-    // Unauthenticated would 401 at identity; asserting the headers here is what
-    // caught the rank-perks defect where a client was never given credentials
-    // and every call failed closed on the running fleet.
     expect(headers[SERVICE_HEADER]).toBe('svc-support');
     expect(headers[SERVICE_SIGNATURE_HEADER]).toBeTruthy();
     expect(headers[SERVICE_BODY_DIGEST_HEADER]).toBeTruthy();
@@ -79,9 +72,6 @@ describe('account state read port', () => {
 
   it('a body whose userId is not the one we asked about is unread, not swapped', async () => {
     const OTHER = '99999999-9999-4999-8999-999999999999';
-    // Valid shape, wrong account — the exact swap a misrouted identity plane
-    // or a hostile peer could return. Accepting it would ground the ticket on
-    // somebody else's freeze state.
     stubFetch(() => json({ userId: OTHER, status: 'active', kycTier: 'none' }));
     const client = createAccountStateClient('http://identity:4002', SECRET);
     expect(await client.stateOf(USER)).toBeNull();

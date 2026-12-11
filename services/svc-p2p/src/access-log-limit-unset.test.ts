@@ -4,13 +4,6 @@ import { InstrumentService, assertAccessLogLimit } from './instrument-service.js
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * instruments.accessLog page size is refuse-closed when unset.
- *
- * accessLogFor used `limit = 100`, so omit invented a 100-row access log page.
- * Blank must refuse. Owner/client may pass 100 explicitly.
- */
-
 describe('instruments.accessLog limit unset refuse', () => {
   it('assertAccessLogLimit refuses blank / NaN / 0 — never invents 100', () => {
     expect(() => assertAccessLogLimit(undefined)).toThrow(InstrumentError);

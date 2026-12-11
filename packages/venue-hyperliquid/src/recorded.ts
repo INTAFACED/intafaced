@@ -3,52 +3,6 @@ import { DECIMALS, parseAmount } from '@intafaced/ledger-client/money';
 import type { FetchLike } from './core.js';
 import { isJourneyRead } from './journey-read.js';
 
-/**
- * RECORDED ANSWERS (`hl-recorded`): the Hyperliquid test network's answers kept in a file and played back, so the venue
- * runs with no network at all (CI, a stack with no outside access). Every figure in a recording is TEST.
- *
- * A recording is the list of calls the adapter made: the path (`/info` or `/exchange`), the exact request body, and the
- * HTTP status and body the venue answered. `source` says where each answer came from: `testnet` (captured from the
- * live test network by `recordingFetch`) or `documented-shape` (written by hand to the venue's documented answer, for a
- * call that needs a funded test account to capture). Nothing in a recording is ever read as a real figure.
- *
- * Playback (`replayRecording`) matches a request by its key: its path and its body, with what changes between two runs
- * of the same steps normalised out:
- *   · the trader the recording names (`trader`) is `<trader>`, and the current run's trader is written back into every
- *     answer, so a run signing with another wallet replays the same steps;
- *   · the signature is dropped; nonces, action times and read windows (`nonce`, `time`, `startTime`, `endTime`,
- *     `expiresAfter`) are `<volatile>`;
- *   · a client order id (16 bytes of hex) is the recorded one it was paired with at an earlier write, else `<cloid>`; a
- *     replayed write pairs the recorded ids with the current ones, and every later answer carries the current ids;
- *   · an approved agent (`approveAgent`'s `agentAddress`, a key made fresh each run) is paired the same way, else
- *     `<agent>`, and the expiry its name carries (`<name> valid_until <ms>`, taken from the run's clock) is `<volatile>`:
- *     a replayed approval pairs the recorded address and expiry with the current ones, so the agent list answered
- *     after it names this run's agent, valid until this run's expiry.
- * Writes order time: each read belongs to its epoch, the number of writes recorded before it. A read answers the last
- * recorded answer to its key at the latest epoch not after the current one, so reads may come in any order and number
- * (the service's and a journey's own), and a poll sees the state its epoch settled on. Writes answer in recorded order.
- * An order write may differ from the next recorded one in its prices alone (`repriced`): live, a price can come from a
- * book the service still kept from an earlier poll, which reached no network and so is in no recording, while the replay
- * answers the epoch's last book. Such a write is the recorded one when each price that differs stands to the book the
- * replay last answered exactly as the recorded price stood to another book recorded in this epoch or the one before
- * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll. Or it stands so
- * to a book the replay answered in an earlier epoch as the recorded one to a book recorded in that same epoch: a price
- * read once and used for several orders (a journey's opening order, its take profit and stop loss) came from the book
- * of the epoch it was read in, live and in the replay alike. Once such a write is answered, the venue's later answers
- * name that order (by its client id or order id, never another order at the same price) by the price the replay sent
- * (`limitPx`, `triggerPx`), as they name it by the client id it sent.
- * A journey's own read (`journeyRead`, journey-read.ts) is recorded as the journey's (`journey`), and replayed as the
- * answer it got live: the replay's nth such read of a key answers the nth recorded one, when that one was recorded at or
- * before the current epoch; otherwise it is answered as any read is. So a journey that prices its orders from one read
- * sends the recorded prices and sizes, whichever book its epoch recorded last.
- * The trader's status lookup (`orderStatus`) of a client order id no write has sent yet answers `unknownOid`, as the venue
- * does: the app may ask after an order a moment before its submit arrives, which the live run need not have done. It stays
- * a miss until the recorded write with that id arrives, so a lookup of an id the run never sends still fails the run.
- * A request with no answer is never sent on and never given another request's answer: the fetch throws
- * `NotRecordedError` (the adapter reads it as the venue down, or a submit's answer lost) and the request is kept in the
- * replay's `misses`, so a run can fail on it by name.
- */
-
 export type HlRecordedPath = '/info' | '/exchange';
 
 export interface HlRecordedCall {
@@ -57,22 +11,16 @@ export interface HlRecordedCall {
   readonly status: number;
   readonly answer: unknown;
   readonly source: 'testnet' | 'documented-shape';
-  /** The answer a journey's own read got (`journeyRead`); absent for every other call. */
   readonly journey?: true;
 }
 
 export interface HlRecording {
   readonly label: 'TEST';
   readonly note: string;
-  /**
-   * The trader the recording was made for, when its requests and answers name it as `<trader>` (a live run records it so:
-   * the address only, never a key). Absent, the recording names its addresses as they were.
-   */
   readonly trader?: '<trader>';
   readonly calls: readonly HlRecordedCall[];
 }
 
-/** Thrown by a replaying fetch for a request the recording has no answer for. */
 export class NotRecordedError extends Error {
   constructor(path: string, request: unknown) {
     super(`hl-recorded: no recorded answer for ${path} ${JSON.stringify(request).slice(0, 200)}`);
@@ -80,7 +28,6 @@ export class NotRecordedError extends Error {
   }
 }
 
-/** The same JSON with every object's keys in order, so two bodies that differ only in key order compare equal. */
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -88,7 +35,6 @@ export function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
 }
 
-/** A recording read from its file, checked: labelled TEST, and every call a path, a request, a status and an answer. */
 export function parseRecording(raw: unknown): HlRecording {
   if (!isRecord(raw) || raw.label !== 'TEST') throw new Error('hl-recorded: a recording must be labelled TEST');
   if (!Array.isArray(raw.calls)) throw new Error('hl-recorded: a recording lists its calls');
@@ -122,16 +68,8 @@ const UNPAIRED_AGENT = '<agent>';
 const VOLATILE_KEYS = new Set(['nonce', 'time', 'startTime', 'endTime', 'expiresAfter']);
 const CLOID_RE = /^0x[0-9a-f]{32}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
-/** An agent name's expiry, as the venue reads it (venue.ts EXPIRY_IN_NAME). */
 const AGENT_EXPIRY_RE = /^(.*) valid_until (\d+)$/;
 
-/**
- * One request a replay had no answer for: its path, the epoch it came in and its key. `otherAccount` is true only when
- * the request is about an account (`user`) that is neither the run's trader nor any address the recording names, and
- * that the replay was already asked about before the run's trader or any write came in: an account the stack held
- * before this run did anything, so none of its steps can have made it. It is refused like any miss. An address first
- * asked about once the run has started is never another account's, whatever it is.
- */
 export interface ReplayMiss {
   readonly path: HlRecordedPath;
   readonly epoch: number;
@@ -139,10 +77,8 @@ export interface ReplayMiss {
   readonly otherAccount: boolean;
 }
 
-/** A replaying fetch, with every request it had no answer for. */
 export type ReplayFetch = FetchLike & { readonly misses: readonly ReplayMiss[] };
 
-/** Every string in `value` through `swap`. */
 function swapStrings(value: unknown, swap: (s: string) => string): unknown {
   if (typeof value === 'string') return swap(value);
   if (Array.isArray(value)) return value.map((v) => swapStrings(v, swap));
@@ -150,18 +86,15 @@ function swapStrings(value: unknown, swap: (s: string) => string): unknown {
   return value;
 }
 
-/** `trader` written as `<trader>`, as a recording keeps it. */
 export function hideTrader(value: unknown, trader: string): unknown {
   const t = trader.toLowerCase();
   return swapStrings(value, (s) => (s.toLowerCase() === t ? TRADER : s));
 }
 
-/** `<trader>` written back as `trader`. */
 function showTrader(value: unknown, trader: string): unknown {
   return swapStrings(value, (s) => (s === TRADER ? trader : s));
 }
 
-/** The key a request is matched by (the module comment): `pairedAs` names a client order id already paired. */
 export function requestKey(path: HlRecordedPath, request: unknown, pairedAs: (cloid: string) => string | undefined): string {
   const walk = (value: unknown, key: string | null, top: boolean): unknown => {
     if (key !== null && VOLATILE_KEYS.has(key)) return VOLATILE;
@@ -182,13 +115,11 @@ export function requestKey(path: HlRecordedPath, request: unknown, pairedAs: (cl
   return `${path} ${canonicalJson(walk(request, null, true))}`;
 }
 
-/** What a replayed write pairs: each recorded id or agent with the current one, and each agent expiry. */
 interface Pairs {
   readonly ids: Map<string, string>;
   readonly expiries: Map<number, number>;
 }
 
-/** Each client order id and approved agent in `recorded` paired with the one at the same place in `current`. */
 function pairCloids(recorded: unknown, current: unknown, into: Pairs): void {
   const walk = (r: unknown, c: unknown, key: string | null): void => {
     if (typeof r === 'string' && typeof c === 'string') {
@@ -209,7 +140,6 @@ function pairCloids(recorded: unknown, current: unknown, into: Pairs): void {
 const PRICE_KEYS = new Set(['p', 'triggerPx']);
 const REPRICED = '<price>';
 
-/** An order write's prices (`p`, `triggerPx`) in order, or null when `request` is no order write. */
 function orderPrices(request: unknown): string[] | null {
   if (!isRecord(request) || !isRecord(request.action) || request.action.type !== 'order') return null;
   const found: string[] = [];
@@ -225,7 +155,6 @@ function orderPrices(request: unknown): string[] | null {
   return found;
 }
 
-/** `request` with each order price as `<price>`: what two writes that differ only in their prices share. */
 function withoutPrices(request: unknown): unknown {
   const walk = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(walk);
@@ -238,19 +167,12 @@ function withoutPrices(request: unknown): unknown {
   return isRecord(request) && isRecord(request.action) ? { ...request, action: walk(request.action) } : request;
 }
 
-/** The venue's order-price fields in its answers (an open order's, a status's, a history entry's). */
 const ANSWER_PRICE_KEYS = new Set(['limitPx', 'triggerPx']);
 
-/** A write's order field as the venue's answers name it: `p` is the order's `limitPx`. */
 const answerField = (k: string) => (k === 'p' ? 'limitPx' : k);
 
-/**
- * Where a repriced order's sent price goes in the venue's answers: by the order (its recorded client id `cloid:<id>` or
- * order id `oid:<n>`), the answer field, and the recorded price's scaled value.
- */
 const movedKey = (order: string, field: string, recorded: bigint) => `${order} ${field} ${recorded}`;
 
-/** The ids an order in a venue answer is named by (`cloid`, `oid`), as `movedKey` keys them. */
 function orderIdsOf(value: Record<string, unknown>): string[] {
   const ids: string[] = [];
   if (typeof value.cloid === 'string') ids.push(`cloid:${value.cloid.toLowerCase()}`);
@@ -258,10 +180,6 @@ function orderIdsOf(value: Record<string, unknown>): string[] {
   return ids;
 }
 
-/**
- * `value` with each price the replay sent in place of a recorded one swapped in, on the order it was sent for only
- * (`moved`, by `movedKey`): another order at the same recorded price keeps its own.
- */
 function swapOrderPrices(value: unknown, moved: ReadonlyMap<string, string>): unknown {
   if (moved.size === 0) return value;
   if (Array.isArray(value)) return value.map((v) => swapOrderPrices(v, moved));
@@ -281,7 +199,6 @@ function swapOrderPrices(value: unknown, moved: ReadonlyMap<string, string>): un
   );
 }
 
-/** Each order of an order write, in order: its prices by field (`p`, `triggerPx`) and its client id when it has one. */
 function ordersOf(request: unknown): { prices: [string, string][]; cloid: string | null }[] {
   if (!isRecord(request) || !isRecord(request.action) || request.action.type !== 'order' || !Array.isArray(request.action.orders))
     return [];
@@ -301,7 +218,6 @@ function ordersOf(request: unknown): { prices: [string, string][]; cloid: string
   });
 }
 
-/** The order id the venue answered each order of a write with (`statuses[i].resting.oid` or `.filled.oid`), or null. */
 function answeredOids(answer: unknown): (string | null)[] {
   const response = isRecord(answer) && isRecord(answer.response) ? answer.response : null;
   const data = response && isRecord(response.data) ? response.data : null;
@@ -314,7 +230,6 @@ function answeredOids(answer: unknown): (string | null)[] {
   });
 }
 
-/** A plain decimal string as the scaled bigint (`parseAmount`), or null when it is none. */
 function amountOf(text: string): bigint | null {
   try {
     return parseAmount(text);
@@ -322,10 +237,8 @@ function amountOf(text: string): bigint | null {
     return null;
   }
 }
-/** How many decimal places a decimal string shows. */
 const placesOf = (text: string) => text.split('.')[1]?.length ?? 0;
 
-/** A book answer's best bid and best ask (`levels[0][0].px`, `levels[1][0].px`), each null when absent. */
 function touchOf(answer: unknown): [string | null, string | null] {
   const levels = isRecord(answer) && Array.isArray(answer.levels) ? answer.levels : [];
   const px = (side: unknown) => {
@@ -335,11 +248,6 @@ function touchOf(answer: unknown): [string | null, string | null] {
   return [px(levels[0]), px(levels[1])];
 }
 
-/**
- * Whether the price `current` stands to the touch `served` as `recorded` stood to the touch `earlier`: current × earlier
- * equals recorded × served within one unit in the last place either price shows, times `earlier`. A touch that did not
- * move proves nothing here, so it never matches: the price must then be the recorded one exactly.
- */
 function samePricing(p: { current: string; recorded: string; served: string; earlier: string }): boolean {
   const [c, r, s, t] = [p.current, p.recorded, p.served, p.earlier].map(amountOf);
   if (c == null || r == null || s == null || t == null || s === t || t <= 0n) return false;
@@ -348,7 +256,6 @@ function samePricing(p: { current: string; recorded: string; served: string; ear
   return (gap < 0n ? -gap : gap) <= unit * t;
 }
 
-/** Every number in `value` through `swap`. */
 function swapNumbers(value: unknown, swap: (n: number) => number): unknown {
   if (typeof value === 'number') return swap(value);
   if (Array.isArray(value)) return value.map((v) => swapNumbers(v, swap));
@@ -362,7 +269,6 @@ function addressesIn(value: unknown, into: Set<string>): void {
   else if (isRecord(value)) Object.values(value).forEach((v) => addressesIn(v, into));
 }
 
-/** Each client order id and approved agent address in `value`: what a write pairs. */
 function cloidsIn(value: unknown, into: Set<string>, key: string | null = null): void {
   if (typeof value === 'string' && (CLOID_RE.test(value) || (key === 'agentAddress' && ADDRESS_RE.test(value))))
     into.add(value.toLowerCase());
@@ -370,10 +276,6 @@ function cloidsIn(value: unknown, into: Set<string>, key: string | null = null):
   else if (isRecord(value)) Object.entries(value).forEach(([k, v]) => cloidsIn(v, into, k));
 }
 
-/**
- * A fetch that answers from a recording (the rules above) and never reaches a network. `trader` is the address the run
- * signs as; it must be given for a recording made for `<trader>`.
- */
 export function replayRecording(recording: HlRecording, opts: { trader?: string } = {}): ReplayFetch {
   if (String(recording.label) !== 'TEST') throw new Error('hl-recorded: a recording must be labelled TEST');
   const trader = opts.trader?.toLowerCase() ?? null;
@@ -383,7 +285,6 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   const show = (v: unknown) => (recording.trader === TRADER && trader ? showTrader(v, trader) : v);
   const reads = new Map<string, { epoch: number; call: HlRecordedCall }[]>();
   const writes: { key: string; unpriced: string; call: HlRecordedCall }[] = [];
-  /** The read keys that are a market's book (`l2Book`), and the book each was last answered with. */
   const books = new Set<string>();
   const servedBook = new Map<string, HlRecordedCall>();
   const movedPrices = new Map<string, string>();
@@ -411,17 +312,11 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   const toRecorded = new Map<string, string>();
   const expiryNow = new Map<number, number>();
   const misses: ReplayMiss[] = [];
-  /** Addresses asked about before the run's trader or any write came in: the stack's, not this run's. */
   const earlier = new Set<string>();
   const sentCloids = new Set<string>();
   const askedBeforeSent = new Map<ReplayMiss, string>();
   let started = false;
   let epoch = 0;
-  /**
-   * Whether `request` is the next recorded write `next` with only its prices moved, each priced from the book the replay
-   * last answered as the recorded one was from another book recorded in this epoch or the one before, or from a book it
-   * answered in an earlier epoch as the recorded one was from a book recorded in that epoch (the module comment).
-   */
   const repriced = (request: unknown, next: (typeof writes)[number]): boolean => {
     const now = orderPrices(request);
     const then = orderPrices(next.call.request);
@@ -525,13 +420,9 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   return replaying;
 }
 
-/**
- * A fetch that passes each call to `inner` (the live test network) and appends what it answered to `into`. A read that
- * comes back while a write is still in flight may already show that write (the venue applied it before its answer
- * reached us), so it is kept after the writes in flight, never before them: otherwise a replay answers the write's effect
- * at an epoch before the write is sent, and a check for what already rests finds the order about to be placed.
- */
-export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchLike {
+export type RecordingFetch = FetchLike & { readonly streamed: (request: unknown, text: string) => void };
+
+export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): RecordingFetch {
   let writing = 0;
   let held: HlRecordedCall[] = [];
   const settle = () => {
@@ -539,7 +430,7 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
     into.push(...held);
     held = [];
   };
-  return async (input, init) => {
+  const fetch: FetchLike = async (input, init) => {
     const path = pathOf(input);
     const write = path === '/exchange';
     if (write) writing += 1;
@@ -553,7 +444,6 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
       call = { path, request: JSON.parse(init.body), status: res.status, answer: JSON.parse(text), source: 'testnet' };
       if (journey) call = { ...call, journey: true };
     } catch (err) {
-      // A write that got no answer: what came back during it is kept, after it would have been.
       if (write) writing -= 1;
       settle();
       throw err;
@@ -566,12 +456,14 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
     settle();
     return { ok: res.ok, status: res.status, text: async () => text };
   };
+  const streamed = (request: unknown, text: string) => {
+    const call: HlRecordedCall = { path: '/info', request, status: 200, answer: JSON.parse(text), source: 'testnet' };
+    if (writing > 0) held.push(call);
+    else into.push(call);
+  };
+  return Object.assign(fetch, { streamed });
 }
 
-/**
- * What a live run's calls are kept as (`hl-testnet` with a recording named): each request without its signature, and the
- * trader as `<trader>` everywhere, so a run signing with another wallet replays it. The address only: never a key.
- */
 export function traderRecording(calls: readonly HlRecordedCall[], trader: string, note: string): HlRecording {
   if (!ADDRESS_RE.test(trader)) throw new Error(`hl-recorded: the trader must be an address, got ${JSON.stringify(trader)}`);
   const unsigned = (request: unknown) =>
@@ -588,11 +480,6 @@ export function traderRecording(calls: readonly HlRecordedCall[], trader: string
   };
 }
 
-/**
- * A spot listing's answer without each token's `tokenId`, as scripts/record-order.ts keeps it: the adapter never reads it,
- * and a 32-hex id reads to a secret scanner as a key (Gitleaks finds one per token). `spotMeta` answers
- * `{ tokens }`, `spotMetaAndAssetCtxs` answers `[{ tokens }, ctxs]`; every other answer is kept as it is.
- */
 function withoutTokenIds(request: unknown, answer: unknown): unknown {
   const type = isRecord(request) ? request.type : undefined;
   const strip = (meta: unknown) =>

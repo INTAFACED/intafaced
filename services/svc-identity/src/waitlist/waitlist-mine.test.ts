@@ -7,11 +7,6 @@ import type { RankService } from '../rank/rank-service.js';
 import { MemoryWaitlistStore } from './waitlist-store.js';
 import { WaitlistService } from './waitlist-service.js';
 
-/**
- * `identity.waitlist.mine` (RC-campaigns-05, J-campaigns-20 #4): the signed-in caller's own place in the queue, found by
- * the account's confirmed email from the session, never from the request.
- */
-
 const authConfig = {
   secret: 'an-identity-router-test-secret-long-enough',
   issuer: 'intafaced',

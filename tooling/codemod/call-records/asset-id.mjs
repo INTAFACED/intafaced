@@ -1,13 +1,8 @@
-// An `assetId` field the codemod writes into contracts starts from `assetIdSchema` (packages/contracts/src/asset-id.ts),
-// as `garden/asset-id-schema` asks of every contract: a router's `assetId: z.string().min(1)` lands as
-// `assetId: assetIdSchema.min(1)`. The brand is type-only and accepts exactly what `z.string()` accepts, so the wire and
-// the record's samples are unchanged.
 import { parseSync } from 'oxc-parser';
 import { walk } from './ast.mjs';
 
 const SPEC = './asset-id.js';
 
-/** The `z.string()` call an `assetId` field's value is chained from, or undefined when it starts elsewhere. */
 function zStringRoot(node) {
   let n = node;
   while (n) {
@@ -28,7 +23,6 @@ function zStringRoot(node) {
   return undefined;
 }
 
-/** Each `assetId` field of `src` written from `z.string()`: the `z.string()` call to replace, in source order. */
 export function unbranded(src) {
   const out = [];
   walk(parseSync('contract.ts', src).program, (n) => {
@@ -41,11 +35,6 @@ export function unbranded(src) {
   return out.sort((a, b) => a.start - b.start);
 }
 
-/**
- * `src` with every unbranded `assetId` field after the first `keep` (the ones the file already had: the codemod only
- * appends) started from `assetIdSchema`, imported from './asset-id.js'. A file that binds `assetIdSchema` to something
- * else keeps its fields as they are.
- */
 export function brandAssetIds(src, keep = 0) {
   const todo = unbranded(src).slice(keep);
   if (!todo.length) return src;

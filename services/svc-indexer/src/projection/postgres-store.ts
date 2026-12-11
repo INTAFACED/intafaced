@@ -111,7 +111,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return row?.min == null ? null : Number(row.min);
   }
 
-  /** WHERE height < cursor ORDER BY height DESC LIMIT limit + 1 (canonical first). */
   async explorerBlocks(q: { cursor?: number; limit: number }): Promise<ExplorerBlockFact[]> {
     const rows = await this.sql<ExplorerFactRow[]>`
       SELECT ${this.sql.unsafe(EXPLORER_COLS)} ${this.sql.unsafe(EXPLORER_FROM)}
@@ -122,7 +121,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map((r) => this.#fact(r));
   }
 
-  /** Every row at one height, canonical first. */
   async explorerAtHeight(height: number): Promise<ExplorerBlockFact[]> {
     const rows = await this.sql<ExplorerFactRow[]>`
       SELECT ${this.sql.unsafe(EXPLORER_COLS)} ${this.sql.unsafe(EXPLORER_FROM)}
@@ -132,7 +130,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map((r) => this.#fact(r));
   }
 
-  /** By hash, or by height (canonical first). null when not stored. */
   async explorerBlock(q: { height: number } | { hash: string }): Promise<ExplorerBlockFact | null> {
     const where = 'hash' in q ? this.sql`AND b.hash = ${q.hash}` : this.sql`AND b.height = ${q.height}`;
     const [row] = await this.sql<ExplorerFactRow[]>`
@@ -144,7 +141,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return row ? this.#fact(row) : null;
   }
 
-  /** Newest transactions first, optionally of one block. Orphaned blocks' rows stay, flagged. */
   async explorerTxList(q: { cursor?: ExplorerTxCursor; blockHash?: string; limit: number }): Promise<ExplorerTxListFact[]> {
     const rows = await this.sql<ExplorerTxListRow[]>`
       SELECT t.hash, b.height, b.hash AS block_hash, t.tx_index, t.from_address, t.to_address,
@@ -176,7 +172,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     });
   }
 
-  /** D-explorer-02. Null when this hash was never indexed. Orphans stay visible. */
   async explorerTx(hash: string): Promise<IndexedExplorerTx | null> {
     const id = hash.toLowerCase();
     const [row] = await this.sql<ExplorerTxRow[]>`
@@ -220,11 +215,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     };
   }
 
-  /**
-   * Transactions the address sent, received, or is a party to through an ERC-20 Transfer log, newest first.
-   * Canonical blocks only: an orphaned block's transactions are not this address's history.
-   * Each row carries only the transfers that move value to or from the address.
-   */
   async explorerAddressTxs(q: { address: string; cursor?: ExplorerTxCursor; limit: number }): Promise<AddressTxFact[]> {
     const address = q.address.toLowerCase();
     const rows = await this.sql<AddressTxRow[]>`
@@ -282,7 +272,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     });
   }
 
-  /** Every token contract whose own symbol is this one, ignoring case. Never merged: one row per contract. */
   async explorerTokensBySymbol(q: { symbol: string; limit: number }): Promise<TokenFact[]> {
     const rows = await this.sql<TokenRow[]>`
       SELECT address, symbol, name, decimals FROM explorer_tokens
@@ -293,10 +282,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map((r) => ({ address: r.address, symbol: r.symbol, name: r.name, decimals: r.decimals }));
   }
 
-  /**
-   * D-explorer-05. Pools the factory created, newest first, each with its tokens and its latest reserves. Canonical
-   * blocks only: a pool whose creation was reorged away is not listed, and neither is a Sync in an orphaned block.
-   */
   async explorerPools(q: { factory: string; cursor?: PoolCursor; limit: number }): Promise<PoolFact[]> {
     const rows = await this.sql<PoolRow[]>`
       ${this.poolSelect()}
@@ -308,7 +293,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map(poolFact);
   }
 
-  /** The pool this factory created at this address, or null (no such pool, another factory's, or reorged away). */
   async explorerPool(q: { factory: string; pool: string }): Promise<PoolFact | null> {
     const rows = await this.sql<PoolRow[]>`
       ${this.poolSelect()}
@@ -342,7 +326,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     `;
   }
 
-  /** The pool's swaps in canonical blocks, newest first, keyset-paged. */
   async explorerPoolSwaps(q: { pool: string; cursor?: SwapCursor; limit: number }): Promise<PoolSwapFact[]> {
     const rows = await this.sql<PoolSwapRow[]>`
       SELECT s.tx_hash, s.height, s.tx_index, s.log_index, s.block_time, s.sender, s.recipient,
@@ -371,7 +354,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     }));
   }
 
-  /** The token1 side of the pool's swaps in canonical blocks timed at or after `since`. */
   async explorerPoolVolume(q: { pool: string; since: Date }): Promise<PoolVolumeFact> {
     const [row] = await this.sql<Array<{ volume1: string | null; swaps: string }>>`
       SELECT sum(s.amount1_in + s.amount1_out)::text AS volume1, count(*)::text AS swaps
@@ -383,12 +365,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return { volume1: BigInt(row?.volume1 ?? '0'), swaps: Number(row?.swaps ?? '0') };
   }
 
-  /**
-   * Price candles, oldest first. The price is the pool's own: token1 reserve over token0 reserve after each Sync, times
-   * `scale` (10^(decimals0 − decimals1)), so a swap's fee never shows as a move and every reserve change counts. Numeric
-   * division keeps at least 16 significant digits however small the price; only trailing zeros are trimmed. Each candle
-   * also carries the token1 side and the count of the swaps timed inside it.
-   */
   async explorerPoolCandles(q: { pool: string; since: Date; seconds: number; scale: string }): Promise<CandleFact[]> {
     const pool = q.pool.toLowerCase();
     const rows = await this.sql<CandleRow[]>`
@@ -437,10 +413,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     }));
   }
 
-  /**
-   * Transactions with internal value moves to or from the address, newest first, each with only those moves.
-   * Canonical blocks only, keyset-paged like the address's transactions.
-   */
   async explorerAddressInternal(q: { address: string; cursor?: ExplorerTxCursor; limit: number }): Promise<AddressInternalFact[]> {
     const address = q.address.toLowerCase();
     const rows = await this.sql<Array<{ hash: string; height: string; tx_index: number; block_time: Date }>>`
@@ -482,13 +454,7 @@ export class PostgresProjectionStore implements ProjectionStore {
     }));
   }
 
-  /**
-   * Canonical blocks holding transactions whose trace was not read: the node declined it, or the block was indexed
-   * before traces were read. Their internal moves are unknown, so the address page names them.
-   */
   async explorerTraceGaps(): Promise<TraceGapsFact> {
-    // Every block holding transactions has a trace row (migration 0004 backfills the older ones), so the gaps start
-    // from the untraced rows, through their partial index, not from every block.
     const [row] = await this.sql<Array<{ blocks: string; from_height: string | null; to_height: string | null; reasons: string[] | null }>>`
       SELECT COUNT(*) AS blocks, MIN(b.height) AS from_height, MAX(b.height) AS to_height,
              ARRAY_AGG(DISTINCT tr.reason) AS reasons
@@ -505,7 +471,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     };
   }
 
-  /** Token contracts the address sent or received in canonical blocks, by contract address. LIMIT limit + 1. */
   async explorerAddressTokens(q: { address: string; limit: number }): Promise<TokenFact[]> {
     const address = q.address.toLowerCase();
     const rows = await this.sql<TokenRow[]>`
@@ -521,7 +486,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map((r) => ({ address: r.address, symbol: r.symbol, name: r.name, decimals: r.decimals }));
   }
 
-  /** The last canonical block whose time is before `time`. */
   async explorerBlockBefore(time: Date): Promise<BlockMarkFact | null> {
     const [row] = await this.sql<Array<{ height: string; block_time: Date }>>`
       SELECT height, block_time FROM blocks
@@ -532,7 +496,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return row ? { height: Number(row.height), timestamp: Math.floor(new Date(row.block_time).getTime() / 1000) } : null;
   }
 
-  /** Token contracts with indexed transfers and no stored metadata (D-explorer-03 backfill). */
   async explorerTokensUnread(limit: number): Promise<string[]> {
     const rows = await this.sql<Array<{ token: string }>>`
       SELECT DISTINCT t.token FROM explorer_transfers t
@@ -544,14 +507,12 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map((r) => r.token);
   }
 
-  /** Stores what token contracts said at `height`. A contract already stored keeps its first answer. */
   async writeExplorerTokenFacts(tokens: readonly ChainToken[], height: number): Promise<void> {
     await this.sql.begin(async (tx) => {
       await insertExplorerTokens(tx, this.chainId, tokens, height);
     });
   }
 
-  /** First mempool sight. A repeat keeps the original time. */
   async noteExplorerTxPending(hash: string, at: Date): Promise<void> {
     const seen = at.toISOString();
     await this.sql`
@@ -583,18 +544,10 @@ export class PostgresProjectionStore implements ProjectionStore {
       txCount: r.tx_count,
       size: r.size,
       timestamp: Math.floor(new Date(r.block_time).getTime() / 1000),
-      // LEFT: the real orphan reason is not stored yet (see PR "Still left").
       orphaned: r.status === 'orphaned' ? { reason: 'reorg' } : null,
     };
   }
 
-  /**
-   * One transaction for the block record and every event it carries.
-   *
-   * Read-committed plus a transaction-scoped lock for this schema and chain.
-   * The normal ingest loop is one writer; the lock also serializes competing
-   * writers and reorg repairs so identity checks see the preceding commit.
-   */
   async applyBlock(block: ChainBlock): Promise<ApplyOutcome> {
     assertValidBlock(block);
 
@@ -603,38 +556,20 @@ export class PostgresProjectionStore implements ProjectionStore {
     }
 
     return this.sql.begin(async (tx) => {
-      // Serialize identity checks and writes with other applies/reorg repairs.
-      // A concurrent first insert of this hash must become visible before we
-      // decide that it has no recorded height or parent.
       await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':indexer.projection:' || ${String(this.chainId)})::bigint)`;
       const [prior] = await tx<Array<{ status: string; height: string; parent_hash: string }>>`
         SELECT status, height, parent_hash FROM blocks WHERE chain_id = ${this.chainId} AND hash = ${block.hash}
       `;
       const duplicate = prior?.status === 'canonical';
 
-      // A hash already stored is that block. ON CONFLICT (chain_id, hash)
-      // updates status and event_count and leaves height and parent_hash
-      // where they were, so the partial unique index on canonical height
-      // never sees a second row. The event writes below would still land at
-      // the caller-supplied height — including at the current head, and at
-      // head+1 when parentHash is the head — and book() / the tape would
-      // serve them. Replay at the stored height and parent stays on the
-      // idempotent path below.
       if (prior && (Number(prior.height) !== block.height || prior.parent_hash !== block.parentHash)) {
         throw new Error(
           `indexer.block_hash_relocated: hash ${block.hash} is stored at height ${Number(prior.height)} parent ${prior.parent_hash} and cannot be applied at height ${block.height} parent ${block.parentHash}`,
         );
       }
 
-      // Drizzle's postgres-js driver replaces the timestamptz serializer with a
-      // pass-through, so binding a Date dies in Buffer.byteLength and ingest
-      // never records a height. postgres.js itself writes toISOString(); that
-      // is the text a timestamptz column already stores.
       const blockTime = blockTimeForWrite(block.timestamp);
 
-      // Parent link is the store's last line of defence (parity with memory-store).
-      // The indexer checks the forward link; a second writer (or a corrupted apply)
-      // must not plant a height that does not hang off the current canonical head.
       const [headRow] = await tx<BlockRow[]>`
         SELECT chain_id, hash, parent_hash, height, status, block_time, event_count
         FROM blocks
@@ -643,8 +578,6 @@ export class PostgresProjectionStore implements ProjectionStore {
         LIMIT 1
       `;
       const head = headRow ? toStoredBlock(headRow) : null;
-      // Under-tip plant (incl. height 0 while head is higher): poisons the tape.
-      // Idempotent re-apply of a known hash at that height is fine (duplicate path).
       if (head && block.height < head.height) {
         const [occupantRow] = await tx<Array<{ hash: string }>>`
           SELECT hash FROM blocks
@@ -679,20 +612,11 @@ export class PostgresProjectionStore implements ProjectionStore {
             `indexer.height_gap: cannot apply height ${block.height} when canonical head is ${head.height} — fill or re-index, do not jump`,
           );
         }
-        // Empty store may start at any height (startHeight); only enforce parent
-        // presence when we already hold the parent height.
         if (head && block.height === head.height + 1 && !parentPresent) {
           throw new Error(`indexer.parent_missing: block ${block.height} parents ${block.parentHash} which is not in the store`);
         }
       }
 
-      // A block whose hash we already orphaned comes back canonical here — a
-      // chain that reorgs away and then back is ordinary, and a projection that
-      // could not follow it home would be stuck serving the loser.
-      //
-      // The partial unique index on (chain_id, height) WHERE canonical means
-      // this INSERT is what refuses a second canonical block at one height. The
-      // database holds that invariant, not this code path.
       await tx`
         INSERT INTO blocks (chain_id, hash, parent_hash, height, status, block_time, event_count)
         VALUES (${this.chainId}, ${block.hash}, ${block.parentHash}, ${block.height}, 'canonical', ${blockTime}, ${block.events.length})
@@ -700,8 +624,6 @@ export class PostgresProjectionStore implements ProjectionStore {
           SET status = 'canonical', event_count = EXCLUDED.event_count
       `;
 
-      // D-explorer-01: header facts in the SAME transaction, so a block is
-      // never stored with half its facts.
       if (block.header) {
         const h = block.header;
         await tx`
@@ -720,9 +642,6 @@ export class PostgresProjectionStore implements ProjectionStore {
           case 'book_level': {
             const price = formatAmount(positiveAmountOf(event.price, 'book level price'));
             const quantity = formatAmount(nonNegativeAmountOf(event.quantity, 'book level quantity'));
-            // ABSOLUTE quantity, so the conflict update is an assignment rather
-            // than an accumulation. That is what makes re-processing a block a
-            // no-op instead of a double count.
             await tx`
               INSERT INTO book_levels (chain_id, market, side, price, block_height, block_hash, quantity)
               VALUES (${this.chainId}, ${event.market}, ${event.side}, ${price}, ${block.height}, ${block.hash}, ${quantity})
@@ -733,11 +652,6 @@ export class PostgresProjectionStore implements ProjectionStore {
           }
 
           case 'fill': {
-            // (block hash, log index) is the chain's own identity for a log.
-            // DO NOTHING here is THE anti-double-count guarantee for the tape:
-            // a re-read of the same block inserts nothing at all.
-            // Addresses lowercased on write so EIP-55 spellings cannot dual-key
-            // against case-sensitive DISTINCT ON / unique indexes.
             const maker = event.maker.toLowerCase();
             const taker = event.taker.toLowerCase();
             await tx`
@@ -797,11 +711,6 @@ export class PostgresProjectionStore implements ProjectionStore {
   async prune(throughHeight: number): Promise<number> {
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':indexer.projection:' || ${String(this.chainId)})::bigint)`;
-      // "Delete a version that a newer version at or below the horizon already
-      // supersedes." The `<= throughHeight` on the inner query matters: without
-      // it, a level written above the horizon would let this delete the last
-      // version below it, and an unwind back past the horizon would then find
-      // nothing to fall back to.
       const levels = await tx`
         DELETE FROM book_levels bl
         WHERE bl.chain_id = ${this.chainId}
@@ -825,14 +734,11 @@ export class PostgresProjectionStore implements ProjectionStore {
           )
       `;
 
-      // Orphaned block rows stay (see `ProjectionStore.prune`).
       return levels.count + positions.count;
     }) as Promise<number>;
   }
 
   async book(market: string, depth: number, atHeight?: number): Promise<BookView> {
-    // Pinned read: the as-of block must be a canonical block we hold. Without
-    // one there is nothing to name, so the book is empty with a null as-of.
     return this.#bookSnapshot(market, depth, (head) => (atHeight === undefined ? (head?.height ?? null) : atHeight));
   }
 
@@ -840,12 +746,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return this.#bookSnapshot(market, depth, (head) => finalizedHeightOf(head, finalityDepth));
   }
 
-  /**
-   * Head, as-of block and both sides in ONE snapshot. REPEATABLE READ pins every
-   * statement to the same point in time, so a `prune` (or an apply, or an
-   * unwind) committing mid-read is invisible to the whole read rather than
-   * visible to half of it. READ ONLY because this path must never write.
-   */
   async #bookSnapshot(market: string, depth: number, pick: (head: StoredBlock | null) => number | null): Promise<BookView> {
     return this.sql.begin('isolation level repeatable read read only', async (tx) => {
       const [headRow] = await tx<BlockRow[]>`
@@ -879,14 +779,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     }) as Promise<BookView>;
   }
 
-  /**
-   * One side of the book: newest version per price, empty levels dropped.
-   *
-   * The `quantity > 0` filter sits OUTSIDE the `DISTINCT ON`, and that ordering
-   * is the whole correctness of the query. Inside, it would skip the version
-   * that emptied a level and fall back to the depth that level had in an
-   * earlier block — resurrecting liquidity that is gone.
-   */
   async #side(q: TransactionSql, market: string, side: BookSide, depth: number, atHeight: number): Promise<BookLevel[]> {
     const rows =
       side === 'bid'
@@ -1041,7 +933,6 @@ function toFill(row: FillRow): FillRecord {
   };
 }
 
-/** Unix seconds from the block, as the ISO string postgres.js would have sent. */
 function blockTimeForWrite(timestampSeconds: number): string {
   const at = new Date(timestampSeconds * 1000);
   if (Number.isNaN(at.getTime())) {
@@ -1050,10 +941,6 @@ function blockTimeForWrite(timestampSeconds: number): string {
   return at.toISOString();
 }
 
-/**
- * The production client returns timestamptz as text (Drizzle's parser is a
- * pass-through). The conformance client returns a Date. Callers see a Date.
- */
 function blockTimeFromRow(value: Date | string): Date {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) throw new Error('indexer.block_time_unreadable');
@@ -1247,14 +1134,6 @@ function txFromRow(row: ExplorerTxRow, logs: readonly ExplorerTxLogRow[]): Chain
   };
 }
 
-/**
- * Replace this block's transaction rows. Absent `transactions` leaves them alone.
- *
- * Unwind only marks the block orphaned, so a hash this block re-includes still
- * sits on the orphan. Delete that row here, before insert, or the primary key
- * rolls the winning block back. A hash this block does not carry stays on the
- * orphan, and its logs stay with it. Logs of a deleted row cascade.
- */
 async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: ChainBlock): Promise<void> {
   if (!block.transactions) return;
   const hashes = block.transactions.map((row) => row.hash.toLowerCase());
@@ -1287,7 +1166,6 @@ async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: Cha
           ${JSON.stringify(log.topics.map((topic) => topic.toLowerCase()))}, ${log.data}
         )
       `;
-      // D-explorer-03: an ERC-20 Transfer is copied out of its own log, so it cascades with it.
       const transfer = transferOf(log);
       if (transfer) {
         await sql`
@@ -1298,7 +1176,6 @@ async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: Cha
           )
         `;
       }
-      // D-explorer-05: a pool's creation, swaps and reserves, each copied out of its own log the same way.
       const created = poolCreatedOf(log);
       if (created) {
         await sql`
@@ -1337,15 +1214,9 @@ async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: Cha
   await writeExplorerInternal(sql, chainId, block);
 }
 
-/**
- * D-explorer-03. The block's internal value moves, and whether the node traced it at all. The calls belong to their
- * transaction rows (written just above) and cascade with them; the trace row belongs to the block.
- */
-/** 7 parameters a row: 5000 rows stay well under the 65534 one statement can carry. */
 const INTERNAL_ROWS_PER_INSERT = 5000;
 
 async function writeExplorerInternal(sql: TransactionSql, chainId: number, block: ChainBlock): Promise<void> {
-  // A source that reads no trace still says so for a block holding transactions, so the address page names its gap.
   const internal =
     block.internal ?? ((block.transactions?.length ?? 0) > 0 ? { read: false as const, reason: TRACE_NOT_RECORDED } : undefined);
   if (!internal) return;
@@ -1359,7 +1230,6 @@ async function writeExplorerInternal(sql: TransactionSql, chainId: number, block
       to_address: call.to.toLowerCase(),
       value_wei: call.valueWei.toString(),
     }));
-    // Chunked: one statement carries at most 65534 parameters, and a block can hold more value moves than that allows.
     for (let at = 0; at < rows.length; at += INTERNAL_ROWS_PER_INSERT) {
       const chunk = rows.slice(at, at + INTERNAL_ROWS_PER_INSERT);
       await sql`INSERT INTO explorer_internal_txs ${sql(chunk, 'chain_id', 'tx_hash', 'path', 'kind', 'from_address', 'to_address', 'value_wei')}`;
@@ -1372,7 +1242,6 @@ async function writeExplorerInternal(sql: TransactionSql, chainId: number, block
   `;
 }
 
-/** D-explorer-03. A token's first answers stick: a contract read again later does not overwrite them. */
 async function writeExplorerTokens(sql: TransactionSql, chainId: number, block: ChainBlock): Promise<void> {
   await insertExplorerTokens(sql, chainId, block.tokens ?? [], block.height);
 }

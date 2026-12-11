@@ -3,18 +3,8 @@ import { defineProcedure } from './procedure.js';
 import { profileField } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `currencies.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/**
- * `bank.accounts.features`, `bank.accounts.profile` and `bank.currencies.list/add/remove` (BK-acct-01). The terms are a read
- * of the owner's publication; the currency writes are labels over ledger accounts. Nothing here writes to the ledger.
- *
- * Each call takes the profile it is made for. A profile the caller does not hold refuses `bank.profile_not_held` before
- * anything is read or written; a held business refuses the personal-account parts (`./profile.ts`).
- */
 export const assetId = z
   .string()
   .trim()
@@ -22,7 +12,6 @@ export const assetId = z
 
 export const currency = z.object({ assetId: assetIdSchema, spaceId: z.string(), balance: z.string() });
 
-/** Put a currency on the account. The same currency again is the same space. */
 export const BANK_CURRENCIES_ADD = defineProcedure({
   ...base,
   name: 'bank.currencies.add',

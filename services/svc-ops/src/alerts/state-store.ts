@@ -38,11 +38,9 @@ export interface HistoryFilter {
   readonly state?: OpsAlertState;
   readonly since?: string;
   readonly until?: string;
-  /** Newest first; one more than this is read to tell whether the page was cut. */
   readonly limit: number;
 }
 
-/** One stored instance that is pending or firing. Normal is not an active alert. */
 export interface ActiveInstance {
   readonly ruleId: string;
   readonly instance: string;
@@ -57,15 +55,9 @@ export interface ActiveInstance {
 }
 
 export interface AlertStateStore {
-  /**
-   * Runs one evaluation under a per-instance lock, so two replicas cannot both evaluate or both announce. `run` sees the stored state;
-   * returning null means "not due" and writes nothing. The state, its history row and its outbox events commit together.
-   */
   evaluate(ruleId: string, instance: string, run: (prev: InstanceState | null) => StepResult | null): Promise<StepResult | null>;
-  /** The stored state of each rule's instance, by rule id. A rule never evaluated has none. */
   states(ruleIds: readonly string[]): Promise<ReadonlyMap<string, InstanceState & { readonly instance: string }>>;
   history(filter: HistoryFilter): Promise<{ readonly rows: readonly HistoryRow[]; readonly truncated: boolean }>;
-  /** Pending and firing instances only, firing first. `limit` and `offset` are the caller's; this does not invent a page size. */
   active(states: readonly ('pending' | 'firing')[], limit: number, offset?: number): Promise<readonly ActiveInstance[]>;
 }
 
@@ -75,7 +67,6 @@ export interface AlertOutbox {
   markFailed(id: number, error: string): Promise<void>;
 }
 
-/** The events one evaluation announces, keyed so a repeat is the same event. */
 function transitionEntries(ruleId: string, instance: string, result: StepResult): readonly OutboxEntry[] {
   return result.transitions.map((t): OutboxEntry =>
     t.kind === 'opened'

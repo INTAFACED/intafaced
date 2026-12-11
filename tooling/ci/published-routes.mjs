@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * The developer portal publishes every /api/v1 route svc-trade serves. Who may call each route, and the scopes a key
- * needs, are declared once, where svc-trade registers it; this command writes them into the customer app, which cannot
- * import svc-trade: apps/customer/src/features/developers/served-routes.generated.ts. The portal's REST_REFERENCE takes
- * each route's access and scopes from that file and adds only its words (name, product, summary).
- *
- *   node tooling/ci/published-routes.mjs           check: fails only when the generated file is stale
- *   node tooling/ci/published-routes.mjs --write   rewrite it from svc-trade's registrations
- *
- * It also names a served route ROUTE_WORDS gives no words, and words for a route no longer served: a route's name,
- * product and summary are prose the change writes, so the push is told before the customer tests are.
- *
- * The check runs in CI (gates.mjs: the Doctrine gates job). Before it, the same list was kept by
- * hand three times: in the registrations, in svc-trade's published-routes.txt and in REST_REFERENCE's rows, and a
- * correct route change lost its push until the second and third were edited (#8079, #8102, #8142, #8146, #8480,
- * #8518, #8571).
- *
- * The parser is svc-trade's own (route-declarations.test-harness.ts), which developers-reference.test.ts also runs.
- */
 import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,7 +11,6 @@ const REFERENCE_PATH = 'apps/customer/src/features/developers/developers-referen
 const REFERENCE = join(ROOT, REFERENCE_PATH);
 const COMMAND = 'node tooling/ci/published-routes.mjs --write';
 
-/** The generated file's text for these lines (each `declarationKey`: method, path, access, scopes joined by +). */
 export function generatedText(lines) {
   return [
     '/**',
@@ -44,16 +24,12 @@ export function generatedText(lines) {
   ].join('\n');
 }
 
-/** The lines the generated text holds (the inverse of generatedText); null when it is not that file's shape. */
 export function generatedLines(text) {
   const body = /export const SERVED_ROUTES: readonly string\[\] = \[\n([\s\S]*?)\];\n/.exec(text);
   if (!body) return null;
   return [...body[1].matchAll(/^ {2}'([^']*)',$/gm)].map((m) => m[1]);
 }
 
-/** The served route lines, sorted, from svc-trade's sources; refuses a parse that lost routes or a route declared two ways. */
-/** svc-trade's route registrations under `root`, read by svc-trade's own parser (`isRouteSource`, `tradeDeclarations`
- *  from route-declarations.test-harness.ts): the walk this gate and the portal's test share. */
 export function declaredRoutes(root, { isRouteSource, tradeDeclarations }) {
   const src = join(root, 'services/svc-trade/src');
   const files = readdirSync(src, { recursive: true })
@@ -78,11 +54,6 @@ export async function servedRoutes() {
   return lines;
 }
 
-/**
- * The routes in `lines` that ROUTE_WORDS in `reference` (developers-reference.ts's text) gives no words, and the worded
- * routes not in `lines`. A route's words (its name, product and summary) are prose no command can write, so this says
- * which before the push instead of the customer tests after it.
- */
 export function wordsProblems(lines, reference) {
   const start = reference.indexOf('export const ROUTE_WORDS');
   if (start < 0) return ['ROUTE_WORDS is missing from ' + REFERENCE_PATH];

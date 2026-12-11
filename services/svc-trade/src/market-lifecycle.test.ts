@@ -96,7 +96,6 @@ function fakePublicationStoreSql() {
   let publicationId: unknown = null;
   return ((strings: TemplateStringsArray, ...values: unknown[]) => {
     const query = strings.join('');
-    // Like Postgres: the read by evidence_id finds only the row stored under that id.
     if (query.includes('SELECT publication'))
       return Promise.resolve(publicationRow == null || values[0] !== publicationId ? [] : [{ publication: publicationRow }]);
     if (query.includes('SELECT evidence_id')) return Promise.resolve([]);

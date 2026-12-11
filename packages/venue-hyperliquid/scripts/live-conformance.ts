@@ -1,44 +1,3 @@
-/**
- * LIVE TESTNET CONFORMANCE — run by hand, never in CI.
- *
- *   APP_ENV=test HL_TESTNET_KEY_FILE=/path/to/keys.json \
- *     pnpm --filter @intafaced/venue-hyperliquid conformance:live
- *
- * Optional settings, each worked out from the live testnet when unset (`live-settings.ts`) and printed with
- * "(derived)" or "(set)":
- *   HL_SPOT_SYMBOL  the first USDC spot pair whose mid is above 100 with room inside its spread;
- *   HL_SPOT_PRICE   a price strictly inside that pair's spread (`l2Book`), with price ± 100 valid too;
- *   HL_SPOT_SIZE    the smallest lot (`szDecimals`) worth 11 USDC at that price;
- *   HL_PROBE_SYMBOL ETH-PERP;
- *   HL_PROBE_PRICE  60 percent of the best bid (`l2Book`), a valid price far from any fill;
- *   HL_PROBE_SIZE   the smallest lot worth 11 USDC at that price.
- * `testnet:setup` (testnet-setup.ts) adds the "agent", "other" and "third" keys and funds them first.
- *
- * Runs the shared `UserVenue` conformance suite (`@intafaced/venue-sim`, conformance.ts)
- * against the Hyperliquid TESTNET, then a duplicate-cloid probe: the same order
- * intent prepared and signed twice (same cloid, new nonce) must leave one order
- * on the venue, and the second answer must be `already_submitted` or a
- * definite refusal. The probe prints the venue's own words for the second
- * answer, so the adapter's duplicate-cloid matching can be checked against them.
- * Then a together probe: three orders signed once (`place_orders`), two resting far
- * below the book and a reduce-only buy on an account with no short, which the venue
- * refuses on its own, must come back as three answers, each its own. Then the dead man's switch
- * (`deadManProbe`): the venue's own scheduled cancel set a minute ahead, read back and removed.
- * Then the trader's account mode is switched once (`userSetAbstraction`), to unified from standard (else to standard),
- * and back to where it was. Each switch passes only when the venue takes it and its own read names the new mode; a
- * refusal prints the venue's words and fails.
- *
- * Keys: `HL_TESTNET_KEY_FILE` is the PATH of a JSON file
- * `{ "trader": "0x…", "agent": "0x…", "other": "0x…", "third": "0x…" }` holding
- * throwaway TESTNET keys the owner arranged. Only `trader` is needed for the
- * probe; the suite needs all four. A key is read into memory and used to sign;
- * it is never printed, logged or written anywhere. Only addresses are printed.
- *
- * What the live venue cannot do on demand is reported skipped, never passed:
- * losing an answer, settling a withdrawal, a perp market with no leverage set
- * (the venue always has a default). `fund` cannot credit a testnet account: it
- * checks the account already holds enough and says how much is missing.
- */
 import { readFileSync } from 'node:fs';
 import { deepStrictEqual } from 'node:assert/strict';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -70,7 +29,6 @@ function readKeys(): Partial<Record<KeyName, `0x${string}`>> {
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
-    // Never echo the file's contents.
     fail('HL_TESTNET_KEY_FILE could not be read as JSON.');
   }
   const out: Partial<Record<KeyName, `0x${string}`>> = {};
@@ -111,7 +69,6 @@ async function settings<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
-// ── a tiny describe / it / expect, so the shared suite runs without a test runner ──
 const tests: { name: string; fn: () => Promise<void>; skip: boolean }[] = [];
 const describe = (_name: string, fn: () => void) => fn();
 const it = Object.assign((name: string, fn: () => Promise<void>) => void tests.push({ name, fn, skip: false }), {
@@ -161,7 +118,6 @@ async function main(): Promise<void> {
   const traderAccount = acct(keys.trader!);
   process.stdout.write(`venue: ${venue.venue.displayName} (${venue.venue.id}); trader ${traderAccount.owner}\n`);
 
-  // ── the duplicate-cloid probe ──
   const probeSettings = await settings(() => resolveProbe(venue, process.env));
   const probeSymbol = probeSettings.symbol.value;
   process.stdout.write(
@@ -249,7 +205,6 @@ async function main(): Promise<void> {
   const modePassed = await modeSwitch();
   const probesPassed = probePassed && togetherPassed && deadManPassed && modePassed;
 
-  // ── the shared suite ──
   if (!keys.agent || !keys.other || !keys.third) {
     process.stdout.write('conformance suite: SKIPPED (the key file needs "agent", "other" and "third" too)\n');
     process.exit(probesPassed ? 0 : 1);
@@ -308,11 +263,7 @@ async function main(): Promise<void> {
   process.exit(failed === 0 && probesPassed ? 0 : 1);
 }
 
-/**
- * The venue's scheduled cancel, once: set a minute ahead, read back, then removed. Every answer must be definite. An
- * account the venue refuses it to (Hyperliquid asks for some traded volume first) passes with the venue's own words
- * printed, which is what such a tester sees; a lost or unreadable answer, or a read that disagrees, fails.
- */
+/** External: Hyperliquid refuses a scheduled cancel to an account with no traded volume. */
 async function deadManProbe(venue: HyperliquidTestnetUserVenue, account: UserVenueAccount, wallet: ConformanceWallet): Promise<boolean> {
   const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
   const send = async (intent: VenueIntent) => {
@@ -349,7 +300,6 @@ function fail1(why: string): false {
 }
 
 main().catch((error: unknown) => {
-  // A key never reaches an error message: only venue answers and our own words do.
   process.stderr.write(`live conformance stopped: ${(error as Error).message}\n`);
   process.exit(1);
 });

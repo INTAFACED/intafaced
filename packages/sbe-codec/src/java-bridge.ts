@@ -1,11 +1,3 @@
-/**
- * Optional load of the Real Logic SBE 1.39.0 Java stubs.
- *
- * Missing/unloadable generator output is unavailable — not a cue to fake SBE
- * with protobuf. Isolated JDK+Maven lives under this package's `.tools/`.
- * Image/compose pins `INTAFACED_SBE_JAVA` to the shaded jar (H3).
- */
-
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -44,12 +36,6 @@ function resolveJavaBin(): string | null {
   return null;
 }
 
-/**
- * Unpinned: ask scripts/ensure-build.mjs for a JDK and the content-hashed codec jar. When the jar is already
- * built (turbo runs `build:jar` before the tests, see turbo.json) this is a hash and a stat, no lock, no Maven.
- * Only if it is missing (vitest run by hand) does it build, behind a plain mkdir lock that is never stolen.
- */
-// Ceiling for the fallback build: a 300 s lock wait, or bounded toolchain downloads plus a 180 s `mvn package`.
 const BUILD_TIMEOUT_MS = 1_200_000;
 
 function compileAndClasspath(): { java: string; classpath: string } | null {
@@ -61,7 +47,6 @@ function compileAndClasspath(): { java: string; classpath: string } | null {
       killSignal: 'SIGKILL',
     });
     if (r.status !== 0) {
-      // A missing or broken codec must not look like a clean skip: say why, on stderr.
       process.stderr.write(`${r.stderr || `sbe-codec jar build failed (${r.status ?? r.signal})`}\n`);
       return null;
     }

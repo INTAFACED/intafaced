@@ -1,8 +1,3 @@
-// The carry, file by file (ci-review.mjs narrowedReview, project-state#4480): a later head of a pull request whose newest
-// decided head PASSed both parts is reviewed on the files whose patch changed since; each file whose section of the diff
-// against main is byte for byte that head's stands on its PASS. The diffs are real `git diff base...head` text from a
-// scratch repository, as in ci-review-carry.test.mjs. Failure it prevents: 73% of the CI review's spend on 6 Dec 2026
-// ($781 of $1,075) re-read later heads' patches whole, #13269's 906 KB diff 53 times.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,10 +7,9 @@ import { join } from 'node:path';
 import { narrowedReview, narrowNote, writeReviewInputs, NARROW_MIN_BYTES, NARROW_MAX_SHARE } from './ci-review.mjs';
 
 const PR = 41;
-const BIG = Array.from({ length: 2500 }, (_, i) => `big line ${i} ${'x'.repeat(30)}`).join('\n') + '\n'; // about 100 KB
+const BIG = Array.from({ length: 2500 }, (_, i) => `big line ${i} ${'x'.repeat(30)}`).join('\n') + '\n';
 const SMALL = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n') + '\n';
 
-/** A pull request adding big.txt and patching a.txt, reviewed at `first`; then `next` lands on the branch. */
 function scene({ next, main = { 'b.txt': 'b\nmoved on main\n' }, first: firstFiles = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-review-narrow-'));
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim();
@@ -123,8 +117,6 @@ test('a file whose patch changed is never left out, and a head that changed most
   const s = scene({ next: { 'big.txt': BIG.replace('big line 7 ', 'big line 7 changed ') } });
   assert.equal(await narrow(s), null, 'the changed file is most of the diff');
   done(s);
-  // main changes c.txt's first line, far from the branch's patch to its last: the merge is clean and the patch's lines
-  // the same, but its index line names a new blob, so c.txt is reviewed again.
   const m = scene({
     first: { 'c.txt': SMALL.replace('line 11', 'line 11 patched') },
     main: { 'c.txt': SMALL.replace('line 0', 'line 0 on main') },
@@ -140,11 +132,9 @@ test('the newest decided head FAILing either part, a dropped file, new briefs or
   const s = scene({ next: { 'a.txt': SMALL.replace('line 11', 'line 11 fixed again') } });
   assert.equal(await narrow(s, { jobs: { 1: [job(s.first, 'failure', 'success')] } }), null, 'review FAIL');
   assert.equal(await narrow(s, { jobs: { 1: [job(s.first, 'success', 'failure')] } }), null, 'test part FAIL');
-  // An older PASS is not used past a newer FAIL.
   const mid = s.git('rev-parse', 'HEAD~1');
   const runs = [run(1, s.first, '2026-11-22T10:00:00Z'), run(2, mid, '2026-11-22T11:00:00Z')];
   assert.equal(await narrow(s, { runs, jobs: { 1: [job(s.first, 'success')], 2: [job(mid, 'failure')] } }), null, 'a newer FAIL');
-  // An undecided newer head is passed over for the newest decided one.
   assert.ok(await narrow(s, { runs, jobs: { 1: [job(s.first, 'success')], 2: [] } }), 'an undecided newer head');
   assert.equal(await narrow(s, { briefsAt: Date.parse('2026-11-22T12:00:00Z') }), null, 'a brief changed since');
   assert.equal(await narrow(s, { runs: [] }), null, 'no earlier head');

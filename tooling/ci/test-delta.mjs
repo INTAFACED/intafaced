@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * TEST DELTA — how many test cases a change adds and removes, and whether each one it adds names the regression it
- * catches (project-state#4595, "the suite never grows back"; after t3code's .github/scripts/test-delta.cjs, Theo's
- * docs/internals/15_testing.md). The keep bar it enforces: docs/agents/testing.md. Counting declarations keeps the number
- * the same on every run, unlike CI timings, which move with runner load.
- *
- * Counted: a JS or TS test case (`it(`, `test(`, `it.each`… in a *.test.* or *.spec.* file), a Rust test (`#[test]`,
- * `#[tokio::test]`, `#[sqlx::test]`), a Forge test (`function test…` or `invariant_…` in a *.t.sol file). A journey test
- * (*.pw.mjs, or any case titled `J-<id> #<n>`) is counted apart and never judged here: every journey step keeps its test. A case whose
- * declaration line the same change removes elsewhere moved, and is neither added nor removed.
- *
- * Named: an added case with `Catches:` on its own line or on the added lines just above it (back to the previous case or
- * the hunk's start). A file whose cases grow by k needs k named cases; a file that only rewrites or replaces its cases
- * needs none. A change that adds an unnamed case fails (`guard`); one that grows the suite past t3code's bar (+8 cases,
- * +150 test lines, or a new test file) is named on the run either way.
- *
- *   node tooling/ci/test-delta.mjs guard [base]   CI (rules from main): HEAD against base (HEAD^1), fails on an unnamed case
- *   node tooling/ci/test-delta.mjs read [n]       the scorer: the last n (30) merged PRs on HEAD's first-parent line
- */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -26,8 +7,6 @@ import { autoRevertOf } from './exact-revert.mjs';
 const NET_CASES_TO_REPORT = 8;
 const NET_LINES_TO_REPORT = 150;
 const NAMED = /\bCatches:/;
-// A test titled for a journey step is a journey test wherever it sits (REVIEW.md's 90-day entry; BUILDER.md: a step's
-// test sits at the lowest layer that fails).
 const JOURNEY_TITLE = /\bJ-[\w-]+ #\d+/;
 const LOOK_BACK = 12;
 
@@ -40,7 +19,6 @@ const CASE = {
   forge: /^\s*function\s+(?:test|invariant_)\w*\s*\(/,
 };
 
-/** The kind of test a path holds, or null when it holds none counted. */
 function kindOf(path) {
   if (path.endsWith('.pw.mjs')) return 'journey';
   if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)) return /^(?:tooling|\.github)\//.test(path) ? 'tooling' : 'unit';
@@ -49,16 +27,14 @@ function kindOf(path) {
   return null;
 }
 
-/** Whether a file's every changed line is a test line: a Rust file only under a `tests/` folder (inline `#[cfg(test)]`
- *  modules count their cases alone). */
 const wholeTestFile = (kind, path) => kind !== 'journey' && (kind !== 'rust' || /(?:^|\/)tests\//.test(path));
 
-/** @param {string} diff output of `git diff -U0 base head` */
+/** @param {string} diff */
 function countTestDelta(diff) {
   const kinds = { unit: 0, tooling: 0, rust: 0, forge: 0, journey: 0 };
   const newTestFiles = [];
-  const added = []; // { path, kind, line, text, named }
-  const removed = []; // { path, kind, text }
+  const added = [];
+  const removed = [];
   let netLines = 0;
   let path = null,
     kind = null,
@@ -86,7 +62,6 @@ function countTestDelta(diff) {
     }
     if (line.startsWith('+++ ')) {
       const target = line.slice(4).replace(/^b\//, '');
-      // A deleted file's target is /dev/null: keep its old path to count the removed cases.
       if (target !== '/dev/null') {
         kind = kindOf(target);
         path = kind ? target : null;
@@ -117,7 +92,6 @@ function countTestDelta(diff) {
     at++;
   }
   flush();
-  // A declaration removed in one place and added in another moved: it is neither.
   const gone = new Map();
   for (const r of removed) gone.set(r.text, (gone.get(r.text) ?? 0) + 1);
   const kept = added.filter((a) => {
@@ -135,7 +109,6 @@ function countTestDelta(diff) {
   }
   for (const a of kept) kinds[a.kind] += 1;
   for (const r of stayRemoved) kinds[r.kind] -= 1;
-  // Per file: the cases it grows by must be named; the named ones count first.
   const unnamed = [];
   const byFile = new Map();
   for (const a of kept) if (a.kind !== 'journey') byFile.set(a.path, [...(byFile.get(a.path) ?? []), a]);
@@ -156,7 +129,6 @@ function countTestDelta(diff) {
 
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
-/** The note for a change that grows the suite past t3code's bar, or null. */
 function growing(delta) {
   if (delta.net < NET_CASES_TO_REPORT && delta.netLines < NET_LINES_TO_REPORT && delta.newTestFiles.length === 0) return null;
   const k = delta.kinds;
@@ -173,18 +145,12 @@ function growing(delta) {
 const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 30 });
 const diffOf = (base, head) => git(['diff', '-U0', '--no-color', '-M', base, head]);
 
-/** The lower middle of a list of numbers, so a tie between 0 and 1 reads 0. */
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
 };
 
-/** How long after main deleted a test file a change may put its cases back unnamed (row d76's 90 days, project-state#4594). */
 const RESTORE_DAYS = 90;
-/** The unnamed cases left once a restore's are set aside. A restore brings a case back as it was: in a file at a path main deleted within RESTORE_DAYS, each case
- *  whose declaration line the deleted file held (as many times as it held it). Putting back a regression test a purge cut
- *  wrongly returns main's own tests, as main-bisect's revert does; a case the restore adds beyond them still needs naming.
- *  `heldAt(path)`: the declaration lines of `path` as main last held it before deleting it in the window, else null. */
 export function unrestored(unnamed, heldAt) {
   const left = new Map();
   return unnamed.filter((u) => {
@@ -266,7 +232,6 @@ function read(n) {
     if (!pr) continue;
     const [sha, at] = l.split(' ');
     const delta = countTestDelta(diffOf(`${sha}^`, sha));
-    // As the guard judged it at the merge: a restore's cases are main's own tests, not new ones (project-state#4594).
     delta.unnamed = unrestored(delta.unnamed, heldOn(`${sha}^`, Number(at)));
     rows.push({ pr: Number(pr[1]), sha: sha.slice(0, 10), ...delta });
     if (rows.length === n) break;

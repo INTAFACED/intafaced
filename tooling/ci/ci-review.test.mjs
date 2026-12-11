@@ -1,7 +1,3 @@
-// The CI review and the seal keyed to it (AGENTS.md, "Where a mistake costs more"), offline. The planted cases of setup step 4 (project-state
-// research/factory-2026-11/PHASE-2-OPTIONS.md section 4): a reviewed gate-file PR passes; one with no verdict fails;
-// a PASS comment from the shared login (ZenYoda3) counts for nothing; plus a verdict on an older head, a FAIL followed by
-// a passing re-run, an empty commit pushed after a FAIL, and a run of a branch's own copy of the workflow.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -56,14 +52,10 @@ const run = (over = {}) => ({
   pull_requests: [{ number: 7, base: { ref: 'main' } }],
   ...over,
 });
-/** A fake GitHub for one head: its CI review runs, each with the jobs of each attempt, plus what the seal must ignore. */
-// `trees` maps a head to its commit's tree; by default every head has its own tree. `onBranch` runs are listed as the
-// pull request's earlier heads.
 const world = (runs, extra = {}) => ({
   reviewRuns: async (sha) => runs.filter((r) => r.head_sha === sha || r.listedFor === sha || r.onBranch),
   attempts: async (r) => r.jobs,
   tree: async (sha) => (extra.trees ?? {})[sha] ?? `tree-of-${sha}`,
-  // Present to show they are never read: the seal's io has no statuses or comments any more.
   statuses: async () => extra.statuses ?? [],
   comments: async () => extra.comments ?? [],
 });
@@ -72,8 +64,6 @@ test('the PR changes a gate file, so the seal requires the review', () => {
   assert.match(reviewReason(GATE_FILES), /^gate file: tooling\/ci\/dependency-audit\.mjs$/);
 });
 
-// Which changes the seal waits on (AGENTS.md, "Where a mistake costs more", owner decision 2026-11-06): gate files and
-// Customer rooms still need the independent review; money and security code alone no longer does.
 const GATE_PR = ['services/svc-pay/src/payout.ts', '.github/workflows/ci.yml'];
 const MONEY_PR = ['services/svc-pay/src/payout.ts', 'packages/ledger-client/src/recipes/x.ts', 'apps/admin/src/a.tsx'];
 const SECURITY_PR = [
@@ -83,9 +73,7 @@ const SECURITY_PR = [
   'packages/config/src/freeze-authority.ts',
   'packages/db/src/migrate.ts',
 ];
-const SUPPLY_CHAIN_PR = ['pnpm-lock.yaml', '.github/actions/test-infra/action.yml']; // security code under 2026-11-06
-// A change that draws a Customer room: the review judges the look gate's pictures of it, and the seal reads that verdict
-// (#9910 merged over a FAIL on /bank's rows, 22 Nov 2026).
+const SUPPLY_CHAIN_PR = ['pnpm-lock.yaml', '.github/actions/test-infra/action.yml'];
 const ROOM_PR = ['apps/customer/src/features/money/bank-overview/AccountHome.tsx'];
 const sealRule = (reason) => {
   assert.match(reason(GATE_PR) ?? '', /^gate file: \.github\/workflows\/ci\.yml$/, 'a gate-file PR still needs item 8');
@@ -145,7 +133,6 @@ test('fails on (planted): a gate-file PR with no verdict', async () => {
   const none = await lookForSignoff({ sha: HEAD, base: 'main', io: world([]) });
   assert.equal(none.ok, false);
   assert.equal(none.state, 'none');
-  // A review that failed before its Verdict step (the reviewer errored) is no verdict either.
   const errored = reviewJob(HEAD, 'success');
   errored.conclusion = 'failure';
   errored.steps = [
@@ -155,7 +142,6 @@ test('fails on (planted): a gate-file PR with no verdict', async () => {
   const v = await lookForSignoff({ sha: HEAD, base: 'main', io: world([run({ jobs: [[errored]] })]) });
   assert.equal(v.ok, false);
   assert.equal(v.state, 'none');
-  // Still running: not yet.
   const p = await lookForSignoff({
     sha: HEAD,
     base: 'main',
@@ -172,7 +158,6 @@ test('fails on (planted): a PASS comment from ZenYoda3 counts for nothing', asyn
 });
 
 test('fails: a verdict on an older head', async () => {
-  // GitHub lists it for this head by mistake, or the reader is handed the wrong runs: the head_sha check refuses it.
   const old = run({ head_sha: OLDER, listedFor: HEAD, jobs: [[reviewJob(OLDER, 'success')]] });
   const v = await lookForSignoff({ sha: HEAD, base: 'main', io: world([old]) });
   assert.equal(v.ok, false, v.why);
@@ -190,11 +175,9 @@ test('fails: a FAIL stands for its head, through a re-run or a second run', asyn
 test('fails (planted): an empty commit pushed after a FAIL; a real change gets a fresh review', async () => {
   const failed = run({ id: 1, head_sha: OLDER, onBranch: true, jobs: [[reviewJob(OLDER, 'failure')]] });
   const passed = run({ id: 2, head_sha: NEXT, jobs: [[reviewJob(NEXT, 'success')]] });
-  // The empty commit: NEXT has the same tree as the head that failed, and its own run passed. The FAIL stands.
   const same = await lookForSignoff({ sha: NEXT, base: 'main', io: world([failed, passed], { trees: { [OLDER]: 'T1', [NEXT]: 'T1' } }) });
   assert.deepEqual([same.ok, same.state], [false, 'fail'], same.why);
   assert.match(same.why, /same tree/);
-  // A FAIL in an earlier attempt of the same-tree run, re-run to a pass, still stands.
   const rerun = run({
     id: 1,
     head_sha: OLDER,
@@ -204,34 +187,21 @@ test('fails (planted): an empty commit pushed after a FAIL; a real change gets a
   });
   const again = await lookForSignoff({ sha: NEXT, base: 'main', io: world([rerun, passed], { trees: { [OLDER]: 'T1', [NEXT]: 'T1' } }) });
   assert.deepEqual([again.ok, again.state], [false, 'fail'], again.why);
-  // A real change: NEXT has a new tree, so its own passing review counts.
   const changed = await lookForSignoff({
     sha: NEXT,
     base: 'main',
     io: world([failed, passed], { trees: { [OLDER]: 'T1', [NEXT]: 'T2' } }),
   });
   assert.deepEqual([changed.ok, changed.state], [true, 'pass'], changed.why);
-  // Without a tree reader, a run on another head is no verdict (fails closed), never ignored.
   const blind = await ciReviewVerdict({ sha: NEXT, base: 'main', runs: [failed, passed], attempts: async (r) => r.jobs });
   assert.deepEqual([blind.ok, blind.state], [false, 'none'], blind.why);
 });
 
-/**
- * A fake GitHub API for readReviewRuns, answering the paths it reads: each runs list (keyed by its decoded query, paged
- * 100 at a time; `totals` overrides a list's total_count to plant a short read), the tree index's artifacts by name,
- * single runs by id, commits' trees, the head's merge base with main, and the window's bounds (`index`: the workflow's
- * created_at, and main's commits to the workflow file, newest first, each with its date and its text; by default the
- * index went live at MERGED_AT in a file created at BORN without it). `asked` records every path read.
- */
 const BORN = '2026-11-04T06:20:15Z';
 const MERGED_AT = '2026-11-04T07:00:00Z';
 const { readFileSync: readWf } = await import('node:fs');
-// The workflow as it is (it indexes first) and as it was before the index (the two index steps cut out).
 const WF = readWf(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
 const WF_BARE = WF.slice(0, WF.indexOf("      - name: Index this head's tree\n")) + WF.slice(WF.indexOf('      - name: Read the diff\n'));
-// A version of the workflow on main: by default GitHub's squash merge of a pull request (one parent, its merge commit),
-// merged at `date`. `committed` plants an author-set committer date; `parents` and `pull: null` plant a commit GitHub
-// didn't make as a pull request's merge into main.
 const version = (n, date, text, { committed = date, parents = 1, pull = { merged_at: date, base: { ref: 'main' } } } = {}) => ({
   sha: String(n).padStart(40, '9'),
   date: committed,
@@ -242,12 +212,9 @@ const version = (n, date, text, { committed = date, parents = 1, pull = { merged
 const INDEX = {
   workflow: { created_at: BORN },
   commits: [version(2, MERGED_AT, WF), version(1, BORN, WF_BARE)],
-  // What main's reader before this change read instead: the pull request that added the index, merged at MERGED_AT.
   pull: { merged_at: MERGED_AT, base: { ref: 'main' } },
 };
-// A merge base no test's clock reaches as stale, unless a test plants one.
 const FRESH_BASE = '2999-01-01T00:00:00Z';
-// The window's bounds and the merge base, for the fake APIs below: undefined when the path is something else.
 const indexApi = (index, path, base = FRESH_BASE) => {
   const [p, qs = ''] = path.split('?');
   if (/\/pulls\/\d+$/.test(p)) return index.pull;
@@ -275,7 +242,6 @@ const indexApi = (index, path, base = FRESH_BASE) => {
   if (/\/compare\/main\.\.\.[0-9a-f]{40}$/.test(p)) return { merge_base_commit: { commit: { committer: { date: base } } } };
   return undefined;
 };
-// The window's single list: every pull_request_target run created before MERGED_AT plus the margin.
 const WINDOW = `event=pull_request_target&created=<${new Date(Date.parse(MERGED_AT) + INDEX_MARGIN_MS).toISOString().replace('.000Z', 'Z')}`;
 const fakeApi = ({ lists = {}, totals = {}, artifacts = {}, byId = {}, trees = {}, index = INDEX, base, pages = {} } = {}) => {
   const asked = [];
@@ -288,7 +254,6 @@ const fakeApi = ({ lists = {}, totals = {}, artifacts = {}, byId = {}, trees = {
     const bound = indexApi(index, path, base);
     if (bound !== undefined) return bound;
     const [p, qs = ''] = path.split('?');
-    // `pages` plants a malformed answer for one list, keyed as `lists` and `artifacts` are.
     const key = p.endsWith('/actions/artifacts')
       ? new URLSearchParams(qs).get('name')
       : decodeURIComponent(qs.replace(/&per_page=.*$/, ''));
@@ -317,8 +282,6 @@ const TREE = 'e'.repeat(40);
 const REPO_WIDE = /\/runs\?event=pull_request_target&per_page=/;
 
 test('fails (planted): a FAIL pushed again as a new branch and pull request, same tree', async () => {
-  // The seal's own reader (readReviewRuns) must find the FAIL on feat-1 when sealing NEXT on feat-2, then the verdict
-  // stands. The FAIL is in none of the lists keyed to NEXT or feat-2: only the tree index names its run.
   const failed = run({
     id: 1,
     head_sha: OLDER,
@@ -349,7 +312,6 @@ test('fails (planted): a FAIL pushed again as a new branch and pull request, sam
   assert.deepEqual([v.ok, v.state], [false, 'fail'], v.why);
   assert.match(v.why, /same tree/);
   assert.equal(api.asked.filter((p) => REPO_WIDE.test(p)).length, 0, 'never the every-branch list');
-  // A run from before the index (no artifact), on another branch with the same tree, is read from the closed window.
   const early = fakeApi({
     lists: { [`head_sha=${NEXT}`]: [passed], 'event=pull_request_target&branch=feat-2': [passed], [WINDOW]: [failed] },
     trees: { [NEXT]: TREE },
@@ -357,14 +319,11 @@ test('fails (planted): a FAIL pushed again as a new branch and pull request, sam
   const old = await readReviewRuns('INTAFACED/intafaced', NEXT, 't', 'feat-2', early.get);
   const w = await ciReviewVerdict({ sha: NEXT, base: 'main', runs: old, attempts: async (r) => r.jobs, tree: async () => TREE });
   assert.deepEqual([w.ok, w.state], [false, 'fail'], w.why);
-  // A list cut short (more runs than were read) fails closed.
   const short = async (p) => indexApi(INDEX, p) ?? { total_count: 1500, workflow_runs: [] };
   await assert.rejects(readReviewRuns('INTAFACED/intafaced', NEXT, 't', 'feat-2', short), /not whole/);
 });
 
 test('passes (planted, #7132 finding 2): over 1,000 review runs in the repository and few on the head', async () => {
-  // 1,500 pull_request_target runs on other heads and trees. Main's reader before this change listed them all and threw
-  // past 10 pages, so every seal that needed a review failed closed for good. The head's own lists are small.
   const crowd = Array.from({ length: 1500 }, (_, i) =>
     run({
       id: 1000 + i,
@@ -403,28 +362,20 @@ test("fails closed (planted): a short or unreadable read of the head's own lists
   const base = { [`head_sha=${NEXT}`]: [mine], 'event=pull_request_target&branch=feat-2': [mine] };
   const read = (over) =>
     readReviewRuns('INTAFACED/intafaced', NEXT, 't', 'feat-2', fakeApi({ lists: base, trees: { [NEXT]: TREE }, ...over }).get);
-  // The control reads whole.
   assert.equal((await read({})).length, 1);
-  // The head's list says 3 runs and gives 1.
   await assert.rejects(read({ totals: { [`head_sha=${NEXT}`]: 3 } }), /head_sha=.*1 of 3 read, not whole/);
-  // The head's list has more than GitHub lists for a filter.
   const many = Array.from({ length: 1001 }, (_, i) => run({ id: 10 + i }));
   await assert.rejects(read({ lists: { ...base, [`head_sha=${NEXT}`]: many } }), /head_sha=.*more than 1,000/);
-  // The branch's list, the closed window and the tree index are held to the same.
   await assert.rejects(read({ totals: { 'event=pull_request_target&branch=feat-2': 2 } }), /branch=feat-2.*not whole/);
   await assert.rejects(read({ totals: { [WINDOW]: 5 } }), /created=.*not whole/);
   await assert.rejects(read({ totals: { [reviewIndexName(TREE)]: 4 } }), /tree index .*0 of 4 read, not whole/);
-  // The head's tree can't be read: no index lookup is possible, so the seal fails.
   await assert.rejects(read({ trees: {} }), /tree of .* could not be read/);
-  // Without a branch the head's list is still read whole, and still fails closed.
   const noBranch = fakeApi({ lists: base, totals: { [`head_sha=${NEXT}`]: 2 }, trees: { [NEXT]: TREE } });
   await assert.rejects(readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, noBranch.get), /not whole/);
 });
 
 test('the tree index only points: a planted or stale entry adds no verdict', async () => {
   const mine = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
-  // An artifact of the index's name from another workflow's run, one naming a FAIL on other code, and one whose name
-  // only starts the same.
   const forged = run({
     id: 4,
     path: '.github/workflows/forged.yml',
@@ -448,8 +399,6 @@ test('the tree index only points: a planted or stale entry adds no verdict', asy
 });
 
 test("fails closed (planted, #7146 review finding 4): a malformed page or a run the index or window names but GitHub won't give back", async () => {
-  // Main's reader before this read `{}`, null or a page with no count as an empty, whole list, and dropped a named run
-  // it couldn't read: either hid a FAIL while the head's PASS stood.
   const mine = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
   const sameCode = run({ id: 6, head_sha: OLDER, head_commit: { tree_id: TREE }, jobs: [[reviewJob(OLDER, 'failure')]] });
   const name = reviewIndexName(TREE);
@@ -469,14 +418,10 @@ test("fails closed (planted, #7146 review finding 4): a malformed page or a run 
   for (const q of [`head_sha=${NEXT}`, 'event=pull_request_target&branch=feat-2', WINDOW])
     for (const bad of [{}, null, { total_count: 0 }])
       await assert.rejects(read({ pages: { [q]: bad } }), /(no readable|not a list)/, `${q} ${JSON.stringify(bad)}`);
-  // The index names a run GitHub answers 404 for: unreadable, not foreign. The same tree's FAIL is never dropped.
   await assert.rejects(read({ artifacts: { [name]: [{ name, workflow_run: { id: 7 } }] } }), /run 7 .*could not be read/);
-  // A closed window's run on this code that can't be read again by id: unreadable, not skipped.
   const closed = () => Date.parse(MERGED_AT) + INDEX_MARGIN_MS + 1;
   const gone = fakeApi({ lists: { ...lists, [WINDOW]: [sameCode] }, byId: { 6: { id: 'x' } }, trees: { [NEXT]: TREE } });
   await assert.rejects(readReviewRuns('INTAFACED/intafaced', NEXT, 't', 'feat-2', gone.get, closed), /run 6 .*could not be read/);
-  // Deleted after this seal listed the window: a fresh listing no longer has it, so the seal reads on (its verdict went
-  // with it, as when a run is deleted from any list) instead of failing every later poll. Still listed: fails closed.
   const windowLists = { ...lists, [WINDOW]: [sameCode] };
   const ids = { 6: sameCode };
   const deleted = fakeApi({ lists: windowLists, byId: ids, trees: { [NEXT]: TREE } });
@@ -492,8 +437,6 @@ test("fails closed (planted, #7146 review finding 4): a malformed page or a run 
 });
 
 test("fails (planted, #7146 review finding 3): one reader checks two heads, and the second head's FAIL in the closed window stands", async () => {
-  // One reader may read two heads (a seal process keeps its caches per reader). Main's reader kept the closed window
-  // filtered by the first head's tree, so a FAIL on the second head's code was gone when the second head was read.
   const TREE_B = 'c'.repeat(40);
   const HEAD_B = '1'.repeat(40);
   const a = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
@@ -517,8 +460,6 @@ test("fails (planted, #7146 review finding 3): one reader checks two heads, and 
 });
 
 test('fails closed (planted, #7146 review finding 1): a head whose merge base is older than the tree index keeps a FAIL', async () => {
-  // A FAIL's index artifact expires with GitHub's artifact retention. Asking again with the same diff on the same code
-  // needs a merge base that old, so such a head fails closed and is told to update its branch. Main's reader passed it.
   const mine = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
   const name = reviewIndexName(TREE);
   const now = () => Date.parse('2027-03-01T00:00:00Z');
@@ -541,14 +482,10 @@ test('fails closed (planted, #7146 review finding 1): a head whose merge base is
   assert.equal(INDEX_KEEP_MS, 90 * 86_400_000);
   assert.equal((await read(daysAgo(89))).length, 1, 'a base inside the default 90 days reads');
   await assert.rejects(read(daysAgo(91)), /merge base with main .* older than the 90 days .*Update the branch/);
-  // The head's own index shows a shorter retention (30 days): that is how long a FAIL's index lasts.
   const own = [{ name, workflow_run: { id: 3 }, created_at: daysAgo(1), expires_at: new Date(now() + 29 * 86_400_000).toISOString() }];
   assert.equal((await read(daysAgo(29), own)).length, 1);
   await assert.rejects(read(daysAgo(31), own), /older than the 30 days/);
-  // An unreadable merge base fails closed.
   await assert.rejects(read('not a date'), /merge base of .* could not be read/);
-  // An artifact of the index's name with a 1-day retention, from another workflow's run or a fork's, sets nothing: it
-  // can't lock a tree's seal (only a CI review run here sets the retention).
   const forged = run({ id: 4, path: '.github/workflows/forged.yml', event: 'push', head_sha: OLDER });
   const short = (workflow_run) => ({ name, workflow_run, created_at: daysAgo(1), expires_at: new Date(now()).toISOString() });
   const planted = [...own, short({ id: 4 }), short({ id: 5, repository_id: 1, head_repository_id: 2 })];
@@ -560,16 +497,12 @@ test('fails closed (planted, #7146 review finding 1): a head whose merge base is
     base: daysAgo(20),
   });
   assert.equal((await readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, api.get, now)).length, 1);
-  // A head too stale fails before any run list is read.
   const early = fakeApi({ lists: { [`head_sha=${NEXT}`]: [mine] }, trees: { [NEXT]: TREE }, base: daysAgo(91) });
   await assert.rejects(readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, early.get, now), /merge base/);
   assert.ok(!early.asked.some((p) => p.includes('/runs?') || p.includes('/artifacts')), 'no list read for a stale head');
 });
 
 test('reads whole (planted, #7146 review finding 6): over 1,000 in two seconds, and ten full pages are never whole', async () => {
-  // Main's reader wouldn't split a two-second slice, so a window holding over 1,000 runs in two seconds failed every seal
-  // for good. Ten full pages stay "more than GitHub lists" even when the count says 1,000 (#7152 CI review: GitHub may
-  // cap the count too), so a window that big is sliced and a head's own list that big fails closed.
   const mine = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
   const thousand = Array.from({ length: 1000 }, (_, i) => run({ id: 10 + i, head_sha: NEXT, head_commit: { tree_id: TREE } }));
   await assert.rejects(
@@ -582,8 +515,6 @@ test('reads whole (planted, #7146 review finding 6): over 1,000 in two seconds, 
     ),
     /head_sha=.*more than 1,000/,
   );
-  // 1,500 runs in two seconds just before the window ends (900 in the first, 600 in the second), on other code, and a
-  // FAIL on this code among them.
   const end = Date.parse(MERGED_AT) + INDEX_MARGIN_MS;
   const t0 = Math.floor(end / 1000) * 1000 - 2000;
   const burst = Array.from({ length: 1500 }, (_, i) =>
@@ -595,7 +526,6 @@ test('reads whole (planted, #7146 review finding 6): over 1,000 in two seconds, 
       jobs: [[reviewJob(OLDER, i === 1200 ? 'failure' : 'success')]],
     }),
   );
-  // `cap` plants a GitHub that reports at most that many in total_count and lists no more than ten pages.
   const reader =
     (cap = Infinity) =>
     async (path) => {
@@ -616,7 +546,6 @@ test('reads whole (planted, #7146 review finding 6): over 1,000 in two seconds, 
       }
       return { total_count: Math.min(list.length, cap), workflow_runs: n > 10 ? [] : list.slice((n - 1) * 100, n * 100) };
     };
-  // The FAIL is run 6200, past the first 1,000: a GitHub that caps the count at 1,000 must not make ten pages look whole.
   for (const cap of [Infinity, 1000]) {
     const runs = await readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, reader(cap), () => end - 1);
     assert.deepEqual(runs.map((r) => r.id).sort(), [3, 6200], `count capped at ${cap}`);
@@ -626,8 +555,6 @@ test('reads whole (planted, #7146 review finding 6): over 1,000 in two seconds, 
 });
 
 test('the window before the index is read in time slices past 1,000, whole or not at all', async () => {
-  // 1,250 pull_request_target runs before the index went live (a busy few hours before it merged): one list can't hold
-  // them, so the reader halves the window until each slice can, and the FAIL on another branch with this tree is found.
   const born = Date.parse(BORN);
   const crowd = Array.from({ length: 1250 }, (_, i) =>
     run({
@@ -671,7 +598,7 @@ test('the window before the index is read in time slices past 1,000, whole or no
     return { get, asked };
   };
   const api = sliced();
-  const open = () => Date.parse(MERGED_AT); // before the window's end: it is still read on every poll
+  const open = () => Date.parse(MERGED_AT);
   const runs = await readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, api.get, open);
   assert.equal(runs.length, 2, "the 1,250 runs on other code are dropped; the FAIL on this tree and the head's run stay");
   const v = await ciReviewVerdict({
@@ -682,7 +609,6 @@ test('the window before the index is read in time slices past 1,000, whole or no
     tree: async (s) => (s === NEXT || s === OLDER ? TREE : 'f'.repeat(40)),
   });
   assert.deepEqual([v.ok, v.state], [false, 'fail'], v.why);
-  // Read once per seal: a second poll with the same reader doesn't read the window again.
   const before = api.asked.length;
   await readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, api.get, open);
   const again = api.asked.slice(before);
@@ -691,7 +617,6 @@ test('the window before the index is read in time slices past 1,000, whole or no
     again.some((p) => p.includes('created=')),
     'the window is read again on every poll, so a re-run in it is seen',
   );
-  // A slice read short (it lists more than it gives) fails closed.
   await assert.rejects(readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, sliced(1).get, open), /created=.*\.\..*not whole/);
 });
 
@@ -701,7 +626,6 @@ test('the tree index fails closed past 1,000 entries, keeps pointing when expire
   const forged = run({ id: 4, path: '.github/workflows/forged.yml', event: 'push', head_sha: OLDER });
   const name = reviewIndexName(TREE);
   const lists = { [`head_sha=${NEXT}`]: [mine] };
-  // An expired entry still names its run, so the FAIL on the same code stands.
   const expired = fakeApi({
     lists,
     artifacts: { [name]: [{ name, expired: true, workflow_run: { id: 6 } }] },
@@ -711,7 +635,6 @@ test('the tree index fails closed past 1,000 entries, keeps pointing when expire
   const runs = await readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, expired.get);
   const v = await ciReviewVerdict({ sha: NEXT, base: 'main', runs, attempts: async (r) => r.jobs, tree: async () => TREE });
   assert.deepEqual([v.ok, v.state], [false, 'fail'], v.why);
-  // A planted entry from another workflow is read once per seal, not on every poll.
   const planted = fakeApi({
     lists,
     artifacts: { [name]: [{ name, workflow_run: { id: 4 } }] },
@@ -720,7 +643,6 @@ test('the tree index fails closed past 1,000 entries, keeps pointing when expire
   });
   for (let poll = 0; poll < 3; poll++) await readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, planted.get);
   assert.equal(planted.asked.filter((p) => p.endsWith('/actions/runs/4')).length, 1);
-  // More than 1,000 entries for one tree (a flood of planted artifacts) can't be read whole: that seal fails closed.
   const flood = Array.from({ length: 1001 }, (_, i) => ({ name, workflow_run: { id: 5000 + i } }));
   await assert.rejects(
     readReviewRuns(
@@ -739,7 +661,6 @@ test("the window ends when main's workflow last began to index, from its history
   const lists = { [`head_sha=${NEXT}`]: [mine] };
   const bounds = await readIndexLive('o/r', 't', fakeApi().get);
   assert.deepEqual(bounds, { start: Date.parse(BORN), end: Date.parse(MERGED_AT) + INDEX_MARGIN_MS, open: false });
-  // A FAIL on the same tree from a run made before the index went live, on another branch, with no index: in the window.
   const before = run({
     id: 8,
     head_sha: OLDER,
@@ -757,9 +678,6 @@ test("the window ends when main's workflow last began to index, from its history
   const v = await ciReviewVerdict({ sha: NEXT, base: 'main', runs, attempts: async (r) => r.jobs, tree: async () => TREE });
   assert.deepEqual([v.ok, v.state], [false, 'fail'], v.why);
 
-  // Finding 2 (planted): the index step reverted at 09:00, restored at 2026-11-06T09:00. A FAIL made on 5 Nov, while
-  // main's workflow didn't index, has no artifact. Main's reader closed the window at the first merge plus the margin
-  // (13:00 on 4 Nov) and missed it; the window now ends at the restore plus the margin.
   const RESTORED = '2026-11-06T09:00:00Z';
   const reverted = { ...INDEX, commits: [version(4, RESTORED, WF), version(3, '2026-11-04T09:00:00Z', WF_BARE), ...INDEX.commits] };
   assert.deepEqual(await readIndexLive('o/r', 't', fakeApi({ index: reverted }).get), {
@@ -786,10 +704,6 @@ test("the window ends when main's workflow last began to index, from its history
   const g = await ciReviewVerdict({ sha: NEXT, base: 'main', runs: got, attempts: async (r) => r.jobs, tree: async () => TREE });
   assert.deepEqual([g.ok, g.state], [false, 'fail'], g.why);
 
-  // #7152 CI review: the time is the pull request's merged_at, GitHub's record, never a committer date an author set.
-  // A version committed (author-set) at 07:00 but merged at 10:00 ends the window at 10:00 plus the margin. A version
-  // that isn't a pull request's merge into main by GitHub (a merge commit's side, a direct push, no pull request found)
-  // leaves the window open.
   const late = { ...INDEX, commits: [version(2, '2026-11-04T10:00:00Z', WF, { committed: MERGED_AT }), INDEX.commits[1]] };
   assert.deepEqual(await readIndexLive('o/r', 't', fakeApi({ index: late }).get), {
     start: Date.parse(BORN),
@@ -806,8 +720,6 @@ test("the window ends when main's workflow last began to index, from its history
     const index = { ...INDEX, commits: [version(2, MERGED_AT, WF, odd), INDEX.commits[1]] };
     assert.deepEqual(await readIndexLive('o/r', 't', fakeApi({ index }).get), { start: Date.parse(BORN), open: true }, JSON.stringify(odd));
   }
-  // Main's newest workflow doesn't index (reverted now, or the file deleted): the window stays open up to now, so a FAIL
-  // made after the first merge, outside any index, is still read. Never a lock, never a miss.
   const later = run({
     id: 9,
     head_sha: OLDER,
@@ -830,14 +742,11 @@ test("the window ends when main's workflow last began to index, from its history
     });
     assert.deepEqual([w.ok, w.state], [false, 'fail'], w.why);
   }
-  // The history is read newest first and stops at the first version without the index: one content read per edit
-  // since it went live, never the whole history.
   const long = { ...INDEX, commits: [...INDEX.commits, ...Array.from({ length: 300 }, (_, i) => version(100 + i, BORN, WF_BARE))] };
   const walked = fakeApi({ index: long });
   await readIndexLive('o/r', 't', walked.get);
   assert.equal(walked.asked.filter((p) => p.includes('/contents/')).length, 2);
   assert.equal(walked.asked.filter((p) => p.includes('/commits?')).length, 1);
-  // The workflow's start, its history or a version's date unreadable: fails closed.
   const read = (index) =>
     readReviewRuns('INTAFACED/intafaced', NEXT, 't', undefined, fakeApi({ lists, trees: { [NEXT]: TREE }, index }).get);
   await assert.rejects(read({ ...INDEX, workflow: {} }), /no readable created_at/);
@@ -849,7 +758,6 @@ test("the window ends when main's workflow last began to index, from its history
   );
 });
 
-// readIndexLive's GraphQL read (project-state#3718): the same versions as the REST walk's, from INDEX_HISTORY_QUERY's pages.
 const fakeGraph = (index, { size = 20, fail = null } = {}) => {
   const asked = [];
   const graph = async (query, vars) => {
@@ -894,7 +802,6 @@ test("the window's end read by GraphQL is the REST walk's, in one read instead o
     ),
     bare: { ...INDEX, commits: [version(5, '2026-11-04T08:30:00Z', WF_BARE), ...INDEX.commits] },
     deleted: { ...INDEX, commits: [version(5, '2026-11-04T08:30:00Z', null), ...INDEX.commits] },
-    // 45 indexing versions over three GraphQL pages (main had about 35 by 22 Nov 2026).
     many: {
       ...INDEX,
       commits: [
@@ -912,7 +819,6 @@ test("the window's end read by GraphQL is the REST walk's, in one read instead o
     const api = fakeApi({ index });
     const g = fakeGraph(index);
     assert.deepEqual(await readIndexLive('o/r', 't', api.get, g.graph), want, name);
-    // GraphQL reads none of the per-version REST paths: only the workflow, and one GraphQL read per 20 versions.
     assert.deepEqual(
       api.asked.filter((p) => !p.endsWith('/actions/workflows/ci-review.yml')),
       [],
@@ -920,18 +826,15 @@ test("the window's end read by GraphQL is the REST walk's, in one read instead o
     );
     assert.ok(g.asked.length <= Math.ceil((index.commits.length + 1) / 20), `${name}: ${g.asked.length} GraphQL reads`);
     if (name === 'many') {
-      // The past mistake: two REST reads per edit since the index went live (74 a seal on 22 Nov), against 3 here.
       assert.ok(viaRest >= 2 * 45, `REST walk read ${viaRest}`);
       assert.equal(g.asked.length, 3);
     }
-    // GraphQL unread (a spent GraphQL budget, an error, a cut answer): the REST walk decides, exactly as before.
     for (const broken of [fakeGraph(index, { fail: 'GraphQL: RATE_LIMITED' }).graph, async () => ({ repository: null })]) {
       const back = fakeApi({ index });
       assert.deepEqual(await readIndexLive('o/r', 't', back.get, broken), want, name);
       assert.equal(back.asked.filter((p) => p.includes('/commits?')).length, rest.asked.filter((p) => p.includes('/commits?')).length);
     }
   }
-  // A version's text GraphQL cut short, or its pull requests unreadable, is never read as an answer: REST decides.
   const cut = fakeGraph(INDEX).graph;
   const truncated = async (q, v) => {
     const d = await cut(q, v);
@@ -952,7 +855,6 @@ test('a closed window is read once per seal, and its runs on this code again by 
   const mine = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
   const same = run({ id: 8, head_sha: OLDER, head_commit: { tree_id: TREE }, jobs: [[reviewJob(OLDER, 'success')]] });
   const other = run({ id: 9, head_sha: 'f'.repeat(40), head_commit: { tree_id: 'f'.repeat(40) }, jobs: [] });
-  // Re-run while the seal polls: attempt 2 of run 8 FAILs. The by-id read sees it.
   const rerun = { ...same, run_attempt: 2, jobs: [[reviewJob(OLDER, 'success')], [reviewJob(OLDER, 'failure')]] };
   const byId = { 8: same };
   const api = fakeApi({ lists: { [`head_sha=${NEXT}`]: [mine], [WINDOW]: [same, other] }, byId, trees: { [NEXT]: TREE } });
@@ -1007,14 +909,10 @@ test('the review job indexes its head before it reviews, and a re-run keeps the 
   assert.match(step, /if-no-files-found: error/);
   assert.match(step, /overwrite: \$\{\{ steps\.index\.outputs\.expired == 'true' \}\}/);
   assert.doesNotMatch(step, /continue-on-error/);
-  // The index step runs on every review, unconditionally, and its failure fails the job before any verdict.
   const own = wf.slice(index, wf.indexOf('\n      - ', index + 1));
   assert.doesNotMatch(own, /\n\s+if:|continue-on-error/);
   assert.match(own, /\n\s+run: node tooling\/ci\/ci-review\.mjs index "\$RUNNER_TEMP\/index"$/);
-  // No other step between the index and the review is conditional or may fail quietly.
   assert.doesNotMatch(wf.slice(index, diff).replace(/if: steps\.index\.outputs\.exists != 'true'/g, ''), /\n\s+if:|continue-on-error/);
-  // The seal reads main's history of this file with the same test (readIndexLive): this copy passes it, a copy
-  // without the index, with the index made conditional or quiet, or with the review moved first, doesn't.
   assert.equal(indexesFirst(wf), true);
   assert.equal(indexesFirst(WF_BARE), false);
   assert.equal(indexesFirst(''), false);
@@ -1027,7 +925,6 @@ test('the review job indexes its head before it reviews, and a re-run keeps the 
   assert.equal(indexesFirst(wf.replace('if-no-files-found: error', 'if-no-files-found: warn')), false);
   const moved = wf.slice(0, index) + wf.slice(diff, verdict) + wf.slice(index, diff) + wf.slice(verdict);
   assert.equal(indexesFirst(moved), false);
-  // The index in a job of its own (the verdict's job could run without it), or an upload that isn't upload-artifact.
   assert.equal(
     indexesFirst(
       wf.replace('      - name: Read the diff\n', '  judge:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Read the diff\n'),
@@ -1035,7 +932,6 @@ test('the review job indexes its head before it reviews, and a re-run keeps the 
     false,
   );
   assert.equal(indexesFirst(wf.replace(/uses: actions\/upload-artifact@[0-9a-f]{40}/, 'run: echo uploaded')), false);
-  // The index's name is read by every later seal: renaming it orphans every FAIL indexed so far, so it is pinned here.
   assert.equal(reviewIndexName(TREE), `ci-review-tree-${TREE}`);
 });
 
@@ -1089,22 +985,17 @@ test("the index step names the head's tree, and keeps an index an earlier attemp
 });
 
 test('fails (planted): a PASS reviewed against a side branch, then the pull request pointed at main', async () => {
-  // The reviewer's case (project-state #1249, comment 6621463311): branch B holds an unreviewed money change M; H = M +
-  // a harmless commit. PR H -> B passes its review (the diff from B is harmless), then is pointed at main.
   const sideBranchPass = run({ pull_requests: [{ number: 7, base: { ref: 'side/b' } }], jobs: [[reviewJob(HEAD, 'success')]] });
   const v = await lookForSignoff({ sha: HEAD, base: 'main', number: 7, io: world([sideBranchPass]) });
   assert.equal(v.ok, false, v.why);
-  // A run that names no pull request (pull_requests empty) is no review of one into main either.
   const unnamed = await lookForSignoff({
     sha: HEAD,
     base: 'main',
     io: world([run({ pull_requests: [], jobs: [[reviewJob(HEAD, 'success')]] })]),
   });
   assert.equal(unnamed.ok, false, unnamed.why);
-  // A pass into main for another pull request number doesn't seal this one.
   const other = await lookForSignoff({ sha: HEAD, base: 'main', number: 8, io: world([run({ jobs: [[reviewJob(HEAD, 'success')]] })]) });
   assert.equal(other.ok, false, other.why);
-  // Control: the same head reviewed into main passes.
   const fresh = await lookForSignoff({
     sha: HEAD,
     base: 'main',
@@ -1148,7 +1039,6 @@ test("starting the seal can't void a PASS: it is a job of its own after the revi
   assert.doesNotMatch(review, /--recheck|rerun-seal|actions: write/, 'the review job neither starts the seal nor can re-run a run');
   const start = wf.slice(wf.indexOf('\n  seal-start:\n'));
   assert.match(start, /\n    needs: \[review, read, after-merge\]\n/);
-  // A step of the review job that failed would void its PASS; a job of its own can't (planted: the step that did).
   const read = (job) =>
     ciReviewVerdict({ sha: HEAD, base: 'main', number: 7, runs: [run({ jobs: [[job]] })], attempts: async (r) => r.jobs });
   const stepFailed = { ...reviewJob(HEAD, 'success'), conclusion: 'failure' };
@@ -1167,7 +1057,6 @@ test("fails: a branch's own copy of the workflow, or another workflow, can't sea
     });
     assert.equal(v.ok, false, JSON.stringify(over));
   }
-  // A job of another name, or a passing job whose Verdict step was skipped, doesn't count.
   const renamed = { ...reviewJob(HEAD, 'success'), name: 'CI review (forged)' };
   const skipped = reviewJob(HEAD, 'success');
   skipped.steps[1].conclusion = 'skipped';
@@ -1212,7 +1101,6 @@ test('a fork pull request is no in-repo review', () => {
 
 test('the generated map reaches the reviewer as every entry it adds, removes or changes; everything else stays whole (#7624: 648976 bytes)', () => {
   const MAP = 'tooling/ci/journey-reach-map.json';
-  // The map's real shape: journeys is a list, and services, packages and customer hold indices into it.
   const files = (ix) => Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`apps/customer/src/f${i}.tsx`, ix]));
   const big = files([0]);
   const old = {
@@ -1237,7 +1125,6 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
   const out = summarizeGenerated(diff);
   assert.ok(Buffer.byteLength(out) < 2_000);
   assert.ok(out.startsWith(code) && out.endsWith(code), 'the code around it is kept byte for byte');
-  // Every change is there, readable: the money entry, the journey narrowed and the one added, the chunk re-pointed.
   for (const line of [
     'index 1..2 100644',
     '+ "money"[] "packages/venue-hyperliquid"',
@@ -1251,7 +1138,6 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
     out,
     /summarised by the CI review job from its old and new lines: every entry added \(\+\), removed \(-\) or changed \(~\), 5 in all; services, packages and customer list journeys by file name, not index; paths of one section that gain and lose exactly the same entries are one ~ line naming every such path\]/,
   );
-  // Planted: a dropped money entry shows as one, and so does a journey taken off the full list.
   const fullBefore = { ...now, full: { 'J-a.pw.mjs': 'partial' } };
   assert.ok(
     summarizeGenerated(section(MAP, MAP, fullBefore, { ...now, full: {} }))
@@ -1259,7 +1145,6 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
       .includes('- "full"."J-a.pw.mjs" "partial"'),
   );
   assert.ok(summarizeGenerated(section(MAP, MAP, now, old)).includes('- "money"[] "packages/venue-hyperliquid"'));
-  // Planted: the same text under any other path, or renamed into or out of the map's path, stays whole.
   for (const [a, b] of [
     ['tooling/ci/journey-reach-map.mjs', 'tooling/ci/journey-reach-map.mjs'],
     ['tooling/ci/other.json', MAP],
@@ -1269,23 +1154,19 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
     const d = section(a, b, old, now);
     assert.equal(summarizeGenerated(d), d, `${a} -> ${b} stays whole`);
   }
-  // Planted: anything but one old and one new JSON line stays whole (and so FAILs on size when large).
   const extra = mapPart.replace('\n+{', '\n+// hi\n+{');
   assert.equal(summarizeGenerated(extra), extra, 'a third line');
   const notJson = mapPart.replace('\n+{', '\n+{oops');
   assert.equal(summarizeGenerated(notJson), notJson, 'not JSON');
   const twoHunks = mapPart + '@@ -5 +5 @@\n-x\n+y\n';
   assert.equal(summarizeGenerated(twoHunks), twoHunks, 'a second hunk');
-  // Planted: a summary no smaller than the section stays whole.
   const tiny = section(MAP, MAP, { v: 1 }, { v: 2 });
   assert.equal(summarizeGenerated(tiny), tiny);
-  // Journeys are compared by name: a journey added at the front shifts every index, yet only real changes show.
   const named = { v: 1, journeys: ['J-b.pw.mjs'], services: { 'services/svc-bank': [0] }, customer: big };
   const shifted = { v: 1, journeys: ['J-a.pw.mjs', 'J-b.pw.mjs'], services: { 'services/svc-bank': [1] }, customer: files([1]) };
   const moved = summarizeGenerated(section(MAP, MAP, named, shifted)).split('\n');
   assert.ok(moved.includes('+ "journeys"[] "J-a.pw.mjs"'));
   assert.equal(moved.filter((l) => /^[+~-] /.test(l)).length, 1, 'only the added journey: svc-bank and every file still reach J-b');
-  // Planted (CI review on aac2749d, finding 1): an order change shows even when an entry is also added.
   const reordered = summarizeGenerated(
     section(MAP, MAP, old, {
       ...old,
@@ -1301,8 +1182,6 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
   );
   assert.deepEqual(jsonChanges(['a', 'b'], ['b', 'a', 'c']), ['+ (root)[] "c"', '~ (root): order or repeats ["a","b"] -> ["b","a","c"]']);
   assert.deepEqual(jsonChanges(['a'], ['a', 'a', 'c']), ['+ (root)[] "c"', '~ (root): order or repeats ["a"] -> ["a","a","c"]']);
-  // Planted (finding 2): an index that isn't a whole number in range, or a journeys list with a repeated name, keeps the
-  // map whole: "0" and 0 never read as the same journey.
   for (const odd of [
     { ...now, services: { 'services/svc-tax': ['1'] } },
     { ...now, services: { 'services/svc-tax': [2] } },
@@ -1312,13 +1191,11 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
     const d = section(MAP, MAP, old, odd);
     assert.equal(summarizeGenerated(d), d, JSON.stringify(odd.services ?? odd.journeys));
   }
-  // A new or deleted map shows whole: its summary would be the whole file again, never smaller.
   const small = section(MAP, MAP, { v: 1 }, { v: 1, money: ['services/svc-ops'] });
   const created = small.replace(/\n-\{.*\n\\ No newline at end of file/, '');
   assert.equal(summarizeGenerated(created), created);
   const deleted = small.replace(/\n\+\{.*\n\\ No newline at end of file/, '');
   assert.equal(summarizeGenerated(deleted), deleted);
-  // A diff with no generated file is returned unchanged, and an empty one stays empty; the prompt adds no rule line.
   assert.equal(summarizeGenerated(code), code);
   assert.equal(summarizeGenerated(''), '');
   assert.equal(
@@ -1327,10 +1204,7 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
   );
 });
 
-// ── Images given to the review (the look gate's pictures, look-pictures.mjs) ─────────────────────────────────────────
-
 const BASE = 'e'.repeat(40);
-/** A PNG's bytes as far as the reader looks: the signature, an IHDR header with its size, and a tag to tell them apart. */
 const png = (tag, { width = 390, height = 844, pad = 0 } = {}) => {
   const head = Buffer.alloc(24);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head, 0);
@@ -1367,9 +1241,7 @@ test("the stream input: the prompt first, then each image after a label of facts
   assert.deepEqual(c[2], { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } });
   assert.equal(c[4].source.data, 'REVG');
   assert.equal(c[5].text, REVIEW_ASK);
-  // The label states facts and gives the reviewer no rule.
   for (const b of [c[1], c[3]]) assert.doesNotMatch(b.text, /\b(must|should|ignore|judge|not yours|do not|don't)\b/i);
-  // The workflow asks the same thing without images, so the two calls ask alike.
   const { readFileSync } = await import('node:fs');
   const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
   assert.ok(wf.includes(`"${REVIEW_ASK}"`));
@@ -1420,7 +1292,6 @@ test('a review-only call with images: input.jsonl carries prompt.txt whole, and 
   assert.equal(content[0].text, prompt);
   assert.equal(content[2].source.data, images[0].data);
   const result = (o) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: o });
-  // The JSON answer file is not read for a streamed call: without answer.jsonl there is no verdict.
   fs.writeFileSync(path.join(dir, 'answer.json'), result({ verdict: 'PASS', findings: [] }));
   assert.match(readVerdicts(dir).why, /no answer\.jsonl/);
   fs.writeFileSync(
@@ -1434,12 +1305,10 @@ test('a review-only call with images: input.jsonl carries prompt.txt whole, and 
     `${result({ verdict: 'PASS', findings: [] })}\n${result({ verdict: 'PASS', findings: [] })}\n`,
   );
   assert.equal(readVerdicts(dir).ok, false, 'two result lines: no verdict');
-  // No images: no input.jsonl, and the JSON answer is read as before.
   const plain = await inputs([]);
   assert.ok(!fs.existsSync(path.join(plain.dir, 'input.jsonl')));
   fs.writeFileSync(path.join(plain.dir, 'answer.json'), result({ verdict: 'PASS', findings: [] }));
   assert.equal(readVerdicts(plain.dir).ok, true);
-  // A diff too large is a FAIL without the call, images or not.
   const big = `${docs}${'+x\n'.repeat(Math.ceil(MAX_DIFF_BYTES / 3) + 10)}`;
   const large = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-review-images-'));
   await writeReviewInputs(large, {
@@ -1469,8 +1338,6 @@ test('the Review step streams the call only when input.jsonl exists, and runs as
   assert.match(streamed, /< "\$dir\/input\.jsonl" > "\$dir\/answer\.jsonl"/);
   assert.doesNotMatch(streamed, /Review the pull request in the input/, 'no prompt argument with a stream input');
   assert.match(plain, /--output-format json --json-schema "\$schema"/);
-  // Each part's prompt into its own answer: the first in "$dir", the others in "$dir/parts/<n>" (splitDiff), and every
-  // call's exit read, so a part that fails ends the step like the one call did.
   assert.match(plain, /for part in "\$dir" "\$dir"\/parts\/\*; do\n\s+\[ -f "\$part\/prompt\.txt" \] \|\| continue\n\s+ask "\$part" &\n/);
   assert.match(plain, /ask\(\) \{\n\s+schema="\$\(cat "\$1\/schema\.json"\)"\n/);
   assert.match(
@@ -1478,12 +1345,9 @@ test('the Review step streams the call only when input.jsonl exists, and runs as
     /< "\$1\/prompt\.txt" > "\$1\/answer\.json" 2> "\$1\/answer\.json\.stderr" \|\| rc=\$\?\n\s+usage "\$1\/answer\.json"\n\s+return "\$rc"\n/,
   );
   assert.match(plain, /wait "\$\{pids\[\$i\]\}" \|\| rc=\$\?\n\s+\[ "\$rc" = 0 \] && continue\n/);
-  // A failed part: a spare key only for a key failure, each spare once, and any other failure ends the step as one call
-  // did (reviewer-error.test.mjs runs each case).
   assert.match(plain, /other_key "\$p\/answer\.json" "\$rc" \|\| failed "\$p\/answer\.json" "\$rc"\n/);
   assert.match(plain, /--key\)" = other \] \|\| failed "\$p\/answer\.json" "\$rc"\n/);
   assert.match(plain, /rc=0\n\s+ask "\$p" \|\| rc=\$\?\n\s+done\n/);
-  // The same pinned model and effort either way.
   const pinned = (part) => /--model \S+ --effort \S+/.exec(part)?.[0];
   assert.ok(pinned(streamed) && pinned(streamed) === pinned(plain));
   for (const part of [streamed, plain]) {
@@ -1494,16 +1358,6 @@ test('the Review step streams the call only when input.jsonl exists, and runs as
   assert.match(step, /\n {10}fi\n {10}node "\$GITHUB_WORKSPACE\/tooling\/ci\/ci-review\.mjs" read "\$dir"\n/);
 });
 
-/**
- * Every reviewer call in ci-review.yml (each run of the pinned CLI from `node_modules/.bin/`, or through npx, with the
- * lines its trailing backslashes continue), with what is
- * wrong with its tools: the only tools are Read, Grep and Glob, confined to the default branch's checkout
- * (`--restricted`, `dontAsk`, no prompts, the one `--add-dir`), with the denies, the caps and no settings or MCP servers,
- * and nothing that adds a tool, a setting, a directory or a way past the permission check. (Failure it prevents: the
- * review runs on pull_request_target with the review key in its environment and its answer in a public log, so a call
- * that gained Bash, Write or a read outside the checkout could be steered by a diff into printing a secret; Nino's
- * guide, 10 Nov 2026, honesty gap 4.)
- */
 function reviewerCallFaults(wf) {
   const lines = wf.split('\n');
   const calls = [];
@@ -1515,8 +1369,6 @@ function reviewerCallFaults(wf) {
   }
   const READ_ONLY = '--tools "Read,Grep,Glob" --restricted --permission-mode dontAsk --permission-prompts none \\';
   const ADD_DIR = '--add-dir "$GITHUB_WORKSPACE" \\';
-  // The proof reader (the third call) also reads the steps' end pictures (step-pictures.mjs, project-state #2693): one
-  // more folder, the one the job names below, holding the journeys run's shards and nothing of the checkout or the key.
   const READ_ADD_DIR = '--add-dir "$GITHUB_WORKSPACE" --add-dir "$pics" \\';
   const PICS = /^ {10}pics="\$HOME\/journey-pictures"$/gm;
   const DENIES =
@@ -1558,8 +1410,6 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
   const { readFileSync } = await import('node:fs');
   const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
   assert.deepEqual(reviewerCallFaults(wf), []);
-  // The tree the tools read is the default branch's: every job checks out only that, without credentials (the review,
-  // the proof read, and since #7731 the seal start).
   const checkouts = wf.match(/- uses: actions\/checkout@/g).length;
   assert.ok(checkouts >= 2, `${checkouts} checkouts`);
   assert.equal(
@@ -1573,9 +1423,11 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
 test('the reviewer-call check fails on each planted fault', async () => {
   const { readFileSync } = await import('node:fs');
   const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
+  // Each fault lands in a reviewer call: the first match from the first call on (the credit caller before it is api-review.test.mjs's).
   const once = (from, to) => {
-    assert.ok(wf.includes(from), from);
-    return wf.replace(from, to);
+    const at = wf.indexOf(from, wf.indexOf('node_modules/.bin/'));
+    assert.ok(at >= 0, from);
+    return wf.slice(0, at) + to + wf.slice(at + from.length);
   };
   const planted = {
     'the old no-tools call': once('--tools "Read,Grep,Glob" --restricted', '--tools "" --restricted'),
@@ -1616,8 +1468,6 @@ test('the reviewer-call check fails on each planted fault', async () => {
   }
 });
 
-/** The steps that run the reviewer CLI whose env lacks the 5-minute cache: each is one call, minutes long, and the 1-hour
- *  cache a subscription writes by default costs $8/M against $5/M, for reads that never come (project-state#4480). */
 function cacheFaults(wf) {
   const steps = wf.split(/\n(?= {6}- (?:name|uses):)/).filter((s) => /node_modules\/\.bin\//.test(s));
   const faults = steps.length === 2 ? [] : [`${steps.length} steps run the reviewer, not the review's and the reader's`];
@@ -1663,7 +1513,6 @@ test('a map rebuilt from new runs groups the paths that gain and lose the same j
     '- "full"."J-c.pw.mjs" "x"',
     '+ "money"[] "packages/venue-hyperliquid"',
   ]);
-  // Planted: a path whose order also changes is never folded into a group; it keeps its own lines.
   const twice = { ...before, customer: { ...before.customer, 'apps/customer/src/f1.tsx': ['J-a.pw.mjs', 'J-b.pw.mjs'] } };
   const reordered = { ...after, customer: { ...after.customer, 'apps/customer/src/f1.tsx': ['J-b.pw.mjs', 'J-a.pw.mjs', 'J-c.pw.mjs'] } };
   const lines = groupedChanges(twice, reordered);
@@ -1674,13 +1523,10 @@ test('a map rebuilt from new runs groups the paths that gain and lose the same j
     lines.join('\n'),
   );
   assert.ok(lines.some((l) => l.startsWith('~ "customer"."apps/customer/src/f1.tsx": order or repeats')));
-  // Planted: a list with a repeat is never grouped, so the repeat can't hide in a set.
   const repeat = { ...after, customer: { ...after.customer, 'apps/customer/src/f1.tsx': ['J-a.pw.mjs', 'J-c.pw.mjs', 'J-c.pw.mjs'] } };
   assert.ok(groupedChanges(before, repeat).includes('+ "customer"."apps/customer/src/f1.tsx"[] "J-c.pw.mjs"'));
-  // Planted: a section added or removed whole, and values that aren't objects, read exactly as jsonChanges writes them.
   assert.deepEqual(groupedChanges({ v: 1 }, { v: 2, s: { a: [1] } }), ['+ "s" {"a":[1]}', '~ "v": 1 -> 2']);
   assert.deepEqual(groupedChanges(null, { v: 1 }), jsonChanges(null, { v: 1 }));
-  // Every grouped line expands back to exactly jsonChanges' lines: nothing is dropped.
   const expand = (ls) =>
     ls.flatMap((l) => {
       const m = /^~ ("[^"]+"): \d+ entries each gain \(\+\) (\[.*?\]) and lose \(-\) (\[.*?\]), nothing else: (\[.*\])$/.exec(l);
@@ -1695,11 +1541,8 @@ test('a map rebuilt from new runs groups the paths that gain and lose the same j
   assert.deepEqual(expand(lines).sort(), jsonChanges(twice, reordered).sort());
 });
 
-// The third FAIL in a row says to stop fixing (ci-review.mjs failStreak, premiseLines; pstack principle-attack-the-premise).
-// Failure it replaces: project-state BUILDER.md's words-only "after three red runs in a row", which builders skipped.
 const hex = (c) => c.repeat(40);
 const job = (verdict, id = 0) => ({ id, name: 'CI review', steps: [{ name: 'Verdict', conclusion: verdict }] });
-// One run per push on the branch, minutes apart; `jobs` per run, every attempt's.
 const branchRun = (id, c, minute, jobs, over = {}) => ({
   id,
   head_sha: hex(c),
@@ -1732,10 +1575,10 @@ test('the first and second FAIL print nothing new; the third does, naming each h
 
 test('a run by hand is no push: a re-run, a second attempt or ready_for_review on one head counts it once', async () => {
   const runs = [
-    branchRun(1, '1', 1, [job('failure'), job('failure')]), // attempt 1 and its re-run by hand
-    branchRun(2, '1', 2, [job('failure')]), // ready_for_review on the same head
+    branchRun(1, '1', 1, [job('failure'), job('failure')]),
+    branchRun(2, '1', 2, [job('failure')]),
     branchRun(3, '2', 3, [job('failure')]),
-    branchRun(4, '9', 4, [job('success')], { event: 'workflow_dispatch' }), // not this workflow's pull_request_target
+    branchRun(4, '9', 4, [job('success')], { event: 'workflow_dispatch' }),
     branchRun(5, '3', 5, []),
   ];
   assert.deepEqual(await streakOf(runs, '3'), ['3', '2', '1'], 'three heads, five runs');
@@ -1750,11 +1593,10 @@ test('a PASS ends the row; a head with no verdict neither counts nor ends it', a
     branchRun(4, '4', 4, []),
   ];
   assert.deepEqual(await streakOf(pass, '4'), ['4', '3']);
-  // A FAIL then a PASS on one head's re-runs: the FAIL stands, as the seal reads it.
   const down = [
     branchRun(1, '1', 1, [job('failure')]),
     branchRun(2, '2', 2, [job('failure')]),
-    branchRun(3, '5', 3, [{ name: 'CI review', steps: [{ name: 'Verdict', conclusion: 'skipped' }] }]), // judge down
+    branchRun(3, '5', 3, [{ name: 'CI review', steps: [{ name: 'Verdict', conclusion: 'skipped' }] }]),
     branchRun(4, '3', 4, []),
   ];
   assert.deepEqual(await streakOf(down, '3'), ['3', '2', '1']);
@@ -1762,7 +1604,7 @@ test('a PASS ends the row; a head with no verdict neither counts nor ends it', a
 
 test("another pull request's runs on the same branch name are not this row", async () => {
   const runs = [
-    branchRun(1, '1', 1, [job('failure')]), // before this pull request opened
+    branchRun(1, '1', 1, [job('failure')]),
     branchRun(2, '2', 2, [job('failure')], { pull_requests: [{ number: 6 }] }),
     branchRun(3, '3', 3, [job('failure')]),
     branchRun(4, '4', 4, []),
@@ -1814,8 +1656,6 @@ test('readStreak reads the branch through GitHub and the logs only from the thir
   assert.deepEqual(await readStreak({ repo: 'o/r', number: 7, ref: 'b', head: hex('9'), get }), [], 'a replay at a head with no FAIL');
 });
 
-// A verdict says what it checked and cleared (ci-review.mjs VERDICT_SCHEMA `cleared`; pstack blast-radius L36). The
-// failure it replaces: a PASS printed "## CI review: PASS on <head>" and nothing else, so no one could tell what it read.
 test('the schema asks for what was cleared; the answer carries it; the log prints it apart from the findings', () => {
   assert.ok(VERDICT_SCHEMA.required.includes('cleared'));
   assert.equal(VERDICT_SCHEMA.properties.cleared.minItems, 1);
@@ -1823,7 +1663,6 @@ test('the schema asks for what was cleared; the answer carries it; the log print
   const pass = readAnswer(ok({ verdict: 'PASS', findings: [], cleared: ['svc-ledger callers of postEntry: none changed'] }));
   assert.equal(pass.verdict, 'PASS');
   assert.deepEqual(pass.cleared, ['svc-ledger callers of postEntry: none changed']);
-  // Told, never judged: an answer without it keeps its verdict.
   const bare = readAnswer(ok({ verdict: 'PASS', findings: [] }));
   assert.equal(bare.verdict, 'PASS');
   assert.deepEqual(bare.cleared, []);
@@ -1833,8 +1672,6 @@ test('the schema asks for what was cleared; the answer carries it; the log print
   assert.deepEqual(findingsInLog(log), ['a.ts:1: item 4: broken'], 'a cleared line is never read back as a finding');
 });
 
-// Where a streak falls (whereTheyFall; pstack principle-attack-the-premise L12). The failure it replaces: the third
-// FAIL listed each head's findings and asked what they share, never which files, steps and heads they land on.
 test('the third FAIL says which files, steps and heads the findings fall on', () => {
   const streak = [
     { sha: hex('3'), findings: ['a.ts:4: item 4: J-cex-spot-01 #2 breaks', 'no place at all'] },

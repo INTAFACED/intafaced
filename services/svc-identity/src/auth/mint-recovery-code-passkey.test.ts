@@ -7,7 +7,6 @@ import { mintRecoveryCodeAfterPasskey, verifiedPasskeyMintsRecoveryCode } from '
 
 const { verifyRecoveryCodeHash } = passwords;
 
-// The shared generator and hash, and the WebAuthn library, watched (each still runs for real).
 vi.mock('./totp.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./totp.js')>();
   return { ...real, generateRecoveryCodes: vi.fn(real.generateRecoveryCodes) };
@@ -21,7 +20,6 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
 });
 
-/** The code a synchronous check refuses with, or null when it passes. */
 function refusalOf(check: () => void): unknown {
   try {
     check();
@@ -131,20 +129,16 @@ describe('mintRecoveryCodeAfterPasskey', () => {
     vi.mocked(passwords.hashRecoveryCode).mockClear();
     const sql = fakeSql({ webauthn_creds: [verified], recovery_code_hashes: ['old-hash'] });
     const minted = await mintRecoveryCodeAfterPasskey(sql, { userId: A });
-    // One code from the shared generator, and the code handed back is the one it made.
     expect(vi.mocked(totp.generateRecoveryCodes).mock.calls).toEqual([[1]]);
     expect(vi.mocked(totp.generateRecoveryCodes).mock.results[0]?.value).toEqual([minted.code]);
-    // The stored hash is the shared salted hashRecoveryCode's, appended to the hashes already held.
     expect(vi.mocked(passwords.hashRecoveryCode).mock.calls).toEqual([[minted.code]]);
     const updated = sql.updates[0] as [string[], string];
     expect(updated[1]).toBe(A);
     expect(updated[0][0]).toBe('old-hash');
     expect(await verifyRecoveryCodeHash(updated[0][1]!, minted.code)).toBe(true);
-    // Its statements are the gate's read and the one update: no challenge is written, no ceremony started.
     expect(sql.statements).toHaveLength(2);
     expect(sql.statements.filter((s) => /insert\s+(into\s+)?challenges/.test(s))).toEqual([]);
     expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
-    // Refused at requireVerifiedPasskey's gate, nothing is generated.
     vi.mocked(totp.generateRecoveryCodes).mockClear();
     for (const creds of [[enrolled], []]) {
       await expect(mintRecoveryCodeAfterPasskey(fakeSql({ webauthn_creds: creds }), { userId: A })).rejects.toMatchObject({

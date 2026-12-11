@@ -1,4 +1,3 @@
-//! `lot-book.inflows.test.ts`, case for case. Every figure here is hand-computed TEST data.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -91,7 +90,6 @@ fn reads(fills: Vec<Fill>, inflows: Vec<InflowLine>, held: &[(&str, &str)]) -> A
     })
 }
 
-/// TEST prices: BTC at 200 on day 5 and 210 on day 6, by the minute candle.
 fn prices() -> Arc<dyn PriceAtTime> {
     fake::prices(|asset, when| {
         Ok((asset == "BTC").then(|| {

@@ -1,10 +1,3 @@
-/**
- * Run one approved TWAP/VWAP/POV parent in paper.
- *
- * Marks an approved (or already paper) parent `paper` using the schedule
- * already on the row. This door never submits, places, or invents a child,
- * never invents a venue, never releases residual, and does not touch matching.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 

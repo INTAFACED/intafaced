@@ -1,36 +1,6 @@
 #!/usr/bin/env node
 /**
- * CONFLICT KEYS — an insert that names one unique key in ON CONFLICT while its table has another.
- *
- * Two requests that insert the same row at once both pass any read before the insert. Postgres then checks the table's
- * unique keys in its own order, and `ON CONFLICT (<columns>)` absorbs a clash only on the key those columns name. When
- * another unique key of the same row is checked first, the loser of the race gets `23505` instead of the winner's row.
- * It happened twice: Buy pressed several times at once (svc-academy, `purchase_key` beside `(course_id, user_id, n)`,
- * #8378 fixed by #8417) and two first deposit-address calls (svc-pay, `(network_id, lower(address))` beside the key
- * the insert named, #8526 fixed by #8792).
- *
- * The check reads every service's unique keys from its migrations (`services/<service>/drizzle/*.sql`, and a Rust
- * crate's `crates/<crate>/migrations/*.sql`, in the order they run) and every `INSERT … ON CONFLICT (<target>)` in that
- * service's code (TypeScript, or the SQL strings in the `.rs` files under the crate's `src/`), and fails an insert when its table has
- * another unique key that the statement does not absorb. A third case showed why both are read: #8907's race survived
- * svc-academy's port to Rust because the check read only `services/` (#11797). An insert absorbs a key when:
- *   - it has no conflict target (`ON CONFLICT DO NOTHING` absorbs every key);
- *   - its target is that key (Postgres uses every unique index the target matches);
- *   - the key holds a column the insert does not write that the database fills with a fresh value (a serial, an
- *     identity or a random uuid default), so two inserts cannot clash on it;
- *   - the file names the key's constraint or index in a string, the way svc-pay's deposits catch `23505` on
- *     `custody_deposit_addresses_network_address_uq` and return the row that won;
- *   - or the statement says why a clash cannot happen: `conflict-keys-ok: <key name> — <reason>` in the statement or
- *     on the line above `INSERT INTO`.
- * An insert whose table the check cannot name (an interpolated table) or cannot find is listed, not failed.
- *
- * The inserts on main when the check landed are listed, each with its verdict (safe and why, or a race with its bug
- * issue), in tooling/ci/conflict-keys-baseline.json. The check fails on a finding that list does not hold, and on an
- * entry no finding matches any more, so the list only shrinks.
- *
- *   node tooling/ci/conflict-keys.mjs            fail on a new unabsorbed key, or a stale baseline entry
- *   node tooling/ci/conflict-keys.mjs --list     also print every insert of this shape, absorbed or not, one per line
- *   node tooling/ci/conflict-keys.mjs --json     the findings as JSON
+ * External: Postgres checks a table's unique keys in its own order, and `ON CONFLICT (<columns>)` absorbs a clash only on the key those columns name, so a clash on another key raises `23505`.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -41,9 +11,6 @@ export const FIX =
   "or catch 23505 on the other key's constraint by name and return the row that won (svc-pay custody/deposits/service.ts); " +
   'if a clash on it truly cannot happen, say why on the statement: `conflict-keys-ok: <key> — <reason>`';
 
-// ─── SQL text ────────────────────────────────────────────────────────────────
-
-/** The SQL with comments blanked (newlines kept), quotes and dollar-quoted bodies left alone. */
 export function stripSqlComments(sql) {
   let out = '';
   let i = 0;
@@ -88,7 +55,6 @@ export function stripSqlComments(sql) {
   return out;
 }
 
-/** Top-level statements of comment-free SQL: split on `;` outside quotes, dollar quotes and parentheses. */
 export function splitStatements(sql) {
   const out = [];
   let depth = 0;
@@ -117,7 +83,6 @@ export function splitStatements(sql) {
   return out.filter(Boolean);
 }
 
-/** Split on commas at parenthesis depth 0 (outside quotes). */
 export function splitTopLevel(text) {
   const out = [];
   let depth = 0;
@@ -138,7 +103,6 @@ export function splitTopLevel(text) {
   return out.filter(Boolean);
 }
 
-/** The text inside the parentheses that open at `open` (an index of `(`), and the index after the closing one. */
 function balanced(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -156,10 +120,8 @@ function balanced(text, open) {
 }
 
 const unquote = (s) => s.trim().replace(/"/g, '');
-/** `pay.foo` / `"pay"."foo"` / `foo` → the bare table name, lower case. */
 const bareName = (s) => unquote(s).split('.').pop().toLowerCase();
 
-/** One key element (a column or an expression), compared without quotes, case, spacing, sort order or opclass. */
 export function normElement(e) {
   let t = e.trim();
   for (let b; t.startsWith('(') && (b = balanced(t, 0)) && b.end === t.length;) t = b.inner.trim();
@@ -177,17 +139,14 @@ export function normElement(e) {
 const normPredicate = (p) => (p ? normElement(p.replace(/^\(+|\)+$/g, '')) : '');
 const keyId = (elements, predicate) => `${[...elements].sort().join(',')}|${predicate}`;
 
-// ─── migrations → unique keys ────────────────────────────────────────────────
-
 const IDENT = String.raw`(?:"[^"]+"|[A-Za-z_][\w$]*)(?:\s*\.\s*(?:"[^"]+"|[A-Za-z_][\w$]*))?`;
 const GENERATED =
   /\b(?:small|big)?serial\b|\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT)\s+AS\s+IDENTITY\b|\bDEFAULT\s+[^,]*?\b(?:gen_random_uuid|uuid_generate_v[14]|nextval|uuidv7|gen_random_bytes)\s*\(/i;
 
-/** A service's schema as its migrations leave it: table → { keys: Map<name, key>, generated: Set<column> }. */
 export class Schema {
   constructor() {
     this.tables = new Map();
-    this.indexTable = new Map(); // index or constraint name → table
+    this.indexTable = new Map();
   }
   table(name) {
     const t = bareName(name);
@@ -233,7 +192,6 @@ function columnDef(schema, table, def) {
   else if (/\bUNIQUE\b/i.test(rest)) schema.addKey(t, named ? unquote(named[1]) : `${t}_${col}_key`, [col]);
 }
 
-/** A table constraint (`[CONSTRAINT n] PRIMARY KEY (…)` / `UNIQUE [NULLS …] (…)`); true when it was one. */
 function tableConstraint(schema, table, text) {
   const t = bareName(table);
   const m =
@@ -243,7 +201,6 @@ function tableConstraint(schema, table, text) {
   if (!m) return /^(?:CONSTRAINT\s+\S+\s+)?(?:CHECK|FOREIGN\s+KEY|EXCLUDE)\b/i.test(text.trim());
   const pk = /PRIMARY/i.test(m[2]);
   if (m[4]) {
-    // ADD CONSTRAINT n UNIQUE USING INDEX idx: the index becomes the constraint, under the constraint's name.
     const idx = bareName(m[4]);
     if (m[1]) schema.renameKey(idx, unquote(m[1]));
     return true;
@@ -257,14 +214,12 @@ function tableConstraint(schema, table, text) {
   return true;
 }
 
-/** Leading PL/pgSQL control words of a statement inside a `DO` block (`IF … THEN`, `BEGIN`, `END IF`, …). */
 const CONTROL =
   /^(?:DECLARE\b[\s\S]*?\bBEGIN\b|BEGIN\b|ELSIF\b[\s\S]*?\bTHEN\b|IF\b[\s\S]*?\bTHEN\b|ELSE\b|END\s+IF\b|END\s+LOOP\b|END\b|EXCEPTION\s+WHEN\b[\s\S]*?\bTHEN\b|LOOP\b)\s*/i;
 
 function applyStatement(schema, stmt) {
   let m;
   if ((m = /^DO\s+(?:LANGUAGE\s+\w+\s+)?(\$[A-Za-z_]*\$)([\s\S]*)\1/i.exec(stmt))) {
-    // Conditional DDL (`IF NOT EXISTS (…) THEN ALTER TABLE … ADD CONSTRAINT … UNIQUE …`) runs its statements as written.
     for (let inner of splitStatements(m[2])) {
       for (let prev; prev !== inner;) {
         prev = inner;
@@ -367,7 +322,6 @@ function applyStatement(schema, stmt) {
   }
 }
 
-/** Up migrations in the order the service's runner applies them (by name): `drizzle/`, or a crate's `migrations/`. */
 export function migrationFiles(serviceDir, folder = 'drizzle') {
   const dir = join(serviceDir, folder);
   if (!existsSync(dir)) return [];
@@ -376,8 +330,6 @@ export function migrationFiles(serviceDir, folder = 'drizzle') {
       .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
       .sort()
       .map((f) => join(d, f));
-  // A subfolder (svc-notify's gateway, svc-ops's archive receiver) is another database's migrations; its tables are
-  // read after the service's own.
   const subs = readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => join(dir, e.name))
@@ -391,18 +343,11 @@ export function schemaFromSql(texts) {
   return schema;
 }
 
-// ─── code → inserts with a conflict target ───────────────────────────────────
-
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 
-/**
- * The source with its JS/TS comments blanked to spaces (same length and lines), so prose that quotes
- * `ON CONFLICT (id) DO NOTHING` is not read as a statement. Strings and template text are kept; `${…}` code inside a
- * template is read as code.
- */
 export function blankJsComments(src) {
   const out = src.split('');
-  const stack = ['code']; // 'code' | 'tpl'; each `${` pushes a code frame holding its brace depth
+  const stack = ['code'];
   const depth = [0];
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
@@ -443,10 +388,6 @@ export function blankJsComments(src) {
   return out.join('');
 }
 
-/**
- * Every `INSERT INTO <table> (<columns>) … ON CONFLICT (<target>) [WHERE …] DO …` in one source file.
- * `ON CONFLICT ON CONSTRAINT <name>` is a target too. `ON CONFLICT DO …` (no target) absorbs every key and is skipped.
- */
 export function insertsWithTarget(original, source = blankJsComments(original)) {
   const out = [];
   const re = /ON\s+CONFLICT\s*(\(|ON\s+CONSTRAINT\s+("[^"]+"|\w+))/g;
@@ -472,13 +413,10 @@ export function insertsWithTarget(original, source = blankJsComments(original)) 
     const doAt = /\bDO\s+(NOTHING|UPDATE)\b/i.exec(tail);
     entry.action = doAt ? doAt[1].toUpperCase() : '?';
     const between = insertAt >= 0 ? source.slice(insertAt, m.index) : '';
-    // The insert and its ON CONFLICT must sit in one SQL text: a backtick between them means the target belongs to
-    // a fragment the check cannot join to an insert.
     if (insertAt < 0 || /`/.test(withoutInterpolations(between))) {
       out.push({ ...entry, insertLine: null, table: null, reason: 'no INSERT INTO in the same SQL text', target });
       continue;
     }
-    // A Rust `format!` schema (`"{}"."event_outbox"`) is a segment of the name; the table after it is still read.
     const head = /^INSERT\s+INTO\s+(\$\{[^}]*\}|(?:[\w$."]|\{[^}]*\})+)\s*(?:AS\s+\w+\s*)?(\(([^)]*)\))?/i.exec(between);
     let rawTable = resolveTable(head?.[1] ?? '', source);
     if (!rawTable.startsWith('${') && /[{}]/.test(bareName(rawTable) || '{}')) rawTable = `\${${rawTable}}`;
@@ -517,11 +455,6 @@ export function insertsWithTarget(original, source = blankJsComments(original)) 
   return out;
 }
 
-/**
- * A Rust source as the insert reader reads it: the same length and lines, every string literal's text kept between
- * backticks (so the insert and its ON CONFLICT must sit in one literal, as in one JS template), and everything else —
- * code, comments, char literals — blanked to spaces. A `\` that continues a string onto the next line becomes a space.
- */
 export function rustSqlText(src) {
   const out = src.split('').map((c) => (c === '\n' ? c : ' '));
   for (let i = 0; i < src.length; i++) {
@@ -529,7 +462,6 @@ export function rustSqlText(src) {
     if (c === '/' && src[i + 1] === '/') {
       while (i < src.length && src[i] !== '\n') i++;
     } else if (c === '/' && src[i + 1] === '*') {
-      // Rust block comments nest.
       let depth = 0;
       for (; i < src.length; i++) {
         if (src[i] === '/' && src[i + 1] === '*') {
@@ -541,7 +473,6 @@ export function rustSqlText(src) {
         }
       }
     } else if (c === "'") {
-      // A char literal ('x', '\n', '\u{..}') is skipped; a lifetime ('a) is code.
       const ch = /^'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^'\\\n])'/u.exec(src.slice(i, i + 12));
       if (ch) i += ch[0].length - 1;
     } else if (/[rb]/.test(c) && !/[\w]/.test(src[i - 1] ?? '') && /^(?:br|rb|r|b)?#*"/.test(src.slice(i, i + 40))) {
@@ -560,7 +491,6 @@ export function rustSqlText(src) {
   return out.join('');
 }
 
-/** Copies the plain Rust string that opens at `open` into `out` between backticks; the index of its closing quote. */
 function quoted(src, out, open) {
   out[open] = '`';
   let j = open + 1;
@@ -580,7 +510,6 @@ function quoted(src, out, open) {
   return j;
 }
 
-/** A template's text with each `${…}` removed (nested braces and nested templates included). */
 export function withoutInterpolations(text) {
   let out = '';
   for (let i = 0; i < text.length; i++) {
@@ -592,7 +521,6 @@ export function withoutInterpolations(text) {
         if (c === '{') depth++;
         else if (c === '}' && --depth === 0) break;
         else if (c === '`') {
-          // a nested template: skip to its closing backtick, through its own interpolations
           let k = j + 1;
           while (k < text.length && text[k] !== '`') {
             if (text[k] === '$' && text[k + 1] === '{') k += withoutInterpolationsSpan(text, k);
@@ -610,18 +538,12 @@ export function withoutInterpolations(text) {
   return out;
 }
 
-/** The length of the `${…}` span that starts at `at`. */
 function withoutInterpolationsSpan(text, at) {
   const rest = text.slice(at);
   const kept = withoutInterpolations(rest);
-  // withoutInterpolations drops exactly the leading span, so what it kept starts where the span ended
   return rest.length - kept.length || 2;
 }
 
-/**
- * An interpolated table name, when the file says which table it is: `${t('owner_criteria')}`, or `${listings}` with
- * `const listings = relation(schema, 'library_listings')`. Anything else stays interpolated (listed, not checked).
- */
 export function resolveTable(raw, source) {
   if (!raw.startsWith('${')) return raw;
   const expr = raw.slice(2, -1).trim();
@@ -635,7 +557,6 @@ export function resolveTable(raw, source) {
   return raw;
 }
 
-/** Every string literal's text in a JS/TS source (', ", and the static parts of template literals). */
 function stringsIn(source) {
   const names = new Set();
   for (const s of source.matchAll(/'([^'\n\\]*)'|"([^"\n\\]*)"/g)) names.add((s[1] ?? s[2]).toLowerCase());
@@ -645,11 +566,6 @@ function stringsIn(source) {
 const RANDOM =
   /\b(?:randomUUID|uuidv[47]|ulid|nanoid|randomBytes|gen_random_uuid|uuid_generate_v4|random_uuid|random_hex|random_public_id|new_v4)\s*(?:::<[^>]*>\s*)?\(/;
 
-/**
- * A Rust insert's VALUES read through its bound arguments: `$n` is the n-th element of the first `&[…]` after the
- * statement. A bare name (`&id`) whose nearest `let` before the insert is a random call (`random_uuid()`) reads as that
- * call, so the key it fills cannot clash; a field (`&card.id`) or anything else is kept as written and is not fresh.
- */
 export function rustBoundValues(insert, rustText, source) {
   if (!insert.values || insert.end == null) return insert.values;
   const from = source.indexOf('&[', insert.end);
@@ -673,7 +589,6 @@ export function rustBoundValues(insert, rustText, source) {
   );
 }
 
-/** Names the file assigns a fresh random value to (`const id = randomUUID()`), so each call writes a new one. */
 export function freshNames(source) {
   const out = new Set();
   for (const a of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*([^;\n]+)/g))
@@ -682,7 +597,6 @@ export function freshNames(source) {
   return out;
 }
 
-/** A value the insert writes that is fresh on every call: a random call, or a name the file fills with one. */
 function freshValue(text, fresh) {
   if (!text) return false;
   if (RANDOM.test(text)) return true;
@@ -690,7 +604,6 @@ function freshValue(text, fresh) {
   return Boolean(ref && fresh.has(ref[1]));
 }
 
-/** The other keys of `table` this insert leaves to raise. */
 export function unabsorbedKeys(insert, table, fileStrings, fresh = new Set()) {
   const keys = [...table.keys.values()];
   const arbiters = insert.target.constraint
@@ -710,8 +623,6 @@ export function unabsorbedKeys(insert, table, fileStrings, fresh = new Set()) {
   };
 }
 
-// ─── the scan ────────────────────────────────────────────────────────────────
-
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', 'build', 'test', 'tests', '__tests__', 'fixtures']);
 const CODE = /\.(?:[cm]?[jt]s)$/;
 const RUST = /\.rs$/;
@@ -728,7 +639,6 @@ function codeFiles(dir, kind = CODE) {
   return out;
 }
 
-/** Each service the scan reads: a TypeScript service under `services/`, or a Rust crate under `crates/`. */
 function units(root) {
   const list = (dir) =>
     existsSync(dir)
@@ -792,10 +702,8 @@ export const targetText = (t) =>
 const keyText = (k) => `${k.name} (${k.elements.join(', ')})${k.predicate ? ` WHERE ${k.predicate}` : ''}`;
 
 export const BASELINE = 'tooling/ci/conflict-keys-baseline.json';
-/** One finding's identity in the baseline: lines move, the file, table, target and key do not. */
 export const findingId = (f) => `${f.file} | ${f.table ?? '?'} | ${f.target} | ${f.constraint}`;
 
-/** Each finding the scan makes: one per insert and key left open, and one per insert the check cannot read. */
 export function findings(rows) {
   const out = [];
   for (const r of rows) {
@@ -808,10 +716,6 @@ export function findings(rows) {
   return out;
 }
 
-/**
- * The verdict against the baseline: a finding it does not list fails (new code takes the fix, or says why on the
- * statement), and an entry no finding matches fails as stale (the list only shrinks: the insert was fixed or moved).
- */
 export function judge(found, baseline) {
   const listed = new Map(baseline.map((e) => [findingId(e), e]));
   const seen = new Set(found.map(findingId));
@@ -825,7 +729,6 @@ export function judge(found, baseline) {
 function main() {
   const args = process.argv.slice(2);
   const root = process.cwd();
-  // An empty tree is no evidence (tooling/ci/empty-denominator-gate.mjs): refuse by name, never pass over nothing.
   if (!existsSync(join(root, 'services'))) {
     console.error('CONFLICT KEYS FAILED: cannot find services/ to read migrations and inserts from');
     process.exitCode = 1;

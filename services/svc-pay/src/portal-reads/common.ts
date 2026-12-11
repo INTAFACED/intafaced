@@ -23,7 +23,6 @@ export function portalFilters(
   }
 }
 
-/** Microsecond UTC stamp the list cursor accepts. Milliseconds are padded, not rounded into a neighbour. */
 export function cursorStamp(date: Date): string {
   const iso = date.toISOString();
   const dot = iso.indexOf('.');
@@ -32,7 +31,6 @@ export function cursorStamp(date: Date): string {
   return `${head}.${(frac + '000000').slice(0, 6)}Z`;
 }
 
-/** Stable uuid for a line that has no row of its own. Opaque; not a guess at a stored id. */
 export function stableUuid(key: string): string {
   const hex = createHash('sha256').update(key).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;

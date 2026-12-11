@@ -107,4 +107,3 @@ export const spaceLockStateSchema = z.object({
   unlocksAt: z.string().datetime({ offset: true }).nullable(),
   unlockRequestedAt: z.string().datetime({ offset: true }).nullable(),
 });
-

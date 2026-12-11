@@ -1,12 +1,3 @@
-/**
- * claim() decides a miss with Postgres now(), then classifies that row.
- * Classifying with Date.now() lets an app clock ahead of the database call a
- * lease the UPDATE still considers live a terminal miss. The bus acks, and
- * the pending row has nothing left to claim it.
- *
- * No skip: an unreachable database fails this file. Migrations run on a
- * per-run database, never on intafaced_test.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,9 +53,7 @@ async function openAdmin(): Promise<{ sql: postgres.Sql; url: string } | null> {
         WHERE rolname = current_user
       `;
       if (rows[0]?.ok) return { sql, url };
-    } catch {
-      // This candidate is down or refused. Try the next one.
-    }
+    } catch {}
     await sql.end({ timeout: 1 }).catch(() => undefined);
   }
   return null;
@@ -148,8 +137,6 @@ describe('PostgresDeliveryStore claim clock', () => {
       const leaseUntil = held!.lease_until;
       expect(leaseUntil).toBeInstanceOf(Date);
 
-      // App clock past the lease. Postgres now() is still before lease_until,
-      // so the claim UPDATE must miss and the follow-up must say in_flight.
       const realNow = Date.now;
       Date.now = () => leaseUntil.getTime() + 1;
       try {
@@ -170,8 +157,6 @@ describe('PostgresDeliveryStore claim clock', () => {
       `;
       expect(still).toMatchObject({ live: true, status: 'pending', attempts: 1 });
 
-      // The database, not the app clock, is what ends the lease. Once it has,
-      // the same row is still there to claim.
       await isolated.sql`
         UPDATE notify.deliveries
            SET lease_until = now()

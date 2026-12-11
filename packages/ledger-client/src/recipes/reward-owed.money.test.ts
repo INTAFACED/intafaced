@@ -19,17 +19,12 @@ import {
   type RewardOweInput,
 } from './reward-owed.js';
 
-/**
- * A reward we owe a customer and its payment to their own wallet (launch money model; OWNER 288). TEST amounts and a TEST
- * ceiling only: the real ceiling is the owner's number and is unset.
- */
 const VENUE = 'test-venue';
 const USER = '11111111-1111-4111-8111-1111111111f0';
 const CAMPAIGN = 'test-cashback';
 const WALLET: OwnFundsPlace = { kind: 'treasury-wallet', walletId: 'base:ops' };
 const BUILDER: OwnFundsPlace = { kind: 'venue-builder-account', venueId: VENUE };
 const CUSTOMER_WALLET = '0x00000000000000000000000000000000000000c1';
-/** TEST ceiling, never a real value. */
 const TEST_CEILING: RewardCeiling = { perCampaign: amt('50'), total: amt('80') };
 
 let ledger: MemoryLedger;
@@ -39,7 +34,6 @@ beforeEach(() => {
 const bal = async (ref: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
 
 let seq = 0;
-/** Our money comes in: a builder fee earned (revenue), collected into our builder account, and swept to our treasury wallet. */
 async function ourMoneyAtTheWallet(amount: string) {
   const n = ++seq;
   await ledger.post(
@@ -56,7 +50,6 @@ async function ourMoneyAtTheWallet(amount: string) {
   await ledger.post(recipes.ownFundsMove({ from: BUILDER, to: WALLET, assetId: 'USDC', amount: amt(amount), reference: `0xsweep${n}` }));
 }
 
-/** Part of what we earned is swept to the rewards engine, and the campaign's budget is funded from it. */
 async function fundBudget(amount: string, campaignId = CAMPAIGN) {
   const n = ++seq;
   await ledger.post(recipes.sweepFeesToRewards({ windowId: `w${n}`, sourceModule: BUILDER_FEE_POT, assetId: 'USDC', amount: amt(amount) }));
@@ -151,7 +144,6 @@ describe('rewardOwe and rewardPayOut on the book', () => {
     await ourMoneyAtTheWallet('10');
     await fundBudget('10');
     await ledger.post(owe());
-    // 0.000001 of it moves on to a partner reserve, so the wallet holds 9.999999.
     await ledger.post(
       recipes.ownFundsMove({
         from: WALLET,
@@ -166,7 +158,6 @@ describe('rewardOwe and rewardPayOut on the book', () => {
     expect(ledger.journal()).toHaveLength(before);
     expect(await bal(treasuryWallet('base:ops', 'USDC'))).toBe('-9.999999');
     expect(await bal(rewardOwedAccount(`campaign:${CAMPAIGN}:${USER}:first-trade`))).toBe('10');
-    // Out of an empty place too.
     await expect(ledger.post(pay('1', '0xpay2', undefined, BUILDER))).rejects.toBeInstanceOf(InsufficientFundsError);
   });
 
@@ -230,7 +221,6 @@ describe('rewardOwe and rewardPayOut on the book', () => {
     expect(formatAmount(owed)).toBe('3');
     expect(await bal(treasuryWallet('base:ops', 'USDC'))).toBe('-31');
     expect(await bal(rewardsEngine('USDC'))).toBe('0');
-    // The rewards came out of what was swept from builder-fee revenue: 40 earned, 25 set aside, 15 left.
     expect(await bal(houseFees(BUILDER_FEE_POT, 'USDC'))).toBe('15');
   });
 
@@ -309,11 +299,9 @@ describe('Reclaim: a reward we owe and have not paid, cancelled by a risk decisi
     const engineBefore = await bal(rewardsEngine('USDC'));
     const first = await ledger.post(reclaim('10'));
     expect(reclaim('10').idempotencyKey).toBe(`campaigns:reclaim:${rewardId}`);
-    // The same key again returns the first transaction and books nothing twice.
     const again = await ledger.post(reclaim('10'));
     expect(again.id).toBe(first.id);
     expect(await bal(rewardOwedAccount(rewardId))).toBe('0');
-    // The rewards engine, where the budget came from, holds the 10 again.
     expect(formatAmount(amt(await bal(rewardsEngine('USDC'))) - amt(engineBefore))).toBe('10');
     expect(movesCustomerBalance(reclaim('10').entries)).toBe(false);
   });
@@ -356,7 +344,6 @@ describe('Reclaim: a reward we owe and have not paid, cancelled by a risk decisi
     const long = (rewardId = longId) => reclaim('10', { campaignId, rewardId });
     const key = long().idempotencyKey;
     expect(key.length).toBeLessThanOrEqual(200);
-    // One key per reward, the same on every retry: a retry books nothing twice, and another reward never shares it.
     expect(long().idempotencyKey).toBe(key);
     expect(long(otherId).idempotencyKey).not.toBe(key);
     const first = await ledger.post(long());

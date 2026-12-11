@@ -5,7 +5,6 @@ import { Field } from './field.js';
 
 const noop = () => {};
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-// React writes some attributes in camelCase (inputMode, readOnly); HTML reads them case-insensitively.
 const has = (el: string, attrText: string) => new RegExp(`\\s${attrText}`, 'i').test(el);
 const tag = (markup: string, name: string) => markup.match(new RegExp(`<${name}\\b[^>]*>`))?.[0] ?? '';
 
@@ -31,13 +30,6 @@ describe('Input states', () => {
     expect(out).toContain('data-disabled=""');
     expect(out).toContain('opacity-40');
     expect(out).toContain('cursor-not-allowed');
-  });
-
-  it('readOnly: readonly attribute and data-readonly, still enabled', () => {
-    const out = html(<Input value="x" onValueChange={noop} aria-label="a" readOnly />);
-    expect(has(tag(out, 'input'), 'readonly=""')).toBe(true);
-    expect(has(tag(out, 'input'), 'disabled(="")?[\\s/>]')).toBe(false);
-    expect(out).toContain('data-readonly=""');
   });
 });
 

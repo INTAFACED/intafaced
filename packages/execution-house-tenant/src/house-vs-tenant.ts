@@ -1,12 +1,3 @@
-/**
- * §28 / M22 / M25 — house execution is not tenant money and not a tenant fill.
- *
- * House desk spends the house book only. A house child cannot debit a tenant
- * book or publish a fill that looks like a tenant fill.
- * Missing tenant id refuses — never defaults to house or to a customer tenant.
- * This package holds no balances and invents no second book.
- */
-
 export const HOUSE_MAY_SPEND_TENANT_MONEY: false = false;
 export const HOUSE_FILL_MAY_LOOK_LIKE_TENANT: false = false;
 
@@ -53,11 +44,6 @@ export function requireTenantId(tenantId: string | null | undefined): { ok: true
   return { ok: true, tenantId: tenantId.trim() };
 }
 
-/**
- * House execution attribution gate.
- *
- * Order: missing_tenant_id → spend_tenant_money → looks_like_tenant_fill → clear.
- */
 export function isolateHouseVsTenant(input: HouseExecutionAttribution): HouseVsTenantResult {
   const id = requireTenantId(input.tenantId);
   if (!id.ok) return id;
@@ -83,7 +69,6 @@ export type HouseFillLook = {
   readonly tenantId: string;
 };
 
-/** House fills are labeled house. Missing tenant id refuses instead of a tenant-shaped fill. */
 export function houseFillLook(tenantId: string | null | undefined): HouseFillLook | HouseVsTenantRefusal {
   const id = requireTenantId(tenantId);
   if (!id.ok) return id;

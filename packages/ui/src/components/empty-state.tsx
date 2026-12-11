@@ -1,14 +1,5 @@
 'use client';
 
-/**
- * Honest state for a region of a screen: nothing here yet (`empty`), the system said no (`refused`),
- * or a part is switched off or unreachable (`unavailable`). Same visual language as StateBlock.
- *
- * Product law: "parked" means visible with the REAL blocker named. It is never a "coming soon"
- * screen. So `reason` is a required prop for `refused` and `unavailable` (type-checked through a
- * discriminated union), it is rendered as its own line, and this component has no default copy at
- * all: titles, reasons and button labels always come from the caller.
- */
 import * as React from 'react';
 import { Ban, CloudOff, Inbox } from 'lucide-react';
 import { Button } from './button.js';
@@ -21,28 +12,20 @@ export type EmptyStateActionVariant = 'primary' | 'secondary' | 'ghost';
 export interface EmptyStateAction {
   label: string;
   onClick?: () => void;
-  /** Renders a link instead of a button. */
   href?: string;
   variant?: EmptyStateActionVariant;
 }
 
 type Shared = Omit<React.ComponentProps<'div'>, 'title'> & {
   title: string;
-  /** Small support code ("E-4031") so support can ask for it. */
   code?: string;
   action?: EmptyStateAction;
   secondaryAction?: EmptyStateAction;
-  /** Replaces the default icon of the variant. Decorative: it is hidden from screen readers. */
   icon?: React.ReactNode;
-  /** inline = one row for table bodies and small cards, panel (default), page = tall and centred. */
   size?: EmptyStateSize;
 };
 
-export type EmptyStateProps = Shared &
-  (
-    | { variant?: 'empty'; /** One real line about why it is empty (optional). */ reason?: string }
-    | { variant: 'refused' | 'unavailable'; /** The real blocker, in one line. Required. */ reason: string }
-  );
+export type EmptyStateProps = Shared & ({ variant?: 'empty'; reason?: string } | { variant: 'refused' | 'unavailable'; reason: string });
 
 const defaultIcon: Record<EmptyStateVariant, React.ComponentType<{ size?: number }>> = {
   empty: Inbox,
@@ -64,7 +47,6 @@ const sizeClass: Record<EmptyStateSize, string> = {
   page: 'mx-auto min-h-80 max-w-md flex-col items-center justify-center gap-2 px-4 py-24 text-center',
 };
 
-/** The lime primary button belongs to a plain empty region only; refused and unavailable get a quieter one. */
 function resolveActionVariant(
   state: EmptyStateVariant,
   requested: EmptyStateActionVariant | undefined,
@@ -89,7 +71,6 @@ function ActionButton({ action, variant, size }: { action: EmptyStateAction; var
   );
 }
 
-/** Empty, refused or unavailable region. refused and unavailable are `role="status"` and need a `reason`. */
 export function EmptyState(props: EmptyStateProps) {
   const { variant = 'empty', size = 'panel', title, reason, code, action, secondaryAction, icon, className, ...rest } = props;
   const state: EmptyStateVariant = variant;

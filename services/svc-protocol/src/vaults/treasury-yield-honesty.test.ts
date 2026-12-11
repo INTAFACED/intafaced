@@ -1,7 +1,3 @@
-/**
- * S-L5 honesty — deposits refuse until a non-zero licence hash is constructed.
- * Licence *content* stays Class X.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

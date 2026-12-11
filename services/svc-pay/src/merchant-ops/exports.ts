@@ -11,30 +11,6 @@ import { payoutReference } from './payouts.js';
 import { boundAmount } from '../payments/amounts.js';
 import { assertPermission, roleHasPermission, type MerchantCaller, type MerchantRole } from './roles.js';
 
-/**
- * ASYNC CSV EXPORT JOBS (G5).
- *
- * `create` records a request and returns at once (`queued`). A runner picks the
- * job up, builds the file on the server, stores it with the job and marks it
- * `ready`. A download hands back that stored file; it never re-runs the query,
- * so a report cannot widen between "ready" and "download".
- *
- * ONLY THE CALLER'S ROWS (M6). Every generating query is
- * `WHERE merchant_id = <the job's merchant>`, and the merchant on a job is the
- * one resolved from the requesting principal at create time, never a field in
- * the request. The columns are an allowlist: no `risk_score`, no profile id, no
- * operator or founder field exists to leak. Text cells that start with = + - @
- * are neutralised so the file is safe to open in a spreadsheet.
- *
- * VISIBILITY. Owner and admin see every export of their merchant; other roles
- * see the ones they requested. A job id outside that is "not found".
- */
-
-/**
- * Column allowlist per kind. A request that names anything else, including a
- * pricing rule id or a spread, is refused. Viewer and developer fee files omit
- * the rule layer; the fee amount itself is the booked snapshot.
- */
 const EXPORT_COLUMNS: Record<PayExportKind, readonly string[]> = {
   payments: [
     'payment_id',
@@ -63,8 +39,7 @@ export function resolveExportColumns(kind: PayExportKind, role: MerchantRole, re
   const permit =
     kind === 'fees' && (role === 'viewer' || role === 'developer')
       ? known.filter((c) => !FEE_LAYER_COLUMNS.has(c))
-      : // A role that reads the rail reference masked (M-adv-payments-core-01) gets no rail reference column at all.
-        kind === 'payments' && !roleHasPermission(role, 'payments.unmask')
+      : kind === 'payments' && !roleHasPermission(role, 'payments.unmask')
         ? known.filter((c) => c !== 'rail_reference')
         : known;
   if (requested === undefined) return [...permit];
@@ -82,25 +57,19 @@ export interface ExportFilters {
   readonly to?: string;
   readonly status?: string;
   readonly assetId?: string;
-  /** Inclusive decimal bounds. Only a payments export accepts them. */
   readonly amountMin?: string;
   readonly amountMax?: string;
 }
 
-/** Engineering ceiling so one request cannot hold the whole table in memory. A bigger report must be narrowed. */
 const DEFAULT_EXPORT_ROW_CEILING = 100_000;
 const DEFAULT_BATCH = 1000;
 
 export interface ExportDeps {
   readonly rowCeiling?: number;
-  /** Rows read per query while generating. A test knob; the default is an engineering batch size, not a business number. */
   readonly batchSize?: number;
-  /** How long (ms) a ready file stays downloadable. Unset = no expiry (no invented lifetime). */
   readonly ttlMs?: number;
   readonly now?: () => Date;
-  /** Current clearing and proceeds balances. Absent: a ledger statement refuses. */
   readonly ledger?: Pick<LedgerClient, 'balances'>;
-  /** Dispute cases. Absent: a disputes export refuses rather than inventing rows. */
   readonly disputes?: DisputeCaseStore;
 }
 
@@ -151,7 +120,6 @@ const jobView = (r: JobRow) => ({
 });
 export type ExportJobView = ReturnType<typeof jobView>;
 
-/** Quote a CSV cell; neutralise spreadsheet formulas in free text. */
 export function csvText(value: string | null | undefined): string {
   let v = value ?? '';
   if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
@@ -281,7 +249,6 @@ export class ExportService {
     return toPage(rows, limit, jobView, (r) => encodeCursor(r.cursor_ts, r.id));
   }
 
-  /** Drop a file the merchant no longer wants. A job another worker is writing stays until that worker finishes. */
   async expire(caller: MerchantCaller, jobId: string) {
     assertPermission(caller, 'exports.create');
     const sql = this.sql;
@@ -302,7 +269,6 @@ export class ExportService {
     throw new MerchantOpsError('pay.export_not_found', 'not_found');
   }
 
-  /** The stored file of a ready, unexpired job. */
   async download(caller: MerchantCaller, jobId: string) {
     assertPermission(caller, 'exports.read');
     const sql = this.sql;
@@ -323,7 +289,6 @@ export class ExportService {
     };
   }
 
-  /** Process every queued job once, oldest first. Safe to call from several workers: a job is claimed by one. */
   async processQueued(max: number): Promise<number> {
     const ids = await this.sql<Array<{ id: string }>>`
       SELECT id FROM pay.merchant_export_jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT ${max}`;
@@ -332,7 +297,6 @@ export class ExportService {
     return done;
   }
 
-  /** Generate one job. Returns false when another worker already claimed it. */
   async process(jobId: string): Promise<boolean> {
     const sql = this.sql;
     const claimed = await sql<

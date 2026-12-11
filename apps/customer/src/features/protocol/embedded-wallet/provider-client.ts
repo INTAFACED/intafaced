@@ -10,15 +10,7 @@ import {
 } from 'viem';
 import { base64url } from '../../session';
 
-export type ClientFailure =
-  | 'down'
-  | 'passkey'
-  | 'refused'
-  | 'busy'
-  | 'unsupported'
-  | 'spent'
-  | 'chain'
-  | 'in_doubt';
+export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
 
 export type ChainReadMethod =
   | 'eth_chainId'
@@ -40,9 +32,7 @@ export interface WalletTransaction {
   nonce: number;
 }
 
-export type ClientResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; failure: ClientFailure; nothingSent?: true };
+export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
 
 export interface EmbeddedWalletClient {
   createPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>>;
@@ -183,7 +173,9 @@ const post: Post = async (path, body) => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      credentials: 'omit',
+      // Behind an access gate (the beta's), a request without the gate's cookie is redirected off the origin, which
+      // connect-src refuses. The stack's pass-through forwards only content-type, so no cookie reaches the TEST provider.
+      credentials: 'same-origin',
     });
     let json: unknown = null;
     try {
@@ -263,10 +255,7 @@ type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, str
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/**
- * External: The WebAuthn challenge the provider checks a passkey stamp against: the UTF-8 bytes of the hex SHA-256 of the exact
- * request body (as the provider's Apache-2.0 `webauthn-stamper` makes it), base64url for `assertWalletPasskey`.
- */
+/** External: The provider checks a passkey stamp against the UTF-8 bytes of the hex SHA-256 of the exact request body (its `webauthn-stamper`). */
 export async function stampChallenge(body: string): Promise<string> {
   const digest = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
   return base64url(new TextEncoder().encode(digest).buffer);

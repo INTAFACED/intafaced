@@ -1,4 +1,3 @@
-// node --test tooling/codemod/runtime-swap/rewrite.test.mjs
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +18,6 @@ const BASE = `export class TradeService {
 }
 `;
 
-// The shape every installer had (spot/fok-place.ts before this change).
 const FOK = `import { TradeService } from './trade-service.js';
 
 const FLAG = Symbol.for('test.fok');
@@ -69,12 +67,9 @@ test('an installer becomes a layer: the captured method is super, a method read 
     /override async placeOrder\(principal: string, input: \{ tif\?: string \}\): ReturnType<TradeService\['placeOrder'\]>/u,
   );
   assert.match(out, /await super\.placeOrder\(principal, input\)/u);
-  // Read off the shared prototype when it ran, so the newest cancelOrder: the most derived one.
   assert.match(out, /return this\.cancelOrder\(principal, order\.id\)/u);
   assert.match(out, /super\.toEngineRequest\(\.\.\.\(args as Parameters<TradeService\['toEngineRequest'\]>\)\)/u);
-  // No flag, no import-time install, no prototype left.
   assert.doesNotMatch(out, /FLAG|prototype|installFokPlace|origPlace|proto\b/u);
-  // A private member a layer overrides must become protected in the base.
   assert.deepEqual([...[...privates.values()][0].names], ['toEngineRequest']);
 });
 
@@ -123,7 +118,6 @@ test('the stack at an entry is the order its imports installed in, each installe
     `import './ioc-place.js';\nimport { installFokPlace } from './fok-place.js';\nimport { TradeService } from './trade-service.js';\ninstallFokPlace(TradeService);\nconst t = new TradeService();\n`,
     new Set(['installFokPlace', 'installIocPlace']),
   );
-  // The test's own call on the real class changed nothing (the flag was set on import): it goes, and its import with it.
   assert.doesNotMatch(src, /installFokPlace/u);
   src = applyStack(entry, src, ['installIocPlace', 'installFokPlace'], installers, join(dir, 'layered.ts')).out;
   assert.match(src, /const LayeredTradeService = layered\(TradeService, withIocPlace, withFokPlace\);/u);
@@ -137,7 +131,6 @@ test("a test's own stand-in class is layered, not changed: later `new` builds th
   const { out } = rewriteStandIns('/x.test.ts', src, new Set(['installFokPlace']));
   assert.match(out, /const LayeredDoor = layeredStandIn\(Door, withFokPlace\);/u);
   assert.match(out, /const door = new LayeredDoor\(\);/u);
-  // A call on a stand-in really installed, so it is never just deleted.
   assert.equal(dropInstallCalls('/x.test.ts', src, new Set(['installFokPlace'])), src);
 });
 
@@ -146,6 +139,5 @@ test('installs on one stand-in merge into one layering, and an alias of the clas
   const { out } = rewriteStandIns('/x.test.ts', src, new Set(['installA', 'installB']));
   assert.match(out, /const LayeredOwner = layeredStandIn\(Owner, withA, withB\);/u);
   assert.match(out, /const o = new LayeredOwner\(\);/u);
-  // The alias nothing reads any more goes.
   assert.doesNotMatch(out, /const ctor/u);
 });

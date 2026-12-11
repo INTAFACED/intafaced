@@ -1,10 +1,3 @@
-/**
- * Identity product/module list at the edge session door (#3333).
- * Non-empty list refuses a foreign / missing product. Empty list stays
- * grantor intersection — never invent a default product.
- * Identity exchange body only — no second store.
- */
-
 export class KeyProductError extends Error {
   constructor(
     message: string,
@@ -15,7 +8,6 @@ export class KeyProductError extends Error {
   }
 }
 
-/** Trim + lowercase module name. Null for blank, wildcard, or full scopes. */
 function normalizeProduct(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const trimmed = value.trim().toLowerCase();
@@ -24,7 +16,6 @@ function normalizeProduct(value: string | null | undefined): string | null {
   return trimmed;
 }
 
-/** Identity / exchange body only. Never invent a list or a default product. */
 export function optionalProductScopes(body: unknown): string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -40,7 +31,6 @@ export function optionalProductScopes(body: unknown): string[] | undefined {
   return list;
 }
 
-/** Walk a tRPC envelope or a bare body. Never invent a list. */
 export function optionalProductScopesFromExchange(body: unknown): string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const envelope = body as {
@@ -52,7 +42,6 @@ export function optionalProductScopesFromExchange(body: unknown): string[] | und
   return optionalProductScopes(data);
 }
 
-/** Client-presented product. Not x-intafaced-* (those are stripped). */
 export function requestProduct(headers: Record<string, string | string[] | undefined>): string | undefined {
   const raw = headers['x-product'] ?? headers['X-Product'];
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -61,10 +50,6 @@ export function requestProduct(headers: Record<string, string | string[] | undef
   return product ?? undefined;
 }
 
-/**
- * Empty list = unrestricted (grantor intersection). Non-empty = presented
- * product must match an entry. Missing product with a non-empty list fails closed.
- */
 function apiKeyProductAllowed(list: readonly string[], presented: string | null | undefined): boolean {
   if (list.length === 0) return true;
   const product = normalizeProduct(presented);
@@ -77,10 +62,6 @@ function apiKeyProductAllowed(list: readonly string[], presented: string | null 
   return false;
 }
 
-/**
- * Bound list refuses a foreign / missing product. Empty / missing list stays open.
- * Never invent a default product.
- */
 export function assertApiKeyProduct(list: readonly string[] | null | undefined, presented: string | null | undefined): void {
   const products = list ?? [];
   if (products.length === 0) return;

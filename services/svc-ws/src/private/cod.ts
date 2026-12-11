@@ -1,12 +1,3 @@
-/**
- * PX-S03 §11 / PTX-M03-R04 — dead-man / cancel-on-disconnect lease.
- *
- * Expiry is server receipt + ttl only. Client `expiresAt` / `clientNow` are ignored.
- * Owner lease range is required to arm (blank → typed refusal, no invented default).
- * Excluded order classes are an owner socket — non-empty list refuses rather than
- * silently dropping. Session-scoped fire never calls account-wide cancel-all.
- */
-
 const COD_CHANNEL = 'cod' as const;
 
 export type CodScope = 'session' | 'account' | 'market';
@@ -143,10 +134,6 @@ function isScope(value: unknown): value is CodScope {
   return value === 'session' || value === 'account' || value === 'market';
 }
 
-/**
- * Unknown types stay ignored (private stream is still push-only except COD).
- * Client clock fields are accepted and discarded.
- */
 export function parseCodCommand(raw: unknown): ParsedCodCommand {
   const rec = asRecord(raw);
   if (!rec) return { kind: 'ignore' };
@@ -208,10 +195,6 @@ export function decideArm(input: {
   readonly nowMs: number;
   readonly hasWrite: boolean;
   readonly cancelPortAttached: boolean;
-  /**
-   * The seat opened with a stream token (J-developer-09 #2). Its cancel would carry that token to svc-trade, which takes
-   * only the platform audience, so the switch could never fire: refused at arm time, never armed and left to fail.
-   */
   readonly streamToken?: boolean;
 }): ArmDecision {
   const { command, range, nowMs, hasWrite, cancelPortAttached } = input;
@@ -346,7 +329,6 @@ export function firedFrame(input: {
   return JSON.stringify(body);
 }
 
-/** Mass-success without reaching trade — the lie this lease must not tell. */
 export function wouldInventCodMassSuccess(value: unknown): boolean {
   const rec = asRecord(value);
   if (!rec) return false;
@@ -389,16 +371,11 @@ interface Seat {
   send: (frame: string) => void;
 }
 
-/**
- * One lease per private socket. Replica-local last-fire is replayed once on
- * reconnect — not a durable drop-copy.
- */
 export class CodController {
   readonly #options: CodControllerOptions;
   readonly #seats = new Map<object, Seat>();
   readonly #lastFire = new Map<string, string>();
   readonly #listeners = new Map<string, Set<(frame: string) => void>>();
-  /** Latest issued fire activation. Arming never erases an already-issued cancel outcome. */
   readonly #fireOwners = new Map<string, object>();
 
   constructor(options: CodControllerOptions) {
@@ -409,7 +386,6 @@ export class CodController {
     return this.#seats.size;
   }
 
-  /** Users that still have a listener set. The last unsubscribe removes the key. */
   get listenerCount(): number {
     return this.#listeners.size;
   }
@@ -466,12 +442,10 @@ export class CodController {
     this.#disarm(conn, parsed.commandId, ctx);
   }
 
-  /** Client/socket death. Not used for operator drain. */
   async disconnect(conn: object): Promise<void> {
     await this.#fire(conn, 'disconnect');
   }
 
-  /** Graceful replica drain — drop the lease, do not cancel the book. */
   drop(conn: object): void {
     const seat = this.#seats.get(conn);
     if (!seat) return;
@@ -597,24 +571,18 @@ export class CodController {
       complete: mapped.complete,
       targets: mapped.targets,
     });
-    // Every issued operation reports its immutable command/scope outcome.
-    // Only the latest fire activation owns the one-frame reconnect slot.
     if (this.#fireOwners.get(lease.userId) === owner) {
       this.#lastFire.set(lease.userId, frame);
       this.#fireOwners.delete(lease.userId);
     }
     try {
       seat.send(frame);
-    } catch {
-      /* socket already gone — siblings / reconnect hold the frame */
-    }
+    } catch {}
     for (const send of this.#listeners.get(lease.userId) ?? []) {
       if (send === seat.send) continue;
       try {
         send(frame);
-      } catch {
-        /* ignore */
-      }
+      } catch {}
     }
   }
 }

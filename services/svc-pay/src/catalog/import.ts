@@ -9,19 +9,6 @@ import type { MerchantCaller } from '../merchant-ops/roles.js';
 import { checkImportFile, sortProblems, type CheckedFile } from './import-file.js';
 import { assertWriter, FIELDS, generatedKey, isUnique, lockCatalog, requestHash, view, type ProductRow } from './products.js';
 
-/**
- * Importing a file of products (J-merchant-03 step 5, M-catalogue-01, M-adv-payments-core-21).
- *
- * A dry run checks every line, including whether a chosen product id is already taken, and writes nothing. A commit
- * makes the same checks inside one transaction and writes every product and the import's record together, or nothing:
- * one bad line refuses the whole file (`pay.product_import_invalid`). The file's SHA-256 is its key, so the same file again,
- * byte for byte, answers with the products it made, as a dry run or a commit, and never makes them twice. Each product
- * gets a create key made from the business, the file and its line, so a product the file made is also known by it if it
- * is deleted later. Imports and copies into one catalogue of one business take turns (`lockCatalog`), so two files that
- * choose the same id are answered one after the other: the second sees the id taken. A file goes into the live
- * catalogue unless it names the test one. Nothing here moves money.
- */
-
 interface ImportRow {
   row_count: number;
   product_ids: string[];
@@ -30,7 +17,6 @@ interface ImportRow {
 
 type Mode = 'live' | 'test';
 
-/** A uuid-shaped key from a hash: the create key of the product on one line of one imported file. */
 export const keyId = (key: string) => {
   const h = createHash('sha256').update(key).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -104,16 +90,12 @@ export class ProductImports {
         };
       });
     } catch (err) {
-      // A product made outside an import took a chosen id after the check: nothing was written.
       if (isUnique(err, 'catalog_products_key_once')) throw new MerchantOpsError('pay.product_import_invalid', 'bad_request');
-      // The file's products were made by an import whose record is gone (only a reverted migration forgets one): they
-      // are not made twice.
       if (isUnique(err, 'catalog_products_request_once')) throw new MerchantOpsError('pay.request_id_reused', 'conflict');
       throw err;
     }
   }
 
-  /** The import this file already made, with the products it made that still exist, in file order. */
   private async earlier(db: Queryable, caller: MerchantCaller, mode: Mode, fileSha256: string): Promise<ProductImport | null> {
     const [record] = await db<ImportRow[]>`
       SELECT row_count, product_ids::text[] AS product_ids, imported_at FROM pay.catalog_product_imports
@@ -136,7 +118,6 @@ export class ProductImports {
     };
   }
 
-  /** The file's own problems and, for its good lines, every chosen id this business already uses. */
   private async withTaken(db: Queryable, caller: MerchantCaller, mode: Mode, file: CheckedFile): Promise<ProductImportProblem[]> {
     const chosen = file.products.flatMap(({ line, input }) => (input.productKey ? [{ line, key: input.productKey }] : []));
     if (!chosen.length) return file.problems;

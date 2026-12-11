@@ -1,9 +1,3 @@
-/**
- * The wallet-signature check for other services (`POST /internal/wallet-signatures/verify`,
- * `walletSignatureVerifySchema`). Identity holds which wallets an account linked; a service that needs the person's wallet
- * to sign its own message (svc-token, a signed governance vote; J-more-catalogue-09 #7) asks here at the moment it acts.
- * Only the services listed may ask. Nothing is written.
- */
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
 import { recoverMessageAddress, type Hex } from 'viem';
@@ -12,16 +6,13 @@ import { WALLET_SIGNATURE_VERIFY_PATH, walletSignatureVerifyRequestSchema } from
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { securityLockHolds } from './security-lock.js';
 
-/** The services allowed to check a signature against an account's wallets. */
 const WALLET_SIGNATURE_READERS: ReadonlySet<string> = new Set(['svc-token']);
 
-/** What the check needs to know of an account: whether it may act, and its linked wallets (lower-case). */
 export interface SigningAccount {
   usable: boolean;
   wallets: string[];
 }
 
-/** An account that is missing, not active or under a security lock is not usable, as for a wallet link. */
 export async function signingAccount(sql: Sql, userId: string): Promise<SigningAccount> {
   const [user] = await sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId}`;
   const usable = user?.status === 'active' && !(await securityLockHolds(sql, userId));
@@ -29,17 +20,15 @@ export async function signingAccount(sql: Sql, userId: string): Promise<SigningA
   return { usable, wallets: rows.map((row) => row.address.toLowerCase()) };
 }
 
-/** secp256k1 group order over two: a signature with a larger s is the malleable twin of a canonical one (EIP-2). */
+/** External: secp256k1 group order over two: a signature with a larger s is the malleable twin of a canonical one (EIP-2). */
 const HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n;
 
-/** One canonical form per signed message: v is 27 or 28 and s is low. */
 function canonical(signature: string): boolean {
   const s = BigInt(`0x${signature.slice(66, 130)}`);
   const v = signature.slice(130, 132).toLowerCase();
   return (v === '1b' || v === '1c') && s > 0n && s <= HALF_ORDER;
 }
 
-/** Recovers the EIP-191 signer and answers against the account's wallets. */
 export async function verifyWalletSignature(
   account: (userId: string) => Promise<SigningAccount>,
   input: WalletSignatureVerifyRequest,

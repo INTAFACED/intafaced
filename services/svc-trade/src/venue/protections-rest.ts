@@ -1,26 +1,3 @@
-/**
- * The REST routes of a position's protections on the person's own venue account (J-derivatives-03; src/venue/protections.ts):
- *
- *   GET    /api/v1/venue/protections?owner=             every protection: the venue's trigger orders and our engine's stops
- *   POST   /api/v1/venue/protections                    { owner, symbol, kind, side, quantity, triggerPrice?, limitPrice?,
- *                                                         trailingDistance?, triggerSource, clientOrderId, attachTo? }:
- *                                                         a kind the venue takes answers the unsigned order for the wallet
- *                                                         (sent through /api/v1/venue/submit); one it lacks answers 201 armed
- *                                                         on our engine
- *   POST   /api/v1/venue/protections/breakeven          { owner, symbol, clientOrderId, signer? }: the fee-adjusted
- *                                                         breakeven of the open perp position and the unsigned actions,
- *                                                         in order, that leave exactly one reduce-only stop there
- *   POST   /api/v1/venue/protections/move               { owner, symbol, venueClientOrderId, triggerPrice, signer? }: the
- *                                                         one unsigned action that moves a resting stop or take profit in
- *                                                         place, on a venue that moves trigger orders in place
- *   DELETE /api/v1/venue/protections/:id                an engine stop that has not fired
- *   GET    /api/v1/venue/protection-agent?owner=        the protection key and whether the venue lists it approved
- *   POST   /api/v1/venue/protection-agent/prepare       { owner }: the unsigned approval (or renewal) of that key, for the wallet
- *   POST   /api/v1/venue/protection-agent/revoke        { owner }: stops our signing, cancels armed engine stops, and prepares revoke_agent
- *
- * Reads need trade:read, writes trade:write, and every route the trade jurisdiction. Amounts travel as decimal strings.
- * A refusal answers its code as `error` and `intafacedCode`, with its words as `message`.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { encodeVenueWire } from '@intafaced/venue-contracts';
@@ -34,7 +11,6 @@ const PROTECTIONS_PATH = '/api/v1/venue/protections';
 export function attachProtectionRoutes(
   app: FastifyInstance,
   protections: VenueProtections | null,
-  // The request's region, recorded on an engine stop: the engine checks trading from it again before it sends.
   deps: UserVenueRestDeps & { readonly regionOf?: (req: FastifyRequest) => string },
 ): void {
   function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
@@ -86,7 +62,6 @@ export function attachProtectionRoutes(
   app.post(PROTECTIONS_PATH, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
-    // A stop armed on our engine is made here (201); a venue trigger order is made only once the wallet signs it (200).
     return answer(
       reply,
       (p) => p.create(principal, raw(req), deps.regionOf?.(req) ?? ''),
@@ -97,14 +72,12 @@ export function attachProtectionRoutes(
   app.post(`${PROTECTIONS_PATH}/breakeven`, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
-    // Nothing is sent: each step is signed by the person and sent through /api/v1/venue/submit, in order.
     return answer(reply, (p) => p.breakeven(principal, raw(req)));
   });
 
   app.post(`${PROTECTIONS_PATH}/move`, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
-    // Nothing is sent: the person signs the one move and sends it through /api/v1/venue/submit.
     return answer(reply, (p) => p.move(principal, raw(req)));
   });
 

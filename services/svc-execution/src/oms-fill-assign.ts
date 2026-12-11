@@ -1,12 +1,3 @@
-/**
- * Assign or correct an existing child fill on a live TWAP/VWAP/POV parent.
- *
- * Operator door: tag a venue-EMS child fill to a client/account, or append
- * a qty/price correction. EMS fill evidence must already exist — this never
- * invents a print, never posts ledger, and does not touch matching.
- * First assign is append-only; a second assign refuses unless the operator
- * records an explicit correction. Corrections append; they never rewrite.
- */
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts } from './oms-fill-confirm.js';
@@ -26,13 +17,9 @@ export type ChildFillAssignment = {
 };
 
 export interface FillAssignStore {
-  /** Latest trail row, if any. */
   get(clientOrderId: string): ChildFillAssignment | null;
-  /** Append-only history. Empty when never assigned or corrected. */
   trail(clientOrderId: string): readonly ChildFillAssignment[];
-  /** First assign only. Returns null when that child already has a tag. */
   assign(row: ChildFillAssignment): ChildFillAssignment | null;
-  /** Always appends. Never rewrites prior rows. */
   correct(row: ChildFillAssignment): ChildFillAssignment;
 }
 

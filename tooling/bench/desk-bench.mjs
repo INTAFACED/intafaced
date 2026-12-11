@@ -1,43 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE DESK BENCH (#12188): how fast the desk's back end is in TypeScript today, on the stack the beta runs, so a move of a
- * service to Rust is picked on numbers, never on a hunch. It changes no product code and reads only a running LOCAL TEST
- * stack on this machine.
- *
- *   node tooling/bench/desk-bench.mjs [--seconds 30] [--wave 8] [--subscribers 1,100,1000] [--json <file>] [--md <file>]
- *     [--profile <file>] [--bar] [--identity-profile <file>] [--max-cpu <process>=<ms>]
- *
- * What it reads, against the stack `local-test-stack.mjs start verify launch` brings up with the beta's settings
- * (tooling/beta/beta-host.mjs betaStackSettings), its venue mocked at the door by the stack's TEST venue simulator
- * (LOCAL_STACK_USER_VENUE=on) instead of Hyperliquid's test network:
- *   - orders: a limit order placed and cancelled through our door the way the desk sends it (svc-edge, svc-trade's venue
- *     door, the TEST venue), each signed by the tester's own TEST wallet key: p50, p99 and the error rate, at 1x and 10x
- *     the beta's first wave (`--wave`, 8 testers, so 8 and 80 at once). Each tester places and cancels once a second
- *     (`--pace-ms`), far busier than a person, so the load is an upper bound for that many testers.
- *   - live data: svc-ws's public book stream for BTC-PERP to 1, 100 and 1,000 subscribers; the TEST venue's ladder moves
- *     once a second, and each subscriber's delay is from the move to the frame that shows it; messages a second are every
- *     frame every subscriber received, over the moves.
- *   - memory: the resident memory (each process and its children) of svc-trade, svc-ws and svc-market at rest and, as a
- *     peak, under each load above. A service the stack does not run is named as not running, never given a figure.
- *   - where the time goes: each process's CPU time (edge, trade, identity, the TEST venue, ws, every Postgres process)
- *     over each load, per order or per second, read from /proc. A service whose CPU per order is near its latency spends
- *     it in our code; one whose time is mostly another process's CPU waits on it (Postgres: the database; the venue or
- *     another service: the network hop); the rest is queueing and I/O wait.
- *
- * Every account it makes is a LOCAL TEST account at local-test.invalid, verified by the stack's TEST operators
- * (local-test-gates.mjs approvePending), its TEST USDC credited by the TEST venue's own deposit control. Nothing reaches
- * our ledger (the beta's custody switch is off: the venue holds the funds) and nothing leaves this machine.
- *
- * Linux only (it reads /proc), as CI's runners and the beta's box are. Exit 0 with its report; 1 when the stack is not
- * there or not the TEST stack; 2 usage; 3 when `--bar` is given and the 10x load misses #12338's bar
- * (barMisses) or a figure is over its `--max-cpu` ceiling; the report names each verdict either way.
- * `--profile <file>` keeps svc-trade's CPU profile under the 10x load (a .cpuprofile, opened in Chrome's DevTools) and puts
- * its self time, by place and by function, in the report.
- * `--identity-profile <file>` adds one more 10x order load, uncounted by every other figure, under svc-identity's CPU
- * profile, and reports its self time by place, by function and by our own nearest caller (#12344).
- * `--max-cpu <process>=<ms>` is a ceiling on that process's CPU per order cycle at every load (`identity=2`); the report
- * says which figures are over it, and with `--bar` a run over it exits 3.
- */
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -50,12 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 
-// ── Pure parts (desk-bench.test.mjs) ─────────────────────────────────────────
-
-/** The processes a figure can name: the recorded services it watches, and Postgres. */
 export const WATCHABLE = ['edge', 'trade', 'identity', 'ws', 'market', 'execution', 'test-venue', 'postgres'];
 
-/** The q-th quantile (0..1) of numbers, nearest rank; null for none. */
 export function quantile(values, q) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -63,13 +20,11 @@ export function quantile(values, q) {
   return sorted[rank - 1];
 }
 
-/** p50, p99 and max of milliseconds, rounded to 0.1 ms; nulls for none. */
 export function latencySummary(ms) {
   const r = (v) => (v === null ? null : Math.round(v * 10) / 10);
   return { n: ms.length, p50: r(quantile(ms, 0.5)), p99: r(quantile(ms, 0.99)), max: r(quantile(ms, 1)) };
 }
 
-/** Parses the args; returns { error } on a bad one. */
 export function parseArgs(argv) {
   const out = {
     seconds: 30,
@@ -106,7 +61,6 @@ export function parseArgs(argv) {
           throw new Error(`--subscribers takes counts like 1,100,1000, not ${JSON.stringify(value)}`);
         i++;
       } else if (flag === '--max-cpu') {
-        // A ceiling on one process's CPU per order cycle, at every load: `identity=2` (#12344).
         const m = /^([a-z-]+)=(\d+(?:\.\d+)?)$/.exec(String(value ?? ''));
         if (!m || !WATCHABLE.includes(m[1]))
           throw new Error(`--max-cpu takes <process>=<ms> with a process from ${WATCHABLE.join(', ')}, not ${JSON.stringify(value)}`);
@@ -129,15 +83,12 @@ export function parseArgs(argv) {
   return out;
 }
 
-/** One `/proc/<pid>/stat` line as { pid, ppid, cpuTicks } (utime + stime); the name may hold spaces and parentheses. */
 export function parseStat(text) {
   const close = text.lastIndexOf(')');
   const rest = text.slice(close + 2).split(' ');
-  // rest[0] is field 3 (state): ppid is field 4, utime 14, stime 15.
   return { pid: Number(text.slice(0, text.indexOf(' '))), ppid: Number(rest[1]), cpuTicks: Number(rest[11]) + Number(rest[12]) };
 }
 
-/** `pid` and every process under it, from { pid: ppid }. */
 export function treeOf(pid, parents) {
   const kids = new Map();
   for (const [child, parent] of Object.entries(parents)) {
@@ -153,10 +104,6 @@ export function treeOf(pid, parents) {
   return out;
 }
 
-/**
- * A public depth book, kept by a subscriber from svc-ws's frames (`snapshot`, then `delta`s whose level of quantity "0"
- * goes). Returns the best bid as a number (for telling which ladder the book shows, never for money).
- */
 export function bookKeeper() {
   const bids = new Map();
   return {
@@ -180,10 +127,6 @@ export function bookKeeper() {
   };
 }
 
-/**
- * Reads the server's WebSocket frames out of `buffer`: { frames: [{ op, payload }], rest } (rest is the part of a frame
- * not yet here). A server's frames are never masked.
- */
 export function readFrames(buffer) {
   const frames = [];
   let at = 0;
@@ -207,7 +150,6 @@ export function readFrames(buffer) {
   return { frames, rest: buffer.subarray(at) };
 }
 
-/** A client frame (masked, as a client's must be). */
 export function clientFrame(op, payload = Buffer.alloc(0)) {
   const mask = crypto.randomBytes(4);
   const len = payload.length;
@@ -216,16 +158,11 @@ export function clientFrame(op, payload = Buffer.alloc(0)) {
   return Buffer.concat([head, mask, body]);
 }
 
-/** The local address the n-th client leaves from: 127.0.<x>.<y>, never .0 or .255, so each per-address limit holds a few. */
 export function loopbackFor(n, base = 10) {
   const k = base + n;
   return `127.0.${Math.floor(k / 250)}.${(k % 250) + 2}`;
 }
 
-/**
- * #12338's bar for the 10x order load: at least 95% of the cycles asked done (each tester once a pace for the run), place
- * p99 under 500 ms, no error. Returns each miss in words; none when it holds.
- */
 export function barMisses(order, { seconds, paceMs }) {
   const asked = order.testers * Math.floor((seconds * 1000) / paceMs);
   const misses = [];
@@ -235,12 +172,10 @@ export function barMisses(order, { seconds, paceMs }) {
   return misses;
 }
 
-/** Whether a process's /proc cmdline (NUL-separated) preloads the code-reach recorder (tooling/scripts/service-reach.mjs). */
 export function recordsCodeReach(cmdline) {
   return cmdline.split('\0').some((arg) => arg.endsWith('/service-reach.mjs'));
 }
 
-/** The machine's busy CPU between two reads of /proc/stat's first line, in cores: everything but idle and iowait. */
 export function busyCores(before, after, wallMs) {
   const ticks = (line) => line.trim().split(/\s+/).slice(1).map(Number);
   const [a, b] = [ticks(before), ticks(after)];
@@ -249,16 +184,13 @@ export function busyCores(before, after, wallMs) {
   return Math.round((((total - idle) * 1000) / CLK_TCK / wallMs) * 100) / 100;
 }
 
-/** Where a profiled function lives, as a bucket: the repo's own file, a package, Node itself or V8's own work. */
 export function placeOf(url, root = ROOT) {
   if (!url) return 'V8 / native';
   if (url.startsWith('node:')) return 'Node internals';
   let file = url;
   try {
     if (url.startsWith('file:')) file = fileURLToPath(url);
-  } catch {
-    /* keep it */
-  }
+  } catch {}
   const nm = file.lastIndexOf('/node_modules/');
   if (nm >= 0) {
     const parts = file.slice(nm + 14).split('/');
@@ -268,10 +200,6 @@ export function placeOf(url, root = ROOT) {
   return rel.startsWith('..') ? file : rel;
 }
 
-/**
- * A V8 CPU profile (Profiler.stop's `profile`) as self time: the top `n` functions and every place (placeOf), each in ms
- * per cycle and as a share of all samples. Special nodes keep their names: (garbage collector), (program), (idle).
- */
 export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}) {
   const byId = new Map(profile.nodes.map((node) => [node.id, node]));
   const selfUs = new Map();
@@ -283,8 +211,6 @@ export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}
   });
   const fns = new Map();
   const places = new Map();
-  // Each sample is also charged to the nearest frame of our own code (services/ or packages/) above it: which of our
-  // functions led to the time, wherever the time itself went (a package, Node, V8). Idle is nobody's.
   const parentOf = new Map();
   for (const node of profile.nodes) for (const c of node.children ?? []) parentOf.set(c, node.id);
   const own = (node) => /^(services|packages)\//.test(placeOf(node.callFrame?.url, root));
@@ -321,11 +247,6 @@ export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}
   };
 }
 
-/**
- * The requests a service took, by method and path, from its own Fastify log lines (one JSON line each, `incoming request`
- * with `req.method` and `req.url`): each id in a path (a UUID, a long hex or a number) is `:id` and the query is dropped, so
- * the same door counts once. [{ name, perCycle }], most first, per cycle over `cycles`.
- */
 export function requestsByPath(logText, cycles) {
   const counts = new Map();
   for (const line of logText.split('\n')) {
@@ -350,7 +271,6 @@ export function requestsByPath(logText, cycles) {
     .map(([name, n]) => ({ name, perCycle: Math.round((n / Math.max(1, cycles)) * 100) / 100 }));
 }
 
-/** Each figure over its ceiling: [{ process, load, msPerCycle, ceiling }] for `--max-cpu`; no figure counts as over. */
 export function overCeilings(orders, maxCpu) {
   const out = [];
   for (const o of orders)
@@ -361,7 +281,6 @@ export function overCeilings(orders, maxCpu) {
   return out;
 }
 
-/** The report as Markdown, one table per measurement. */
 export function markdown(report) {
   const lines = [`### Desk bench: ${report.label} (${report.at}, ${report.commit ?? 'unknown commit'})`, ''];
   lines.push(`Stack: ${report.stack}`, '');
@@ -467,8 +386,6 @@ export function markdown(report) {
   return `${lines.join('\n')}\n`;
 }
 
-// ── The stack ────────────────────────────────────────────────────────────────
-
 const facts = await import(pathToFileURL(path.join(ROOT, 'tooling/scripts/local-test-facts.mjs')).href);
 const STATE = facts.localStackState();
 const EDGE = facts.stackUrl('edge');
@@ -476,27 +393,22 @@ const ORIGIN = facts.stackUrl('customer');
 const VENUE = facts.stackUrl('test-venue');
 const WS_PORT = facts.STACK_PORTS.ws;
 const DEVICE_KEY = facts.LOCAL_TEST_DEVICE_KEY;
-/** The records' names of the processes it reads (local-test-facts.mjs stackRecords). */
 const WATCHED = WATCHABLE.filter((n) => n !== 'postgres');
 const MEMORY_OF = ['trade', 'ws', 'market'];
 const SYMBOL = 'BTC-PERP';
-const CLK_TCK = 100; // Linux's USER_HZ on every x86-64 and arm64 kernel CI and the box run.
+const CLK_TCK = 100;
 
-/** Every process's parent, now. */
 function parents() {
   const out = {};
   for (const d of fs.readdirSync('/proc')) {
     if (!/^\d+$/.test(d)) continue;
     try {
       out[d] = parseStat(fs.readFileSync(`/proc/${d}/stat`, 'utf8')).ppid;
-    } catch {
-      /* gone */
-    }
+    } catch {}
   }
   return out;
 }
 
-/** The roots it watches: each recorded service's pid, and Postgres's postmaster. */
 function roots() {
   const recs = facts.stackRecords(STATE);
   const out = {};
@@ -507,13 +419,10 @@ function roots() {
   try {
     const pg = Number(fs.readFileSync(path.join(STATE, 'data', 'postgres', 'postmaster.pid'), 'utf8').split('\n')[0]);
     if (fs.existsSync(`/proc/${pg}`)) out.postgres = pg;
-  } catch {
-    /* no Postgres here */
-  }
+  } catch {}
   return out;
 }
 
-/** { name: { rssKiB, cpuTicks } } for each root and its children, now. */
 function sample(rootPids) {
   const ppids = parents();
   const out = {};
@@ -524,16 +433,13 @@ function sample(rootPids) {
       try {
         rssKiB += Number(/VmRSS:\s+(\d+) kB/.exec(fs.readFileSync(`/proc/${p}/status`, 'utf8'))?.[1] ?? 0);
         cpuTicks += parseStat(fs.readFileSync(`/proc/${p}/stat`, 'utf8')).cpuTicks;
-      } catch {
-        /* gone mid-read */
-      }
+      } catch {}
     }
     out[name] = { rssKiB, cpuTicks };
   }
   return out;
 }
 
-/** Samples every 500 ms while `fn` runs: { result, peakMiB: { name }, cpuMs: { name }, wallMs }. */
 async function watched(rootPids, fn) {
   const first = sample(rootPids);
   const peak = Object.fromEntries(Object.entries(first).map(([k, v]) => [k, v.rssKiB]));
@@ -561,10 +467,6 @@ async function watched(rootPids, fn) {
   }
 }
 
-/**
- * Runs `fn` with V8's sampling profiler on in process `pid` (a TEST stack's Node service): SIGUSR1 opens its inspector on
- * 127.0.0.1:9229 (Node's default, loopback only), the profile is taken over a WebSocket and returned with `fn`'s result.
- */
 async function profiled(pid, fn) {
   process.kill(pid, 'SIGUSR1');
   let target = null;
@@ -598,7 +500,6 @@ async function profiled(pid, fn) {
       ws.send(JSON.stringify({ id: n, method, params }));
     });
   try {
-    // Another process's inspector may already hold the port: the profile must be of `pid`, never of whoever answered.
     const seen = await send('Runtime.evaluate', { expression: 'process.pid', returnByValue: true });
     if (seen.result?.value !== pid) throw new Error(`the inspector on 127.0.0.1:9229 is process ${seen.result?.value}'s, not ${pid}'s`);
     await send('Profiler.enable');
@@ -608,15 +509,12 @@ async function profiled(pid, fn) {
     const { profile } = await send('Profiler.stop');
     return { result, profile };
   } finally {
-    // Closes the inspector the signal opened, so the port is free for the next profile; the process goes on as it was.
-    // The inspector closes before it can answer, so the call is sent, never awaited: an awaited one would hang the bench.
     ws.send(JSON.stringify({ id: ++id, method: 'Runtime.evaluate', params: { expression: 'process._debugEnd()' } }));
     await new Promise((r) => setTimeout(r, 200));
     ws.close();
   }
 }
 
-/** One JSON call from `localAddress` on its own kept-alive agent: { status, body, ms }. */
 function call(agent, method, url, { body, token } = {}) {
   const u = new URL(url);
   const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
@@ -643,9 +541,7 @@ function call(agent, method, url, { body, token } = {}) {
           let parsed = text;
           try {
             parsed = JSON.parse(text);
-          } catch {
-            /* not JSON */
-          }
+          } catch {}
           resolve({ status: res.statusCode, body: parsed, ms: performance.now() - t0 });
         });
       },
@@ -661,9 +557,6 @@ const agentFrom = (localAddress) => new http.Agent({ keepAlive: true, maxSockets
 const trpcData = (res) => res.body?.result?.data;
 const short = (res) => `${res.status} ${JSON.stringify(res.body).slice(0, 300)}`;
 
-// ── Testers ──────────────────────────────────────────────────────────────────
-
-// Loaded by `main` only, so the unit test reads the pure parts without the stack's tools. viem is the Customer app's.
 let privateKeyToAccount;
 let readLatestEmailConfirmToken;
 let gates;
@@ -681,7 +574,6 @@ async function venue(p, body) {
 }
 const venueAgent = agentFrom('127.0.0.1');
 
-/** A verified LOCAL TEST person with a TEST wallet funded on the TEST venue, signed in from their own address. */
 async function makeTester(n, tag) {
   const agent = agentFrom(loopbackFor(n));
   const handle = `bench_${tag}_${n}`;
@@ -707,7 +599,6 @@ async function makeTester(n, tag) {
   if (!confirm) throw new Error(`no LOCAL-TEST confirm link reached ${who.email}`);
   const confirmed = await call(agent, 'POST', `${EDGE}/api/identity/trpc/auth.confirmEmail`, { body: { token: confirm } });
   if (confirmed.status !== 200) throw new Error(`email confirm ${handle}: ${short(confirmed)}`);
-  // A submission that met another's write in Postgres (serialization failure 40001) wrote nothing: it is sent again.
   let kyc;
   for (let attempt = 1; attempt <= 5; attempt++) {
     kyc = await call(agent, 'POST', `${EDGE}/api/identity/trpc/kyc.submit`, {
@@ -722,8 +613,6 @@ async function makeTester(n, tag) {
   return { n, who, agent, key, owner: key.address.toLowerCase() };
 }
 
-/** Signs in again (the new token carries the approved level), credits TEST USDC, approves our TEST builder fee and
- * sets the tester's leverage on the perpetual. */
 async function readyTester(t, chainId) {
   const login = await call(t.agent, 'POST', `${EDGE}/api/identity/trpc/auth.login`, {
     body: { identifier: t.who.email, password: t.who.password, deviceKey: DEVICE_KEY },
@@ -748,7 +637,6 @@ async function readyTester(t, chainId) {
     );
     if (!r.ok) throw new Error(`builder approval ${t.who.handle}: ${r.error}`);
   }
-  // A perpetual takes an order only once the account has set its leverage there: 1x isolated, as the desk's default.
   const lev = await doorAct(
     t,
     { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 10_000, marginMode: 'isolated' },
@@ -757,7 +645,6 @@ async function readyTester(t, chainId) {
   if (!lev.ok) throw new Error(`leverage ${t.who.handle}: ${lev.error}`);
 }
 
-/** One action through our door, signed by the tester's wallet: { ok, ms (door time), error }. */
 async function doorAct(t, intent, actionKey = null) {
   const owner = t.owner;
   const prepared = await call(t.agent, 'POST', `${EDGE}/api/v1/venue/prepare`, {
@@ -789,7 +676,6 @@ async function doorAct(t, intent, actionKey = null) {
   return { ok: true, ms };
 }
 
-/** `testers` place and cancel a resting limit buy, each once per pace, for `seconds`. */
 async function orderLoad(testers, { seconds, paceMs, price, tag }) {
   const place = [];
   const cancel = [];
@@ -835,9 +721,6 @@ async function orderLoad(testers, { seconds, paceMs, price, tag }) {
   return { cycles, place: latencySummary(place), cancel: latencySummary(cancel), errors, errorRate: cycles ? failed / cycles : 0 };
 }
 
-// ── Live data ────────────────────────────────────────────────────────────────
-
-/** One subscriber to the public book of `market`, from `localAddress`; its book, frame count and the times it saw. */
 function subscribe(market, localAddress) {
   return new Promise((resolve, reject) => {
     const sock = net.connect({ host: '127.0.0.1', port: WS_PORT, localAddress });
@@ -901,7 +784,6 @@ function subscribe(market, localAddress) {
   });
 }
 
-/** `count` subscribers; the TEST ladder moves `moves` times, once a second, between two mids. */
 async function liveLoad(count, { moves, market, mid }) {
   const subs = [];
   const refused = {};
@@ -966,8 +848,6 @@ async function liveLoad(count, { moves, market, mid }) {
   };
 }
 
-// ── The run ──────────────────────────────────────────────────────────────────
-
 async function main(opts) {
   if (process.platform !== 'linux') {
     console.error('desk-bench: Linux only (it reads /proc); run it on CI or the box');
@@ -988,7 +868,6 @@ async function main(opts) {
       return 1;
     }
   }
-  // The beta runs no code-reach recorder (beta-host.mjs stackEnv); a stack that does measures the recorder, not the service.
   const recording = Object.entries(rootPids).filter(([name, pid]) => {
     if (name === 'postgres') return false;
     try {
@@ -1030,7 +909,6 @@ async function main(opts) {
 
   const say = (line) => console.error(`desk-bench ${opts.label}: ${line}`);
   say(`at rest: ${JSON.stringify(memory)}`);
-  // Testers: 10x the wave, made and verified once; the 1x load uses the first `wave` of them.
   const tag = crypto.randomBytes(3).toString('hex');
   const total = opts.wave * 10;
   const testers = [];
@@ -1046,7 +924,6 @@ async function main(opts) {
   const mid = Math.round((Number(best.bid) + Number(best.ask)) / 2);
   if (!Number.isFinite(mid) || best.bid === null || best.ask === null)
     throw new Error(`the TEST venue's ${SYMBOL} book has no two sides: ${JSON.stringify(best)}`);
-  // A resting buy 2% under the mid: below the TEST ladder's bids, so it never fills, and inside any price band.
   const price = String(Math.floor(mid * 0.98));
 
   say(`testers ready; ${SYMBOL} mid ${mid}, resting buys at ${price}`);
@@ -1076,7 +953,6 @@ async function main(opts) {
   ]) {
     const idLogFrom = opts.identityProfile && load === '1x' ? identityLogSize() : null;
     const load_ = () => orderLoad(testers.slice(0, n), { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-${load}` });
-    // svc-trade's CPU profile is taken under the 10x load only, where it saturates (#12338).
     const w = await watched(rootPids, async () => {
       if (!opts.profile || load !== '10x') return load_();
       const { result, profile: cpu } = await profiled(rootPids.trade, load_);
@@ -1085,7 +961,6 @@ async function main(opts) {
       profile = { load, ...profileSummary(cpu, { cycles: Math.max(1, result.cycles) }) };
       return result;
     });
-    // CPU per cycle counts every cycle tried, so a load that was refused still reads per attempt, never per nothing.
     const cyclesOk = Math.max(1, w.result.cycles);
     orders.push({
       load,
@@ -1104,8 +979,6 @@ async function main(opts) {
   let identity1xProfile = null;
   if (opts.identityProfile) {
     if (!rootPids.identity) throw new Error('--identity-profile: the stack runs no identity');
-    // One more 10x load, so the profiler's own cost lands in no figure above (#12344).
-    // Which doors those cycles knocked on: identity's own request log over the same load.
     const logFrom = identityLogSize();
     const { result, profile: cpu } = await profiled(rootPids.identity, () =>
       orderLoad(testers, { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-identity-profile` }),
@@ -1130,7 +1003,6 @@ async function main(opts) {
       requests: readIdentityRequests(logFrom1x, cycles1x),
     };
     say(`svc-identity 1x profile: ${JSON.stringify(identity1xProfile)}`);
-    // And with no order at all, for as long: what svc-identity spends by itself, which a slow load divides among few cycles.
     const idle = await profiled(rootPids.identity, () => new Promise((r) => setTimeout(r, opts.seconds * 1000)));
     fs.writeFileSync(opts.identityProfile.replace(/(\.cpuprofile)?$/, '-idle.cpuprofile'), JSON.stringify(idle.profile));
     identityIdleProfile = { load: `${opts.seconds} s with no orders`, ...profileSummary(idle.profile, { cycles: opts.seconds }) };
@@ -1142,7 +1014,6 @@ async function main(opts) {
   let liveProfile = null;
   for (const count of opts.subscribers) {
     const run = () => liveLoad(count, { moves: opts.moves, market, mid });
-    // At the largest subscriber count svc-trade takes no order: its profile there is its background work (#12338).
     const w = await watched(rootPids, async () => {
       if (!opts.profile || count !== Math.max(...opts.subscribers)) return run();
       const { result, profile: cpu } = await profiled(rootPids.trade, run);
@@ -1203,8 +1074,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`desk-bench: ${opts.error}`);
     process.exit(2);
   }
-  // A wait on something that will never answer, with nothing else open, ends Node with code 0 and no report: that is a
-  // failure, never a pass.
   process.on('beforeExit', () => {
     console.error('desk-bench: stopped before its report (an awaited call never answered)');
     process.exit(1);

@@ -1,17 +1,4 @@
-/**
- * Solid surfaces: the switch that turns every glass and translucent surface
- * opaque and blur off (`data-surfaces="solid"` on the root, read by lit.css).
- *
- * Why an in-app switch: Safari never exposes Reduce Transparency to the web
- * (`prefers-reduced-transparency` is unsupported there, WebKit bug 175497), so
- * the iPhone users who most need it can't reach it from their settings. The
- * switch is "auto" by default and turns solid on its own whenever the system
- * asks for more contrast, forced colours or less transparency. A person can
- * turn it on; nobody can turn it off against their own system setting.
- *
- * The preference lives on this device. A failure to read or write storage
- * (private mode, blocked site data) leaves the switch on "auto", never broken.
- */
+/** External: Safari never exposes Reduce Transparency to the web (`prefers-reduced-transparency` is unsupported there, WebKit bug 175497). */
 
 export type SurfacesSetting = 'auto' | 'solid';
 export type SurfacesMode = 'glass' | 'solid';
@@ -19,14 +6,12 @@ export type SurfacesMode = 'glass' | 'solid';
 export const SURFACES_ATTRIBUTE = 'data-surfaces';
 export const SURFACES_STORAGE_KEY = 'intafaced.surfaces';
 
-/** Any of these matching turns Solid surfaces on, whatever the setting. */
 export const SOLID_SURFACES_QUERIES = [
   '(prefers-contrast: more)',
   '(forced-colors: active)',
   '(prefers-reduced-transparency: reduce)',
 ] as const;
 
-/** What the root should carry, from the setting and the system's own asks. */
 export function resolveSurfaces(setting: SurfacesSetting, systemAsks: boolean): SurfacesMode {
   return setting === 'solid' || systemAsks ? 'solid' : 'glass';
 }
@@ -54,7 +39,6 @@ export function readSurfacesSetting(storage?: StorageLike | null): SurfacesSetti
   }
 }
 
-/** Returns false when the device would not keep it; the setting still applies for this visit. */
 export function writeSurfacesSetting(setting: SurfacesSetting, storage?: StorageLike | null): boolean {
   try {
     const target = storageOrNull(storage);
@@ -77,7 +61,6 @@ interface Environment {
   readonly matchMedia?: (query: string) => MediaQueryListLike;
 }
 
-/** True when the system asks for solid surfaces. A query the engine doesn't know counts as not matching. */
 export function systemAsksForSolid(env: Environment = typeof window === 'undefined' ? {} : window): boolean {
   if (!env.matchMedia) return false;
   return SOLID_SURFACES_QUERIES.some((query) => {
@@ -94,11 +77,6 @@ interface RootLike {
   removeAttribute(name: string): void;
 }
 
-/**
- * Put the mode on `root` now and again whenever a system setting changes.
- * Returns the function that stops listening and takes the attribute off, so
- * nothing is left painting solid once nobody manages it.
- */
 export function applySurfaces(
   root: RootLike,
   setting: SurfacesSetting,

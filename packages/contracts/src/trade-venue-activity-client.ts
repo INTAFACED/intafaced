@@ -8,11 +8,6 @@ import {
 
 const UNAVAILABLE: TradeVenueActivityResult = { state: 'unavailable', code: 'trade.venue_activity_unavailable' };
 
-/**
- * svc-tax's client for svc-trade's `venue.ownActivity`. One bounded request, signed over its body with the shared service
- * secret. A missing or malformed URL, a secret under 32 characters, a non-2xx reply (the venue down answers 503), a reply
- * that does not parse, a timeout and a thrown fetch all answer `unavailable`: no answer is never read as "no trades".
- */
 export function createTradeVenueActivityClient(options: {
   tradeUrl?: string;
   secret?: string;
@@ -24,9 +19,7 @@ export function createTradeVenueActivityClient(options: {
     const url = new URL(options.tradeUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/venue.ownActivity`;
-  } catch {
-    /* Missing or invalid transport reads nothing. */
-  }
+  } catch {}
   return {
     async read(raw) {
       if (endpoint === null || !options.secret || options.secret.length < 32) return UNAVAILABLE;

@@ -3,13 +3,6 @@ import { LIST_MINE_LIMIT_UNSET, SupportError, SupportService, assertListMineTick
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * listMine page size is refuse-closed when unset.
- *
- * listMyTickets called store.listByUser() with no page, so omit dumped every
- * ticket for the caller. Blank must refuse. Owner/client may pass 100 explicitly.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 

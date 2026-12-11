@@ -80,17 +80,6 @@ import {
 } from './academy-staff-enrolment.js';
 import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
 
-/**
- * svc-academy's operator calls the founder console makes (`apps/admin/src/lib/academy/`), one record per call, as the
- * Rust door serves them (`crates/svc-academy/src/door/calls.rs` for path, kind and scope; `door/schemas.json` for the
- * input; `tests/procedure_records.rs` holds the door to these records).
- *
- * `refusals` are the catalogue codes (`door/errors_table.rs`) the call's domain module can refuse with, on a call whose
- * handler is guarded. An unguarded call (`guarded: false` in `calls.rs`) and a code outside the catalogue (the
- * certificate design codes) reach the caller as INTERNAL_SERVER_ERROR with the code as its cause: a failure, not a
- * named refusal, so none is listed for them.
- */
-
 const READ = { caller: 'scope', scope: 'admin:read', module: 'academy' } as const;
 const WRITE = { caller: 'scope', scope: 'admin:write', module: 'academy' } as const;
 const COMPLIANCE = { caller: 'scope', scope: 'admin:compliance', module: 'academy' } as const;
@@ -288,10 +277,6 @@ const QUIZ_CHANGE = {
   'academy.attempt_closed': 'CONFLICT',
   'academy.revision_stale': 'CONFLICT',
 } as const;
-/**
- * A staff read of a quiz: each question's fields are checked by the reply schema, and the rules between them by `accept`,
- * since JSON Schema cannot say them.
- */
 const QUIZ_OUT = academyAdminCourseQuizSchema.extend({ questions: z.array(academyCourseQuizQuestionShape) });
 const QUESTION_RULES =
   'every question holds the question rules: unique choice ids, keys among the choices, partial credit that splits, a tolerance not negative';
@@ -816,7 +801,6 @@ export const ACADEMY_ADMIN_TAG_LEARNERS = defineProcedure({
   name: 'academy.admin.tagLearners',
   kind: 'mutation',
   path: 'admin.tagLearners',
-  // The learner desk's changes take the read scope (`calls.rs`), as the TypeScript router served them.
   access: READ,
   refusals: { 'academy.reason_required': 'BAD_REQUEST' },
   input: academyTagLearnersInputSchema,

@@ -7,11 +7,6 @@ import { resendOrder } from '../../src/features/trade/screen/desk/resend';
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { newCustomer, fund, ledgerAvailable, until, type Customer } from './stack';
 
-/**
- * The pro trader's order-management and order-type journeys, through the customer app's own trade API against the real
- * stack. Each journey rests its liquidity at its own price level and cancels what it leaves, so journeys never cross each
- * other or the smoke's orders.
- */
 const placed = async (c: Customer, extra: Parameters<typeof draft>[0]) => orderOf((await reviewAndPlace(c.trade, draft(extra))).placed);
 const terminal = (status: string) => ['closed', 'canceled', 'expired', 'rejected'].includes(status);
 
@@ -160,9 +155,7 @@ describe('pro trader: order types', () => {
     const review = await taker.trade.preview(crossing);
     if (!review.ok) throw new Error(review.message);
     const result = await taker.trade.place(crossing, review.data);
-    // Fills settle through the bus after the order is accepted: give a would-be fill time to show before checking none did.
     await new Promise((done) => setTimeout(done, 1500));
-    // Either the service refuses outright or accepts and ends the order unfilled; it never fills as a taker.
     const fills = await taker.trade.fills(SYMBOL);
     expect(fills.ok && fills.data.some((f) => f.price === '130')).toBe(false);
     if (result.ok && 'data' in result) expect(result.data.filled).toBe('0');
@@ -206,8 +199,6 @@ describe('pro trader: stop-limit', () => {
     await fund(trader.userId, QUOTE, '1000');
   });
 
-  // The desk offers stop-limit (#5130): the ticket's draft carries a stop price and the review echoes it. The refusal below goes
-  // to the service directly with the body the desk would refuse to build, so the service's own reason is the one proven.
   const stopBody = (extra: Record<string, unknown> = {}) => ({
     symbol: SYMBOL,
     side: 'buy',

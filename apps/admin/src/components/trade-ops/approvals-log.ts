@@ -9,8 +9,7 @@ export function recordApproval(entry: ApprovalLogEntry): void {
   try {
     saveLog(window.sessionStorage, appendLog(loadLog(window.sessionStorage), entry));
     window.dispatchEvent(new Event(EVENT));
-  } catch {
-  }
+  } catch {}
 }
 
 const NO_LOG: ApprovalLogEntry[] = [];

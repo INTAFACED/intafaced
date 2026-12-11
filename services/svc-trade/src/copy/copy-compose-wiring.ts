@@ -1,6 +1,3 @@
-/**
- * trade.copy fleet compose wiring — fee-share + jurisdiction owner env pass-through.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,16 +10,10 @@ function tradeComposeBlock(): string {
   return composeServiceBlock(compose, 'svc-trade');
 }
 
-function copyFeeShareLawComposeWired(): boolean {
-  const block = tradeComposeBlock();
-  return /TRADE_COPY_FEE_SHARE_LAW:\s*\$\{TRADE_COPY_FEE_SHARE_LAW:-\}/.test(block);
-}
-
-function copyJurisdictionLawComposeWired(): boolean {
-  const block = tradeComposeBlock();
-  return /TRADE_COPY_JURISDICTION_LAW:\s*\$\{TRADE_COPY_JURISDICTION_LAW:-\}/.test(block);
-}
-
 export function copyOwnerLawComposeGapsClosed(): boolean {
-  return copyFeeShareLawComposeWired() && copyJurisdictionLawComposeWired();
+  const block = tradeComposeBlock();
+  return (
+    /TRADE_COPY_FEE_SHARE_LAW:\s*\$\{TRADE_COPY_FEE_SHARE_LAW:-\}/.test(block) &&
+    /TRADE_COPY_JURISDICTION_LAW:\s*\$\{TRADE_COPY_JURISDICTION_LAW:-\}/.test(block)
+  );
 }

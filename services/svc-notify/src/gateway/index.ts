@@ -5,8 +5,6 @@ import { readRelayEnvironment } from './env.js';
 import { buildMailboxRelay } from './relay.js';
 import { createRelayShutdown } from './shutdown.js';
 
-// Optional independent entrypoint. No platform identity, events, telemetry,
-// channels or NATS import is required to boot this private mailbox relay.
 let sql: ReturnType<typeof postgres> | undefined;
 let app: ReturnType<typeof buildMailboxRelay> | undefined;
 // This entrypoint skips loadEnv, so it asks the production-posture question itself. The message names
@@ -26,8 +24,6 @@ try {
     onnotice: () => undefined,
     connection: { application_name: 'notify-mailbox-relay', statement_timeout: 10000 },
   });
-  // Provision the notify schema and its restricted owner before starting.
-  // Only this independently owned, idempotent migration is applied here.
   await sql.unsafe(await readFile(new URL('../../drizzle/gateway/0000_mailbox_relay.sql', import.meta.url), 'utf8'));
   app = buildMailboxRelay({ sql, ...config });
   await app.listen({ host: config.host, port: config.port });
@@ -43,7 +39,6 @@ try {
     void shutdown();
   });
 } catch {
-  // Error objects can contain connection URLs or HTTP credentials.
   console.error('notify.relay.startup_unavailable');
   await app?.close().catch(() => undefined);
   await sql?.end({ timeout: 5 }).catch(() => undefined);

@@ -7,8 +7,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { SqlEntryExitStore, type EntryExit } from './entry-exit-store.js';
 
-// trade.user_venue_entry_exits: one exit per client key, and an ended one never changes.
-
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))

@@ -1,4 +1,3 @@
-// Types for the one export of published-routes.mjs that a TypeScript test imports.
 export function declaredRoutes<Route>(
   root: string,
   parser: {

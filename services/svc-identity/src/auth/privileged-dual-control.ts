@@ -1,7 +1,3 @@
-/**
- * Privileged identity mutates consume an identity-issued action-bound approval.
- * A typed-in confirmActorId is not two people.
- */
 import { createHash } from 'node:crypto';
 import { actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { TRPCError } from '@intafaced/contracts/trpc';

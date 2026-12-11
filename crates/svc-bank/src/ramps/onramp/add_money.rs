@@ -1,20 +1,3 @@
-//! ADD MONEY (`ramps/add-money.ts`, BK-xfer-04, BK-xfer-05, J-bank-02): the ways to pay in, and the customer's add-money
-//! requests.
-//!
-//! A request is kept whatever the rail answers: refused with the rail refusal's code, or written `opening` with its quote
-//! before the partner is called and then `opened` with the partner's instruction. Opening posts nothing.
-//!
-//! PAID: the partner says the money arrived. The quote's receive amount is credited once through the deposit recipe from
-//! the partner's rail boundary under `deposit:<rail>:add-money:<request id>`. If this crashes after the post and before
-//! the row says credited, the partner's next "paid" posts the same key, which svc-ledger answers with the transaction it
-//! already booked, and the row catches up. For a person whose money the TEST partner holds, the partner credits it
-//! itself under the same key and the ledger posts nothing.
-//!
-//! RETURNED: only the partner that credited a purchase takes it back, once, under the same key.
-//!
-//! TO A WALLET: the person signs the request's own message with the wallet, the sanctions list clears it, and the
-//! partner's "paid" must carry the on-chain transfer; nothing is credited here.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -31,12 +14,10 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-/// `ADD_MONEY_METHODS`: the order the chooser shows the ways to pay.
 pub const METHODS: [&str; 4] = ["bank_transfer", "pay_by_bank", "card", "wallet_pay"];
 
 const _: () = assert!(ONRAMP_METHODS.len() == METHODS.len());
 
-/// `railFor`.
 pub fn rail_for(method: &str) -> &'static str {
     if method == "bank_transfer" || method == "pay_by_bank" {
         "rail.bank"
@@ -45,7 +26,6 @@ pub fn rail_for(method: &str) -> &'static str {
     }
 }
 
-/// A refusal's code, when it is a domain refusal.
 pub fn code_of(r: &Refusal) -> Option<&'static str> {
     match r {
         Refusal::Bank(e) => Some(e.row.code),
@@ -53,7 +33,6 @@ pub fn code_of(r: &Refusal) -> Option<&'static str> {
     }
 }
 
-/// `railRefusal`: the refusals that mean "no partner, rail or rate source is connected for this way to pay".
 fn rail_refusal(r: &Refusal) -> Option<&'static str> {
     code_of(r).filter(|c| {
         matches!(
@@ -67,12 +46,10 @@ fn rail_refusal(r: &Refusal) -> Option<&'static str> {
     })
 }
 
-/// `finalRefusal`: a rail refusal, or the quote running out before the partner opened anything.
 fn final_refusal(r: &Refusal) -> Option<&'static str> {
     rail_refusal(r).or_else(|| code_of(r).filter(|c| *c == "bank.onramp_quote_expired"))
 }
 
-/// `addMoney.methods`: each way to pay with its quote, or the reason there is none.
 pub fn methods(
     d: &Deps<'_>,
     o: &Onramp<'_>,
@@ -135,7 +112,6 @@ pub fn methods(
     Ok(Json::obj([("methods", Json::Array(out))]))
 }
 
-/// One stored request (`RequestRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     pub id: String,
@@ -209,12 +185,10 @@ impl Request {
         })
     }
 
-    /// `view`, as the customer's router strips it: the request with its instruction when the partner opened one.
     pub fn json(&self, onramp: Option<&CustomerOnramp>) -> Json {
         self.view(onramp, CustomerOnramp::add_money_json)
     }
 
-    /// `view` with the instruction drawn by `draw`.
     fn view(&self, onramp: Option<&CustomerOnramp>, draw: fn(&CustomerOnramp) -> Json) -> Json {
         let iso = |t: Option<Instant>| t.map_or(Json::Null, |t| Json::str(t.iso()));
         let text = |s: &Option<String>| s.clone().map_or(Json::Null, Json::str);
@@ -260,20 +234,16 @@ impl Request {
     }
 }
 
-/// The partner's view of a request: the request and the payment it opened (`withOnramp`), the whole view on the job
-/// doors.
 pub struct Viewed {
     pub request: Request,
     pub onramp: Option<CustomerOnramp>,
 }
 
 impl Viewed {
-    /// The customer's view.
     pub fn json(&self) -> Json {
         self.request.json(self.onramp.as_ref())
     }
 
-    /// The whole view, unstripped, as the job doors answer it.
     pub fn full_json(&self) -> Json {
         self.request
             .view(self.onramp.as_ref(), CustomerOnramp::json)
@@ -294,7 +264,6 @@ fn row(c: &mut impl GenericClient, id: &str) -> Result<Option<Request>, Refusal>
     .transpose()
 }
 
-/// `one`: the request with its own instruction read.
 fn one(d: &Deps<'_>, r: Request) -> Result<Viewed, Refusal> {
     let onramp = match r.onramp_id.clone() {
         Some(id) => with(d.store, |c| quotes::onramps_by_ids(c, &r.user_id, &[id]))?
@@ -305,7 +274,6 @@ fn one(d: &Deps<'_>, r: Request) -> Result<Viewed, Refusal> {
     Ok(Viewed { request: r, onramp })
 }
 
-/// What the customer asks (`AddMoneyInput`), as the schema returned it.
 pub struct StartAsk<'a> {
     pub request_id: &'a str,
     pub asset_id: &'a str,
@@ -317,7 +285,6 @@ pub struct StartAsk<'a> {
     pub wallet_signature: Option<&'a str>,
 }
 
-/// The ask, canonical (`asked`).
 struct Asked {
     request_id: String,
     asset_id: String,
@@ -329,7 +296,6 @@ struct Asked {
     wallet_signature: Option<String>,
 }
 
-/// `walletDeliveryMessage`: the exact text a person signs to have a purchase delivered to their wallet.
 pub fn wallet_delivery_message(request_id: &str, wallet_address: &str) -> String {
     [
         "INTAFACED buy to wallet".to_owned(),
@@ -341,7 +307,6 @@ pub fn wallet_delivery_message(request_id: &str, wallet_address: &str) -> String
     .join("\n")
 }
 
-/// `walletOf`.
 fn wallet_of(raw: Option<&str>) -> Result<Option<String>, Refusal> {
     let Some(raw) = raw else {
         return Ok(None);
@@ -359,7 +324,6 @@ fn wallet_of(raw: Option<&str>) -> Result<Option<String>, Refusal> {
     Ok(Some(address))
 }
 
-/// `same`.
 fn same(r: Request, user_id: &str, a: &Asked) -> Result<Request, Refusal> {
     let matches = r.user_id == user_id
         && r.asset_id == a.asset_id
@@ -377,7 +341,6 @@ fn same(r: Request, user_id: &str, a: &Asked) -> Result<Request, Refusal> {
     Ok(r)
 }
 
-/// `start`: kept whether the rail opens it or refuses it; posts nothing either way.
 pub fn start(
     d: &Deps<'_>,
     o: &Onramp<'_>,
@@ -459,7 +422,6 @@ pub fn start(
     settle(d, o, stored)
 }
 
-/// `accepted`: the quote, if it is the caller's, on the request's own terms and still live.
 fn accepted(d: &Deps<'_>, user_id: &str, quote_id: &str, a: &Asked) -> Result<String, Refusal> {
     let q = quotes::onramp_quote_of(d, user_id, quote_id)?;
     let matches = q.asset_id == a.asset_id
@@ -529,7 +491,6 @@ fn keep(
     same(stored, user_id, a)
 }
 
-/// `settle`: ask the partner for a request still opening, and record its answer.
 fn settle(d: &Deps<'_>, o: &Onramp<'_>, r: Request) -> Result<Viewed, Refusal> {
     let Some(quote_id) = r.quote_id.clone().filter(|_| r.status == "opening") else {
         return one(d, r);
@@ -576,7 +537,6 @@ fn settle(d: &Deps<'_>, o: &Onramp<'_>, r: Request) -> Result<Viewed, Refusal> {
     one(d, now.unwrap_or(r))
 }
 
-/// `list`: the customer's own requests, newest first, each with its instruction read in one go.
 pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     with(d.store, |c| {
         let rows = c
@@ -606,7 +566,6 @@ pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     })
 }
 
-/// `request`: one of the customer's own requests.
 pub fn request(d: &Deps<'_>, user_id: &str, request_id: &str) -> Result<Viewed, Refusal> {
     match with(d.store, |c| row(c, request_id))? {
         Some(r) if r.user_id == user_id => one(d, r),
@@ -617,7 +576,6 @@ pub fn request(d: &Deps<'_>, user_id: &str, request_id: &str) -> Result<Viewed, 
     }
 }
 
-/// `wired`: the partner, or the socket refusal.
 fn wired<'p>(o: &'p Onramp<'_>) -> Result<&'p PayinSim, Refusal> {
     o.w.partner.as_ref().ok_or_else(|| {
         refuse(
@@ -627,7 +585,6 @@ fn wired<'p>(o: &'p Onramp<'_>) -> Result<&'p PayinSim, Refusal> {
     })
 }
 
-/// `partnerRow`: a request this partner opened, past opening and not refused, with the payment it opened.
 fn partner_row(
     d: &Deps<'_>,
     partner: &PayinSim,
@@ -664,14 +621,12 @@ fn partner_row(
     Ok((r, onramp))
 }
 
-/// What a partner's page answers: the request, where the payer goes back to, and whether this call approved it.
 pub struct PageAnswer {
     pub viewed: Viewed,
     pub return_url: String,
     pub approved_now: bool,
 }
 
-/// `approved`: the payer approved on the partner's page. Moves no money.
 pub fn approved(d: &Deps<'_>, o: &Onramp<'_>, onramp_id: &str) -> Result<PageAnswer, Refusal> {
     let partner = wired(o)?;
     let (r, onramp) = partner_row(d, partner, onramp_id)?;
@@ -710,7 +665,6 @@ pub fn approved(d: &Deps<'_>, o: &Onramp<'_>, onramp_id: &str) -> Result<PageAns
     })
 }
 
-/// `opened`: the partner's own read of a payment it opened, for its page.
 pub fn opened(d: &Deps<'_>, o: &Onramp<'_>, onramp_id: &str) -> Result<PageAnswer, Refusal> {
     let partner = wired(o)?;
     let (r, onramp) = partner_row(d, partner, onramp_id)?;
@@ -725,7 +679,6 @@ pub fn opened(d: &Deps<'_>, o: &Onramp<'_>, onramp_id: &str) -> Result<PageAnswe
     })
 }
 
-/// `paidByFor`: how a way to pay is paid, as the partner sees it.
 fn paid_by_for(method: &str) -> Option<&'static str> {
     match method {
         "card" | "wallet_pay" => Some("card"),
@@ -734,7 +687,6 @@ fn paid_by_for(method: &str) -> Option<&'static str> {
     }
 }
 
-/// The TEST partner, when it holds this person's money (`purchasesFor`).
 fn partner_holds<'p>(d: &'p Deps<'_>, user_id: &str) -> Option<&'p crate::partner::TestPartner> {
     d.partner
         .partner
@@ -742,7 +694,6 @@ fn partner_holds<'p>(d: &'p Deps<'_>, user_id: &str) -> Option<&'p crate::partne
         .filter(|p| p.lock().board.read(user_id, |s| s.custody == "off"))
 }
 
-/// The partner's "paid" call.
 pub struct PaidAsk<'a> {
     pub request_id: &'a str,
     pub paid_amount: &'a str,
@@ -765,7 +716,6 @@ fn update_one(
     })
 }
 
-/// `paid`: credit the quote's receive amount once, through the deposit recipe (or at the partner that holds the money).
 pub fn paid(d: &Deps<'_>, o: &Onramp<'_>, ask: &PaidAsk<'_>) -> Result<Viewed, Refusal> {
     let partner = wired(o)?;
     let (r, onramp) = partner_row(d, partner, ask.request_id)?;
@@ -867,7 +817,6 @@ pub fn paid(d: &Deps<'_>, o: &Onramp<'_>, ask: &PaidAsk<'_>) -> Result<Viewed, R
     })
 }
 
-/// `returned`: take a credited payment back once, where it was credited.
 pub fn returned(d: &Deps<'_>, o: &Onramp<'_>, request_id: &str) -> Result<Viewed, Refusal> {
     let partner = wired(o)?;
     let (r, onramp) = partner_row(d, partner, request_id)?;
@@ -923,7 +872,6 @@ pub fn returned(d: &Deps<'_>, o: &Onramp<'_>, request_id: &str) -> Result<Viewed
     })
 }
 
-/// `delivered`: a wallet request the partner paid out on chain. Nothing is credited or posted here.
 fn delivered(
     d: &Deps<'_>,
     r: Request,

@@ -8,7 +8,6 @@ import {
   optionsTrackerBackendDoneBarMet,
 } from './options-mount-vs-tracker.js';
 
-/** The tracker's own declared status for a feature, from its FEATURES list. */
 function trackerStatus(featureId: string): string | null {
   return FEATURES.find((feature) => feature.id === featureId)?.status ?? null;
 }

@@ -1,16 +1,3 @@
-/**
- * OMS venue transfer-rail observation door.
- *
- * A TransferRail is a rumour with a timestamp — never a transfer instruction
- * and never a ledger input (Doctrine §0.6). Missing credentials / throw is
- * observe_failed, not []. Empty [] is honest: the venue reported no rails for
- * that asset. Disabled rails stay disabled. Internal venues refused.
- * Asset is required — AccountAdapter.transferRails is per-asset.
- * Optional enabled forwards true/false; omitted still observes disabled rails.
- * Optional network forwards trc20/…; omitted still observes every network.
- * Optional toVenueId forwards harbour/…; omitted still observes every destination.
- * Optional fromVenueId forwards street/…; omitted still observes every source.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { TransferRail } from '@intafaced/venue-contracts';
 

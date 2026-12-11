@@ -10,12 +10,6 @@ import { RecoveryKeys, refuseNonOwner } from './auth/recovery-keys.js';
 import { principalWith, recordingSql } from './boot.testkit.js';
 import { createRecoveryKeysRouter } from './recovery-keys-router.js';
 
-/**
- * Staff are never a recovery voter (RC-identity-07, TRD-0764): the recovery doors take only the owner's own scopes, are
- * never public or service doors, and every one refuses a staff, API key or sub-account caller before it reads anything.
- * Asked through the real router and service over a recording stand-in for Postgres: a change that opens a recovery door
- * to staff, or lets a refused caller reach a query, fails here.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const KEY = '22222222-2222-4222-8222-222222222222';
@@ -26,7 +20,6 @@ function publicKey(): RecoveryPublicJwk {
   return { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
 }
 
-/** The real service over a recording database; a step-up that no refused caller may reach. */
 function service(founders: readonly string[] = []) {
   const db = recordingSql();
   const stepUp = {
@@ -71,15 +64,12 @@ describe('recovery doors gate (no staff scope reaches a recovery key)', () => {
     for (const { door, scope, call } of DOORS) {
       const { keys, queries } = service();
       const api = (c: Context) => createRecoveryKeysRouter(keys).createCaller(c);
-      // Nobody, and a service with no person: not a public door, not a service door.
       expect(await failure(call(api(ctx(null)))), door).toMatchObject({ code: 'UNAUTHORIZED' });
       expect(await failure(call(api(ctx(null, 'svc-bank')))), door).toMatchObject({ code: 'UNAUTHORIZED' });
-      // A person without the owner scope, and every staff scope without it: a scope miss.
       const other = scope === 'identity:read' ? 'identity:write' : 'identity:read';
       expect(await failure(call(api(ctx(await person([other]))))), door).toMatchObject({ code: 'FORBIDDEN' });
       expect(await failure(call(api(ctx(await person(STAFF))))), door).toMatchObject({ code: 'FORBIDDEN' });
       expect(queries, door).toEqual([]);
-      // The owner scope alone reaches the service, which reads the owner's own account.
       await failure(call(api(ctx(await person([scope])))));
       expect(queries.length, door).toBeGreaterThan(0);
     }
@@ -96,7 +86,6 @@ describe('recovery doors gate (no staff scope reaches a recovery key)', () => {
     for (const [who, principal, code] of callers) {
       const { keys, queries } = service();
       const p = await principal();
-      // The service's own doors, called directly: refused with no query run.
       const doors: Array<[string, () => Promise<unknown>]> = [
         ['add', () => keys.add(p, addInput())],
         ['revoke', () => keys.revoke(p, revokeInput)],
@@ -105,7 +94,6 @@ describe('recovery doors gate (no staff scope reaches a recovery key)', () => {
       ];
       for (const [door, run] of doors) expect(await failure(run()), `${who} ${door}`).toMatchObject({ code });
       expect(queries, who).toEqual([]);
-      // Through the router, every door including list: refused, and still no query.
       const api = createRecoveryKeysRouter(keys).createCaller(ctx(p));
       for (const { door, call } of DOORS) expect(await failure(call(api)), `${who} ${door}`).toMatchObject({ code: 'FORBIDDEN' });
       expect(queries, who).toEqual([]);
@@ -115,7 +103,6 @@ describe('recovery doors gate (no staff scope reaches a recovery key)', () => {
   it('the refusal is the shared operator test, founders included, and every delegated caller', async () => {
     const owner = await person(['identity:read', 'identity:write']);
     expect(() => refuseNonOwner(owner)).not.toThrow();
-    // A founder holds no staff scope here and is still the platform, never a recovery party.
     expect(() => refuseNonOwner(owner, [OWNER])).toThrow(expect.objectContaining({ code: 'identity.recovery_staff_forbidden' }));
     const { keys, queries } = service([OWNER]);
     expect(await failure(keys.add(owner, addInput()))).toMatchObject({ code: 'identity.recovery_staff_forbidden' });
@@ -124,7 +111,6 @@ describe('recovery doors gate (no staff scope reaches a recovery key)', () => {
       const staff = await person(['identity:write', scope]);
       expect(() => refuseNonOwner(staff), scope).toThrow(expect.objectContaining({ code: 'identity.recovery_staff_forbidden' }));
     }
-    // A delegated caller is refused whatever it holds, a founder's key included.
     expect(() => refuseNonOwner({ ...owner, kid: 'k' } as Principal, [OWNER])).toThrow(
       expect.objectContaining({ code: 'identity.delegated_refused' }),
     );

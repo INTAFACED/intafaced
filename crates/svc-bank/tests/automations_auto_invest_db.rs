@@ -94,10 +94,6 @@ fn now() -> Instant {
     door::system_now()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, the convert counterparty, svc-trade over HTTP, the directory, the freeze.
-
-/// (owner type, owner, asset, kind, purpose).
 type Acct = (String, String, String, String, String);
 
 fn acct(a: &LedgerAccount) -> Acct {
@@ -139,21 +135,17 @@ fn field(j: &Json, k: &str) -> String {
     }
 }
 
-/// How the book answers the next posts.
 #[derive(Clone, Default)]
 enum Mode {
     #[default]
     Books,
-    /// Every post fails before it reaches the book (`socket hang up`).
     Down,
-    /// Every post answers with this transaction, booking nothing (a ledger in detect mode answering a reused key).
     Answers(LedgerTx),
 }
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
-    /// (key, recipe, tx), in posting order.
     journal: Vec<(String, String, LedgerTx)>,
     mode: Mode,
     funded: Amount,
@@ -163,13 +155,11 @@ struct BookState {
 struct Book(Arc<Mutex<BookState>>);
 
 impl Book {
-    /// `recipes.deposit`: a TEST balance on the person's main account, from outside the book.
     fn fund(&self, user: &str, asset: &str, amount: &str) {
         let mut st = self.0.lock().unwrap();
         *st.balances.entry(main_of(user, asset)).or_default() += amt(amount);
         st.funded += amt(amount);
     }
-    /// Money leaving the person's main account to outside the book: a card capture's own spend.
     fn spend(&self, user: &str, asset: &str, amount: &str) {
         let mut st = self.0.lock().unwrap();
         *st.balances.entry(main_of(user, asset)).or_default() -= amt(amount);
@@ -196,7 +186,6 @@ impl Book {
     fn mode(&self, m: Mode) {
         self.0.lock().unwrap().mode = m;
     }
-    /// `ledger.reconcile()`: nothing was made or lost, and no account is below zero.
     fn reconciles(&self) {
         let st = self.0.lock().unwrap();
         assert_eq!(st.balances.values().sum::<Amount>(), st.funded);
@@ -330,20 +319,15 @@ impl Ledger for Book {
     }
 }
 
-/// How the convert stand-in answers.
 #[derive(Clone, Copy)]
 enum Fill {
-    /// Spend the rule amount, receive this (none: one for one).
     Receive(Option<Amount>),
     /// `InsufficientFundsError`: the ledger's own definite refusal.
     Insufficient,
-    /// `new Error('socket hang up')`: the reply was lost, the convert may have filled.
     Lost,
-    /// `BankError('trade.convert_no_liquidity', 'bank.auto_invest_rate_unset')`.
     NoRate,
 }
 
-/// The test double the TypeScript injects: it moves the person's own balances on the book.
 struct Convert {
     book: Book,
     fill: Fill,
@@ -402,9 +386,6 @@ impl Freeze for Open {
         })
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its wiring
 
 struct Bank {
     door: BankDoor,
@@ -471,7 +452,6 @@ fn door_for(db: &TestDb, b: &Book, w: AutoInvestWiring) -> BankDoor {
     })
 }
 
-/// `createBankServices(...)` with `autoInvest: { enabled, convert }`.
 fn wiring(enabled: bool, convert: Option<Box<dyn ConvertPort>>) -> AutoInvestWiring {
     AutoInvestWiring {
         enabled,
@@ -511,7 +491,6 @@ fn converting(fill: Fill) -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same database and book under other wiring.
     fn rewire(&mut self, w: AutoInvestWiring) {
         self.door = door_for(&self.db, &self.ledger, w);
     }
@@ -534,7 +513,6 @@ impl Bank {
             })
             .collect()
     }
-    /// `bank.earn.createPool` in USDT unless named.
     fn pool(&self, asset: &str, min: &str) -> String {
         let id = uuid();
         self.door
@@ -609,7 +587,6 @@ impl Bank {
         self.svc(Some(when), |d| ai::run_due(d, when, Some(limit)))
             .unwrap()
     }
-    /// `applyRoundUp` as the card capture calls it.
     fn capture(
         &self,
         user: &str,
@@ -631,7 +608,6 @@ impl Bank {
         })
         .unwrap()
     }
-    /// A card capture of `captured` on the ledger, then its round-up (`bank.cards.capture` with the hook).
     fn card_capture(&self, user: &str, captured: &str) -> RoundUpOutcome {
         self.ledger.spend(user, "USDT", captured);
         self.capture(user, &uuid(), captured, false)
@@ -642,7 +618,6 @@ impl Bank {
     fn pause(&self, rule: &str) -> Rule {
         self.svc(None, |d| ai::pause(d, rule)).unwrap()
     }
-    /// One of the person's named spaces (`bank.spaces.create`).
     fn space(&self, user: &str, name: &str, asset: &str) -> String {
         let id = uuid();
         self.db
@@ -684,7 +659,6 @@ impl Bank {
     }
 }
 
-/// The refusal's code, or its message when it names none.
 fn code(r: &Refusal) -> String {
     earn::code_of(r).map_or_else(|| earn::message_of(r), str::to_owned)
 }
@@ -786,7 +760,6 @@ fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     send(&b.door, path, input, person(user, RW))
 }
 
-/// The bank's own scheduler: an ops job or a job door, signed as svc-bank.
 fn job(b: &Bank, path: &str, input: &str) -> Answer {
     let headers = s2s::legacy_headers("svc-bank", INTERNAL, input, system_seconds()).unwrap();
     send(&b.door, path, input, headers)
@@ -808,9 +781,6 @@ fn reason(o: &RoundUpOutcome) -> &str {
     o.reason().unwrap_or("none")
 }
 
-// ===============================================================================================================
-// auto-invest.test.ts: threshold sweep — same-asset excess to earn (no rate invent)
-
 #[test]
 fn moves_only_the_excess_above_threshold_into_the_earn_pool_via_ledger() {
     let Some(b) = bank() else { return };
@@ -824,7 +794,6 @@ fn moves_only_the_excess_above_threshold_into_the_earn_pool_via_ledger() {
     let report = b.run("2026-08-09T12:00:00Z", 200.0);
     assert_eq!(report.settled, 1);
     assert!(report.failures.is_empty());
-    // Keep 400 in the main balance; 600 staked.
     assert_eq!(b.ledger.main(USER_A, "USDT"), "400");
     assert_eq!(b.staked(USER_A), "600");
     b.ledger.reconciles();
@@ -850,7 +819,6 @@ fn a_below_threshold_skip_occupying_the_sweep_key_is_not_a_later_settlement() {
     let when = "2026-08-09T12:00:00.000Z";
     let first = b.run(when, 200.0);
     assert_eq!((first.skipped, first.settled), (1, 0));
-    // Same timestamp, now above threshold. The skip already holds sweep:<rule>:<now>.
     b.ledger.fund(USER_A, "USDT", "950");
     let second = b.run(when, 200.0);
     assert_eq!((second.settled, second.skipped, second.rejected), (0, 1, 0));
@@ -931,7 +899,6 @@ fn a_settled_sweep_is_not_deposited_a_second_time() {
     assert_eq!(b.run(when, 200.0).settled, 1);
     assert_eq!(b.ledger.main(USER_A, "USDT"), "400");
     assert_eq!(b.staked(USER_A), "600");
-    // Still above threshold at the same timestamp: the settled row already moved 600; the new 200 stays put.
     b.ledger.fund(USER_A, "USDT", "200");
     let second = b.run(when, 200.0);
     assert_eq!((second.settled, second.skipped, second.rejected), (1, 0, 0));
@@ -1043,7 +1010,6 @@ fn a_rule_stuck_pending_does_not_starve_a_due_rule_created_after_it() {
         stuck.next_run_at.unwrap().iso()
     ));
     let fresh = b.dca(USER_B, starts).unwrap();
-    // A batch of one: the stuck rule is older, so it used to take the only slot on every run.
     let report = b.run(starts, 1.0);
     assert_eq!(report.settled, 1);
     assert_eq!(b.calls.load(Ordering::SeqCst), 1);
@@ -1111,7 +1077,6 @@ fn books_the_converted_amount_and_does_not_convert_a_settled_dca_row_again() {
     let booked = b.runs(&rule.id);
     assert_eq!(statuses(&booked), ["settled"]);
     assert_eq!(booked[0].amount, Some(amt("0.002")));
-    // The schedule moved a day on; rewound, the settled row occupies dca:<rule>:<nextRunAt>.
     assert_eq!(
         b.svc(None, |d| ai::get(d, &rule.id))
             .unwrap()
@@ -1134,9 +1099,6 @@ fn books_the_converted_amount_and_does_not_convert_a_settled_dca_row_again() {
     assert_eq!(runs[0].amount, Some(amt("0.002")));
     b.ledger.reconciles();
 }
-
-// ===============================================================================================================
-// auto-invest.test.ts: cancel + pause + kill switch (through the door where the TypeScript uses the router)
 
 #[test]
 fn pause_stops_fires_resume_allows_them_again() {
@@ -1164,7 +1126,6 @@ fn pause_stops_fires_resume_allows_them_again() {
     assert_eq!(s(&resumed, "status"), "active");
     assert_eq!(b.run("2026-08-09T12:00:00Z", 200.0).settled, 1);
     assert_eq!(b.ledger.main(USER_A, "USDT"), "100");
-    // Another person's rule is not theirs to hold, and a rule already active is not resumable.
     let other = call(
         &b,
         USER_B,
@@ -1221,7 +1182,6 @@ fn ops_run_auto_invest_refuses_when_the_kill_switch_is_off() {
     let refused = job(&b, "ops.runAutoInvest", "{}");
     assert_eq!(refused.trpc(), "SERVICE_UNAVAILABLE");
     assert_eq!(refused.cause(), "bank.auto_invest_disabled");
-    // The job door shares the switch and the code: neither is a way past the stop.
     let door = job(&b, "/internal/jobs/run-auto-invest", r#"{"limit":10}"#);
     assert_eq!(door.0, 503);
     assert_eq!(
@@ -1257,9 +1217,6 @@ fn the_job_door_runs_one_pass_of_the_bodys_batch_and_refuses_a_blank_one() {
     assert_eq!(s(&ops, "considered"), "1");
 }
 
-// ===============================================================================================================
-// auto-invest.test.ts: card round-up — spare change on capture (no yield invent)
-
 #[test]
 fn sweeps_0_70_after_a_4_30_capture_into_the_same_asset_earn_pool() {
     let Some(b) = bank() else { return };
@@ -1270,7 +1227,6 @@ fn sweeps_0_70_after_a_4_30_capture_into_the_same_asset_earn_pool() {
     let out = b.card_capture(USER_A, "4.30");
     assert_eq!(out.status(), "settled");
     assert_eq!(format_amount(out.amount()), "0.7");
-    // 1000 - 4.30 spend - 0.70 sweep
     assert_eq!(b.ledger.main(USER_A, "USDT"), "995");
     assert_eq!(b.staked(USER_A), "0.7");
     b.ledger.reconciles();
@@ -1329,7 +1285,6 @@ fn auto_invest_kill_skips_the_hook_capture_still_stands_nothing_swept() {
     let Some(mut b) = bank() else { return };
     let pool = b.pool("USDT", "0.01");
     b.ledger.fund(USER_A, "USDT", "1000");
-    // Create is allowed while the runner and the hook are stopped.
     b.round_up(USER_A, "1", Some(&pool), None).unwrap();
     b.rewire(wiring(false, None));
     let out = b.card_capture(USER_A, "4.30");
@@ -1377,8 +1332,6 @@ fn refuses_the_sweep_when_available_cannot_fund_it_capture_still_stands() {
     assert_eq!(b.ledger.main(USER_A, "USDT"), "0");
 }
 
-// auto-invest.test.ts: doctrine — rules hold no balance
-
 #[test]
 fn auto_invest_tables_have_no_balance_shaped_columns_outside_the_allowlist_shape() {
     let Some(b) = bank() else { return };
@@ -1390,12 +1343,8 @@ fn auto_invest_tables_have_no_balance_shaped_columns_outside_the_allowlist_shape
     assert!(cols.is_empty(), "{cols:?}");
 }
 
-// ===============================================================================================================
-// roundup-retry.test.ts: applyRoundUp duplicate client run id
-
 const AUTH: &str = "auth-roundup-1";
 
-/// A live round-up into a fresh pool, and one prior run under the capture's key in `status`.
 fn prior(status: &str, position: Option<&str>) -> Option<(Bank, String, String)> {
     let b = bank()?;
     let pool = b.pool("USDT", "0");
@@ -1571,7 +1520,6 @@ fn a_pending_row_whose_deposit_has_an_unknown_outcome_stays_pending_and_is_re_dr
             reason: "bank.ledger_outcome_unknown".to_owned()
         }
     );
-    // No `rejected` write: the deposit may have committed.
     assert_eq!(run_row(&b, &run), ("pending".to_owned(), None));
     b.ledger.mode(Mode::Books);
     let second = b.capture(USER_A, AUTH, "4.30", false);
@@ -1624,9 +1572,6 @@ fn a_skipped_duplicate_does_not_deposit() {
     );
     assert_eq!(b.ledger.len(), 0);
 }
-
-// ===============================================================================================================
-// roundup-into-space.db.test.ts: money into a space (BK-pots-02)
 
 fn round_up_into(b: &Bank, space: &str) -> Answer {
     call(
@@ -1712,20 +1657,17 @@ fn makes_a_round_up_into_the_persons_own_space_and_refuses_every_other_target_by
             .iter()
             .any(|r| s(r, "id") == id && s(r, "targetSpaceId") == holiday)
     );
-    // One live round-up per asset, whichever its target.
     let other = b.space(USER_A, "TEST bills", "USDT");
     assert_eq!(
         round_up_into(&b, &other).cause(),
         "bank.auto_invest_roundup_exists"
     );
-    // Read for one space: only the round-ups into it.
     let into = list(&b, &format!(r#","targetSpaceId":"{holiday}""#));
     assert_eq!(
         into.iter().map(|r| s(r, "id")).collect::<Vec<_>>(),
         vec![id]
     );
     assert!(list(&b, &format!(r#","targetSpaceId":"{other}""#)).is_empty());
-    // A list with no page size refuses, never 50.
     let blank = call(&b, USER_A, "autoInvest.list", "{}");
     assert_eq!(blank.cause(), "bank.auto_invest_list_limit_unset");
 }
@@ -1777,7 +1719,6 @@ fn moves_the_spare_change_of_a_capture_into_the_space_once_and_a_re_drive_return
         runs[0][2].clone().unwrap(),
         format!("roundup:{rule}:{auth}")
     );
-    // An exact multiple has nothing to move.
     let exact = b.capture(USER_A, &uuid(), "5", false);
     assert_eq!(
         (exact.status(), reason(&exact)),
@@ -1844,7 +1785,6 @@ fn keeps_the_run_pending_when_the_ledgers_answer_is_lost_or_names_another_moveme
         ("refused", "bank.ledger_outcome_unknown")
     );
     assert_eq!(run(), ["pending"]);
-    // Detect mode answers a reused key with the original transaction: here, one that is not this movement.
     let deposit = LedgerTx {
         key: "bank.deposit:test".to_owned(),
         id: "tx-deposit".to_owned(),
@@ -1924,7 +1864,6 @@ fn where_the_partner_bank_holds_the_money_moves_the_spare_change_as_one_partner_
     );
     assert_eq!(b.at_partner(USER_A, Some(&holiday)), "0.7");
     assert_eq!(b.at_partner(USER_A, None), "9.3");
-    // The same capture re-driven answers with the same move, and nothing moves again.
     assert_eq!(b.capture(USER_A, &auth, "4.30", true), first);
     assert_eq!(b.at_partner(USER_A, Some(&holiday)), "0.7");
     let runs = b.rows(&format!(
@@ -1940,11 +1879,9 @@ fn where_the_partner_bank_holds_the_money_moves_the_spare_change_as_one_partner_
         ]]
     );
     assert_eq!(b.ledger.len(), 0);
-    // Another capture is its own run and its own move.
     let small = b.capture(USER_A, &uuid(), "0.5", true);
     assert_eq!((small.status(), small.amount()), ("settled", amt("0.5")));
     assert_eq!(b.at_partner(USER_A, None), "8.8");
-    // The two books disagree: neither rounds up, and nothing moves anywhere.
     let mismatch = b.capture(USER_A, &uuid(), "4.30", false);
     assert_eq!(
         (mismatch.status(), reason(&mismatch)),
@@ -1996,9 +1933,6 @@ fn where_the_partner_bank_holds_the_money_an_account_short_of_the_spare_change_i
     assert_eq!(b.ledger.len(), 0);
 }
 
-// ===============================================================================================================
-// ops/asset-pause.db.test.ts: the auto-invest half
-
 #[test]
 fn a_supply_pause_refuses_auto_invest_deposits_too_threshold_sweep_and_card_round_up_nothing_is_staked()
  {
@@ -2028,9 +1962,6 @@ fn a_supply_pause_refuses_auto_invest_deposits_too_threshold_sweep_and_card_roun
     assert_eq!(b.ledger.main(USER_A, "USDT"), "10");
 }
 
-// ===============================================================================================================
-// auto-invest.reachable.test.ts: boot-shaped convert wiring
-
 #[test]
 fn boot_shaped_wiring_with_a_fake_convert_settles_dca() {
     let Some(b) = converting(Fill::Receive(None)) else {
@@ -2051,7 +1982,6 @@ fn no_convert_named_refuse() {
         code(&b.dca(USER_A, "2026-08-09T00:00:00Z").unwrap_err()),
         "bank.auto_invest_rate_unset"
     );
-    // Through the door: the policy says so, and the call refuses by name before anything is written.
     let policy = call(&b, USER_A, "autoInvest.policy", "").ok();
     assert_eq!(
         (s(&policy, "enabled"), s(&policy, "convertWired")),
@@ -2093,10 +2023,8 @@ fn a_dca_created_through_the_door_answers_the_rule_as_the_router_maps_it() {
     assert_eq!(s(&policy, "convertWired"), "true");
 }
 
-/// How svc-trade answers the n-th quote and every other request.
 type Answering = dyn Fn(&HttpRequest, usize) -> Result<HttpResponse, FetchError> + Send + Sync;
 
-/// svc-trade over a fake fetch: each request recorded, each answer from `answer`.
 #[derive(Clone)]
 struct Trade {
     seen: Arc<Mutex<Vec<HttpRequest>>>,
@@ -2175,7 +2103,6 @@ fn data(body: &str) -> String {
     format!(r#"{{"result":{{"data":{body}}}}}"#)
 }
 
-/// `tradeConvertPort({ baseUrl, serviceSecret, marketsLimit, fetchImpl })`.
 fn trade_port(
     limit: Option<i64>,
     answer: impl Fn(&HttpRequest, usize) -> Result<HttpResponse, FetchError> + Send + Sync + 'static,
@@ -2193,7 +2120,6 @@ fn trade_port(
     (port, fetch)
 }
 
-/// `portFrom(markets, quote, execute)`.
 fn port_from(markets: &str, quote: &str, execute: &str) -> (TradeConvert, Trade) {
     let (m, q, e) = (markets.to_owned(), quote.to_owned(), execute.to_owned());
     trade_port(Some(50), move |req, _| {
@@ -2231,7 +2157,6 @@ fn sell() -> ConvertAsk<'static> {
     }
 }
 
-/// The refusal's code, `unknown` for `ConvertOutcomeUnknown`, or the fill.
 fn verdict(r: Result<Converted, ConvertError>) -> String {
     match r {
         Ok(c) => format!("fill {} {}", format_amount(c.to_amount), c.ledger_tx_id),
@@ -2243,7 +2168,6 @@ fn verdict(r: Result<Converted, ConvertError>) -> String {
 
 const RATE: &str = "bank.auto_invest_rate_unset";
 
-/// A bank whose convert is svc-trade over the fake fetch.
 fn trading(
     answer: impl Fn(&HttpRequest, usize) -> Result<HttpResponse, FetchError> + Send + Sync + 'static,
 ) -> Option<(Bank, Trade)> {
@@ -2297,7 +2221,6 @@ fn run_due_through_trade_convert_port_hits_convert_quote_no_bank_mid() {
         runs[0].ledger_tx_id.as_deref(),
         Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
     );
-    // The fill is trade's: the bank posts no mid and moves no USDT itself.
     assert_eq!(b.ledger.main(USER_A, "USDT"), "500");
 }
 
@@ -2355,9 +2278,6 @@ fn convert_failure_does_not_invent_a_price() {
     assert_eq!(b.ledger.main(USER_A, "USDT"), "500");
     assert_eq!(b.ledger.main(USER_A, "BTC"), "0");
 }
-
-// ===============================================================================================================
-// trade-convert-port.test.ts (no database)
 
 #[test]
 fn buy_path_returns_convert_execute_filled_qty_decimal_strings_on_the_wire() {
@@ -2588,7 +2508,6 @@ fn a_sell_refuses_when_out_amount_is_missing_blank_whitespace_zero_or_negative()
     }
 }
 
-/// `watchingPort`: the quote quantities asked and the executes sent.
 fn watching(markets: String, quote_for: fn(usize) -> String) -> (TradeConvert, Trade) {
     trade_port(Some(50), move |req, n| {
         if req.url.contains("/api/v1/markets") {
@@ -2775,7 +2694,6 @@ fn posts_the_body_bound_service_call_for_svc_bank_with_the_user_and_instruction_
                 .iter()
                 .any(|(h, _)| h.contains("principal") || h.contains("edge-sig"))
         );
-        // The callee's own check of the shared secret, the body bound.
         let incoming = Incoming {
             method: &c.method,
             url: "/trpc/standing.quote",
@@ -2820,8 +2738,6 @@ fn refuses_a_trade_door_that_is_off_trade_standing_instruction_disabled_as_rate_
     });
     assert_eq!(verdict(port.convert(&buy())), RATE);
 }
-
-// trade-convert-port-keys.test.ts
 
 #[test]
 fn without_a_signing_key_the_call_is_signed_with_the_shared_secret_as_before() {

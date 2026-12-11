@@ -11,7 +11,6 @@ import {
 import { toCcxtError } from './ccxt-errors.js';
 import { toTrpcError } from './router.js';
 
-/** One rename of svc-ledger's posting freeze, by where it stopped the order, the same on every surface (DV-errors-02). */
 describe('publicLedgerCode', () => {
   const frozen = () => new LedgerError('Ledger posting is frozen: TEST', 'ledger.frozen');
 
@@ -30,10 +29,8 @@ describe('publicLedgerCode', () => {
     expect(marked).toBeInstanceOf(LedgerError);
     expect(marked).toMatchObject({ name: 'LedgerError', code: 'ledger.frozen', message: original.message });
     expect(marked.cause).toBe(original);
-    // Internal decisions read it exactly as before: the mark keeps the attempt count the transport stamped.
     stampPostAttempts(original, 1);
     expect(provesPostNotCommitted(refusedBeforeEngine(original))).toBe(true);
-    // Marking twice is one mark; anything that is not a posting freeze is left alone.
     expect(refusedBeforeEngine(marked)).toBe(marked);
     const funds = new InsufficientFundsError('a', 'USDT', '1', '0');
     expect(refusedBeforeEngine(funds)).toBe(funds);
@@ -49,7 +46,6 @@ describe('publicLedgerCode', () => {
     const trpcBefore = toTrpcError(before);
     expect(trpcBefore.code).toBe('BAD_REQUEST');
     expect((trpcBefore.cause as LedgerError).code).toBe(POSTING_FROZEN);
-    // The ledger's own error stays the cause of the renamed one, with its stack.
     expect((trpcBefore.cause as LedgerError).cause).toBe(before);
     expect((trpcBefore.cause as LedgerError).stack).toBe(before.stack);
 
@@ -58,7 +54,6 @@ describe('publicLedgerCode', () => {
     const trpcAfter = toTrpcError(after);
     expect(trpcAfter.code).toBe('SERVICE_UNAVAILABLE');
     expect((trpcAfter.cause as LedgerError).code).toBe(SETTLEMENT_PENDING);
-    // Neither door publishes the founders' free-text reason the ledger's message carries.
     for (const trpc of [trpcBefore, trpcAfter]) {
       expect(trpc.message).toBe(POSTING_FROZEN_MESSAGE);
       expect((trpc.cause as LedgerError).message).toBe(POSTING_FROZEN_MESSAGE);

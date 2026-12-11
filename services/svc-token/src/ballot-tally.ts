@@ -1,30 +1,13 @@
 import { TOKEN_BALLOT_BPS, TOKEN_MAX_CHOICES, TOKEN_VOTING_TYPES, type TokenVotingType } from '@intafaced/contracts/token-governance';
 import { SCALE, type Amount } from '@intafaced/ledger-client';
 
-/**
- * Voting types and their tallies (MC-token-03).
- *
- * Pure functions over scaled bigint. No float, no clock, no database. The
- * `basic` type keeps today's for/against/abstain tally and close; every other
- * type stores only a ranking at close (`closed_ranked`) until the owner
- * decides what a multi-choice result means.
- */
-
 export type VotingType = TokenVotingType;
 
-/** Whole-ballot basis points for `weighted` and `quadratic` splits. */
 export const BALLOT_BPS = TOKEN_BALLOT_BPS;
-/** Fewest and most choices a non-basic proposal carries. */
 const MIN_CHOICES = 2;
 export const MAX_CHOICES = TOKEN_MAX_CHOICES;
 const MAX_CHOICE_LENGTH = 200;
 
-/**
- * One ballot for a non-basic proposal. Abstain is allowed on every type and
- * counts for quorum only. `pick` lists choice indices (one for single choice,
- * a set for approval, an order for ranked choice). `split` hands out basis
- * points that add up to exactly 10000.
- */
 export type Ballot =
   { kind: 'abstain' } | { kind: 'pick'; choices: number[] } | { kind: 'split'; parts: Array<{ choice: number; bps: number }> };
 
@@ -47,7 +30,6 @@ export function assertVotingType(value: unknown): VotingType {
   throw new BallotError('That voting type is not one this service tallies', 'token.voting_type_unsupported');
 }
 
-/** `basic` has no choice list. Every other type has 2 to 20 distinct, non-blank choices. */
 export function normalizeChoices(votingType: VotingType, choices: readonly string[] | undefined): string[] | null {
   if (votingType === 'basic') {
     if (choices !== undefined && choices.length > 0) throw invalid('A basic proposal has no choice list');
@@ -71,11 +53,6 @@ function assertDistinct(choices: readonly number[]): void {
   if (new Set(choices).size !== choices.length) throw invalid('A ballot names the same choice twice');
 }
 
-/**
- * Validates one ballot against its proposal's type and choice count. Returns
- * a canonical copy (split parts sorted by choice) so the stored row does not
- * depend on the order the browser sent.
- */
 export function validateBallot(votingType: VotingType, choiceCount: number, ballot: Ballot): Ballot {
   if (votingType === 'basic') throw invalid('A basic proposal takes for, against or abstain, not a ballot');
   if (ballot.kind === 'abstain') return { kind: 'abstain' };
@@ -110,7 +87,6 @@ export function validateBallot(votingType: VotingType, choiceCount: number, ball
   return { kind: 'split', parts: parts.sort((a, b) => a.choice - b.choice) };
 }
 
-/** Floor of the square root of a non-negative bigint, by Newton's method. No float. */
 function isqrt(value: bigint): bigint {
   if (value < 0n) throw new RangeError('isqrt of a negative number');
   if (value < 2n) return value;
@@ -124,23 +100,17 @@ function isqrt(value: bigint): bigint {
 }
 
 export interface TallyVote {
-  /** Stored ballot weight (the snapshot power). */
   weight: Amount;
-  /** `abstain` for an abstain on any type; for/against only on basic. */
   choice: 'for' | 'against' | 'abstain' | null;
   ballot: Ballot | null;
 }
 
 export interface ChoiceTally {
-  /** One total per choice, in choice order. Quadratic totals are square roots of whole tokens, at the ledger's 18-decimal scale. */
   totals: Amount[];
   abstainWeight: Amount;
-  /** Weight of every ballot, abstain included: what quorum would read. */
   participatingWeight: Amount;
   voterCount: number;
-  /** Choice indices, best first. Ties go to the lower index. */
   ranking: number[];
-  /** Ranked choice only: the first-preference totals of each instant-runoff round. */
   rounds: Amount[][] | null;
 }
 
@@ -151,13 +121,6 @@ function rankByTotal(totals: readonly Amount[]): number[] {
     .map((entry) => entry.index);
 }
 
-/**
- * Instant runoff. Each round gives every ballot's weight to its highest-ranked
- * choice still in the race. A choice holding more than half of the weight
- * still counted wins. Otherwise the lowest total is eliminated; on a tie the
- * higher index goes, so the lower index wins ties. The ranking is the winner,
- * then the others in reverse order of elimination.
- */
 function instantRunoff(count: number, ballots: Array<{ weight: Amount; order: number[] }>): { ranking: number[]; rounds: Amount[][] } {
   const remaining = new Set<number>(Array.from({ length: count }, (_, index) => index));
   const eliminated: number[] = [];
@@ -187,7 +150,6 @@ function instantRunoff(count: number, ballots: Array<{ weight: Amount; order: nu
   return { ranking: eliminated.reverse(), rounds };
 }
 
-/** Tally of a non-basic proposal. Weighted parts are floored to base units; the dust stays untallied. */
 export function tallyChoices(votingType: VotingType, choiceCount: number, votes: readonly TallyVote[]): ChoiceTally {
   if (votingType === 'basic') throw invalid('A basic proposal is tallied for, against and abstain');
   const totals: Amount[] = Array.from({ length: choiceCount }, () => 0n);
@@ -213,7 +175,6 @@ export function tallyChoices(votingType: VotingType, choiceCount: number, votes:
     if (ballot.kind === 'split') {
       for (const part of ballot.parts) {
         const allocated = (vote.weight * BigInt(part.bps)) / BigInt(BALLOT_BPS);
-        // sqrt(x tokens) at 18 decimals is isqrt(x * 10^18 * 10^18): the base units scaled once more before the root.
         totals[part.choice] = totals[part.choice]! + (votingType === 'quadratic' ? isqrt(allocated * SCALE) : allocated);
       }
     }
@@ -232,7 +193,6 @@ export function tallyChoices(votingType: VotingType, choiceCount: number, votes:
   return { totals, abstainWeight, participatingWeight, voterCount: votes.length, ranking: rankByTotal(totals), rounds: null };
 }
 
-/** Parses a stored ballot. A row the service did not write is refused, not guessed. */
 export function parseStoredBallot(raw: unknown): Ballot | null {
   if (raw == null) return null;
   if (typeof raw !== 'object') throw invalid('A stored ballot is not readable');

@@ -1,17 +1,3 @@
-/**
- * Follower limits the follow did not take yet (TRD-0676).
- *
- * Slippage uses COPYRESULT's divergence: follower limit price minus leader
- * fill price, in whole basis points, half away from zero. No tolerance and
- * no invented cap. A figure that cannot be computed refuses.
- *
- * Concurrency counts this follow's placed mirrors that are not terminal.
- * A missing or unreadable order state counts as open.
- *
- * Drawdown is peak result minus the current result. The peak moves only
- * when a new mirror is planned, in that same transaction. Existing
- * positions are not closed.
- */
 import { parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { ORDER_FINAL, isOrderStatus } from '../spot/order-status.js';
 import { CopyError } from './errors.js';
@@ -19,7 +5,6 @@ import { mirrorDivergence } from './mirror-events.js';
 
 const SLIPPAGE_BPS_MIN = 1;
 const SLIPPAGE_BPS_MAX = 10_000;
-/** Postgres integer. A storage bound, not a default cap. */
 const CONCURRENT_MAX = 2_147_483_647;
 
 export function mirrorOccupiesConcurrencySlot(status: string | null | undefined): boolean {
@@ -29,7 +14,7 @@ export function mirrorOccupiesConcurrencySlot(status: string | null | undefined)
   return !(isOrderStatus(trimmed) && ORDER_FINAL[trimmed]);
 }
 
-function present(raw: string | number | null | undefined): string | undefined {
+export function presentLimit(raw: string | number | null | undefined): string | undefined {
   if (raw === undefined || raw === null) return undefined;
   const trimmed = String(raw).trim();
   return trimmed ? trimmed : undefined;
@@ -51,24 +36,24 @@ export function parseOptionalConcurrent(raw: number | null | undefined, owner: '
 }
 
 export function parseOptionalDrawdown(raw: string | null | undefined, owner: 'follower' | 'leader'): Amount | undefined {
-  const presentRaw = present(raw);
+  const presentRaw = presentLimit(raw);
   if (!presentRaw) return undefined;
+  return parsePositiveLimit(presentRaw, 'drawdown', owner);
+}
+
+export function parsePositiveLimit(raw: string, axis: 'allocation' | 'loss' | 'drawdown', owner: 'follower' | 'leader'): Amount {
   let amount: Amount;
   try {
-    amount = parseAmount(presentRaw);
+    amount = parseAmount(raw);
   } catch {
-    throw new CopyError(`${owner} drawdown limit must be a valid decimal amount`, 'trade.copy_envelope_invalid');
+    throw new CopyError(`${owner} ${axis} limit must be a valid decimal amount`, 'trade.copy_envelope_invalid');
   }
   if (amount <= 0n) {
-    throw new CopyError(`${owner} drawdown limit must be strictly positive`, 'trade.copy_envelope_invalid');
+    throw new CopyError(`${owner} ${axis} limit must be strictly positive`, 'trade.copy_envelope_invalid');
   }
   return amount;
 }
 
-/**
- * Copy places a spot limit. Any supplied leverage is a request this path
- * cannot perform. Blank means the caller did not ask for leverage.
- */
 export function assertLeverageUnsupported(raw: string | number | null | undefined): void {
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
@@ -77,15 +62,10 @@ export function assertLeverageUnsupported(raw: string | number | null | undefine
   } else if (raw !== undefined && raw !== null && typeof raw !== 'string') {
     throw new CopyError('maxLeverage must be a number or a decimal string', 'trade.copy_envelope_invalid');
   }
-  if (present(raw) === undefined) return;
+  if (presentLimit(raw) === undefined) return;
   throw new CopyError('Copy places spot limit orders only — leverage is unsupported', 'trade.copy_leverage_unsupported');
 }
 
-/**
- * Refuse when |basis points| is above the cap. Equal to the cap passes.
- * A missing leader price, or a zero leader price (basis points unset), refuses
- * rather than treating the divergence as zero.
- */
 export function assertCopySlippage(input: {
   capBps: number | null | undefined;
   followerPrice: Amount;
@@ -108,7 +88,6 @@ export function assertCopySlippage(input: {
   }
 }
 
-/** `openCount` includes unreadable orders. The new mirror is allowed only when the count is below the cap. */
 export function assertCopyConcurrency(openCount: number, cap: number | null | undefined): void {
   if (cap === undefined || cap === null) return;
   if (!Number.isInteger(openCount) || openCount < 0) {
@@ -119,11 +98,6 @@ export function assertCopyConcurrency(openCount: number, cap: number | null | un
   }
 }
 
-/**
- * High-water mark. The first reading sets the peak to the current figure
- * (drawdown 0). A later reading stops when peak − current is at or above
- * the cap, and does not move the peak on that stop.
- */
 export function drawdownDecision(peak: Amount | null, current: Amount, cap: Amount): { readonly peak: Amount; readonly stop: boolean } {
   const next = peak === null || current > peak ? current : peak;
   const drop = sub(next, current);

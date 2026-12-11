@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * A room with its own palette (the perp desk's Lime A) names its layer with `PortalContainer`; the kit's overlays opened
- * inside it are drawn there, so they keep the room's colours. Without it they fall back to the page's body.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

@@ -1,19 +1,9 @@
-/**
- * TRD-0522 — a TWAP parent is a schedule. With the slice scheduler off, create
- * must refuse before an active row is stored. TRADE_ALGO_ENABLED is a different
- * switch and does not make this one true.
- */
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
 import type { TwapParent } from './types.js';
 
 const ALGO_JOBS_DISABLED_CODE = 'trade.algo_jobs_disabled';
 const ALGO_JOBS_UNKNOWN_CODE = 'trade.algo_jobs_unknown';
 
-/**
- * Same allowlist as `TRADE_ALGO_JOBS_ENABLED` in env.ts. Absent or blank is
- * off. Anything other than 1 / true / on / yes is off. A throw from the caller
- * means the flag could not be read.
- */
 export function readTradeAlgoJobsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = env.TRADE_ALGO_JOBS_ENABLED;
   if (raw === undefined || raw === '') return false;
@@ -33,7 +23,6 @@ function isFreshAlgoCreate(parent: TwapParent): boolean {
   );
 }
 
-/** Same schedule, not a second parent hiding under the same client algo id. */
 function sameAlgoSchedule(a: TwapParent, b: TwapParent): boolean {
   return (
     a.id === b.id &&
@@ -53,11 +42,6 @@ function jobsError(message: string, code: string): TradeError {
   return new TradeError(message, code as TradeErrorCode);
 }
 
-/**
- * Read the scheduler flag before the row exists. If the read throws after a
- * row was already stored, or the flag is off and a row is already active,
- * abandon that row so it is not left active.
- */
 async function admitFreshActiveAlgoParent(input: {
   readJobs: () => boolean;
   isActive: () => Promise<boolean>;
@@ -78,11 +62,6 @@ async function admitFreshActiveAlgoParent(input: {
   await input.persist();
 }
 
-/**
- * Decide a parent save. A brand-new active parent goes through the jobs gate.
- * A second fresh create with the same id and a different schedule is refused
- * and the first row is left as it was.
- */
 export async function prepareAlgoParentWrite(input: {
   existing: { readonly parent: TwapParent } | null;
   record: { readonly parent: TwapParent };

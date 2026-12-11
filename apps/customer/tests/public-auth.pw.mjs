@@ -29,7 +29,6 @@ test.afterAll(() => {
   const previous = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
   writeFileSync(path, JSON.stringify([...previous, ...summary], null, 2));
 });
-/** Runs a fixture auth call the way the cookie would: refresh/logout take the token from the fake cookie, not the body. */
 async function refreshCall(state, procedure, input) {
   if (procedure === 'auth.refresh' && !input?.refreshToken) {
     if (!state.cookie.token)
@@ -46,8 +45,6 @@ async function refreshCall(state, procedure, input) {
 async function network(context, options = {}) {
   const instance = await service.makeService(options),
     tokens = new Map();
-  // Models the HttpOnly `ifc_rt` cookie: login/register/passkey sets it from the reply, logout clears it, refresh reads it.
-  // The page never sends a refresh token, so a bare refresh with no cookie is `auth.session_invalid`.
   const cookie = { token: null };
   const state = { instance, cookie, writes: [], privateReads: 0, ...options };
   await context.route('**/api/**', async (route) => {
@@ -111,7 +108,6 @@ async function login(page, path = '/money') {
   await submit(page).click();
   await expect(page).toHaveURL(new URL(path, test.info().project.use.baseURL).href);
 }
-// The only history adapter seeds a same-document URL entry; Back and App rendering remain native.
 async function historyEntry(page, url) {
   await page.evaluate((url) => {
     history.pushState(null, '', url);
@@ -299,7 +295,6 @@ test('held original login cannot replace a real SessionProvider-refreshed API', 
       return route.fulfill({ status: result.status, json: result.body });
     },
     'auth.refresh': async (route, input) => {
-      // The boot refresh of a signed-out page (no cookie yet) is not the silent refresh this test counts.
       if (state.cookie.token) refreshes++;
       const result = await refreshCall(state, 'auth.refresh', input);
       return route.fulfill({ status: result.status, json: result.body });
@@ -697,7 +692,7 @@ for (const width of [320, 390])
     const selector = page.getByRole('combobox', { name: 'Earlier attempt', exact: true });
     await expect(selector.locator('option')).toHaveCount(200);
     await selector.focus();
-    // Native typeahead is supported by this Chromium control; End is not a selection command on macOS.
+    // External: Native typeahead is supported by this Chromium control; End is not a selection command on macOS.
     await page.keyboard.type(records[0].localRef.slice(0, 8), { delay: 60 });
     await page.keyboard.press('Tab');
     await expect(selector).toHaveValue(records[0].localRef);

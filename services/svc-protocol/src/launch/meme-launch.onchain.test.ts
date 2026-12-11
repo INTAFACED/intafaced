@@ -1,8 +1,3 @@
-/**
- * S-G1 MemeLaunch on-chain: two MockERC20 + factories → launch → LP at lock,
- * claim reverts before unlock. Skips without anvil; CI with REQUIRE_EVM_CHAIN=1
- * must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeEventLog, type Address, type Abi, type Hex } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -165,9 +160,7 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           lpLock = decoded.args.lpLock ?? ZERO;
           liquidity = decoded.args.liquidity ?? 0n;
         }
-      } catch {
-        // logs from the pool / lock / tokens
-      }
+      } catch {}
     }
     expect(pool).not.toBe(ZERO);
     expect(lpLock).not.toBe(ZERO);
@@ -236,7 +229,6 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
     };
     const token = await deployMock();
     const quote = await deployMock();
-    // Same seed and deposit the launch test above already passes. Not a new amount.
     const seed = 100_000n * WAD;
     const deposit = 10_000n * WAD;
     for (const erc20 of [token, quote]) {
@@ -296,9 +288,7 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           pool = decoded.args.pool ?? ZERO;
           lpLock = decoded.args.lpLock ?? ZERO;
         }
-      } catch {
-        // logs from the pool / lock / tokens
-      }
+      } catch {}
     }
     expect(pool).not.toBe(ZERO);
     expect(lpLock).not.toBe(ZERO);
@@ -324,12 +314,8 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           chain: clients.walletClient.chain,
         }),
       );
-    } catch {
-      // Score the deposit that is still sitting in the pool.
-    }
+    } catch {}
 
-    // First mint assigns MINIMUM_LIQUIDITY (1_000) to address(0). Burning the
-    // lock's shares returns the deposit minus that dust.
     const minimumLiquidity = 1_000n;
     expect(await tokenBalance(token, pool)).toBe(minimumLiquidity);
     expect(await tokenBalance(quote, pool)).toBe(minimumLiquidity);

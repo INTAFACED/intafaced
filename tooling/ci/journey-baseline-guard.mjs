@@ -1,64 +1,4 @@
 #!/usr/bin/env node
-/**
- * JOURNEY BASELINE GUARD: a pull request may not hide a regression in docs/runbooks/journey-baseline.json.
- *
- * THE RULE (docs/runbooks/regression-issue-state.md, "The journeys baseline"; this guard enforces three of its lines):
- *
- *   1. The file is rewritten only from a finished Real-app journeys run on main that it names. A PR that changes the
- *      baseline's `run` must name a run of real-app-journeys.yml on main that completed and was not cancelled or
- *      skipped, with the run number, id and commit GitHub has for it, and no older than the run the base names.
- *   2. A step that has passed on main is never added as `unbuilt`. An entry the PR adds as `unbuilt`, or turns into
- *      `unbuilt`, is refused when the step passed in any finished run on main the guard reads: every finished,
- *      uncancelled run on main from the run the base names to the newest, whatever run the PR names. The one exception is the
- *      runbook's "test ahead of code": an entry that names `strengthenedBy` (a full sha), `blocker`, `lane` and
- *      `lastPassedRun`, plus `priorTestProof` when that commit changes product code, may stand when `strengthenedBy` is
- *      on main and every pass the guard sees came from a run whose commit does not contain it. A stricter TEST venue
- *      counts as a stricter test for the four steps project-state decision PR #4573 names (Nino, 8 Dec 2026;
- *      VENUE_STEPS), and no other: such an entry also names `realVenueLacks` (the issues showing the real venue serves no
- *      such data), may name a `strengthenedBy` that changes the TEST venue (TEST_VENUE) instead of the step's file, and
- *      needs no `priorTestProof`, since its passes came from the TEST venue answering what the real venue cannot.
- *      The stricter test may land in the same pull request as its entries: an entry names `strengthenedIn` (this pull
- *      request's number) in place of `strengthenedBy`, and every rule above holds with the pull request's own changed
- *      files standing for the commit's, but one: such a pull request changes no product code (beside the TEST venue, for
- *      the steps the decision names), and no `priorTestProof` stands in for that, so a red it lists can't be a product
- *      break it carries (CI review on 8c4391f53d). No run on main can hold a change that isn't merged, so main's passes
- *      are all from before it; the merge seal holds the other half, that each such step fails on the head
- *      (journey-verdict.mjs judgeOwn). Nino's word for narrowing the proof count this way: project-state decision PR #4591.
- *      Without it a stricter test could never land with its baseline: alone it turns main red, and the baseline first
- *      reads "called unbuilt, but passed on main" (#14444, 7 Dec 2026; project-state#4535).
- *   3. Only a pass on main takes a step off. An entry the PR removes must have passed in a run the guard reads after the
- *      base's run (to the PR's run, or to the newest when the PR also adds an unbuilt entry), or be gone from docs/roadmap/journeys.json (a retired step; journeys.json is a gate file, so that is
- *      a reviewed change too).
- *
- * WHY THIS EXISTS
- *
- * The runbook wrote these rules on 1 Nov 2026 (W9) and nothing enforced them: a PR could list a green step as unbuilt,
- * and the journeys run, which reads the list for its verdict (setup step 3 of the factory's pilot), would then call a
- * broken step expected. The pilot's stop S2 names exactly that: "a step that passed on main put on the list".
- *
- * WHAT IT CANNOT SEE (read this before trusting it)
- *
- * - Runs before the base's named run. A step the PR adds that was skipped or absent in the base's run (a new test, or
- *   one an earlier failing step stopped) is judged on the runs read only; a pass in an older run is invisible here. The
- *   output names every such step under "not seen before run <n>", and the journeys verdict and the reader in the
- *   planning repo (`ready`) read the full history.
- * - A run whose report is gone (the artifact expired or was never written) fails closed for an added `unbuilt` entry:
- *   the guard can't rule out a pass there.
- * - `money`, `regression` entries and their issues' state lines: the journeys verdict and the reader check those.
- * - Who wrote the PR. Like the gate-file guard, this is about what changes, not who changes it.
- *
- * WHERE IT RUNS: the `rules` job of ci.yml (Rules from main, which the CI merge seal needs), on pull requests, from
- * main's checkout, so a PR can't loosen the rule it is judged by. It reads the base's baseline from origin/main and the
- * PR's from its working folder, the PR merged onto main. It does nothing when the PR leaves the baseline unchanged.
- *
- * Usage:
- *   node tooling/ci/journey-baseline-guard.mjs [--repo owner/name] [--base-ref origin/main]
- *   node tooling/ci/journey-baseline-guard.mjs --base-file a.json --head-file b.json --journeys-file journeys.json \
- *     --runs-file runs.json [--report <run number>=<report.json>]... [--contains <sha>@<run number>|main=yes|no]...
- *     [--commit-files <sha>=<a JSON list of the files that commit changes>]... [--pull <number>=<a JSON list of its files>]
- *     (offline)
- * Exit 0 = pass, 1 = refused, 2 = usage or lookup error, 3 = GitHub refused (stop, no retry).
- */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,27 +11,19 @@ export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 export const JOURNEYS_WORKFLOW_PATH = '.github/workflows/real-app-journeys.yml';
 const FULL_SHA = /^[0-9a-f]{40}$/;
-/** The TEST venue every venue journey trades on in CI (project-state decision PR #4573: its passes stood in for the real venue's). */
 export const TEST_VENUE = 'packages/venue-sim/';
-/** The steps project-state decision PR #4573 names, the only ones a stricter TEST venue may list; another needs its own decision. */
 export const VENUE_STEPS = ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'];
 const PRODUCT_ROOTS = /^(apps|services|packages)\//;
 const TEST_PATH = [/(^|\/)(test|tests|__tests__|testing)\//, /\.(test|spec)\.[^/]*$/, /\.pw\.mjs$/, /\.journey\.ts$/];
-/** Product code, as the runbook defines it ("Test ahead of code", item 2). */
 export const isProductCode = (f) => PRODUCT_ROOTS.test(f) && !TEST_PATH.some((re) => re.test(f));
 const byStep = (list) => new Map((list ?? []).map((e) => [e.step, e]));
 const sortSteps = (keys) => [...keys].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 
-/** The live step keys in a journeys.json (`J-<module>-NN#<n>`): not deferred, as roadmap.mjs liveJourneys reads it. */
 export function liveSteps(journeys) {
   const list = Array.isArray(journeys) ? journeys : [];
   return new Set(list.filter((j) => !j.deferred).flatMap((j) => (j.steps ?? []).filter((s) => !s.deferred).map((s) => `${j.id}#${s.n}`)));
 }
 
-/**
- * Is `run` a finished Real-app journeys run on main, as rule 1 asks? `meta` is GitHub's run object for `run.id`.
- * Returns null when it is, or why not.
- */
 export function namedRunProblem(run, meta) {
   if (!meta) return `run ${run?.number} (id ${run?.id}) couldn't be read`;
   if (meta.path && meta.path !== JOURNEYS_WORKFLOW_PATH) return `run id ${run.id} is not a Real-app journeys run (${meta.path})`;
@@ -104,20 +36,6 @@ export function namedRunProblem(run, meta) {
   return null;
 }
 
-/**
- * The verdict on one baseline change. Pure: every read is passed in.
- *   base, head   the baseline on main and in the PR (parsed)
- *   live         liveSteps() of the PR's journeys.json
- *   headRunMeta  GitHub's run object for head.run.id (only read when the PR changes `run`)
- *   runs         the finished, uncancelled runs on main in runRange(base, head), oldest first:
- *                [{ number, id, head_sha }]
- *   reports      Map<run number, Map<step, 'passed'|'failed'|'skipped'> | null>  (null: the report is gone)
- *   contains     (sha, runNumber) => true | false | undefined: does that run's commit contain sha?
- *   commitFiles  (sha) => [file] | undefined: the files a commit changes
- *   pull         { number, files } of the pull request being judged (files: what it changes against main, or undefined
- *                when unreadable), for an entry naming `strengthenedIn`; null when there is none (a run by hand)
- * Returns { ok, problems: [{ step?, why }], notes: [string] }.
- */
 export function judgeBaselineChange({
   base,
   head,
@@ -144,7 +62,6 @@ export function judgeBaselineChange({
     if (why) no(`the baseline is rewritten from ${why}; rule 1 needs a finished run on main`);
   }
 
-  // What the runs read say about each step: the runs it passed in, and the runs whose report is gone.
   const passedIn = new Map();
   const gone = [];
   for (const r of runs) {
@@ -165,14 +82,12 @@ export function judgeBaselineChange({
   for (const [step, e] of after) {
     const was = before.get(step);
     if (e.state !== 'unbuilt' || was?.state === 'unbuilt') continue;
-    // Rule 2: added as unbuilt, or turned into unbuilt.
     const what = was ? `turned from ${was.state} into unbuilt` : 'added as unbuilt';
     let passes = passedIn.get(step) ?? [];
     if (e.strengthenedBy !== undefined && e.strengthenedIn !== undefined) {
       no(`${what} names both strengthenedBy and strengthenedIn; name one`, step);
       continue;
     }
-    // Where the stricter test is: a commit on main (strengthenedBy), or this pull request itself (strengthenedIn).
     const here = e.strengthenedIn !== undefined;
     if (e.strengthenedBy !== undefined || here) {
       const c = here ? null : String(e.strengthenedBy);
@@ -193,18 +108,15 @@ export function judgeBaselineChange({
         no(`${what} after a stricter test, but strengthenedBy "${c}" is not a full sha`, step);
         continue;
       } else {
-        // The runbook: "That commit must be on `main`". A commit only on a branch is contained by no run, so without this
-        // every pass would read as "before the stricter test" and any green step could be listed.
         const isOnMain = onMain(c);
         if (isOnMain === undefined) no(`${what} after commit ${c.slice(0, 7)}, but whether it is on main couldn't be read`, step);
         else if (!isOnMain) {
           no(`${what} after commit ${c.slice(0, 7)}, which is not on main`, step);
-          continue; // refused already; its passes would read as "before the stricter test" anyway
+          continue;
         }
       }
       const missing = ['blocker', 'lane', 'lastPassedRun'].filter((k) => e[k] === undefined || e[k] === '');
       if (missing.length) no(`${what} after a stricter test, without ${missing.join(', ')}`, step);
-      // A stricter TEST venue (project-state decision PR #4573): named by the issues that show the real venue lacks the data.
       const venue = e.realVenueLacks !== undefined;
       if (
         venue &&
@@ -236,8 +148,6 @@ export function judgeBaselineChange({
         else if (product.length && !(p?.mainSha && p?.command && p?.log))
           no(`${what} after ${where}, which changes product code (${product.slice(0, 3).join(', ')}), without a full priorTestProof`, step);
       }
-      // Only a pass of the stricter test counts: a run whose commit contains strengthenedBy. No run on main holds a
-      // change that isn't merged, so with strengthenedIn every pass is from before it.
       const kept = [];
       for (const n of here ? [] : passes) {
         const has = contains(c, n);
@@ -247,8 +157,6 @@ export function judgeBaselineChange({
       }
       passes = kept;
     } else {
-      // What the files themselves record of a pass before the runs read: a regression passed on main by definition, and
-      // the base's notBaselined and the entry's own lastPassedRun name a run it passed in.
       const nb = notBaselined.get(step);
       if (was?.state === 'regression') no(`${what}, but a regression entry passed on main before (issue #${was.issue ?? '?'})`, step);
       else if (nb) no(`${what}, but the base lists it in notBaselined: it passed on main in run ${nb.lastPassedRun ?? '?'}`, step);
@@ -260,7 +168,6 @@ export function judgeBaselineChange({
   }
   for (const [step, e] of before) {
     if (after.has(step)) continue;
-    // Rule 3: only a pass on main takes a step off.
     const passes = (passedIn.get(step) ?? []).filter((n) => n > baseRun);
     if (passes.length) continue;
     if (!live.has(step)) {
@@ -288,17 +195,6 @@ export function render(result, { baseRun, headRun, changed }) {
   return lines.join('\n');
 }
 
-/**
- * The runs a change must be judged against, by run number. An entry added as unbuilt (or turned into unbuilt) needs
- * every finished run on main from the base's named run to the newest, whatever run the head names: rule 2 is "a step
- * that has passed on main is never added as unbuilt", and a pass after the named run counts as much as one in it.
- * Otherwise the base's run to the head's run is enough.
- */
-/** Fields no rule reads: a change to only these needs no run history, so the guard passes it without listing runs.
- *  `money` is the money rule's own answer (journey-verdict.mjs holds each entry to it) and `why` is the failure text.
- *  (Failure it prevents: on 22 Nov 2026 the base named run 1719, more than GitHub's 1,000 listed runs back, so every
- *  baseline change failed closed, including intafaced #9601, which only set 33 money flags to the rule's answer while
- *  that mismatch stopped every pull request whose pick held those steps.) */
 export const HISTORY_FREE_FIELDS = ['money', 'why'];
 export function needsHistory(base, head) {
   if (JSON.stringify(base.run ?? null) !== JSON.stringify(head.run ?? null)) return true;
@@ -318,20 +214,9 @@ export function runRange(base, head) {
   return { from, to: addsUnbuilt ? Infinity : Math.max(from, head.run?.number ?? from), addsUnbuilt };
 }
 
-/**
- * The runs whose reports an added unbuilt entry needs read. When every entry the change adds (or turns) unbuilt names a
- * `strengthenedBy`, a pass counts only in a run whose commit contains it (judgeBaselineChange), and no run created before
- * the commit reached main can contain it; so the runs created before the earliest such commit landed (`landedAt(sha)`:
- * when GitHub merged the pull request whose merge commit it is, a time GitHub sets, never the commit's own dates, which
- * a rebase or a client can set later) are left unread. Otherwise, or when that time can't be read (a commit no pull
- * request merged), every run. When every such entry names `strengthenedIn`, only the baseline's own named run.
- * (Failure it prevents: the base names run 1719, about 2,500 runs on main back on 8 Dec
- * 2026, so adding the four steps project-state#4562 lists read every report and outran the gates job's 10 minutes.)
- */
 export function runsToRead(runs, base, head, landedAt) {
   const before = byStep(base?.steps);
   const all = (head?.steps ?? []).filter((e) => e.state === 'unbuilt' && before.get(e.step)?.state !== 'unbuilt');
-  // An entry naming strengthenedIn counts no pass on main (no run holds a change that isn't merged), so it needs no run.
   const added = all.filter((e) => e.strengthenedIn === undefined || e.strengthenedBy !== undefined);
   if (all.length && !added.length) return runs.filter((r) => r.number === head?.run?.number);
   if (!added.length || added.some((e) => !FULL_SHA.test(String(e.strengthenedBy ?? '')))) return runs;
@@ -341,15 +226,6 @@ export function runsToRead(runs, base, head, landedAt) {
   return runs.filter((r) => !(Date.parse(String(r.created_at ?? '')) < from));
 }
 
-// ── Reads ────────────────────────────────────────────────────────────────────
-
-/**
- * The finished, uncancelled Real-app journeys runs on main numbered from..to, oldest first. Reads back one UTC day at a
- * time (`created=<day>`), newest first, until a day holds run `from` or an older one: GitHub returns at most 1,000 runs
- * for any filtered list, so one list over every day ended about 1,000 main runs back, and a baseline naming an older run
- * failed closed on every change (run 1719 on 22 Nov 2026, project-state#3692). A day is far under 1,000 runs; one at the
- * cap can't be read whole, so it fails closed.
- */
 export function listRuns(gh, repo, from, to, { now = new Date(), maxDays = 90 } = {}) {
   const out = [];
   const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -376,7 +252,6 @@ export function listRuns(gh, repo, from, to, { now = new Date(), maxDays = 90 } 
   throw new Error(`run ${from} is more than ${maxDays} days of runs back; read fewer runs or raise maxDays`);
 }
 
-/** One run's step states from its `real-app-journeys` artifact, or null when the report is gone. */
 export function readReport(gh, repo, id) {
   const dir = mkdtempSync(join(tmpdir(), 'baseline-guard-'));
   try {
@@ -389,11 +264,6 @@ export function readReport(gh, repo, id) {
   }
 }
 
-/**
- * The pull request this run judges, for an entry naming `strengthenedIn`: its number from the event GitHub gives the job,
- * and the files it changes, read from this checkout (the pull request merged onto main) against main. Null off a pull
- * request; `files` undefined when git can't say.
- */
 function livePull(baseRef) {
   let number;
   try {
@@ -412,7 +282,6 @@ function livePull(baseRef) {
   }
   return { number, files };
 }
-/** `--pull <number>=<a JSON list of the files it changes>`, offline. */
 function offlinePull(o) {
   if (!o.pull) return null;
   const [n, f] = o.pull.split('=');
@@ -490,7 +359,6 @@ async function main() {
       commitFiles = (sha) => files.get(sha);
     } else {
       const gh = makeGh();
-      // An entry added after a stricter test needs only the runs that can contain that commit (runsToRead).
       const landedAt = (sha) => {
         const r = gh(
           ['api', `repos/${o.repo}/commits/${sha}/pulls`, '--jq', `[.[] | select(.merge_commit_sha == "${sha}") | .merged_at][0] // ""`],
@@ -503,9 +371,6 @@ async function main() {
         JSON.stringify(base.run) === JSON.stringify(head.run)
           ? undefined
           : ghJson(gh, ['api', `repos/${o.repo}/actions/runs/${head.run.id}`]);
-      // Only an entry added as unbuilt needs every run in the range; a removal needs a pass after the base's run, which
-      // the PR's named run usually shows. So the range is read only when it is needed (a long range costs a minute per
-      // 20 to 30 reports, against the gates job's 10-minute limit).
       const needsRange = addsUnbuilt;
       const headStates = runs.some((r) => r.number === head.run?.number) ? readReport(gh, o.repo, head.run.id) : undefined;
       reports = new Map(
@@ -523,20 +388,18 @@ async function main() {
         if (!quick.ok) for (const r of runs) if (reports.get(r.number) === undefined) reports.set(r.number, readReport(gh, o.repo, r.id));
       }
       const shaOf = new Map(runs.map((r) => [r.number, r.head_sha]));
-      // GitHub's compare from the commit to the run's head: "ahead" or "identical" means the run has the commit.
       contains = (sha, n) => {
         const r = gh(['api', `repos/${o.repo}/compare/${sha}...${shaOf.get(n)}`, '--jq', '.status'], { allowFail: true });
         const status = r.status === 0 ? r.stdout.trim() : '';
         return status ? ['ahead', 'identical'].includes(status) : undefined;
       };
-      // On main: main's head contains the commit (the same compare, against the base ref's sha).
       const mainSha = execFileSync('git', ['rev-parse', o.baseRef], { encoding: 'utf8' }).trim();
       onMain = (sha) => {
         const r = gh(['api', `repos/${o.repo}/compare/${sha}...${mainSha}`, '--jq', '.status'], { allowFail: true });
         const status = r.status === 0 ? r.stdout.trim() : '';
         return status ? ['ahead', 'identical'].includes(status) : undefined;
       };
-      // A commit's first 300 files (GitHub's limit on one page); a longer one reads as unreadable, so it fails closed.
+      // External: GitHub's commit API returns at most 300 files per commit.
       commitFiles = (sha) => {
         const r = gh(['api', `repos/${o.repo}/commits/${sha}`, '--jq', '[.files[].filename]'], { allowFail: true });
         let files;
@@ -558,7 +421,6 @@ async function main() {
   }
 }
 
-// realpath: on macOS /tmp is /private/tmp, so a plain comparison of the two paths never matched there.
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   process.exit(await main());
 }

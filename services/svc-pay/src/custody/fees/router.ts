@@ -27,10 +27,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.fees.*` and `founderAdmin.custody.gas.*` (W-custody-ops-10). Built from the custody router's own
- * founder procedure, so every call is founder-only. `actorOf` is the custody router's own.
- */
 export function createCustodyFeesRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyFeesService,

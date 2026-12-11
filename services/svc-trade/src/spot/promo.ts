@@ -1,10 +1,3 @@
-/**
- * CARD R-promo — create-promo refuses without budget and end.
- *
- * PTX-M21-R06 / socket.promotion-law / socket.rebate-negative-fee-funding.
- * Do not invent rebate bps. Absent funding = no rebate. Preview only — no
- * ledger post, no live program.
- */
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client';
 
 export const CREATE_PROMO_PATH = '/api/v1/promotions' as const;
@@ -44,7 +37,6 @@ export type CreatePromoInput = {
   readonly budget?: unknown;
   readonly end?: unknown;
   readonly rebateBps?: unknown;
-  /** Must never be invoked — create-promo mill does not post. */
   readonly post?: (recipe: unknown) => Promise<unknown>;
 };
 
@@ -99,11 +91,6 @@ function ownerRebateBps(raw: unknown): string | null {
   return String(n);
 }
 
-/**
- * Create-promotion admission. Blank budget or end refuses by name.
- * IEEE money/bps refused. Unpublished rebate stays null — never 10/20.
- * Zero/unfunded budget is present but grants no rebate.
- */
 export function checkCreatePromo(input: CreatePromoInput = {}): CreatePromoResult {
   void input.post;
 

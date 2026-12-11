@@ -19,29 +19,12 @@ import type { PreparedActionStore } from './prepared-action-store.js';
 import { rankRoute, type CandidateCost, type RouteReasonCode } from './route-ranking.js';
 import { UserVenueDoor, UserVenueDoorError, type SubmitAnswer } from './user-venue-door.js';
 
-/**
- * THE ROUTER OVER EVERY VENUE THE PERSON CAN SIGN FOR (J-derivatives-28; spec D-venue-01 to D-venue-04).
- *
- * One `UserVenueDoor` per configured venue (`TRADE_USER_VENUE_URL`, then each of `TRADE_USER_VENUE_URLS`), sharing one
- * prepared-action store, one builder fee and one listing gate. The router adds:
- *   · the venues read of one market: each venue with its own price, depth and fees as it reports them, our builder fee,
- *     whether the person has an account there they can sign for, and its health (a venue that is down is listed down
- *     with since when and why, never dropped);
- *   · the route preview: each signable venue that is up previews the order, and `rankRoute` chooses one, with its reason;
- *   · submit on the venue the action was prepared for, found from the stored action itself, so a signed order is only
- *     ever sent to its own venue and never re-sent to another (no silent failover).
- * The venue stays the record of balances, fills and positions. Nothing here moves money or posts to the ledger.
- */
-
-/** How many levels a side the venues strip shows. */
 const STRIP_DEPTH = 5;
 
 export interface VenueHealth {
   readonly state: 'up' | 'down';
-  /** When it last changed state (the first read, for a venue never seen to change). */
   readonly since: Date;
   readonly reason: string | null;
-  /** The last read that decided it. */
   readonly checkedAt: Date;
 }
 
@@ -55,12 +38,10 @@ export type BuilderFeeShown =
     };
 
 export interface MarketVenueRow {
-  /** `null` only for a venue this deployment has never reached: it has no id to show yet. */
   readonly venueId: string | null;
   readonly displayName: string | null;
   readonly test: boolean;
   readonly health: VenueHealth;
-  /** Whether the venue lists the market and we show it there; `null` when the venue could not be read. */
   readonly listed: boolean | null;
   readonly market: Pick<
     UserVenueMarket,
@@ -68,7 +49,6 @@ export interface MarketVenueRow {
   > | null;
   readonly book: AsOf<VenueBook> | null;
   readonly builderFee: BuilderFeeShown | null;
-  /** `signable`: the person has an account there their wallet can sign for. `connect`: none yet. `unknown`: no wallet given or not read. */
   readonly account: 'signable' | 'connect' | 'unknown';
 }
 
@@ -81,7 +61,6 @@ export interface ExcludedVenue {
   readonly detail: string;
 }
 
-/** The best level of the side an order takes from, as the venues strip showed it: what "the shown price" means. */
 export type ShownBest = { readonly price: Amount; readonly amount: Amount } | null;
 
 export interface RouteChoice {
@@ -98,7 +77,6 @@ export interface RoutePreview {
   readonly side: 'buy' | 'sell';
   readonly amount: Amount;
   readonly quoteAsset: string | null;
-  /** `null`: no venue the person can sign for is up and takes the order; `excluded` says why for each. */
   readonly chosen: RouteChoice | null;
   readonly others: readonly (CandidateCost & { readonly displayName: string; readonly shownBest: ShownBest })[];
   readonly excluded: readonly ExcludedVenue[];
@@ -108,7 +86,6 @@ export interface RoutePreview {
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-/** `TRADE_USER_VENUE_URLS`: blank is none; each entry an http(s) URL; a malformed one stops the boot. */
 export function parseUserVenueUrls(raw: string | undefined): string[] {
   const out: string[] = [];
   for (const part of (raw ?? '').split(',')) {
@@ -133,12 +110,10 @@ export class UserVenueRouter {
     if (deps.doors.length === 0) throw new Error('the venue router needs at least one door');
   }
 
-  /** The first configured venue: every route that names no venue uses it, as before the router. */
   get primary(): UserVenueDoor {
     return this.deps.doors[0]!;
   }
 
-  /** True when more than one venue is configured: only then does the ticket route. */
   get routes(): boolean {
     return this.deps.doors.length > 1;
   }
@@ -155,7 +130,6 @@ export class UserVenueRouter {
     });
   }
 
-  /** Run a read on a venue, marking it down on `venue_down` and up on success. Other refusals pass through. */
   private async watched<T>(venueId: string, read: () => Promise<T>): Promise<T> {
     try {
       const value = await read();
@@ -167,30 +141,21 @@ export class UserVenueRouter {
     }
   }
 
-  /** The door of `venueId`, or the primary one when none is named. An id no configured venue has is refused. */
   async door(venueId?: string | null): Promise<UserVenueDoor> {
     const id = (venueId ?? '').trim();
     if (id === '') return this.primary;
     for (const d of this.deps.doors) {
       if (d.connectedVenueId === id) return d;
     }
-    // A door not connected yet may be the one: connect each such door once, then look again.
     for (const d of this.deps.doors) {
       if (d.connectedVenueId !== null) continue;
       try {
         if ((await d.venue()).venue.id === id) return d;
-      } catch {
-        /* unreachable now: it is not this one as far as we can tell */
-      }
+      } catch {}
     }
     throw new UserVenueDoorError(`no venue ${JSON.stringify(id)} is configured here`, 'trade.venue_unknown', 404);
   }
 
-  /**
-   * The demo environment (J-cex-spot-15 #8): the first configured venue whose own proof level is not live, so it holds
-   * TEST assets only and our ledger posts nothing for it. None (a live deployment) refuses `trade.demo_unavailable`; a
-   * venue that can't be reached now is skipped, so a live one is never named the demo by default.
-   */
   async demo() {
     for (const d of this.deps.doors) {
       let venue;
@@ -212,7 +177,6 @@ export class UserVenueRouter {
     throw new UserVenueDoorError('no TEST venue is configured here, so there is no demo environment', 'trade.demo_unavailable', 503);
   }
 
-  /** Every configured venue's descriptor and health, for the desk's status read. */
   async venues(): Promise<
     {
       venueId: string | null;
@@ -236,11 +200,8 @@ export class UserVenueRouter {
           displayName: v.venue.displayName,
           test: isTestVenue(v.venue),
           health: this.health.get(id)!,
-          // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
-          // INTAFACED/intafaced#14521: the venue's own name for USDC margin, which a margin move between accounts takes
-          // and whose free balance the room shows (Hyperliquid: `USDC-PERP`, apart from spot `USDC`).
           marginAsset: subAccountTransferAssetOf(v.venue, 'USDC'),
           withdrawalChainId: withdrawalChainOf(v.venue),
         });
@@ -329,7 +290,6 @@ export class UserVenueRouter {
     }
   }
 
-  /** Each configured venue for `symbol` (J-derivatives-28 #1), in configured order. A down venue is a row, never dropped. */
   async marketVenues(
     ownerRaw: string | null,
     symbol: string,
@@ -345,7 +305,6 @@ export class UserVenueRouter {
     return { symbol: s, venues, at: this.deps.now() };
   }
 
-  /** The route preview of one order (J-derivatives-28 #2, #4): the venue chosen, its expected fill and fees, and why. */
   async routePreview(principal: Principal, ownerRaw: string, intent: PlaceUserOrderIntent): Promise<RoutePreview> {
     if (intent?.kind !== 'place_order') {
       throw new UserVenueDoorError('a route preview takes an order intent (kind place_order)', 'trade.venue_request_invalid', 400);
@@ -461,8 +420,6 @@ export class UserVenueRouter {
     };
   }
 
-  /** Send a stored action on the venue it was prepared for (found from the stored action), never on another. */
-  /** The door of the venue a stored action was prepared for; the primary one when no action has that key. */
   async doorOfAction(principal: Principal, actionKey: string): Promise<UserVenueDoor> {
     const row = await this.deps.store.find(principal.userId, (actionKey ?? '').trim());
     return row ? this.door(row.prepared.venueId) : this.primary;

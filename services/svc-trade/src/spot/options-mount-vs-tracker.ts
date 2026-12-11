@@ -1,9 +1,3 @@
-/**
- * D26-P1-T4 — trade.options mount vs tracker honest gaps.
- *
- * Settlement law + D7 fixing env pass-through; European options engine Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +10,6 @@ const OPTIONS_MOUNTED_DOORS = ['policy'] as const;
 
 const OPTIONS_DONE_BAR_TEST_FILES = ['options-policy.test.ts', 'options-listing.test.ts', 'options-compose-wiring.test.ts'] as const;
 
-/** Paper European engine shipped; live settlement still Class X. */
 export const OPTIONS_HONEST_GAPS = ['gap.live_options_settlement'] as const;
 
 function optionsDoorsInRouterSource(): readonly (typeof OPTIONS_MOUNTED_DOORS)[number][] {

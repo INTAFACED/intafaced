@@ -9,11 +9,6 @@ import { InMemoryEmsOrderStore } from './oms-ems-store.js';
 import { runTcaRun, TCA_METHODOLOGY_VERSION, type TcaBenchmarkResult } from './oms-tca.js';
 import { createExecutionRouter } from './router.js';
 
-/**
- * Every ledger recipe anything in this file's runs calls, by name: a TCA path must call none. oms-tca.ts imports the
- * ledger client's ROOT, which re-exports every recipe, so the root's recipe exports are recorded as well as the
- * recipes subpath's.
- */
 const recipeCalls = vi.hoisted(() => [] as string[]);
 const recorded = vi.hoisted(
   () =>
@@ -38,10 +33,8 @@ vi.mock('@intafaced/ledger-client', async (importOriginal) => {
   return recorded(await importOriginal<Record<string, unknown>>(), new Set(Object.keys(recipes)));
 });
 
-/** Every post on the in-memory ledger during this file, across every TCA path its tests drive. */
 const postSpy = vi.spyOn(MemoryLedger.prototype, 'post');
 afterAll(() => {
-  // The every-path ban: no test in this file (each runTcaRun branch and the mounted door) posted or called a recipe.
   expect(postSpy).not.toHaveBeenCalled();
   expect(recipeCalls).toEqual([]);
   postSpy.mockRestore();
@@ -398,7 +391,6 @@ describe('runTcaRun', () => {
     });
     const filled = new InMemoryEmsOrderStore();
     recordFill(filled);
-    // Every outcome runTcaRun has: each refusal, a partial run and a complete one.
     const outcomes = [
       runTcaRun({ emsStore: new InMemoryEmsOrderStore() }),
       runTcaRun({ parentClientOrderId: 'parent-1' }),
@@ -424,8 +416,6 @@ describe('runTcaRun', () => {
   });
 
   it('imports nothing that writes the ledger — only the money arithmetic of the ledger client', async () => {
-    // Load oms-tca afresh with the ledger client cut down to its money arithmetic and the recipes refusing to load.
-    // Any other export it reached for (a ledger, a client, a recipe) is not there, and the run throws.
     vi.resetModules();
     const money = await vi.importActual<Record<string, unknown>>('@intafaced/ledger-client/money');
     const reached: string[] = [];

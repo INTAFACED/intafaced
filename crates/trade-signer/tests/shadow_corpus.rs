@@ -1,8 +1,3 @@
-//! The shadow's recorded answers (#14465): every request in `fixtures/shadow.golden.jsonl` was answered by the
-//! TypeScript check (`assertSignatureRecovers`, services/svc-trade/src/venue/user-venue-door.ts, through
-//! tooling/bench/shadow/signer-shadow.mjs --record), and the Rust must give the same verdict, digest and recovered
-//! address on each, the faulted requests included.
-
 use serde_json::Value;
 use trade_signer::{Verdict, check_signature, recover_address, to_hex, typed_data_digest};
 

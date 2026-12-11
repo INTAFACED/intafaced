@@ -514,7 +514,6 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       expect(entry.assetId).toBe(ASSET);
     }
 
-    // Blank accountId or assetId on txById must throw rather than pass through.
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const res = await baseDoor(input, init);
       if (new URL(String(input)).pathname === '/trpc/txById') {
@@ -666,7 +665,6 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
   });
 
   it('a corrected commission cannot pay twice under strict ledger (idempotency_conflict) nor report its new amount from an old accepted tx', async () => {
-    // 1. Strict ledger: changed payload under original key refuses with idempotency_conflict and never pays twice.
     const strictLedger = await fundedLedger('200');
     globalThis.fetch = fakeLedgerDoor(strictLedger, LEDGER_SECRET, []);
     const strictClient = createLedgerClient('http://ledger.test', LEDGER_SECRET);
@@ -702,7 +700,6 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
     expect((conflictErr as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.idempotency_conflict');
     expect(await bal(strictLedger, userAvailable(HOP0, ASSET))).toBe('13');
 
-    // 2. Detect-mode ledger (returns old 13 USDT tx): refuses to report 26 USDT paid.
     const detectLedger = new MemoryLedger({ idempotencyConflict: 'detect' });
     await detectLedger.post(
       recipes.deposit({

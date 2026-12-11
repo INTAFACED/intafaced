@@ -27,49 +27,17 @@ import {
   type TierConfig,
 } from './store.js';
 
-/**
- * W1 GUARDS (registered in seams/slots/w1-control.ts).
- *
- * Rules these hooks follow, from seams/guards.ts:
- *  - Counted ONCE per business key (the day is part of every money key, so a retry
- *    on a later day is counted on its own day and a same-day retry stays free):
- *      intake       `payment.capture:<paymentId>`   (CAPTURED volume, in `afterPaymentCaptureBooked`)
- *      daily_payout `payout:<settlementId>:<day>`   (once per settlement per day, not per attempt)
- *      daily_payout `withdrawal:<merchantId>:<userId>:<clientRef>:<day>` (an owner's user-money exit)
- *  - A replay is never refused and never counted. A recovery is never refused.
- *  - INTAKE IS CAPTURED VOLUME, NOT CREATED PAYMENTS. Public checkout lets anyone
- *    create a payment, so counting at create would let a stranger fill a merchant's
- *    caps or push its pricing band without paying. Create checks the config exists,
- *    the single-payment bound (no counter) and, read-only, that the caps still have
- *    room: that is the ONLY point a cap refuses intake. The counters move at capture,
- *    after the ledger post, and a capture is never refused (its money has moved, or a
- *    webhook or chain watcher says it has): one over a cap is counted and FLAGGED
- *    (`payment.captured_over_cap` in `pay.control_audit`) for ops.
- *  - Row locks (the cap counters) are taken inside the caller's transaction. Payout
- *    and withdrawal admissions take them after the merchant lock and the treasury
- *    lock; the capture counter is taken LAST in the capture transaction, after the
- *    rail and ledger calls, with a 2s lock timeout. Always daily, then monthly.
- *  - Nothing unconfigured gets a default: no tier, no cap, no rule, no
- *    threshold = a typed refusal and nothing moves.
- *  - Anything unreadable refuses (`pay.control_unreadable`, unavailable).
- */
-
 export interface ControlGuardDeps {
-  /** `off`: every hook is a no-op (today's behaviour). `required`: enforce. See mode.ts. */
   readonly mode: MerchantControlsMode;
-  /** The pool. Used only for the idempotent void of a stale approval, which must survive a rollback. */
   readonly sql: Sql;
   readonly now?: () => Date;
-  /** Over-cap notice failures. Omitted: the boot logger set by `setOverCapNoticeLogger`. */
   readonly warn?: (fields: Record<string, unknown>, message: string) => void;
-  /** Settlement-key reader. Absent: a posted window counts as legacy (fail closed). */
   readonly ledger?: SettlementBookReader;
 }
 
 type NoticeWarn = (fields: Record<string, unknown>, message: string) => void;
 let overCapNoticeWarn: NoticeWarn = () => undefined;
 
-/** Wired from the service log at boot. Read when a notice insert fails, not when the guards are built. */
 export function setOverCapNoticeLogger(warn: NoticeWarn): void {
   overCapNoticeWarn = warn;
 }
@@ -119,11 +87,6 @@ function intakeLimits(control: MerchantControl, assetCode: string): { perPayment
   return { perPayment, daily, monthly };
 }
 
-/**
- * Bound the wait on a counter row lock. A timeout (55P03) is not retryable inside this
- * transaction, so it surfaces as `pay.guard_unavailable` (SERVICE_UNAVAILABLE, retry later),
- * the capture rolls back, and the retry finishes it as a recovery.
- */
 async function withCounterLockTimeout<T>(tx: Queryable, fn: () => Promise<T>): Promise<T> {
   const rows = await tx<Array<{ prev: string }>>`SELECT current_setting('lock_timeout') AS prev`;
   await tx`SELECT set_config('lock_timeout', '2s', true)`;
@@ -132,7 +95,6 @@ async function withCounterLockTimeout<T>(tx: Queryable, fn: () => Promise<T>): P
   return result;
 }
 
-/** The notice savepoint could not be rolled back. The capture transaction is unusable. */
 class NoticeSavepointLost extends Error {
   constructor() {
     super('over-cap notice savepoint could not be restored');
@@ -140,10 +102,6 @@ class NoticeSavepointLost extends Error {
   }
 }
 
-/**
- * Insert the over-cap notice in a savepoint. A failure is thrown after the
- * savepoint is gone, so the caller can log it and keep the capture.
- */
 async function insertOverCapNotice(tx: Queryable, notice: NewNotification): Promise<void> {
   const beginTx = tx as Sql & { savepoint?: (fn: (sql: Sql) => Promise<void>) => Promise<void> };
   if (typeof beginTx.savepoint === 'function') {
@@ -167,22 +125,14 @@ async function insertOverCapNotice(tx: Queryable, notice: NewNotification): Prom
   }
 }
 
-/** Event kind for "this payout attempt was admitted"; carries no amount (the amount is counted once per settlement). */
 const PAYOUT_ATTEMPT_MARKER = 'payout_attempt';
 
 const destinationKey = (d: { kind: string; ref: string }): string => `${d.kind.trim().toLowerCase()}:${d.ref.trim().toLowerCase()}`;
 
 export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
-  // Off = exactly today: no counters, no snapshots, no refusals.
   if (deps.mode === 'off') return {};
   const now = deps.now ?? (() => new Date());
 
-  /**
-   * Payment CREATE: counts nothing. Anyone can create a payment through public checkout, so a created
-   * payment is not volume. Checks, read-only and lock-free: the config is there (nothing unconfigured
-   * is defaulted), the amount is within the single-payment bound, and the day and month caps still
-   * have room for it (so a payer is not sent to pay a merchant whose cap capture would refuse).
-   */
   async function admitCreate(ctx: PaymentAdmitContext): Promise<void> {
     if (ctx.replay.kind !== 'fresh') return;
     const { tx } = ctx;
@@ -199,19 +149,9 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
       throw new ControlRefusal('pay.cap_monthly_intake_exceeded');
   }
 
-  /**
-   * Payment CAPTURE, after the ledger post (`afterPaymentCaptureBooked`): the one place intake is
-   * counted. NEVER refuses for a cap, the per-payment bound included: a capture is classified fresh
-   * even when the payer's money has already moved (a rail capture whose ledger post rolled back, a
-   * webhook, a chain-watcher event), and refusing it would strand that money in `authorized`. A
-   * capture over a cap is counted and flagged for ops instead; create-time headroom is the only gate.
-   * The counter row locks are taken here, last, so they never span a rail or ledger call, and a
-   * wait on one is bounded (a timeout rolls the capture back to be retried as a recovery).
-   */
   async function countCapture(ctx: PaymentCaptureBookedContext): Promise<void> {
     const { tx, assetCode, amount } = { tx: ctx.tx, assetCode: ctx.assetId, amount: ctx.amount };
     const eventKey = `payment.capture:${ctx.paymentId.toLowerCase()}`;
-    // Already counted by an earlier call (two racing first calls, or a recovery): done.
     if (await alreadyCounted(tx, eventKey, 'daily_intake')) return;
 
     let limits: { perPayment: Amount; daily: Amount; monthly: Amount } | null = null;
@@ -222,7 +162,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
       limits = intakeLimits(control, assetCode);
       resolved = await requireRule(tx, control, ctx.merchantId, assetCode);
     } catch (error) {
-      // Config removed or unreadable since the payment was created: the capture still finishes.
       if (!(error instanceof ControlRefusal)) throw error;
     }
 
@@ -281,16 +220,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         createdBy: 'system:capture_guard',
         source: 'control.captured_over_cap',
       });
-      // Same transaction as the audit row, but its own savepoint: a notice-table
-      // failure must not roll back a capture whose ledger post already landed.
-      // The notice is the business's; a person who muted `limit_threshold` does
-      // not see it (their own preference, applied when they read the feed), and
-      // neither the notice nor a mute stops the metric or the span event.
-      //
-      // `sql.begin` remembers every rejected statement and rolls the transaction
-      // back at the end, even when the caller caught it. Its savepoint helper is
-      // the one that rolls back only the notice. The reconciler's reserved
-      // connection has no such tracker, so it uses a named savepoint directly.
       try {
         await insertOverCapNotice(tx, {
           merchantId: ctx.merchantId,
@@ -311,9 +240,7 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         };
         try {
           (deps.warn ?? overCapNoticeWarn)(fields, 'over-cap notification failed');
-        } catch {
-          // A broken logger must not roll back a capture whose ledger post landed.
-        }
+        } catch {}
       }
       overCap = { paymentId: ctx.paymentId, merchantId: ctx.merchantId, assetCode, amount: amountText, exceeded: over };
     }
@@ -322,10 +249,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
       if (overCap) emitCapturedOverCap(overCap);
     };
 
-    // The pricing snapshot is bookkeeping: a rule that is gone or cannot be computed skips it, never the capture.
-    // The counter is emitted on the way out of this function, after the audit insert. A throw from the
-    // snapshot skips it. A throw in the caller after this returns can still lead the process counter;
-    // the audit row is what committed.
     if (!resolved) {
       signalOverCap();
       return;
@@ -356,10 +279,8 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
 
   return {
     async beforePaymentAdmit(ctx) {
-      // Authorize moves nothing and is halts' business only.
       if (ctx.kind === 'payment.authorize') return;
       if (ctx.kind === 'payment.create') return admitCreate(ctx);
-      // Capture: nothing before the rail. Counted after the ledger post (afterPaymentCaptureBooked).
     },
 
     afterPaymentCaptureBooked: countCapture,
@@ -367,7 +288,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
     async beforePayoutAdmit(ctx) {
       if (ctx.replay.kind !== 'fresh') return;
       const { tx } = ctx;
-      // One admission per attempt. The attempt marker makes a racing repeat of the SAME attempt a no-op.
       const attemptKey = `payout:${ctx.settlementId.toLowerCase()}:${ctx.attempt}`;
       if (await alreadyCounted(tx, attemptKey, PAYOUT_ATTEMPT_MARKER)) return;
 
@@ -383,8 +303,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         throw new ControlRefusal('pay.approval_threshold_unconfigured');
 
       const at = now();
-      // Approval is checked on EVERY attempt: a retry may name a different destination, and an
-      // approval is single-use per attempt (approval-gate.ts).
       if (ctx.amount >= approvalThreshold) {
         await requirePayoutApproval(
           tx,
@@ -402,8 +320,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         );
       }
 
-      // The settlement's money leaves once however many attempts it takes, so the amount is counted
-      // ONCE per settlement id (a retry finds the key and adds nothing).
       await consumeMoney(tx, {
         merchantId: ctx.merchantId,
         kind: 'daily_payout',
@@ -429,18 +345,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
       });
     },
 
-    /**
-     * Personal `withdrawal.create` debits `userAvailable`. A pre-cutover
-     * settlement debited that same account, so an owner could move that net
-     * out and skip every payout control. The daily payout cap, beneficiary cap,
-     * and approval threshold apply to each merchant the user owns that still
-     * has such a settlement of THIS asset. A merchant whose posted windows all
-     * debit proceeds is skipped: that net is not on this balance.
-     *
-     * An amount at or above the approval threshold is refused
-     * `pay.approval_required`: a maker-checker approval is bound to a
-     * settlement, and a withdrawal has none. Closed rather than open.
-     */
     async beforeUserMoneyWithdrawal(ctx) {
       if (ctx.replay.kind !== 'fresh') return;
       const { tx } = ctx;
@@ -490,7 +394,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
       const fresh = ctx.replay.kind === 'fresh';
 
       if (ctx.phase === 'prepare') {
-        // A window that already exists is a re-run: never refused here.
         if (!fresh || !ctx.merchantId || !ctx.assetId) return;
         const control = await loadMerchantControl(ctx.sql, ctx.merchantId);
         requireTier(control);
@@ -498,7 +401,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         return;
       }
 
-      // phase 'post': freeze the pricing the settlement was made under.
       if (!ctx.settlementId) return;
       const rows = await ctx.sql<Array<{ merchant_id: string; asset_id: string; gross: string; fees: string; net: string }>>`
         SELECT merchant_id, asset_id, gross, fees, net FROM pay.settlements WHERE id = ${ctx.settlementId}
@@ -515,7 +417,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         requireTier(control);
         resolved = await requireRule(ctx.sql, control, row.merchant_id, row.asset_id);
       } catch (error) {
-        // Config removed between freeze and post: finishing frozen work is never refused.
         if (!fresh && error instanceof ControlRefusal && error.kind === 'refused') return;
         throw error;
       }

@@ -3,31 +3,21 @@ import { compareDecimals, minus, positive, onStep } from '../rooms/math';
 
 export type Side = 'buy' | 'sell';
 export type Lifecycle = 'open' | 'bound' | 'settled' | 'expired' | 'unknown';
-export type Action = 'accept' | 'settle' | 'expire' | 'check';
 export type Operation = 'request' | 'accept' | 'settle' | 'expire';
-
-const FEE_BPS = '0';
 
 export function lifecycleOf(quote: Pick<RfqQuote, 'lifecycle' | 'status'>): Lifecycle {
   const word = (quote.lifecycle ?? quote.status).trim().toLowerCase();
   if (word === 'open' || word === 'quoted' || word === 'active') return 'open';
   if (word === 'bound' || word === 'accepted') return 'bound';
-  if (word === 'settled') return 'settled';
-  if (word === 'expired') return 'expired';
-  return 'unknown';
+  return word === 'settled' || word === 'expired' ? word : 'unknown';
 }
 
 export function atOf(iso: string | null | undefined): number | null {
-  if (!iso) return null;
-  const at = Date.parse(iso);
+  const at = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(at) ? null : at;
 }
 
-export interface Countdown {
-  state: 'firm' | 'past' | 'unreadable';
-  msLeft: number;
-  text: string;
-}
+export type Countdown = { state: 'firm' | 'past' | 'unreadable'; msLeft: number; text: string };
 
 export function countdownOf(expiresAt: string, now: number): Countdown {
   const at = atOf(expiresAt);
@@ -58,29 +48,11 @@ export function chipOf(
   return phase === 'open-late' ? 'time-up' : phase;
 }
 
-export function allowedActions(phase: Phase): readonly Action[] {
-  switch (phase) {
-    case 'open':
-      return ['accept', 'expire', 'check'];
-    case 'bound':
-      return ['settle', 'check'];
-    default:
-      return ['check'];
-  }
+export function allowedActions(phase: Phase): readonly ('accept' | 'settle' | 'expire' | 'check')[] {
+  return phase === 'open' ? ['accept', 'expire', 'check'] : phase === 'bound' ? ['settle', 'check'] : ['check'];
 }
 
-export interface AllInCost {
-  value: string | null;
-  midValue: string | null;
-  spreadCost: string | null;
-  spreadReturned: string | null;
-  agrees: boolean;
-  spreadBps: number;
-  feeBps: typeof FEE_BPS;
-  direction: 'pay' | 'receive';
-}
-
-export function costOf(quote: Pick<RfqQuote, 'side' | 'userNotional' | 'midNotional' | 'spreadNotional' | 'spreadBps'>): AllInCost {
+export function costOf(quote: Pick<RfqQuote, 'side' | 'userNotional' | 'midNotional' | 'spreadNotional' | 'spreadBps'>) {
   const buy = quote.side === 'buy';
   const spreadCost = buy ? minus(quote.userNotional, quote.midNotional) : minus(quote.midNotional, quote.userNotional);
   return {
@@ -90,28 +62,17 @@ export function costOf(quote: Pick<RfqQuote, 'side' | 'userNotional' | 'midNotio
     spreadReturned: quote.spreadNotional,
     agrees: spreadCost !== null && compareDecimals(spreadCost, quote.spreadNotional) === 0,
     spreadBps: quote.spreadBps,
-    feeBps: FEE_BPS,
-    direction: buy ? 'pay' : 'receive',
+    feeBps: '0' as const,
+    direction: buy ? ('pay' as const) : ('receive' as const),
   };
 }
 
-export function sameQuote(asked: string, answer: Pick<RfqQuote, 'quoteId'>): boolean {
-  return answer.quoteId === asked;
-}
-
-export type Verdict = 'done' | 'not-done' | 'unresolved';
-
-export function verdictOf(operation: Operation, life: Lifecycle): Verdict {
-  switch (operation) {
-    case 'accept':
-      return life === 'bound' || life === 'settled' ? 'done' : life === 'expired' ? 'not-done' : 'unresolved';
-    case 'settle':
-      return life === 'settled' ? 'done' : 'unresolved';
-    case 'expire':
-      return life === 'expired' ? 'done' : life === 'bound' || life === 'settled' ? 'not-done' : 'unresolved';
-    case 'request':
-      return 'unresolved';
-  }
+export function verdictOf(operation: Operation, life: Lifecycle): 'done' | 'not-done' | 'unresolved' {
+  const accepted = life === 'bound' || life === 'settled';
+  if (operation === 'accept') return accepted ? 'done' : life === 'expired' ? 'not-done' : 'unresolved';
+  if (operation === 'settle') return life === 'settled' ? 'done' : 'unresolved';
+  if (operation === 'expire') return life === 'expired' ? 'done' : accepted ? 'not-done' : 'unresolved';
+  return 'unresolved';
 }
 
 export const noteSymbol = (operation: Operation, pair: string): string => `${operation}:${pair}`;
@@ -136,43 +97,41 @@ export interface RequestDraft {
 
 export function requestBlock(draft: RequestDraft): RequestBlock | null {
   if (!draft.signedIn) return 'signed-out';
-  if (draft.desk === 'loading') return 'desk-loading';
-  if (draft.desk === 'unreadable') return 'desk-unreadable';
-  if (draft.desk === 'closed') return 'desk-closed';
+  if (draft.desk !== 'open') return `desk-${draft.desk}`;
   if (draft.locked) return 'locked';
   if (!draft.pair) return 'no-pair';
   if (positive(draft.qty) === null) return 'bad-size';
   if (draft.lot && !onStep(draft.qty, draft.lot)) return 'off-lot';
-  if (draft.busy) return 'busy';
-  return null;
+  return draft.busy ? 'busy' : null;
 }
 
-export const CSV_COLUMNS = [
-  'quoteId',
-  'lifecycle',
-  'side',
-  'baseAsset',
-  'quoteAsset',
-  'qty',
-  'quotedPrice',
-  'midPrice',
-  'valueIncludingSpread',
-  'midValue',
-  'spreadBps',
-  'counterparty',
-  'counterpartyId',
-  'createdAt',
-  'expiresAt',
-  'acceptedAt',
-  'fillPrice',
-  'readAt',
-] as const;
+export const sameAsk = (q: RfqQuote, base: string, quote: string, side: Side, qty: string): boolean =>
+  q.baseAsset === base && q.quoteAsset === quote && q.side === side && compareDecimals(q.qty, qty) === 0;
 
-const FORMULA_START = /^[=+\-@\t\r]/;
+const CSV_CELLS: readonly [string, (q: RfqQuote) => string | null | undefined, boolean?][] = [
+  ['quoteId', (q) => q.quoteId, true],
+  ['lifecycle', (q) => lifecycleOf(q)],
+  ['side', (q) => q.side],
+  ['baseAsset', (q) => q.baseAsset, true],
+  ['quoteAsset', (q) => q.quoteAsset, true],
+  ['qty', (q) => q.qty],
+  ['quotedPrice', (q) => q.quotedPrice],
+  ['midPrice', (q) => q.midPrice],
+  ['valueIncludingSpread', (q) => q.userNotional],
+  ['midValue', (q) => q.midNotional],
+  ['spreadBps', (q) => String(q.spreadBps)],
+  ['counterparty', (q) => q.counterparty, true],
+  ['counterpartyId', (q) => q.counterpartyId, true],
+  ['createdAt', (q) => q.createdAt, true],
+  ['expiresAt', (q) => q.expiresAt, true],
+  ['acceptedAt', (q) => q.acceptedAt, true],
+  ['fillPrice', (q) => q.fillPrice, false],
+];
+export const CSV_COLUMNS = [...CSV_CELLS.map(([name]) => name), 'readAt'];
 
 export function csvCell(value: string | null | undefined, text = false): string {
   if (value === null || value === undefined) return '';
-  const safe = text && FORMULA_START.test(value) ? `'${value}` : value;
+  const safe = text && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
@@ -182,25 +141,9 @@ export interface ReadQuote {
 }
 
 export function buildCsv(rows: readonly ReadQuote[]): string {
-  const lines = rows.map(({ quote: q, readAt }) =>
+  const lines = rows.map(({ quote, readAt }) =>
     [
-      csvCell(q.quoteId, true),
-      lifecycleOf(q),
-      q.side,
-      csvCell(q.baseAsset, true),
-      csvCell(q.quoteAsset, true),
-      q.qty,
-      q.quotedPrice,
-      q.midPrice,
-      q.userNotional,
-      q.midNotional,
-      String(q.spreadBps),
-      csvCell(q.counterparty, true),
-      csvCell(q.counterpartyId, true),
-      csvCell(q.createdAt, true),
-      csvCell(q.expiresAt, true),
-      csvCell(q.acceptedAt, true),
-      csvCell(q.fillPrice),
+      ...CSV_CELLS.map(([, cell, text]) => (text === undefined ? (cell(quote) as string) : csvCell(cell(quote), text))),
       new Date(readAt).toISOString(),
     ].join(','),
   );

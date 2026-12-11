@@ -6,15 +6,6 @@ import { MemoryDeliveryStore, MemoryTargetStore, type NoteReceiptInput, type Set
 import { NotificationDispatcher } from './dispatch.js';
 import type { Notification } from './store.js';
 
-/**
- * A gateway receipt and the row that records it are different writes.
- *
- * `attempt` claims, asks the adapter to deliver, then settles `accepted`.
- * If the settle throws after the adapter has already returned a receipt, that
- * error is a bookkeeping failure. Recording it as a transport failure releases
- * the claim, and the next pass sends the same message again.
- */
-
 const USER = 'user-1';
 const RECEIPT = 'gw-receipt-1';
 
@@ -31,7 +22,6 @@ class EmailChannel implements NotificationChannel {
   }
 }
 
-/** Gateway was down. No receipt. */
 class FlakyEmail implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason = null;
@@ -43,10 +33,6 @@ class FlakyEmail implements NotificationChannel {
   }
 }
 
-/**
- * The first email `noteReceipt` throws before the row changes.
- * A later call persists the handle the gateway already returned.
- */
 class EmailNoteThrowsBeforeWrite extends MemoryDeliveryStore {
   private thrown = false;
 
@@ -60,7 +46,6 @@ class EmailNoteThrowsBeforeWrite extends MemoryDeliveryStore {
   }
 }
 
-/** Every email `noteReceipt` throws before the row changes. */
 class EmailNoteNeverLands extends MemoryDeliveryStore {
   override async noteReceipt(input: NoteReceiptInput): Promise<void> {
     const row = (await this.listRecent(20)).find((r) => r.id === input.id);
@@ -69,10 +54,6 @@ class EmailNoteNeverLands extends MemoryDeliveryStore {
   }
 }
 
-/**
- * Email `noteReceipt` never writes. The first accepted settle for `needle`
- * throws before the row changes. The next one persists.
- */
 class EmailNoteNeverLandsSettleMissesOnce extends EmailNoteNeverLands {
   private thrown = false;
 
@@ -92,7 +73,6 @@ class EmailNoteNeverLandsSettleMissesOnce extends EmailNoteNeverLands {
   }
 }
 
-/** The email receipt is on the row, then the client sees a throw. Later calls persist. */
 class EmailNoteWritesThenThrows extends MemoryDeliveryStore {
   private thrown = false;
 
@@ -106,7 +86,6 @@ class EmailNoteWritesThenThrows extends MemoryDeliveryStore {
   }
 }
 
-/** The first `accepted` settle whose reference matches `needle` throws. Later ones persist. */
 class AcceptedSettleFailsOnce extends MemoryDeliveryStore {
   private thrown = false;
 
@@ -184,7 +163,6 @@ describe('a settle error after a receipt is not a second send', () => {
     expect(afterThrow?.acceptedAt).toBeNull();
     expect(afterThrow?.refusalCode).toBeNull();
 
-    // The lease is dead. A pending row with no receipt would be reclaimed and sent again.
     nowMs += 10_001;
     const second = await dispatcher.dispatch(note);
 

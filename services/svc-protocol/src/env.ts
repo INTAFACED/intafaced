@@ -33,13 +33,6 @@ const schema = serviceEnvSchema
       SERVICE_NAME: z.string().default('svc-protocol'),
       HTTP_PORT: z.coerce.number().int().default(4004),
 
-      /**
-       * The EVM chain the contract suite is deployed to (§17.2 P0: proven rails).
-       *
-       * No default. 31337 is Anvil; echoing it when the operator never set a
-       * chain id makes a fixture look live. Blank/unset refuse boot. Operator
-       * may set 31337 explicitly. Pair of INDEXER_CHAIN_ID (#3971).
-       */
       PROTOCOL_CHAIN_ID: z.preprocess(
         (value) => {
           if (value === undefined || value === null) return undefined;
@@ -84,14 +77,6 @@ const schema = serviceEnvSchema
           .url(),
       ),
 
-      /**
-       * ERC-4337 EntryPoint on THIS venue's chain. No default.
-       *
-       * Ethereum's v0.7 singleton `0x0000000071727De22E5E9d8BAf0edAc6f37da032`
-       * is a public contract we do not own. Echoing it when the operator never
-       * named an address publishes that chain's EntryPoint as ours. Blank/unset
-       * refuse boot. Operator may set that address explicitly.
-       */
       PROTOCOL_ENTRYPOINT_ADDRESS: z.preprocess(
         (value) => {
           if (value === undefined || value === null) return undefined;
@@ -109,7 +94,6 @@ const schema = serviceEnvSchema
       ),
       PROTOCOL_FACTORY_ADDRESS: evmAddressDefaultZero,
       PROTOCOL_IMPLEMENTATION_ADDRESS: evmAddressDefaultZero,
-      /** Constant-product PoolFactory (protocol.amm). Zero until deployed on the target chain. */
       PROTOCOL_AMM_FACTORY_ADDRESS: evmAddressDefaultZero,
       /**
        * The liquidity router (D-liquidity-02..04): add, remove, create-and-seed and swap-and-add, on the factory's pools.
@@ -255,27 +239,10 @@ const schema = serviceEnvSchema
           'PROTOCOL_PRICE_MIN_RESERVE_USD must be blank or whole US dollars above 0',
         )
         .transform(parseMinReserveUsd),
-      /**
-       * `TokenFactory` for `launch.token-factory` (§8.4). Zero until deployed.
-       *
-       * A loud zero, for the same reason as the two above: deriving a CREATE2
-       * address from `factory = 0x0` yields a real, checksummed, entirely
-       * fictional token address — and a creator can publish it and take money at
-       * it. Every launch path refuses on this check before any arithmetic runs.
-       */
       PROTOCOL_TOKEN_FACTORY_ADDRESS: evmAddressDefaultZero,
 
-      /**
-       * Public ERC-4337 bundler. Optional: without it the service still builds
-       * operations, and the user submits them. A missing bundler
-       * degrades convenience, never access — that is what permissionless means.
-       */
       PROTOCOL_BUNDLER_URL: z.string().url().optional(),
 
-      /**
-       * svc-indexer and svc-dex, read by `protocol.blockers` through their public procedures. No defaults: a blank URL or
-       * timeout means "not connected in this environment", never a guessed localhost or an invented wait.
-       */
       INDEXER_URL: blankIsUnset(z.string().url().optional()),
       DEX_URL: blankIsUnset(z.string().url().optional()),
       PROTOCOL_PEER_TIMEOUT_MS: blankIsUnset(z.coerce.number().int().min(100).max(30_000).optional()),
@@ -329,15 +296,7 @@ const schema = serviceEnvSchema
        * (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted.
        */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
-      /**
-       * svc-identity's URL, read only when the provider is `turnkey`: svc-identity holds the provider's API key and makes
-       * the wallet (`IDENTITY_EMBEDDED_WALLET_PROVISION`), so this service declares no key. Blank then refuses to boot.
-       */
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),
-      /**
-       * Shared secret for outbound service-to-service calls to svc-identity (`embeddedWallet.provision` when the provider
-       * is `turnkey`). Not a chain or custody key; optional unless `turnkey` is configured without S2S v3 keypair auth.
-       */
       INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
       INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
       /**
@@ -360,11 +319,6 @@ const schema = serviceEnvSchema
        */
       PROTOCOL_LISTING_CHALLENGE_TTL_SECONDS: z.string().default(''),
 
-      /**
-       * LOCAL TEST only: `TEST:<absolute path>` of a TEST network registry `networks.list` serves instead of the owner's
-       * `deployments/networks.json` (J-dex-protocol-01 #6, #7). Blank serves the owner's file; a TEST value refuses to boot
-       * outside APP_ENV dev or test (`networksRegistryPathFromSetting`).
-       */
       PROTOCOL_TEST_NETWORKS_REGISTRY: z.string().default(''),
 
       /**
@@ -375,16 +329,11 @@ const schema = serviceEnvSchema
       PROTOCOL_GAS_PERCENTILES: z.string().default(''),
       PROTOCOL_GAS_HISTORY_BLOCKS: z.string().default(''),
 
-      /** Kill-switch mirror for `protocol.smartAccounts` (§14 admin controls). */
       PROTOCOL_RELAY_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
-      /**
-       * 32-byte hex wrap for S-L6 venue API ciphertext. Empty = vault fail-closed
-       * (HSM-backed KEK is Nitro / Class X). Not a chain signing key.
-       */
       PROTOCOL_VENUE_VAULT_WRAP: z.string().optional(),
     }),
   );

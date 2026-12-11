@@ -36,41 +36,6 @@ import {
 import { snapshotIsCrossed } from './depth/crossed.js';
 import { isPublishedTradeRecentLimit, WS_TRADE_RECENT_LIMIT_UNSET } from './trade-recent-limit.js';
 
-/**
- * The HTTP half of the gateway.
- *
- * ── Why there is an HTTP snapshot at all
- *
- * `DepthController` (apps/web) resnapshots on a gap, and it must be able to do
- * that WITHOUT tearing down the socket — a reconnect would lose the deltas that
- * arrive during it, which is the bug the controller's buffer exists to prevent.
- * So the snapshot is a plain GET, served from the same book the deltas are
- * diffed against, and the two therefore cannot disagree.
- *
- * The alternative — a "resnapshot please" verb on the socket — would mean
- * parsing inbound frames on an unauthenticated public port. That is a bigger
- * surface than one GET.
- *
- * ── CORS
- *
- * `Access-Control-Allow-Origin: *` on this route, with no
- * `Allow-Credentials`. The browser reaches this service directly (svc-edge
- * buffers and cannot proxy the socket, so putting the snapshot behind the edge
- * and the stream beside it would split one feed across two origins). A wildcard
- * is correct precisely because the response carries nothing about the caller:
- * there is no cookie, no token, and no per-caller content, so "any origin may
- * read this" is a true statement rather than a relaxation. `*` also makes the
- * browser refuse to send credentials, which is the behaviour we want.
- *
- * ── Bus truth on /ready and /health
- *
- * Depth polls matching and does not need NATS. Trade tape and private streams
- * do. A failed bus subscribe leaves /ready green with `tradesBus` /
- * `privateBus` false while the lifecycle retries with backoff — depth still
- * works and remains the primary product surface for LB rotation.
- */
-
-/** Same bound as the socket's. The hub does the authoritative check. */
 const MARKET_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 
 function queryOf(url: string | undefined): URLSearchParams {
@@ -89,27 +54,14 @@ export interface RouteOptions {
   readonly serviceName: string;
   readonly upstream: string;
   readonly enabled: () => boolean;
-  /** Live JetStream subscription for public `orderFilled` tape (`tradeSub !== null`). */
   readonly tradesBus: () => boolean;
-  /** Live JetStream subscription for private lifecycle (`privateSub !== null`). */
   readonly privateBus: () => boolean;
-  /** Configuration only; every private seat obtains its own live authority. */
   readonly privateAuthorityConfigured?: () => boolean;
-  /** Live JetStream subscription for drop-copy executions (independent durable). */
   readonly dropCopyBus?: () => boolean;
-  /** Real Logic SBE 1.39.0 adapter. Tests inject; production uses the package singleton. */
   readonly sbe?: SbeCodec;
-  /** Matching HTTP poll cadence. Named on /health /ready so poll is not sold as push. */
   readonly pollMs?: number;
-  /** The multiplexed door and its two feed hubs. Omit = not mounted; `/health` says nothing about it. */
   readonly mux?: { readonly gateway: MuxGateway; readonly tickerHub: TickerHub; readonly candleHub: CandleHub };
-  /**
-   * The keepalive rule every door runs, published on `/streams` so the developer pages read it live: the ping cadence
-   * (a socket that misses one pong is ended) and the multiplexed idle close (null while unpublished: the door is down).
-   * Omitted in tests that do not read it; `/streams` then names both null.
-   */
   readonly timing?: { readonly heartbeatMs: number; readonly muxIdleMs: number | undefined };
-  /** The per-IP cap and storm ban (`per-ip.ts`) for `GET /policy`. Omitted in tests that do not read it. */
   readonly perIpPolicy?: () => PerIpPolicyView;
 }
 
@@ -181,12 +133,7 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     privateTransport: TRADES_TRANSPORT_PUSH,
     dropCopyTransport: TRADES_TRANSPORT_PUSH,
     pollMs,
-    /**
-     * Per-hub ceilings. Summing them is NOT a process-wide cap — each hub
-     * refuses at its own max (1013). Occupancy never 503s this probe.
-     */
     capacity: {
-      // Original-door seats only. Multiplexed seats are a separate pool (`mux` below).
       depth: { connections: hub.connections - hub.muxConnections, maxConnections: hub.maxConnections ?? null },
       trades: { connections: tradeHub.connections - tradeHub.muxConnections, maxConnections: tradeHub.maxConnections ?? null },
       private: {
@@ -219,14 +166,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     },
   }));
 
-  /**
-   * Readiness is stricter than liveness, as everywhere else in the fleet: the
-   * process can be perfectly alive while the kill-switch is off, and a load
-   * balancer should stop sending it connections without anyone paging.
-   *
-   * Bus down ≠ not ready. Depth is the primary surface and works without NATS.
-   * `tradesBus` / `privateBus` tell ops the tape/private fan-out is empty.
-   */
   app.get('/ready', async (_req, reply) => {
     if (!enabled()) return reply.code(503).send({ ready: false, reason: 'ws.gateway flag is off' });
     return {
@@ -261,8 +200,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     };
   });
 
-  // The honesty board, and the per-IP cap and storm ban as the owner set them, `null` where blank (DV-limits-03,
-  // J-developer-09 #6). Without a guard wired, `perIp` says it is not reported rather than inventing values.
   app.get('/policy', async () => ({
     ...describeGatewayPolicy(),
     perIp: options.perIpPolicy
@@ -270,7 +207,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
       : { maxConnections: null, stormsBeforeBan: null, banSeconds: null, cap: 'unset', ban: 'unset' },
   }));
 
-  /** Every channel this process serves, from the lists its doors parse (`stream-inventory.ts`). */
   app.get('/streams', async () => ({
     streams: streamInventory({ muxMounted: options.mux !== undefined }),
     timing: { heartbeatMs: options.timing?.heartbeatMs ?? null, muxIdleMs: options.timing?.muxIdleMs ?? null },
@@ -282,9 +218,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     reply: FastifyReply,
   ) {
     try {
-      // Same door as L2 depth: a thrown lookup is engine-down (502), a false
-      // return is an unlisted market (404). Outside this try the rejection
-      // escapes as a generic 500.
       if (!(await hub.ensureKnownMarket(marketId))) {
         return reply.code(404).send({ code: 'MarketNotFound', message: `"${marketId}" is not a listed market` });
       }
@@ -361,17 +294,10 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     }
 
     try {
-      // Checked against the LISTING before any depth call — not against the
-      // engine's book list, which omits every market that has not traded yet
-      // (`depth/registry.ts`). Unlisted → 404 MarketNotFound. Listed with no
-      // resting depth → 404 NoBook, never a 200 with bids/asks [].
       if (!(await hub.ensureKnownMarket(marketId))) {
         return reply.code(404).send({ code: 'MarketNotFound', message: `"${marketId}" is not a listed market` });
       }
 
-      // Prefer the hub's own book: it is the exact state every delta on the
-      // socket is diffed against, so a client that fetches here and then applies
-      // deltas cannot land between two versions of the truth.
       const trading = hub.matchingTrading(marketId);
       if (trading) {
         return reply.code(409).send({
@@ -439,18 +365,12 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
       if (err instanceof DepthNoBookError) {
         return reply.code(404).send({ code: 'NoBook', message: err.message });
       }
-      // 502, not 500: this service is fine, svc-matching is not, and a caller
-      // needs to tell those apart before deciding whether to retry.
       const message = err instanceof DepthSourceError ? err.message : 'depth unavailable';
       req.log.error({ err, marketId }, 'ws: snapshot failed');
       return reply.code(502).send({ code: DEPTH_ENGINE_UNAVAILABLE, message });
     }
   });
 
-  /**
-   * Recent public prints for a listed market. Empty ≠ zero: a listed market
-   * with no tape is `404 NoTape`, never `200 { trades: [] }`.
-   */
   app.get('/markets/:marketId/trades', async (req, reply) => {
     reply.header('access-control-allow-origin', '*');
 
@@ -490,10 +410,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     }
   });
 
-  /**
-   * Public door has no orders blotter. Empty ≠ zero: never `200 { orders: [] }`.
-   * Unknown market is `404 MarketNotFound`. Listed is `404 NoBlotter`.
-   */
   app.get('/markets/:marketId/orders', async (req, reply) => {
     reply.header('access-control-allow-origin', '*');
 
@@ -516,10 +432,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     }
   });
 
-  /**
-   * Public door has no positions blotter. Empty ≠ zero: never `200 { positions: [] }`.
-   * Unknown market is `404 MarketNotFound`. Listed is `404 NoPositions`.
-   */
   app.get('/markets/:marketId/positions', async (req, reply) => {
     reply.header('access-control-allow-origin', '*');
 
@@ -542,7 +454,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     }
   });
 
-  /** The market list, so a client can discover what it may subscribe to. */
   app.get('/markets', async (_req, reply) => {
     reply.header('access-control-allow-origin', '*');
     return reply.code(200).send({ markets: hub.knownMarkets });

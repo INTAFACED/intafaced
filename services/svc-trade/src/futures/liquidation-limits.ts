@@ -1,13 +1,3 @@
-/**
- * The liquidation mark limits, as an owner publishes them (`TRADE_FUTURES_LIQUIDATION_LIMITS`, MKT-0057): how old a mark
- * may be, how old for a liquidation, and how far it may jump from the last accepted one. Until they are published the
- * liquidation tick refuses every position with `trade.mark_unusable` (mark-policy.ts `judgeLiquidationMark`), as it
- * always has: blank stays blank, and the compiled 300 / 60 / 2000 are never read as a publication.
- *
- * A value is JSON: { "maxAgeSeconds": 300, "liquidationMaxAgeSeconds": 60, "maxDeviationBps": 2000,
- * "liquidationQualities": ["index", "mid"] } (qualities optional, never "last": one print must not close a position).
- * A value that is not that stops boot, so a typo is never read as "unpublished" or as a guess.
- */
 import type { MarkQuality, PublishedLiquidationLimits } from './mark-policy.js';
 
 const TRADE_FUTURES_LIQUIDATION_LIMITS_ENV = 'TRADE_FUTURES_LIQUIDATION_LIMITS';
@@ -21,7 +11,6 @@ function wholeAbove0(value: unknown, name: string): number {
   return value;
 }
 
-/** Blank: unpublished (null). Anything else must be a whole, coherent publication, or this throws. */
 export function publishedLiquidationLimitsFrom(raw: string | undefined): PublishedLiquidationLimits | null {
   const text = (raw ?? '').trim();
   if (text === '') return null;

@@ -202,7 +202,7 @@ function ChatView({
                                   ? t('roleSeller')
                                   : t('roleModerator')}
                           </strong>
-                          <time className="lt-muted" dateTime={message.createdAt} title={message.createdAt} lang={requestedLocale}>
+                          <time className="lt-muted" dateTime={message.createdAt} lang={requestedLocale}>
                             {chatTime(message.createdAt, requestedLocale, now)}
                           </time>
                         </div>

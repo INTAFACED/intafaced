@@ -3,12 +3,6 @@ import type { HubLogger } from '../depth/hub.js';
 import type { PrivateOrderHub } from './hub.js';
 import type { PositionsStream } from './positions-stream.js';
 
-/**
- * Bus → private hub.
- *
- * Consumes trade-owned private signals. Failures are redelivered by JetStream;
- * these handlers are pure fan-out (no money path).
- */
 export async function subscribePrivateOrders(input: {
   bus: EventBus;
   hub: PrivateOrderHub;
@@ -85,7 +79,6 @@ export async function subscribePrivatePositions(input: {
   hub: PrivateOrderHub;
   durable: string;
   log?: HubLogger;
-  /** Sequenced desk stream. The hub fan-out stays; this journal is additional. */
   positions?: PositionsStream;
 }): Promise<Subscription> {
   const { bus, hub, durable, log, positions } = input;
@@ -125,10 +118,6 @@ export async function subscribePrivatePositions(input: {
     });
 }
 
-/**
- * A change in the balance of a person's own venue account (J-cex-spot-15 #9), published by svc-trade's venue balance
- * watch. Fan-out only: the hub drops an id it has already sent the person.
- */
 async function subscribePrivateBalances(input: {
   bus: EventBus;
   hub: PrivateOrderHub;
@@ -170,12 +159,6 @@ export interface PrivateAttachments {
   readonly balances: Subscription;
 }
 
-/**
- * Attach all four private consumers, or none.
- * A partial attach (orders up, fills fail) would lie: ready frames say
- * `bus: true` while fills are silent. Tear whatever landed and return null
- * so the lifecycle can retry the half without touching the public tape.
- */
 export async function tryAttachPrivate(input: {
   bus: EventBus;
   hub: PrivateOrderHub;

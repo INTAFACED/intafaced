@@ -1,44 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE DESK OPEN BENCH (#14464): how long the trading desk takes to open, and how many bytes it loads, the way a person
- * feels it: the desk (`/trade/futures`, where `/` lands) opened in the Customer app at phone size, cold (a browser that
- * has never loaded the app) and on return after the app slept (the same browser, its page gone, opened again with what
- * the browser kept), and the same at computer size as the counter-metric. It changes no product code and reads only a
- * running LOCAL TEST stack on this machine, the one `.github/workflows/desk-bench.yml` starts with the beta's settings and
- * the TEST venue simulator.
- *
- *   node tooling/bench/desk-phone-bench.mjs [--runs 5] [--sizes phone,computer] [--path /trade/futures]
- *     [--label <text>] [--json <file>] [--md <file>] [--timeout-ms 60000] [--settle-ms 10000] [--no-throttle]
- *     [--protocol h2|h1]
- *
- * `--protocol h2` (the default) opens the app through the bench's HTTP/2 front (h2-front.mjs), as the beta's testers
- * reach it through Cloudflare; `--protocol h1` opens the stack's Customer server directly over HTTP/1.1, as every
- * reading before project-state#4570's 10 Dec row did.
- *
- * Each run is one TEST person, verified by the stack's TEST operators and signed in through the app's own door (a
- * signed-in trader is the case the beta's testers feel; the device cookie is the journeys' LOCAL TEST browser key).
- * The TEST venue charts only what traded on it, so before each open it is given one past trade on the desk's market, as
- * J-cex-spot-01 #1 does; without it the chart has no candle and no open ever shows a live price.
- *   - cold: a new browser context (empty cache, no service worker), signed in by its own request, the desk opened by
- *     its address.
- *   - warm: the same context after `about:blank` and a pause (the app's page gone, the browser's cache kept), the desk
- *     opened again by its address.
- * Phone is 390×844 at 3x, touch, a phone's user agent, under Lighthouse's mobile throttling (4x CPU, 150 ms round trip,
- * 1.6 Mb/s down, 750 kb/s up) unless `--no-throttle`; computer is 1440×900, unthrottled.
- *
- * What each open records, from navigation start:
- *   - frame: the desk's frame (`perps-frame`) is on screen;
- *   - usable: the chart's legend shows the venue's live candle (a number in `pc-ohlc`), the marker J-cex-spot-01 #1
- *     reads the venue's own prices by; it is on screen at both sizes (a phone opens on the chart);
- *   - bytes to usable and bytes over the settle window (`--settle-ms` after navigation), each split into document, JS,
- *     CSS, fonts, images, API (fetch and XHR), WebSocket frames received, and other, as Chromium counted them on the
- *     wire (encoded, headers included);
- *   - requests to usable, by the same kinds.
- * A marker that never shows within `--timeout-ms` is recorded as null with its reason, never as a figure.
- *
- * Linux or macOS, Chromium from the repository's Playwright. Exit 0 with its report; 1 when the stack is not there or
- * not the TEST stack; 2 usage.
- */
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -50,15 +10,10 @@ import { startH2Front } from './h2-front.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 
-// ── Pure parts (desk-phone-bench.test.mjs) ───────────────────────────────────
-
-/** The kinds bytes and requests are counted in, in report order. */
 export const KINDS = ['document', 'js', 'css', 'font', 'image', 'api', 'ws', 'other'];
 
-/** Lighthouse's mobile throttling ("Slow 4G" and a 4x slower CPU), the phone's default. */
 export const PHONE_THROTTLE = { cpuRate: 4, latencyMs: 150, downloadBps: (1.6 * 1024 * 1024) / 8, uploadBps: (750 * 1024) / 8 };
 
-/** The two sizes. */
 export const SIZES = {
   phone: {
     viewport: { width: 390, height: 844 },
@@ -70,7 +25,6 @@ export const SIZES = {
   computer: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
 };
 
-/** Which kind one finished response is, from Chromium's resource type and its address. */
 export function kindOf(resourceType, url = '') {
   const t = String(resourceType ?? '').toLowerCase();
   if (t === 'document') return 'document';
@@ -95,7 +49,6 @@ export function kindOf(resourceType, url = '') {
   return 'other';
 }
 
-/** A tally of bytes and requests by kind, with a total. */
 export function tally() {
   const bytes = Object.fromEntries(KINDS.map((k) => [k, 0]));
   const requests = Object.fromEntries(KINDS.map((k) => [k, 0]));
@@ -114,20 +67,17 @@ export function tally() {
   };
 }
 
-/** The q-th quantile (0..1) of numbers, nearest rank; null for none. */
 export function quantile(values, q) {
   const xs = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
   if (!xs.length) return null;
   return xs[Math.min(xs.length - 1, Math.max(0, Math.ceil(q * xs.length) - 1))];
 }
 
-/** Median, worst and the count of opens that gave a figure, for one field across runs. */
 export function spread(values) {
   const xs = values.filter((v) => typeof v === 'number' && Number.isFinite(v));
   return { n: xs.length, of: values.length, median: quantile(xs, 0.5), max: xs.length ? Math.max(...xs) : null };
 }
 
-/** The summary of one size and mode over its runs: time to frame and to usable (ms), bytes and requests by kind. */
 export function summarize(opens) {
   const field = (pick) => spread(opens.map(pick));
   const byKind = (pick) => Object.fromEntries([...KINDS, 'total'].map((k) => [k, field((o) => pick(o)?.[k])]));
@@ -142,7 +92,6 @@ export function summarize(opens) {
   };
 }
 
-/** The issue's gate and target read off a phone summary: under 1 s cold aims at bytes; the target is 10x and -80%. */
 export function verdict(phone, baseline = null) {
   const cold = phone?.cold?.usableMs?.median ?? null;
   const out = { coldUsableMs: cold, gate: cold === null ? 'no figure' : cold < 1000 ? 'bytes (cold already under 1 s)' : 'time' };
@@ -162,7 +111,6 @@ export function verdict(phone, baseline = null) {
   return out;
 }
 
-/** The desk's first market, and the one past trade the TEST venue is given before each open (J-cex-spot-01 #1's). */
 const SEED_SYMBOL = 'BTC-PERP';
 function seedPrints(now = Date.now()) {
   return {
@@ -174,7 +122,6 @@ function seedPrints(now = Date.now()) {
 const kb = (n) => (n === null || n === undefined ? '-' : `${Math.round(n / 1024)}`);
 const ms = (n) => (n === null || n === undefined ? '-' : `${Math.round(n)}`);
 
-/** The report as Markdown, for the run summary. */
 export function markdown(report) {
   const lines = [`### Desk open bench: ${report.label} (${report.at}, ${report.commit ?? 'unknown commit'})`, ''];
   lines.push(`Stack: ${report.stack}`, `Desk: \`${report.path}\`; ${report.runs} runs per size and mode; ${report.throttle}`, '');
@@ -269,12 +216,9 @@ export function parseArgs(argv) {
   return out;
 }
 
-// ── The stack (main only) ────────────────────────────────────────────────────
-
 const trpcData = (body) => body?.result?.data?.json ?? body?.result?.data;
 const short = (status, body) => `${status} ${JSON.stringify(body).slice(0, 300)}`;
 
-/** One JSON POST through Edge, as a browser on the Customer origin sends it. */
 async function post(edge, origin, p, body, token) {
   const res = await fetch(`${edge}${p}`, {
     method: 'POST',
@@ -285,13 +229,10 @@ async function post(edge, origin, p, body, token) {
   let parsed = text;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    /* not JSON */
-  }
+  } catch {}
   return { status: res.status, body: parsed };
 }
 
-/** A verified LOCAL TEST person (registered, email confirmed, verification submitted and approved by the TEST operators). */
 async function makePerson(t, tag, n) {
   const handle = `deskopen_${tag}_${n}`;
   const who = {
@@ -334,7 +275,6 @@ async function makePerson(t, tag, n) {
   return who;
 }
 
-/** Gives the TEST venue one past trade (TEST setup), so its chart has a candle to draw; refuses on any other answer. */
 async function seedVenue(venue) {
   const res = await fetch(`${venue}/test/seed-prints`, {
     method: 'POST',
@@ -345,7 +285,6 @@ async function seedVenue(venue) {
   if (res.status !== 200) throw new Error(`TEST venue /test/seed-prints: ${res.status} ${(await res.text()).slice(0, 300)}`);
 }
 
-/** Counts every response and WebSocket frame on one page by kind, through Chromium's own network events. */
 async function meter(context, page) {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
@@ -384,15 +323,12 @@ async function meter(context, page) {
           try {
             const u = new URL(r.url);
             p = u.pathname;
-          } catch {
-            /* keep it */
-          }
+          } catch {}
           return { kind: r.kind, bytes: r.bytes, path: p };
         }),
   };
 }
 
-/** Opens the desk once on `page` and records frame, usable, and bytes to usable and over the settle window. */
 async function openDesk(page, m, opts, origin) {
   m.reset();
   const t0 = Date.now();
@@ -424,7 +360,6 @@ async function openDesk(page, m, opts, origin) {
     }
   }
   const settleLeft = opts.settleMs - (Date.now() - t0);
-  // The settle window is the measurement: bytes over a fixed time, so a plain pause, not a wait on the page.
   if (settleLeft > 0) await pause(settleLeft);
   open.settled = m.read();
   return open;
@@ -435,7 +370,7 @@ async function main(opts) {
   const { readLatestEmailConfirmToken } = await import(pathToFileURL(path.join(ROOT, 'tooling/scripts/local-test-state.mjs')).href);
   const gates = await import(pathToFileURL(path.join(ROOT, 'tooling/scripts/local-test-gates.mjs')).href);
   const require = createRequire(path.join(ROOT, 'package.json'));
-  // Through require: imported as ESM, Playwright's CommonJS entry has no named `chromium` (only `default.chromium`).
+  // External: Through require: imported as ESM, Playwright's CommonJS entry has no named `chromium` (only `default.chromium`).
   const { chromium } = require('@playwright/test');
   const t = {
     state: facts.localStackState(),
@@ -471,7 +406,6 @@ async function main(opts) {
   if (refused.length) throw new Error(`TEST verification refused: ${JSON.stringify(refused.slice(0, 3))}`);
   say(`${people.length} TEST people made and verified`);
 
-  // The address the browser opens: the HTTP/2 front before the stack (h2), or the stack's Customer server itself (h1).
   const front = opts.protocol === 'h2' ? await startH2Front(t.origin) : null;
   const app = front?.origin ?? t.origin;
   const browser = await chromium.launch(front ? { args: [`--ignore-certificate-errors-spki-list=${front.spki}`] } : {});
@@ -484,12 +418,9 @@ async function main(opts) {
         const who = people.shift();
         const context = await browser.newContext({ ...SIZES[size], storageState: facts.localTestDeviceState(['127.0.0.1']) });
         try {
-          // Signed in by the context's own request, so the refresh cookie is this browser's and nothing is cached; through
-          // the front when there is one, so the cookie comes from the address the desk opens on.
           const login = await context.request.post(`${front ? app : t.edge}/api/identity/trpc/auth.login`, {
             headers: { origin: app, 'content-type': 'application/json' },
             data: { identifier: who.email, password: who.password, deviceKey: t.deviceKey },
-            // Playwright's own client, not the browser: it trusts the front's throwaway certificate by this flag alone.
             ignoreHTTPSErrors: Boolean(front),
           });
           if (login.status() !== 200) throw new Error(`login ${who.handle}: ${login.status()} ${(await login.text()).slice(0, 300)}`);
@@ -508,7 +439,6 @@ async function main(opts) {
           const cold = await openDesk(page, m, opts, app);
           if (size === opts.sizes[0] && run === 0) largest = m.largest();
           opens.cold.push(cold);
-          // The app sleeps: its page is gone, the browser keeps what it cached; then the desk is opened again.
           await page.goto('about:blank');
           await pause(opts.pauseMs);
           await seedVenue(t.venue);

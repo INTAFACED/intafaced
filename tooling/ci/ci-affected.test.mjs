@@ -61,8 +61,6 @@ test('classify: each path lands in full, affected or neither', () => {
     { files: [], expected: none },
     { files: ['docs/x.md', 'services/svc-trade/src/a.ts'], expected: { full: false, affected: true } },
   ];
-  // Today's rules, which every change keeps beside a product, stack or journey path, and every change keeps when
-  // its tree can't be scanned (reach: null). What a change that reaches no journey runs: tooling-reach.test.mjs.
   for (const c of cases) {
     const { full, affected } = classify(c.files, { reach: null });
     const got = { full, affected };
@@ -75,7 +73,6 @@ test('classify: each path lands in full, affected or neither', () => {
 test('classify: a lint rule or a baseline file runs only the product tests that read it, never all sixteen shards', () => {
   const lintRead = { 'packages/config': ['tooling/lint/'] };
   const cases = [
-    // The past mistake (project-state#3379): a bug fix that also deletes lines from the conflict-keys baseline took the whole suite.
     { files: ['tooling/ci/conflict-keys-baseline.json'], edges: {}, expected: none },
     { files: ['tooling/ci/dead-code-baseline.json'], edges: lintRead, expected: none },
     {
@@ -98,7 +95,6 @@ test('classify: a lint rule or a baseline file runs only the product tests that 
       `classify(${JSON.stringify(c.files)}) => ${JSON.stringify({ full, affected })} expected ${JSON.stringify(c.expected)}`,
     );
   }
-  // With the tree's own reads: no product test reads a baseline file, and packages/config's copy-rule test reads the lint.
   assert(same(pick(classify(['tooling/ci/conflict-keys-baseline.json'])), none), 'the real tree: a baseline-only diff picks no unit shard');
   const edges = readEdges();
   assert(edges['packages/config']?.includes('tooling/lint/'), 'the read scan finds packages/config reading tooling/lint/');
@@ -106,7 +102,6 @@ test('classify: a lint rule or a baseline file runs only the product tests that 
     affectedFilters(['tooling/lint/oxlint-plugin-garden/copy-rules.js'], edges).includes('./packages/config'),
     'a lint rule change runs the test that reads it',
   );
-  // contracts: its dependents (turbo's `...[base]`), not everything.
   assert(same(affectedFilters(['packages/contracts/src/x.ts'], {}), ['...[origin/main]']), 'a contracts diff picks its dependents');
 });
 
@@ -123,25 +118,20 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     { files: ['services/svc-x/src/main.rs'], expected: { full: false, affected: true, rust: true } },
     { files: ['.github/workflows/ci.yml'], expected: { full: true, affected: false, rust: true } },
     { files: ['package.json'], expected: { full: true, affected: false, rust: true } },
-    // rust-scope.mjs says which part tests which crate: a change to it is proven on the Rust jobs of its own head.
     { files: ['tooling/ci/rust-scope.mjs'], expected: { full: true, affected: false, rust: true } },
-    // A crate replaces the service of its name, and its tests read that service's recorded answers.
     { files: ['services/svc-tax/package.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['services/svc-tax/src/a.ts'], expected: { full: false, affected: true, rust: true } },
     { files: ['services/svc-tax/src/wire-replay.golden.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['services/svc-taxes/src/a.ts'], expected: { full: false, affected: true, rust: false } },
     { files: ['services/svc-pay/src/a.ts'], expected: { full: false, affected: true, rust: false } },
     { files: ['services/svc-bank/src/a.ts'], expected: { full: false, affected: true, rust: true } },
-    // A crate's tests read its own service's records, and only those (project-state#3522).
     { files: ['packages/contracts/procedures/svc-tax.schema.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['packages/contracts/procedures/svc-academy.schema.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['packages/contracts/procedures/svc-market.schema.json'], expected: { full: false, affected: true, rust: false } },
-    // The Rust ledger's recorded gate tables come from ledger-client's sources (record-posting.mjs --check, Rust job).
     { files: ['packages/ledger-client/src/gate/caller-allowlist.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['packages/ledger-client/src/recipes/deposit.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['packages/ledger-client/package.json'], expected: { full: true, affected: false, rust: false } },
     { files: ['packages/contracts/procedures/svc-taxes.schema.json'], expected: { full: false, affected: true, rust: false } },
-    // svc-matching's tests read the events catalog, the scrape config, the conformance ADR and exchange-contract's enums.
     { files: ['packages/events/src/catalog.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['tooling/infra/prometheus.yaml'], expected: { full: true, affected: false, rust: true } },
     { files: ['docs/adr/2026-09-18-matching-shared-conformance.md'], expected: { full: false, affected: false, rust: true } },
@@ -155,7 +145,6 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     assert(same(got, c.expected), `classify(${JSON.stringify(c.files)}) => ${JSON.stringify(got)} expected ${JSON.stringify(c.expected)}`);
   }
   assert(classify(['docs/x.md'], { forceFull: true }).rust === true, 'a run-everything run runs the Rust job');
-  // What the year-ahead jobs run runs both of them on every shard, narrowed or not (#12089).
   for (const file of AHEAD_JOB_FILES) {
     assert(existsSync(new URL(`../../${file}`, import.meta.url)), `${file} exists`);
     for (const reach of [null, undefined])
@@ -252,7 +241,6 @@ test('seal: the required jobs a classification needs', () => {
     'a skipped look gate is a failure when the change draws a room',
   );
   assert(sealNeeded(none, { ...ok, look: 'skipped' }).length === 0, 'a change that draws no room needs no look gate');
-  // Planted: the run's changes job judged the merge with main and ran tests this classification doesn't ask for.
   assert(sealNeeded(none, { ...ok, 'tests-full': 'failure' }).length === 1, 'a test job that ran red is red when no tests were asked');
   assert(sealNeeded(none, { ...ok, 'tests-full': 'cancelled' }).length === 1, 'a cancelled test job is red when no tests were asked');
   assert(sealNeeded(none, { ...ok, rust: 'failure' }).length === 1, 'a Rust job that ran red is red when no Rust was asked');
@@ -275,7 +263,6 @@ test('shards: how many test jobs a run takes', () => {
   assert(same(shardMatrix({ full: false, affected: true }), ['changed']), 'an affected run is one job');
   const narrow = ['@intafaced/svc-edge', '@intafaced/ui', 'mobile'];
   assert(same(shardMatrix({ full: false, affected: true }, narrow), ['changed']), 'a narrow affected run stays one job');
-  // A wide run: the shards holding what it tests, every piece of a SPLIT package, and the one holding svc-protocol.
   const holding = (names) => all.filter((_, i) => SHARD_LIST_FOR_TEST[i].names.some((n) => names.includes(n)));
   const wide = shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/svc-trade']);
   assert(
@@ -302,7 +289,6 @@ test('shards: a wide affected run runs every test of what it tests, on any teste
   const packages = testPackages(ROOT_FOR_TEST);
   const names = packages.map((p) => p.name).sort();
   const splitNames = names.filter((n) => SPLIT[n]);
-  // A seeded walk over tested sets: each holds a SPLIT package (else the run is one `changed` job) and up to 8 others.
   let seed = 4566;
   const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
   for (let round = 0; round < 300; round += 1) {

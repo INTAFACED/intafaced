@@ -18,7 +18,7 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 type T = ReturnType<typeof dailyLossCopy.useCopy>['t'];
 const LIMIT_RE = /^[0-9]+(\.[0-9]+)?$/;
 
-function useWhen(): (iso: string) => string {
+export function useWhen(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return useCallback(
     (iso: string) => {

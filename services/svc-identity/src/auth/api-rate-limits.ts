@@ -1,11 +1,3 @@
-/**
- * API rate limits for keys, identity's half (DV-limits-01 to 03, J-developer-06).
- *
- * Identity owns the tiers (the owner value `IDENTITY_API_RATE_LIMITS`), each key's granted refill, the requests for a
- * higher limit and the one audit entry per decision. The key exchange hands the edge the key's limit
- * (`installApiKeyRateExchange`); the edge keeps the bucket and the per-route costs. Blank tiers mean no limit applies,
- * so the edge refuses every key call and every request here refuses `identity.rate_limits_unset`: nothing defaults.
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import {
@@ -52,7 +44,6 @@ export class RateLimitError extends Error {
   }
 }
 
-/** The owner's rate policy: the tiers that are set, and the most one key may be granted (null: not set). */
 export interface RatePolicy {
   readonly tiers: readonly RateTier[];
   readonly grantCeilingPerMinute: number | null;
@@ -65,11 +56,6 @@ const policySchema = z
   })
   .strict();
 
-/**
- * `IDENTITY_API_RATE_LIMITS`: JSON `{"tiers":[{"id":"base","burst":60,"refillPerMinute":600}, …],
- * "grantCeilingPerMinute":6000}`. Blank: null (no tier set). A value that does not parse, names a tier twice, or puts
- * the sandbox tier above the base tier stops the service at boot rather than limiting with a guess.
- */
 export function parseRatePolicy(raw: string | undefined): RatePolicy | null {
   const text = raw?.trim() ?? '';
   if (!text) return null;
@@ -88,7 +74,6 @@ export function parseRatePolicy(raw: string | undefined): RatePolicy | null {
   if (base && sandbox && (sandbox.burst > base.burst || sandbox.refillPerMinute > base.refillPerMinute)) {
     throw new Error('IDENTITY_API_RATE_LIMITS puts the sandbox tier above the base tier');
   }
-  // The per-user budget is what all of one account's keys spend together, so it is never below one key's tier.
   const user = parsed.tiers.find((tier) => tier.id === 'user');
   if (user && base && (user.burst < base.burst || user.refillPerMinute < base.refillPerMinute)) {
     throw new Error('IDENTITY_API_RATE_LIMITS puts the user budget below the base tier');
@@ -100,7 +85,6 @@ export function parseRatePolicy(raw: string | undefined): RatePolicy | null {
   return { tiers: parsed.tiers, grantCeilingPerMinute: ceiling };
 }
 
-/** The published tiers (an empty list while the owner has set none). */
 export function publishedTiers(policy: RatePolicy | null, now: Date = new Date()): RateTiersOutput {
   return {
     asOf: now.toISOString(),
@@ -109,12 +93,6 @@ export function publishedTiers(policy: RatePolicy | null, now: Date = new Date()
   };
 }
 
-/**
- * One key's limit: its tier by environment (live keys on `base`, sandbox keys on `sandbox`), with a granted refill on a
- * live key in place of the tier's, and the per-user budget (`user`) every key of the account shares, never tighter than
- * this one key's own limit (so a grant still holds for the key it was granted to). Null when the owner set no tier for
- * the key or no per-user budget: the edge then refuses the call, and no key of that environment is issued.
- */
 export function keyRateLimit(
   policy: RatePolicy | null,
   key: { mode: string; rate_refill_per_minute_granted: number | null },
@@ -135,15 +113,10 @@ export function keyRateLimit(
   };
 }
 
-/**
- * Before a key is made (J-cex-spot-15 #7): a key whose environment has no budget set (no tier for it, or no per-user
- * budget) could make no call, so it is refused and nothing is issued. True when a key of `mode` would have a limit.
- */
 export function keyBudgetSet(policy: RatePolicy | null, mode: 'live' | 'sandbox'): boolean {
   return keyRateLimit(policy, { mode, rate_refill_per_minute_granted: null }) !== null;
 }
 
-/** Every exchange answer carries the key's limit (null: none set), read from the same live row the exchange opened. */
 export function installApiKeyRateExchange(auth: AuthService, sql: Sql, policy: RatePolicy | null): void {
   const orig = auth.exchangeApiKey.bind(auth);
   auth.exchangeApiKey = async (key: string, requestOrigin?: string | null) => {
@@ -210,7 +183,6 @@ const REQUEST_COLUMNS = (sql: Queryable) => sql`
 
 const utcDay = (now: Date) => now.toISOString().slice(0, 10);
 
-/** Both spike dates or neither, real calendar days, the first on or before the last, the last not before today (UTC). */
 function checkSpike(starts: string | null, ends: string | null, now: Date): void {
   if (starts === null && ends === null) return;
   const real = (day: string | null) => day !== null && new Date(`${day}T00:00:00.000Z`).toISOString().slice(0, 10) === day;
@@ -222,11 +194,6 @@ function checkSpike(starts: string | null, ends: string | null, now: Date): void
   }
 }
 
-/**
- * A request for a higher refill on one of the caller's live keys. Refused while the tiers are blank, for a key that is
- * not the caller's or not live, for an ask not above what the key has, and while another request on the key waits. A
- * repeat of the same request id returns the first record.
- */
 export async function createLimitRequest(
   sql: Sql,
   policy: RatePolicy | null,
@@ -247,7 +214,6 @@ export async function createLimitRequest(
   const key = keys[0];
   if (!key) throw new RateLimitError('API key not found', 'identity.key_not_found');
   if (!live(key, now)) throw new RateLimitError('This key is not live', 'identity.key_not_live');
-  // A sandbox key stays on the sandbox tier: a grant applies to live keys only.
   if (key.mode === 'sandbox') throw new RateLimitError('A sandbox key cannot be granted a higher limit', 'identity.limit_key_sandbox');
   const limit = keyRateLimit(policy, key);
   if (!limit) throw new RateLimitError('No rate limit is set for this key', 'identity.rate_limits_unset');
@@ -282,7 +248,6 @@ export async function createLimitRequest(
   }
 }
 
-/** The caller's own requests, newest first. */
 export async function listMyLimitRequests(sql: Sql, userId: string, now: Date = new Date()): Promise<LimitRequestListOutput> {
   const rows = await sql<RequestRow[]>`
     SELECT ${REQUEST_COLUMNS(sql)} FROM api_limit_requests r JOIN api_keys k ON k.id = r.key_id
@@ -305,7 +270,6 @@ interface AuditRow {
   created_at: Date;
 }
 
-/** The support desk: waiting requests first (oldest first), then the latest decided ones, and the latest audit entries. */
 export async function limitDesk(sql: Sql, policy: RatePolicy | null, now: Date = new Date()): Promise<LimitDeskOutput> {
   const rows = await sql<RequestRow[]>`
     SELECT ${REQUEST_COLUMNS(sql)} FROM api_limit_requests r JOIN api_keys k ON k.id = r.key_id
@@ -338,12 +302,6 @@ export async function limitDesk(sql: Sql, policy: RatePolicy | null, now: Date =
   };
 }
 
-/**
- * A reviewer's decision on one waiting request, in one transaction: the request row, the key's granted refill (on a
- * grant) and exactly one audit entry change together, or nothing does. A grant must be above what the key has now, no
- * more than was asked, and no more than the owner's ceiling (blank ceiling refuses every grant). A reviewer never
- * decides a request on their own key.
- */
 export async function reviewLimitRequest(
   sql: Sql,
   policy: RatePolicy | null,

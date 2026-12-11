@@ -1,22 +1,3 @@
-/**
- * The REST routes of conditional spot orders on the person's own venue account (J-cex-spot-08; src/venue/spot-conditionals.ts):
- *
- *   GET    /api/v1/venue/spot-orders?owner=          every stop-limit, stop-market, OCO, bracket and linked close, each leg
- *                                                    with where it rests and what the venue reads for it now
- *   POST   /api/v1/venue/spot-orders                { owner, symbol, kind, side, quantity, triggerPrice?, limitPrice?,
- *                                                    takeProfitPrice?, entryPrice?, entryTif?, closePrice?, clientOrderId }:
- *                                                    a stop the venue holds answers its unsigned trigger order (200); the
- *                                                    rest is made on our engine (201), with a bracket's entry unsigned
- *   POST   /api/v1/venue/spot-orders/review         the same body: each leg's fee, maker or taker, from the venue's schedule
- *   PATCH  /api/v1/venue/spot-orders/:id            { triggerPrice, limitPrice? }: a live stop's new trigger
- *   DELETE /api/v1/venue/spot-orders/:id            cancel: what rests on the venue for it is cancelled there
- *   GET    /api/v1/venue/spot-agent?owner=          the spot-order key and whether the venue lists it approved
- *   POST   /api/v1/venue/spot-agent/prepare         { owner }: the unsigned approval (or renewal) of that key, for the wallet
- *   POST   /api/v1/venue/spot-agent/revoke          { owner }: stops our signing, cancels live spot conditionals & TWAPs, prepares revoke_agent
- *
- * Reads need trade:read, writes trade:write, and every route the trade jurisdiction. Amounts travel as decimal strings.
- * A refusal answers its code as `error` and `intafacedCode`, with its words as `message`.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { encodeVenueWire } from '@intafaced/venue-contracts';

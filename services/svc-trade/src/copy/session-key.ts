@@ -1,10 +1,3 @@
-/**
- * Copy auto-mirror session-key — hashed at rest, grant once, kill revokes.
- *
- * Envelope `expiresAt` is not this key. Follow may remain after kill.
- * Schema has no session-key columns → sidecar map keyed followId (SQL overlay).
- * Memory follows store the same fields on the object.
- */
 import { createHash, randomBytes } from 'node:crypto';
 import { CopyError } from './errors.js';
 import type { CopyFollow } from './follows.js';
@@ -21,7 +14,6 @@ export type StoredCopySessionKey = {
   readonly revoked: boolean;
 };
 
-/** Sidecar for SQL (no column) and Memory overlay. Keyed followId. */
 const copySessionKeyByFollow = new Map<string, StoredCopySessionKey>();
 
 export function hashCopySessionKey(token: string): string {
@@ -57,7 +49,6 @@ export function dropFollowSessionKey(followId: string): void {
   copySessionKeyByFollow.delete(followId);
 }
 
-/** Place gate: follow must carry an unrevoked hashed grant. Raw is never re-read. */
 export function requireUnrevokedCopySessionKey(follow: CopyFollow): void {
   const rec = overlayFollowSessionKey(follow);
   if (!rec.sessionKeyHash) {

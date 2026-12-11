@@ -7,19 +7,8 @@ import { POSTING_FROZEN, POSTING_FROZEN_MESSAGE, SETTLEMENT_PENDING, refusedBefo
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
 
-/**
- * The taxonomy is the contract. These tests assert the properties an integrator
- * actually depends on, not merely that a lookup table has entries:
- *
- *   - every arm is a real CCXT class,
- *   - the class and the HTTP status agree about whether to retry,
- *   - the codes a bot must NEVER retry never arrive as 5xx,
- *   - our internal code survives alongside for support and logs.
- */
-
 const ALL_TRADE_CODES = Object.keys(CCXT_ERROR_MAPPING) as TradeErrorCode[];
 
-/** Classes that instruct a client to back off and try the same call again. */
 const RETRYABLE = new Set(['ExchangeNotAvailable', 'OnMaintenance', 'RateLimitExceeded']);
 
 describe('CCXT error taxonomy', () => {
@@ -39,32 +28,22 @@ describe('CCXT error taxonomy', () => {
       expect(mapped, code).not.toBeNull();
       const parsed = exchangeErrorSchema.safeParse(mapped!.body);
       expect(parsed.success, `${code} → ${JSON.stringify(mapped!.body)}`).toBe(true);
-      // Our own code survives for support and dashboards.
       expect(mapped!.body.intafacedCode).toBe(code);
     }
   });
 
-  /**
-   * The single most consequential property here. A retryable class carried on a
-   * 4xx that clients treat as permanent — or a permanent class on a 5xx that
-   * transport wrappers retry blindly — makes the two disagree, and the client
-   * follows whichever it read first.
-   */
   it('keeps the CCXT class and the HTTP status agreeing about retry', () => {
     for (const code of ALL_TRADE_CODES) {
       const { ccxt, status } = CCXT_ERROR_MAPPING[code];
       if (RETRYABLE.has(ccxt)) {
         expect(status, `${code} is retryable and must not be a permanent 4xx`).toBeGreaterThanOrEqual(429);
       } else if (status >= 500 && status !== 501) {
-        // A 5xx that is not a capability refusal is a genuine venue fault.
         expect(ccxt, `${code} answers ${status} so it must read as a venue fault`).toBe('ExchangeError');
       }
     }
   });
 
   it('never answers a non-retryable failure with a status that invites a retry loop', () => {
-    // InsufficientFunds retried in a loop is a hot loop against a wall, and on
-    // a venue that rate-limits, a ban.
     const funds = toCcxtError(new InsufficientFundsError('acct-1', 'USDT', '100', '5'));
     expect(funds!.body.code).toBe('InsufficientFunds');
     expect(funds!.status).toBe(400);
@@ -72,12 +51,9 @@ describe('CCXT error taxonomy', () => {
   });
 
   it('separates an unknown symbol from a temporarily closed one', () => {
-    // Drop the symbol permanently.
     const unknown = toCcxtError(new TradeError('no market', 'trade.market_not_found'));
     expect(unknown!.body.code).toBe('BadSymbol');
 
-    // Retry on Monday. A bot that treats an FX weekend as BadSymbol drops
-    // EUR/USD every Saturday and never trades it again.
     const closed = toCcxtError(new TradeError('between sessions', 'trade.market_closed'));
     expect(closed!.body.code).toBe('ExchangeNotAvailable');
     expect(closed!.status).toBe(503);
@@ -118,11 +94,6 @@ describe('CCXT error taxonomy', () => {
     expect(viaTrade!.body.intafacedCode).toBe('trade.no_book');
   });
 
-  /**
-   * InsufficientFundsError extends LedgerError, so the order of the instanceof
-   * checks decides whether "not enough funds" is reported as a generic ledger
-   * fault. Getting this backwards is silent and total.
-   */
   it('checks the ledger error subclass before its superclass', () => {
     expect(toCcxtError(new InsufficientFundsError('a', 'USDT', '1', '0'))!.body.code).toBe('InsufficientFunds');
     expect(toCcxtError(new InvalidEntryError('bad entry'))!.body.code).toBe('ExchangeError');
@@ -132,17 +103,12 @@ describe('CCXT error taxonomy', () => {
     expect(toCcxtError(new MoneyError('bad decimal'))!.body.code).toBe('BadRequest');
   });
 
-  /**
-   * The platform posting freeze (DV-errors-02, J-developer-04 #6). `posting_frozen` only where the order's first hold
-   * was refused before the engine; any other freeze is an unknown outcome, never a refusal.
-   */
   it('a freeze proven before the engine is posting_frozen, 400 OnMaintenance', () => {
     const mapped = toCcxtError(refusedBeforeEngine(new LedgerError('Ledger posting is frozen: TEST', 'ledger.frozen')));
     expect(mapped).toEqual({
       status: 400,
       body: { code: 'OnMaintenance', message: POSTING_FROZEN_MESSAGE, intafacedCode: POSTING_FROZEN },
     });
-    // The founders' free-text reason is an operator note: it never reaches a client.
     expect(JSON.stringify(mapped)).not.toContain('TEST');
     expect(POSTING_FROZEN).toBe('posting_frozen');
     expect(exchangeErrorSchema.safeParse(mapped!.body).success).toBe(true);
@@ -156,7 +122,6 @@ describe('CCXT error taxonomy', () => {
     expect(mapped!.body.message).toMatch(new RegExp(`^${POSTING_FROZEN_MESSAGE};`));
     expect(JSON.stringify(mapped)).not.toContain('TEST');
     expect(exchangeErrorSchema.safeParse(mapped!.body).success).toBe(true);
-    // Every other ledger refusal keeps its own code and its 400, marked or not.
     for (const err of [
       new LedgerError('x', 'ledger.idempotency_conflict'),
       refusedBeforeEngine(new LedgerError('x', 'ledger.idempotency_conflict')),
@@ -168,10 +133,6 @@ describe('CCXT error taxonomy', () => {
     }
   });
 
-  /**
-   * An unrecognised throw is a bug. It must reach Fastify's handler as a 500
-   * rather than be relabelled into something a client will retry forever.
-   */
   it('returns null for an error it does not recognise, rather than guessing', () => {
     expect(toCcxtError(new Error('something unexpected'))).toBeNull();
     expect(toCcxtError('a string')).toBeNull();
@@ -182,7 +143,6 @@ describe('CCXT error taxonomy', () => {
     const mapped = rateLimited(2.1);
     expect(mapped.status).toBe(429);
     expect(mapped.body.code).toBe('RateLimitExceeded');
-    // Rounded up and at least 1 — a throttler that reads 0 retries immediately.
     expect(mapped.body.retryAfter).toBe(3);
     expect(rateLimited(0).body.retryAfter).toBe(1);
     expect(exchangeErrorSchema.safeParse(mapped.body).success).toBe(true);

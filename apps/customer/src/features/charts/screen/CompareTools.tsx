@@ -96,8 +96,7 @@ const addLine = (host: ChartHost, symbol: string, token: string): ChartSeries =>
 function removeLine({ host, line }: DrawnLine): void {
   try {
     host.chart.removeSeries(line);
-  } catch {
-  }
+  } catch {}
 }
 
 function CompareLine({

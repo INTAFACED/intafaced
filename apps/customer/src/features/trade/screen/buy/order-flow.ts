@@ -32,9 +32,7 @@ export function buildDraft(request: OrderRequest, clientOrderId: string): Draft 
 export const newClientOrderId = () => `buy:${crypto.randomUUID()}`;
 
 export type PreviewOutcome =
-  | { kind: 'ok'; preview: Preview }
-  | { kind: 'refused'; copy: RefusalCopy; code: string | null }
-  | { kind: 'failed' };
+  { kind: 'ok'; preview: Preview } | { kind: 'refused'; copy: RefusalCopy; code: string | null } | { kind: 'failed' };
 
 export async function previewOrder(
   api: TradeApi,

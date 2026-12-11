@@ -37,7 +37,6 @@ const indexer: IndexerStatus = {
   chain: null,
   clob: { live: true, kind: 'sovereign-venue' },
 };
-/** svc-dex's health answer as it ships (internal book off, no external venue), with the AMM venue wired or not. */
 const dexHealth = (ammVenueWired: boolean) =>
   ({
     ok: true,

@@ -10,12 +10,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService, shareTokenHash } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-07 (J-p2p-05 #3): a private ad is off the board and reachable only by its maker or a live share link;
- * a link ends at its time or at once when revoked; an order taken through a link is marked shared, for good; tokens are
- * stored hashed and links are their maker's alone.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -131,7 +125,6 @@ describe('svc-p2p private ads and share links (P-ads-merchant-07)', () => {
     const { token } = await link(offer.id);
     expect(token).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect((await p2p.getOffer(offer.id, TAKER, token)).id).toBe(offer.id);
-    // Public again: back on the board.
     await p2p.setOfferVisibility(offer.id, MAKER, 'public');
     expect(await board()).toContain(offer.id);
   });
@@ -152,7 +145,6 @@ describe('svc-p2p private ads and share links (P-ads-merchant-07)', () => {
     const trade = await take(offer.id, token);
     expect(trade.sharedFrom).toBe(true);
     expect((await p2p.getTrade(trade.id)).sharedFrom).toBe(true);
-    // Written once: the table refuses a change.
     await expect(sql`UPDATE p2p.p2p_trades SET shared_from = false WHERE id = ${trade.id}`).rejects.toThrow(/written once at take/);
   });
 
@@ -161,15 +153,12 @@ describe('svc-p2p private ads and share links (P-ads-merchant-07)', () => {
     expect((await take(offer.id)).sharedFrom).toBe(false);
     const live = await link(offer.id);
     expect((await take(offer.id, live.token)).sharedFrom).toBe(true);
-    // A token for another ad, or a withdrawn one, does not stand in the way of a public ad: it is a plain take.
     const other = await sellOffer();
     expect((await take(other.id, live.token)).sharedFrom).toBe(false);
     await p2p.revokeShareLink(live.id, MAKER);
     expect((await take(offer.id, live.token)).sharedFrom).toBe(false);
-    // Nor of the maker's own read of a private ad.
     const mine = await p2p.setOfferVisibility(offer.id, MAKER, 'private');
     expect((await p2p.getOffer(mine.id, MAKER, live.token)).id).toBe(offer.id);
-    // On a private ad a foreign token says private, nothing more.
     expect((await refusal(take(offer.id, (await link(other.id)).token))).code).toBe('p2p.offer_private');
   });
 

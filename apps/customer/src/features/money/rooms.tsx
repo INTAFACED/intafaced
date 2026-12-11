@@ -162,6 +162,25 @@ export function archiveSpaceSpec(space: Space): ActionSpec {
     submit: copyText('rooms.archive.label'),
   };
 }
+export function moveSpaceSpec(spaces: Space[], from: Space, to: Space, direction: 'in' | 'out'): ActionSpec {
+  const words = spaceCopy.t(direction === 'in' ? 'addMoney' : 'moveToMain');
+  return {
+    title: words,
+    record: BANK_TRANSFERS_CREATE,
+    fields: [positiveMoney(from.assetId)],
+    facts: [
+      [transferDepthCopy.t('from'), from.name],
+      [transferDepthCopy.t('to'), to.name],
+      [copyText('rooms.asset'), from.assetId],
+      [copyText('rooms.available.at.last.read'), amount(from.balance, from.assetId)],
+    ],
+    notes: [spaceCopy.t('moveNote')],
+    validate: (input) => validateTransfer(spaces, { ...input, transferId: 'review-reference' } as Parameters<typeof validateTransfer>[1]),
+    transferSpaces: spaces,
+    input: (values, requestId) => ({ fromSpaceId: from.id, toSpaceId: to.id, amount: values.amount, transferId: requestId }),
+    submit: words,
+  };
+}
 export function createSpaceSpec(assetField: ReturnType<typeof assetSelectField>): ActionSpec {
   return {
     title: copyText('rooms.create.space'),

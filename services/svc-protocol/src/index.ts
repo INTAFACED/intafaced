@@ -42,11 +42,6 @@ import { PostgresListingStore } from './listing/ownership.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -56,23 +51,8 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-protocol — the Protocol Plane's smart account layer (§17.4, §17.5).
- *
- * Boot order: database, bus, chain, then the server. Nothing serves a request
- * until every dependency it needs is proven up.
- *
- * Two things this boot deliberately does not do:
- *   · it loads no private key, because there is no transaction this service is
- *     entitled to originate on a user's account
- *   · it opens no ledger connection, because this plane posts nothing
- */
-
 const db = createDb({ url: env.DATABASE_URL, schema: 'protocol', max: env.DATABASE_POOL_MAX, ssl: env.DATABASE_SSL }, schema);
 
-// The read model must exist before we claim to serve it — a missing table here
-// is a missed migration, and it should fail at boot rather than on a user's
-// first request.
 for (const tableName of [
   'smart_accounts',
   'founding_badge_claims',
@@ -119,46 +99,32 @@ const chain = new ProtocolChain({
   ...(env.PROTOCOL_BUNDLER_URL ? { bundlerUrl: env.PROTOCOL_BUNDLER_URL } : {}),
 });
 
-/** S-A10/A11 — stated at boot; sponsorship refuses until Nitro funds a deposit. */
 const gasPosture = protocolGasPosture({ bundlerUrl: env.PROTOCOL_BUNDLER_URL });
 
-/** S-L6 — wrap missing until HSM/Nitro; withdrawal keys never enter the vault. */
 const venueVault = venueVaultFromKek(env.PROTOCOL_VENUE_VAULT_WRAP);
 
-/** One chain identity reader for the process, so the registry and listing see a restart together. */
 const chainIdentity = chainIdentityReader(chain);
 
-const registry = new AccountRegistry(
-  new PostgresAccountStore(db.drizzle),
-  { chainId: env.PROTOCOL_CHAIN_ID },
-  // A deployment seen on a TEST chain since started again is not one on this chain (chain/identity.ts).
-  chainIdentity,
-);
+const registry = new AccountRegistry(new PostgresAccountStore(db.drizzle), { chainId: env.PROTOCOL_CHAIN_ID }, chainIdentity);
 
 const relay = new SessionRelay();
 
 let relayEnabled = env.PROTOCOL_RELAY_ENABLED;
 
-// Raw APP_ENV, not the schema's default: an unset APP_ENV must not pass for the local test stack.
 const representationSetting = representationFromSetting(
   env.PROTOCOL_REPRESENTATION_VERSION,
   env.PROTOCOL_REPRESENTATION_TEXT,
   process.env.APP_ENV,
 );
 
-// Raw APP_ENV again: a TEST session secret refuses to boot anywhere but the local test stack.
 const walletSessionSetting = walletSessionFromSetting(
   env.PROTOCOL_WALLET_SESSION_SECRET,
   env.PROTOCOL_WALLET_SESSION_TTL_SECONDS,
   env.PROTOCOL_WALLET_SESSION_ORIGINS,
   process.env.APP_ENV,
 );
-// The venue wallet connection's lifetime and the wallet sanctions list: read once, malformed refuses to boot.
-// Raw APP_ENV: a `TEST:` value refuses to boot anywhere but the local test stack.
 const venueConnectionTtl = venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
 const walletSanctions = walletSanctionsFromSetting(env.PROTOCOL_WALLET_SANCTIONS, process.env.APP_ENV);
-// The embedded-wallet provider (J-wallet-22): blank is unset; a TEST provider refuses to boot outside the local test stack;
-// `turnkey` is made through svc-identity service-to-service, which holds its key, and refuses to boot without IDENTITY_URL or S2S auth.
 const s2s = s2sFromEnv(env, 'svc-protocol');
 const embeddedWalletSetting = embeddedWalletFromSetting(
   env.PROTOCOL_EMBEDDED_WALLET_PROVIDER,
@@ -171,7 +137,6 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
 );
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
-// The day's cap on the post-quantum account's relayer sends: blank leaves the account not set up.
 const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
 const writeLine = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
 if (paidSignatureCeiling !== null) {
@@ -183,9 +148,7 @@ if (paidSignatureCeiling !== null) {
     )
     .catch(() => undefined);
 }
-// The gas-sponsor setting (J-wallet-24 #2): blank is unset, so no sponsored deposit; any value refuses to boot.
 const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
-// The network registry networks.list serves: the owner's file, or on the local test stack a TEST one (refuses to boot elsewhere).
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 const listingChallengeTtl = challengeTtlFromSetting(env.PROTOCOL_LISTING_CHALLENGE_TTL_SECONDS, process.env.APP_ENV);
@@ -255,7 +218,6 @@ export const appRouter = createProtocolRouter({
     store: new PostgresRepresentationStore(db.sql),
     setting: () => representationSetting,
   },
-  // No AML list source is connected, so the sanctioned set is empty and the risk card says the list is not loaded.
   addressRisk: { store: new PostgresAddressRiskStore(db.sql), screeningLoaded: () => false },
   compliance: { store: new PostgresComplianceStore(db.sql), trustDesk: new PostgresTrustDeskStore(db.sql) },
   addressBook: {
@@ -274,7 +236,6 @@ export const appRouter = createProtocolRouter({
     store: new PostgresEmbeddedWalletStore(db.sql),
     setting: () => embeddedWalletSetting,
     gasSponsor,
-    // One line a signature outcome at the person's wallet provider, which the beta's status counts.
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
     paid: paidSignatureStore,
     paidCeiling: () => paidSignatureCeiling,
@@ -287,8 +248,6 @@ export const appRouter = createProtocolRouter({
 });
 export type AppRouter = typeof appRouter;
 
-// Built before the listener opens: a service that cannot authenticate the edge
-// must fail to start, not start and serve every request as anonymous.
 const edgeContext = createEdgeContext({
   secret: env.EDGE_PRINCIPAL_SECRET,
   ...edgeTrustFromEnv(env),
@@ -314,10 +273,6 @@ app.get('/health', async () =>
   }),
 );
 
-/**
- * Readiness is about the chain, not about us: a service that cannot read the
- * chain cannot answer any question a user has, so it leaves the rotation.
- */
 app.get('/ready', async (_req, reply) => {
   try {
     await chain.client.getBlockNumber();
@@ -328,15 +283,6 @@ app.get('/ready', async (_req, reply) => {
   }
 });
 
-/**
- * §22, asserted at boot rather than assumed.
- *
- * If a future edit ever makes this module custodial, or moves it off the
- * protocol plane, the service refuses to start instead of quietly beginning to
- * gate users who were promised they would never be gated.
- * This startup probe isolates the custody/plane invariant from deployment
- * screening and region policy. Request access still uses the strict defaults.
- */
 const sovereignty = checkAccess({
   module: 'protocol',
   plane: 'protocol',
@@ -352,9 +298,6 @@ if (sovereignty.code !== 'allowed.permissionless') {
   );
 }
 
-// Mount the public API. Built router + edgeContext without this registration is
-// a healthy empty door: edge routes /api/protocol here, web calls /trpc, and
-// nothing answers (full audit L6-1, 2026-07-29).
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
@@ -378,7 +321,6 @@ app.log.info(
   'svc-protocol ready — non-custodial, permissionless',
 );
 
-/** The kill-switch surface `apps/admin` reaches (§14 admin controls). */
 export function setRelayEnabled(next: boolean): void {
   relayEnabled = next;
 }

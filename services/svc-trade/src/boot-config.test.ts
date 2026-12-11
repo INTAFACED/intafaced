@@ -1,56 +1,3 @@
-/**
- * SVC-TRADE BOOTS ON THE CONFIGURATION THIS REPOSITORY ACTUALLY SHIPS.
- *
- * ─────────────────────────────────────────────────────────────────────────────
- * WHY THIS FILE EXISTS
- * ─────────────────────────────────────────────────────────────────────────────
- *
- * `pnpm platform:up` from a clean clone crash-looped svc-trade:
- *
- *     ProfitSourceConfigError: TRADE_FUTURES_PROFIT_SOURCE is not set…
- *         at profitSourceFromConfig (…/futures/profit-source.js:145:15)
- *         at file:///app/services/svc-trade/dist/index.js:116:22
- *
- * Three files each did something defensible and the combination was an outage.
- * `env.ts` defaulted the variable to `''`; `.env.example` shipped it commented
- * out because naming the account is an owner decision; compose passed
- * `${TRADE_FUTURES_PROFIT_SOURCE:-}` for the same reason; and `index.ts` threw
- * on the empty value at module scope, before `app.listen`. Down with it went
- * spot orders, ticker, orderbook, balances, fees, positions and the websocket
- * feeds — over a pot that only matters when someone closes a winning perp.
- *
- * The reason it survived review is that nothing in the repo compared those files
- * to each other. `compose-secret-parity` deliberately covers SECRET-shaped names
- * only, and its own header says so. `e2658db` — svc-ledger crash-looping on a
- * missing `JWT_ACCESS_SECRET` — is the same shape two days earlier, and that one
- * at least a secrets gate could see.
- *
- * ─────────────────────────────────────────────────────────────────────────────
- * WHAT IT CHECKS, AND WHAT IT CANNOT
- * ─────────────────────────────────────────────────────────────────────────────
- *
- * It rebuilds the environment a clean-clone `pnpm platform:up` gives THIS
- * container — `.env.example` as the env file, the compose anchors, the
- * `svc-trade` block — and then asks the two questions that would have exited
- * the process: does every variable the env schema REQUIRES actually arrive, and
- * does the futures profit-source wiring survive the value it is handed.
- *
- * The first half is `compose-secret-parity`'s technique with its one deliberate
- * limitation removed. That gate covers SECRET-shaped names only and says so in
- * its own header — a required `DATABASE_URL` absent from compose crash-loops
- * identically and is invisible to it. Here the name filter is dropped: every
- * required variable is checked, for this one service. Requirements are read out
- * of the zod SOURCE rather than by importing it, because `env.ts` calls
- * `loadEnv(process.env)` at module scope and importing it would answer a
- * question about this machine instead of about the shipped config.
- *
- * It cannot claim the process reaches `listen`: it opens no socket, no database
- * and no bus. That statement is proven by running the container, and this file
- * is the cheap guard that keeps it true between those runs. It reads the real
- * files rather than a fixture, so it goes red when somebody edits
- * `.env.example` or the compose block — which is exactly when the question is
- * being re-asked.
- */
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,7 +7,6 @@ import { optionalProfitSourceFromConfig, profitSourceFromConfig } from './future
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
-/** Uncommented `KEY=VALUE` lines. What `docker compose` reads out of an env file. */
 function parseEnvFile(text: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
@@ -70,13 +16,6 @@ function parseEnvFile(text: string): Map<string, string> {
   return out;
 }
 
-/**
- * `${VAR}`, `${VAR:-default}`, `${VAR:?message}` against the env file.
- *
- * `:?` is compose REFUSING to start when the value is absent, which is a
- * different and perfectly good failure — loud, at `up`, naming the variable. It
- * resolves to the env-file value here and the test below asserts one exists.
- */
 function interpolate(raw: string, envFile: Map<string, string>): string {
   return raw.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::([-?])([^}]*))?\}/g, (_all, name: string, op: string, tail: string) => {
     const supplied = envFile.get(name);
@@ -85,18 +24,8 @@ function interpolate(raw: string, envFile: Map<string, string>): string {
   });
 }
 
-/** Strip one layer of YAML quoting from a scalar. */
 const unquote = (v: string) => v.replace(/^'(.*)'$/s, '$1').replace(/^"(.*)"$/s, '$1');
 
-/**
- * The environment one compose service ends up with: its own `environment:`
- * keys plus every `x-…: &anchor` block it merges with `<<:`.
- *
- * Regex, not a YAML parser — the repo has no YAML dependency and
- * `compose-secret-parity.mjs` reads the same file the same way. The failure
- * direction is a MISSED key, which shows up as a red test asking for a value
- * that is in fact supplied, never as a green tick over a real gap.
- */
 function composeEnvironmentFor(service: string, compose: string, envFile: Map<string, string>): Map<string, string> {
   const lines = compose.split(/\r?\n/);
 
@@ -145,11 +74,6 @@ function composeEnvironmentFor(service: string, compose: string, envFile: Map<st
   return out;
 }
 
-/**
- * Own `environment:` keys on one service (not merged anchors), in file order.
- * A Set of these names is smaller than the list when YAML repeats a key —
- * compose last-wins, which would hide a second CONVERT/ALGO line.
- */
 function composeServiceOwnEnvKeys(service: string, compose: string): string[] {
   const keys: string[] = [];
   let inService = false;
@@ -170,49 +94,12 @@ function composeServiceOwnEnvKeys(service: string, compose: string): string[] {
   return keys;
 }
 
-/**
- * Zod chains wrap. Prettier turns a long one into
- *
- *     JWT_ACCESS_SECRET: z
- *       .string()
- *       .min(32),
- *
- * and a line-bounded regex sees `z` and stops — so the `.optional()`, or worse
- * its absence, is invisible. Re-joining continuation lines first removes the
- * whole class; `compose-secret-parity.mjs` learned that the hard way.
- */
 const joinChains = (source: string) => source.replace(/\n\s*\./g, '.');
 
-/**
- * One declaration, from `z.` to the end of its (re-joined) line.
- *
- * NOT `[^,\n]*`, which is what `compose-secret-parity.mjs` uses and gets away
- * with only because its name filter hides the bug. Stopping at the first comma
- * truncates any chain with a comma inside a call —
- *
- *     INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
- *     TRADE_SPOT_ENABLED: z.union([z.boolean(), z.string()]).default(true)…
- *
- * — cutting off the `.default(…)` and reporting both as REQUIRED. Six of
- * svc-trade's own flags land in that shape. Prettier puts one declaration per
- * line after re-joining, so the line is the honest boundary.
- */
 const DECLARATION = /([A-Z][A-Z0-9_]*)\s*:\s*(z\.[^\n]*)/g;
 
-/** No `.optional()` and no `.default(…)`. Those two are the whole distinction. */
 const isRequiredChain = (chain: string) => !/\.optional\s*\(/.test(chain) && !/\.default\s*\(/.test(chain);
 
-/**
- * Which variables svc-trade cannot start without.
- *
- * The shared slices in `packages/config` plus this service's own inline
- * declarations — and an inline declaration may RELAX a slice, so a non-required
- * one REMOVES the requirement rather than adding to it.
- *
- * Regex rather than a TypeScript parse, deliberately and for the same reason
- * the compose side is: the failure direction is a MISSED requirement, which
- * cannot invent a green tick over a real gap.
- */
 function requiredEnvVars(): Set<string> {
   const configSrc = joinChains(read('packages/config/src/env.ts'));
   const slices = new Map<string, Set<string>>();
@@ -223,7 +110,6 @@ function requiredEnvVars(): Set<string> {
     }
     slices.set(m[1]!, found);
   }
-  // `serviceEnvSchema` is a composition of other slices; expand it the same way.
   const composed = /export const serviceEnvSchema\s*=([\s\S]*?);/.exec(configSrc);
   if (composed) {
     const union = new Set<string>();
@@ -254,15 +140,6 @@ describe('svc-trade boots on shipped configuration', () => {
     expect(missing).toEqual([]);
   });
 
-  /**
-   * THE REGRESSION. This is the exact expression `index.ts` evaluates at module
-   * scope, fed the exact string a clean clone produces. It threw, and the
-   * container exited before `app.listen`.
-   *
-   * Reverting `optionalProfitSourceFromConfig` back to `profitSourceFromConfig`
-   * in `index.ts` does not fail this test on its own — so the test asserts the
-   * PROPERTY that made the revert fatal, one line down.
-   */
   it('the futures profit source wiring does not throw on the shipped value', () => {
     const shippedValue = shipped.get('TRADE_FUTURES_PROFIT_SOURCE');
     expect(shippedValue).toBe('house:futures-loss:available');
@@ -272,12 +149,6 @@ describe('svc-trade boots on shipped configuration', () => {
     expect(source?.configured).toBe('house:futures-loss:available');
   });
 
-  /**
-   * …and this is that property: the strict constructor STILL refuses an empty
-   * value, so the only thing standing between the shipped config and a
-   * crash-loop is `index.ts` calling the optional one. Kept as a pair so the
-   * reason the optional variant exists cannot quietly evaporate.
-   */
   it('the strict constructor still refuses an unnamed account — the ADR rule is intact', () => {
     expect(() => profitSourceFromConfig('')).toThrow(/TRADE_FUTURES_PROFIT_SOURCE is not set/);
   });
@@ -285,15 +156,9 @@ describe('svc-trade boots on shipped configuration', () => {
   it('index.ts builds the profit source with the optional constructor', () => {
     const index = read('services/svc-trade/src/index.ts');
     expect(index).toMatch(/optionalProfitSourceFromConfig\(env\.TRADE_FUTURES_PROFIT_SOURCE\)/);
-    // The strict one at module scope is the defect, by name.
     expect(index).not.toMatch(/[^l]profitSourceFromConfig\(env\.TRADE_FUTURES_PROFIT_SOURCE\)/);
   });
 
-  /**
-   * And compose must not grow a default either. `${VAR:-house:futures-loss:available}`
-   * would make `platform:up` work by silently making the owner's decision, which
-   * is the one repair the ADR forbids.
-   */
   it('compose passes the profit source through with no default value', () => {
     expect(read('docker-compose.apps.yml')).toMatch(/TRADE_FUTURES_PROFIT_SOURCE:\s*\$\{TRADE_FUTURES_PROFIT_SOURCE:-\}/);
   });
@@ -304,7 +169,6 @@ describe('svc-trade boots on shipped configuration', () => {
     expect(raw).toBe('');
     const law = parseCopyFeeShareLawJson(raw);
     expect(law).toEqual({ published: false });
-    // The shipped blank law refuses with its typed error on every door that reads it, never a default.
     const { requirePublishedCopyFeeShareLaw } = await import('./copy/fee-share-law.js');
     const { attributeCopyFeeShare } = await import('./copy/fee-share.js');
     const { presentCustomerCopyDesk } = await import('./copy/desk-status.js');
@@ -349,12 +213,6 @@ describe('svc-trade boots on shipped configuration', () => {
     expect(parseFeeScheduleJson(raw)).toEqual({ published: false });
   });
 
-  /**
-   * The two fleet-wide secrets use `${VAR:?…}`, so compose refuses to start
-   * without them and `.env.example` has to carry values. That is the OTHER
-   * correct answer to a missing variable — loud, at `up`, naming the variable —
-   * and it only works if the example file actually supplies them.
-   */
   it('the secrets compose refuses to start without are present in .env.example', () => {
     for (const key of ['EDGE_PRINCIPAL_SECRET', 'INTERNAL_SERVICE_SECRET']) {
       expect(envExample.get(key), `${key} missing from .env.example`).toBeTruthy();
@@ -363,35 +221,12 @@ describe('svc-trade boots on shipped configuration', () => {
   });
 });
 
-/**
- * FUTURES ORDERABILITY IS OFF IN THE CONFIGURATION THIS REPOSITORY SHIPS.
- *
- * Its own describe block because the question is the mirror of the one above. The
- * rest of this file asks "does everything the service NEEDS actually arrive"; this
- * asks "does something it must NOT have arrive anyway". Both are answered from the
- * same rebuilt clean-clone environment, and this is the only place a
- * `TRADE_FUTURES_ENABLED=true` slipped into compose or `.env.example` would be
- * caught — `futures/orderable-path.test.ts` proves the BEHAVIOUR on both settings
- * and cannot see which one is shipped.
- */
 describe('the shipped configuration does not turn futures on', () => {
   it('hands the container futures OFF on a clean clone', () => {
-    // Present, so an operator can see the switch exists without reading env.ts…
     expect(shipped.has('TRADE_FUTURES_ENABLED')).toBe(true);
-    // …and off, which is the whole point of the change that introduced it.
     expect(shipped.get('TRADE_FUTURES_ENABLED')).toBe('false');
   });
 
-  /**
-   * The zod default, asserted from the SOURCE.
-   *
-   * Weaker than a behavioural test, and chosen anyway for the reason this file's
-   * header gives about the requirement list: `env.ts` calls `loadEnv(process.env)`
-   * at module scope, so importing it answers a question about this machine rather
-   * than about the shipped schema. `.default(true)` here, with the compose line
-   * deleted, would turn futures on for every deployment that never mentions the
-   * variable — precisely the accident the flag exists to prevent.
-   */
   it('declares the env default as false, so a deployment that never mentions it gets nothing', () => {
     const src = joinChains(read('services/svc-trade/src/env.ts'));
     const decl = /TRADE_FUTURES_ENABLED:\s*(z\.[^\n]*)/.exec(src);
@@ -400,14 +235,6 @@ describe('the shipped configuration does not turn futures on', () => {
     expect(decl![1]).not.toContain('.default(true)');
   });
 
-  /**
-   * The service-level default, which is a THIRD place the answer lives and the one
-   * a revert probe found unguarded: with `TradeServiceOptions.futuresEnabled`
-   * flipped to `?? true`, every test in the change still passed, because every one
-   * of them passes the option explicitly. Read from source for the same reason as
-   * the zod default — the behavioural half is in `futures/orderable-path.test.ts`,
-   * which now constructs a service without the option and asserts the refusal.
-   */
   it('defaults TradeServiceOptions.futuresEnabled to false in the constructor', () => {
     const src = read('services/svc-trade/src/spot/trade-service.ts');
     expect(src).toMatch(/this\.futuresEnabled\s*=\s*options\.futuresEnabled\s*\?\?\s*false;/);
@@ -483,14 +310,8 @@ describe('the shipped configuration does not inject an 8h funding interval', () 
   });
 });
 
-/**
- * MM seed + algo jobs only reach the container if compose names them.
- * env.ts already defines the flags; without this block a host `.env` is
- * invisible to `platform:up`. Pin fails if a name disappears from svc-trade.
- */
 function envTsTradeKeys(pattern: RegExp): string[] {
   const src = joinChains(read('services/svc-trade/src/env.ts'));
-  // Comments in env.ts repeat flag names; unique so the pin is names, not hits.
   return [...new Set([...src.matchAll(pattern)].map((m) => m[1]!))];
 }
 
@@ -561,10 +382,6 @@ describe('the shipped configuration passes options settlement-asset-law into svc
   });
 });
 
-/**
- * Market IOC hold cap only reaches the container if compose names it.
- * Empty on a clean clone — never invent 200.
- */
 describe('the shipped configuration passes TRADE_MARKET_SLIPPAGE_CAP_BPS into svc-trade', () => {
   it('declares no invented 200 default', () => {
     const src = joinChains(read('services/svc-trade/src/env.ts'));

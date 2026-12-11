@@ -13,7 +13,6 @@ import {
   type VenueTapePrint,
 } from './venue-history.js';
 
-// J-cex-spot-15 #10 on the launch desk: the files of a venue market we list are its public prints and book as read.
 const print = (tradeId: string, at: number, price = '42'): VenueTapePrint => ({
   tradeId,
   price: parseAmount(price),
@@ -24,16 +23,11 @@ const print = (tradeId: string, at: number, price = '42'): VenueTapePrint => ({
 
 describe('the venue tape kept for historical files (J-cex-spot-15 #10)', () => {
   it('keeps only prints not kept yet, oldest first, and calls a read that shares none with what was kept a gap', () => {
-    // The venue answers newest first.
     const read = [print('c', 3_000), print('b', 2_000), print('a', 1_000)];
     expect(newPrintsOf(read, new Set(), false)).toEqual({ fresh: [read[2], read[1], read[0]], broken: false });
-    // Overlapping what was kept: nothing could fall between the reads.
     expect(newPrintsOf(read, new Set(['a']), true)).toEqual({ fresh: [read[1], read[0]], broken: false });
-    // Nothing kept in common with an earlier read: prints may be missing between them.
     expect(newPrintsOf(read, new Set(), true).broken).toBe(true);
-    // A read of only kept prints keeps nothing and is no gap.
     expect(newPrintsOf(read, new Set(['a', 'b', 'c']), true)).toEqual({ fresh: [], broken: false });
-    // The venue repeating one id in a read keeps it once.
     expect(newPrintsOf([print('d', 4_000), print('d', 4_000)], new Set(), false).fresh).toHaveLength(1);
   });
 
@@ -59,13 +53,11 @@ describe('the venue tape kept for historical files (J-cex-spot-15 #10)', () => {
       expect(s.provenance).toBe(HISTORY_VENUE_PROVENANCE);
       expect(s.fields.some((f) => /user|account|orderId/i.test(f.name))).toBe(false);
     }
-    // Same fields as our own book's files: one file format, two sources.
     const own = publishedHistorySchemas('own_book');
     expect(venue.schemas.map((s) => s.fields.map((f) => f.name))).toEqual(own.schemas.map((s) => s.fields.map((f) => f.name)));
   });
 });
 
-/** A built file, as far as the job reads one: it only counts that a file was written. */
 const MANIFEST = partial<HistoryDatasetManifest>({ id: 'TEST' });
 
 describe('runVenueHistoryOnce', () => {

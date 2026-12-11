@@ -33,31 +33,19 @@ use crate::db::{Store, StoreError, transaction, with_client};
 use crate::freeze::{self, Command, FREEZE_ATTRIBUTED};
 use crate::status::RECONCILE_ACTOR;
 
-/// `RECONCILE_MISMATCH_REASON`.
 pub const RECONCILE_MISMATCH_REASON: &str = "reconciliation mismatch";
-/// `DEFAULT_RECONCILE_STATEMENT_TIMEOUT_MS`, and its bounds.
 pub const DEFAULT_STATEMENT_TIMEOUT_MS: i64 = 600_000;
 const MIN_STATEMENT_TIMEOUT_MS: i64 = 1_000;
 const MAX_STATEMENT_TIMEOUT_MS: i64 = 3_600_000;
-/// `verifyChain`'s page.
 pub const CHAIN_BATCH: i64 = 1000;
-/// `RECONCILE_LOCK_SQL`: the single-flight key. Advisory locks are per database, so the key carries the schema.
 pub const RECONCILE_LOCK_SQL: &str = "hashtext('ledger.reconcile:' || current_schema())::bigint";
-/// The session temp table the proof's balances are staged in.
 const STAGING_TABLE: &str = "reconcile_snapshot_balances";
-/// `CorruptReconcileAmountError`'s code.
 pub const PERSISTED_AMOUNT_CORRUPT: &str = "ledger.persisted_amount_corrupt";
-/// `CorruptChainTipError`'s code.
 pub const CHAIN_TIP_CORRUPT: &str = "ledger.chain_tip_corrupt";
-/// `ledger.reconcile_in_progress`: another run holds the single-flight lock.
 pub const RECONCILE_IN_PROGRESS: &str = "ledger.reconcile_in_progress";
-/// `ledger.reconcile_incomplete`: the proof could not reach a verdict.
 pub const RECONCILE_INCOMPLETE: &str = "ledger.reconcile_incomplete";
-/// `ReconcileFreezeFailedError`'s code: a mismatch was found and the freeze after it did not land.
 pub const RECONCILE_FREEZE_FAILED: &str = "ledger.reconcile_freeze_failed";
 
-/// `LEDGER_CUSTODY_LAYER`: the switch the proof checks customer balances against. Only `on` and `off` exist, so a
-/// missing or unknown switch cannot reach the proof (the TypeScript refuses one with a `TypeError`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CustodyLayer {
     On,
@@ -74,14 +62,10 @@ impl CustodyLayer {
     }
 }
 
-/// Why a check did not return.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProofError {
-    /// `CorruptReconcileAmountError`: a stored amount in this field cannot be read as `numeric(38,18)`.
     Corrupt(String),
-    /// `CorruptChainTipError`: `chain_tip` arrived as something other than text.
     ChainTipCorrupt,
-    /// Anything else: the database's error, a connection's, or the proof's own.
     Failed(StoreError),
 }
 
@@ -98,7 +82,6 @@ impl From<postgres::Error> for ProofError {
 }
 
 impl ProofError {
-    /// `reconcileErrorCode(error)`: the error's code, cut to 64, or `unknown`.
     pub fn code(&self) -> String {
         let code = match self {
             ProofError::Corrupt(_) => Some(PERSISTED_AMOUNT_CORRUPT),
@@ -122,13 +105,11 @@ impl ProofError {
         }
     }
 
-    /// `isProvenReconcileCorruption`: the only thrown errors that freeze at once.
     pub fn is_corruption(&self) -> bool {
         matches!(self, ProofError::Corrupt(_) | ProofError::ChainTipCorrupt)
     }
 }
 
-/// A driver error as the TypeScript records it: the server's SQLSTATE, else the socket's errno name as Node names it.
 pub fn store_error(e: &postgres::Error) -> StoreError {
     let mut out = StoreError::from(e);
     if out.code.is_none() {
@@ -157,13 +138,11 @@ fn node_code(e: &postgres::Error) -> Option<&'static str> {
     None
 }
 
-/// `parseReconcileAmount`: a stored amount, or corruption naming its field.
 fn amount(text: Option<&str>, field: &str) -> Result<Amount, ProofError> {
     text.and_then(|t| parse_amount(t).ok())
         .ok_or_else(|| ProofError::Corrupt(field.to_owned()))
 }
 
-/// One account whose cached balance is not its replay.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Drift {
     pub account_id: String,
@@ -173,7 +152,6 @@ pub struct Drift {
     pub difference: String,
 }
 
-/// `ReconcileResult`: `ok` exactly when no drift was found (a check that did not finish reads not ok, with none).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Balances {
     pub ok: bool,
@@ -181,7 +159,6 @@ pub struct Balances {
     pub accounts_checked: i64,
 }
 
-/// `ChainResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Chain {
     Ok { length: i64 },
@@ -205,7 +182,6 @@ impl Chain {
     }
 }
 
-/// `CustomerBalanceHit`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CustomerHit {
     pub account_id: String,
@@ -213,7 +189,6 @@ pub struct CustomerHit {
     pub balance: String,
 }
 
-/// `CustomerBalanceCheck`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CustomerCheck {
     On,
@@ -224,7 +199,6 @@ pub enum CustomerCheck {
     },
 }
 
-/// `ReconciliationReport['result']`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProofWord {
     Matched,
@@ -242,33 +216,27 @@ impl ProofWord {
     }
 }
 
-/// A check that did not finish in a mismatch report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unfinished {
     pub check: &'static str,
     pub error_code: String,
 }
 
-/// `ReconciliationReport`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub ok: bool,
     pub ran_at_ms: i64,
     pub balances: Balances,
     pub chain: Chain,
-    /// Each asset's total across every account, as the database grouped them.
     pub totals: Vec<(String, String)>,
-    /// Assets that do not net to zero: the most serious failure there is.
     pub unbalanced_assets: Vec<String>,
     pub result: ProofWord,
-    /// Left out by a proof seam that does not run it.
     pub customer_balances: Option<CustomerCheck>,
     pub incomplete_checks: Vec<Unfinished>,
     pub corrupt_amount_fields: Vec<String>,
 }
 
 impl Report {
-    /// `openCustomerBalances(report)`.
     pub fn open_customer_balances(&self) -> Option<usize> {
         match &self.customer_balances {
             Some(CustomerCheck::Off { open, .. }) => Some(open.len()),
@@ -276,7 +244,6 @@ impl Report {
         }
     }
 
-    /// The report as the TypeScript logs it.
     pub fn json(&self) -> Json {
         let drift = self
             .balances
@@ -400,7 +367,6 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// `reconcileBalances`: one pass in the database, every account against the replay of its entries.
 pub fn reconcile_balances(c: &mut impl GenericClient) -> Result<Balances, ProofError> {
     let rows = c.query(
         "SELECT a.id::text, a.asset_id, a.balance::text,
@@ -431,7 +397,6 @@ pub fn reconcile_balances(c: &mut impl GenericClient) -> Result<Balances, ProofE
     })
 }
 
-/// One `ledger_tx` row as the chain proof reads it.
 struct TxRow {
     id: String,
     seq: String,
@@ -439,33 +404,24 @@ struct TxRow {
     module: String,
     reason: String,
     meta_text: String,
-    /// `new Date(posted_at)` in milliseconds; none for an instant that is not finite.
     posted_at_ms: Option<i64>,
     hash: String,
     previous_hash: Option<String>,
     claim_matches: bool,
 }
 
-/// `verifyChain`, page by page. The first page's query is its own step so [`run_reconciliation`] can issue its
-/// statements in the order the TypeScript's pipelined checks reach the one connection: balances, the chain's first
-/// page, totals, customer balances, then the rest of the chain. A failed statement aborts the snapshot for every
-/// statement after it, so the order decides which checks finish.
 pub struct ChainWalk<'a> {
     batch: i64,
     as_of: Option<&'a str>,
     previous: Option<String>,
     last_id: Option<String>,
     after_seq: String,
-    /// With `as_of`, the first `seq` posted after it (`i64::MAX` when none), read once with the first page: the walk
-    /// takes the sequence prefix before it, as the restore watermark does, so a post whose clock ran behind its
-    /// predecessor's never splits the prefix (#10098).
     first_after: Option<String>,
     length: i64,
     page: Option<Vec<TxRow>>,
 }
 
 impl<'a> ChainWalk<'a> {
-    /// A walk of `batch` rows a page; with `as_of` (an instant `timestamptz` reads), the prefix committed by then.
     pub fn new(batch: i64, as_of: Option<&'a str>) -> ChainWalk<'a> {
         ChainWalk {
             batch,
@@ -480,8 +436,6 @@ impl<'a> ChainWalk<'a> {
     }
 
     fn fetch(&mut self, c: &mut impl GenericClient) -> Result<(), ProofError> {
-        // `posted_at` is the posting process's clock, which may run backwards between two posts; `seq` is the commit
-        // order. So `as_of` picks a sequence prefix, never a set of rows by their own clocks.
         let rows = c.query(
             "WITH cut AS (
                SELECT CASE WHEN $2::text IS NULL THEN NULL
@@ -530,7 +484,6 @@ impl<'a> ChainWalk<'a> {
         Ok(())
     }
 
-    /// The first page's query, alone.
     pub fn start(&mut self, c: &mut impl GenericClient) -> Result<(), ProofError> {
         self.fetch(c)
     }
@@ -542,7 +495,6 @@ impl<'a> ChainWalk<'a> {
         }
     }
 
-    /// The rest of the walk, then the tip.
     pub fn finish(mut self, c: &mut impl GenericClient) -> Result<Chain, ProofError> {
         loop {
             let txs = match self.page.take() {
@@ -555,7 +507,6 @@ impl<'a> ChainWalk<'a> {
             if txs.is_empty() {
                 break;
             }
-            // One read for the page's entries.
             let ids: Vec<&str> = txs.iter().map(|t| t.id.as_str()).collect();
             let entries = c.query(
                 "SELECT tx_id::text, account_id::text, asset_id, direction::text, amount::text, balance_after::text
@@ -574,7 +525,6 @@ impl<'a> ChainWalk<'a> {
                     let account: &str = e.try_get(1)?;
                     let asset: &str = e.try_get(2)?;
                     let direction: &str = e.try_get(3)?;
-                    // A row that cannot be parsed is a broken link, not an unfinished proof.
                     let value = amount(e.try_get(4)?, "ledger_entries.amount");
                     let after = amount(e.try_get(5)?, "ledger_entries.balance_after");
                     match (value, after) {
@@ -632,7 +582,6 @@ impl<'a> ChainWalk<'a> {
             .last_id
             .clone()
             .unwrap_or_else(|| "chain_tip".to_owned());
-        // A past instant proves the prefix committed by then; later rows must still link to it.
         if let Some(as_of) = self.as_of {
             let later = c.query(
                 "SELECT previous_hash FROM ledger.ledger_tx WHERE posted_at > $1::text::timestamptz ORDER BY seq ASC LIMIT 1",
@@ -648,7 +597,6 @@ impl<'a> ChainWalk<'a> {
                 });
             }
         }
-        // The singleton tip names the last row by both sequence and hash.
         let tip = c.query(
             "SELECT hash, seq::text FROM ledger.chain_tip WHERE id = true",
             &[],
@@ -670,7 +618,6 @@ impl<'a> ChainWalk<'a> {
     }
 }
 
-/// `verifyChain(sql, batchSize, asOf)`.
 pub fn verify_chain(
     c: &mut impl GenericClient,
     batch: i64,
@@ -681,11 +628,8 @@ pub fn verify_chain(
     walk.finish(c)
 }
 
-/// `MERCHANT_MONEY_PREFIXES`: module accounts that hold a merchant's own money.
 const MERCHANT_MONEY_PREFIXES: [&str; 2] = ["pay:clearing:", "pay:proceeds:"];
 
-/// `isCustomerBalanceAccount`: every account a person or their sub-account owns, and a merchant's clearing and
-/// proceeds pots. INTAFACED's own pots are not.
 pub fn is_customer_balance_account(owner_type: &str, owner_id: &str) -> bool {
     match owner_type {
         "user" | "subaccount" => true,
@@ -696,8 +640,6 @@ pub fn is_customer_balance_account(owner_type: &str, owner_id: &str) -> bool {
     }
 }
 
-/// `customerBalancesWhileCustodyOff`: every account is read and the filter alone decides, so a customer owner kind
-/// named there later is covered the day it is named.
 pub fn customer_balances(
     c: &mut impl GenericClient,
     custody: CustodyLayer,
@@ -732,7 +674,6 @@ pub fn customer_balances(
     })
 }
 
-/// `totalsByAsset`: each asset summed across every account.
 pub fn totals_by_asset(c: &mut impl GenericClient) -> Result<Vec<(String, String)>, ProofError> {
     let rows = c.query(
         "SELECT asset_id, COALESCE(SUM(balance), 0)::text FROM ledger.accounts GROUP BY asset_id",
@@ -748,8 +689,6 @@ pub fn totals_by_asset(c: &mut impl GenericClient) -> Result<Vec<(String, String
         .collect()
 }
 
-/// `proofResult(report)`: a not-ok report or one with an unfinished check is a mismatch; an ok proof that read no
-/// account and no transaction has nothing to compare. Only the rest is matched.
 pub fn proof_result(ok: bool, balances: &Balances, chain: &Chain, unfinished: usize) -> ProofWord {
     if !ok || unfinished > 0 {
         return ProofWord::Mismatch;
@@ -761,9 +700,6 @@ pub fn proof_result(ok: bool, balances: &Balances, chain: &Chain, unfinished: us
     }
 }
 
-/// `runReconciliation(sql, custodyLayer)`: every check, each settled on its own. A finished mismatch stands even when a
-/// sibling failed; with no mismatch, the first check that failed is the run's error (a clean partial proof never
-/// turns a timeout into a verdict).
 pub fn run_reconciliation(
     c: &mut impl GenericClient,
     custody: CustodyLayer,
@@ -834,7 +770,6 @@ pub fn run_reconciliation(
     })
 }
 
-/// `validReconcileStatementTimeoutMs`: a bounded integer, since `SET LOCAL` takes no bind parameter.
 pub fn valid_statement_timeout_ms(value: i64) -> Result<i64, String> {
     if (MIN_STATEMENT_TIMEOUT_MS..=MAX_STATEMENT_TIMEOUT_MS).contains(&value) {
         Ok(value)
@@ -845,18 +780,14 @@ pub fn valid_statement_timeout_ms(value: i64) -> Result<i64, String> {
     }
 }
 
-/// `ReconciledTip`: what the snapshot covered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tip {
     pub seq: String,
     pub hash: Option<String>,
-    /// The highest `ledger_entries.id` the snapshot sees; none on a book with no entries.
     pub through_entry_id: Option<String>,
-    /// When the snapshot was taken, by the database clock, in milliseconds.
     pub snapshot_at_ms: i64,
 }
 
-/// Where an unfinished run stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Start,
@@ -876,10 +807,8 @@ impl Phase {
     }
 }
 
-/// `SnapshotRun`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnapshotRun {
-    /// Another run holds the single-flight lock. Nothing was read or written.
     Skipped,
     Ok {
         report: Report,
@@ -889,7 +818,6 @@ pub enum SnapshotRun {
     Mismatch {
         report: Report,
         tip: Option<Tip>,
-        /// None when the run row itself could not be written; the verdict still stands.
         run_id: Option<String>,
         record_error: Option<String>,
     },
@@ -897,29 +825,21 @@ pub enum SnapshotRun {
         phase: Phase,
         error: ProofError,
         error_code: String,
-        /// None when even the incomplete row could not be written.
         run_id: Option<String>,
         record_error: Option<String>,
     },
 }
 
-/// The proof a run executes inside its snapshot: [`run_reconciliation`] in production, another in a test that must act
-/// mid-proof.
 pub type Prove<'a> = &'a (dyn Fn(&mut Client) -> Result<Report, ProofError> + Sync);
 
-/// `SnapshotRunOptions`.
 pub struct SnapshotOptions<'a> {
-    /// Per-run `statement_timeout`, checked before it reaches SQL.
     pub statement_timeout_ms: i64,
     pub custody: CustodyLayer,
-    /// The wall clock in milliseconds (`new Date()`).
     pub now_ms: fn() -> i64,
     pub prove: Option<Prove<'a>>,
-    /// A failure to open the proof's connection, given instead of opening it (a test seam: phase `start`).
     pub reserve_failure: Option<ProofError>,
 }
 
-/// A run row.
 struct RunRow<'a> {
     started_at_ms: i64,
     outcome: &'static str,
@@ -969,7 +889,6 @@ fn freeze_mismatch(c: &mut impl GenericClient) -> Result<(), StoreError> {
     }
 }
 
-/// `recordAfterRollback`: best effort, on a fresh short transaction; a mismatch commits its halt with its row.
 fn record_after_rollback(store: &Store, row: &RunRow<'_>) -> (Option<String>, Option<String>) {
     let out = store.pool().and_then(|pool| {
         if row.outcome == "mismatch" {
@@ -987,7 +906,6 @@ fn record_after_rollback(store: &Store, row: &RunRow<'_>) -> (Option<String>, Op
     }
 }
 
-/// `boundedMessage`.
 fn bounded(message: &str) -> String {
     if message.chars().count() > 500 {
         format!("{}…", message.chars().take(500).collect::<String>())
@@ -996,7 +914,6 @@ fn bounded(message: &str) -> String {
     }
 }
 
-/// `reportDetail`: counts and the first break only.
 fn report_detail(r: &Report) -> Vec<(String, Json)> {
     let off = match &r.customer_balances {
         Some(CustomerCheck::Off {
@@ -1060,7 +977,6 @@ fn report_detail(r: &Report) -> Vec<(String, Json)> {
     ]
 }
 
-/// `failedProofReport`: a proof that threw before it could say the book was consistent. No numeric drift.
 fn failed_proof_report(now_ms: i64) -> Report {
     Report {
         ok: false,
@@ -1083,7 +999,6 @@ fn failed_proof_report(now_ms: i64) -> Report {
     }
 }
 
-/// `recordIncomplete`.
 fn record_incomplete(
     store: &Store,
     started_at_ms: i64,
@@ -1114,7 +1029,6 @@ fn record_incomplete(
     }
 }
 
-/// `recordFailedProof`: proven corruption thrown before the proof returned ok, on the mismatch path.
 fn record_failed_proof(
     store: &Store,
     started_at_ms: i64,
@@ -1145,7 +1059,6 @@ fn record_failed_proof(
     }
 }
 
-/// The proof's connection, its transaction and its lock, as the run holds them.
 struct Session {
     conn: Client,
     open: bool,
@@ -1161,7 +1074,6 @@ impl Session {
     fn begin(&mut self, isolation: &str) -> Result<(), ProofError> {
         self.sql(&format!("BEGIN ISOLATION LEVEL {isolation} READ WRITE"))?;
         self.open = true;
-        // The value is a checked integer; SET takes no bind parameter. The same bound for both transactions.
         let timeout = self.timeout_ms;
         self.sql(&format!("SET LOCAL statement_timeout = {timeout}"))
     }
@@ -1172,7 +1084,6 @@ impl Session {
         Ok(())
     }
 
-    /// Roll back what is open, release the lock, and close the session (which drops its temp table and any lock left).
     fn end(mut self) {
         if self.open {
             let _ = self.conn.batch_execute("ROLLBACK");
@@ -1186,15 +1097,12 @@ impl Session {
     }
 }
 
-/// What the run learned before it failed.
 struct Learned {
     phase: Phase,
     tip: Option<Tip>,
     verdict: Option<Report>,
 }
 
-/// `runSnapshotReconciliation(sql, options)`: prove the book from one snapshot and write the verdict. Refuses a
-/// statement timeout outside its bounds before anything is read.
 pub fn run_snapshot(store: &Store, options: &SnapshotOptions<'_>) -> Result<SnapshotRun, String> {
     let timeout_ms = valid_statement_timeout_ms(options.statement_timeout_ms)?;
     let started_at_ms = (options.now_ms)();
@@ -1246,7 +1154,6 @@ pub fn run_snapshot(store: &Store, options: &SnapshotOptions<'_>) -> Result<Snap
     })
 }
 
-/// A run that threw after it began: what it had learned decides what is recorded.
 fn settle_failure(
     store: &Store,
     options: &SnapshotOptions<'_>,
@@ -1255,7 +1162,6 @@ fn settle_failure(
     error: ProofError,
 ) -> SnapshotRun {
     match learned.verdict {
-        // The proof finished and found a break; only recording it failed. The caller still freezes.
         Some(report) if !report.ok => {
             let mut detail = report_detail(&report);
             detail.push(("recordedAfterRollback".to_owned(), Json::Bool(true)));
@@ -1276,7 +1182,6 @@ fn settle_failure(
                 record_error: Some(error.message()),
             }
         }
-        // The proof already returned ok: a later failure, the snapshot write included, is unfinished work.
         Some(_) => record_incomplete(
             store,
             started_at_ms,
@@ -1309,7 +1214,6 @@ fn prove_in(
     started_at_ms: i64,
 ) -> Result<SnapshotRun, ProofError> {
     s.begin("REPEATABLE READ")?;
-    // The first snapshot-taking statement: from here every read sees one commit prefix.
     s.locked = true;
     let gate = s.conn.query_one(
         &format!(
@@ -1336,7 +1240,6 @@ fn prove_in(
     )?;
     let tip = match rows.first() {
         Some(r) => Some(Tip {
-            // A hash column that is not text is a corrupt tip, not an unfinished read.
             hash: r.try_get(0).map_err(|_| ProofError::ChainTipCorrupt)?,
             seq: r.try_get(1).map_err(|_| ProofError::ChainTipCorrupt)?,
             through_entry_id: r.try_get(2).map_err(|e| store_error(&e))?,
@@ -1351,7 +1254,6 @@ fn prove_in(
         Some(prove) => prove(&mut s.conn)?,
         None => run_reconciliation(&mut s.conn, options.custody, options.now_ms)?,
     };
-    // A finished read showing no singleton tip is structural corruption, not an interrupted proof.
     let report = if tip.is_some() {
         proved
     } else {
@@ -1368,7 +1270,6 @@ fn prove_in(
     learned.verdict = Some(report.clone());
 
     if !report.ok {
-        // No snapshot rows: writing a drifted cache as an anchor would heal the break as success.
         s.commit()?;
         s.begin("READ COMMITTED")?;
         freeze_mismatch(&mut s.conn)?;
@@ -1398,14 +1299,12 @@ fn prove_in(
         )));
     };
     learned.phase = Phase::Snapshot;
-    // Still inside the proof's snapshot: these are the balances the proof just checked.
     s.sql(&format!("DROP TABLE IF EXISTS pg_temp.{STAGING_TABLE}"))?;
     s.sql(&format!(
         "CREATE TEMP TABLE {STAGING_TABLE} ON COMMIT PRESERVE ROWS AS SELECT id AS account_id, balance FROM ledger.accounts"
     ))?;
     s.commit()?;
 
-    // A short READ COMMITTED transaction: the FK check sees live rows, nothing to serialise against.
     s.begin("READ COMMITTED")?;
     let at = Instant(tip.snapshot_at_ms).iso();
     s.conn.execute(
@@ -1435,8 +1334,6 @@ fn prove_in(
     })
 }
 
-/// `LastVerified`: the latest `ok` run, in milliseconds; `first_attempt_ms` only before the first one, as the
-/// staleness report's durable "not verified since".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LastVerified {
     pub at_ms: Option<i64>,
@@ -1444,7 +1341,6 @@ pub struct LastVerified {
     pub first_attempt_ms: Option<i64>,
 }
 
-/// `readLastVerified(sql)`.
 pub fn read_last_verified(store: &Store) -> Result<LastVerified, StoreError> {
     with_client(store.pool()?, |c| {
         let rows = c.query(
@@ -1474,8 +1370,6 @@ pub fn read_last_verified(store: &Store) -> Result<LastVerified, StoreError> {
     })
 }
 
-/// `countConsecutiveIncompleteRuns(sql)`: incomplete runs after the latest ok or mismatch. A thaw writes neither, so it
-/// does not reset the count.
 pub fn count_consecutive_incomplete(store: &Store) -> Result<i64, StoreError> {
     with_client(store.pool()?, |c| {
         let n: i32 = c
@@ -1502,7 +1396,6 @@ mod tests {
         }
     }
 
-    // `reconcile-proof-failure.test.ts`, "derives result from the report".
     #[test]
     fn the_word_comes_from_the_report_and_an_unfinished_check_is_never_matched() {
         let chain = Chain::Ok { length: 3 };

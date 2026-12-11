@@ -1,8 +1,3 @@
-/**
- * Read-only account-closure check. Trade answers for open orders, positions and bound convert quotes
- * (a convert hold: accepted, filled, not yet settled).
- * A failed read is 503, never an empty blocker list.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
@@ -16,11 +11,9 @@ export type ClosureBlocker = { code: string; count: number };
 export type ClosureCheckBody = {
   userId: string;
   subAccountIds: string[];
-  /** `sub_accounts` answers for the listed sub-accounts only, leaving the main account out. */
   scope: 'account' | 'sub_accounts';
 };
 
-/** The verified calling service, or null when the credentials are missing or bad. */
 function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode }): string | null {
   if (typeof secret !== 'string' || secret.length === 0) return null;
   try {
@@ -44,7 +37,6 @@ function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
     const lower = id.toLowerCase();
     if (!subAccountIds.includes(lower)) subAccountIds.push(lower);
   }
-  // A sub-account-only question naming no real sub-account (none, or only the user's own id) must not read as "nothing open".
   const userId = row.userId.toLowerCase();
   if (scope === 'sub_accounts' && subAccountIds.every((id) => id === userId)) return null;
   return { userId, subAccountIds, scope };
@@ -92,7 +84,6 @@ async function runTradeClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<
           WHERE status IN ('open', 'closing')
             AND (user_id = ${input.userId} OR user_id = ANY(${subs}::text[]))
         `;
-  // A bound convert quote is accepted and filled but not yet settled: value is in flight, so closing waits (RC-identity-15).
   const convertRows =
     input.scope === 'sub_accounts'
       ? await sql<{ n: number }[]>`
@@ -122,7 +113,6 @@ export function registerClosureCheck(
     if (caller === null) {
       return reply.code(401).send({ error: 'service credentials required', code: 'trade.unauthenticated' });
     }
-    // Only the identity service asks this question; any other signed service is refused.
     if (caller !== 'svc-identity') {
       return reply.code(403).send({ error: 'closure check is for the identity service only', code: 'trade.closure_check_forbidden' });
     }

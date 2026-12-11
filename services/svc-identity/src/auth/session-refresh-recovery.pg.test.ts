@@ -13,14 +13,6 @@ import { RankService } from '../rank/rank-service.js';
 import { hashToken } from './passwords.js';
 import { parseRefreshRecoverySeconds, REFRESH_RECOVERY_SECONDS_CEILING } from './refresh-cookie.js';
 
-/**
- * A lost refresh reply, presented again after the 10s grace.
- *
- * With REFRESH_RECOVERY_SECONDS unpublished the old cookie is reuse and every
- * live session burns. With it published, the same cookie returns the successor
- * pair and rotates nothing, until the window ends or the successor moves.
- */
-
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {
   secret: 'an-identity-test-signing-secret-long-enough',
@@ -38,7 +30,6 @@ const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
   .sort()
   .map((f) => readFileSync(join(here, '..', '..', 'drizzle', f), 'utf8'));
 
-/** Only what svc-identity's settings refuse to start without: nothing an owner publishes is set. */
 const BLANK_ENV: NodeJS.ProcessEnv = {
   APP_ENV: 'test',
   SERVICE_NAME: 'svc-identity',
@@ -50,7 +41,6 @@ const BLANK_ENV: NodeJS.ProcessEnv = {
   JWT_REFRESH_SECRET: 'a-refresh-recovery-refresh-secret-long-enough',
 };
 
-/** `env.ts` parses `process.env` when it is imported: a fresh import over the blank settings plus `extra`. */
 async function envWith(extra: NodeJS.ProcessEnv) {
   const saved = process.env;
   process.env = { ...BLANK_ENV, ...extra };
@@ -80,7 +70,6 @@ describe('REFRESH_RECOVERY_SECONDS', () => {
   });
 
   it('is not given a default and is not set in compose or the example env', async () => {
-    // The service's settings, parsed as it starts: unset stays unset (off), a published value is used as given.
     expect((await envWith({})).REFRESH_RECOVERY_SECONDS).toBeUndefined();
     expect((await envWith({ REFRESH_RECOVERY_SECONDS: '' })).REFRESH_RECOVERY_SECONDS).toBeUndefined();
     expect((await envWith({ REFRESH_RECOVERY_SECONDS: '120' })).REFRESH_RECOVERY_SECONDS).toBe(120);
@@ -136,9 +125,7 @@ if (!databaseUrl) {
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
   const totpKey = randomBytes(32).toString('base64');
-  /** Published 120s window. Grace stays 10s. */
   const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 120);
-  /** The arg omitted: the same constructor index.ts uses when the env var is unset. */
   const blank = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10);
   const zero = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 0);
   await rank.seedTiers();

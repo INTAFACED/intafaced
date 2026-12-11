@@ -96,7 +96,6 @@ impl LedgerDoor {
             Ok(r) => r,
             Err(e) => return store_failed(&e),
         };
-        // `ReconcileSnapshot`: the length so far on a break, never an invented green zero.
         let mut snapshot = vec![
             ("ok".to_owned(), Json::Bool(report.ok)),
             (

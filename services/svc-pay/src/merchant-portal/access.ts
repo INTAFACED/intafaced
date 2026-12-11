@@ -3,16 +3,6 @@ import { capabilityFlagsForSession, pricingVisibilityFor, TEAM_ROLES, type Merch
 
 const STORED = new Set<string>(TEAM_ROLES);
 
-/**
- * The caller's merchant memberships.
- *
- * A row is included only when `pay.merchants.user_id` is the caller (owner) or
- * `pay.merchant_team_members` has an active stored role for the caller. An
- * invited or removed row is not a membership. A merchant the caller does not
- * own and is not on the team of is not listed, including one they happen to
- * know the id of. `merchantOps.team.me` is a single resolved merchant and is
- * not this list.
- */
 export async function listMyAccess(sql: Sql, userId: string, sessionInteractive: boolean) {
   const rows = await sql<
     Array<{

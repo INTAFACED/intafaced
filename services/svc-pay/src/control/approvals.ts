@@ -15,27 +15,6 @@ import { maskDestination, safeDestinationLabel } from './mask-destination.js';
 import { assertApprovalWithinDailyPayoutLimit, dailyPayoutRemainingRows, type DailyPayoutRemainingRow } from './payout-daily-limit.js';
 import { loadMerchantControl } from './store.js';
 
-/**
- * MAKER-CHECKER ON PAYOUTS.
- *
- *   maker    asks (`request`): needs to see the merchant; the request is bound to
- *            the settlement's exact amount, asset, rail and CURRENT destination.
- *   checker  decides (`decide`): must be a DIFFERENT person from the maker, must
- *            pass `canApprovePayout` for this merchant, and signs the exact hash
- *            they reviewed. A person of another merchant gets the same answer as
- *            for an id that does not exist.
- *   founders (`founderDecide`): only when the amount is at or above the tier's
- *            founder threshold. Two DISTINCT founders, each on their own live
- *            session, neither the maker nor the checker.
- *
- * Any decision re-reads the settlement and the destination: if the amount or the
- * destination moved since the request, the approval is VOIDED and returned as
- * `voided`, not approved. An approve also stays inside the remaining daily
- * payout limit, under the same counter lock the payout admission uses.
- * `beforePayoutAdmit` is the other half: it only lets a payout through on a
- * fully decided, unexpired approval for exactly its payload.
- */
-
 interface ApprovalRow {
   id: string;
   seq: string;
@@ -64,7 +43,6 @@ export interface ApprovalDetail extends PayoutApproval {
   readonly founderRequired: boolean;
   readonly checkerDecided: boolean;
   readonly founderApprovals: number;
-  /** Set once a founder has confirmed. Stripped from the merchant wire view. */
   readonly founderFirstUserId: string | null;
 }
 
@@ -94,13 +72,11 @@ function toApprovalView(row: ApprovalRow, now: Date): ApprovalDetail {
   };
 }
 
-/** The merchant wire view. No full destination, and no founder id. */
 export function toContractApproval(detail: ApprovalDetail): PayoutApproval {
   const { founderRequired: _a, checkerDecided: _b, founderApprovals: _c, founderFirstUserId: _d, ...contract } = detail;
   return contract;
 }
 
-/** Founder queue row: the merchant view plus which founder already confirmed, if any. */
 function toFounderQueueItem(detail: ApprovalDetail): FounderApprovalQueueItem {
   return { ...toContractApproval(detail), founderFirstUserId: detail.founderFirstUserId };
 }
@@ -114,10 +90,6 @@ const notFound = () => new ControlError('pay.approval_not_found', 'approval not 
 
 const uniqueViolation = (error: unknown): boolean => (error as { code?: string } | null)?.code === '23505';
 
-/**
- * Test seam. Two asks wait here, after the payload is known and before the
- * live-row lock, so a test can prove they meet on that lock. Unset outside that test.
- */
 let beforePayoutApprovalRequestLock: (() => Promise<void>) | undefined;
 
 export function setBeforePayoutApprovalRequestLock(next: (() => Promise<void>) | undefined): void {
@@ -139,7 +111,6 @@ export class ApprovalService {
     return principal.userId;
   }
 
-  /** Decisions are made by a person on an interactive session with a second factor, never by an API key. */
   private assertHumanChecker(principal: Principal): void {
     if (principal.kid || !principal.mfa) throw new ControlError('pay.approval_mfa_required');
   }
@@ -162,7 +133,6 @@ export class ApprovalService {
     };
   }
 
-  /** Void and persist when the payload moved or the request expired. Returns the settled row, or null if still live and current. */
   private async settleIfStale(tx: Queryable, row: ApprovalRow): Promise<ApprovalRow | null> {
     if (row.status !== 'pending' && row.status !== 'approved') return row;
     const at = this.now();
@@ -202,12 +172,6 @@ export class ApprovalService {
     return null;
   }
 
-  /**
-   * The maker asks for approval of one payout. Idempotent for a live same-payload
-   * row (pending or approved, and not past its expiry). An expired row still
-   * occupies the live unique index until it is settled, so this settles it under
-   * the row lock and then inserts a fresh pending request.
-   */
   async request(principal: Principal, input: { merchantId: string; settlementId: string; railId: string }): Promise<ApprovalDetail> {
     const maker = this.actorId(principal);
     if (!(await this.options.access.canViewMerchant(principal, input.merchantId))) throw new ControlError('pay.merchant_not_found');
@@ -222,7 +186,6 @@ export class ApprovalService {
         `;
           const s = settlement[0];
           if (s?.status === 'pending') {
-            // RC-merchant-10: a window still waiting on the rail is clearing, not available money. Name it.
             const held = await heldInSettlementOf(tx, input.settlementId);
             if (held.length > 0) throw new ControlError('pay.payout_clearing_pending', clearingPendingMessage(input.settlementId, held));
           }
@@ -240,7 +203,6 @@ export class ApprovalService {
             FROM pay.merchant_payout_destinations WHERE merchant_id = ${input.merchantId} AND rail_id = ${input.railId}
         `;
           if (!stored[0]) throw new ControlError('pay.payout_destination_missing');
-          // J-merchant-02 #5: nothing is asked for a destination that could not be paid when approved.
           const life = lifecycleOfColumns(stored[0], at);
           if (life.state === 'unverified') throw new ControlError('pay.payout_destination_unverified');
           if (life.state === 'held') {
@@ -261,7 +223,6 @@ export class ApprovalService {
           const hash = payoutPayloadHash(payload);
           payloadHash = hash;
           if (beforePayoutApprovalRequestLock) await beforePayoutApprovalRequestLock();
-          // A request for a changed payload voids the earlier ones for this settlement.
           await voidStaleApprovals(tx, payload, hash);
           const existing = await tx<ApprovalRow[]>`
           SELECT * FROM pay.control_payout_approvals
@@ -273,7 +234,6 @@ export class ApprovalService {
         `;
           if (existing[0]) {
             const settled = await this.settleIfStale(tx, existing[0]);
-            // Null means the row is still live and still this payload: that is the idempotent answer.
             if (!settled) return toApprovalView(existing[0], at);
           }
           const inserted = await tx<ApprovalRow[]>`
@@ -302,8 +262,6 @@ export class ApprovalService {
         { isolation: 'read committed', maxAttempts: 5 },
       );
     } catch (error) {
-      // Two asks can both pass the row lock after the stale row is settled.
-      // The live unique index keeps one pending row; the loser returns that row.
       if (!uniqueViolation(error) || payloadHash === '') throw error;
       const atRetry = this.now();
       const live = await this.sql<ApprovalRow[]>`
@@ -387,7 +345,6 @@ export class ApprovalService {
     };
   }
 
-  /** Merchant-side checker decision. */
   async decide(
     principal: Principal,
     input: { approvalId: string; decision: 'approve' | 'reject'; expectedPayloadHash: string; reason: string },
@@ -400,7 +357,6 @@ export class ApprovalService {
       async (tx) => {
         const rows = await tx<ApprovalRow[]>`SELECT * FROM pay.control_payout_approvals WHERE id = ${input.approvalId} FOR UPDATE`;
         const row = rows[0];
-        // Another merchant's person, and an id that does not exist, get one answer.
         if (!row || !(await this.options.access.canViewMerchant(principal, row.merchant_id))) throw notFound();
         if (!(await this.options.access.canApprovePayout(principal, row.merchant_id))) throw new ControlError('pay.approval_forbidden');
         if (row.maker_user_id === checker) throw new ControlError('pay.approval_self_approval');
@@ -431,7 +387,6 @@ export class ApprovalService {
           { approvalId: row.id, merchantId: row.merchant_id, assetCode: row.asset_code, amount: row.amount },
           at,
         );
-        // Approved by the merchant side. Stays `pending` until both founders sign when the amount needs them.
         const updated = await tx<ApprovalRow[]>`
           UPDATE pay.control_payout_approvals
              SET checker_user_id = ${checker}, checker_reason = ${input.reason}, checker_decided_at = now(),
@@ -454,7 +409,6 @@ export class ApprovalService {
     );
   }
 
-  /** The maker withdraws a request that is not yet fully approved. */
   async cancel(principal: Principal, input: { approvalId: string; reason: string }): Promise<ApprovalDetail> {
     const actor = this.actorId(principal);
     const at = this.now();
@@ -485,7 +439,6 @@ export class ApprovalService {
     );
   }
 
-  /** Pending payout approvals for one merchant. Caller has already been authorised (founder drill-down). */
   async pendingForMerchant(merchantId: string, limit: number): Promise<ApprovalDetail[]> {
     const at = this.now();
     const rows = await this.sql<ApprovalRow[]>`
@@ -497,7 +450,6 @@ export class ApprovalService {
     return rows.map((row) => toApprovalView(row, at)).filter((approval) => approval.status === 'pending');
   }
 
-  /** Founders waiting to sign: merchant-side approved, founder step still open. */
   async founderQueue(input: {
     limit: number;
     cursor?: string;
@@ -516,12 +468,6 @@ export class ApprovalService {
     };
   }
 
-  /**
-   * The stored destination of one founder-queue approval. Merchant lists stay masked.
-   * Every successful read appends `payout.destination_read` on `pay.control_audit`.
-   * An id that is missing, expired, or not on the queue is the same not-found, and writes nothing.
-   * A plain read: this does not lock the row, so a reveal does not wait behind a decision.
-   */
   async founderDestination(founderUserId: string, approvalId: string): Promise<FounderApprovalDestination> {
     return transaction(
       this.sql,
@@ -557,7 +503,6 @@ export class ApprovalService {
     );
   }
 
-  /** A founder signs (first call) or countersigns (second call, a different founder). */
   async founderDecide(
     founderUserId: string,
     input: { approvalId: string; decision: 'approve' | 'reject'; expectedPayloadHash: string; reason: string },

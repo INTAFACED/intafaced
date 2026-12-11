@@ -15,12 +15,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 
-/**
- * J-derivatives-14 #4 through svc-trade's venue door: a perpetual's open interest with the venue's count of accounts long
- * and short and their ratio (`/open-interest`), and its risk-limit tiers (`/risk-limits`), `ladder_unset` while the venue
- * publishes no ladder. Every figure is the venue's own, from its positions; every figure is TEST.
- */
-
 const USER = { userId: '11111111-1111-4111-8111-1111111111d4', sid: 's-14', scopes: ['trade:read'] } as Principal;
 const SYMBOL = 'XDEV-PERP';
 
@@ -59,7 +53,6 @@ async function mount() {
   return app;
 }
 
-/** One TEST trader's signed order on XDEV-PERP, straight on the venue with its own key. */
 async function trade(name: string, side: 'buy' | 'sell', amount: string, timeInForce: 'GTC' | 'IOC') {
   const key = privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet svc-trade open interest ${name}`)));
   const owner = key.address.toLowerCase();
@@ -106,7 +99,6 @@ describe('/api/v1/venue open interest and risk limits (J-derivatives-14 #4)', ()
       reason: null,
       test: true,
     });
-    // One TEST trader rests a sell of 3 and three others each buy 1 from it: three accounts long, one short.
     await trade('short', 'sell', '3', 'GTC');
     for (const n of ['long-1', 'long-2', 'long-3']) await trade(n, 'buy', '1', 'IOC');
     const after = await a.inject({ url: `/api/v1/venue/open-interest?symbol=${SYMBOL}` });
@@ -119,7 +111,6 @@ describe('/api/v1/venue open interest and risk limits (J-derivatives-14 #4)', ()
       longShortRatio: '3',
       reason: null,
     });
-    // The same counts the venue publishes on its own market.
     const market = (await sim.markets(null)).value.find((m) => m.symbol === SYMBOL)!;
     expect(market.longShort).toEqual({ known: true, value: { longAccounts: 3, shortAccounts: 1 } });
   });

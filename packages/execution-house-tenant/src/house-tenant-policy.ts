@@ -1,12 +1,3 @@
-/**
- * execution.house-tenant product policy — D26-P0-01 external-only, kill-first.
- *
- * Consolidates the public honesty posture from `house-tenant.ts`. Does not
- * invent venue lists, mids, fees, internal-trading paths, or a second book.
- *
- * Law: docs/adr/2026-08-08-house-desk-and-market-making-fairness.md
- */
-
 import { HOUSE_MAY_SEE_TENANT_PRIVATE_INTENT } from './house-intent-barrier.js';
 import { HOUSE_INTERNAL_VENUE_DETAIL, type TenantVenueTarget } from './house-tenant.js';
 import { HOUSE_FILL_MAY_LOOK_LIKE_TENANT, HOUSE_MAY_SPEND_TENANT_MONEY } from './house-vs-tenant.js';
@@ -17,7 +8,6 @@ export const HOUSE_TENANT_BLOCKED_TARGETS = ['internal', 'matching-book'] as con
 
 export type HouseTenantPolicySummary = ReturnType<typeof describeHouseTenantPolicy>;
 
-/** Public honesty board for execution.house-tenant Stage-1 mechanism. */
 export function describeHouseTenantPolicy() {
   return {
     ruling: HOUSE_TENANT_POLICY_RULING,
@@ -44,27 +34,20 @@ export function describeHouseTenantPolicy() {
   };
 }
 
-/** ADR rule 5 — admin kill is evaluated before any venue target. */
 export function policyKillSwitchFirst(killed: boolean): boolean {
   return killed;
 }
 
-/** Q1 external-only — internal and matching-book halves stay blocked for v1. */
 export function policyBlocksInternalHalf(target: TenantVenueTarget): boolean {
   return target.kind === 'internal' || target.kind === 'matching-book';
 }
 
-/** External venue ids are opaque caller strings — never invented here. */
 export function policyAllowsExternalOnly(target: TenantVenueTarget): boolean {
   return target.kind === 'external' && target.venueId.trim().length > 0;
 }
 
 export type HouseTenantPolicyGate = 'clear' | 'kill_switch' | 'internal_venue' | 'invalid_venue';
 
-/**
- * Ordered policy gate: kill_switch → internal_venue → invalid_venue → clear.
- * Mirrors `authorizeTenantVenue` without requiring a sealed tenant record.
- */
 export function evaluateHouseTenantPolicyGate(killed: boolean, target: TenantVenueTarget): HouseTenantPolicyGate {
   if (policyKillSwitchFirst(killed)) return 'kill_switch';
   if (policyBlocksInternalHalf(target)) return 'internal_venue';

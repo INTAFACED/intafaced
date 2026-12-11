@@ -127,8 +127,7 @@ export const loadLog = (s: StorageLike): ApprovalLogEntry[] => parseLog(s.getIte
 export function saveLog(s: StorageLike, entries: readonly ApprovalLogEntry[]): void {
   try {
     s.setItem(APPROVAL_LOG_KEY, JSON.stringify(entries));
-  } catch {
-  }
+  } catch {}
 }
 
 export function knownRequester(log: readonly ApprovalLogEntry[], approvalId: string): string | undefined {

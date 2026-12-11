@@ -87,9 +87,6 @@ fn settings() -> Settings {
     }
 }
 
-// ── orders ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `typed(over).typedOrder`: the default sell-above order with `over` replacing fields.
 fn typed_order(over: &[(&str, &str)]) -> Vec<(String, String)> {
     let mut f: Vec<(String, String)> = [
         ("variant", "sell_above"),
@@ -127,12 +124,10 @@ fn order_input(f: &[(String, String)], signature: &str) -> TriggerOrder {
     trigger_order(Some(&body)).unwrap()
 }
 
-/// `typed(over)`: the order with a dummy signature.
 fn typed(over: &[(&str, &str)]) -> TriggerOrder {
     order_input(&typed_order(over), &format!("0x{}", "ab".repeat(65)))
 }
 
-/// `placed(over)`: the order signed by the maker's wallet over the order domain (`PRICE_ORDER_TYPES`).
 fn placed(over: &[(&str, &str)]) -> TriggerOrder {
     let f = typed_order(over);
     let pair = |n: &str, t: &str| Json::obj([("name", Json::str(n)), ("type", Json::str(t))]);
@@ -203,9 +198,6 @@ fn placed(over: &[(&str, &str)]) -> TriggerOrder {
     order_input(&f, &sign_typed(KEY, &typed_data))
 }
 
-// ── the scripted ports ──────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `ScriptPrice`: a fixed reading, 104 by default.
 struct ScriptPrice(Mutex<PriceRead>);
 
 impl ScriptPrice {
@@ -240,26 +232,20 @@ struct Sent {
     min_out: i128,
 }
 
-/// `ScriptFill`'s state and switches.
 #[derive(Default)]
 struct FillState {
     sent: Vec<Sent>,
     keys: Vec<String>,
     send_calls: usize,
     liquidity: Option<i128>,
-    /// Pool free size that a pending send does not reduce. Only `reserved` keeps a second order off it.
     sticky_pool: Option<i128>,
     crash_next: bool,
     throw_next: bool,
-    /// Throw before `noteTx`. No hash is stored.
     throw_before_note: bool,
-    /// Return unknown before `noteTx`. The port still remembers the hash for a repeat.
     unknown_without_hash: bool,
-    /// Return sent with a blank hash. The port still remembers the hash for a repeat.
     blank_sent_next: bool,
     unwired_next: bool,
     reject_next: bool,
-    /// Store a hash, then return rejected.
     reject_after_note: bool,
     by_key: HashMap<String, String>,
     reads: u32,
@@ -268,7 +254,6 @@ struct FillState {
 type QuoteOf = Box<dyn Fn(i128) -> FillQuote + Send>;
 type ReceiptOf = Box<dyn Fn(&mut FillState, &str) -> Receipt + Send>;
 
-/// Holds a send open until released (`fill.pause`), saying when it is entered (`onSendEntered`).
 #[derive(Default)]
 struct Gate {
     entered: Mutex<bool>,
@@ -375,7 +360,6 @@ impl FillPort for FillHandle {
         let mut st = self.0.st();
         st.send_calls += 1;
         st.keys.push(input.key.to_owned());
-        // Injected answers apply even on a repeat; they do not drop the hash the port already recorded.
         if st.reject_next {
             st.reject_next = false;
             return Ok(FillSend::Rejected { reverted: true });
@@ -456,8 +440,6 @@ impl FillPort for FillHandle {
     }
 }
 
-// ── the harness ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn fresh_dir() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -481,7 +463,6 @@ fn harness(price: &Arc<ScriptPrice>, fill: &Arc<ScriptFill>) -> H {
     harness_in(fresh_dir(), settings(), price, fill)
 }
 
-/// The book in `dir`, as a process (re)started there opens it.
 fn harness_in(
     dir: PathBuf,
     settings: Settings,
@@ -530,7 +511,6 @@ impl H {
     fn tick(&self, at: Instant, id: &str) -> Tick {
         run_tick(self.d(), move || at, id).unwrap()
     }
-    /// A tick with other settings or another fill port over the same book.
     fn tick_with(
         &mut self,
         settings: Option<Settings>,
@@ -578,7 +558,6 @@ impl H {
             .map(|a| a.reason)
             .collect()
     }
-    /// `order.attempts` as the maker reads it.
     fn attempt_reasons(&self, hash: &str) -> Vec<String> {
         let a = trigger::attempts(self.d(), Some(USER), hash).unwrap();
         arr(&a, "attempts").iter().map(|r| s(r, "reason")).collect()
@@ -600,7 +579,6 @@ impl H {
     }
 }
 
-/// One order's row as the files on disk hold it now (the order file, then the journal's complete lines over it).
 fn disk_row(dir: &Path, hash: &str) -> Option<Json> {
     let mut found = None;
     if let Ok(text) = std::fs::read_to_string(dir.join("dex.orders.json"))
@@ -627,8 +605,6 @@ fn fired() -> (Arc<ScriptPrice>, Arc<ScriptFill>) {
     price.set(ok_price("106", NOW));
     (price, ScriptFill::new())
 }
-
-// ── the cases ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_test_key_is_the_maker_viem_names() {
@@ -845,7 +821,6 @@ fn a_stale_or_disagreeing_oracle_leaves_the_order_open() {
     h.tick(now(), "future");
     assert_eq!(h.state(&hash), "open");
     assert!(fill.sent().is_empty());
-    // The old and the future reading are both stale: one row, since the reason did not change.
     assert_eq!(
         h.attempt_reasons(&hash),
         ["oracle_stale", "oracle_disagree", "oracle_stale"]
@@ -1029,14 +1004,12 @@ fn repeats_one_attempt_for_one_tick_id_and_does_not_start_a_keeper_when_the_inte
     h.tick(now(), "same");
     h.tick(now(), "same");
     h.tick(now(), "other");
-    // The same reason on a new tick is not a new row.
     assert_eq!(h.attempt_reasons(&hash).len(), 1);
     assert_eq!(
         run_tick(h.d(), now, "  ").unwrap_err().code,
         "dex.order.tick_unset"
     );
 
-    // The keeper ticks on the wall clock, past this order's expiry: a tick that ran marks it expired.
     let deps = Arc::new(h.deps.take().unwrap());
     let stop = keeper::start(Arc::clone(&deps), None, |_| {});
     std::thread::sleep(Duration::from_millis(300));
@@ -1069,7 +1042,6 @@ fn a_thrown_send_keeps_the_stored_hash_and_the_next_tick_does_not_send_a_new_rou
     let checked = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&checked);
     *fill.on_noted.lock().unwrap() = Some(Box::new(move || {
-        // On disk before `send` answers: executing, with the hash.
         let row = disk_row(&dir, &watched).unwrap();
         assert_eq!(s(&row, "state"), "executing");
         assert!(is_tx(row.get("executing").unwrap().get("txHash")));
@@ -1260,7 +1232,6 @@ fn two_orders_of_100_against_a_pool_of_100_do_not_both_send_while_one_read_is_pe
     assert_eq!(h.reserved(), amt("100"));
     assert_eq!(h.states(), ["executing", "open"]);
 
-    // A restart over the same directory (the old process gone without a clean close).
     let dir = h.dir.clone();
     drop(h);
     let fill2 = ScriptFill::new();
@@ -1405,7 +1376,6 @@ fn does_not_run_a_second_tick_while_one_is_sending_and_reserves_the_pool_across_
         gate.wait_entered();
         let second = sc.spawn(|| run_tick(h.d(), now, "two").unwrap());
         std::thread::sleep(Duration::from_millis(300));
-        // The first tick is inside `send`: the second has not run, and nothing else was sent.
         assert!(
             !second.is_finished(),
             "a second tick ran while one was sending"

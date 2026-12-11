@@ -1,5 +1,3 @@
-/** Enrolled passkey at the HTTP session door. A session without it cannot place. Refuse if verify is unavailable. Never invent a challenge. */
-
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
 export class SessionPasskeyError extends Error {
@@ -12,7 +10,6 @@ export class SessionPasskeyError extends Error {
   }
 }
 
-/** Walk a tRPC envelope or a bare body. Identity body only — never invent fields. */
 function identityAccountBody(body: unknown): unknown {
   if (!body || typeof body !== 'object') return body;
   const envelope = body as {
@@ -27,7 +24,6 @@ function nonEmptyString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Identity body only. Never invent enrolled creds. Missing field → undefined (not []). */
 export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
@@ -37,10 +33,6 @@ export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   return raw;
 }
 
-/**
- * Identity body only. Never invent a clock.
- * Reads lastVerifiedAt / last_verified_at on the body, or on any cred with a non-empty string.
- */
 export function optionalLastVerifiedAt(body: unknown): string | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
@@ -58,7 +50,6 @@ export function optionalLastVerifiedAt(body: unknown): string | undefined {
   return undefined;
 }
 
-/** Identity body only. Never invent verified. Reads passkeyVerified / verified if boolean. */
 function optionalPasskeyVerified(body: unknown): boolean | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
@@ -76,7 +67,6 @@ function missing(): never {
   throw new SessionPasskeyError('No enrolled passkey', 'auth.passkey_missing');
 }
 
-/** Enrolled + identity-verified passkey may place. Never invent enrolled/verified. Never invent a challenge. */
 export function assertSessionPasskey(body: unknown): void {
   if (optionalPasskeyVerified(body) === true) return;
   const lastVerifiedAt = optionalLastVerifiedAt(body);
@@ -84,7 +74,6 @@ export function assertSessionPasskey(body: unknown): void {
   const creds = optionalPasskeyCreds(body);
   if (creds === undefined) unavailable();
   if (creds.length === 0) missing();
-  // Creds present but identity has not persisted lastVerifiedAt — do not invent a challenge.
   unavailable();
 }
 
@@ -92,16 +81,10 @@ export interface LoadSessionPasskeyOptions {
   readonly identityUrl: string;
   readonly userId: string;
   readonly identityOwnershipSecret: string;
-  /** The edge's own key. Absent leaves the call on `identityOwnershipSecret` alone. */
   readonly s2s?: EdgeS2s | undefined;
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * Identity GET /internal/account/:userId. Own GET so the freeze door is not rewritten.
- * Transport / non-OK (including 401/403/404) / parse / userId mismatch → verify unavailable (fail-closed).
- * Then assertSessionPasskey on the raw body (accountStateSchema strips extras).
- */
 export async function assertIdentitySessionPasskey(options: LoadSessionPasskeyOptions): Promise<void> {
   const id = typeof options.userId === 'string' ? options.userId.trim() : '';
   if (!id) unavailable();

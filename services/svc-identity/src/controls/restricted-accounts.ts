@@ -1,8 +1,3 @@
-/**
- * Currently restricted accounts. Identity (status frozen) and trading
- * (trading_restrictions.restricted). A lifted row is not here. No email, no name.
- * Reason and actor are the ones stored on the restrict audit, not invented.
- */
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
 

@@ -28,21 +28,6 @@ import {
   PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
 } from '@intafaced/contracts/pay-custody-deposit-procedures';
 
-/**
- * The inbound travel rule on customer crypto deposits (W-deposit-07, W-compliance-notices-05; J-wallet-03 #1-#3).
- *
- * NOTHING HERE POSTS. The owner sets, per asset, whether the rule applies to an inbound deposit, its threshold and the fields
- * to collect (`rules.set`, appended; the latest row per asset is the rule). The deposit book (`book.ts`) holds a deposit at or
- * above the threshold (`held_travel_rule`) and opens its record; with no rule for the asset a due deposit is not credited at all
- * (`travel_rule_unset`). The depositor then declares the sending wallet and the asked fields (`custodyDeposit.travelRule.declare`):
- * the values are sealed with the travel-rule key bound to the deposit id and never sent back; with no key nothing is stored
- * (`travel_rule.cipher_unwired`). Compliance may wait on the counterparty (`markCounterpartyPending`, the owner's pending wait
- * limit; blank refuses); a wait that runs out is `blocking_time_expired` and the deposit STAYS HELD: a timer never releases.
- * A founder releases a declared deposit (`release`), and the book credits it once under its usual `deposit` key.
- *
- * The counterparty network itself (`vendor.travelrule`) is not connected: no message is sent to or read from another exchange.
- */
-
 export type DepositTravelRuleErrorCode =
   | 'travel_rule.deposit_not_found'
   | 'travel_rule.deposit_state_refused'
@@ -77,7 +62,6 @@ const inboundRuleSetInputSchema = z
   .object({
     assetId: assetIdSchema,
     applies: z.boolean(),
-    /** Required when the rule applies; absent when it does not. */
     threshold: thresholdSchema.nullable(),
     fields: z.array(fieldSchema).max(PAY_TRAVEL_RULE_FIELDS.length),
     reason: reasonSchema,
@@ -174,10 +158,8 @@ function customerView(r: RecordRow): PayDepositTravelRuleView {
   };
 }
 
-/** The additional data the declaration is sealed with: a sealed value moved to another deposit does not open. */
 const sealAad = (depositId: string) => `pay.deposit-travel-rule:${depositId.toLowerCase()}`;
 
-/** What the deposit book does when a held deposit is released or its record moves (`CustodyDepositBook`). */
 export interface DepositTravelRuleBook {
   releaseTravelRule<T>(depositId: string, record: (tx: Queryable) => Promise<T>): Promise<{ recorded: T; credited: boolean }>;
   markTravelRuleReason(tx: Queryable, depositId: string, state: string): Promise<void>;
@@ -186,14 +168,9 @@ export interface DepositTravelRuleBook {
 export interface DepositTravelRuleDeps {
   readonly sql: Sql;
   readonly book: DepositTravelRuleBook;
-  /** The travel-rule key (`PAY_TRAVEL_RULE_MESSAGE_KEY`). Absent: a declaration refuses and nothing is stored. */
   readonly cipher?: MessageCipher | null;
 }
 
-/**
- * Where a state may move. `released` is final; the counterparty wait can be set again from its own expiry. Nothing leaves
- * `awaiting_declaration` but the depositor's declaration, so a deposit can never sit undeclared in a state that takes none.
- */
 const MAY_MOVE: Record<PayDepositTravelRuleState, readonly PayDepositTravelRuleState[]> = {
   awaiting_declaration: ['under_review'],
   under_review: ['counterparty_pending', 'released'],
@@ -213,7 +190,6 @@ class DepositTravelRuleService {
     return ruleView(row!);
   }
 
-  /** The current inbound rule per asset. An asset with none has no row: its due deposits are not credited. */
   async listRules(): Promise<InboundRuleView[]> {
     const rows = await this.deps.sql<RuleRow[]>`
       SELECT DISTINCT ON (asset_id) seq::text, asset_id, applies, threshold::text, fields, reason, set_by, set_at
@@ -222,8 +198,6 @@ class DepositTravelRuleService {
   }
 
   private async load(q: Queryable, depositId: string, lock = false): Promise<RecordRow | undefined> {
-    // Lock in its own statement, then read the latest event afresh (as the outbound record does). The deposit row is locked
-    // too, so a reorg or review cannot move it between the check on its status and the step that follows.
     if (lock) {
       await q`SELECT deposit_id FROM pay.custody_deposit_travel_rule WHERE deposit_id = ${depositId}::uuid FOR UPDATE`;
       await q`SELECT id FROM pay.custody_deposits WHERE id = ${depositId}::uuid FOR UPDATE`;
@@ -232,17 +206,14 @@ class DepositTravelRuleService {
     return row;
   }
 
-  /** One account's travel-rule records, newest first. */
   async listForUser(userId: string, limit: number): Promise<HeldDepositView[]> {
     const rows = await this.deps.sql.unsafe<RecordRow[]>(
-      // Still-held records first, so a released history never pushes one that needs a person off the page.
       `${SELECT_RECORD} WHERE t.user_id = $1 ORDER BY (e.state = 'released'), t.opened_at DESC, t.deposit_id LIMIT $2`,
       [userId, limit],
     );
     return rows.map(heldView);
   }
 
-  /** The depositor's own record. Another account's deposit reads as not found. */
   async forCustomer(userId: string, depositId: string): Promise<PayDepositTravelRuleView> {
     const row = await this.load(this.deps.sql, depositId);
     if (!row || row.user_id !== userId)
@@ -250,10 +221,6 @@ class DepositTravelRuleService {
     return customerView(row);
   }
 
-  /**
-   * The depositor declares the sending wallet and every asked field. Sealed, never returned. A repeat after it was taken
-   * returns the record as it stands; a declaration once compliance moved past review is refused.
-   */
   async declare(userId: string, input: PayDepositTravelRuleDeclareInput): Promise<PayDepositTravelRuleView> {
     const cipher = this.deps.cipher;
     const done = await this.deps.sql.begin(async (q) => {
@@ -270,7 +237,6 @@ class DepositTravelRuleService {
       const missing = row.required_fields.filter((f) => !input.fields[f]?.trim());
       if (missing.length > 0) throw new DepositTravelRuleError('travel_rule.fields_missing', `still to give: ${missing.join(', ')}`);
       if (!cipher) throw new DepositTravelRuleError('travel_rule.cipher_unwired', 'no travel-rule key is loaded, so nothing can be stored');
-      // Only the asked fields are kept: anything else the client sent is not stored.
       const kept = Object.fromEntries(row.required_fields.map((f) => [f, input.fields[f]!.trim()]));
       const sealed = cipher.seal(
         Buffer.from(JSON.stringify({ walletType: input.walletType, fields: kept }), 'utf8'),
@@ -290,7 +256,6 @@ class DepositTravelRuleService {
     return customerView(done);
   }
 
-  /** Compliance waits on the counterparty exchange, for the owner's pending wait limit. Nothing is released by it. */
   async markCounterpartyPending(actor: string, depositId: string, reason: string): Promise<HeldDepositView> {
     const [limit] = await this.deps.sql<Array<{ pending_seconds: number }>>`
       SELECT pending_seconds FROM pay.travel_rule_wait_limit_events ORDER BY seq DESC LIMIT 1`;
@@ -307,10 +272,6 @@ class DepositTravelRuleService {
     return heldView(row);
   }
 
-  /**
-   * A founder releases a declared deposit. The release and the deposit's return to judging are one transaction; the deposit is
-   * then credited once under its usual key. An undeclared deposit is refused, whatever the counterparty said.
-   */
   async release(actor: string, depositId: string, reason: string): Promise<{ deposit: HeldDepositView; credited: boolean }> {
     const { credited } = await this.deps.book.releaseTravelRule(depositId, async (tx) => {
       const current = await this.movable(tx, depositId, 'released');
@@ -324,14 +285,12 @@ class DepositTravelRuleService {
     return { deposit: heldView(row!), credited };
   }
 
-  /** The locked record, when it may move to `to`. */
   private async movable(q: Queryable, depositId: string, to: PayDepositTravelRuleState): Promise<RecordRow> {
     const row = await this.load(q, depositId, true);
     if (!row) throw new DepositTravelRuleError('travel_rule.deposit_not_found', 'no travel-rule record for this deposit');
     if (!MAY_MOVE[row.state].includes(to)) {
       throw new DepositTravelRuleError('travel_rule.deposit_state_refused', `a ${row.state} deposit cannot become ${to}`);
     }
-    // A held deposit the chain took back (closed `reversed`) or sent to review is no longer the travel rule's to move.
     if (row.deposit_status !== 'held_travel_rule') {
       throw new DepositTravelRuleError(
         'travel_rule.deposit_state_refused',
@@ -388,7 +347,6 @@ function actorOf(ctx: unknown): string {
 
 export type DepositTravelRuleMountDeps = DepositTravelRuleDeps;
 
-/** `founderAdmin.depositTravelRule.*`: every procedure is founder-only. No procedure returns a declared value. */
 export function createDepositTravelRuleRouter(deps: DepositTravelRuleDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new DepositTravelRuleService(deps);
@@ -421,10 +379,6 @@ export function createDepositTravelRuleRouter(deps: DepositTravelRuleDeps & { fo
   });
 }
 
-/**
- * `custodyDeposit.travelRule.get/declare`: the depositor's own held deposit. The user id comes from the session, so another
- * account's deposit reads as not found.
- */
 export function createDepositTravelRuleCustomerRouter(deps: DepositTravelRuleDeps) {
   const service = new DepositTravelRuleService(deps);
   return router({

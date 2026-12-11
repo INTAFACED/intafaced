@@ -1,13 +1,3 @@
-/**
- * Operator door onto the SBE adapter's own status (SP-order-02): svc-ws's SBE tape consumers. A read for the founder
- * console, `admin:read`.
- *
- * The adapter is read signed as `svc-edge` with its dedicated read key (`WS_STATUS_READ_SECRET`), never a fleet secret:
- * the edge holds none. A blank URL or key leaves the read refused by name. Only the named fields go on, so nothing the
- * adapter might add (and no balance, margin or Greeks: it holds none) reaches the console through here. It is called
- * through its record (`WS_SBE_CONSUMERS`), which names its path and parses its reply.
- */
-
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, bearerToken, requireScope, verifyAccessToken, type Principal, type TokenConfig } from '@intafaced/auth';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -25,7 +15,6 @@ export type AdapterRead =
   | { readonly kind: 'unknown'; readonly error: string }
   | { readonly kind: 'unavailable'; readonly error: string };
 
-/** One adapter's status read. It can only ever GET the one path it was made for. */
 export type AdapterStatusRead = () => Promise<AdapterRead>;
 
 export interface AdapterBlock {
@@ -48,7 +37,6 @@ const jsonOrNull = (text: string): unknown => {
   }
 };
 
-/** A read that never reached an answer: past the timeout is unknown, anything else unavailable. */
 function unanswered(err: unknown, service: string, timeoutMs: number): AdapterRead {
   const name = err instanceof Error ? err.name : '';
   if (name === 'TimeoutError' || name === 'AbortError')
@@ -56,7 +44,6 @@ function unanswered(err: unknown, service: string, timeoutMs: number): AdapterRe
   return { kind: 'unavailable', error: `${service} did not answer: ${err instanceof Error ? err.message : String(err)}` };
 }
 
-/** An adapter's refusal, as `callHttpRecord` hands it back: its status and its body as sent. */
 class AdapterRefused extends Error {
   constructor(
     readonly status: number,
@@ -66,10 +53,6 @@ class AdapterRefused extends Error {
   }
 }
 
-/**
- * One adapter's status through its record, signed as svc-edge with that adapter's own read key. A refusal comes back
- * answered with its status and body; a reply the record does not parse comes back with no body, so it reads as unreadable.
- */
 function recordStatusRead(
   record: ProcedureRecord & HttpTransport & { readonly service: 'svc-ws' },
   options: {
@@ -95,14 +78,12 @@ function recordStatusRead(
       return { kind: 'answered', status: 200, body };
     } catch (err) {
       if (err instanceof AdapterRefused) return { kind: 'answered', status: err.status, body: err.body };
-      // A 2xx whose body is not JSON, or not the record's shape: answered, with nothing readable.
       if (err instanceof z.ZodError || err instanceof SyntaxError) return { kind: 'answered', status: 200, body: null };
       return unanswered(err, record.service, timeoutMs);
     }
   };
 }
 
-/** The read when both halves of the configuration are set, else the block naming the first blank key. */
 export function adapterRead(
   url: string | undefined,
   secret: string | undefined,
@@ -122,7 +103,6 @@ export function adapterRead(
 
 export type SbeConsumer = z.output<typeof sbeConsumerSchema>;
 
-/** svc-ws's reply by its record, named fields only (`service` is the record's own literal and is not passed on). */
 function parseSbeStatus(raw: unknown): { codecLinked: boolean; consumers: SbeConsumer[]; asOf: string } | null {
   const read = WS_SBE_CONSUMERS.output.safeParse(raw);
   if (!read.success) return null;

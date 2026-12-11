@@ -1,13 +1,3 @@
-/**
- * market.commerce purchase → identity affiliate accrue (producer caller).
- *
- * Accrual never moves value. Purchase already posted `marketPurchase`
- * into `houseFees('market')`. This port claims commission rows under owner rate law.
- *
- * MUST NOT fail the purchase: 412 unpublished rates and identity-down are
- * swallowed. Never invent rates. Never unwind the ledger post.
- */
-
 import { formatAmount, mulBps, type Amount } from '@intafaced/ledger-client';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -26,9 +16,7 @@ export interface AffiliateAccruePort {
 }
 
 export class NoopAffiliateAccrue implements AffiliateAccruePort {
-  async accrueMarketFee(): Promise<void> {
-    /* tests / stacks without IDENTITY_URL */
-  }
+  async accrueMarketFee(): Promise<void> {}
 }
 
 export type AffiliateLegAfterMarketPurchaseInput = {
@@ -39,7 +27,6 @@ export type AffiliateLegAfterMarketPurchaseInput = {
   readonly feeAsset: string;
 };
 
-/** Skip zero house fees — nothing to share. Floor matches recipes.marketPurchase. */
 export function affiliateLegAfterMarketPurchase(input: AffiliateLegAfterMarketPurchaseInput): AffiliateMarketFeeLeg[] {
   const feeAmount = mulBps(input.snapshotPrice, input.snapshotBps, 'floor');
   if (feeAmount <= 0n) return [];
@@ -53,14 +40,11 @@ export function affiliateLegAfterMarketPurchase(input: AffiliateLegAfterMarketPu
   ];
 }
 
-/** Awaited after ledger post; never throws (purchase already posted). */
 export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: readonly AffiliateMarketFeeLeg[]): Promise<void> {
   for (const leg of legs) {
     try {
       await port.accrueMarketFee(leg);
-    } catch {
-      /* identity down / 5xx / timeout — do not unwind marketPurchase */
-    }
+    } catch {}
   }
 }
 
@@ -69,7 +53,6 @@ const FETCH_MS = 2_000;
 export function createAffiliateAccrueClient(
   baseUrl: string,
   internalSecret: string,
-  /** svc-market's own key. With it the call is key-signed for svc-identity; `dual` also sends the shared-secret form. */
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
 ): AffiliateAccruePort {
   const url = `${baseUrl.replace(/\/$/, '')}${AFFILIATE_PRODUCER_PATH}`;

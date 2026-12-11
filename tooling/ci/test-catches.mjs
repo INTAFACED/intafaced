@@ -1,36 +1,4 @@
 #!/usr/bin/env node
-/**
- * TEST CATCHES — each test file's last real catch, read from GitHub, so which tests stay is data, not judgment.
- *
- * The owner's rule on which tests stay (project-state row d76, Nino 8 Dec 2026): a test stays only if, in the last 90
- * days, it failed in CI on a change that was then fixed (it caught a real bug), or it is the regression test of a bug
- * fixed in that window. Every other test may be deleted, money, custody, sign-in and permission tests included, with
- * nothing to replace it. Never to get green: a failing test is fixed or its failure explained, not removed. Journey tests
- * keep every protection. This script writes the list the CI review reads in the diff (REVIEW.md, the d76 entry).
- *
- * A catch is one of:
- *   caught      a test file failed in a CI run of a pull request's head (a failed check run of the workflow: vitest's
- *               annotation of the file, or a node:test `test at <file>` line in the job's log), on a head where no
- *               run of the workflow passed (a re-run that passed is a flake, not a catch), and the pull request was
- *               then merged (it was fixed). A failure main's base-failures excused ("Excused: main fails it too") and
- *               nobody held is main's, not this change's, and is not counted. Main's own failures are not read: a
- *               break on main that was fixed has its fix pull request, counted below.
- *   regression  a test file the merged fix of a bug added, or added a test case to (`it(`/`test(`), read from its squash
- *               commit on main: a pull request that closes an issue labelled bug, regression or main-unknown-red.
- * Runs older than GitHub keeps (90 days for logs) read as nothing, never as a catch. A file renamed since its catch is
- * listed under its old name; `free` carries it to the names the file has had since. The list is a lower bound: a test it misses (red on main and fixed later, or fixed by an
- * unlabelled pull request) still stays when that evidence is shown (REVIEW.md, the d76 entry).
- *
- *   node tooling/ci/test-catches.mjs --repo <owner/name> [--workflow ci.yml] [--days 90] [--now <iso>] [--cache <dir>]
- *        --out <file.json>
- *   node tooling/ci/test-catches.mjs free --list <file.json> [--skip <paths file>]
- *        the test files in this checkout the list frees: not caught, not a regression test, not a journey test
- *        (`*.pw.mjs`, or a file whose tests are titled for a journey step `J-<id> #<n>`). Prints one path a line.
- *
- * Reads through the `gh` CLI (its own sign-in, or GH_TOKEN in CI): REST for runs and node:test job logs (only a job
- * whose failed step runs tests), GraphQL for merged pull requests and the failed check runs' annotations in batches;
- * the fixes' patches from git (`--git <dir>`, a checkout of the repository with origin/main fetched, default `.`).
- */
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -53,10 +21,6 @@ const noColour = (line) =>
     .map((part, i) => (i ? part.replace(/^\[[0-9;]*m/, '') : part))
     .join('');
 
-/**
- * The test files a job log names as failed: node:test's `test at <file>:<line>:<col>` (spec and dot reporters), or the
- * `location:` of a TAP `not ok` (the tap reporter).
- */
 export function failedInLog(log) {
   const files = new Set();
   let notOk = false;
@@ -71,10 +35,6 @@ export function failedInLog(log) {
   return [...files];
 }
 
-/**
- * The test files one failed check run's annotations name: vitest's annotation path, less any that base-failures
- * excused (main fails it too) and did not hold. `ann`: [{ path, title, message }].
- */
 export function failedInAnnotations(ann) {
   const named = (a) => /› (\S+) ›/.exec(a.message ?? '')?.[1];
   const excused = new Set(
@@ -95,20 +55,12 @@ export function failedInAnnotations(ann) {
   return [...files];
 }
 
-/** GitHub's cap on error annotations a step keeps. */
 export const ANNOTATIONS_CAP = 10;
 
-/**
- * The cases one failed check run's annotations name, by file: vitest's annotation title is `<file in its package> >
- * <describe> > <case>`, so its case is what follows the first ` > `. A file the annotations name with no case (a suite
- * that failed to load) maps to null: the whole file caught it. Excused files are left out as in failedInAnnotations.
- */
 export function casesInAnnotations(ann) {
   const files = new Set(failedInAnnotations(ann));
   const out = new Map();
   for (const f of files) out.set(f, null);
-  // GitHub keeps at most 10 error annotations a step, and the query reads 50: at either cap the run's failed cases may
-  // be cut short, so none of its files is cut down to the cases it shows (the CI review of 4531cbd9a0).
   if (ann.filter((a) => (a.title ?? '').includes(' > ')).length >= ANNOTATIONS_CAP || ann.length >= 50) return out;
   const named = new Map();
   for (const a of ann) {
@@ -122,10 +74,6 @@ export function casesInAnnotations(ann) {
   return out;
 }
 
-/**
- * The cases a fix's patch (-U0) adds, by file: each added `it('<title>'`/`test('<title>'` line's title. A file the
- * patch creates maps to null (every case in it is the fix's), as does one whose added case title is not a plain string.
- */
 export function casesAdded(patch) {
   const out = new Map();
   let file = null;
@@ -157,10 +105,6 @@ export function casesAdded(patch) {
   return out;
 }
 
-/**
- * Per file, the cases its catches name: the union over every catch of the window, or nothing (the whole file stays)
- * when any catch named none. `found`: [{ file, cases: Set|null }].
- */
 export function casesOf(found) {
   const by = new Map();
   for (const { file, cases } of found) {
@@ -176,7 +120,6 @@ export function casesOf(found) {
   );
 }
 
-/** The newest catch per file, one line each: `<time> <caught|regression> #<pr>[ run <id>][ bug #<issue>]`. */
 export function newest(catches) {
   const out = {};
   for (const c of catches) if (!out[c.file] || out[c.file].at < c.at) out[c.file] = c;
@@ -187,18 +130,12 @@ export function newest(catches) {
   );
 }
 
-/**
- * The list with each catch carried to the names its file has had since: `renames` is `[old, new]` pairs, oldest first
- * (`git log --reverse -M --diff-filter=R --name-status`). The list names a file as it was at its catch, so without this a
- * caught test that moved (customer's screens/ to features/, 9 Dec) would read as freed.
- */
 export function forward(list, renames) {
   const out = { ...list };
   for (const [from, to] of renames) if (out[from] && !out[to]) out[to] = out[from];
   return out;
 }
 
-/** The `[old, new]` pairs of `git log --reverse -M --diff-filter=R --name-status --format=` output. */
 export function renamesOf(log) {
   return String(log)
     .split('\n')
@@ -207,7 +144,6 @@ export function renamesOf(log) {
     .map(([, from, to]) => [from, to]);
 }
 
-/** Which test files a list frees: every test file not in it, never a journey test. `read(path)` gives a file's text. */
 export function freed(files, list, read, skip = new Set()) {
   return files.filter((f) => TEST_FILE.test(f) && !JOURNEY_FILE.test(f) && !list[f] && !skip.has(f) && !JOURNEY_TITLE.test(read(f)));
 }
@@ -251,7 +187,6 @@ async function pool(items, n, fn) {
   return out;
 }
 
-/** The workflow's runs created in [from, to), split until each window holds under 1000 (the API's cap per query). */
 async function runsIn(repo, workflow, from, to, status, opt) {
   const range = `${new Date(from).toISOString()}..${new Date(to - 1000).toISOString()}`;
   const head = JSON.parse(
@@ -294,7 +229,6 @@ const MERGED_Q = `query($q: String!, $after: String) { search(type: ISSUE, query
   nodes { ... on PullRequest { number mergedAt headRefName
     closingIssuesReferences(first: 5) { nodes { number labels(first: 10) { nodes { name } } } } } } } }`;
 
-/** Merged pull requests in [from, to), by day (search answers at most 1000: a day that reaches it is an error). */
 async function mergedPrs(repo, from, to, opt) {
   const out = [];
   for (let a = from; a < to; a += DAY) {
@@ -328,7 +262,7 @@ const SUITES_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckSuite {
 const ANNOTATIONS_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckRun { annotations(first: 50) { nodes { path title message } } } } }`;
 const STEPS_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckRun { steps(first: 50) { nodes { name conclusion } } } } }`;
 
-/** `query` over `ids` in batches of `size`, each answer's nodes in order; a batch GitHub times out on (502) is halved. */
+/** External: GitHub times out a large batch with a 502. */
 async function nodesOf(query, ids, size, opt, tag) {
   const out = [];
   const one = async (batch) => {
@@ -353,7 +287,6 @@ async function nodesOf(query, ids, size, opt, tag) {
   return out;
 }
 
-/** Each merged pull request's squash commit on main's first-parent line, by the `(#<n>)` its subject ends with. */
 export function mergeCommits(git) {
   const out = new Map();
   for (const l of git(['log', '--first-parent', '--format=%H %s', 'origin/main']).split('\n')) {
@@ -363,7 +296,6 @@ export function mergeCommits(git) {
   return out;
 }
 
-/** The test files a commit's patch (-U0) adds, or adds a test case to (`it(`, `test(`, their `.each`/`.only` forms). */
 export function testsAdded(patch) {
   const out = new Set();
   let file = null;
@@ -504,11 +436,7 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       bugFixes: fixes.length,
       bugFixesUnread: unread,
     },
-    // A file gone from main since its catch decides nothing (a service removed since); one renamed since is listed under
-    // its name now too, so the filter keeps it (customer's screens/ to features/ move).
     catches: Object.fromEntries(Object.entries(forward(newest(catches), renames)).filter(([f]) => have.has(f))),
-    // The cases of a listed file that caught or that a fix added (vitest's names, `<describe> > <case>`, or a case's
-    // own title): the rest of that file may go (REVIEW.md's 2026-12-08 entry). A file not here stays whole.
     cases: Object.fromEntries(Object.entries(forward(casesOf(found), renames)).filter(([f]) => have.has(f))),
   };
 }

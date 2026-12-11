@@ -1,9 +1,3 @@
-/**
- * J-charts-desk-09 #2: a price alert is evaluated against the price the person chose (bid, ask, last, or the mark). A side the
- * ticker does not carry refuses `notify.price_source_unavailable` and never falls back to another side. The sweep reads every
- * side a market's alerts need in one call, and a port that cannot name a side refuses every alert on one.
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -65,7 +59,6 @@ describe('trade ticker MarkSource by side', () => {
   ] as const)('a ticker without %s refuses by code and does not fall back', async (side, ticker) => {
     const { marks } = tradeSource(ticker);
     expect((await marks.quoteBook!(MARKET_ID, [side], NOW)).sides.get(side)).toEqual(REFUSED);
-    // The mark still prices this ticker; only the side asked for is missing.
     expect((await marks.quote(MARKET_ID, NOW)).kind).toBe('ok');
   });
 
@@ -90,24 +83,18 @@ describe('trade ticker MarkSource by side', () => {
     const { marks, tickerReads } = tradeSource({ bid: '99', ask: '101.5', last: '100.25' });
     const book = await marks.quoteBook!(MARKET_ID, ['bid', 'ask', 'last'], NOW);
     expect(tickerReads).toHaveLength(1);
-    // The exact mid of the bid and ask in that body (midDecimalString keeps the half tick).
     expect(book.mark).toEqual({ kind: 'ok', price: '100.25', at: NOW });
     expect([book.sides.get('bid'), book.sides.get('ask'), book.sides.get('last')]).toEqual([
       { kind: 'ok', price: '99', at: NOW },
       { kind: 'ok', price: '101.5', at: NOW },
       { kind: 'ok', price: '100.25', at: NOW },
     ]);
-    // Every call reads afresh: nothing is kept between calls.
     await marks.quote(MARKET_ID, NOW);
     await marks.quoteBook!(MARKET_ID, ['bid'], NOW);
     expect(tickerReads).toHaveLength(3);
   });
 });
 
-/**
- * A live source with a fixed price per side; `null` is a side the book does not have. Records each mark-only call and each
- * `quoteBook` call. `sides: false` builds a port that cannot name a side at all.
- */
 function sidedSource(prices: Record<AlertPriceSource, string | null>, sides = true) {
   const markCalls: number[] = [];
   const sideCalls: (readonly AlertPriceSide[])[] = [];
@@ -158,7 +145,6 @@ describe('sweep by source', () => {
     expect(byId.get(onAsk.id)).toMatchObject({ kind: 'fire', markPrice: '101' });
     expect((await alerts.get('u1', onAsk.id))!.status).toBe('fired');
     expect((await alerts.get('u1', onBid.id))!.status).toBe('active');
-    // One read of the book for the mark and every side the alerts chose, not one per alert or per side.
     expect(markCalls).toHaveLength(0);
     expect(sideCalls).toHaveLength(1);
     expect([...sideCalls[0]!].sort()).toEqual(['ask', 'bid']);
@@ -192,7 +178,6 @@ describe('sweep by source', () => {
   });
 
   it('a port that cannot name a side refuses every alert on one, even when the mark would fire it; mark alerts still evaluate', async () => {
-    // The mark (101) is past 100.5, so a fallback to it would fire the bid alert. It must refuse instead.
     const { alerts, markCalls } = rig({ mark: '101', bid: '99', ask: '101', last: '100' }, false);
     const onBid = await alerts.create(above('bid'), NOW);
     const onMark = await alerts.create(above(), NOW);

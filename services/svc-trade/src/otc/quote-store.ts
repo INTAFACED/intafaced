@@ -1,15 +1,7 @@
-/**
- * Durable OTC quote store (trade.otc residual after in-memory Maps).
- *
- * Same pattern as TWAP parents / copy follows: process Maps lose a promised
- * quote on restart. This keeps the quoted numbers as built — never a new mid,
- * spread, stake, or TTL.
- */
-
 import type { Sql, TransactionSql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { OtcError } from './errors.js';
-import type { BoundOtcFill, OtcQuote, OtcSide } from './rfq.js';
+import { expireOtcQuote, type BoundOtcFill, type OtcQuote, type OtcSide } from './rfq.js';
 import type { OtcCounterpartyMode } from './desk-law.js';
 
 export type OtcQuoteLifecycle = 'open' | 'bound' | 'expired' | 'settled';
@@ -20,17 +12,6 @@ export type OtcStoredQuote =
   | { readonly lifecycle: 'bound'; readonly quote: OtcQuote; readonly bound: BoundOtcFill }
   | { readonly lifecycle: 'settled'; readonly quote: OtcQuote; readonly bound: BoundOtcFill; readonly settledAt: string };
 
-/** Expire must not clobber a bound/settled quote — that would invent a flatten. */
-function refuseRfqExpireOverwrite(lifecycle: OtcQuoteLifecycle): void {
-  if (lifecycle === 'bound' || lifecycle === 'settled') {
-    throw new OtcError(
-      'A bound professional RFQ cannot expire — that would unwind a firm accept into a book fill',
-      'trade.rfq_already_bound',
-    );
-  }
-}
-
-/** A second quote of one request bound: the request already took a provider's price (#5). */
 function refuseSecondAccept(rfqId: string): never {
   throw new OtcError(`Another quote of request ${rfqId} was already accepted`, 'trade.rfq_other_quote_accepted');
 }
@@ -41,9 +22,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 export interface OtcQuoteStore {
   saveOpen(quote: OtcQuote): Promise<void>;
-  /** Every quote of one request, all or none: a request that fails part-way leaves no quote of it open. */
   saveOpenRequest(quotes: readonly OtcQuote[]): Promise<void>;
-  /** Every quote of one request, in the order asked. A quote saved before requests had ids is its own request. */
   listRfq(rfqId: string): Promise<OtcStoredQuote[]>;
   saveExpired(quote: OtcQuote): Promise<void>;
   saveBound(quote: OtcQuote, bound: BoundOtcFill): Promise<void>;
@@ -51,71 +30,6 @@ export interface OtcQuoteStore {
   load(quoteId: string): Promise<OtcStoredQuote | null>;
 }
 
-function quoteFromParts(row: {
-  quoteId: string;
-  userId: string;
-  side: OtcSide;
-  baseAsset: string;
-  quoteAsset: string;
-  qty: string;
-  midPrice: string;
-  quotedPrice: string;
-  midNotional: string;
-  userNotional: string;
-  spreadBps: number;
-  spreadNotional: string;
-  counterparty: OtcCounterpartyMode;
-  counterpartyId: string;
-  createdAt: string;
-  expiresAt: string;
-  rfqId: string | null;
-  rfqSeq: number;
-  makerId: string | null;
-  test: boolean;
-}): OtcQuote {
-  return {
-    quoteId: row.quoteId,
-    userId: row.userId,
-    side: row.side,
-    baseAsset: row.baseAsset,
-    quoteAsset: row.quoteAsset,
-    qty: parseAmount(row.qty),
-    midPrice: parseAmount(row.midPrice),
-    quotedPrice: parseAmount(row.quotedPrice),
-    midNotional: parseAmount(row.midNotional),
-    userNotional: parseAmount(row.userNotional),
-    spreadBps: row.spreadBps,
-    spreadNotional: parseAmount(row.spreadNotional),
-    counterparty: row.counterparty,
-    counterpartyId: row.counterpartyId,
-    createdAt: row.createdAt,
-    expiresAt: row.expiresAt,
-    status: 'open',
-    rfqId: row.rfqId ?? row.quoteId,
-    rfqSeq: row.rfqSeq,
-    makerId: row.makerId,
-    test: row.test,
-  };
-}
-
-function boundFromQuote(quote: OtcQuote, acceptedAt: string, fillPrice: string, fillNotional: string): BoundOtcFill {
-  return {
-    quoteId: quote.quoteId,
-    userId: quote.userId,
-    side: quote.side,
-    baseAsset: quote.baseAsset,
-    quoteAsset: quote.quoteAsset,
-    qty: quote.qty,
-    fillPrice: parseAmount(fillPrice),
-    fillNotional: parseAmount(fillNotional),
-    spreadBps: quote.spreadBps,
-    counterparty: quote.counterparty,
-    counterpartyId: quote.counterpartyId,
-    acceptedAt,
-  };
-}
-
-/** In-memory store for unit tests. Share one instance across two desks to prove restart. */
 export class MemoryOtcQuoteStore implements OtcQuoteStore {
   private readonly byId = new Map<string, OtcStoredQuote>();
 
@@ -129,31 +43,20 @@ export class MemoryOtcQuoteStore implements OtcQuoteStore {
 
   async saveExpired(quote: OtcQuote): Promise<void> {
     const existing = this.byId.get(quote.quoteId);
-    if (existing) refuseRfqExpireOverwrite(existing.lifecycle);
+    if (existing) expireOtcQuote(existing);
     this.byId.set(quote.quoteId, { lifecycle: 'expired', quote: { ...quote } });
   }
 
   async saveBound(quote: OtcQuote, bound: BoundOtcFill): Promise<void> {
-    // The partial unique index of the SQL store, kept here too: one bound or settled quote per request.
     for (const other of this.byId.values()) {
-      if (
-        other.quote.rfqId === quote.rfqId &&
-        other.quote.quoteId !== quote.quoteId &&
-        (other.lifecycle === 'bound' || other.lifecycle === 'settled')
-      ) {
-        refuseSecondAccept(quote.rfqId);
-      }
+      const taken = other.lifecycle === 'bound' || other.lifecycle === 'settled';
+      if (taken && other.quote.rfqId === quote.rfqId && other.quote.quoteId !== quote.quoteId) refuseSecondAccept(quote.rfqId);
     }
     this.byId.set(quote.quoteId, { lifecycle: 'bound', quote: { ...quote }, bound: { ...bound } });
   }
 
   async saveSettled(quote: OtcQuote, bound: BoundOtcFill, settledAt: Date): Promise<void> {
-    this.byId.set(quote.quoteId, {
-      lifecycle: 'settled',
-      quote: { ...quote },
-      bound: { ...bound },
-      settledAt: settledAt.toISOString(),
-    });
+    this.byId.set(quote.quoteId, { lifecycle: 'settled', quote: { ...quote }, bound: { ...bound }, settledAt: settledAt.toISOString() });
   }
 
   async load(quoteId: string): Promise<OtcStoredQuote | null> {
@@ -198,41 +101,49 @@ function iso(value: Date | string): string {
 }
 
 function rowToStored(row: QuoteRow): OtcStoredQuote {
-  const quote = quoteFromParts({
+  const createdAt = iso(row.created_at);
+  const expiresAt = iso(row.expires_at);
+  const quote: OtcQuote = {
     quoteId: row.quote_id,
     userId: row.user_id,
     side: row.side,
     baseAsset: row.base_asset,
     quoteAsset: row.quote_asset,
-    qty: row.qty,
-    midPrice: row.mid_price,
-    quotedPrice: row.quoted_price,
-    midNotional: row.mid_notional,
-    userNotional: row.user_notional,
+    qty: parseAmount(row.qty),
+    midPrice: parseAmount(row.mid_price),
+    quotedPrice: parseAmount(row.quoted_price),
+    midNotional: parseAmount(row.mid_notional),
+    userNotional: parseAmount(row.user_notional),
     spreadBps: Number(row.spread_bps),
-    spreadNotional: row.spread_notional,
+    spreadNotional: parseAmount(row.spread_notional),
     counterparty: row.counterparty,
     counterpartyId: row.counterparty_id,
-    createdAt: iso(row.created_at),
-    expiresAt: iso(row.expires_at),
-    rfqId: row.rfq_id,
+    createdAt,
+    expiresAt,
+    status: 'open',
+    rfqId: row.rfq_id ?? row.quote_id,
     rfqSeq: Number(row.rfq_seq),
     makerId: row.maker_id,
     test: row.test === true,
-  });
-  if (row.lifecycle === 'open') {
-    return { lifecycle: 'open', quote };
-  }
-  if (row.lifecycle === 'expired') {
-    return { lifecycle: 'expired', quote };
-  }
-  if (row.accepted_at == null || row.fill_price == null || row.fill_notional == null) {
-    return { lifecycle: 'open', quote };
-  }
-  const bound = boundFromQuote(quote, iso(row.accepted_at), row.fill_price, row.fill_notional);
-  if (row.lifecycle === 'settled' && row.settled_at != null) {
-    return { lifecycle: 'settled', quote, bound, settledAt: iso(row.settled_at) };
-  }
+  };
+  if (row.lifecycle === 'open' || row.lifecycle === 'expired') return { lifecycle: row.lifecycle, quote };
+  if (row.accepted_at == null || row.fill_price == null || row.fill_notional == null) return { lifecycle: 'open', quote };
+  const acceptedAt = iso(row.accepted_at);
+  const bound: BoundOtcFill = {
+    quoteId: quote.quoteId,
+    userId: quote.userId,
+    side: quote.side,
+    baseAsset: quote.baseAsset,
+    quoteAsset: quote.quoteAsset,
+    qty: quote.qty,
+    fillPrice: parseAmount(row.fill_price),
+    fillNotional: parseAmount(row.fill_notional),
+    spreadBps: quote.spreadBps,
+    counterparty: quote.counterparty,
+    counterpartyId: quote.counterpartyId,
+    acceptedAt,
+  };
+  if (row.lifecycle === 'settled' && row.settled_at != null) return { lifecycle: 'settled', quote, bound, settledAt: iso(row.settled_at) };
   return { lifecycle: 'bound', quote, bound };
 }
 
@@ -240,12 +151,12 @@ export class SqlOtcQuoteStore implements OtcQuoteStore {
   constructor(private readonly sql: Sql) {}
 
   async saveOpen(quote: OtcQuote): Promise<void> {
-    await this.upsert(quote, 'open', null, null, null, null);
+    await this.upsert(quote, 'open');
   }
 
   async saveOpenRequest(quotes: readonly OtcQuote[]): Promise<void> {
     await this.sql.begin(async (tx) => {
-      for (const quote of quotes) await this.upsert(quote, 'open', null, null, null, null, tx);
+      for (const quote of quotes) await this.upsert(quote, 'open', null, null, tx);
     });
   }
 
@@ -264,48 +175,33 @@ export class SqlOtcQuoteStore implements OtcQuoteStore {
     `;
     if (updated[0]) return;
     const existing = await this.load(quote.quoteId);
-    if (existing) refuseRfqExpireOverwrite(existing.lifecycle);
-    await this.upsert(quote, 'expired', null, null, null, null);
+    if (existing) expireOtcQuote(existing);
+    await this.upsert(quote, 'expired');
   }
 
   async saveBound(quote: OtcQuote, bound: BoundOtcFill): Promise<void> {
     try {
-      await this.upsert(quote, 'bound', bound.acceptedAt, formatAmount(bound.fillPrice), formatAmount(bound.fillNotional), null);
+      await this.upsert(quote, 'bound', bound);
     } catch (err) {
-      // otc_desk_quotes_one_accept_per_rfq_ux: a sibling quote of this request was bound first.
       if (isUniqueViolation(err)) refuseSecondAccept(quote.rfqId);
       throw err;
     }
   }
 
   async saveSettled(quote: OtcQuote, bound: BoundOtcFill, settledAt: Date): Promise<void> {
-    await this.upsert(
-      quote,
-      'settled',
-      bound.acceptedAt,
-      formatAmount(bound.fillPrice),
-      formatAmount(bound.fillNotional),
-      settledAt.toISOString(),
-    );
+    await this.upsert(quote, 'settled', bound, settledAt.toISOString());
   }
 
   async load(quoteId: string): Promise<OtcStoredQuote | null> {
-    const rows = await this.sql<QuoteRow[]>`
-      SELECT
-        quote_id, user_id, lifecycle, side, base_asset, quote_asset,
-        qty::text, mid_price::text, quoted_price::text, mid_notional::text,
-        user_notional::text, spread_bps, spread_notional::text,
-        counterparty, counterparty_id, created_at, expires_at,
-        accepted_at, fill_price::text, fill_notional::text, settled_at,
-        rfq_id, rfq_seq, maker_id, test
-      FROM otc_desk_quotes
-      WHERE quote_id = ${quoteId}
-    `;
-    if (!rows[0]) return null;
-    return rowToStored(rows[0]);
+    const rows = await this.select(this.sql`quote_id = ${quoteId}`);
+    return rows[0] ?? null;
   }
 
   async listRfq(rfqId: string): Promise<OtcStoredQuote[]> {
+    return this.select(this.sql`rfq_id = ${rfqId} OR (rfq_id IS NULL AND quote_id = ${rfqId})`);
+  }
+
+  private async select(where: ReturnType<Sql>): Promise<OtcStoredQuote[]> {
     const rows = await this.sql<QuoteRow[]>`
       SELECT
         quote_id, user_id, lifecycle, side, base_asset, quote_asset,
@@ -315,7 +211,7 @@ export class SqlOtcQuoteStore implements OtcQuoteStore {
         accepted_at, fill_price::text, fill_notional::text, settled_at,
         rfq_id, rfq_seq, maker_id, test
       FROM otc_desk_quotes
-      WHERE rfq_id = ${rfqId} OR (rfq_id IS NULL AND quote_id = ${rfqId})
+      WHERE ${where}
       ORDER BY rfq_seq, quote_id
     `;
     return rows.map(rowToStored);
@@ -324,10 +220,8 @@ export class SqlOtcQuoteStore implements OtcQuoteStore {
   private async upsert(
     quote: OtcQuote,
     lifecycle: OtcQuoteLifecycle,
-    acceptedAt: string | null,
-    fillPrice: string | null,
-    fillNotional: string | null,
-    settledAt: string | null,
+    bound: BoundOtcFill | null = null,
+    settledAt: string | null = null,
     sql: Sql | TransactionSql = this.sql,
   ): Promise<void> {
     await sql`
@@ -355,9 +249,9 @@ export class SqlOtcQuoteStore implements OtcQuoteStore {
         ${quote.counterpartyId},
         ${quote.createdAt},
         ${quote.expiresAt},
-        ${acceptedAt},
-        ${fillPrice},
-        ${fillNotional},
+        ${bound?.acceptedAt ?? null},
+        ${bound ? formatAmount(bound.fillPrice) : null},
+        ${bound ? formatAmount(bound.fillNotional) : null},
         ${settledAt},
         now(),
         ${quote.rfqId},

@@ -1,26 +1,12 @@
-/**
- * The follower's own copy rules (CB-copy-05, CB-copy-06; J-copy-bots-otc-02 #1 to #3): how each copy is sized, the most
- * per contract, the most per owner day, and the owner's minimum investment.
- *
- * Limits, never money: nothing here posts or holds. The caps limit new mirrors only (a buy, which opens); a leader's
- * close still runs down what was copied. Every check runs in our policy before the copy is placed under the follower's
- * permission. A blank owner value refuses with a typed error; it never becomes a default.
- */
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
 
-/** The sizing modes a follow may ask for. Only fixed amount and smart sync are offered. */
 const COPY_SIZING_MODES = ['fixed_amount', 'smart_sync', 'multiplier'] as const;
 export type CopySizingModeInput = (typeof COPY_SIZING_MODES)[number];
 export type CopySizingMode = Exclude<CopySizingModeInput, 'multiplier'>;
 
-/**
- * Smart sync sizes each copy as the leader's order scaled by the follower's total over the leader's own balance in the
- * quote asset, both read when the follow starts and kept with it, so a copy's size never depends on a later reading.
- */
 export type CopySmartSync = { readonly followerTotal: Amount; readonly leaderEquity: Amount };
 
-/** The mode a follow asked for; multiplier is refused (the owner has not decided it). Omitted means fixed amount. */
 export function parseCopySizingMode(raw: string | null | undefined): CopySizingMode {
   const mode = raw === undefined || raw === null || raw === '' ? 'fixed_amount' : raw;
   if (mode === 'multiplier') {
@@ -32,7 +18,6 @@ export function parseCopySizingMode(raw: string | null | undefined): CopySizingM
   return mode;
 }
 
-/** The smart-sync ratio from the two readings. A leader with nothing in the quote asset can't be synced to. */
 export function copySmartSyncFrom(followerTotal: Amount, leaderEquity: Amount): CopySmartSync {
   if (leaderEquity <= 0n) {
     throw new CopyError(
@@ -43,7 +28,6 @@ export function copySmartSyncFrom(followerTotal: Amount, leaderEquity: Amount): 
   return { followerTotal, leaderEquity };
 }
 
-/** An optional positive cap: blank (or omitted) means not set. */
 export function parseOptionalCopyCap(raw: string | null | undefined, label: string): Amount | undefined {
   if (raw === undefined || raw === null) return undefined;
   const trimmed = String(raw).trim();
@@ -58,10 +42,6 @@ export function parseOptionalCopyCap(raw: string | null | undefined, label: stri
   return amount;
 }
 
-/**
- * The owner's minimum investment (`TRADE_COPY_MIN_INVESTMENT`, in the quote asset). Blank is unpublished: every follow
- * refuses with `trade.copy_min_not_set`.
- */
 export type CopyMinInvestment = { readonly published: true; readonly amount: Amount } | { readonly published: false };
 
 export function parseCopyMinInvestment(raw: string | undefined): CopyMinInvestment {
@@ -89,10 +69,6 @@ export function assertCopyMinInvestment(min: CopyMinInvestment, total: Amount, a
   }
 }
 
-/**
- * The owner day (`TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES`): a day starts at local midnight for that offset from UTC.
- * Blank is unset: a daily cap then can't be counted, so a follow with one refuses (`trade.copy_day_not_set`).
- */
 export type CopyOwnerDay = { readonly published: true; readonly offsetMinutes: number } | { readonly published: false };
 
 export function parseCopyOwnerDay(raw: string | undefined): CopyOwnerDay {
@@ -106,7 +82,6 @@ export function parseCopyOwnerDay(raw: string | undefined): CopyOwnerDay {
   return { published: true, offsetMinutes };
 }
 
-/** The owner day `now` falls in: its start and the next day's start. */
 export function copyOwnerDay(day: CopyOwnerDay, now: Date): { start: Date; next: Date } {
   if (!day.published) {
     throw new CopyError('The platform hasn’t set when a copy day starts, so a daily cap can’t be counted.', 'trade.copy_day_not_set');
@@ -118,7 +93,6 @@ export function copyOwnerDay(day: CopyOwnerDay, now: Date): { start: Date; next:
   return { start, next: new Date(start.getTime() + 86_400_000) };
 }
 
-/** What a new copy would add on top of what this follow already copied: the per-contract and the daily cap. */
 export function assertCopyCaps(input: {
   readonly notional: Amount;
   readonly maxPerMarket?: Amount;

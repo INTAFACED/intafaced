@@ -1,6 +1,3 @@
-//! The durable snapshot (#11465): at the owner's cadence the engine writes its whole state beside the file journal and
-//! cuts the journal there, so a cold start reads the snapshot and replays only the records after it. Boot time and its
-//! memory peak then grow with the open book, not with the history.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -85,7 +82,6 @@ fn a_cold_start_reads_the_snapshot_and_replays_only_the_records_after_it() {
         assert_eq!(live.journal().len(), 5, "five inputs journalled");
         live.serialize()
     };
-    // The snapshot after the fourth record took everything before it: the file keeps only the fifth.
     assert_eq!(
         lines(&path),
         1,
@@ -144,15 +140,11 @@ fn the_record_after_a_cut_takes_the_next_seq_and_the_snapshot_sits_beside_the_jo
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A crash after the snapshot is renamed into place and before the journal is cut leaves records the snapshot already
-/// holds: the next open drops them, and nothing is replayed twice.
 #[test]
 fn a_crash_between_the_snapshot_and_the_cut_replays_nothing_twice() {
     let dir = temp_dir("matching-snapshot-crash-");
     let cut = dir.join("cut.ndjson");
     let books = submit_five(&cut, 2);
-    // The same five inputs at the same clock, never cut: the journal as it stood before the cut, with the snapshot the
-    // cut run published beside it.
     let whole = dir.join("whole.ndjson");
     assert_eq!(submit_five(&whole, 0), books);
     assert_eq!(seqs(&whole), vec![1, 2, 3, 4, 5]);
@@ -186,7 +178,6 @@ fn a_journal_that_does_not_run_on_from_its_snapshot_refuses_the_open() {
     let dir = temp_dir("matching-snapshot-gap-");
     let path = dir.join("engine.ndjson");
     submit_five(&path, 2);
-    // The snapshot holds 4 records; the journal claims to start at 6.
     let line = fs::read_to_string(&path)
         .unwrap()
         .replace("\"seq\":5", "\"seq\":6");
@@ -212,7 +203,6 @@ fn a_snapshot_of_another_format_refuses_the_cold_start() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A bus that refuses its first publish, then takes every one.
 #[derive(Clone, Default)]
 struct FailsOnce(Arc<AtomicUsize>);
 
@@ -226,8 +216,6 @@ impl EventBus for FailsOnce {
     }
 }
 
-/// An input whose event was never announced is announced again by the cold start that replays it: no snapshot may cut
-/// it away before a cold start has.
 #[test]
 fn no_cut_while_an_input_is_owed_its_announcement() {
     let dir = temp_dir("matching-snapshot-owed-");
@@ -266,7 +254,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
     assert_eq!(seqs(&path), vec![1, 2, 3, 4], "nothing cut");
     assert!(!snapshot_of(&path).exists());
 
-    // The cold start announces the first order again; from then on the cadence cuts.
     let mut cold = MatchingEngine::new(EngineParts {
         journal: Box::new(FileJournal::open(&path).unwrap()),
         bus: Box::new(MemoryEventBus::default()),
@@ -308,9 +295,6 @@ fn accepted(engine: &mut MatchingEngine, market: &str, o: &EngineOrder) {
     assert!(r.accepted, "{} on {market}: {:?}", o.order_id, r.rejected);
 }
 
-/// Every layer's rows a snapshot must carry, live at once: a bracket entry still waiting and one part traded, a trailing
-/// stop walked by a mark, a resting option and an open option position, a resting combo, an iceberg, positions and a
-/// client order id claim. A cold start from a snapshot after any record rebuilds them as a whole replay does.
 #[test]
 fn a_snapshot_carries_every_layer_s_rows() {
     let mut live = MatchingEngine::new(EngineParts {
@@ -325,7 +309,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     });
     let amount = |s: &str| parse_amount(s).unwrap();
 
-    // Brackets: one entry waiting, one entry part traded.
     for (entry, tp, sl, qty) in [
         (
             "b1000000-0000-4000-8000-000000000001",
@@ -360,7 +343,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
         ),
     );
 
-    // A trailing stop, walked by a mark.
     let mut ts = EngineOrder::new(
         "c1000000-0000-4000-8000-000000000001",
         "desk",
@@ -375,7 +357,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     accepted(&mut live, "TRL", &ts);
     assert!(live.mark_trailing_stops("TRL", "104").unwrap().accepted);
 
-    // Options: one resting, one position open.
     let opt = |id: &str, account: &str, side: Side, qty: &str| {
         let mut o = lim(id, account, side, qty, "5");
         o.strike = Opt::Some(amount("100"));
@@ -403,7 +384,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
         ),
     );
 
-    // A resting combo.
     let mut combo = lim(
         "e1000000-0000-4000-8000-000000000001",
         "desk",
@@ -428,7 +408,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     ]);
     accepted(&mut live, "CMB", &combo);
 
-    // An iceberg partly taken, and a client order id claimed.
     let mut ice = lim(
         "f1000000-0000-4000-8000-000000000001",
         "maker",
@@ -498,8 +477,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     assert!(records >= 10, "{records}");
 }
 
-/// A cut that fails leaves the journal whole and the next cadence tries again (#11505): `/health` counts each failed cut
-/// since the start and carries the last one's error, so a cut that keeps failing is seen, not only a journal that grows.
 #[test]
 fn a_cut_that_fails_is_counted_on_health_with_its_error() {
     let dir = temp_dir("matching-snapshot-failed-cut-");
@@ -512,7 +489,6 @@ fn a_cut_that_fails_is_counted_on_health_with_its_error() {
         None,
         "no failed cut, nothing said"
     );
-    // A directory where the snapshot is published: the rename over it fails, so the cut never happens.
     fs::create_dir_all(snapshot_of(&path).join("blocked")).unwrap();
     for (i, price) in ["100", "101", "102", "103"].iter().enumerate() {
         let id = format!("1111111{i}-1111-4111-8111-111111111111");

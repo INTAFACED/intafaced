@@ -1,15 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-bank `convertCash.*`: the partner's cash leg of a cash-through-a-coin convert (J-cex-spot-11 #11; row d115). The
- * partner that holds a person's cash sells them the venue's quote coin for it and pays the coin into their own venue
- * account; the second leg is the venue order their wallet signs. svc-trade asks these as the person, passing on the
- * edge-signed principal of the person's own Convert request, so svc-bank's own scope and verification gates decide. Every
- * figure is the partner's; INTAFACED's ledger posts nothing. svc-bank mounts them in `router.ts`; svc-trade calls them from
- * `src/convert/cash-leg-client.ts`.
- */
-
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string (max 18dp)');
 const cash = z.string().regex(/^[A-Z]{3}$/);
 const coin = z.string().regex(/^[A-Z0-9]{2,16}$/);
@@ -19,9 +10,7 @@ export const bankCashLegOfferSchema = z
   .object({
     cash,
     coin,
-    /** The coins one unit of `cash` buys, as the partner gives it. */
     rate: amount,
-    /** The person's cash the partner says can move now; null when it gives no figure. */
     available: amount.nullable(),
     asOf: z.string(),
     label: z.string(),
@@ -32,7 +21,6 @@ export const bankCashLegOfferSchema = z
 export const bankCashLegOffersSchema = z
   .object({
     offers: z.array(bankCashLegOfferSchema),
-    /** Why nothing is offered, when nothing is. */
     reason: z.string().nullable(),
   })
   .strict();
@@ -47,7 +35,6 @@ export const bankCashLegSchema = z
     delivered: amount,
     rate: amount,
     venue: z.object({ venueId: z.string().min(1), owner: z.string().min(1) }).strict(),
-    /** `sending`: the cash is taken and the coin not yet paid out; asking again under the key pays it once. */
     state: z.enum(['sending', 'delivered']),
     moveId: z.string(),
     movedAt: z.string(),
@@ -74,7 +61,6 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** What cash the partner converts to a coin for this person now, with its rate and the cash it says can move. */
 export const BANK_CASH_LEG_OFFERS = defineProcedure({
   ...base,
   name: 'bank.convertCash.offers',
@@ -90,13 +76,11 @@ export const BANK_CASH_LEG_OFFERS = defineProcedure({
   ],
 });
 
-/** The cash leg under its key: the person's cash for the coin, paid into their own venue account, once per key. */
 export const BANK_CASH_LEG_CARRY = defineProcedure({
   ...base,
   name: 'bank.convertCash.carry',
   kind: 'mutation',
   path: 'convertCash.carry',
-  // A bank gate keeps the full verification level (BUILDER: "every bank gate keeps the full verification level").
   access: { caller: 'scope', scope: 'bank:write', module: 'bank', tier: 'full' },
   refusals: refuse(
     'bank.cash_leg_not_offered',
@@ -115,7 +99,6 @@ export const BANK_CASH_LEG_CARRY = defineProcedure({
       cash,
       coin,
       spend: amount,
-      /** The least coin the second leg was priced with. */
       least: amount,
       venue: z.object({ venueId: z.string().min(1).max(64), owner: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }).strict(),
     })
@@ -140,7 +123,6 @@ export const BANK_CASH_LEG_CARRY = defineProcedure({
   ],
 });
 
-/** The person's cash leg under `key` as the partner records it; null when it made none. */
 export const BANK_CASH_LEG_READ = defineProcedure({
   ...base,
   name: 'bank.convertCash.leg',

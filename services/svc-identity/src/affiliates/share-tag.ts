@@ -1,16 +1,3 @@
-/**
- * Signed share tags (RC-campaigns-06, J-campaigns-05 #2).
- *
- * A tag is `<token>.<surface>.<signature>`: the referrer's live share token, the surface the link was shared from, and an
- * HMAC-SHA256 of the first two under the service's own key (`IDENTITY_SHARE_TAG_KEY`). The surface travels inside the
- * signature, so nobody can move visits from one surface to another by editing the link. The signature is compared in
- * constant time and the key is never shown. A blank key refuses making a tag (`share.key_unset`) and refuses reading one,
- * since an unsigned tag proves nothing.
- *
- * The public door that counts a tag's visit is limited per IP by an owner value (`IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE`);
- * a blank one keeps that door shut (`share.rate_unset`). The window is process-local: a per-instance bound, not a quota.
- */
-
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { SHARE_SURFACES, SESSION_KEY_PATTERN } from '@intafaced/contracts/identity-call-schemas';
 
@@ -25,7 +12,6 @@ function isShareSurface(value: string): value is ShareSurface {
   return (SHARE_SURFACES as readonly string[]).includes(value);
 }
 
-/** The signing key, parsed at start. Blank stays undefined (tags refuse by name); one shorter than 32 stops the service. */
 export function parseShareTagKey(raw: string | undefined): string | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -33,7 +19,6 @@ export function parseShareTagKey(raw: string | undefined): string | undefined {
   return value;
 }
 
-/** The owner's per-IP visit limit for the public tag door, per minute. Blank stays undefined; malformed stops the service. */
 export function parseShareTagHitsPerIpMinute(raw: string | undefined): number | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -51,10 +36,6 @@ export function signShareTag(key: string, token: string, surface: ShareSurface):
   return `${token}.${surface}.${signature(key, token, surface)}`;
 }
 
-/**
- * The token and surface of a well-formed tag whose signature holds under `key`, or null for anything else: a wrong shape,
- * an unknown surface, an edited token or surface, or another key's signature. Callers refuse null as `share.tag_invalid`.
- */
 export function verifyShareTag(key: string, tag: string): { token: string; surface: ShareSurface } | null {
   const parts = tag.split('.');
   if (parts.length !== 3) return null;
@@ -66,14 +47,8 @@ export function verifyShareTag(key: string, tag: string): { token: string; surfa
   return { token, surface };
 }
 
-/** Most distinct addresses one window tracks; a new address past it is refused until the next minute. */
 const WINDOW_MAX_ADDRESSES = 50_000;
 
-/**
- * A fixed one-minute window per IP. `take` answers whether this visit is inside the owner's limit. The whole map is
- * dropped when the minute turns, and it never holds more than WINDOW_MAX_ADDRESSES, so a flood of addresses costs
- * bounded memory and constant time per visit.
- */
 export class IpMinuteWindow {
   private minute = Number.NaN;
   private readonly counts = new Map<string, number>();

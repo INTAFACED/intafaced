@@ -2,10 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { RelaySendStore, RelaySendTake } from './relay-cap.js';
 
-/**
- * Postgres `RelaySendStore` over `protocol.pq_relay_sends` (20261206120000). The business key is the primary key, and each
- * take holds the day's advisory lock, so two sends at once never both take the day's or one person's last place.
- */
 const TakeCountsRow = z.object({ n: z.number().int(), person_n: z.number().int(), already: z.boolean() });
 
 export class PostgresRelaySendStore implements RelaySendStore {

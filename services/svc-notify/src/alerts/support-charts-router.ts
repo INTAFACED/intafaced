@@ -10,16 +10,6 @@ import { router, serviceProcedureFor, TRPCError } from '@intafaced/contracts/trp
 import { AlertLimitError, type AlertService } from './service.js';
 import { NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET } from './trigger-log.js';
 
-/**
- * `supportCharts.alerts`: one account's price alerts and their trigger history, for svc-support's ticket lookup
- * (C-ops-03 (a), J-charts-desk-19 #1). `serviceProcedureFor(SUPPORT_CHARTS_READERS)` admits svc-support alone: a customer
- * principal never reaches it, so no one reads another person's alerts here. svc-support names the account from its
- * ticket and writes the audit row before it asks.
- *
- * Read-only. A mutation only so the call is POST and its exact body is signed, as the guest verification door's `get`.
- * The alert's webhook address and channel choice stay out: the desk does not need them. A trigger log the owner has not
- * given a retention reads `unread`, never an empty history.
- */
 export async function supportChartsAlertsOf(
   alerts: AlertService,
   userId: string,

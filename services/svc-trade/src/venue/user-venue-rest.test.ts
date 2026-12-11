@@ -36,11 +36,9 @@ afterEach(async () => app?.close());
 
 async function mount(door: UserVenueDoor | null, slippageCapBps: number | null = null, verified = true) {
   app = Fastify();
-  // One door behind the router, as a deployment with one venue has it.
   const router = door ? new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() }) : null;
   attachUserVenueRoutes(app, router, {
     requirePrincipal: () => USER,
-    // Unverified: the trade jurisdiction refuses as private-rest's does (denied.kyc_required, 403).
     requireTradeJurisdiction: (_req, reply) => {
       if (verified) return true;
       void reply.code(403).send({ code: 'PermissionDenied', message: 'TEST not verified', intafacedCode: 'denied.kyc_required' });
@@ -78,9 +76,7 @@ function doorDeps(
     },
     builder,
     slippageCapBps,
-    // A labelled TEST spread limit, wide of the TEST simulator's ladder.
     spreadLimitBps: 100,
-    // A labelled TEST close tolerance: 10%, so a reduce-only close is priced.
     closeSlippageBps: 1000,
     now: () => new Date(),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP', 'XAU-PERP', 'XSTK-PERP', 'XSTD-PERP'])),
@@ -103,16 +99,13 @@ describe('/api/v1/venue/*', () => {
       });
       await app.ready();
     };
-    // No trade:read scope: refused before the desk.
     await mountAs({ ...USER, scopes: [] } as Principal, true);
     expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).statusCode).toBe(403);
     await app.close();
-    // Refused by the trade jurisdiction: not on the desk either.
     await mountAs(USER, false);
     expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).json().intafacedCode).toBe('denied.kyc_required');
     expect(touched).toEqual([]);
     await app.close();
-    // Admitted (the door off answers after admission): on the desk.
     await mountAs(USER, true);
     expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).json().intafacedCode).toBe('trade.user_venue_off');
     expect(touched).toEqual([USER.userId]);
@@ -161,7 +154,6 @@ describe('/api/v1/venue/*', () => {
       label: 'TEST',
       chainId: 84532,
       builder: null,
-      // The in-process simulator names no chain it pays a withdrawal on.
       withdrawalChainId: null,
     });
     const intent = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
@@ -215,7 +207,6 @@ describe('/api/v1/venue/*', () => {
       payload: { actionKey, signature: { digest: prepared.digest, signature, signedBy: mine } },
     });
     expect(sub.json().outcome).toMatchObject({ definite: true, accepted: true });
-    // A second one prepared and never signed: nothing reached the venue, so nothing is listed for it.
     expect((await prepare(2)).statusCode).toBe(200);
 
     const list = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
@@ -223,12 +214,10 @@ describe('/api/v1/venue/*', () => {
     const one = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals/${prepared.nonce}?owner=${mine}` });
     expect(list.json().venueId).toBe(venueId);
     expect(list.json().value).toHaveLength(1);
-    // The venue's own record, word for word, with when the person asked for it.
     const { askedAt, ...record } = list.json().value[0];
     expect(record).toEqual(one.json().value);
     expect(record).toMatchObject({ nonce: prepared.nonce, asset: 'USDC', amount: '2.5', destination: mine });
     expect(Number.isNaN(Date.parse(askedAt))).toBe(false);
-    // Another wallet's account lists none of them.
     const other = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${owner}` });
     expect(other.json().value.map((w: { nonce: string }) => w.nonce)).not.toContain(prepared.nonce);
   });
@@ -249,7 +238,6 @@ describe('/api/v1/venue/*', () => {
     const before = await app.inject({ method: 'GET', url: `/api/v1/venue/sub-accounts?owner=${owner}` });
     expect(before.statusCode).toBe(200);
     const listedBefore = before.json().value as { subAccount: string; name: string }[];
-    // The owner's own wallet opens one on the venue directly.
     const name = `TEST rest sub ${listedBefore.length + 1}`;
     const intent = { kind: 'create_sub_account', name, subAccountKey: `test:rest-sub:${listedBefore.length + 1}` };
     const prepared = await post<{ typedData: TestVenueTypedData; digest: string }>('/prepare', {
@@ -266,7 +254,6 @@ describe('/api/v1/venue/*', () => {
     expect(res.json().value).toEqual(venueOwn);
     expect(res.json().value.map((s: { name: string }) => s.name)).toContain(name);
     expect(res.json().value).toHaveLength(listedBefore.length + 1);
-    // Asked on a sub-account: refused, never answered with another list.
     const sub = (res.json().value as { subAccount: string }[])[0]!.subAccount;
     const onSub = await app.inject({ method: 'GET', url: `/api/v1/venue/sub-accounts?owner=${owner}&subAccount=${sub}` });
     expect(onSub.statusCode).toBe(400);
@@ -285,7 +272,6 @@ describe('/api/v1/venue/*', () => {
       return (await res.json()) as T;
     };
     const venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
-    // Another TEST wallet opens a sub-account of its own on the venue directly: the sibling.
     const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest sibling')));
     const otherMain = { venueId, owner: other.address.toLowerCase(), subAccount: null };
     const opened = await post<{ typedData: TestVenueTypedData; digest: string }>('/prepare', {
@@ -302,7 +288,6 @@ describe('/api/v1/venue/*', () => {
       expect(res.statusCode, path).toBe(403);
       expect(res.json().intafacedCode).toBe('trade.venue_sub_account_not_own');
     }
-    // The owner's own sub-account is read.
     const mine = (await app.inject({ method: 'GET', url: `/api/v1/venue/sub-accounts?owner=${owner}` })).json().value as {
       subAccount: string;
     }[];
@@ -359,7 +344,6 @@ describe('/api/v1/venue/*', () => {
       expect(res.statusCode, res.body).toBe(200);
       const read = asOf(venueAccountHistorySchema).parse(res.json());
       expect(read.value.range).toBe(range);
-      // The TEST venue's own series, each published: the value now is the account summary's equity.
       expect(read.value.accountValue.known && read.value.pnl.known).toBe(true);
     }
     const summary = (await app.inject({ method: 'GET', url: `/api/v1/venue/account-summary?owner=${owner}` })).json().value;
@@ -373,7 +357,6 @@ describe('/api/v1/venue/*', () => {
       expect(res.statusCode, bad).toBe(400);
     }
 
-    // A sub-account the venue does not list under this owner's main account: refused, never read.
     const stranger = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest history stranger')));
     const notOwn = await app.inject({
       method: 'GET',
@@ -382,7 +365,6 @@ describe('/api/v1/venue/*', () => {
     expect(notOwn.statusCode).toBe(403);
     expect(notOwn.json().intafacedCode).toBe('trade.venue_sub_account_not_own');
 
-    // A venue that publishes no history: not_offered, never an empty or zero series.
     await app.close();
     await mount(
       new UserVenueDoor({
@@ -413,13 +395,11 @@ describe('/api/v1/venue/*', () => {
     for (const side of [body.value.bid, body.value.ask]) expect(side === null || typeof side === 'string').toBe(true);
     expect(typeof body.asOf).toBe('string');
     expect((await app.inject({ method: 'GET', url: '/api/v1/venue/best-prices' })).statusCode).toBe(400);
-    // The owner's price protection is blank here: not known, never a default.
     expect(body.slippageCapBps).toEqual({ known: false });
     expect(body.spreadLimitBps).toEqual({ known: false });
   });
 
   it('a market buy is bounded over the wire: the best ask reaches the price protection as an Amount, not a string', async () => {
-    // Another TEST trader rests an ask on the venue itself, so the book has the side a market buy meets.
     const maker = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest maker')));
     const account = { venueId: sim.venue.id, owner: maker.address.toLowerCase(), subAccount: null };
     sim.deposit(account, 'BTC', parseAmount('1'), 'chain:rest-maker:1');
@@ -453,7 +433,6 @@ describe('/api/v1/venue/*', () => {
       clientOrderKey: `order:${USER.userId}:rest:market`,
       builderFee: null,
     });
-    // 50 bps over the 60000 ask is 60300: at the bound the preview answers; past it, the typed refusal.
     const inside = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: buy('60300') } });
     expect(inside.statusCode, inside.body).toBe(200);
     const outside = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: buy('60301') } });
@@ -485,7 +464,6 @@ describe('/api/v1/venue/*', () => {
       network: 'TEST other chain',
       how: 'TEST: send ZZB on TEST other chain to your venue address',
     });
-    // An asset the venue lists and publishes no route for: not offered, never a route of ours.
     expect(rows.find((r) => r.asset === 'BTC')).toEqual({ asset: 'BTC', network: null, how: null });
   });
 
@@ -493,7 +471,6 @@ describe('/api/v1/venue/*', () => {
     app = Fastify();
     const router = new UserVenueRouter({ doors: [door()], store: new InMemoryPreparedActionStore(), now: () => new Date() });
     attachUserVenueRoutes(app, router, {
-      // Signed out: every private route would refuse here; this one never asks.
       requirePrincipal: (_req, reply) => {
         void reply.code(401).send({ code: 'AuthenticationError', message: 'signed out', intafacedCode: 'auth.required' });
         return null;
@@ -513,7 +490,6 @@ describe('/api/v1/venue/*', () => {
       expect(Date.parse(row.fundingAt) % 3_600_000).toBe(0);
       expect(Date.parse(row.fundingAt)).toBeGreaterThanOrEqual(Date.parse(since));
     }
-    // An asset with no listed perpetual, and a bad request, are refused by name; the private routes still refuse.
     const eth = await app.inject({ method: 'GET', url: `/api/v1/venue/funding-history?base=ETH&since=${encodeURIComponent(since)}` });
     expect(eth.statusCode).toBe(422);
     expect(eth.json().intafacedCode).toBe('trade.venue.not_offered');
@@ -537,7 +513,6 @@ describe('/api/v1/venue/*', () => {
   });
 
   it("book, trades and candles are the venue's own on a market we list, as decimal strings; any other market is refused", async () => {
-    // Two TEST traders on the venue itself: one rests an ask, the other's buy takes it, so the venue has a print.
     const place = async (name: string, side: 'buy' | 'sell', asset: string, funds: string) => {
       const who = privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet svc-trade venue rest tape ${name}`)));
       const account = { venueId: sim.venue.id, owner: who.address.toLowerCase(), subAccount: null };
@@ -589,11 +564,9 @@ describe('/api/v1/venue/*', () => {
     expect(candles.json().value.map((c: { closePrice: string }) => parseAmount(c.closePrice))).toEqual(
       venueCandles.map((c) => c.closePrice),
     );
-    // A market we do not list, a bad interval, a bad depth: refused by name.
     const unlisted = await app.inject({ method: 'GET', url: '/api/v1/venue/trades?symbol=ETH-USDC' });
     expect(unlisted.statusCode).toBe(422);
     expect(unlisted.json().intafacedCode).toBe('trade.venue.not_offered');
-    // A HIP-3 market's symbol keeps its DEX: read as a market, not refused as a malformed symbol.
     for (const path of ['/api/v1/venue/trades?symbol=xyz:TSLA-PERP', '/api/v1/venue/candles?symbol=xyz%3ATSLA-PERP&interval=15m'])
       expect((await app.inject({ method: 'GET', url: path })).json().intafacedCode, path).toBe('trade.venue.not_offered');
     for (const path of [
@@ -614,7 +587,6 @@ describe('/api/v1/venue/*', () => {
 
   it('orders refuse builder_fee_not_published (422); a withdrawal without its step-up refuses 403; a money number refuses 400', async () => {
     await mount(door('required'));
-    // A spot sell: a spot buy carries no builder fee, so a blank one never refuses it (project-state #1888).
     const order = {
       kind: 'place_order',
       symbol: 'BTC-USDC',
@@ -652,7 +624,6 @@ describe('/api/v1/venue/*', () => {
 
     const n = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: { ...order, amount: 0.1 } } });
     expect(n.statusCode).toBe(400);
-    // Anything but a decimal string in an Amount field is refused at decode, before the venue is asked.
     for (const amount of [{}, true, null]) {
       const bad = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: { ...order, amount } } });
       expect(bad.statusCode).toBe(400);
@@ -661,7 +632,6 @@ describe('/api/v1/venue/*', () => {
   });
 
   it("J-derivatives-21: markets carry the venue's listing, rules and feed; a leverage above the cap is trade.venue.leverage_above_cap naming it; a stale feed is trade.venue.feed_stale", async () => {
-    // A TEST builder fee, so a perp order is not refused builder_fee_not_published first.
     await mount(door('approve', 50, { address: '0x7e57000000000000000000000000000000000b1d', feeBps: parseAmount('0.5') }));
     const markets = await app.inject({ method: 'GET', url: '/api/v1/venue/markets' });
     expect(markets.statusCode).toBe(200);
@@ -691,7 +661,6 @@ describe('/api/v1/venue/*', () => {
     expect(above.json()).toMatchObject({ intafacedCode: 'trade.venue.leverage_above_cap', refusal: { code: 'leverage_above_cap' } });
     expect(above.json().message).toContain('XAU-PERP allows at most 10x');
 
-    // Leverage within the cap, signed, then the feed goes stale: an opening order's preview is the venue's stale rule.
     const intent = { kind: 'update_leverage', symbol: 'XAU-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     const prep = await app.inject({
       method: 'POST',
@@ -822,7 +791,6 @@ describe('/api/v1/venue/*', () => {
     const before = await margin();
     expect(before.statusCode).toBe(200);
     const free = parseAmount(before.json().value.free);
-    // The owner's signed move, stored under its business key.
     const signed = async (intent: Record<string, unknown>, actionKey: string | null) => {
       const prep = await app.inject({
         method: 'POST',
@@ -846,7 +814,6 @@ describe('/api/v1/venue/*', () => {
     );
     expect(moved.json().outcome).toMatchObject({ definite: true, accepted: true });
     expect(parseAmount((await margin()).json().value.free)).toBe(free + parseAmount('150'));
-    // Asked of a market with no margin account of its own: the venue's refusal.
     const none = await app.inject({ method: 'GET', url: `/api/v1/venue/market-margin?owner=${owner}&symbol=XSTK-PERP` });
     expect(none.statusCode).toBe(422);
     expect(none.json().intafacedCode).toBe('trade.venue.not_offered');
@@ -926,7 +893,6 @@ describe('/api/v1/venue/*', () => {
     try {
       const live = await balances();
       const raw = live.body.value.find((b: { asset: string }) => b.asset === 'USDC');
-      // Known: the venue's own string, its name, its own time, and the limit it declares.
       expect(live.usdc.total).toEqual({
         state: 'known',
         source: status.venue.displayName,
@@ -939,13 +905,11 @@ describe('/api/v1/venue/*', () => {
       expect(live.usdc.free).toMatchObject({ state: 'known', amount: raw.free });
       expect(live.usdc.locked).toMatchObject({ state: 'known', amount: raw.locked });
 
-      // Stale: the venue's time is older than its limit; the figure still shows, said to be old.
       await test('/test/account-switches', { owner, figures: 'stale' });
       const stale = await balances();
       expect(Date.parse(stale.body.asOf) - Date.parse(stale.body.reportedAt)).toBeGreaterThan(60_000);
       expect(stale.usdc.total).toMatchObject({ state: 'stale', amount: raw.total, asOf: stale.body.reportedAt, reason: null });
 
-      // Unknown: the venue sent no time, so no figure is known at our read time, and none reads as zero.
       await test('/test/account-switches', { owner, figures: 'unknown' });
       const unknown = await balances();
       expect(unknown.body.reportedAt).toBeNull();
@@ -959,7 +923,6 @@ describe('/api/v1/venue/*', () => {
           reason: 'no_as_of',
         });
 
-      // Positions carry the same contract (none open here, so no figures).
       const positions = (await app.inject({ method: 'GET', url: `/api/v1/venue/positions?owner=${owner}` })).json();
       expect(positions).toMatchObject({ value: [], figures: [], reportedAt: null });
     } finally {
@@ -1003,7 +966,6 @@ describe('/api/v1/venue/demo (J-cex-spot-15 #8)', () => {
     const payload = { actionKey, signature: { digest: prepared.digest, signature, signedBy: owner } };
     const sub = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload });
     expect(sub.json()).toMatchObject({ environment: 'demo', test: true, outcome: { definite: true, accepted: true } });
-    // A repeat is the stored answer, still labelled.
     const again = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload });
     expect(again.json()).toMatchObject({ environment: 'demo', test: true, replayed: true, outcome: sub.json().outcome });
   });
@@ -1066,7 +1028,6 @@ describe('/api/v1/venue/orders/by-client-id (J-cex-spot-15 #5)', () => {
     });
     expect(byVenueId.json().value).toEqual(byKey.json().value);
 
-    // Both ids, or neither, is a malformed request; a random id is never a client id (floor 3).
     const both = await app.inject({
       method: 'GET',
       url: `/api/v1/venue/orders/by-client-id?owner=${owner}&clientOrderKey=${clientOrderKey}&clientOrderId=0x00`,
@@ -1158,7 +1119,6 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
     const openBefore = (await sim.openOrders(account)).value.length;
     const lockedBefore = (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.locked ?? 0n;
 
-    // 1. Expired on preview and prepare: 400 trade.request_expired, nothing locked.
     const expPreview = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/preview',
@@ -1175,7 +1135,6 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
     expect(expPrepare.statusCode, expPrepare.body).toBe(400);
     expect(expPrepare.json().intafacedCode).toBe('trade.request_expired');
 
-    // Malformed deadline refuses 400 trade.venue_request_invalid.
     const badDeadline = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/prepare',
@@ -1184,7 +1143,6 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
     expect(badDeadline.statusCode, badDeadline.body).toBe(400);
     expect(badDeadline.json().intafacedCode).toBe('trade.venue_request_invalid');
 
-    // 2. Prepared in time, then submitted after the deadline: 400 trade.request_expired, nothing sent or locked.
     const prepForSub = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/prepare',
@@ -1207,8 +1165,6 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
     expect((await sim.openOrders(account)).value.length).toBe(openBefore);
     expect((await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.locked ?? 0n).toBe(lockedBefore);
 
-    // 3. Same order with a future deadline prepares, submits and rests; replaying the stored key with a past deadline
-    // still returns the stored answer.
     const okSub = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/submit',
@@ -1245,7 +1201,6 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
 });
 
 describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => {
-  // The TEST venue, its fills read and its send switchable per test: the door connects once, so the switches stay live.
   const fault = { fillsDown: false, sendNoAnswer: false };
   afterEach(() => {
     fault.fillsDown = false;
@@ -1262,7 +1217,6 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
           : v.submit(...args),
     });
   }
-  /** A door whose person holds a blocking daily loss limit of 1000 USDC (TEST), far above today's loss of 0. */
   async function blockingDoor() {
     const limits = new InMemoryDailyLossLimitStore();
     const at = new Date();
@@ -1321,7 +1275,6 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     expect(refused.json()).toMatchObject({ intafacedCode: 'trade.daily_loss_unreadable', sent: false });
     expect(refused.json().message).toContain('daily loss limit of 1000 USDC');
     expect((await sim.orderByClientId(account(), bid.cloid)).value).toBeNull();
-    // Pressed again once the fills read: the same signed bytes, under the same key, are sent and rest.
     fault.fillsDown = false;
     const again = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: bid });
     expect(again.statusCode, again.body).toBe(200);
@@ -1355,7 +1308,6 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
       signature: await key.signTypedData(p.prepared.typedData as TestVenueTypedData as Parameters<typeof key.signTypedData>[0]),
       signedBy: owner,
     });
-    // B is signed and sent, and the venue gives no answer: it may be live. A is prepared and never signed.
     const b = await prepare('signed');
     const bSignature = await signOf(b);
     fault.sendNoAnswer = true;
@@ -1363,7 +1315,6 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     fault.sendNoAnswer = false;
     const a = await prepare('unsigned');
     const aSignature = await signOf(a);
-    // A second door on the same actions, its venue connect failing with one error object for every submit that waits on it.
     const connecting = Promise.reject(new UserVenueDoorError('TEST: the venue connect failed', 'trade.public_agent_key_seed', 500));
     connecting.catch(() => undefined);
     await mount(new UserVenueDoor({ ...doorDeps(), store, connect: () => connecting }));
@@ -1404,7 +1355,6 @@ describe('/api/v1/venue/preview while the venue is busy (#13613)', () => {
     clientOrderKey: `order:${USER.userId}:rest:busy`,
     builderFee: null,
   };
-  /** A door whose venue refuses every preview with `refusal`, as a venue whose rate limit holds reads does. */
   function busyDoor(refusal: { detail: string; retryAfterSeconds?: unknown }) {
     return new UserVenueDoor({
       ...doorDeps(),

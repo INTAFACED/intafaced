@@ -66,8 +66,7 @@ export function writeFavorites(
   memory.set(key, clean);
   try {
     storage?.setItem(key, JSON.stringify(clean));
-  } catch {
-  }
+  } catch {}
   snapshots.delete(key);
   notify();
 }

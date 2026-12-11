@@ -1,47 +1,3 @@
-/**
- * What a journey reached, recorded while it runs (apps/customer/tests/real-app/journey.mjs), so a later map can say which
- * journeys a product change can break from evidence, not a guess (project-state STATE.md, the binding constraint: every
- * pull request runs the whole suite because nothing says which journeys its code reaches). This file only records; the
- * map and its use in the merge seal are separate changes.
- *
- * The record goes into the Playwright report, which a public repository's run uploads for anyone to read. So it holds
- * only values from fixed lists or of a fixed shape, never text a request, a log or a page supplied: an allow-list, since
- * a deny-list fails open. One record per test, attached as `journey-reach` (application/json), holding only what this
- * worker had not attached for the same journey file yet:
- *   - http: `<port> <METHOD>` for each request a journey's Node code or its pages sent to the stack (loopback), with
- *     ` <route>` added when the path is under one of Edge's own route prefixes (`/api/bank`; routeTable, read from
- *     services/svc-edge/src/routes.ts): a port names a stack service, a prefix an Edge route. Nothing else of the URL;
- *   - served: `<service>` for each service whose own log (`<state>/logs/<service>.log`, Fastify's `incoming request`
- *     lines at the stack's LOG_LEVEL info) shows it served a request while the file ran, with ` <route>` on the same
- *     terms; so a call from one service to another counts. A line goes to the journey file running at the line's own
- *     time, so a write that lands late still counts for the right file. Background work (the TEST market maker,
- *     pollers) counts for whichever file runs: more reach, never less;
- *   - active: the services that logged anything at all while the file ran (an event handler that serves no request);
- *   - chunks: the customer app's built scripts that loaded (`/assets/index-1a2b.js`; built file names only);
- *   - sources: for each repository source file of the customer app (and the packages it bundles), the line ranges of the
- *     functions that ran, from Chromium's precise coverage, placed through the build's reduced position maps;
- *   - table: the first time this worker sees a chunk, the repository source paths its map lists;
- *   - nomap: the first time this worker sees one, a built script that ran and has no position map (the boot script, the
- *     bundler's runtime, vendor code). Its sources are in no table, so the map reads them as unmapped: full;
- *   - afterAll: true on the record that carries a file's afterAll hooks' reach (attached from the hook, on the file's
- *     last test); afterAllDue: true on the other records of a file that declares afterAll hooks, so the map can tell
- *     when that record never came (the hook was cut off): it reads such a file as incomplete;
- *   - incomplete: reason codes (INCOMPLETE) for what this record can't see whole. The map treats an incomplete journey
- *     as reaching every source;
- *   - codeServices, code, codeGap: the stack services whose own code is recorded (tooling/scripts/service-reach.mjs, a
- *     preload in each Node service), each repository source file of theirs (`services/svc-x/src/…ts`) with a function
- *     that ran while the file ran, and the services whose code the record can't have seen whole (a process killed
- *     before its last counts were written, or one that wrote nothing past the record's read). Paths only, from the
- *     checkout's own files; absent when no service records;
- *   - bus: true when the event bus this checkout runs writes a line for each message it delivers (busLogs), so a
- *     service whose handler ran while the file ran is in `active`. The map narrows a subscribing service only when
- *     every record it is built from says so (intafaced #8657).
- *
- * The position maps: the stack's customer build writes Vite's hidden source maps, and reduceMaps turns each into
- * `<script>.positions.json` (repository source paths and generated-to-source line positions, no source text) and deletes
- * the `.map`, before anything packs or serves the build. No `.map` file and no source content leaves the build step.
- * Recording never changes a request or a page, and never fails a test.
- */
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { STACK_PORTS } from './local-test-facts.mjs';
@@ -51,7 +7,6 @@ export const REACH_ATTACHMENT = 'journey-reach';
 const REACH_VERSION = 2;
 export const POSITIONS_SUFFIX = '.positions.json';
 
-/** The only reasons a record may give for being incomplete. */
 export const INCOMPLETE = {
   popup: 'the app opened a page by itself that asked the customer app for something before its coverage started',
   closed: 'a page closed before its coverage was read',
@@ -70,7 +25,6 @@ const SERVICE = /^[a-z][a-z0-9-]{0,39}$/;
 const BUILT_SCRIPT = /^\/assets\/[A-Za-z0-9._-]{1,120}\.js$/;
 const REPO_SOURCE = /^(apps|packages|services)\/[A-Za-z0-9._@/-]{1,300}$/;
 
-/** Edge's route prefixes (`/api/bank`), read from its route table: the only path text a record may hold. */
 export function routeTable(root) {
   try {
     const text = readFileSync(path.join(root, 'services/svc-edge/src/routes.ts'), 'utf8');
@@ -82,7 +36,6 @@ export function routeTable(root) {
   }
 }
 
-/** The longest route prefix a path is under, or null. */
 export const routeOf = (routes, pathname) => {
   const p = String(pathname ?? '');
   return routes.find((r) => p === r || p.startsWith(`${r}/`)) ?? null;
@@ -93,7 +46,6 @@ const method = (m) => {
   return METHODS.has(u) ? u : 'OTHER';
 };
 
-/** `<port> <METHOD>[ <route>]` for a URL on the stack (loopback), or null for anything else. */
 export function requestKey(routes, url, m = 'GET') {
   let u;
   try {
@@ -108,11 +60,8 @@ export function requestKey(routes, url, m = 'GET') {
   return `${port} ${/^wss?:$/.test(u.protocol) ? 'WS' : method(m)}${r ? ` ${r}` : ''}`;
 }
 
-// ---- Source maps, reduced to positions ----
-
 const B64_VAL = new Map([...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].map((c, i) => [c, i]));
 
-/** A source map's `mappings`, decoded: per generated line, [genCol, srcIndex, srcLine (0-based)] sorted by genCol. */
 export function decodeMappings(mappings) {
   const lines = [];
   let src = 0;
@@ -149,7 +98,6 @@ export function decodeMappings(mappings) {
   return lines;
 }
 
-/** A map `sources` entry as the repository path it names (`apps/customer/src/x.tsx`), or null (a dependency, outside). */
 function repoSource(root, mapFile, source, sourceRoot = '') {
   const abs = path.resolve(path.dirname(mapFile), sourceRoot || '', String(source).replace(/^[a-z]+:\/\/\/?/i, ''));
   const rel = path.relative(root, abs).split(path.sep).join('/');
@@ -157,12 +105,6 @@ function repoSource(root, mapFile, source, sourceRoot = '') {
   return rel;
 }
 
-/**
- * Every `.map` under a build folder is deleted; each `<script>.js.map` first becomes `<script>.js.positions.json`:
- * { v: 1, sources: [repository path or null], lines: [[[genCol, srcIndex, srcLine]]] }, positions only, no source text
- * and no names. A map that can't be read is deleted all the same (its script then has no positions: nomap). Returns
- * { reduced, dropped }. The stack's customer build runs it straight after `vite build`.
- */
 export function reduceMaps(root, distDir) {
   let reduced = 0;
   let dropped = 0;
@@ -193,8 +135,6 @@ export function reduceMaps(root, distDir) {
   return { reduced, dropped };
 }
 
-/** One built script's text and positions, read from the build on disk: { text, starts, lines, sources }, { noMap },
- *  or { error: <INCOMPLETE code> }. */
 export function loadScript({ distDir, scriptPath }) {
   if (!BUILT_SCRIPT.test(scriptPath)) return { error: 'notBuilt' };
   const file = path.join(distDir, scriptPath.replace(/^\/+/, ''));
@@ -214,7 +154,6 @@ export function loadScript({ distDir, scriptPath }) {
   }
 }
 
-/** The generated line (0-based) an offset is on. */
 const lineOf = (script, offset) => {
   let lo = 0;
   let hi = script.starts.length - 1;
@@ -226,7 +165,6 @@ const lineOf = (script, offset) => {
   return lo;
 };
 
-/** The index of the last segment at or before `col` on a generated line, or -1. */
 const segAt = (segs, col) => {
   let lo = -1;
   let hi = segs.length - 1;
@@ -238,7 +176,6 @@ const segAt = (segs, col) => {
   return lo;
 };
 
-/** The source and line (1-based) a generated offset maps to, or null. */
 export function originalAt(script, offset) {
   const line = lineOf(script, offset);
   const segs = script.lines[line] ?? [];
@@ -248,12 +185,6 @@ export function originalAt(script, offset) {
   return source ? { source, line: segs[i][2] + 1 } : null;
 }
 
-/**
- * Every repository source line a generated span [start, end) maps to, as { [source]: [firstLine, lastLine] } (1-based):
- * the segment covering `start` and every segment that begins inside the span. A function the bundler joined from
- * several modules (scope hoisting) counts in each, and a function that starts before its line's first segment still
- * counts by the segments inside it; a span no segment maps (bundler code) counts in none.
- */
 export function spanSources(script, start, end) {
   const out = {};
   const note = (seg) => {
@@ -279,13 +210,6 @@ export function spanSources(script, start, end) {
   return out;
 }
 
-/**
- * The functions that ran in one script's coverage (CDP Profiler.takePreciseCoverage `functions`, with call counts), as
- * line ranges per source: { sources: { [source]: [[startLine, endLine]] }, loaded }. A function counts whole, in every
- * source its span maps to (spanSources), so a function that ran is never cut short; functions nested in it that did not
- * run count with it (more reach, never less). The script's own top level (the unnamed function at offset 0) means the
- * chunk loaded; it is `loaded`, not a range.
- */
 export function executedRanges(script, functions) {
   const out = {};
   let loaded = false;
@@ -301,7 +225,6 @@ export function executedRanges(script, functions) {
   return { sources: out, loaded };
 }
 
-/** Line ranges, sorted and merged where they overlap or touch. */
 export function mergeRanges(ranges) {
   const s = [...ranges].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   const out = [];
@@ -313,10 +236,6 @@ export function mergeRanges(ranges) {
   return out;
 }
 
-/**
- * Whether the event bus at `root` writes a line for each message it delivers (packages/events jetstream-bus.ts,
- * announceDelivered), read from its source, so a record says so only when the stack it ran against did.
- */
 export function busLogs(root) {
   try {
     const t = readFileSync(path.join(root, 'packages/events/src/jetstream-bus.ts'), 'utf8');
@@ -326,16 +245,6 @@ export function busLogs(root) {
   }
 }
 
-// ---- The stack's own logs ----
-
-/**
- * A reader of the stack's service logs that returns, on each read, the lines written since the last one, reduced to
- * { service, time (ms, or null), served (true on an `incoming request` line), method, path }. `method` and `path` stay
- * in this worker's memory: the recorder only compares them with fixed lists (METHODS, the route table) and never
- * stores them. It starts at the logs' current ends, so the stack's start is nobody's. A log that shrank (a restart that
- * truncated it) is read again from its start. A partial last line waits for the next read. A log whose name is not a
- * service's shape is passed over.
- */
 export function makeLogReader(logsDir) {
   const tail = makeTail(logsDir, '.log');
   return {
@@ -363,11 +272,6 @@ export function makeLogReader(logsDir) {
   };
 }
 
-/**
- * The new whole lines of each `<service><suffix>` file in a folder, as [service, line] pairs, from the files' ends at the
- * start (or, with `startAt`, from the offset it gives for each file). A file that shrank is read again from its start; a
- * partial last line waits for the next read; a file whose name is not a service's shape is passed over.
- */
 function makeTail(dir, suffix, { startAt = (file) => statSync(file).size } = {}) {
   const at = new Map();
   const rest = new Map();
@@ -381,9 +285,7 @@ function makeTail(dir, suffix, { startAt = (file) => statSync(file).size } = {})
   for (const f of list()) {
     try {
       at.set(f, startAt(path.join(dir, f)));
-    } catch {
-      /* gone */
-    }
+    } catch {}
   }
   return {
     names: () => list().map((f) => f.slice(0, -suffix.length)),
@@ -416,7 +318,6 @@ function makeTail(dir, suffix, { startAt = (file) => statSync(file).size } = {})
         }
         if (!got) continue;
         at.set(f, from + got);
-        // Bytes, split at newlines before decoding, so a character split across two reads is decoded whole.
         const data = Buffer.concat([rest.get(f) ?? Buffer.alloc(0), buf.subarray(0, got)]);
         const end = data.lastIndexOf(10);
         rest.set(f, data.subarray(end + 1));
@@ -429,25 +330,14 @@ function makeTail(dir, suffix, { startAt = (file) => statSync(file).size } = {})
   };
 }
 
-// ---- What each service's own code ran (service-reach.mjs) ----
-
-/** A service source path a code-reach line may name; anything else in a line is dropped. */
 const SERVICE_SOURCE = /^services\/svc-[a-z0-9-]+\/src\/[A-Za-z0-9._@/-]{1,300}\.ts$/;
 
-/**
- * Where a code-reach file's last process began: the offset of its last `{"pid":<n>,"start":` line, else 0. Only that
- * process's lines say what a reader needs (its pid, how far it wrote, whether it ended); the file keeps every process
- * the stack ever started under the name and is never cleared, so a whole read grew with every run (422 MB of history
- * cost 1 GiB in each Playwright process that imports the journey harness, runner and worker). Read backwards in 1 MiB
- * steps, so a long history costs only the last process's lines.
- */
 export function lastStart(file) {
   const START = /\{"pid":\d+,"start":/g;
   const step = 2 ** 20;
   const size = statSync(file).size;
   const fd = openSync(file, 'r');
   try {
-    // Each step reads 64 bytes past its own end, so a line start split across two steps is still seen whole.
     for (let end = size; end > 0; end -= step) {
       const from = Math.max(0, end - step);
       const buf = Buffer.alloc(Math.min(size, end + 64) - from);
@@ -463,25 +353,14 @@ export function lastStart(file) {
   }
 }
 
-/** Whether the byte before `at` is a newline. */
 function isLineStart(fd, at) {
   const b = Buffer.alloc(1);
   return readSync(fd, b, 0, 1, at - 1) === 1 && b[0] === 10;
 }
 
-/**
- * A reader of the stack services' code-reach files (`<state>/logs/code/<service>.jsonl`, written by service-reach.mjs).
- * Each read returns, since the last one: { service, from, to, files } for each window a process recorded, and
- * { service, gap: true, from, to } for a stretch it can't have seen whole: a process that started while the one before
- * it under the same name never wrote its end (killed, so its last unread counts are lost). At the start it reads each file
- * from its last process's `start` line (lastStart) only to learn that process, so the stack's own start is nobody's.
- *   - lag(t): the names whose process is alive and has not yet written a window reaching t;
- *   - lost(t): a gap from each such name's last window to t, after which the name counts as read up to t;
- *   - services(): the names that record at all.
- */
 export function makeCodeReader(dir) {
   const tail = makeTail(dir, '.jsonl', { startAt: lastStart });
-  const state = new Map(); // name -> { pid, ended, upTo }
+  const state = new Map();
   const num = (x) => (Number.isFinite(x) ? x : null);
   const take = (lines, out) => {
     for (const [service, line] of lines) {
@@ -527,12 +406,6 @@ export function makeCodeReader(dir) {
   };
 }
 
-/**
- * Reads what the services' code ran up to now into `recorder`, first waiting (up to `waitMs`) for each live service to
- * write a window reaching now, since a process writes what ran only every TICK_MS (service-reach.mjs): without the wait,
- * what a worker's last test ran in its last moments would never be read. A service still behind after the wait is a gap
- * for the files that ran since its last window. Never throws.
- */
 export async function settleCode(reader, recorder, { now = Date.now(), waitMs = 2 * TICK_MS + 200, stepMs = 50 } = {}) {
   try {
     const until = Date.now() + waitMs;
@@ -542,19 +415,9 @@ export async function settleCode(reader, recorder, { now = Date.now(), waitMs = 
       recorder.code(reader.read());
     }
     recorder.code(reader.lost(now));
-  } catch {
-    /* recording never stops a test */
-  }
+  } catch {}
 }
 
-// ---- The recorder ----
-
-/**
- * One worker's recorder. `root`: the repository (its route table is read from there); `customerPort` and `distDir`: the
- * loopback port the customer app is served on and the build on disk it serves (null when the stack serves another folder:
- * every script that ran is then `otherDist`). `take(file)` returns what this worker has
- * not attached for that journey file yet, as one record.
- */
 export function makeRecorder({
   root,
   customerPort = String(STACK_PORTS.customer),
@@ -603,7 +466,6 @@ export function makeRecorder({
   const add = (file, kind, key) => {
     if (!seen(file)[kind].has(key)) slot(file)[kind].add(key);
   };
-  /** The index of the timeline entry running at `t` (the first one for a time before it), or -1. */
   const entryAt = (t) => {
     let lo = -1;
     let hi = timeline.length - 1;
@@ -615,7 +477,6 @@ export function makeRecorder({
     return timeline.length ? Math.max(lo, 0) : -1;
   };
   const fileAt = (t) => timeline[entryAt(t)]?.[1] ?? null;
-  /** Every file that ran at some time in [from, to]. */
   const filesIn = (from, to) => {
     const out = new Set();
     const first = entryAt(from);
@@ -629,8 +490,6 @@ export function makeRecorder({
       const k = requestKey(routes, url, m);
       if (k) add(file, 'http', k);
     },
-    /** Whether a URL is the customer app's (its port, on loopback): only its scripts are placed (coverage), so a page
-     *  that never asked it for anything ran none of its code. */
     servesCustomer(url) {
       try {
         const u = new URL(String(url));
@@ -639,16 +498,13 @@ export function makeRecorder({
         return false;
       }
     },
-    /** One of INCOMPLETE's codes; anything else is recorded as `noRead`, never as given. */
     incomplete(file, code) {
       slot(file).incomplete.add(Object.hasOwn(INCOMPLETE, code) ? code : 'noRead');
     },
-    /** From `time` on, `file` is the journey file running (log lines are placed by their own time). */
     enter(file, time = Date.now()) {
       const t = Math.max(time, timeline.at(-1)?.[0] ?? -Infinity);
       if (timeline.at(-1)?.[1] !== file) timeline.push([t, file]);
     },
-    /** Log lines (makeLogReader().read()), each to the file that ran at its time; a line with no time to `now`. */
     served(lines, now) {
       for (const l of lines ?? []) {
         if (!SERVICE.test(String(l?.service))) continue;
@@ -661,12 +517,6 @@ export function makeRecorder({
         }
       }
     },
-    /**
-     * What the services' own code ran (makeCodeReader().read() and .lost()): each window's files go to every journey
-     * file that ran at some time inside it, so a window across two files counts for both (more reach, never less), and a
-     * gap marks each such file's record as not seeing that service whole (`codeGap`), which the map reads as the
-     * journey reaching all of that service.
-     */
     code(events) {
       for (const e of events ?? []) {
         if (!SERVICE.test(String(e?.service)) || !Number.isFinite(e.from) || !Number.isFinite(e.to)) continue;
@@ -676,7 +526,6 @@ export function makeRecorder({
         }
       }
     },
-    /** One page's coverage since its last read: `entries` are takePreciseCoverage's `result`. */
     coverage(file, entries) {
       for (const e of entries ?? []) {
         let u;
@@ -709,7 +558,6 @@ export function makeRecorder({
           p.incomplete.add(s.error);
           continue;
         }
-        // The script's own top level spans it whole: a length other than the file's means the page ran another build.
         const top = (e.functions ?? []).find((f) => f.ranges?.[0]?.startOffset === 0 && !f.functionName);
         if (top && top.ranges[0].endOffset !== s.text.length) {
           p.incomplete.add('otherBuild');
@@ -727,16 +575,12 @@ export function makeRecorder({
         }
       }
     },
-    /** The file's afterAll hooks have run: their reach is in this file's next record, attached from the hook. */
     afterAll(file) {
       slot(file).after = true;
     },
-    /** The file declares afterAll hooks: each of its records says so (`afterAllDue`), and the map reads a file whose
-     *  `afterAll: true` record never came (the hook was cut off before it attached it) as incomplete. */
     declaresAfterAll(file) {
       withAfterAll.add(file);
     },
-    /** The journey files with something not attached yet. */
     files: () => [...pending.keys()],
     take(file) {
       const p = pending.get(file);
@@ -772,8 +616,6 @@ export function makeRecorder({
         ...(p.after ? { afterAll: true } : {}),
         ...(withAfterAll.has(file) && !p.after ? { afterAllDue: true } : {}),
         ...(bus ? { bus: true } : {}),
-        // The services whose own code is recorded (service-reach.mjs): for those, `code` names each source file with a
-        // function that ran while this file ran, and `codeGap` the ones not seen whole. Sent on every record.
         ...(recording.length ? { codeServices: recording, code: [...p.code].sort(), codeGap: [...p.codeGap].sort() } : {}),
       };
       const empty =

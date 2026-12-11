@@ -1,8 +1,3 @@
-/**
- * When a hold is due, send it on the held channel and only then write the summary.
- * A retryable send leaves the hold open for the next tick.
- */
-
 import type { DigestSummary, DueHold, HoldStore } from './account.js';
 import type { MuteableChannel } from './mute.js';
 
@@ -26,10 +21,6 @@ function isTerminalRelease(outcome: HeldReleaseOutcome): boolean {
   );
 }
 
-/**
- * One summary per user. Each notice id is listed once.
- * Holds that throw or still need a retry stay due and are absent from the summary.
- */
 export async function releaseDueHolds(holds: HoldStore, dispatcher: HeldReleaser, now: Date): Promise<readonly DigestSummary[]> {
   const due = await holds.listDue(now);
   const byUser = new Map<string, DueHold[]>();

@@ -82,107 +82,50 @@
  * the letter is unreachable without passing the check.
  */
 
-/** Which latency this grade is about. A closed union — see the header. */
 export type LatencyMeasurement = 'rest-round-trip' | 'ws-round-trip';
 
-/**
- * The letter scale. Only ever produced from real observations — there is no
- * member for "unknown", because that is `grade: null` and the difference
- * between "off the scale" and "not on the scale" is the point of this file.
- */
 export type LatencyGrade = 'A' | 'B' | 'C' | 'D' | 'F';
 
-export type ObservationOutcome =
-  /** Answered with usable data. */
-  | 'ok'
-  /** Answered, and said no. A rejected order, a refused subscription, a 429. */
-  | 'reject'
-  /** Did not answer usefully: timeout, socket close, non-2xx, malformed payload. */
-  | 'error';
+export type ObservationOutcome = 'ok' | 'reject' | 'error';
 
-/**
- * One timed interaction with a venue.
- *
- * `at` is when the interaction COMPLETED, on the caller's injected clock. It is
- * required and has no default: a defaulted `new Date()` would stamp the moment
- * the observation was RECORDED, and the gap between those two is exactly the
- * error #1163 removed from `observedAt`.
- */
 export interface LatencyObservation {
   readonly roundTripMs: number;
   readonly outcome: ObservationOutcome;
   readonly at: Date;
 }
 
-/**
- * A grade for one venue, over one window, of one measurement.
- *
- * `grade === null` means UNGRADED — no observations in the window. Use
- * `isGraded` rather than comparing to `null` by hand; it narrows the derived
- * statistics too.
- */
 export interface VenueLatencyGrade {
   readonly venueId: string;
-  /** Which latency this is. Never assume — a consumer that cares must check. */
   readonly measurement: LatencyMeasurement;
-  /** `null` when ungraded. Never `'F'` for absence of data — see the header. */
   readonly grade: LatencyGrade | null;
   readonly samples: number;
-  /** `null` with no SUCCESSFUL sample — not zero, which reads as "instant". */
   readonly p50Ms: number | null;
   readonly p95Ms: number | null;
-  /** `null` when ungraded — a 0% reject rate on no samples is a score for silence. */
   readonly rejectRateBps: number | null;
   readonly errorRateBps: number | null;
-  /** Since the last observation of any kind. `null` before the first one. */
   readonly staleMs: number | null;
-  /**
-   * True when there are too few samples for the letter to mean much. Distinct
-   * from ungraded: a provisional grade HAS evidence, just not enough of it, and
-   * it is always accompanied by a non-null `grade`.
-   */
   readonly provisional: boolean;
-  /**
-   * Why the grade is what it is, in the order the signals were applied. Prose,
-   * for an operator. Never parsed — the machine-readable answer is the fields
-   * above, and a consumer branching on this text is a consumer that will break
-   * when the wording improves.
-   */
   readonly reasons: readonly string[];
 }
 
-/** A grade that survived `isGraded` — the letter is present. */
 export type GradedVenueLatency = VenueLatencyGrade & {
   readonly grade: LatencyGrade;
   readonly rejectRateBps: number;
   readonly errorRateBps: number;
 };
 
-/** REST grade — `MarketDataAdapter.latencyGrade` never silently returns WS. */
 export type RestLatencyGrade = VenueLatencyGrade & { readonly measurement: 'rest-round-trip' };
 
-/** WS handshake grade — `MarketDataAdapter.streamLatencyGrade`. Not depth-delta lag. */
 export type WsLatencyGrade = VenueLatencyGrade & { readonly measurement: 'ws-round-trip' };
 
-/**
- * True when this grade rests on at least one observation.
- *
- * This is the gate, and it is a type guard rather than a boolean field so the
- * compiler enforces it: `grade.grade` is `LatencyGrade | null` until a consumer
- * passes this check, so code that ranks venues on the letter cannot be written
- * without first handling the ungraded case. A `provisional` grade passes — it
- * has evidence — and the caller decides separately whether it is enough.
- */
 export function isGraded(grade: VenueLatencyGrade): grade is GradedVenueLatency {
   return grade.grade !== null;
 }
 
-/** Type-narrow to REST. A consumer that cares which latency must check. */
 export function isRestGrade(grade: VenueLatencyGrade): grade is RestLatencyGrade {
   return grade.measurement === 'rest-round-trip';
 }
 
-/** Type-narrow to WS handshake. Not interchangeable with REST. */
 export function isWsGrade(grade: VenueLatencyGrade): grade is WsLatencyGrade {
   return grade.measurement === 'ws-round-trip';
 }

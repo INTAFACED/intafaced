@@ -2,139 +2,26 @@ import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { ChannelId, RefusalCode } from './channels/channel.js';
 
-/**
- * PERSISTENCE FOR CHANNELS — who we may contact, and what actually happened.
- *
- * Two tables, and the split between them is the whole design:
- *
- *   channel_targets   an address the USER gave us and CONFIRMED. svc-notify
- *                     owns this rather than reading svc-identity's `users.email`,
- *                     because §2 forbids reaching into another service's tables
- *                     and because a login address is not consent to be texted.
- *
- *   deliveries        one row per (notification, channel) — the attempt AND the
- *                     outcome, kept apart. `attempted_at` says we tried;
- *                     `accepted_at` says a transport took it. A message that was
- *                     never accepted can never read as accepted, because there
- *                     is no single column that would let it.
- *
- * Both stores come in a memory pair for tests and a Postgres pair for prod, the
- * same shape as `store.ts`, so the suite needs no database.
- */
+export type DeliveryStatus = 'pending' | 'accepted' | 'refused' | 'failed' | 'abandoned';
 
-export type DeliveryStatus =
-  /** Claimed for an attempt. In flight, or the process died mid-attempt. */
-  | 'pending'
-  /** A transport accepted it. The only status that may read as "the user was told". */
-  | 'accepted'
-  /** Declined before attempting anything. `refusalCode` says why. Terminal. */
-  | 'refused'
-  /** Attempted, did not work, will be tried again. */
-  | 'failed'
-  /** Attempted, did not work, will NOT be tried again. Terminal and stated. */
-  | 'abandoned';
-
-/**
- * How long a successful claim owns a pending row before another replica may
- * re-claim it (crash recovery).
- *
- * Two bounds decide this, and they pull opposite ways:
- *
- *   at least  the longest a single attempt can take — `NOTIFY_GATEWAY_TIMEOUT_MS`
- *             — or a lease expires under a sender that is merely slow, and the
- *             double-send this lease exists to stop comes back.
- *   at most   the bus `ack_wait` (30s, `packages/events/src/jetstream-bus.ts`) —
- *             or the natural redelivery of a crashed sender's message arrives
- *             while the lease is still live and can do nothing but nak again.
- *
- * `index.ts` derives it from the configured gateway timeout for that reason
- * rather than taking this default, which only covers callers that build a store
- * by hand. The env schema caps the timeout at `MAX_GATEWAY_TIMEOUT_MS` (25s)
- * so every legal value still has a covering lease under `ack_wait`.
- */
 const DEFAULT_CLAIM_LEASE_MS = 15_000;
 
-/**
- * JetStream bus `ack_wait` default (packages/events jetstream-bus).
- * A claim lease must stay strictly under this or redelivery naks forever while
- * the holder is still alive.
- */
 const BUS_ACK_WAIT_MS = 30_000;
 
-/**
- * Slack under `ack_wait` so a redelivery of a crashed holder can reclaim before
- * the bus parks the message. Production lease is
- * `min(gatewayTimeoutMs * 2, BUS_ACK_WAIT_MS - CLAIM_LEASE_ACK_SLACK_MS)`.
- */
 const CLAIM_LEASE_ACK_SLACK_MS = 5_000;
 
-/**
- * Hard ceiling on `NOTIFY_GATEWAY_TIMEOUT_MS`.
- *
- * Equals the claim-lease ceiling (`ack_wait − slack`). Above this, no lease
- * length can both (a) outlast one gateway attempt and (b) stay under bus
- * `ack_wait` for reclaim. The env schema used to allow 30s — then
- * `claimLeaseMsFromGatewayTimeout(30_000)` returned 25s and a slow attempt
- * could still be mid-POST when a replica reclaimed the same delivery row
- * (double free SMS). Cap the env so every legal timeout has a covering lease.
- */
 export const MAX_GATEWAY_TIMEOUT_MS = BUS_ACK_WAIT_MS - CLAIM_LEASE_ACK_SLACK_MS;
 
-/**
- * Production claim-lease length from the gateway timeout.
- *
- * At least long enough for one attempt (`timeout × 2` covers the attempt plus
- * settle). At most under bus `ack_wait` so a dead holder never blocks reclaim
- * for a full redelivery window. Paired with `MAX_GATEWAY_TIMEOUT_MS`: every
- * legal timeout yields `lease ≥ timeout` and `lease < ack_wait`.
- */
 export function claimLeaseMsFromGatewayTimeout(gatewayTimeoutMs: number): number {
   const fromTimeout = Math.max(1, Math.floor(gatewayTimeoutMs) * 2);
   return Math.min(fromTimeout, MAX_GATEWAY_TIMEOUT_MS);
 }
 
-/**
- * How often the delivery sweep runs — see `DeliveryStore.reapExhausted`.
- *
- * One minute, and the exact number does not matter much: the rows it retires
- * are already finished, so the interval only decides how long a finished row
- * reads as `pending`. Short enough that a person checking whether their margin
- * call went out gets the truth within a minute of it becoming true; long enough
- * that the sweep is invisible next to the traffic.
- */
 export const DELIVERY_REAP_INTERVAL_MS = 60_000;
 
-/**
- * How long after a claim lease dies we wait before abandoning a still-`pending`
- * row even when `attempts < maxAttempts`.
- *
- * WHY THIS EXISTS
- *
- * The `in_flight` path returns retryable WITHOUT incrementing `attempts` —
- * deliberately, so two replicas do not stack a double send. Each such pass
- * still burns one bus delivery. With bus `maxDeliver` 5 and
- * `NOTIFY_MAX_DELIVERY_ATTEMPTS` 3, sustained lease contention burns every bus
- * delivery while `attempts` stays at 1–2. JetStream then parks the message, and
- * the attempts-ceiling arm of `reapExhausted` never fires. The row sits
- * `pending` forever — the exact lie the sweep exists to remove, reached through
- * a different door (closeout: LANE-CLOSEOUT-OPS-2026-08-08).
- *
- * Bound: bus default `maxDeliver` (5) × `ack_wait` (30s) = 150s. After the
- * lease has been dead that long, the bus cannot still be retrying in a way that
- * would reclaim the row — any redelivery that was coming would already have
- * arrived and reclaimed. Waiting that window is how we know nobody is coming
- * back, without throwing away a retry the user is still owed.
- *
- * Paired with `DEFAULT_CLAIM_LEASE_MS` / the configured lease: a live lease is
- * never touched; only dead leases past this grace are candidates.
- */
 const STUCK_PENDING_GRACE_MS = 5 * 30_000;
 
 export interface ReapExhaustedOptions {
-  /**
-   * Override for the stuck-pending grace (tests with a driven clock). Production
-   * uses `STUCK_PENDING_GRACE_MS`.
-   */
   readonly stuckGraceMs?: number;
 }
 
@@ -143,22 +30,12 @@ export interface DeliveryRecord {
   notificationId: string;
   channel: ChannelId;
   status: DeliveryStatus;
-  /** How many times a send was claimed. Bounded by `maxAttempts`. */
   attempts: number;
-  /** When a send was last actually attempted. NULL on a pure refusal — nothing was tried. */
   attemptedAt: Date | null;
-  /** When a transport accepted it. NULL unless `status === 'accepted'`. */
   acceptedAt: Date | null;
-  /**
-   * Exclusive claim window. While status is pending and this is in the future,
-   * another claim must not re-own the row (two-replica double-send guard).
-   * NULL means no active lease (legacy rows / settled).
-   */
   leaseUntil: Date | null;
   refusalCode: RefusalCode | null;
-  /** Free text from the transport, truncated. Never shown as user copy. */
   detail: string | null;
-  /** The transport's own handle, when it gives one. */
   reference: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -169,7 +46,6 @@ export interface ChannelTarget {
   channel: ChannelId;
   address: string;
   locale: string;
-  /** NULL means never confirmed — and nothing is ever sent to an unconfirmed address. */
   verifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -185,35 +61,20 @@ export type ClaimResult =
 
 export interface SettleInput {
   id: string;
-  /**
-   * Wave 13 L12: ownership by attempt. A late settle from a reclaimed
-   * attempt must not overwrite the live attempt's row (multi-replica free SMS
-   * / status corruption when lease expired mid-gateway).
-   */
   attempt: number;
   status: Exclude<DeliveryStatus, 'pending'>;
   refusalCode?: RefusalCode | null;
   detail?: string | null;
   reference?: string | null;
-  /** Set when a send was genuinely attempted. Left alone on a refusal. */
   attempted: boolean;
 }
 
-/**
- * The gateway already returned a receipt and `accepted` has not been written.
- *
- * `reference` is the transport's handle, or null when it gave none. Callers
- * must pass that value through. A stand-in reference would claim a receipt
- * the gateway did not return.
- */
 export interface NoteReceiptInput {
   id: string;
-  /** Ownership by attempt, same rule as `settle`. */
   attempt: number;
   reference: string | null;
 }
 
-/** The cursor id is not a finished delivery owned by this caller. */
 export class OwnedRecentCursorError extends Error {
   readonly code = 'notify.recent_deliveries_cursor_invalid' as const;
 
@@ -226,58 +87,18 @@ export class OwnedRecentCursorError extends Error {
 export interface OwnedRecentQuery {
   readonly userId: string;
   readonly limit: number;
-  /**
-   * Last delivery id of the previous page. Null on the first page.
-   * The store compares `(created_at, id)` against that row inside its own engine,
-   * so a timestamp is never round-tripped through a millisecond clock.
-   */
   readonly beforeId: string | null;
   readonly belongsTo?: (notificationId: string) => Promise<boolean>;
 }
 
 export interface DeliveryStore {
-  /**
-   * Take exclusive ownership of the next attempt for this (notification, channel).
-   *
-   * This is the idempotency guard. At-least-once bus delivery means this runs
-   * twice for the same business event; the second call must not produce a second
-   * email. A single atomic upsert decides — never a read-then-write, which under
-   * two replicas is a race that sends twice.
-   */
   claim(notificationId: string, channel: ChannelId, maxAttempts: number): Promise<ClaimResult>;
-  /**
-   * Remember a receipt on the pending row without marking it accepted and
-   * without releasing the claim.
-   *
-   * `settle(accepted)` is a second write. If it throws, the row must already
-   * say the gateway took the message, or the next claim treats the gap as a
-   * crash mid-send and delivers again.
-   */
   noteReceipt(input: NoteReceiptInput): Promise<void>;
   settle(input: SettleInput): Promise<void>;
-  /**
-   * Record a send this channel owes and has no sender for: a `pending` row named `code`, never claimed (no attempts, no
-   * lease, `attempted_at` NULL), so the stuck-pending reaper leaves it and nothing reads it as sent. When a row for this
-   * notification and channel already exists it is returned as it stands; nothing is overwritten.
-   */
   wait(notificationId: string, channel: ChannelId, code: RefusalCode, detail?: string | null): Promise<DeliveryRecord>;
   listForNotification(notificationId: string): Promise<DeliveryRecord[]>;
-  /**
-   * Operator delivery-outcomes view (D26-P1-O5 residual).
-   *
-   * Newest-first across the whole delivery table — not scoped to a caller.
-   * Callers must gate with an admin scope; this store method has no auth.
-   * Caps at `limit` so an ops console cannot pull the entire history by accident.
-   */
   listRecent(limit: number, status?: DeliveryStatus): Promise<DeliveryRecord[]>;
-  /** Counts of every delivery row. Not a page. */
   aggregate(): Promise<{ total: number; byStatus: Record<DeliveryStatus, number>; byChannel: Record<string, number> }>;
-  /**
-   * The caller's finished delivery rows, newest first.
-   * Pending is omitted. Postgres joins `notifications` on `userId`.
-   * Memory has no user column: without `belongsTo` it returns nothing,
-   * so a missing predicate cannot dump every account.
-   */
   listOwnedRecent(query: OwnedRecentQuery): Promise<DeliveryRecord[]>;
   /**
    * Retire rows that have run out of attempts — or out of anyone who will try —
@@ -333,22 +154,10 @@ export interface UpsertTargetInput {
 }
 
 export interface TargetStore {
-  /** Register or replace an address. A changed address is ALWAYS unconfirmed again. */
   upsert(input: UpsertTargetInput): Promise<ChannelTarget>;
   list(userId: string): Promise<ChannelTarget[]>;
-  /** The only list the dispatcher may use. */
   verified(userId: string): Promise<ChannelTarget[]>;
-  /**
-   * Channels holding a registered but UNCONFIRMED address.
-   *
-   * Ids only, deliberately — never addresses. The dispatcher needs this to tell
-   * "you gave us nothing" apart from "you gave us something and never clicked
-   * the code", which are different facts and only the second one is something
-   * the user can fix. Returning ids and not rows means the dispatcher cannot
-   * send to one of these even by mistake: it never holds the address.
-   */
   unverifiedChannels(userId: string): Promise<readonly ChannelId[]>;
-  /** Confirm with the token we sent. Returns false for a wrong, expired or spent token. */
   markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean>;
   remove(userId: string, channel: ChannelId): Promise<boolean>;
 }
@@ -414,13 +223,10 @@ export class MemoryDeliveryStore implements DeliveryStore {
       return { claimed: false, reason: 'terminal', record: existing };
     }
 
-    // Gateway already returned a receipt. The accepted write is what is left.
-    // Reclaiming this row would deliver a second time.
     if (existing.status === 'pending' && existing.attemptedAt != null) {
       return { claimed: false, reason: 'receipt_pending', record: existing };
     }
 
-    // Active lease first — never abandon or reclaim under a live holder.
     if (existing.status === 'pending' && existing.leaseUntil != null && existing.leaseUntil.getTime() > now.getTime()) {
       return { claimed: false, reason: 'in_flight', record: existing };
     }
@@ -433,10 +239,6 @@ export class MemoryDeliveryStore implements DeliveryStore {
       return { claimed: false, reason: 'exhausted', record: existing };
     }
 
-    // Reclaim: failed (retryable settle) or pending with expired / null lease.
-    // Clear attempted_at. It belonged to the previous attempt. Left in place,
-    // a pending row would look like a receipt already noted, and the next
-    // claim would skip a send that never happened.
     existing.attempts += 1;
     existing.status = 'pending';
     existing.attemptedAt = null;
@@ -485,8 +287,6 @@ export class MemoryDeliveryStore implements DeliveryStore {
   async settle(input: SettleInput): Promise<void> {
     const record = this.byId.get(input.id);
     if (!record) return;
-    // Ownership: only the claim attempt that owns the row may settle it. A late
-    // gateway response after reclaim must not stamp accepted over attempt N+1.
     if (record.attempts !== input.attempt) return;
     if (record.status !== 'pending') return;
     const now = this.now();
@@ -496,7 +296,6 @@ export class MemoryDeliveryStore implements DeliveryStore {
     record.reference = input.reference ?? null;
     if (input.attempted) record.attemptedAt = now;
     record.acceptedAt = input.status === 'accepted' ? now : null;
-    // Lease ends when the attempt does — a settled failure is free for retry.
     record.leaseUntil = null;
     record.updatedAt = now;
   }
@@ -564,26 +363,11 @@ export class MemoryDeliveryStore implements DeliveryStore {
   }
 }
 
-/**
- * Pure predicate for both memory and Postgres reapers — one decision table.
- *
- * See `DeliveryStore.reapExhausted` and `STUCK_PENDING_GRACE_MS` for the law.
- * Exported so unit tests can assert the edge cases without driving a store.
- */
-/** Why a reaper arm would abandon a row — or null if it must leave it alone. */
 export type ReapDecision =
   { readonly reaped: true; readonly reason: 'channel.attempts_exhausted' | 'channel.delivery_stuck' } | { readonly reaped: false };
 
-/**
- * Pure decision for both memory and Postgres reapers — one table.
- *
- * Arm 1 wins when both could match (attempts spent AND stuck): the attempt
- * budget is the accurate story. Arm 2 is only for rows that still have
- * attempts left but nobody is coming back to spend them.
- */
 function reapDecision(
   record: Pick<DeliveryRecord, 'status' | 'attempts' | 'leaseUntil' | 'updatedAt'> & {
-    /** Pending + set means a receipt is held and `accepted` is not written yet. */
     readonly attemptedAt?: Date | null;
   },
   maxAttempts: number,
@@ -592,27 +376,19 @@ function reapDecision(
 ): ReapDecision {
   if (record.status !== 'pending' && record.status !== 'failed') return { reaped: false };
 
-  // A receipt is already on the row and `accepted` has not been written.
-  // Abandoning it would record a transport failure for a message the gateway took.
   if (record.status === 'pending' && record.attemptedAt != null) return { reaped: false };
 
   const nowMs = now.getTime();
   const leaseLive = record.status === 'pending' && record.leaseUntil !== null && record.leaseUntil.getTime() > nowMs;
   if (leaseLive) return { reaped: false };
 
-  // Arm 1 — attempts ceiling: claim would refuse to re-own; settle as abandoned.
   if (record.attempts >= maxAttempts) {
     return { reaped: true, reason: 'channel.attempts_exhausted' };
   }
 
-  // Arm 2 — stuck pending: lease dead longer than the bus could still retry.
-  // `failed` with attempts left is still owed a redelivery — leave it alone.
   if (record.status !== 'pending') return { reaped: false };
   if (record.attempts < 1) return { reaped: false };
 
-  // Lease dead-since: when lease_until is known, use it; when null (legacy /
-  // pre-migration), fall back to updated_at so a never-leased pending row is
-  // not reaped the instant it appears.
   const deadSinceMs = record.leaseUntil !== null ? record.leaseUntil.getTime() : record.updatedAt.getTime();
   if (nowMs - deadSinceMs >= stuckGraceMs) {
     return { reaped: true, reason: 'channel.delivery_stuck' };
@@ -620,7 +396,6 @@ function reapDecision(
   return { reaped: false };
 }
 
-/** @deprecated Prefer `reapDecision(...).reaped` — kept so existing call sites compile. */
 export function shouldReapDelivery(
   record: Pick<DeliveryRecord, 'status' | 'attempts' | 'leaseUntil' | 'updatedAt'>,
   maxAttempts: number,
@@ -646,7 +421,6 @@ export class MemoryTargetStore implements TargetStore {
       channel: input.channel,
       address: input.address,
       locale: input.locale,
-      // A changed address is a different address. Confirmation does not carry over.
       verifiedAt: existing && existing.address === input.address ? existing.verifiedAt : null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -661,7 +435,6 @@ export class MemoryTargetStore implements TargetStore {
     return [...this.rows.values()].filter((r) => r.userId === userId).map(stripSecrets);
   }
 
-  /** Every registered address, for the operator recipient list. Secrets stripped. */
   all(): ChannelTarget[] {
     return [...this.rows.values()].map(stripSecrets);
   }
@@ -680,7 +453,6 @@ export class MemoryTargetStore implements TargetStore {
     if (row.verifyTokenHash !== tokenHash || row.verifyExpiresAt.getTime() < now.getTime()) return false;
     row.verifiedAt = now;
     row.updatedAt = now;
-    // Single use — a code that still works after it was used is a code someone can replay.
     row.verifyTokenHash = null;
     row.verifyExpiresAt = null;
     return true;
@@ -748,16 +520,6 @@ export class PostgresDeliveryStore implements DeliveryStore {
   }
 
   async claim(notificationId: string, channel: ChannelId, maxAttempts: number): Promise<ClaimResult> {
-    // ONE statement decides. Two replicas racing the same redelivered event both
-    // run this; exactly one gets a row back, and the other is told why not. A
-    // read-then-write here would send the same email twice under load.
-    //
-    // Lease: pending rows with a live lease_until are NOT re-owned. That is the
-    // two-replica mid-send guard. Failed rows and expired leases remain reclaimable.
-    //
-    // The transaction exists so a miss and the follow-up read share one now().
-    // Date.now() ahead of Postgres would call a lease that UPDATE still treats
-    // as live a terminal miss. The bus would ack, and nothing would claim it.
     const leaseSeconds = Math.max(1, Math.ceil(this.leaseMs / 1000));
     return this.sql.begin(async (tx): Promise<ClaimResult> => {
       const claimed = await tx<DeliveryPgRow[]>`
@@ -798,10 +560,6 @@ export class PostgresDeliveryStore implements DeliveryStore {
         return { claimed: true, id: row.id, attempt: row.attempts };
       }
 
-      // The upsert was blocked. Say precisely why, and retire a row that has run
-      // out of attempts rather than leaving it 'failed' forever, which would read
-      // as "still being retried" when nothing is retrying it.
-      // Exhausted only when nobody owns a live lease — never abandon under a holder.
       const retired = await tx<DeliveryPgRow[]>`
       UPDATE notify.deliveries
          SET status = 'abandoned',
@@ -838,7 +596,6 @@ export class PostgresDeliveryStore implements DeliveryStore {
       if (record.status === 'accepted') {
         return { claimed: false, reason: 'already_accepted', record };
       }
-      // Same now() as the UPDATE that missed. Not Date.now().
       if (row.lease_live) {
         return { claimed: false, reason: 'in_flight', record };
       }
@@ -847,8 +604,6 @@ export class PostgresDeliveryStore implements DeliveryStore {
   }
 
   async wait(notificationId: string, channel: ChannelId, code: RefusalCode, detail: string | null = null): Promise<DeliveryRecord> {
-    // One statement: a row already there (claimed, sent or refused) is the truer record and is returned untouched; the
-    // no-op update only makes RETURNING hand it back.
     const rows = await this.sql<DeliveryPgRow[]>`
       INSERT INTO notify.deliveries (notification_id, channel, status, attempts, refusal_code, detail)
       VALUES (${notificationId}, ${channel}, 'pending', 0, ${code}, ${detail})
@@ -859,9 +614,6 @@ export class PostgresDeliveryStore implements DeliveryStore {
   }
 
   async noteReceipt(input: NoteReceiptInput): Promise<void> {
-    // Same ownership rule as settle. Status stays pending, accepted_at stays
-    // null, and the lease stays with the claim. reference is stored as given,
-    // including null when the transport returned no handle.
     await this.sql`
       UPDATE notify.deliveries
          SET reference = ${input.reference},
@@ -874,7 +626,6 @@ export class PostgresDeliveryStore implements DeliveryStore {
   }
 
   async settle(input: SettleInput): Promise<void> {
-    // Ownership: attempt number must still match. Late settle after reclaim is a no-op.
     await this.sql`
       UPDATE notify.deliveries
          SET status = ${input.status},
@@ -978,17 +729,7 @@ export class PostgresDeliveryStore implements DeliveryStore {
   }
 
   async reapExhausted(maxAttempts: number, opts: ReapExhaustedOptions = {}): Promise<number> {
-    // One statement covering both arms of `shouldReapDelivery`. Two replicas
-    // sweeping at once is harmless: `status` is in the WHERE clause, so the
-    // second finds nothing left to retire.
-    //
-    // Arm 1 (attempts ceiling) matches what `claim` retires on a later
-    // redelivery. Arm 2 (stuck pending past bus redelivery grace) is the
-    // in_flight / max_deliver hole — see `STUCK_PENDING_GRACE_MS`.
     const graceSeconds = Math.max(1, Math.ceil((opts.stuckGraceMs ?? STUCK_PENDING_GRACE_MS) / 1000));
-    // Arm 1 wins the CASE when both arms match: attempts spent is the true story.
-    // Arm 2 alone writes channel.delivery_stuck so a row with attempts=1 of 3
-    // does not claim "attempts exhausted".
     const rows = await this.sql<{ id: string }[]>`
       UPDATE notify.deliveries
          SET status = 'abandoned',
@@ -1052,8 +793,6 @@ export class PostgresTargetStore implements TargetStore {
   constructor(private readonly sql: Sql) {}
 
   async upsert(input: UpsertTargetInput): Promise<ChannelTarget> {
-    // `verified_at` resets whenever the address changes. Confirming one address
-    // is not consent to be messaged at another.
     const rows = await this.sql<TargetPgRow[]>`
       INSERT INTO notify.channel_targets (user_id, channel, address, locale, verify_token_hash, verify_expires_at)
       VALUES (${input.userId}, ${input.channel}, ${input.address}, ${input.locale}, ${input.verifyTokenHash}, ${input.verifyExpiresAt})
@@ -1091,8 +830,6 @@ export class PostgresTargetStore implements TargetStore {
   }
 
   async unverifiedChannels(userId: string): Promise<readonly ChannelId[]> {
-    // `channel` and nothing else. This answers a labelling question, so it has
-    // no reason to load an address the caller must not send to.
     const rows = await this.sql<{ channel: ChannelId }[]>`
       SELECT channel FROM notify.channel_targets
        WHERE user_id = ${userId} AND verified_at IS NULL
@@ -1102,8 +839,6 @@ export class PostgresTargetStore implements TargetStore {
   }
 
   async markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean> {
-    // Single use: the token is cleared in the same statement that spends it, so
-    // a replayed code finds nothing to match.
     const rows = await this.sql<Array<{ user_id: string }>>`
       UPDATE notify.channel_targets
          SET verified_at = ${now}, verify_token_hash = NULL, verify_expires_at = NULL, updated_at = now()

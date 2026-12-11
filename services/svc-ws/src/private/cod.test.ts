@@ -31,7 +31,6 @@ function appliedCancel(orderId: string): TradeCancelResult {
   return { reached: true, status: 200, orders: [{ orderId }] };
 }
 
-/** Each cancelAll stays pending until the test releases that call. */
 function holdCancelAll(): {
   cancel: TradeCancelPort;
   calls: Array<{ accessToken: string; marketId?: string }>;

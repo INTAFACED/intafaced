@@ -1,7 +1,3 @@
-/**
- * J-cex-spot-06 #6: when a stop fired and the price that reached it, kept from matching.order.triggered in
- * trade.order_stop_trigger. The first record wins; a stop with no row here is not recorded.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,7 +51,6 @@ describe('a stop that fired keeps when and at what price (PG)', () => {
     expect(await store.recordFired(ORDER, fired)).toBe(true);
     expect(await store.recordFired(ORDER, { ...fired, referencePrice: '90', sequence: 99 })).toBe(true);
     expect((await store.readFired([ORDER, OTHER])).get(ORDER)).toEqual(fired);
-    // The stop price itself is untouched.
     expect(await store.read(ORDER)).toBe('100');
   });
 
@@ -67,7 +62,6 @@ describe('a stop that fired keeps when and at what price (PG)', () => {
     await store.remember(OTHER, ALICE, '5');
     expect(await store.recordFired(OTHER, { ...fired, referencePrice: '0' })).toBe(false);
     expect(await store.readFired([OTHER])).toEqual(new Map());
-    // A bracket child's stop (`<uuid>:sl`) is not this table's: answered, not a database error the bus would redeliver.
     expect(await store.recordFired(`${OTHER}:sl`, { ...fired, referencePrice: '5' })).toBe(false);
   });
 

@@ -36,9 +36,7 @@ describe('L364 non-positive TWAP limit is refused (create throws or tick places 
         LOT,
       );
       await e.tick(p.id);
-    } catch {
-      /* refusal at create is correct */
-    }
+    } catch {}
     expect(placed).toEqual([]);
   });
 });

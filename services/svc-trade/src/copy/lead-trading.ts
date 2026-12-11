@@ -1,28 +1,3 @@
-/**
- * A lead's own trading on the web (J-copy-bots-otc-04 #3 to #8; CB-copy-12 missions, CB-copy-14 lead trades and the lead
- * switch, CB-copy-15 lead trade views and copiers, CB-copy-16 lead limits, CB-copy-18 the lead account).
- *
- * A listed lead trades on the ordinary spot desk. Each order it sends with the lead switch (`lead: true` or `false` on
- * `POST /api/v1/orders`) is decided here before the order is placed and recorded once by its order id
- * (`trade.copy_lead_orders`):
- *
- *   · an iceberg is never a lead trade: recorded not-lead (`iceberg`) whatever the switch says;
- *   · the switch off: recorded not-lead (`switched_off`);
- *   · the switch on: a lead trade only inside the lead's instrument list (blank refuses
- *     `trade.copy_leader_instruments_not_set`), with a price (a market order can't be counted against a cap), at or
- *     above the owner's least venue balance to lead as the venue reports it (`trade.copy_leader_equity_below_min`),
- *     inside the owner's per-pair holding limit (a pair without one refuses `trade.copy_pair_limit_not_set`) and the
- *     owner's daily buy cap per owner day (blank refuses `trade.copy_leader_limit_not_set`).
- *
- * The copy driver copies a lead's fill unless its order is recorded not-lead; that fill is skipped with the reason
- * `not_lead_order` (copy-service.ts). A refusal writes nothing and places nothing.
- *
- * Money: none. The order itself is the ordinary order path, its hold and settlement included. Crash points: the row is
- * written before the order is placed, under the order's own id, so a crash or a refused place leaves a row for an order
- * that does not exist, and never a not-lead order without its row. Every read joins `trade.orders`, so such a row counts
- * for nothing. The limits count what an order commits: a live lead buy its whole price times size, a finished one only
- * what filled; a lead sell only what filled, so a sell that never runs frees no room.
- */
 import type { Principal } from '@intafaced/auth';
 import { add, compare, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 import type { Sql } from 'postgres';
@@ -30,15 +5,11 @@ import { CopyError } from './errors.js';
 import { copyOwnerDay, type CopyOwnerDay } from './follow-rules.js';
 import type { LeadVenueRead } from './lead-applications.js';
 
-/** The owner's lead limits (CB-copy-16). Null: not set by the platform. */
 export interface LeadLimits {
-  /** The most a lead may buy in lead trades per owner day, in the pair's quote asset. */
   readonly dailyBuyCap: Amount | null;
-  /** The most a lead may hold per pair in lead trades, by pair symbol (`BTC/USDT`), in its quote asset. */
   readonly pairHolding: ReadonlyMap<string, Amount> | null;
 }
 
-/** `TRADE_COPY_LEAD_DAILY_BUY_CAP`: blank is unset (null); anything but a decimal above zero throws. */
 export function parseLeadDailyBuyCap(raw: string | undefined): Amount | null {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return null;
@@ -47,7 +18,6 @@ export function parseLeadDailyBuyCap(raw: string | undefined): Amount | null {
   return amount;
 }
 
-/** `TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS`: a JSON object of pair to decimal string; blank is unset (null). */
 export function parseLeadPairHolding(raw: string | undefined): ReadonlyMap<string, Amount> | null {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return null;
@@ -79,12 +49,10 @@ function parsePositive(text: string): Amount | null {
 
 export type NotLeadReason = 'iceberg' | 'switched_off';
 
-/** One order a listed lead sends with the lead switch, as the order path reads it before placing. */
 export interface LeadOrderAsk {
   readonly orderId: string;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
-  /** The limit price; null for a market order. */
   readonly price: Amount | null;
   readonly amount: Amount;
   readonly iceberg: boolean;
@@ -99,16 +67,13 @@ export interface LeadOrderDecision {
 export interface LeadTradingDeps {
   readonly sql: Sql;
   readonly now: () => Date;
-  /** The caller's own listing: its state and instruments. Null: not listed. */
   readonly listing: (userId: string) => Promise<{ readonly state: string; readonly assets: readonly string[] } | null>;
-  /** The owner's least venue USDC to lead (also the lead's equity minimum); null while unset. */
   readonly minVenueUsdc: Amount | null;
   readonly venueUsdc: (userId: string) => Promise<LeadVenueRead>;
   readonly limits: LeadLimits;
   readonly ownerDay: CopyOwnerDay;
 }
 
-/** A lead trade the views list: the lead's own order, read from its order row. */
 export interface LeadTradeView {
   readonly orderId: string;
   readonly symbol: string;
@@ -123,11 +88,9 @@ export interface LeadTradeView {
 export interface LeadTradesView {
   readonly ongoing: readonly LeadTradeView[];
   readonly history: readonly LeadTradeView[];
-  /** Counted in the database, never from the page's rows. */
   readonly counts: { readonly ongoing: number; readonly history: number };
 }
 
-/** One copier of the lead: its follow's short id, state and start. No follower's name, balance or profit. */
 export interface LeadCopierView {
   readonly followRef: string;
   readonly status: 'Active' | 'Paused' | 'Stopping' | 'Close only' | 'Stopped';
@@ -148,10 +111,6 @@ const STATUS_TEXT: Record<string, LeadCopierView['status']> = {
 export class LeadTrading {
   constructor(private readonly deps: LeadTradingDeps) {}
 
-  /**
-   * The decision for one order a lead sends with the switch, before it is placed. Null: the caller is not a listed lead
-   * and asked for no lead trade, so the order is an ordinary one and nothing is recorded. Throws a CopyError to refuse.
-   */
   async decide(principal: Principal, ask: LeadOrderAsk): Promise<LeadOrderDecision | null> {
     const listing = await this.deps.listing(principal.userId);
     if (listing?.state !== 'listed') {
@@ -216,11 +175,8 @@ export class LeadTrading {
     return { lead: true, reason: null };
   }
 
-  /** Records the decision under the order's own id, once; a replay of the same order id writes nothing. */
   async record(principal: Principal, ask: LeadOrderAsk, decision: LeadOrderDecision): Promise<void> {
-    const notional = ask.price === null ? null : mul(ask.price, ask.amount);
-    // A not-lead market order still needs its row (so its fills are never copied); its notional is its amount.
-    const value = formatAmount(notional ?? ask.amount);
+    const value = formatAmount(ask.price === null ? ask.amount : mul(ask.price, ask.amount));
     await this.deps.sql`
       INSERT INTO trade.copy_lead_orders (order_id, leader_user_id, symbol, side, notional, lead, not_lead_reason, created_at)
       VALUES (${ask.orderId}, ${principal.userId}, ${ask.symbol}, ${ask.side}, ${value}, ${decision.lead}, ${decision.reason},
@@ -228,7 +184,6 @@ export class LeadTrading {
       ON CONFLICT (order_id) DO NOTHING`;
   }
 
-  /** Whether a lead's fill belongs to an order recorded as not a lead trade (the copy driver then skips it). */
   async isNotLeadFill(fillId: string): Promise<boolean> {
     const [row] = await this.deps.sql<Array<{ lead: boolean }>>`
       SELECT l.lead FROM trade.fills f INNER JOIN trade.copy_lead_orders l ON l.order_id = f.order_id
@@ -236,7 +191,6 @@ export class LeadTrading {
     return row?.lead === false;
   }
 
-  /** The lead's own lead trades, ongoing (resting) and history, with counts from the database. */
   async trades(principal: Principal): Promise<LeadTradesView> {
     const rows = (status: 'ongoing' | 'history') => this.deps.sql<Array<TradeRow>>`
       SELECT o.id, m.symbol, o.side, o.price::text AS price, o.qty::text AS qty, o.filled_qty::text AS filled, o.status::text AS status,
@@ -264,7 +218,6 @@ export class LeadTrading {
     };
   }
 
-  /** The lead's copiers, newest first: each follow of this lead and its state. */
   async copiers(principal: Principal): Promise<LeadCopierView[]> {
     const rows = await this.deps.sql<Array<{ follow_id: string; relationship_state: string; created_at: Date }>>`
       SELECT follow_id, relationship_state, created_at FROM trade.copy_follows
@@ -306,11 +259,6 @@ export class LeadTrading {
     }
   }
 
-  /**
-   * What the lead holds or has committed in lead trades of a pair: lead buys (live ones whole, finished ones as filled)
-   * less lead sells as filled, never under zero. Only orders that exist count. Price times size carries 36 places in
-   * Postgres; each sum is rounded to the ledger's 18.
-   */
   private async heldNotional(userId: string, symbol: string): Promise<Amount> {
     const [row] = await this.deps.sql<Array<{ buys: string | null; sells: string | null }>>`
       SELECT round(sum(CASE WHEN o.status::text IN ${this.deps.sql([...ONGOING])} THEN o.price * o.qty ELSE o.price * o.filled_qty END)
@@ -322,7 +270,6 @@ export class LeadTrading {
     return compare(held, parseAmount('0')) > 0 ? held : parseAmount('0');
   }
 
-  /** Lead buys since the owner day began: live ones whole, finished ones as filled. Only orders that exist count. */
   private async boughtSince(userId: string, start: Date): Promise<Amount> {
     const [row] = await this.deps.sql<Array<{ bought: string | null }>>`
       SELECT round(sum(CASE WHEN o.status::text IN ${this.deps.sql([...ONGOING])} THEN o.price * o.qty ELSE o.price * o.filled_qty END), 18)::text AS bought

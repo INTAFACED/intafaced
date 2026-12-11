@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * HOW LONG A PULL REQUEST'S REAL-APP JOURNEYS RUN TAKES, AND HOW EVENLY ITS SHARDS END (project-state#4415, ask #3676
- * row 8: the median run 17 minutes or less, and no shard over 1.3 times its run's median shard).
- *
- * Reads the newest pull request runs of real-app-journeys.yml that finished (not cancelled), one row per attempt, so a
- * re-run is its own attempt and never stretches one run's time. A run's time is from its first job's start to its last
- * job's end; a shard's is its job's own. Runs that ran no shard (their pull request touched no journey) are counted
- * apart, since they say nothing about a journey run's length.
- *
- *   node tooling/ci/journey-run-times.mjs [--runs 40] [--repo INTAFACED/intafaced]
- */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +18,6 @@ export const median = (xs) => {
 
 const minutes = (a, b) => (Date.parse(b) - Date.parse(a)) / 60_000;
 
-/** One attempt's read from its jobs (the jobs API's `jobs`): its time, its shards' times and its spread. Pure. */
 export function readAttempt(jobs) {
   const ran = jobs.filter((j) => j.started_at && j.completed_at && j.conclusion !== 'skipped');
   if (!ran.length) return null;
@@ -43,7 +31,6 @@ export function readAttempt(jobs) {
   return { minutes: minutes(start, end), shards, spread: shards.length ? Math.max(...shards) / mid : null };
 }
 
-/** The bars over the attempts read (`readAttempt`'s rows, nulls dropped). Pure. */
 export function verdict(rows) {
   const journeys = rows.filter((r) => r && r.shards.length);
   const runMedian = median(journeys.map((r) => r.minutes));
