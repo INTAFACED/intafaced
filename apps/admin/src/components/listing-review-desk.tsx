@@ -47,11 +47,16 @@ const DECISION_COPY: Record<ListingReviewDecision, { label: string; consequence:
 export function ListingReviewDesk({ initial, userId }: { initial: ListingReviewView | null; userId: string }) {
   const [view, setView] = useState(initial);
   const [stale, setStale] = useState(false);
+  // A step that ran keeps its reply on its card; the lists are read again only when the founder refreshes, so a decided
+  // listing does not move to another list and take svc-market's answer with it.
+  const [changed, setChanged] = useState(false);
+  const markChanged = useCallback(() => setChanged(true), []);
   const reload = useCallback(async () => {
     const next = await fetchListingReview();
     // A failed refresh keeps the last good read on screen with its own time.
     if (next) setView(next);
     setStale(next === null);
+    if (next) setChanged(false);
   }, []);
 
   const criteria = view?.criteria;
@@ -77,6 +82,11 @@ export function ListingReviewDesk({ initial, userId }: { initial: ListingReviewV
         </button>
         <span className="dk-asof">{view ? `Read ${formatAsOf(view.asOf)}` : 'No read yet'}</span>
       </div>
+      {changed && (
+        <p className="dk-why" role="status" data-testid="listing-review-changed">
+          A step ran on this desk. Its answer stays on its card; refresh the listing review to read what svc-market holds now.
+        </p>
+      )}
       {stale && view && (
         <p className="dk-why" role="alert">
           The last refresh did not reach the console&rsquo;s server, so this is the earlier read, from {formatAsOf(view.asOf)}.
@@ -113,7 +123,7 @@ export function ListingReviewDesk({ initial, userId }: { initial: ListingReviewV
 
       {view &&
         REVIEW_STATES.map((state) => (
-          <StateList key={state} state={state} view={view} userId={userId} blocked={blocked} waiting={waiting} onChanged={reload} />
+          <StateList key={state} state={state} view={view} userId={userId} blocked={blocked} waiting={waiting} onChanged={markChanged} />
         ))}
     </section>
   );

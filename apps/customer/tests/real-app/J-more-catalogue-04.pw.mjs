@@ -35,11 +35,16 @@ function started(...keys) {
 
 const input = (value) => `?input=${encodeURIComponent(JSON.stringify(value))}`;
 
-/** Every listing id on svc-market's public list, read signed out through Edge, as a shopper sees it. */
-async function publicIds() {
-  const res = await signedOutRead(`${EDGE}/api/market/trpc/listings${input({ limit: 100 })}`, { headers: { origin: ORIGIN } });
+/**
+ * Whether listing `id` is on svc-market's public list, read signed out through Edge as a shopper sees it: the list searched
+ * for its title, newest first (`listingsPage`), so a stack with many listings still finds this run's.
+ */
+async function isPublic(title, id) {
+  const res = await signedOutRead(`${EDGE}/api/market/trpc/listingsPage${input({ q: title, sort: 'newest', limit: 50 })}`, {
+    headers: { origin: ORIGIN },
+  });
   expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-  return res.body.result.data.map((row) => row.id);
+  return res.body.result.data.items.some((row) => row.id === id);
 }
 
 /** A TEST seller's own listing as svc-market answers it to them (`myListings`). */
@@ -145,9 +150,8 @@ test(`${J} starts: signed in to the admin app at /more-ops/market; two TEST list
     rejectSeller: listings.reject.seller,
   });
   // Waiting listings are on no public list.
-  const shown = await publicIds();
-  expect(shown).not.toContain(listings.approve.id);
-  expect(shown).not.toContain(listings.reject.id);
+  expect(await isPublic(listings.approve.title, listings.approve.id)).toBe(false);
+  expect(await isPublic(listings.reject.title, listings.reject.id)).toBe(false);
   const { room } = await deskOf(founders, 'a');
   await expect(room.getByRole('heading', { name: 'Market desk: listing review', exact: true })).toBeVisible();
 });
@@ -202,7 +206,7 @@ test(`${J} #1 opens the review queue: applied listings with seller, terms and cr
 
 test(`${J} #2 approves alone: a typed refusal needing a second founder, and nothing changes`, async ({ founders, stepPicture }) => {
   test.setTimeout(5 * 60_000);
-  const { approveId } = started();
+  const { approveId, approveTitle } = started();
   const { page, room } = await deskOf(founders, 'a');
   const card = entryOf(room, 'in_review', approveId).getByTestId('listing-review-approve');
   const packet = await ask(card, {
@@ -224,9 +228,8 @@ test(`${J} #2 approves alone: a typed refusal needing a second founder, and noth
   // Running it alone: identity releases no approval, so svc-market refuses by its typed code and decides nothing.
   const reply = await runAsA(card, { packet, phrase: approvePhrase(approveId) });
   await expect(reply).toHaveAttribute('role', 'alert');
-  await expect(reply).toContainText('Identity refused to release the approval');
-  await expect(reply).toContainText('Most often the second founder has not approved yet');
-  await expect(reply).toContainText('Code: action_approval.consume_failed');
+  await expect(reply).toContainText('The second approver has not approved this yet');
+  await expect(reply).toContainText('Code: action_approval.not_approved');
   // The step's picture: the refusal on the founder's own desk.
   await stepPicture(page);
 
@@ -235,7 +238,7 @@ test(`${J} #2 approves alone: a typed refusal needing a second founder, and noth
   const still = entryOf(room, 'in_review', approveId);
   await expect(still.getByTestId('listing-review-state')).toHaveText('Waiting for review');
   await expect(still.getByTestId('listing-review-audit')).toHaveCount(0);
-  expect(await publicIds()).not.toContain(approveId);
+  expect(await isPublic(approveTitle, approveId)).toBe(false);
   expect(await ownListing(started().approveSeller, approveId)).toMatchObject({ status: 'in_review', reviewState: 'in_review' });
 });
 
@@ -244,7 +247,7 @@ test(`${J} #3 a second founder approves: the listing is approved, appears in the
   stepPicture,
 }) => {
   test.setTimeout(5 * 60_000);
-  const { approveId, approveSeller, approvePacket } = started('approvePacket');
+  const { approveId, approveTitle, approveSeller, approvePacket } = started('approvePacket');
   const b = await deskOf(founders, 'b');
   await approveAsB(entryOf(b.room, 'in_review', approveId).getByTestId('listing-review-approve'), {
     packet: approvePacket,
@@ -269,7 +272,7 @@ test(`${J} #3 a second founder approves: the listing is approved, appears in the
   await expect(audit.first()).toContainText('approved at identity by');
   await expect(entryOf(room, 'in_review', approveId)).toHaveCount(0);
   // It is on sale: on the public list a shopper reads, and its seller reads it approved.
-  expect(await publicIds()).toContain(approveId);
+  expect(await isPublic(approveTitle, approveId)).toBe(true);
   expect(await ownListing(approveSeller, approveId)).toMatchObject({ status: 'active', reviewState: 'approved', reviewReason: null });
   // The step's picture: the approved listing with its audit row.
   await card.scrollIntoViewIfNeeded();
@@ -298,7 +301,7 @@ test(`${J} #4 rejects another with a reason: the seller sees the reason`, async 
   const rejected = entryOf(a.room, 'rejected', rejectId);
   await expect(rejected.getByTestId('listing-review-state')).toHaveText('Rejected');
   await expect(rejected.getByTestId('listing-review-audit').locator('li').first()).toContainText(`Reason: ${REJECT_REASON}`);
-  expect(await publicIds()).not.toContain(rejectId);
+  expect(await isPublic(rejectTitle, rejectId)).toBe(false);
 
   // The seller, signed in to the app, reads the state and the founders' reason on their own listing.
   expect(await ownListing(rejectSeller, rejectId)).toMatchObject({
@@ -322,8 +325,8 @@ test(`${J} #5 takes down an approved listing: it leaves the public list and the 
   stepPicture,
 }) => {
   test.setTimeout(5 * 60_000);
-  const { approveId, approveSeller } = started();
-  expect(await publicIds()).toContain(approveId);
+  const { approveId, approveTitle, approveSeller } = started();
+  expect(await isPublic(approveTitle, approveId)).toBe(true);
   const a = await deskOf(founders, 'a');
   const card = entryOf(a.room, 'approved', approveId);
   const packet = await ask(card.getByTestId('listing-review-takedown'), {
@@ -347,7 +350,7 @@ test(`${J} #5 takes down an approved listing: it leaves the public list and the 
   await expect(audit.nth(1)).toContainText(`Reason: ${TAKEDOWN_REASON}`);
   await expect(entryOf(a.room, 'approved', approveId)).toHaveCount(0);
   // It left the public list, and its seller reads it taken down with the reason.
-  expect(await publicIds()).not.toContain(approveId);
+  expect(await isPublic(approveTitle, approveId)).toBe(false);
   expect(await ownListing(approveSeller, approveId)).toMatchObject({
     status: 'taken_down',
     reviewState: 'taken_down',
