@@ -813,7 +813,7 @@ jobs:
     needs: [build]
     if: github.event_name == 'pull_request' && needs.build.outputs.customer == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 40 # healthy run: about 12 min
+    timeout-minutes: 40 # healthy run: about 5 min, 9 when no Rust build is cached
     permissions:
       contents: read
     env:
@@ -854,6 +854,27 @@ jobs:
           if [ ! -f tooling/ci/phone-cold.mjs ]; then echo "main has no tooling/ci/phone-cold.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
           pnpm install --frozen-lockfile
           (cd "$RUNNER_TEMP/pr" && pnpm install --frozen-lockfile)
+      # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
+      # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
+      # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
+      # of this job's 332 s stack start (run 48826146892), and this job was the longest path of the run (project-state#4696).
+      - name: The Rust builds' key
+        id: bins-key
+        working-directory: ${{ runner.temp }}/pr
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust builds
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: Put them in the pull request's checkout
+        run: |
+          shopt -s nullglob
+          for d in crates/*/dist; do mkdir -p "$RUNNER_TEMP/pr/$d" && cp -a "$d/." "$RUNNER_TEMP/pr/$d/"; done
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
