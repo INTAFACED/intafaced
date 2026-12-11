@@ -332,12 +332,16 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Money mule policy',
     description: 'Passing money on for someone else, and how to report it',
     area: 'public',
+    alias: '/help?at=mule-policy',
+    inPlace: true,
   },
   {
     path: '/help/official-channels',
     title: 'Official channels',
     description: 'Our real web addresses, email senders and support channels, and scam guides',
     area: 'public',
+    alias: '/help?at=official-channels',
+    inPlace: true,
   },
   {
     path: '/help/category/:id',
