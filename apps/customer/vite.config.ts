@@ -202,7 +202,28 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
-      rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name: (() => {
+                  const read = (f: string) =>
+                    (JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')) as string[]).map((s) => '/' + s);
+                  const sets = [
+                    ['core', read('./probe-entry.json')],
+                    ['desk-first', read('./probe-desk.json')],
+                  ] as const;
+                  return (id: string) =>
+                    /[.]css($|[?])/.test(id) ? null : (sets.find(([, tails]) => tails.some((t) => id.endsWith(t)))?.[0] ?? null);
+                })(),
+              },
+            ],
+          },
+        },
+        treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) },
+      },
     },
     test: {
       ...TEST_BUDGET,
