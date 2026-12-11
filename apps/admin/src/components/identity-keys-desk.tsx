@@ -7,14 +7,6 @@ import { fetchKeys, type KeysDeskView } from '@/lib/identity-ops/keys-browser';
 import { removalIds, rotationCandidates, type KeyState } from '@/lib/identity-ops/keys-model';
 import './desk.css';
 
-/**
- * IDENTITY SIGNING KEYS.
- *
- * Which key signs access tokens now, which previous keys still verify, and the two-founder rotate and remove-old controls.
- * Only key ids are shown: the secrets live in the identity host's settings and are never typed here. A rotation can only go
- * to an id the host already holds a secret for; if there is none, the desk says so instead of offering a blank form.
- */
-
 type Choice = 'rotate' | 'remove';
 
 const ROTATE_NOTE =
@@ -22,7 +14,7 @@ const ROTATE_NOTE =
 const REMOVE_NOTE =
   'Tokens signed with the previous keys stop working at once and their holders sign in again. Do this only after the overlap. Two different founders must agree.';
 
-export function KeysPanel({ state }: { state: KeyState }) {
+function KeysPanel({ state }: { state: KeyState }) {
   return (
     <div className="dk-stack" data-testid="keys-state">
       <dl className="dk-kv">
@@ -43,7 +35,7 @@ export function KeysPanel({ state }: { state: KeyState }) {
   );
 }
 
-export function KeyControls({ state, userId, onChanged }: { state: KeyState; userId: string; onChanged: () => void }) {
+function KeyControls({ state, userId, onChanged }: { state: KeyState; userId: string; onChanged: () => void }) {
   const candidates = rotationCandidates(state);
   const ids = removalIds(state);
   const [choice, setChoice] = useState<Choice>('rotate');
@@ -122,14 +114,14 @@ export function KeyControls({ state, userId, onChanged }: { state: KeyState; use
   );
 }
 
-export interface KeysDeskViewProps {
+interface KeysDeskViewProps {
   readonly view: KeysDeskView | null;
   readonly loading: boolean;
   readonly userId: string;
   readonly onRefresh: () => void;
 }
 
-export function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
+function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
   const state = view && view.state.kind === 'ok' ? view.state.data : null;
   return (
     <div className="dk" data-testid="identity-keys-desk">

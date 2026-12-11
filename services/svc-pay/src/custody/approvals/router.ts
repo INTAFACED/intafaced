@@ -22,6 +22,8 @@ import {
   PAY_FOUNDER_ADMIN_CUSTODY_APPROVERS_LIST,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
@@ -34,11 +36,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.tasks.*`, `.config.*`, `.approvers.*` and `.approvalSettings.*` (W-custody-ops-06). Built from the
- * custody router's own founder procedure, so every call is founder-only and the actor is the signed-in founder. Approving
- * needs the payload hash the approver read and an active registered approver; the initiator never decides their own task.
- */
 export function createCustodyApprovalRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyApprovalService,
@@ -50,14 +47,16 @@ export function createCustodyApprovalRouters(
         .input(initiateInputSchema)
         .output(taskViewSchema)
         .mutation(({ ctx, input }) => wrap(() => service.initiate(actorOf(ctx), input))),
-      approve: founder
-        .input(decideInputSchema)
-        .output(taskViewSchema)
-        .mutation(({ ctx, input }) => wrap(() => service.approve(actorOf(ctx), input.taskId, input.payloadHash))),
-      reject: founder
-        .input(decideInputSchema)
-        .output(taskViewSchema)
-        .mutation(({ ctx, input }) => wrap(() => service.reject(actorOf(ctx), input.taskId, input.payloadHash))),
+      approve: mountRecord(
+        PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
+        ({ ctx, input }) => wrap(() => service.approve(actorOf(ctx), input.taskId, input.payloadHash)),
+        { refusalOf: payRefusal, founder },
+      ),
+      reject: mountRecord(
+        PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
+        ({ ctx, input }) => wrap(() => service.reject(actorOf(ctx), input.taskId, input.payloadHash)),
+        { refusalOf: payRefusal, founder },
+      ),
       cancel: mountRecord(
         PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
         ({ ctx, input }) => wrap(() => service.cancel(actorOf(ctx), input.taskId)),

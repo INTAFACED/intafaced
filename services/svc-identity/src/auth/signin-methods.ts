@@ -1,22 +1,3 @@
-/**
- * Link and unlink sign-in methods (I-account-lifecycle-07).
- *
- * The ways an account signs in: its password, a code mailed to its address, its passkeys, its wallets and its linked
- * provider accounts. A change needs a signed-in session, a proof of the method (a signature, a proved address, a
- * password that meets the policy) and the security step-up; the proof is checked before the step-up, so a wrong
- * signature never spends a confirmation. Removing one is refused when it would leave no way in
- * (`identity.last_signin_method`), checked again under the users row lock that every writer of these methods holds.
- *
- * A wallet is proved by an EIP-4361 message this service wrote, signed by the wallet: a chain-agnostic check of an
- * externally owned account's signature, with no chain call. A signature that is not a plain 65-byte one (a contract
- * wallet's) is refused `identity.wallet_kind_unsupported`. Each challenge is an `auth_flows` row, single use and bound to
- * its purpose, its wallet and (for a link) its account.
- *
- * A phone number names the account at sign-in, beside its password, once its owner typed back a code texted to it
- * (`signin_phones`). It is an identifier, not a way in of its own, so it never counts toward the last way in. Texting
- * needs a transport: with none (no outside `vendor.sms` provider is connected) a number is refused with that code and
- * nothing is stored; the stack's LOCAL-TEST outbox is the only transport (local-sms.ts).
- */
 import { randomInt } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
@@ -35,7 +16,6 @@ import { assertNotSecurityLocked } from './security-lock.js';
 import { queuePasswordChangedNotice } from './password-changed-notice.js';
 import type { SmsTransport } from './local-sms.js';
 
-/** How long a wallet challenge waits for its signature: the same engineering bound as a WebAuthn challenge. */
 export const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export const VENDOR_SMS = 'vendor.sms' as const;
 
@@ -62,16 +42,13 @@ export class SigninMethodError extends Error {
   constructor(
     readonly code: SigninMethodCode,
     message: string = code,
+    readonly details?: { readonly retryAfterSeconds: number },
   ) {
     super(message);
     this.name = 'SigninMethodError';
   }
 }
 
-/**
- * A method named on the wire: `password`, `email_code`, `sms_code`, `wallet_siwe:<lower-case address>` or
- * `social:<provider>` (a linked provider account).
- */
 export type SigninMethod = 'password' | 'email_code' | 'sms_code' | `wallet_siwe:0x${string}` | `social:${string}`;
 const METHOD = /^(password|email_code|sms_code|wallet_siwe:0x[0-9a-f]{40}|social:[a-z0-9-]{1,32})$/;
 
@@ -80,7 +57,6 @@ export function parseSigninMethod(raw: string): SigninMethod {
   return raw as SigninMethod;
 }
 
-/** The lower-case form a wallet is stored and named by; refuses anything that is not a 20-byte address. */
 export function walletAddress(raw: string): `0x${string}` {
   const address = raw.trim().toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(address)) throw new SigninMethodError('identity.method_invalid');
@@ -93,7 +69,6 @@ export type SigninMethods = {
   passkeys: number;
   wallets: Array<{ address: string; linkedAt: string }>;
   providers: string[];
-  /** The phone number this account signs in with, or null. */
   phone: string | null;
 };
 
@@ -138,31 +113,21 @@ async function methodsOf(sql: Queryable, userId: string, user: UserRow): Promise
   };
 }
 
-/**
- * How many ways in the account has. A mailed code counts only to an address the owner proved. A phone number is a name
- * to sign in by, never a way in of its own, so it is not counted.
- */
-export function signinMethodCount(methods: SigninMethods): number {
+function signinMethodCount(methods: SigninMethods): number {
   const emailCode = methods.emailCode.on && methods.emailCode.proved;
   return (methods.password ? 1 : 0) + (emailCode ? 1 : 0) + methods.passkeys + methods.wallets.length + methods.providers.length;
 }
 
-/** The caller's own ways to sign in. */
 export async function listSigninMethods(sql: Sql, userId: string): Promise<SigninMethods> {
   return methodsOf(sql, userId, await readUser(sql, userId, false));
 }
 
-/**
- * Refuses a removal that would leave no way in, given the methods the account holds now. Used by every remover: the
- * methods here, a passkey, a provider account. Call it under the users row lock for the answer to stand.
- */
 export function assertLeavesAWayIn(methods: SigninMethods, removing: number = 1): void {
   if (signinMethodCount(methods) - removing < 1) {
     throw new SigninMethodError('identity.last_signin_method', 'Add another way to sign in first');
   }
 }
 
-/** Read under the given transaction's users row lock, for removers elsewhere (passkeys, provider accounts). */
 export async function lockedSigninMethods(tx: Queryable, userId: string): Promise<SigninMethods> {
   return methodsOf(tx, userId, await readUser(tx, userId, true));
 }
@@ -176,13 +141,11 @@ function holds(methods: SigninMethods, method: SigninMethod): boolean {
   return methods.wallets.some((w) => w.address === address);
 }
 
-/** How many ways in removing `method` takes away: a mailed code to an address never proved, and a phone, were not counted. */
 function counted(methods: SigninMethods, method: SigninMethod): number {
   if (method === 'sms_code') return 0;
   return method === 'email_code' && !methods.emailCode.proved ? 0 : 1;
 }
 
-/** The refusals a removal would meet, without writing: run before the step-up so a refused change spends no confirmation. */
 export async function checkUnlink(sql: Sql, userId: string, method: SigninMethod): Promise<void> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
@@ -192,11 +155,6 @@ export async function checkUnlink(sql: Sql, userId: string, method: SigninMethod
   assertLeavesAWayIn(methods, counted(methods, method));
 }
 
-/**
- * Remove one way in. A password stops working at once: its hash is replaced by one of a secret nobody holds, so every
- * check that reads it refuses, and a password reset by mail or "set a password" gives one back. Turning the mailed code
- * off also ends any code already sent.
- */
 export async function unlinkSigninMethod(sql: Sql, userId: string, method: SigninMethod): Promise<SigninMethods> {
   const unusable = method === 'password' ? await hashPassword(generateToken(32)) : null;
   return transaction(sql, async (tx) => {
@@ -208,7 +166,6 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
     assertLeavesAWayIn(methods, counted(methods, method));
     if (method === 'password') {
       await tx`UPDATE users SET password_hash = ${unusable!}, password_set = false, updated_at = now() WHERE id = ${userId}`;
-      // The password stops working: the owner is told by mail and in the inbox, as for a change (J-identity-03 #6).
       await queuePasswordChangedNotice(tx, { userId, now: new Date() });
     } else if (method === 'email_code') {
       await tx`UPDATE users SET email_code_signin = false, updated_at = now() WHERE id = ${userId}`;
@@ -229,7 +186,6 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
   });
 }
 
-/** The refusals a new password would meet: the same policy as a change. Run before the step-up. */
 export async function checkLinkPassword(sql: Sql, userId: string, password: string): Promise<void> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
@@ -245,7 +201,6 @@ export async function checkLinkPassword(sql: Sql, userId: string, password: stri
   }
 }
 
-/** Set a password on an account that has none (changing one is `auth.changePassword`, which needs the current one). */
 export async function linkPassword(sql: Sql, userId: string, password: string): Promise<SigninMethods> {
   await checkLinkPassword(sql, userId, password);
   const hash = await hashPassword(password);
@@ -255,13 +210,11 @@ export async function linkPassword(sql: Sql, userId: string, password: string): 
     await assertNotSecurityLocked(tx, userId);
     if (user.password_set) throw new SigninMethodError('identity.method_already_linked');
     await tx`UPDATE users SET password_hash = ${hash}, password_set = true, updated_at = now() WHERE id = ${userId}`;
-    // A new way in: the owner is told by mail and in the inbox, as for a change (J-identity-03 #6).
     await queuePasswordChangedNotice(tx, { userId, now: new Date() });
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }
 
-/** Mailed codes go only to an address the owner proved. */
 export async function checkLinkEmailCode(sql: Sql, userId: string): Promise<void> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
@@ -281,16 +234,10 @@ export async function linkEmailCode(sql: Sql, userId: string): Promise<SigninMet
   });
 }
 
-// ── Phone ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * Engineering bounds of a texted link code, like a wallet challenge's: it lives ten minutes, five wrong codes spend it
- * (the brief's ceiling), a new one waits 30 seconds, and an account is texted at most five link codes an hour.
- */
-export const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
-export const PHONE_CODE_MAX_ATTEMPTS = 5;
-export const PHONE_CODE_RESEND_MS = 30 * 1000;
-export const PHONE_CODE_HOURLY = 5;
+const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
+const PHONE_CODE_MAX_ATTEMPTS = 5;
+const PHONE_CODE_RESEND_MS = 30 * 1000;
+const PHONE_CODE_HOURLY = 5;
 
 export type PhoneConfig = { readonly sms: SmsTransport | undefined; readonly now?: () => Date };
 
@@ -305,10 +252,6 @@ async function checkPhoneFree(sql: Sql, userId: string, phone: string): Promise<
   return methods;
 }
 
-/**
- * Text a six-digit code to the number the signed-in owner typed. Nothing is stored about the number but its hash on the
- * flow, and nothing is linked until the code comes back (`linkPhone`). A newer code voids the older ones.
- */
 export async function sendPhoneLinkCode(sql: Sql, config: PhoneConfig, userId: string, phone: string): Promise<SigninMethods> {
   if (!config.sms) throw new SigninMethodError('vendor.sms', 'Texted codes need an outside SMS provider, which is not connected');
   const methods = await checkPhoneFree(sql, userId, phone);
@@ -317,11 +260,17 @@ export async function sendPhoneLinkCode(sql: Sql, config: PhoneConfig, userId: s
   const expiresAt = new Date(now.getTime() + PHONE_CODE_TTL_MS);
   await transaction(sql, async (tx) => {
     await readUser(tx, userId, true);
-    const [recent] = await tx<Array<{ n: number; last: Date | null }>>`
-      SELECT count(*)::int AS n, max(created_at) AS last FROM auth_flows
+    const [recent] = await tx<Array<{ n: number; last: Date | null; oldest: Date | null }>>`
+      SELECT count(*)::int AS n, max(created_at) AS last, min(created_at) AS oldest FROM auth_flows
       WHERE user_id = ${userId} AND kind = 'phone_link' AND created_at > ${new Date(now.getTime() - 3_600_000)}`;
-    if (recent && (recent.n >= PHONE_CODE_HOURLY || (recent.last && now.getTime() - recent.last.getTime() < PHONE_CODE_RESEND_MS))) {
-      throw new SigninMethodError('identity.phone_code_too_soon', 'Wait a little before asking for another code');
+    const free = Math.max(
+      recent?.last ? recent.last.getTime() + PHONE_CODE_RESEND_MS : 0,
+      recent && recent.n >= PHONE_CODE_HOURLY && recent.oldest ? recent.oldest.getTime() + 3_600_000 : 0,
+    );
+    if (free > now.getTime()) {
+      throw new SigninMethodError('identity.phone_code_too_soon', 'Wait a little before asking for another code', {
+        retryAfterSeconds: Math.max(1, Math.ceil((free - now.getTime()) / 1000)),
+      });
     }
     await tx`
       UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}
@@ -336,10 +285,6 @@ export async function sendPhoneLinkCode(sql: Sql, config: PhoneConfig, userId: s
 
 type PhoneFlow = { id: string; subject_hash: string; code_hash: string; attempts: number; expires_at: Date };
 
-/**
- * Check the code texted to `phone` without spending it, so the step-up comes after a right code and before the link. A
- * wrong code counts; the fifth spends the flow. Run in its own transaction, so a wrong code's count stands.
- */
 export async function checkLinkPhone(sql: Sql, config: PhoneConfig, userId: string, phone: string, code: string): Promise<void> {
   await checkPhoneFree(sql, userId, phone);
   const refusal = await transaction(sql, async (tx) => answerPhone(tx, config, userId, phone, code));
@@ -371,7 +316,6 @@ async function answerPhone(
   return new SigninMethodError('identity.phone_code_invalid');
 }
 
-/** Link the number: the code checked again and spent under the users row lock, with the number unclaimed. */
 export async function linkPhone(sql: Sql, config: PhoneConfig, userId: string, phone: string, code: string): Promise<SigninMethods> {
   const now = config.now?.() ?? new Date();
   const outcome = await transaction(sql, async (tx) => {
@@ -395,11 +339,8 @@ export async function linkPhone(sql: Sql, config: PhoneConfig, userId: string, p
   return outcome;
 }
 
-// ── Wallets ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export type WalletPurpose = 'link' | 'signin';
 export type WalletConfig = {
-  /** The origins this service writes messages for (WEBAUTHN_ORIGIN): the first unless the caller names another. */
   readonly origins: readonly string[];
   readonly now?: () => Date;
 };
@@ -412,10 +353,6 @@ function originFor(config: WalletConfig, asked: string | undefined): URL {
   return listed.find((o) => o.origin === asked) ?? listed[0]!;
 }
 
-/**
- * Write the message a wallet signs: EIP-4361, for this service's own origin, with a single-use nonce. For sign-in the
- * account is not looked up here, so the answer is the same for a wallet that is linked and one that is not.
- */
 export async function startWalletChallenge(
   sql: Sql,
   config: WalletConfig,
@@ -455,11 +392,6 @@ async function spend(sql: Queryable, flowId: string, now: Date): Promise<void> {
 
 type Answered = { ok: true; address: `0x${string}` } | { ok: false; error: SigninMethodError };
 
-/**
- * Check a wallet's answer to its challenge. A refused answer spends the challenge, so each signature is tried once; with
- * `spendOnPass` a good one is spent too. It answers rather than throws, so the caller's transaction commits the spend
- * before the refusal is thrown. Locks the challenge row.
- */
 async function answerWallet(
   sql: Queryable,
   config: WalletConfig,
@@ -490,7 +422,7 @@ async function answerWallet(
   if (!ours || !parsed.nonce || hashToken(parsed.nonce) !== flow.code_hash || !address || hashToken(address) !== flow.subject_hash) {
     return refuse(invalid);
   }
-  // A plain signature is 65 bytes. Anything else (an ERC-1271 or ERC-6492 wrapped one) needs a chain call to check.
+  // External: A plain signature is 65 bytes. Anything else (an ERC-1271 or ERC-6492 wrapped one) needs a chain call to check.
   if (!/^0x[0-9a-fA-F]{130}$/.test(answer.signature)) return refuse(new SigninMethodError('identity.wallet_kind_unsupported'));
   let signer: string;
   try {
@@ -508,7 +440,6 @@ function answered(result: Answered): `0x${string}` {
   return result.address;
 }
 
-/** The refusals a wallet link would meet, without spending a good answer: run before the step-up. */
 export async function checkLinkWallet(sql: Sql, config: WalletConfig, userId: string, answer: WalletAnswer): Promise<`0x${string}`> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
@@ -519,13 +450,11 @@ export async function checkLinkWallet(sql: Sql, config: WalletConfig, userId: st
   return address;
 }
 
-/** Link the wallet that answered. The same wallet linked again by the same account changes nothing. */
 export async function linkWallet(sql: Sql, config: WalletConfig, userId: string, answer: WalletAnswer): Promise<SigninMethods> {
   return transaction(sql, async (tx) => {
     const user = await readUser(tx, userId, true);
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
     await assertNotSecurityLocked(tx, userId);
-    // Checked before the step-up already; a refusal here rolls back with the link and leaves the challenge as it was.
     const address = answered(await answerWallet(tx, config, 'link', answer, { userId, spendOnPass: true }));
     const inserted = await tx`
       INSERT INTO wallet_identities (address, user_id) VALUES (${address}, ${userId})
@@ -538,10 +467,6 @@ export async function linkWallet(sql: Sql, config: WalletConfig, userId: string,
   });
 }
 
-/**
- * The account a wallet signs in, once its answer checks out; the challenge is spent either way. A wallet linked to no
- * account answers `null`, which the caller refuses the same way as a wrong password.
- */
 export async function walletSigninAccount(sql: Sql, config: WalletConfig, answer: WalletAnswer): Promise<string | null> {
   const address = answered(await transaction(sql, (tx) => answerWallet(tx, config, 'signin', answer, { spendOnPass: true })));
   const [owner] = await sql<Array<{ user_id: string }>>`SELECT user_id FROM wallet_identities WHERE address = ${address}`;

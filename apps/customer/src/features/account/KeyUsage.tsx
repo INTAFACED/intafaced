@@ -7,6 +7,7 @@ import { Button } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const keyUsageCopy = defineCopy('api-key-usage', {
   title: 'Usage',
@@ -27,20 +28,15 @@ const keyUsageCopy = defineCopy('api-key-usage', {
   limitsLink: 'How rate limits work',
 });
 
-export const readKeyUsage = (api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<KeyUsageOutput>> =>
+const readKeyUsage = (api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<KeyUsageOutput>> =>
   api.plain('edge', `/rate-limits/keys/${encodeURIComponent(keyId)}/usage`, keyUsageOutputSchema, { signal });
 
-/**
- * The key detail's usage panel (DV-limits-02, J-developer-06 #3): used and remaining with the time the server read them;
- * Refresh reads again and the time moves. Counts only, never a credential. The counts sit in a "Limits" region
- * (J-developer-08 #5): used and remaining as whole numbers, with the time they were read.
- */
 export function KeyUsage({ keyId }: { keyId: string }) {
   const { t, requestedLocale } = keyUsageCopy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readKeyUsage(api, keyId, signal), `key-usage:${userId}:${keyId}`);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;

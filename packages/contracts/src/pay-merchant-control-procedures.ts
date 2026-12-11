@@ -17,11 +17,11 @@ import {
   merchantControlApprovalPageSchema,
   merchantTierListInputSchema,
   merchantTierListSchema,
+  merchantControlApprovalDecideInputSchema,
+  merchantLimitIncreaseInputSchema,
+  merchantLimitIncreaseResultSchema,
 } from './merchant-control.js';
 import { approvalCancelInputSchema, approvalRequestInputSchema, pricingPreviewInputSchema, usageInputSchema } from './pay-call-schemas.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantControl.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
@@ -40,7 +40,6 @@ export const PAY_MERCHANT_CONTROL_GET = defineProcedure({
   ],
 });
 
-/** M-money-out-01: reserve rule and recorded amounts, labelled recorded and not withheld. */
 export const PAY_MERCHANT_CONTROL_RESERVE = defineProcedure({
   ...base,
   name: 'pay.merchantControl.reserve',
@@ -203,7 +202,7 @@ export const PAY_MERCHANT_CONTROL_TIERS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantControl.tiers.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.control_unreadable': 'SERVICE_UNAVAILABLE' },
   input: merchantTierListInputSchema,
   output: merchantTierListSchema,
   outputChecks: {
@@ -212,5 +211,78 @@ export const PAY_MERCHANT_CONTROL_TIERS_LIST = defineProcedure({
   samples: [
     { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_CONTROL_APPROVALS_DECIDE = defineProcedure({
+  ...base,
+  name: 'pay.merchantControl.approvals.decide',
+  kind: 'mutation',
+  path: 'merchantControl.approvals.decide',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: merchantControlApprovalDecideInputSchema,
+  output: payoutApprovalSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        approvalId: '11111111-1111-4111-8111-111111111111',
+        decision: 'approve',
+        expectedPayloadHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        reason: 'USDC',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE = defineProcedure({
+  ...base,
+  name: 'pay.merchantControl.limits.requestIncrease',
+  kind: 'mutation',
+  path: 'merchantControl.limits.requestIncrease',
+  access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
+  input: merchantLimitIncreaseInputSchema,
+  checks: {
+    merchant_limit_ask_caps_holds: { at: 'input.caps', says: 'duplicate cap kind and asset' },
+    merchant_limit_ask_amount_holds: { at: 'input.caps[]|0.limit', says: 'limit must be greater than zero' },
+  },
+  output: merchantLimitIncreaseResultSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        requestId: '11111111-1111-4111-8111-111111111111',
+        caps: [{ kind: 'per_payment', assetCode: 'USDC', limit: '1' }],
+        reason: 'USDC',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'merchant_limit_ask_caps_holds',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        requestId: '11111111-1111-4111-8111-111111111111',
+        caps: [
+          { kind: 'per_payment', assetCode: 'USDC', limit: '1' },
+          { kind: 'per_payment', assetCode: 'USDC', limit: '1' },
+        ],
+        reason: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'merchant_limit_ask_amount_holds',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        requestId: '11111111-1111-4111-8111-111111111111',
+        caps: [{ kind: 'per_payment', assetCode: 'USDC', limit: '0' }],
+        reason: 'USDC',
+      },
+    },
   ],
 });

@@ -1,6 +1,3 @@
-// Proves, without starting or touching anything: the option-B stand-ins refuse outside the local test
-// stack, every record they build carries the `local-test:` marker and the LOCAL TEST label, and the
-// hashes match what the services compute. Run: node tooling/scripts/local-test-gates.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createDecipheriv, randomBytes } from 'node:crypto';
@@ -46,6 +43,7 @@ import {
   assetRowMatches,
   needsFullTier,
   openProposal,
+  lifecycleMarkets,
   openableMarkets,
   operatorIdentity,
   refusalText,
@@ -82,10 +80,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, 'local-test-gates.mjs');
 const run = (home, args) => spawnSync(process.execPath, [script, ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
 
-// The services' own code, run from its TypeScript source, so each agreement below is checked by calling the code that
-// decides it on the same input. Every @intafaced package resolves to the src/ file its package.json maps to dist/, so
-// nothing needs a build (the Doctrine gates job runs this file unbuilt), and `server-only` resolves as Next's server
-// build resolves it.
 const root = resolve(here, '..', '..');
 const sourcePaths = {
   '@/*': [join(root, 'apps', 'admin', 'src', '*')],
@@ -133,12 +127,9 @@ const state = join(home, '.intafaced', 'local-test-stack');
 const ports = { edge: 14500, ledger: 14501, identity: 14502, trade: 14504, matching: 14505, customer: 3210 };
 const marker = (extra = {}) => JSON.stringify({ kind: 'intafaced-local-test-stack', ports, ...extra });
 const refuses = (fn, re) => assert.throws(fn, (e) => e instanceof GuardError && re.test(e.message));
-// The guards read the stack's folder from LOCAL_STACK_STATE when it is set (a cloud container sets it), which would
-// point them at the real stack instead of this test's empty home. These checks are about that home only.
 const shellState = process.env.LOCAL_STACK_STATE;
 delete process.env.LOCAL_STACK_STATE;
 try {
-  // Guard 1: no state directory, no marker, wrong marker, unreadable marker.
   refuses(() => assertLocalTarget({ home }), /state directory .* not found/);
   mkdirSync(state, { recursive: true });
   refuses(() => assertLocalTarget({ home }), /marker .* not found/);
@@ -147,11 +138,9 @@ try {
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), '{not json');
   refuses(() => assertLocalTarget({ home }), /unreadable/);
 
-  // Guard 2: a marker that does not list every port the gates talk to.
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { edge: 14500 } }));
   refuses(() => assertLocalTarget({ home }), /does not list ports for ledger, identity, trade, matching/);
 
-  // Guard 3: the good marker passes; any foreign host, scheme or port is refused.
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), marker());
   assert.ok(assertLocalTarget({ home }).marker);
   refuses(() => assertLocalTarget({ home, urls: ['http://example.com:14500'] }), /not http:\/\/127\.0\.0\.1/);
@@ -159,7 +148,6 @@ try {
   refuses(() => assertLocalTarget({ home, urls: ['https://127.0.0.1:14504'] }), /not http:\/\/127\.0\.0\.1/);
   refuses(() => assertLocalTarget({ home, urls: ['http://127.0.0.1:9999'] }), /not a port of the local test stack/);
 
-  // Guard 4: makeContext refuses with no marker, before any secret or network read.
   const empty = mkdtempSync(join(tmpdir(), 'local-test-gates-empty-'));
   await assert.rejects(
     () => makeContext({ home: empty }),
@@ -167,7 +155,6 @@ try {
   );
   rmSync(empty, { recursive: true, force: true });
 
-  // Guard 5: every CLI command refuses (exit 1) with no marker.
   const nothing = mkdtempSync(join(tmpdir(), 'local-test-gates-none-'));
   for (const cmd of ['apply', 'operators', 'lifecycle', 'open', 'verify', 'status', ['posting-freeze', 'on'], ['posting-freeze', 'off']]) {
     const r = run(nothing, [cmd].flat());
@@ -181,12 +168,10 @@ try {
 }
 console.log('local-test-gates: guard checks passed');
 
-// Markers: a production check can match these exact strings.
 assert.equal(MARKERS.idPrefix, 'local-test:');
 assert.match(MARKERS.label, /^LOCAL TEST — not a real approval$/);
 assert.match(MARKERS.lifecycleLabel, /LOCAL TEST — not an owner or legal approval/);
 
-// The lifecycle publication: every id-like field carries the marker, every label says LOCAL TEST.
 const now = new Date('2026-10-13T10:00:00.000Z');
 const pub = buildLifecyclePublication({ marketId: 'm-1', now });
 assert.equal(pub.marketId, 'm-1');
@@ -223,28 +208,22 @@ for (const f of families) {
   for (const ref of pub.dossier[f].evidenceRefs) assert.ok(ref.startsWith(MARKERS.idPrefix) && ref.includes('LOCAL TEST'), ref);
 }
 assert.ok(pub.dossier.approvalRefs.every((r) => r.includes('LOCAL TEST — not an owner or legal approval')));
-// Timestamps obey the service's own rules (services/svc-trade/src/market-lifecycle.ts schema).
 assert.ok(Date.parse(pub.effectiveAt) <= Date.parse(pub.observedAt));
 assert.ok(Date.parse(pub.dossier.approvedAt) <= Date.parse(pub.observedAt));
 assert.ok(Date.parse(pub.expiresAt) > Date.parse(pub.observedAt));
-// A follow-on publication names its predecessor.
 assert.equal(buildLifecyclePublication({ marketId: 'm-1', now, causalPredecessorId: 'e-1' }).causalPredecessorId, 'e-1');
 assert.throws(() => buildLifecyclePublication({ marketId: ' ' }), /marketId required/);
 
-// Freshness: ours, authorised, more than a week left.
 assert.equal(lifecycleIsFresh(pub, new Date('2026-10-14T10:00:00.000Z')), true);
 assert.equal(lifecycleIsFresh(pub, new Date('2026-11-10T10:00:00.000Z')), false, 'under a week left renews');
 assert.equal(lifecycleIsFresh({ ...pub, authoritySubject: 'someone-else' }, now), false, 'never adopts a publication that is not ours');
 assert.equal(lifecycleIsFresh(null, now), false);
 
-// Hashes equal what the services compute: each service's own hash function, on the same input.
 const { createHash } = await import('node:crypto');
 const sha = (o) => `sha256:${createHash('sha256').update(JSON.stringify(o)).digest('hex')}`;
 assert.equal(matchingPayloadHash('matching.open', { marketId: 'm-1' }), sha({ actionType: 'matching.open', marketId: 'm-1' }));
 assert.equal(identityPayloadHash('kyc.approve', { recordId: 'r-1' }), sha({ targetId: 'kyc.approve', recordId: 'r-1' }));
 const { identityActionPayloadHash } = await load('services/svc-identity/src/auth/privileged-dual-control.ts');
-// svc-matching is Rust: its hash recipe is pinned here and in crates/svc-matching/tests/venue_doors.rs
-// (approval_the_book_doors_ask_for_exactly_the_local_stacks_book_proposal), on the same vectors.
 for (const [action, fields, hash] of [
   ['matching.open', { marketId: 'm-1' }, 'sha256:d1b8734fa80d08dc49bab77a4e6cbd60aa49dcda1ead127042023eafdbcf214d'],
   ['matching.halt', { marketId: 'BTC-USDT' }, 'sha256:bc67143d044abfa4bd00f20d3a104b688fd1997b078b8ec48f092da08e88328d'],
@@ -264,7 +243,6 @@ for (const [target, fields] of [
   );
 }
 
-// Proposals target exactly what the services consume: each door is called and must ask to consume this tool's proposal.
 const open = openProposal('m-1');
 assert.deepEqual(
   [open.actionType, open.targetService, open.targetId, open.expectedVersion, open.policyVersion],
@@ -275,15 +253,12 @@ assert.deepEqual(
   [kyc.actionType, kyc.targetService, kyc.targetId, kyc.expectedVersion],
   ['kyc.approve', 'svc-identity', 'kyc.approve', '1'],
 );
-// Halt and resume use the same recipe as open, one action word apart.
 for (const action of ['halt', 'resume']) {
   const p = bookProposal(action, 'm-1');
   assert.deepEqual([p.actionType, p.targetId], [`matching.${action}`, `${action}:m-1`]);
   assert.equal(p.payloadHash, matchingPayloadHash(`matching.${action}`, { marketId: 'm-1' }));
 }
 assert.throws(() => bookProposal('delete', 'm-1'));
-// svc-matching's book doors (POST /markets/:id/open|halt|resume, as svc-trade calls them) ask for exactly the proposal:
-// pinned here, and crates/svc-matching/tests/venue_doors.rs drives the Rust doors and requires these same fields.
 for (const [action, hash] of [
   ['open', 'sha256:d1b8734fa80d08dc49bab77a4e6cbd60aa49dcda1ead127042023eafdbcf214d'],
   ['halt', 'sha256:dacc3af5283c2cd7b6113459bb586e4d97f1a5af58473beda1ca8b0c65225110'],
@@ -296,7 +271,6 @@ for (const [action, hash] of [
     `matching ${action} recipe changed; update bookProposal`,
   );
 }
-// svc-identity's kyc.approve asks for exactly kycApproveProposal for that record.
 {
   const { createIdentityRouter } = await load('services/svc-identity/src/router.ts');
   const record = '33333333-3333-4333-8333-333333333333';
@@ -322,13 +296,10 @@ for (const [action, hash] of [
   assert.deepEqual(askedOf(asked[0]), boundTo(kycApproveProposal(record)), 'kyc.approve recipe changed; update kycApproveProposal');
 }
 
-// Bank ops: fields sorted by key, the hash svc-bank's own bankActionPayloadHash computes.
 assert.equal(
   bankPayloadHash('bank.ops.publishTransferTerms', { fee: '0', assetId: 'USDT' }),
   sha({ actionType: 'bank.ops.publishTransferTerms', fields: { assetId: 'USDT', fee: '0' } }),
 );
-// What svc-bank (crates/svc-bank) binds an ops approval to, as its own test writes and holds it
-// (crates/svc-bank/tests/ops_approval_golden.rs).
 const bankBinds = JSON.parse(readFileSync(join(root, 'crates/svc-bank/tests/fixtures/ops-approval.golden.json'), 'utf8'));
 for (const v of bankBinds.hashes) {
   assert.equal(bankPayloadHash(v.actionType, v.fields), v.payloadHash, 'bank hash recipe changed; update bankPayloadHash');
@@ -344,8 +315,6 @@ assert.deepEqual(
   [terms.actionType, terms.targetService, terms.targetId, terms.expectedVersion, terms.policyVersion],
   ['bank.ops.publishTransferTerms', 'svc-bank', 'bank.ops.publishTransferTerms', '1', 'local-test:v1'],
 );
-// svc-bank's publish door binds its action and the fields it normalises from the figures; each TEST row's proposal is
-// exactly what it asks to consume.
 assert.deepEqual(
   bankBinds.transferTerms.map((t) => t.input),
   TEST_TRANSFER_TERMS.map((t) => ({ assetId: t.assetId, perTransferLimit: t.perTransferLimit, dailyLimit: t.dailyLimit, fee: t.fee })),
@@ -360,12 +329,9 @@ for (const [i, t] of TEST_TRANSFER_TERMS.entries()) {
     `${t.assetId}: the terms proposal is not what svc-bank consumes`,
   );
 }
-// The TEST figures are canonical decimals, so the hash the stack signs is the one svc-bank recomputes.
 for (const t of TEST_TRANSFER_TERMS)
   for (const v of [t.perTransferLimit, t.dailyLimit, t.fee]) assert.match(v, /^(0|[1-9]\d*)(\.\d*[1-9])?$/, `${t.assetId} ${v}`);
 
-// The TEST fraud list (W-withdraw-03): the approval is bound to the fields svc-bank normalises (lower-case EVM address, `*` or a
-// lower-case network, the next revision, the reason), so the hash the stack signs is the one svc-bank recomputes.
 assert.deepEqual(
   bankBinds.fraudList.slice(2).map((f) => f.input),
   TEST_FRAUD_LIST.map((listed) => ({ ...listed, listed: true, expectedRevision: 0 })),
@@ -399,8 +365,6 @@ for (const listed of TEST_FRAUD_LIST) {
   assert.match(listed.reason, /^LOCAL TEST: .{10,}/);
 }
 
-// Asset registry: the proposal names the row's revision and the action svc-ledger consumes; every TEST row is a valid
-// edit body (unique EVM networks, the default among them) and is matched again once published, so a rerun is a no-op.
 const assetRegistry = await load('packages/contracts/src/asset-registry.ts');
 const assetProposal = assetEditProposal({ id: 'USDT' }, 3, 'sha256:x');
 assert.deepEqual(
@@ -433,17 +397,14 @@ for (const row of TEST_ASSET_ROWS) {
   assert.ok(!assetRowMatches({ ...published, networks: [] }, row), `${row.id} blank row taken as published`);
   assert.ok(!assetRowMatches({ ...published, precision: null }, row));
   assert.ok(!assetRowMatches(null, row));
-  // A network whose contract or links changed is published again.
   const bare = { ...published, networks: published.networks.map((n) => ({ networkId: n.networkId, label: n.label })) };
   const known = row.networks.some((n) => n.contract || n.links?.length);
   assert.equal(assetRowMatches(bare, row), !known, `${row.id} a row without its contract or links taken as published`);
 }
-// USDC on TEST Ethereum is the one network with a contract and a link; both are TEST and the link is on a reserved domain.
 const usdcEthereum = TEST_ASSET_ROWS.find((row) => row.id === 'USDC').networks.find((n) => n.networkId === 'ethereum');
 assert.match(usdcEthereum.contract, /^0x7e57[0-9a-f]{36}$/);
 assert.deepEqual(usdcEthereum.links, [{ label: 'TEST explorer', url: 'https://example.com/test-explorer/usdc' }]);
 
-// The retired TEST row: named TEST, allows nothing, lists a TEST network, and is not one of the active rows deposits use.
 assert.ok(TEST_RETIRED_ASSET_ROW.id.startsWith('TEST'));
 assert.equal(TEST_RETIRED_ASSET_ROW.state, 'retired');
 assert.deepEqual(TEST_RETIRED_ASSET_ROW.allowedActions, []);
@@ -452,8 +413,6 @@ assert.ok(!TEST_ASSET_ROWS.some((row) => row.id === TEST_RETIRED_ASSET_ROW.id));
 assert.ok(assetRowMatches({ ...TEST_RETIRED_ASSET_ROW, revision: 1, updatedAt: '2026-10-24T00:00:00.000Z' }, TEST_RETIRED_ASSET_ROW));
 assert.ok(!assetRowMatches({ ...TEST_RETIRED_ASSET_ROW, state: 'active' }, TEST_RETIRED_ASSET_ROW), 'an unretired row taken as published');
 
-// TEST deposit networks and terms: labelled, decimal strings for money, every pair on a published network, and a network row
-// published once is left alone (version and clock aside) while any difference publishes it again.
 assert.deepEqual(
   TEST_DEPOSIT_NETWORKS.map((n) => n.networkId),
   ['ethereum', 'base'],
@@ -472,7 +431,6 @@ for (const n of TEST_DEPOSIT_NETWORKS) {
   assert.ok(!networkRowMatches({ ...published, confirmationsRequired: null }, n));
   assert.ok(!networkRowMatches(null, n));
 }
-// The TEST networks ask for as many confirmations as the stack's svc-pay credits at, so the room's count and the credit agree.
 {
   const { default: payService } = await import('./local-stack-services/pay.mjs');
   const payEnv = payService({
@@ -491,12 +449,10 @@ for (const t of TEST_DEPOSIT_TERMS) {
   assert.ok(network?.assetCodes.includes(t.assetId), `${t.assetId} on ${t.networkId} is not on a TEST network`);
   assert.equal(t.label, network.displayName);
   assert.equal(typeof t.minimumDeposit, 'string');
-  // Exactly one TEST pair stays switched off, with a TEST note; every other pair is on with none.
   const off = t.assetId === TEST_HALTED_DEPOSIT.assetId && t.networkId === TEST_HALTED_DEPOSIT.networkId;
   assert.equal(t.enabled, !off);
   if (off) assert.match(t.haltNote, /^TEST: /);
   else assert.equal(t.haltNote, null);
-  // Exactly one TEST pair, switched on, publishes an unsupported-case list, each case marked TEST; the rest publish none.
   const listed = t.assetId === TEST_UNSUPPORTED_DEPOSIT.assetId && t.networkId === TEST_UNSUPPORTED_DEPOSIT.networkId;
   if (listed) {
     assert.ok(t.enabled && t.unsupportedCases.length > 0);
@@ -504,7 +460,6 @@ for (const t of TEST_DEPOSIT_TERMS) {
   } else assert.deepEqual(t.unsupportedCases, []);
 }
 assert.equal(TEST_DEPOSIT_TERMS.filter((t) => !t.enabled).length, 1);
-// TEST withdrawal limits for every verified level, none for an unverified account, and the stack's svc-pay enforces them.
 assert.deepEqual([...TEST_WITHDRAWAL_LIMITS.tiers], ['basic', 'full', 'institutional']);
 {
   const { default: payService } = await import('./local-stack-services/pay.mjs');
@@ -517,14 +472,10 @@ assert.deepEqual([...TEST_WITHDRAWAL_LIMITS.tiers], ['basic', 'full', 'instituti
     STATE: '/nonexistent/local-test-state',
   }).env();
   assert.equal(payEnv.PAY_WITHDRAWAL_LIMITS, 'required');
-  // J-wallet-05: a TEST custody signer on TEST Ethereum only, so TEST Base stays unconnected (#7).
   assert.equal(payEnv.PAY_TEST_WITHDRAW_SIGNER_NETWORKS, 'ethereum');
-  // J-wallet-05 #8: the in-memory chain's TEST pace, so a real send is seen sending, and a send of 13 is refused by name.
   assert.equal(payEnv.PAY_TEST_CHAIN_SEND_DELAY_MS, '6000');
   assert.equal(payEnv.PAY_TEST_CHAIN_REFUSE_AMOUNT, '13');
 }
-// The TEST custody policy allows only wallet transfers on the TEST withdrawal networks (chain networks, not the rail id), labelled TEST, with no approval group, and
-// asks one approval of the second founder for its own config task.
 assert.equal(TEST_CUSTODY_POLICY_RULES.length, 1);
 assert.match(TEST_CUSTODY_POLICY_RULES[0].id, /^TEST-/);
 assert.deepEqual(JSON.parse(JSON.stringify(TEST_CUSTODY_POLICY_RULES[0])), {
@@ -542,7 +493,6 @@ assert.deepEqual(payProposal('pay.registry_change', 'sha256:abc'), {
   policyVersion: MARKERS.policyVersion,
 });
 
-// Operators are labelled and distinct.
 const a = operatorIdentity('a');
 const b = operatorIdentity('B');
 assert.notEqual(a.handle, b.handle);
@@ -552,7 +502,6 @@ for (const o of [a, b]) {
 }
 assert.throws(() => operatorIdentity('c'), /operators are a and b/);
 
-// Which markets get a publication: active, orderable, spot, not paper, 24/7 crypto schedule only.
 const base = { active: true, orderable: true, spot: true, paper: false, schedule: 'crypto-24x7' };
 const picked = openableMarkets([
   { ...base, symbol: 'BTC/USDT' },
@@ -560,7 +509,6 @@ const picked = openableMarkets([
   { ...base, symbol: 'EUR/USD', orderable: false, schedule: 'fx-global' },
   { ...base, symbol: 'PAPER/X', paper: true },
   { ...base, symbol: 'OFF/USDT', active: false },
-  // The TEST session schedule is opened only on a TEST listing.
   { ...base, symbol: 'TSES/USD', schedule: 'test-sunday-minute', test: true },
   { ...base, symbol: 'REAL/USD', schedule: 'test-sunday-minute' },
 ]);
@@ -569,8 +517,19 @@ assert.deepEqual(
   ['BTC/USDT', 'TSES/USD'],
 );
 
-// TEST spot listings: labelled TEST, no dollar side needed, quoted by the market maker unless named unquoted, and opened
-// like any spot book.
+{
+  const option = { ...base, spot: false, option: true, symbol: 'TESTBTC55000C/USDC' };
+  assert.deepEqual(openableMarkets([{ ...option, paper: true }]), []);
+  assert.deepEqual(
+    lifecycleMarkets([
+      { ...base, symbol: 'BTC/USDT' },
+      { ...option, paper: true },
+      { ...option, symbol: 'LIVE' },
+    ]).map((m) => m.symbol),
+    ['BTC/USDT', 'TESTBTC55000C/USDC'],
+  );
+}
+
 {
   assert.ok(TEST_SPOT_LISTINGS.some((l) => l.symbol === 'ETH/BTC'));
   for (const symbol of UNQUOTED_TEST_SPOT)
@@ -594,8 +553,6 @@ assert.deepEqual(
       [l.symbol],
     );
   }
-  // The charts' market with no trades stays untraded: unquoted, open, and named by no journey but the charts' helper
-  // (J-charts-desk-04 #4 found every market traded once another journey traded IFC/USDC, #8509 run 43731598319).
   assert.ok(UNQUOTED_TEST_SPOT.includes(UNTRADED_TEST_SPOT), `${UNTRADED_TEST_SPOT} stays unquoted`);
   assert.equal(TEST_SPOT_LISTINGS.find((l) => l.symbol === UNTRADED_TEST_SPOT)?.status ?? 'active', 'active');
   const realApp = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps', 'customer', 'tests', 'real-app');
@@ -607,15 +564,12 @@ assert.deepEqual(
     ['charts-desk-studies.mjs'],
     `only the charts' helper names ${UNTRADED_TEST_SPOT}: a journey that trades it gives the charts' empty market a tape`,
   );
-  // The spot seed refuses production and any database that does not look local or test.
   const local = 'postgres://u:p@127.0.0.1:15460/intafaced_local_test';
   assert.equal(localTestDatabaseUrl(local, {}), local);
   assert.throws(() => localTestDatabaseUrl(local, { NODE_ENV: 'production' }), /NODE_ENV is production/);
   assert.throws(() => localTestDatabaseUrl('postgres://u:p@db.example:5432/intafaced', {}), /does not look local or test/);
 }
 
-// The TEST business verification requirements: shaped as pay.kyb_entity_types accepts them, every key labelled test_, and
-// a sole trader asked for different documents than a company (J-merchant-02 #3). `apply` publishes them.
 {
   const KNOWN = [
     'private_company',
@@ -633,7 +587,6 @@ assert.deepEqual(
     assert.ok(KNOWN.includes(t.entityType), t.entityType);
     for (const key of [...t.documentKeys, ...t.peopleRoles, ...t.questionnaireKeys]) assert.match(key, /^test_[a-z0-9_]{1,58}$/);
     assert.ok(t.countries.length >= 1 && t.countries.every((c) => /^[A-Z]{2}$/.test(c)));
-    // The journeys open their businesses in DE (merchant.mjs openBusiness).
     assert.ok(t.countries.includes('DE'));
   }
   const docs = (name) => TEST_KYB_ENTITY_TYPES.find((t) => t.entityType === name).documentKeys;
@@ -641,7 +594,6 @@ assert.deepEqual(
   assert.ok(TEST_KYB_UPLOAD_RULES.maxBytes >= 1 && TEST_KYB_UPLOAD_RULES.contentTypes.length >= 1);
 }
 
-// Tier planning: nobody with an approved full or institutional record is touched.
 const users = [{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }, { id: 'u4' }];
 const approved = new Map([
   ['u1', new Set(['full'])],
@@ -653,11 +605,9 @@ assert.deepEqual(
   ['u2', 'u4'],
 );
 
-// refusalText reports the service's own words.
 assert.equal(refusalText({ json: { error: { message: 'nope', data: { code: 'FORBIDDEN' } } }, text: '' }), 'nope [FORBIDDEN]');
 assert.equal(refusalText({ json: null, text: 'plain' }), 'plain');
 
-// Founder sign-ins: none until both founders are enrolled, then a and b in vault order, keyed like their TOTP steps.
 {
   const vault = draftFounderVault();
   assert.deepEqual(founderSignIns(null), []);
@@ -675,8 +625,6 @@ assert.equal(refusalText({ json: null, text: 'plain' }), 'plain');
   vault.founders[1].totpConfirmed = false;
   assert.deepEqual(founderSignIns(vault), [], 'a founder without a confirmed second factor cannot sign in');
 }
-// trade-audit reads as founder a alone: one login, one TOTP step, and founder b's step untouched, so a journey that has
-// founder b in the console (J-cex-spot-18 #5) never waits on the 30 s TOTP clock for b because of an audit read.
 {
   const stateDir = mkdtempSync(join(tmpdir(), 'gates-audit-'));
   const vault = draftFounderVault();
@@ -725,8 +673,6 @@ assert.equal(refusalText({ json: null, text: 'plain' }), 'plain');
   assert.equal(await founderSession(ctx, 'a'), await founderSession(ctx, 'a'));
   rmSync(stateDir, { recursive: true, force: true });
 }
-// populate (which approves only its friend) does not submit the founders' requests. That verify does is held by every
-// journeys shard: its `apply` publishes the P2P methods as the founders, which svc-p2p refuses without their verified tier.
 {
   const { verifyFriend } = await import('./local-test-world.mjs');
   const friend = { userId: 'friend-1' };
@@ -748,7 +694,6 @@ assert.equal(refusalText({ json: null, text: 'plain' }), 'plain');
     ],
     "populate submits only the owned accounts (no { founders: true }) and approves only the friend's request",
   );
-  // Another pending request stops it before anything is approved.
   calls.length = 0;
   before.pending.push({ userId: 'someone-else', tier: 'full' });
   assert.equal((await verifyFriend({ log: () => {}, secrets: {} }, friend, gates)).ok, false);
@@ -759,7 +704,6 @@ assert.equal(refusalText({ json: null, text: 'plain' }), 'plain');
   );
 }
 
-// The CLI help names every command.
 {
   const named = gatesUsage()
     .replace(/^usage: local-test-gates\.mjs /, '')
@@ -768,8 +712,6 @@ assert.equal(refusalText({ json: null, text: 'plain' }), 'plain');
   for (const cmd of ['apply', 'operators', 'lifecycle', 'open', 'verify', 'status']) assert.ok(named.includes(cmd), cmd);
 }
 
-// Charts owner values (C-ops-04): the LOCAL TEST values are the documented ones, IFC/USDT is never given one, and the
-// data class approval hashes exactly as svc-trade recomputes it (the same golden vector as its router test).
 assert.deepEqual(TEST_CHART_COUNTS, {
   compareCap: 3,
   chartCountLimit: 4,
@@ -796,9 +738,6 @@ assert.equal(proposal.expectedVersion, '2');
 assert.equal(proposal.policyVersion, 'trade-chart-data-class-v1', 'the same policy version the founder page proposes');
 assert.match(proposal.payloadHash, /^sha256:[0-9a-f]{64}$/);
 
-// TOTP steps: never a step identity already consumed (it refuses any step at or before the last one), never one before
-// the current step, and the step after the current one only because identity accepts one step of clock skew. Pinned to
-// identity's own window, so a narrower window there fails here instead of in every journeys shard.
 assert.equal(nextTotpStep(0, 100), 100, 'a fresh operator signs in with the current step');
 assert.equal(nextTotpStep(90, 100), 100, 'an old last step gives the current one, not the one after it');
 assert.equal(nextTotpStep(99, 100), 100);
@@ -808,8 +747,6 @@ assert.equal(nextTotpStep(105, 100), null);
 assert.equal(nextTotpStep(undefined, 100), 100);
 assert.equal(nextTotpStep('not a step', 100), 100, 'an unreadable last step never waits forever');
 
-// A refused code (auth.mfa_invalid) at the window edge: the retry counts as spent every step identity can hold by now
-// (one past its clock), so it waits for the next window and never sends a step identity may already have consumed.
 assert.equal(stepAfterRefusal(101, 100), 101, 'the step after the current one was refused: it stays the floor');
 assert.equal(stepAfterRefusal(100, 100), 101, 'the current step was refused: the one after it may be spent too');
 assert.equal(stepAfterRefusal(99, 100), 101, 'the clock moved on: anything up to the step after it may be spent');
@@ -817,8 +754,6 @@ assert.equal(stepAfterRefusal('not a step', 100), 101);
 assert.equal(nextTotpStep(stepAfterRefusal(101, 100), 100), null, 'no fresh step left in this window: wait');
 assert.equal(nextTotpStep(stepAfterRefusal(101, 100), 101), 102, 'the next window gives a step identity cannot hold');
 
-// operatorLogin on a fake clock: run 833 shard 9's shape, founder a's code for the step after the current one refused
-// as auth.mfa_invalid 0.98 s into a window. One retry, logged with both steps, at a step only the next window opens.
 {
   const STEP = 30_000;
   const refusal = { status: 401, json: { error: { message: 'auth.mfa_invalid', data: { code: 'UNAUTHORIZED' } } }, text: '' };
@@ -884,8 +819,6 @@ for (let last = 95; last <= 102; last += 1) {
   const step = nextTotpStep(last, 100);
   if (step !== null) assert.ok(step > last && step >= 100 && step <= 100 + TOTP_SKEW_STEPS, `last ${last} gave ${step}`);
 }
-// Identity, with its default skew window, takes a code TOTP_SKEW_STEPS steps ahead of its clock and none further: the
-// gates look ahead no further than identity accepts, and founderStepRefused counts no step past that as held.
 {
   const identityTotp = await load('services/svc-identity/src/auth/totp.ts');
   const secret = identityTotp.generateSecret();
@@ -901,15 +834,12 @@ for (let last = 95; last <= 102; last += 1) {
   if (beyond !== ahead)
     assert.equal(identityTotp.matchTotpStep(secret, beyond, { at: at(current) }), null, 'identity holds no step past the skew');
 }
-// `apply` waits out Edge's authority cache after verify, so svc-p2p reads the founders' new tier: pinned to Edge's cap.
 assert.equal(
   (await load('services/svc-edge/src/live-authority.ts')).AUTHORITY_POSITIVE_CACHE_MAX_MS,
   EDGE_AUTHORITY_CACHE_MAX_MS,
   "the gates wait exactly as long as Edge's authority cache can hold a session's tier",
 );
 
-// The platform posting freeze: what svc-ledger's freeze and thaw doors ask identity to consume is exactly the
-// proposal, bound to the version the ledger reports, and identity holds both verbs for founders.
 const version = '2026-10-29 05:00:00.123456+00';
 const on = postingFreezeProposal(true, version);
 assert.deepEqual(
@@ -923,51 +853,41 @@ assert.equal(off.payloadHash, sha({ actionType: 'ledger.unfreeze' }));
 assert.throws(() => postingFreezeProposal(true, undefined), /freeze version/);
 assert.throws(() => postingFreezeProposal(false, ''), /freeze version/);
 {
-  // svc-ledger is Rust: crates/svc-ledger/tests/approval_hash.rs pins `approval::payload_hash` to these two hashes, and
-  // crates/svc-ledger/tests/freeze_pg.rs holds its freeze and thaw doors to consume exactly that hash, target and the
-  // version the door read first.
   assert.equal(on.payloadHash, 'sha256:75e03078ba5a7d6c65daafd26a9d40eb1ad8f0b1af47d76609c55bc44646b769', 'freeze consume changed');
   assert.equal(off.payloadHash, 'sha256:465e5da4d26d18b0df079034b1ed4c1004cce88f549c4c9df87b1fa269250b3f', 'unfreeze consume changed');
   const { audienceOfApproval } = await load('services/svc-identity/src/auth/action-approval-audience.ts');
   for (const p of [on, off]) assert.equal(audienceOfApproval(p), 'founder', `${p.actionType} is founder-level`);
 }
-// svc-ledger wants a reason of 12 to 500 characters after trimming; the freeze carries the LOCAL TEST label.
 assert.ok(POSTING_FREEZE_REASON.trim().length >= 12 && POSTING_FREEZE_REASON.length <= 500);
 assert.ok(POSTING_FREEZE_REASON.startsWith(MARKERS.label));
-// Planning, from the record founder A reads, before anyone else signs in.
 const ours = { frozen: true, reason: POSTING_FREEZE_REASON, actor: 'f-a', version };
 const open0 = { frozen: false, reason: null, actor: null, version };
 assert.deepEqual(postingFreezePlan(open0, false), { action: 'skip' });
 assert.deepEqual(postingFreezePlan(ours, true), { action: 'skip' });
 assert.deepEqual(postingFreezePlan(open0, true), { action: 'run' });
 assert.deepEqual(postingFreezePlan(ours, false), { action: 'run' });
-// A freeze this tool did not set is refused both ways: `off` never lifts it, `on` never reports it as its own.
 const foreignState = { frozen: true, reason: 'reconciliation mismatch on USDT', actor: 'reconciliation', version };
 for (const want of [true, false]) {
   const plan = postingFreezePlan(foreignState, want);
   assert.equal(plan.action, 'refuse', `foreign freeze, ${want ? 'on' : 'off'}`);
   assert.match(plan.why, /reconciliation mismatch on USDT.*reconciliation/);
 }
-// No state, or a change with no version to bind the approval to, refuses before any second sign-in.
 assert.equal(postingFreezePlan(null, true).action, 'refuse');
 assert.equal(postingFreezePlan({ reason: null }, true).action, 'refuse');
 assert.match(postingFreezePlan({ ...open0, version: undefined }, true).why, /version/);
 assert.match(postingFreezePlan({ ...ours, version: '' }, false).why, /version/);
 assert.deepEqual(postingFreezePlan({ ...open0, version: undefined }, false), { action: 'skip' });
-// Usage is checked before the stack is: a bad or missing on|off exits 2 without reading any marker.
 for (const args of [['posting-freeze'], ['posting-freeze', 'maybe']]) {
   const r = spawnSync(process.execPath, [script, ...args], { env: { ...process.env, HOME: tmpdir() }, encoding: 'utf8' });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /usage: local-test-gates\.mjs posting-freeze on\|off/);
   assert.doesNotMatch(r.stderr, /refusing/);
 }
-// engine-drop and trade-audit (J-cex-spot-18 #3, #5): usage is checked before the stack is, so a typo drops nothing.
 for (const [args, usage] of [
   [['engine-drop'], /usage: local-test-gates\.mjs engine-drop <SYMBOL> <orderId>/],
   [['engine-drop', 'BTC/USDT'], /usage: local-test-gates\.mjs engine-drop <SYMBOL> <orderId>/],
   [['trade-audit', '--kind', 'orders.get'], /usage: local-test-gates\.mjs trade-audit --kind <kind> --account <userId>/],
   [['trade-audit', '--account', 'u-1'], /usage: local-test-gates\.mjs trade-audit --kind <kind> --account <userId>/],
-  // chart-count (J-charts-desk-02 #2): only a TEST charts count, only a whole number above zero.
   [['chart-count'], /usage: local-test-gates\.mjs chart-count <compareCap\|/],
   [['chart-count', 'staleAgeSeconds'], /usage: local-test-gates\.mjs chart-count </],
   [['chart-count', 'staleAgeSeconds', '0'], /usage: local-test-gates\.mjs chart-count </],
@@ -979,7 +899,6 @@ for (const [args, usage] of [
   assert.match(r.stderr, usage);
   assert.doesNotMatch(r.stderr, /refusing/);
 }
-// engine-drop loses exactly one cancel: matching's orderCancelled for that order, on svc-trade's own durable consumer.
 {
   const bytes = (env) => new TextEncoder().encode(JSON.stringify(env));
   const cancel = (orderId) => ({
@@ -990,8 +909,6 @@ for (const [args, usage] of [
   assert.equal(isCancelOf(bytes(cancel('o-2')), 'o-1'), false, "another order's cancel is handed back, never lost");
   assert.equal(isCancelOf(bytes({ ...cancel('o-1'), subject: 'intafaced.matching.order.filled' }), 'o-1'), false);
   assert.equal(isCancelOf(new TextEncoder().encode('not json'), 'o-1'), false);
-  // svc-trade's env module reads its settings at import; these labelled placeholders (svc-trade's own vitest ones) let it
-  // load, and nothing here opens a connection.
   const placeholders = {
     DATABASE_URL: 'postgres://local-test@127.0.0.1:5432/local_test_unused',
     DATABASE_POOL_MAX: '2',
@@ -1019,7 +936,6 @@ for (const [args, usage] of [
     [TRADE_CANCELS.durable],
     "trade's cancel consumer is the one named",
   );
-  // The stream prefix the stack hands svc-trade and svc-matching at start (their NATS_STREAM_PREFIX).
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const prefixes = localTestServiceEnvs()
     .filter((d) => d.name === 'trade' || d.name === 'matching')
@@ -1027,7 +943,6 @@ for (const [args, usage] of [
   assert.equal(prefixes.length, 2, 'the stack starts trade and matching');
   for (const prefix of prefixes) assert.equal(TRADE_CANCELS.stream, `${prefix}_MATCHING`, "the stack's own matching stream");
 }
-// scoped-session: the founder scopes come from the stack's own identity definition, never a copy, and less one only.
 {
   const identityDef = readFileSync(resolve(here, 'local-stack-services/identity.mjs'), 'utf8');
   const literal = /IDENTITY_FOUNDER_SESSION_SCOPES: '([^']+)'/.exec(identityDef)?.[1];
@@ -1041,7 +956,6 @@ for (const [args, usage] of [
     'a misspelt scope never passes as left out',
   );
 }
-// copy-rewind moves only the named follow of the fill's leader, to just before that fill; anything else is refused.
 {
   const fill = '0b9f2c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b';
   const sql = copyCursorRewindSql('follow-1', fill.toUpperCase());
@@ -1068,14 +982,11 @@ for (const [args, usage] of [
   ]) {
     assert.throws(() => copyCursorRewindSql(followId, fillId), /usage: local-test-gates.mjs copy-rewind/);
   }
-  // psql -At prints the RETURNING row and then its command tag; only the row counts (J-copy-bots-otc-03 #5 was refused
-  // with one row updated, because the tag line was counted as a second row).
   const printed = [['follow-1', '2026-10-30 13:49:58.875+00', ''], ['UPDATE 1']];
   assert.deepEqual(copyRewindRows(printed), [['follow-1', '2026-10-30 13:49:58.875+00', '']]);
   assert.deepEqual(copyRewindRows([['UPDATE 0']]), [], 'no follow matched: no row, so the command refuses');
 }
 
-// The sealed cookie opens only as the console opens it: same key, same cookie name and origin in the AAD.
 {
   const key = Buffer.alloc(32, 7);
   const secret = key.toString('base64url');
@@ -1091,11 +1002,9 @@ for (const [args, usage] of [
   assert.deepEqual(open(sealed, 'http://127.0.0.1:3100'), session);
   assert.throws(() => open(sealed, 'http://127.0.0.1:3101'), 'a cookie sealed for one origin never opens on another');
   assert.throws(() => sealConsoleSession(session, { secret: 'short', origin: 'x' }), /32-byte/);
-  // The console itself opens what scoped-session seals: its cookie name, cipher, AAD and session keys.
   const consoleSession = await load('apps/admin/src/lib/founder-session.ts');
   assert.equal(ADMIN_SESSION_COOKIE, consoleSession.ADMIN_COOKIE, "the console's cookie name");
   const now = new Date();
-  // The fields scoped-session seals, with values of the kinds it seals (a 15-minute session, a 32-byte CSRF token).
   const live = {
     userId: '11111111-1111-4111-8111-111111111111',
     accessToken: 'h.p.s',
@@ -1117,8 +1026,6 @@ for (const [args, usage] of [
 
 console.log('local-test-gates: marker, builder, hash and planning checks passed');
 
-// The founder console's refused sign-in is recorded at a step after any identity can hold, so the next sign-in cannot
-// replay it (J-cex-spot-18 #4, main run 42427369496). The refused sign-in itself fails its test.
 {
   const STEP = 30_000;
   const state = mkdtempSync(join(tmpdir(), 'local-test-gates-founder-steps-'));
@@ -1126,8 +1033,6 @@ console.log('local-test-gates: marker, builder, hash and planning checks passed'
     const ctx = { paths: { stateDir: state }, clock: () => 100 * STEP + 5_000 };
     const stepsFile = join(state, 'founder-totp-steps.json');
     writeFileSync(stepsFile, JSON.stringify({ a: 7, b: 101 }));
-    // Founder b's last code was step 101 (the step after the current one); the refusal counts it spent, and step 101
-    // too (the latest identity can hold at step 100), so the next code is step 102 or later. Founder a is untouched.
     assert.deepEqual(founderStepRefused(ctx, 'b'), { refused: 101, current: 100, next: 101 });
     assert.deepEqual(JSON.parse(readFileSync(stepsFile, 'utf8')), { a: 7, b: 101 });
     writeFileSync(stepsFile, JSON.stringify({ a: 7, b: 99 }));
@@ -1140,8 +1045,6 @@ console.log('local-test-gates: marker, builder, hash and planning checks passed'
   }
 }
 
-// #10632: a person's TEST partner token carries the scope svc-bank's door asks of `testPartner.set` and `testPartner.fund`
-// (a token with no scopes was refused `403 Scope "bank:write" is required` on every beta pass), and nothing more.
 {
   const calls = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'crates', 'svc-bank', 'src', 'door', 'calls.rs'),

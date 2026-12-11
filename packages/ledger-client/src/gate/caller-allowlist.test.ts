@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { recipes } from '../index.js';
 import { LEDGER_POST_ALLOWLIST } from './caller-allowlist.js';
 
-/** Every grant cites a production file that posts it, and every production post is granted (moved from svc-ledger's caller-binding.test.ts). */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
 describe('ledger post allowlist cites real callers', () => {
@@ -14,17 +13,12 @@ describe('ledger post allowlist cites real callers', () => {
       for (const [recipe, grant] of Object.entries(grants)) {
         const cite = grant.cite;
         const text = readFileSync(join(ROOT, cite), 'utf8');
-        // Built in the caller (`recipes.<name>(`), or named on the postRecipe door (`postRecipe({ recipe: '<name>'`), or in
-        // a Rust service named as `"<name>"` (crates/svc-academy) or built as `Recipe::<Name>` (crates/svc-agents) in the file
-        // that sends it through its `post_recipe(` client.
-        // Or a Rust file that hands `"<name>"` to its crate's recipe wrapper (a `fn` with a `recipe: &str` parameter that
-        // posts it, as crates/svc-bank's `loans::service::post`).
         const variant = `Recipe::${recipe.charAt(0).toUpperCase()}${recipe.slice(1)}`;
         const rust =
           cite.endsWith('.rs') &&
           ((text.includes('post_recipe(') && (text.includes(`"${recipe}"`) || text.includes(variant))) ||
             wrapperCalls(text, crateWrappers(cite.split('/').slice(0, 2).join('/'))).includes(recipe));
-        if (!rust) expect(text, cite).toMatch(new RegExp('recipes\\.' + recipe + "\\(|postRecipe\\(\\{\\s*recipe:\\s*'" + recipe + "'"));
+        if (!rust) expect(text, cite).toMatch(new RegExp('recipes\\.' + recipe + "\\(|\\{\\s*recipe:\\s*'" + recipe + "'"));
       }
     }
   });
@@ -43,14 +37,12 @@ describe('ledger post allowlist cites real callers', () => {
       if (!existsSync(src)) continue;
       for (const file of productionSources(src)) {
         const text = readFileSync(file, 'utf8');
-        for (const match of text.matchAll(/recipes\.([A-Za-z0-9_]+)\(|postRecipe\(\{\s*recipe:\s*'([A-Za-z0-9_]+)'/g)) {
+        for (const match of text.matchAll(/recipes\.([A-Za-z0-9_]+)\(|\{\s*recipe:\s*'([A-Za-z0-9_]+)'/g)) {
           const recipe = match[1] ?? match[2];
           if (recipe) pairs.add(`${service} ${recipe}`);
         }
       }
     }
-    // A Rust service (`crates/svc-<x>`) sends a recipe through its client's `.post_recipe(`: in a file that calls it, each
-    // string literal naming a recipe, and each `Recipe::<Name>` variant it builds, is a pair. Its tests (the `#[cfg(test)]` module, and `tests/`) are not production.
     const cratesDir = join(ROOT, 'crates');
     for (const service of existsSync(cratesDir) ? readdirSync(cratesDir) : []) {
       const src = join(cratesDir, service, 'src');
@@ -79,10 +71,6 @@ describe('ledger post allowlist cites real callers', () => {
   });
 });
 
-/**
- * A crate's recipe wrappers: each `fn <name>(` with a `recipe: &str` parameter in a production file that sends through
- * its client's `.post_recipe(`. The same reading as tooling/ci/custody-layer-check.mjs `rustRecipeWrappers`.
- */
 function crateWrappers(crate: string): string[] {
   const src = join(ROOT, crate, 'src');
   if (!existsSync(src)) return [];
@@ -96,7 +84,6 @@ function crateWrappers(crate: string): string[] {
   return [...new Set(names)].filter(Boolean);
 }
 
-/** The recipe names a file hands to one of its crate's wrappers: each string literal in that call's statement. */
 function wrapperCalls(text: string, wrappers: string[]): string[] {
   if (wrappers.length === 0) return [];
   const live = text.split('#[cfg(test)]')[0] ?? '';

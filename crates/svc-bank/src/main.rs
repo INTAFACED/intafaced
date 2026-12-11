@@ -1,11 +1,3 @@
-//! The svc-bank process: `svc-bank` serves; `svc-bank migrate [--down]` applies (or reverses) the bank schema's
-//! migrations.
-//!
-//! Serving starts as `services/svc-bank/src/index.ts` does, as far as the ported slices reach: the pool, the schema
-//! check, the bus (`ownedStreams: ['bank']`), the door, the port, then the timers. The TypeScript service stays the
-//! one that runs until the switch; until each slice is ported its calls answer "not ported" (500), and a timer or
-//! recovery job whose work is not ported does not run.
-
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -30,6 +22,7 @@ use svc_bank::db::{self, Store};
 use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth, system_now};
 use svc_bank::earn;
 use svc_bank::env::{self, BankEnv, DEFAULT_PORT};
+use svc_bank::kyc_gates;
 use svc_bank::loans;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
@@ -74,8 +67,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// `svc-bank test-seed <op>`: one seed operation on a TEST stack's bank schema (`test_seed`), its input on stdin and
-/// its answer on stdout.
 fn test_seed(op: &str) -> Result<(), String> {
     let raw: BTreeMap<String, String> = std::env::vars().collect();
     svc_bank::test_seed::allowed(&raw)?;
@@ -98,14 +89,10 @@ fn test_seed(op: &str) -> Result<(), String> {
     }
 }
 
-/// One timer's work, handed in by the slice that ports it.
 type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
-/// The work each timer runs. Each comes with its slice (`timers::timers` names it); until then the timer does not run,
-/// as it would not in a process without that work.
 fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
     let mut out: Vec<(&'static str, Job<'a>)> = Vec::new();
-    // Slice `partner`: the TEST partner watches its TEST pay-in addresses, one pass at a time.
     let wiring = door.partner();
     if let (Some(partner), Some(rail)) = (wiring.partner.as_ref(), wiring.pay_in.as_ref()) {
         out.push((
@@ -113,7 +100,6 @@ fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>
             Box::new(move || rail.poll(partner, || door.now())),
         ));
     }
-    // Slice `activity`: the statement export worker makes queued exports, a batch a pass.
     out.push((
         "statement export worker",
         Box::new(move || activity::statements::run_statement_jobs(door, door.now())),
@@ -121,9 +107,6 @@ fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>
     out
 }
 
-/// Slice `partner`'s wiring, in `index.ts`'s order: the TEST partner (`testPartnerFor`, the raw `APP_ENV` and
-/// `NODE_ENV`), its pay-in rail, svc-ledger's posting freeze and the TEST cash leg. Each refuses to start as the
-/// TypeScript does.
 fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     let partner = TestPartner::for_setting(
@@ -158,8 +141,6 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
     })
 }
 
-/// Slice `spaces`'s wiring (`index.ts`): svc-ledger's balance and asset reads, svc-identity's business directory
-/// (none without `IDENTITY_URL`, so every lookup refuses), each signed as svc-bank, and the owner's values as published.
 fn spaces_wiring(env: &BankEnv) -> Result<spaces::Wiring, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -219,11 +200,7 @@ fn spaces_wiring(env: &BankEnv) -> Result<spaces::Wiring, String> {
     })
 }
 
-/// Slice `transfers`'s wiring (`index.ts`): svc-identity's recipient state, security lock, handles and extra checks and
-/// its approvals (none without `IDENTITY_URL`, so each refuses as unset), the bus for the slice's notices, and the owner's
-/// values as published.
 fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wiring, String> {
-    // `onCreditPosted: (credit) => made.sorter.sortCredit(credit)`.
     let sorter = sorter_wiring(env);
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -268,6 +245,11 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
         Some(url) => transfers::Wiring {
             recipients: Box::new(identity(url)),
             lock: Box::new(identity(url)),
+            kyc_gates: Some(Box::new(kyc_gates::IdentityKycGates::new(
+                url,
+                CallSigner::new("svc-bank", "svc-identity", &secret, keyed.clone()),
+                Box::new(UreqFetch::new()),
+            ))),
             handles: Some(Box::new(identity(url))),
             extras: Box::new(identity(url)),
             approvals: Box::new(service_kit::approvals::IdentityClient::new(
@@ -284,6 +266,7 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
         None => transfers::Wiring {
             recipients: Box::new(NoIdentity),
             lock: Box::new(NoIdentity),
+            kyc_gates: Some(Box::new(kyc_gates::UnconfiguredKycGates)),
             handles: None,
             extras: Box::new(NoIdentity),
             approvals: Box::new(transfers::NoApprovals),
@@ -294,14 +277,12 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
     })
 }
 
-/// A pass's rows as the timer counts them: `completed`, or `failed` when the row stays owed.
 fn outcomes(rows: Vec<Result<(), String>>) -> Vec<String> {
     rows.into_iter()
         .map(|r| if r.is_ok() { "completed" } else { "failed" }.to_owned())
         .collect()
 }
 
-/// The recovery jobs whose work is ported, in `recovery::JOBS`' order. Each comes with its slice.
 fn recovery_jobs<'a>(
     door: &'a BankDoor,
     _env: &'a BankEnv,
@@ -367,7 +348,6 @@ fn recovery_jobs<'a>(
                 })
             }),
         ),
-        // Slice `partner-account`: cash-outs left before their hold or the partner's acceptance, driven on.
         (
             "bank.recovery.redrive_cash_outs",
             Box::new(move |batch| {
@@ -377,7 +357,6 @@ fn recovery_jobs<'a>(
     ]
 }
 
-/// The recovery timer's log lines, as `index.ts` writes them.
 struct RecoveryLog<'a>(&'a Logger);
 
 impl recovery::Hooks for RecoveryLog<'_> {
@@ -406,8 +385,6 @@ impl recovery::Hooks for RecoveryLog<'_> {
     }
 }
 
-/// The service checks `index.ts` builds: the shared secret when it is long enough, the keys when S2S is on, and the
-/// tRPC door's body binding.
 fn service_auth(env: &BankEnv) -> Result<ServiceAuth, String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let keyring = env.str("S2S_KEYRING");
@@ -437,9 +414,6 @@ fn service_auth(env: &BankEnv) -> Result<ServiceAuth, String> {
     })
 }
 
-/// Slice `loans`'s wiring (`index.ts`'s `loans` options): svc-trade's ticker for marks, the platform's market maker as
-/// the venue, svc-identity's affiliate legs (none without `IDENTITY_URL`), margin calls on the bus, and the owner's
-/// values as published. The statement is signed with the activity cursor's secret, as the TypeScript composes it.
 fn loans_wiring(env: &BankEnv) -> Result<loans::Wiring, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -490,8 +464,6 @@ fn loans_wiring(env: &BankEnv) -> Result<loans::Wiring, String> {
     })
 }
 
-/// Slice `activity`'s wiring (`index.ts`'s `activity`, `statementJobs` and `portfolio` options, `taxEffectsFor`): each
-/// call out signed as svc-bank.
 fn activity_wiring(env: &BankEnv) -> Result<activity::Wiring, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -517,8 +489,6 @@ fn activity_wiring(env: &BankEnv) -> Result<activity::Wiring, String> {
     })
 }
 
-/// Slice `earn`'s owner values (`index.ts`): the asset svc-token stakes, the staking risk wording as published, and
-/// whether interest accrues.
 fn earn_settings(env: &BankEnv) -> earn::Settings {
     earn::Settings {
         native_asset_id: env.str("TOKEN_ASSET_ID").unwrap_or("IFC").to_owned(),
@@ -531,7 +501,6 @@ fn earn_settings(env: &BankEnv) -> earn::Settings {
     }
 }
 
-/// One signer for svc-bank's calls to `audience`: the shared secret, and the keyring's key when one is published.
 fn call_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -548,9 +517,6 @@ fn call_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
     Ok(CallSigner::new("svc-bank", audience, secret, keyed))
 }
 
-/// Slice `cards`' wiring (`index.ts`'s `cardIssuerFor` and `cards` options): the issuer (`none` unless chosen; the
-/// simulator refused in a live posture), the TEST partner card's switches and the simulator's cashback (each refused at
-/// boot outside dev or test), and the owner's card values, blank where unset.
 fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     let app_env = env.str("APP_ENV");
@@ -593,15 +559,12 @@ fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
     })
 }
 
-/// Slice `bills`' wiring from the environment, one part each.
 fn bills_wiring(env: &BankEnv) -> Result<bills::Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     let mut w = bills::Wiring::none();
-    // `composeRailSendsArea`: `payeeCoolingHours: env.BANK_PAYEE_COOLING_HOURS`, the owner's window, blank refuses.
     w.rail_sends = bills::rail_sends::Wiring {
         cooling_hours: env.str("BANK_PAYEE_COOLING_HOURS").map(str::to_owned),
     };
-    // `directDebitSchemeFor(env.BANK_DD_SCHEME, env.BANK_DD_SIM_JSON, raw APP_ENV and NODE_ENV)` and the run's switch.
     w.direct_debits = bills::direct_debits::Wiring {
         scheme: bills::direct_debits::scheme::scheme_for(
             env.str("BANK_DD_SCHEME").unwrap_or("none"),
@@ -614,8 +577,6 @@ fn bills_wiring(env: &BankEnv) -> Result<bills::Wiring, String> {
     Ok(w)
 }
 
-/// Slice `card-programme`'s wiring (`index.ts`'s `cardProgramme` options, `receiptSecret` and the cards' `rates`): the
-/// owner's cardholder sanctions list, the simulator on a dev or test stack alone, the export secret and svc-trade's ticker.
 fn card_programme_wiring(env: &BankEnv) -> svc_bank::card_programme::Wiring {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     svc_bank::card_programme::Wiring {
@@ -631,8 +592,6 @@ fn card_programme_wiring(env: &BankEnv) -> svc_bank::card_programme::Wiring {
     }
 }
 
-/// Slice `global`'s wiring (`index.ts`'s `global` and its owner values): unset ports unless the TEST stand-in was
-/// chosen, which refuses to start outside dev or test (the raw `APP_ENV` and `NODE_ENV`).
 fn global_wiring(env: &BankEnv) -> Result<svc_bank::global::Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     let own = |k: &str| env.str(k).map(str::to_owned);
@@ -656,7 +615,6 @@ fn global_wiring(env: &BankEnv) -> Result<svc_bank::global::Wiring, String> {
     })
 }
 
-/// Slice `ramps`' address book: identity's mail and trusted devices, from the environment.
 fn ramps_book_wiring(env: &BankEnv) -> Result<ramps::book::Wiring, String> {
     let Some(url) = env.str("IDENTITY_URL") else {
         return Ok(ramps::book::Wiring::none());
@@ -686,7 +644,6 @@ fn ramps_book_wiring(env: &BankEnv) -> Result<ramps::book::Wiring, String> {
     })
 }
 
-/// Slice `ramps`' on-ramp: the programme, the rate source and the pay-in partner, from the environment.
 fn ramps_onramp_wiring(env: &BankEnv) -> Result<ramps::onramp::Wiring, String> {
     use ramps::onramp::{payin, rails, sim};
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
@@ -719,7 +676,6 @@ fn ramps_onramp_wiring(env: &BankEnv) -> Result<ramps::onramp::Wiring, String> {
     })
 }
 
-/// Slice `ramps`' wiring: the owner's values as the TypeScript reads them, and each part's own.
 fn ramps_wiring(env: &BankEnv) -> Result<ramps::Wiring, String> {
     let owned = |k: &str| env.raw.get(k).cloned().filter(|v| !v.trim().is_empty());
     Ok(ramps::Wiring {
@@ -739,26 +695,20 @@ fn ramps_wiring(env: &BankEnv) -> Result<ramps::Wiring, String> {
     })
 }
 
-/// Slice `automations`' wiring from the environment. Only the parts ported here; the others are `none()` until theirs.
 fn automations_wiring(env: &BankEnv) -> Result<automations::Wiring, String> {
     let mut w = automations::Wiring::none();
     w.auto_invest = auto_invest_wiring(env)?;
-    // `scheduledNotices: eventScheduledNotices(bus)`: the notices go out on the bus the transfers slice holds.
     w.rules = automations::rules::Wiring::on_the_bus();
     w.sorter = sorter_wiring(env);
     pay_and_own_moves_wiring(env, w)
 }
 
-/// `incomeSorterMinCredit: env.BANK_INCOME_SORTER_MIN_CREDIT`, read by the sorter and by the send's hand-off to it.
 fn sorter_wiring(env: &BankEnv) -> automations::sorter::Wiring {
     automations::sorter::Wiring {
         min_credit: env.raw.get("BANK_INCOME_SORTER_MIN_CREDIT").cloned(),
     }
 }
 
-/// Part `auto_invest` of slice `automations` (`index.ts`'s `autoInvest` options): the kill switch, and svc-trade's convert
-/// port when `TRADE_URL` is usable (`usableTradeConvertUrl`), signed as svc-bank with the owner's markets page size;
-/// without it every DCA refuses `bank.auto_invest_rate_unset`. Its batch is the job's, never the service's own.
 fn auto_invest_wiring(env: &BankEnv) -> Result<automations::auto_invest::Wiring, String> {
     let trade = env.str("TRADE_URL").unwrap_or("http://localhost:4004");
     let convert: Option<Box<dyn automations::auto_invest::convert::ConvertPort>> =
@@ -781,12 +731,6 @@ fn auto_invest_wiring(env: &BankEnv) -> Result<automations::auto_invest::Wiring,
     })
 }
 
-/// Parts `pay_yourself` and `own_moves` of slice `automations` (`index.ts`).
-///
-/// - `pay_yourself`: svc-trade's realised read (`createRealisedSource`), signed as svc-bank, five seconds a read.
-/// - `own_moves`: the pay-in partner's send to a wallet (`onrampPartnerFor`'s `deliver`: only the TEST stand-in on a dev
-///   or test stack with a loopback delivery address), the owner's destination sanctions list as published, and no
-///   deposit read (`index.ts` wires none).
 fn pay_and_own_moves_wiring(
     env: &BankEnv,
     mut wiring: automations::Wiring,
@@ -817,7 +761,6 @@ fn pay_and_own_moves_wiring(
     Ok(wiring)
 }
 
-/// The door, built once from the environment, with the store.
 fn door(env: &BankEnv, store: Store, bus: &Arc<JetStream>) -> Result<BankDoor, String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
@@ -893,7 +836,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
         ssl,
     )?;
     db::check_schema(&store)?;
-    // `JetStreamEventBus.connect({ ..., ownedStreams: ['bank'] })`: a bus that cannot be reached stops the start.
     let bus = JetStream::connect(
         &str_of("NATS_URL"),
         &str_of("SERVICE_NAME"),
@@ -919,7 +861,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
     let server =
         tiny_http::Server::http((str_of("HTTP_HOST").as_str(), port)).map_err(|e| e.to_string())?;
 
-    // The recovery jobs: off with a warning when a value is blank, and only the ported jobs run.
     let recovery_config = recovery::config(env);
     if let Err(warning) = recovery_config {
         log.warn(Vec::new(), warning);
@@ -1041,7 +982,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
                 });
             });
         }
-        // Slice `bank-api`: a recorded state change's webhook deliveries, posted after the request that recorded it.
         {
             let stop = &stop;
             let door = &app.wire;
@@ -1049,7 +989,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
         }
         server::serve(&server, &app, log, telemetry, &stop);
     });
-    // Draining, not dropping: in-flight requests and timer runs finish before the bus and the pools close.
     drop(server);
     bus.close();
     if let Some(AdvisoryLock(pool)) = &recovery_lock {

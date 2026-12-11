@@ -1,6 +1,3 @@
-//! The customer's cost-basis choices (`choices.ts`, `createPgChoiceStore`): settings rows in schema
-//! `tax`, keyed by the caller. They move no value and post nothing.
-
 use std::sync::Arc;
 
 use super::pool::{Pool, db_failure};

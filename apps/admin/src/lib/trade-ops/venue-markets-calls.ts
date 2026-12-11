@@ -31,12 +31,7 @@ import {
 } from './venue-markets-model';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * The venue markets desk (J-cex-spot-16) through svc-edge: svc-trade `admin.venueMarkets.*` and identity's two-person
- * approvals. Server only; nothing here is retried.
- */
-
-export const VENUE_MARKETS_POLICY_VERSION = 'trade-venue-markets-v1';
+const VENUE_MARKETS_POLICY_VERSION = 'trade-venue-markets-v1';
 
 export const readVenueMarkets = (ctx: TradeCtx): Promise<Outcome<VenueMarketsView>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.venueMarkets.list', 'query', {}, parseVenueMarketsView));
@@ -44,27 +39,18 @@ export const readVenueMarkets = (ctx: TradeCtx): Promise<Outcome<VenueMarketsVie
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const bad = (code: string, message: string) => refused(code, message, 400);
 
-/** One change as the desk sends it: what will be written, its approval target, its door and the hash at a version. */
 export interface VenueChangeRequest {
   readonly change: VenueChange;
   readonly symbol: string;
   readonly actionType: string;
   readonly targetId: string;
   readonly door: string;
-  /** The version the desk reads now (`0` when there is none). */
   readonly currentVersion: string;
   readonly hashAt: (expectedVersion: string) => string;
-  /** The door's own fields beside symbol, expectedVersion, reason, approvalId and operationId. */
   readonly fields: Record<string, string>;
   readonly reason: string;
 }
 
-/**
- * Reads the desk and checks one change before anything is filed or written: the market is on the desk (a listing or a
- * limit needs the venue to list it now; routing and a delisting need only our listing), the reason is
- * written, and a blank or malformed value refuses with svc-trade's own code (a limit above the venue's own refuses
- * `trade.venue_limit_above_venue`).
- */
 export async function venueChangeRequest(ctx: TradeCtx, body: Record<string, unknown>): Promise<Outcome<VenueChangeRequest>> {
   const change = text(body.change) as VenueChange;
   if (!(VENUE_CHANGES as readonly string[]).includes(change)) return bad('trade_ops.bad_change', 'Choose what to change.');
@@ -78,8 +64,6 @@ export async function venueChangeRequest(ctx: TradeCtx, body: Record<string, unk
   const { venueId } = read.data;
   const row: VenueMarketRow | undefined = read.data.markets.find((m) => m.symbol === symbol);
   if (!row) return refused('trade.venue_market_unknown', `${symbol} is not a market the venue lists.`, 404);
-  // As svc-trade: only a listing or a limit needs the venue to list the market now. A stop or a delisting stays proposable
-  // for a market the venue no longer lists.
   if ((change === 'listing' || change === 'limits') && !row.venue.listed)
     return refused('trade.venue_market_unknown', `${symbol} is not a market the venue lists.`, 404);
   const listingVersion = String(row.listing?.version ?? 0);
@@ -148,7 +132,6 @@ export async function venueChangeRequest(ctx: TradeCtx, body: Record<string, unk
   });
 }
 
-/** identity actionApproval.propose for one change, bound to its target, the version the desk read and the hash. */
 export function proposeVenueChange(ctx: TradeCtx, req: VenueChangeRequest): Promise<Outcome<ActionApproval>> {
   return edgeCall(
     ctx,
@@ -169,10 +152,6 @@ export function proposeVenueChange(ctx: TradeCtx, req: VenueChangeRequest): Prom
   );
 }
 
-/**
- * The approved request `approvalId`, checked against exactly this change at the version it was bound to; anything else
- * refuses here and nothing is written (svc-trade checks it again when it consumes the approval).
- */
 export async function approvedVenueChange(ctx: TradeCtx, approvalId: string, req: VenueChangeRequest): Promise<Outcome<ActionApproval>> {
   const approval = await readMatchingApproval(ctx, approvalId);
   if (approval.kind !== 'ok') return approval;
@@ -192,7 +171,6 @@ export async function approvedVenueChange(ctx: TradeCtx, approvalId: string, req
   return approval;
 }
 
-/** The written version, as svc-trade answered it. */
 export interface VenueWritten {
   readonly symbol: string;
   readonly version: number;
@@ -207,7 +185,6 @@ function parseWritten(raw: unknown): VenueWritten | null {
   return { symbol: raw.symbol, version: row.version, approverId: row.approverId, proposerId: row.proposerId };
 }
 
-/** The write door, under the approval's own version and operation id (identity minted it at propose). */
 export function writeVenueChange(ctx: TradeCtx, req: VenueChangeRequest, approval: ActionApproval): Promise<Outcome<VenueWritten>> {
   return edgeCall(
     ctx,

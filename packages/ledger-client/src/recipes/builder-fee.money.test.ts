@@ -5,11 +5,6 @@ import { formatAmount, parseAmount as amt } from '../money.js';
 import { InvalidEntryError } from '../types.js';
 import { earnedBuilderFeeKey, recipes } from './index.js';
 
-/**
- * D-venue-07: our builder fee on routed venue fills, earned and paid out. Worked example, not recomputed in the
- * assertions: on TEST venue `test-venue-sim`, fills f1 and f2 of our user carry builder fees of 0.25 and 0.5 USDC
- * (0.75 earned); the venue pays out 0.5 (payout p1), so it still owes 0.25.
- */
 const USER = '11111111-1111-4111-8111-111111111111';
 const VENUE = 'test-venue-sim';
 const ACCOUNT = '0x00000000000000000000000000000000000000a1';
@@ -17,7 +12,6 @@ const OTHER_ACCOUNT = '0x00000000000000000000000000000000000000a2';
 
 let ledger: MemoryLedger;
 beforeEach(() => {
-  // A real svc-ledger is always in `refuse` mode (OWNER 288 change 1a): a reused key with another body is refused.
   ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
 });
 const bal = async (ref: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
@@ -68,7 +62,6 @@ describe('builderFeeEarn and builderFeeReceive', () => {
     await ledger.post(pay);
     expect(await bal(venueBuilderFeeReceivable(VENUE, 'USDC'))).toBe('-0.25');
     expect(await bal(venueBuilderAccount(VENUE, 'USDC'))).toBe('-0.5');
-    // Revenue is what was earned, whatever has been paid out.
     expect(await bal(houseFees('builder', 'USDC'))).toBe('0.75');
   });
 

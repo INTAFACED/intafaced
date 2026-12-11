@@ -13,7 +13,6 @@ import {
   merchantReserveViewSchema as reserveViewSchema,
 } from '@intafaced/contracts/merchant-control';
 
-// TEST DATA written for these tests: no real merchant or amount.
 const view = (patch: Partial<ReserveView> = {}): ReserveView => ({
   merchantId: '00000000-0000-4000-8000-000000000001',
   rule: { rollingReserveBps: 500, holdDays: 30 },

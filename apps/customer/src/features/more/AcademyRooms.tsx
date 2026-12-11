@@ -10,8 +10,10 @@ import {
   ACADEMY_ROOM,
   ACADEMY_SESSION,
   ACADEMY_START_SESSION,
+  ACADEMY_SCHEDULE_SESSION,
+  ACADEMY_INVITE,
+  ACADEMY_UPDATE_SCENE,
   ACADEMY_ROOM_KINDS,
-  academySessionSchema,
 } from '@intafaced/contracts/academy-learner-procedures';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
@@ -24,8 +26,7 @@ import { KitLimit, KitRead, Section } from './volt-parts';
 import { SessionMedia } from './SessionMedia';
 import { RoomNotes } from './AcademyRoomNotes';
 import { ROOM_KINDS, RoomCalendar, RoomKindFilter, RoomPinnedLessons } from './AcademyRoomPage';
-// `scheduleSession`, `invite` and `updateScene` have no record: the door coerces their dates and takes any scene object,
-// which no exported schema reaches the same verdicts on (`packages/contracts/src/academy-learner-procedures.test.ts`).
+import { Stamp } from '../../shared/Stamp';
 export function AcademyRooms({ action }: { action: ActionControls }) {
   const api = useApi(),
     { userId } = useSession();
@@ -129,7 +130,7 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                       <p>
                         {s.status}
                         <Text k="academyrooms.starts" />
-                        {s.startsAt}
+                        <Stamp at={s.startsAt} />
                       </p>
                       <div className="lt-actions">
                         <Button
@@ -277,16 +278,11 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                               />
                             ),
                             run: () =>
-                              api.mutate(
-                                'academy',
-                                'scheduleSession',
-                                {
-                                  roomId: selected,
-                                  title: title.trim(),
-                                  startsAt: new Date(starts).toISOString(),
-                                },
-                                academySessionSchema,
-                              ),
+                              api.call(ACADEMY_SCHEDULE_SESSION, {
+                                roomId: selected,
+                                title: title.trim(),
+                                startsAt: new Date(starts).toISOString(),
+                              }),
                             done: detail.reload,
                           });
                         }}
@@ -319,16 +315,11 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                               />
                             ),
                             run: () =>
-                              api.mutate(
-                                'academy',
-                                'invite',
-                                {
-                                  roomId: selected,
-                                  userId: invite,
-                                  ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
-                                },
-                                z.object({ ok: z.literal(true) }),
-                              ),
+                              api.call(ACADEMY_INVITE, {
+                                roomId: selected,
+                                userId: invite,
+                                ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
+                              }),
                           });
                         }}
                       >
@@ -514,12 +505,11 @@ function Scene({ id, action }: { id: string; action: ActionControls }) {
                         </p>
                       ),
                       run: () =>
-                        api.mutate(
-                          'academy',
-                          'updateScene',
-                          { sessionId: id, scene: next, expectedFingerprint: d.session.sceneFingerprint },
-                          academySessionSchema,
-                        ),
+                        api.call(ACADEMY_UPDATE_SCENE, {
+                          sessionId: id,
+                          scene: next,
+                          expectedFingerprint: d.session.sceneFingerprint,
+                        }),
                       done: () => {
                         setPoint(null);
                         data.reload();

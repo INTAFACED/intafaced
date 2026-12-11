@@ -3,12 +3,6 @@ import { type ExecuteFn, explainRefusal, failureRefusal, type FounderCallContext
 import { readSelfie } from './selfie';
 import { IDENTITY_KYC_SELFIE_DECIDE } from '@intafaced/contracts/identity-kyc-procedures';
 
-/**
- * Decide one approved selfie (I-kyc-compliance-09) at identity, as the signed-in founder.
- *
- * Identity checks the approval is for this selfie and this decision, that neither the caller nor the approval's two founders
- * is the person, and that the selfie still waits; then it spends the approval and records the decision.
- */
 export function kycSelfieDecideExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.kyc_selfie.decide') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

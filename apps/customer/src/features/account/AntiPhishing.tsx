@@ -1,23 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { antiPhishingCopy as copy } from './anti-phishing-copy';
 import { antiPhishingRefusal, antiPhishingStepUp, cleanAntiPhishingCode, type AntiPhishingRefusal } from './anti-phishing';
 import { confirmWithStepUp, type StepUpMethod } from './security-step-up';
 import { IDENTITY_PROFILE_ANTI_PHISHING_GET, IDENTITY_PROFILE_ANTI_PHISHING_SET } from '@intafaced/contracts/identity-profile-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'set' | 'remove';
 
-/**
- * The anti-phishing code card in Security (slice I-signin-sessions-25): the current code, a preview of how our security
- * emails show it, and set, change or remove. Every save confirms with a fresh 6-digit code or a passkey first, bound to
- * the exact code; the code is read only from the form and never kept in storage.
- */
 export function AntiPhishing() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -27,14 +23,8 @@ export function AntiPhishing() {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidCode' | 'invalidOtp' | AntiPhishingRefusal | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_PROFILE_ANTI_PHISHING_GET, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),
@@ -88,7 +78,6 @@ export function AntiPhishing() {
   }
 
   if (resource.status === 'loading') return <Loading />;
-  // A code this service cannot read is shown as such, with set and remove still offered to replace it.
   const unreadable = resource.status === 'failed' && antiPhishingRefusal(resource.failure) === 'refusedUnreadable';
   if (resource.status === 'failed' && !unreadable) {
     const refusal = antiPhishingRefusal(resource.failure);

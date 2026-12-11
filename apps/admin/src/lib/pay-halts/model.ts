@@ -1,16 +1,5 @@
 import type { PayHaltScope, PayHaltState, PayHaltTarget } from '@intafaced/contracts';
 
-/**
- * Pay halts: the pure rules behind the form. Every disabled state is a test.
- *
- * What svc-pay decides, and this file only mirrors for clarity:
- *   - SET (halt) is one founder and immediate: the fast stop.
- *   - CLEAR is two distinct founders. The first call answers `pending_confirmation`; a different founder repeating
- *     the same call (same request id, scope, target and version) applies it.
- *   - A user or rail halt only exists for payout; the service refuses it on any other scope.
- *   - `expectedVersion` must equal the halt's current version (`0` when it was never set), or the answer is `conflict`.
- */
-
 export const HALT_SCOPES: readonly PayHaltScope[] = ['intake', 'conversion', 'payout', 'settlement'];
 export const TARGET_LEVELS = ['global', 'merchant', 'user', 'rail'] as const;
 export type TargetLevel = (typeof TARGET_LEVELS)[number];
@@ -42,7 +31,6 @@ export function describeTarget(target: PayHaltTarget): string {
   return `Rail ${target.railId} (every merchant’s sends on it)`;
 }
 
-/** Why this scope and target cannot be combined, or null. The service refuses it too. */
 export function scopeTargetProblem(scope: PayHaltScope, target: PayHaltTarget): string | null {
   if ((target.level === 'user' || target.level === 'rail') && scope !== 'payout') {
     return 'A user or rail halt only works on payouts. Pick the payout operation, or pick a global or merchant target.';
@@ -50,7 +38,6 @@ export function scopeTargetProblem(scope: PayHaltScope, target: PayHaltTarget): 
   return null;
 }
 
-/** The version a write must carry: the halt's current version, or `0` for one that was never set. */
 export function versionFor(states: readonly PayHaltState[], scope: PayHaltScope, target: PayHaltTarget): string {
   const key = targetKey(scope, target);
   return states.find((s) => targetKey(s.scope, s.target) === key)?.version ?? '0';
@@ -61,7 +48,6 @@ export function stateFor(states: readonly PayHaltState[], scope: PayHaltScope, t
   return states.find((s) => targetKey(s.scope, s.target) === key) ?? null;
 }
 
-/** The exact phrase to type. It names the operation, so a wrong click on a neighbouring row does not pass. */
 export function haltPhrase(scope: PayHaltScope, halted: boolean): string {
   return `${halted ? 'HALT' : 'CLEAR'} ${scope}`;
 }
@@ -88,14 +74,12 @@ export function setGate(input: {
   return { ok: true };
 }
 
-/** A pending clear can be confirmed by anyone but the founder who proposed it. The service enforces the same rule. */
 export function canConfirmClear(proposedBy: string, userId: string): boolean {
   return userId.trim() !== '' && proposedBy.toLowerCase() !== userId.toLowerCase();
 }
 
 export type Outcome = 'changed' | 'noop' | 'conflict' | 'pending_confirmation';
 
-/** Plain words for what the service answered. `applied` is true only for `changed`. */
 export function explainOutcome(outcome: Outcome, halted: boolean): { title: string; body: string; applied: boolean } {
   switch (outcome) {
     case 'changed':

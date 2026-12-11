@@ -188,7 +188,6 @@ const fr: Record<keyof typeof en, string> = {
   stepRequired: 'Confirmez que c’est vous avec une clé d’accès ou un code d’authentificateur.',
   stepExpired: 'Cette confirmation a expiré. Confirmez à nouveau.',
 };
-/** Window the history read can see: `payment.history` has no cursor, oldest first, 200 rows. */
 export const HISTORY_WINDOW = 200;
 export type RefundFailureKey =
   | 'busy'
@@ -201,10 +200,6 @@ export type RefundFailureKey =
   | 'unavailableBody'
   | 'notConfirmed'
   | 'readFailed';
-/**
- * Which plain message a refund failure shows. A held refund reference means a refund may have
- * been dispatched, so an unrecognised failure never says "didn't go through".
- */
 export function refundFailureKey(input: { code?: string; busy: boolean; referenceHeld: boolean }): RefundFailureKey {
   const { code, busy, referenceHeld } = input;
   if (busy) return 'busy';

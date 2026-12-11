@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { StepReplyView } from '@/components/approval-workbench';
 import { ControlDesk } from '@/components/control-desk';
 import { validReason } from '@/lib/desk/approval-packet';
@@ -10,14 +10,6 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import { rowText } from '@/lib/ops-desk/actions-model';
 import type { Row } from '@/lib/ops-desk/types';
 import './desk.css';
-
-/**
- * Freeze or lift the freeze on one customer deposit address (J-wallet-03 #4, W-compliance-notices-03).
- *
- * A freeze is one founder with a reason: svc-pay holds every deposit to the address that is not credited yet and posts nothing.
- * Lifting it credits what was held, so it is the two-founder door: you ask, a different founder approves that freeze on their
- * console, and you run it. svc-pay spends the approval once and refuses its approver as the one who runs it.
- */
 
 const NOT_SENT = (body: string): StepReply => ({
   ok: false,
@@ -45,7 +37,6 @@ async function postFreeze(body: { userId: string; networkId: string; address: st
       return NOT_SENT('The console did not accept your founder session. Sign out and in again.');
     return readStepReply(answer);
   } catch {
-    // Sent, no answer: a second freeze of the same address is refused as already frozen, so sending again is safe.
     return {
       ok: false,
       step: 'execute',
@@ -68,12 +59,12 @@ export function DepositAddressActions({ row, userId, onChanged }: { row: Row; us
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<StepReply | null>(null);
-  // The freeze the lift desk is for. It stays after the list is read again without it, so the desk keeps its reply (the
-  // credit count) instead of vanishing with the freeze.
   const [lifting, setLifting] = useState<string | null>(freezeId);
-  useEffect(() => {
+  const [seenFreeze, setSeenFreeze] = useState(freezeId);
+  if (freezeId !== seenFreeze) {
+    setSeenFreeze(freezeId);
     if (freezeId !== null) setLifting(freezeId);
-  }, [freezeId]);
+  }
   const lock = useRef(false);
   if (customer === null || !UUID.test(customer) || networkId === null || address === null) {
     return (
@@ -135,8 +126,6 @@ export function DepositAddressActions({ row, userId, onChanged }: { row: Row; us
       setBusy(false);
     }
   }
-  // The lift desk keeps its place in the tree whether or not the freeze still stands, so reading the list again after the lift
-  // does not remount it and lose its reply.
   return (
     <div className="dk-stack">
       {desk}

@@ -1,10 +1,3 @@
-//! The TEST partner bank's own book on loopback (`partner/test-partner-record.ts`, `index.ts`): what a journey
-//! compares the app with. Mounted only with the TEST partner, which refuses to start outside dev or test, and a caller
-//! off loopback is refused. Read straight from the book, so no switch shapes it.
-//!
-//! `GET /test-partner/venue`, `POST /test-partner/{balances,accounts,moves,open-orders,onboarding,account-details,
-//! direct-debits,dd-refund}`.
-
 use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::schema::Value;
@@ -16,10 +9,8 @@ use super::{AccountRef, LABEL, Move, TestPartner};
 use crate::errors::Refusal;
 use crate::partner_account::account_details::test_set;
 
-/// The doors' base (`TEST_PARTNER_RECORD_BASE`) and the partner's venue id (`TEST_PARTNER_RECORD_ID`).
 pub const BASE: &str = "/test-partner";
 pub const RECORD_ID: &str = "test-partner-bank";
-/// The routes Fastify mounts, with their methods.
 pub const ROUTES: [(&str, &str); 9] = [
     ("GET", "/venue"),
     ("POST", "/balances"),
@@ -32,7 +23,6 @@ pub const ROUTES: [(&str, &str); 9] = [
     ("POST", "/dd-refund"),
 ];
 
-/// `onLoopback`.
 pub fn on_loopback(peer: &str) -> bool {
     matches!(peer, "127.0.0.1" | "::1" | "::ffff:127.0.0.1")
 }
@@ -49,14 +39,24 @@ fn r(a: &AccountRef) -> Json {
 }
 
 fn move_line(m: &Move) -> Json {
-    Json::obj([
-        ("id", Json::str(&m.id)),
-        ("key", Json::str(&m.key)),
-        ("from", r(&m.from)),
-        ("to", r(&m.to)),
-        ("amount", Json::str(format_amount(m.amount))),
-        ("movedAt", Json::str(m.moved_at.iso())),
-    ])
+    let mut fields = vec![
+        ("id".to_owned(), Json::str(&m.id)),
+        ("key".to_owned(), Json::str(&m.key)),
+        ("from".to_owned(), r(&m.from)),
+        ("to".to_owned(), r(&m.to)),
+        ("amount".to_owned(), Json::str(format_amount(m.amount))),
+        ("movedAt".to_owned(), Json::str(m.moved_at.iso())),
+    ];
+    if let Some(t) = &m.sent_to {
+        fields.push((
+            "sentTo".to_owned(),
+            Json::obj([
+                ("networkId", Json::str(&t.network_id)),
+                ("address", Json::str(&t.address)),
+            ]),
+        ));
+    }
+    Json::Object(fields)
 }
 
 fn refund_line(f: &super::desks::Refund) -> Json {
@@ -86,7 +86,6 @@ fn test(value: Json) -> (u16, Json) {
     )
 }
 
-/// `answerTestPartnerRecord`: one request below the base.
 pub fn answer(
     partner: &TestPartner,
     method: &str,
@@ -211,7 +210,6 @@ pub fn answer(
     }
     let state = partner.lock();
     if path == "/onboarding" {
-        // Oldest first, as the partner opened them.
         let mut requests = state.compliance.requests(owner);
         requests.reverse();
         return test(Json::obj([
@@ -242,8 +240,6 @@ pub fn answer(
         ]));
     }
     if path == "/account-details" {
-        // The account details it issued the person in one currency, and the holder name it keeps the account in
-        // (J-bank-30 #2): read from its switches, never through `salary.details`, so the partner down keeps its record.
         let Some(currency) = body
             .get("currency")
             .as_str()
@@ -269,7 +265,6 @@ pub fn answer(
         ]));
     }
     if path == "/open-orders" {
-        // The one TEST order the stand-in reports open for the person, from its own switch (as `openOrders` answers).
         return test(Json::Array(
             state
                 .open_orders(owner)
@@ -280,8 +275,6 @@ pub fn answer(
     }
     let book = state.record(owner);
     if path == "/accounts" {
-        // Every account it holds for the person, main balances and spaces, each once, with the amount in it
-        // (J-bank-01 #3 #5).
         return test(Json::Array(
             book.accounts
                 .iter()
@@ -301,7 +294,6 @@ pub fn answer(
     if path == "/moves" {
         return test(Json::Array(book.moves.iter().map(move_line).collect()));
     }
-    // The person's main balance in each currency, in the venue read's row shape: nothing is locked at the partner.
     test(Json::Array(
         book.accounts
             .iter()
@@ -335,7 +327,6 @@ pub fn door(
     if !ROUTES.iter().any(|(m, p)| *m == method && *p == below) {
         return None;
     }
-    // Fastify reads the body before the handler, so a body it refuses is refused before the loopback check.
     let body = match body() {
         Ok(Value::Undefined) => Value::Null,
         Ok(b) => b,
@@ -502,7 +493,6 @@ mod tests {
             r#"{{"label":"TEST","value":{{"issued":true,"holderName":"TEST Ada","sets":[{{"id":"test-partner:{ADA}:USD","accountNumber":"{number}","sortCode":null,"routingNumber":null,"bsb":null,"iban":null,"bic":null,"partnerBank":"TEST partner bank","restrictions":["TEST details: no real account exists and nothing can be received"]}}]}}}}"#
         );
         assert_eq!(details(ADA, r#""currency":"USD""#), (200, issued.clone()));
-        // The partner down still keeps its record: the read is its own book, not its answer to the app.
         set(
             &p,
             ADA,

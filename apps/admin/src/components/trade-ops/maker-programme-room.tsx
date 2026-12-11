@@ -14,6 +14,7 @@ import {
   type TierInput,
 } from '@/lib/trade-ops/maker-programme-model';
 import type { ClawbackRow, MemberRow, TermsRow } from '@/lib/trade-ops/maker-programme-view';
+import { endSentence } from '@/lib/sentence';
 
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
 const TIER_ROWS = 3;
@@ -94,7 +95,6 @@ function ProposeTerms({ terms }: { terms: TermsRow | null }) {
   const [clawbackWindowDays, setWindow] = useState('');
   const [equalAccessCriteria, setEqualAccess] = useState('');
 
-  // Tier 1 is always sent, so a blank one is refused by name; a later row left wholly empty is not a tier.
   const draft = (): TermsInput => ({
     tiers: tiers.filter((t, i) => i === 0 || Object.values(t).some((v) => v.trim() !== '')),
     maxSpreadBps,
@@ -108,7 +108,7 @@ function ProposeTerms({ terms }: { terms: TermsRow | null }) {
     setTiers((all) => all.map((t, j) => (j === i ? { ...t, [key]: v } : t)));
   const check = () => {
     const c = checkTerms(draft());
-    return c.ok ? null : { code: c.code, message: `${c.message}.` };
+    return c.ok ? null : { code: c.code, message: endSentence(c.message) };
   };
 
   return (
@@ -191,7 +191,6 @@ function Members({ members, terms }: { members: readonly MemberRow[]; terms: Ter
             <td className="if-num">{m.accountId}</td>
             <td data-col="tier">
               {m.tier}
-              {/* A tier the current terms dropped is named, never shown as current. */}
               {terms && !tiers.has(m.tier) ? <span className="text-fg-2"> (not in terms v{terms.version})</span> : null}
             </td>
             <td data-col="status">{m.status}</td>
@@ -217,7 +216,7 @@ function ProposeMember({ terms, members }: { terms: TermsRow | null; members: re
     if (!terms)
       return { code: MAKER_PROGRAMME_TERM_UNSET, message: 'The programme has no terms. Write the terms before admitting a member.' };
     const c = checkMember(draft());
-    if (!c.ok) return { code: c.code, message: `${c.message}.` };
+    if (!c.ok) return { code: c.code, message: endSentence(c.message) };
     if (!terms.tiers.some((t) => t.name === c.value.tier))
       return { code: MAKER_PROGRAMME_TIER_UNKNOWN, message: `Tier ${c.value.tier} is not in the terms v${terms.version}.` };
     return null;

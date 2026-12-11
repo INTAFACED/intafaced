@@ -9,6 +9,8 @@ import {
 import { parseAmount } from '../../shared/money';
 import type { PayBusinessAuthority } from './pay-api';
 import * as s from './schemas';
+import { refundInputSchema } from '@intafaced/contracts/customer-pay-schemas';
+import { refundOriginalSchema } from './merchant-refund-api-stored';
 import { isTokenRefused } from './portal/access/step-up-store';
 import { PAY_PAYMENT_GET, PAY_PAYMENT_HISTORY, PAY_PAYMENT_REFUND } from '@intafaced/contracts/pay-payment-procedures';
 
@@ -23,16 +25,11 @@ export type RefundSnapshot = {
   known: RefundReceipt | null;
 };
 export type RefundLookup = { receipt: RefundReceipt | null; count: number; cleanupPending: boolean };
-const inputSchema = z.object({ paymentId: s.id, amount: s.positiveAmount, refundId: z.string().min(1).max(200) });
+const inputSchema = refundInputSchema;
 
-// The existing payment operation shares this codec/key with authorize/capture.
-// Legacy pending records cannot reconstruct a missing original refund identity.
 function decode(raw: string): Original {
   if (raw === 'pending' || raw === 'uncertain') return { status: 'uncertain' };
-  const result = z
-    .object({ status: z.literal('uncertain'), reference: z.string().min(1).max(200).optional() })
-    .strict()
-    .parse(JSON.parse(raw));
+  const result = refundOriginalSchema.parse(JSON.parse(raw));
   return result;
 }
 function refusal(
@@ -47,9 +44,6 @@ const browserPorts: JournalPorts = {
   locks: () => globalThis.navigator?.locks,
 };
 
-/** Refund outcomes belong to exact payment history, never the aggregate mutation reply.
- * Only references are durable; amounts/request bodies and known receipts stay in RAM.
- */
 export function createMerchantRefundApi({
   api,
   userId,
@@ -130,9 +124,6 @@ export function createMerchantRefundApi({
       return lease.migrateLegacy();
     });
     if (!result.ok && result.reason === 'busy' && current(isCurrent)) {
-      // Another restoration/preflight may hold admission without an original.
-      // A fresh verified empty read permits review; submit still requires its
-      // own native lease and verified write before any POST.
       const returned = journal(paymentId).read();
       if (returned.status === 'empty' && !known.get(key(paymentId))?.current()) {
         problems.delete(key(paymentId));
@@ -195,8 +186,6 @@ export function createMerchantRefundApi({
   ) {
     if (!current(isCurrent) || !current(ownerCurrent)) return refusal('context_changed', 'aborted');
     if (!result.receipt) return { ok: true as const, data: result };
-    // The read attempt retires after publication; the immutable known receipt
-    // remains eligible for local cleanup within its separate owner lifetime.
     const proof: Known = { raw, receipt: result.receipt, current: () => current(ownerCurrent) };
     known.set(key(paymentId), proof);
     const cleared = lease.finishExact(raw);
@@ -259,17 +248,11 @@ export function createMerchantRefundApi({
         if (!cleared.ok) problems.set(key(input.paymentId), cleared.reason);
         return refusal('context_changed', 'aborted');
       }
-      // Every dispatched result remains unresolved until this feature's exact history proof.
-      // Even an aggregate 200 or typed 400 may follow a committed original refund.
       let sent: ApiResult<unknown> | null = null;
       try {
         sent = await api.call(PAY_PAYMENT_REFUND, input);
       } catch {
-        /* Preserve original after a lost response. */
       }
-      // The gateway turned the confirmation token away before the refund service saw the call: the confirmation ran out
-      // between the review and the send. Nothing was refunded, so the saved original is cleared and the caller asks the
-      // person to confirm again and sends this same review, with this same refund reference, once more.
       if (sent && !sent.ok && isTokenRefused(sent)) {
         const cleared = lease.finishExact(raw);
         if (!cleared.ok) problems.set(key(input.paymentId), cleared.reason);

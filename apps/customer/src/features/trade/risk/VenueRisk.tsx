@@ -5,13 +5,14 @@ import { usePolled } from '../../protocol';
 import { Section, Waiting } from '../../more';
 import { displayAmount } from '../../../shared/money';
 import { compareDecimal } from '../../../data/decimal';
-import { closeWorstPrice } from '../../../screens/trade/futures/VenueFuturesDesk';
-import { useAsk } from '../../../screens/trade/desk/VenueOrderChanges';
+import { closeWorstPrice } from '../screen/futures/VenueFuturesDesk';
+import { useAsk } from '../screen/desk/VenueOrderChanges';
 import type { VenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenuePosition, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { OutcomeLine, TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
-import { keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { DeskSessionLine, DeskSessionProvider } from '../venue/VenueSession';
+import { OutcomeLine, TestMark, VenueFrame } from '../venue/volt/VoltVenue';
+import { WalletBar, keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
 import {
   cancelBatches,
   isLiveVenueOrder,
@@ -23,13 +24,6 @@ import {
 import { riskCopy } from './risk-copy';
 import { CancelEverything, OtherSections, type T } from './risk-parts';
 
-/**
- * The Risk room on the person's own venue account (the launch money model): the open orders and the
- * positions are the venue's own, read from it; Cancel all is one signed `cancel_orders` naming every open order in every
- * market (in batches of what the venue takes in one action); a close is the futures desk's own reduce-only close, signed
- * per position. Each answer is the venue's, leg by leg: a partial or unknown answer is never shown as done, and nothing
- * is sent again. INTAFACED holds none of it and the ledger posts nothing.
- */
 export function VenueRisk({ mode }: { mode: Extract<VenueMode, { mode: 'on' }> }) {
   const { t } = riskCopy.useCopy();
   const status = mode.status;
@@ -68,7 +62,12 @@ function Owned({ status, t }: { status: VenueUp; t: T }) {
         <p data-testid="risk-venue-connect">{t('venueConnect')}</p>
       </Section>
     );
-  return <Account owner={owner} status={status} t={t} />;
+  return (
+    <DeskSessionProvider owner={owner} status={status}>
+      <DeskSessionLine />
+      <Account owner={owner} status={status} t={t} />
+    </DeskSessionProvider>
+  );
 }
 
 function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T }) {
@@ -78,12 +77,9 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
   const orders = usePolled((signal) => venue.openOrders(owner, signal), `risk-venue-orders:${owner}`, VENUE_POLL_MS);
   const positions = usePolled((signal) => venue.positions(owner, signal), `risk-venue-positions:${owner}`, VENUE_POLL_MS);
   const markets = usePolled((signal) => venue.markets(signal), 'risk-venue-markets', VENUE_POLL_MS);
-  // One cancel id per confirmed count until every batch answers definitely: a second press is the same request.
   const draft = useRef<string | null>(null);
-  // A read that failed is a count unknown, even with an older answer held: never the last count as if read now.
   const summary = orders.data && !orders.failure ? summariseVenueOrders(orders.data.value) : null;
   const live = positions.data && !positions.failure ? openVenuePositions(positions.data.value) : null;
-  // The venue lists no futures contract for this account: futures are off here, said so, never just "no positions".
   const futuresOff = markets.data ? !markets.data.value.some((m) => m.kind === 'perpetual') : false;
 
   async function cancelEverything(): Promise<CancelEverythingVerdict> {
@@ -170,6 +166,7 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
             signing={signing}
             onDone={reload}
             builder={status.builder}
+            closeSlippageBps={status.closeSlippageBps ?? null}
             futuresOff={futuresOff}
             t={t}
           />
@@ -189,28 +186,24 @@ function Reduce({
   signing,
   onDone,
   builder,
+  closeSlippageBps,
   futuresOff,
   t,
 }: {
   owner: string;
   positions: VenuePosition[];
-  /** The market's tick, from the venue's listing; null until the listing is read (a close is priced on it). */
   tickOf: (symbol: string) => string | null;
   run: RunAction;
   signing: boolean;
   onDone: () => void;
-  /** Our builder fee, which every order on the venue carries; an account that has not approved it signs the approval first. */
   builder: VenueUp['builder'];
-  /** The venue lists no futures contract for this account. */
+  closeSlippageBps: number | null;
   futuresOff: boolean;
   t: T;
 }) {
   const venue = useVenueApi();
-  // The one-time builder-fee approval the review asks for, with its id held until the venue answers it definitely.
   const [approval, setApproval] = useState<{ id: string; done: boolean; answer: ActionResult | null } | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  // The positions under review, each with its close id: a press after an answer that was not definite is the same close,
-  // and a position the venue answered definitely is never sent again.
   const [review, setReview] = useState<Array<{ position: VenuePosition; id: string }> | null>(null);
   const [results, setResults] = useState<Record<string, ActionResult>>({});
   const [busy, setBusy] = useState(false);
@@ -247,8 +240,6 @@ function Reduce({
           { actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approval.id) },
         );
         if (answer.kind !== 'outcome' || !answer.outcome.accepted) {
-          // No close is sent before the approval it needs. A press again is the same approval until the venue answers it
-          // definitely; after a definite no, a new one.
           setApproval({ id: answer.kind === 'outcome' ? draftId() : approval.id, done: false, answer });
           return;
         }
@@ -264,7 +255,7 @@ function Reduce({
           side: p.side === 'long' ? 'sell' : 'buy',
           type: 'limit',
           amount: p.size,
-          price: closeWorstPrice(p, tickOf(p.symbol)!),
+          price: closeWorstPrice(p, tickOf(p.symbol)!, closeSlippageBps),
           timeInForce: 'IOC',
           reduceOnly: true,
           clientOrderKey: keys.close(owner, p.symbol, row.id),

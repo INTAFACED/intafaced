@@ -4,14 +4,13 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
 import { csvCell } from '../convert/convert-history.js';
 
-/** Same database-protection bound as convert history. Not a commercial window. */
-export const RFQ_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
-export const RFQ_LIST_LIMIT_MAX = 500;
+const RFQ_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
+const RFQ_LIST_LIMIT_MAX = 500;
 
 export const TRADE_RFQ_LIST_WINDOW_UNSET = 'trade.rfq_list_window_unset' as const;
 export const TRADE_RFQ_LIST_WINDOW_TOO_WIDE = 'trade.rfq_list_window_too_wide' as const;
-export const TRADE_RFQ_LIST_LIMIT_UNSET = 'trade.rfq_list_limit_unset' as const;
-export const TRADE_RFQ_LIST_CURSOR_INVALID = 'trade.rfq_list_cursor_invalid' as const;
+const TRADE_RFQ_LIST_LIMIT_UNSET = 'trade.rfq_list_limit_unset' as const;
+const TRADE_RFQ_LIST_CURSOR_INVALID = 'trade.rfq_list_cursor_invalid' as const;
 
 export interface RfqListQuery {
   readonly from?: string | null;
@@ -108,10 +107,6 @@ function present(row: StoredRow): RfqHistoryRow {
   };
 }
 
-/**
- * Caller RFQs from the durable otc_desk_quotes table (migration 0026).
- * The quote store is not process memory.
- */
 export async function listRfqHistory(sql: Sql, principal: Principal, query: RfqListQuery): Promise<RfqListPage> {
   requireScope(principal, 'trade:read');
   const window = assertRfqListWindow(query.from, query.to);
@@ -124,7 +119,7 @@ export async function listRfqHistory(sql: Sql, principal: Principal, query: RfqL
   return { rows: page, nextCursor };
 }
 
-export function rfqHistoryCsv(rows: readonly RfqHistoryRow[]): string {
+function rfqHistoryCsv(rows: readonly RfqHistoryRow[]): string {
   const header = 'quoteId,side,baseAsset,quoteAsset,qty,quotedPrice,userNotional,state,createdAt';
   const lines = rows.map((row) =>
     [row.quoteId, row.side, row.baseAsset, row.quoteAsset, row.qty, row.quotedPrice, row.userNotional, row.state, row.createdAt]

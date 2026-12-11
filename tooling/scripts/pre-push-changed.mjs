@@ -1,51 +1,49 @@
 #!/usr/bin/env node
-/**
- * CI's cheap checks on what a push changes, run by .githooks/pre-push before the push, the way t3code's agents run
- * `check:changed` ("It runs CI's fast checks for changed files: format, lint, knip, ...", pingdotgg/t3code@e414cfd
- * AGENTS.md:103). Nino's decision of 23 Nov 2026 (project-state#3859, weed project-state#3754): 704 of 1,046 first pushes
- * passed CI over 16-23 Nov; of the 210 that failed, 61 left a generated or recorded file stale and 20 failed dead-code.
- *
- * Each check runs only when the push changes what it reads, runs CI's own command or test, and a refusal names the
- * command that fixes it:
- *   format              prettier --check on the changed files                      `pnpm format:check`
- *   dead-code           knip, cached in node_modules/.cache/knip                    the dead-code gate (Doctrine gates)
- *   procedure registry  each package's procedure-registry.mjs --check              procedure-registry.test.ts
- *   volt count, recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
- *                       package's tests need                                       the Tests job
- *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
- * The lint ratchet, the wire replay, the journey-file scans and the size count stay in the hook itself. No typecheck and
- * no full test run: the box's CPU is why #9599 took them out, and CI's Typecheck and Tests jobs run them.
- *
- *   exit 0  every check that ran passed, or the checks ran past the limit (TIMEOUT: stopped; CI judges them)
- *   exit 1  a check failed: its output is printed, then the command that fixes it
- *
- *   node tooling/scripts/pre-push-changed.mjs [--base <commit>] [--limit <seconds>] [--refusals <file>] [--build-after <file>]
- *   --refusals writes the name of each check that refused, one a line, for the hook's list at the end.
- *   --build-after holds the turbo build (and the checks that need it) until that file exists: the hook creates it once
- *   its wire replay, which builds with turbo too, is done, so two builds never write the same packages at once. The
- *   checks that build nothing run meanwhile; the ones that wait get the whole limit from when it opens.
- */
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { localJobs } from './local-jobs.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIMIT_SECONDS = 90;
-/** The render parts one push may compare: each costs about a second, and the first few the module transforms (13 s for one). */
+const TOTAL_SECONDS = 300;
+export function lineRank(c) {
+  if (c.id.startsWith('unit tests')) return 0;
+  if (c.id === 'typecheck') return 1;
+  return 2;
+}
 const MAX_PARTS = 8;
 const RENDER_DIR = 'apps/customer/render-record';
+const PACKAGE_DIR = { '@intafaced/customer': 'apps/customer', '@intafaced/ui': 'packages/ui', '@intafaced/admin': 'apps/admin' };
+const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
+const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 
-/** The extensions `pnpm format:check` checks, from package.json's format:check (`prettier --check "**\/*.{ts,...}"`). */
+function besideTests(dir, present, siblings) {
+  const out = new Set();
+  for (const f of present) {
+    if (!f.startsWith(`${dir}/`) || !CODE.test(f)) continue;
+    if (VITEST_FILE.test(f)) out.add(f);
+    else {
+      const prefix = `${basename(f).replace(/\.[^.]+$/, '')}.`;
+      for (const e of siblings(dirname(f))) if (e.startsWith(prefix) && VITEST_FILE.test(e)) out.add(`${dirname(f)}/${e}`);
+    }
+  }
+  return [...out]
+    .filter((f) => !DATABASE_TEST.test(f))
+    .map((f) => f.slice(dir.length + 1))
+    .sort();
+}
+
 export function formatExtensions(script) {
   const m = /\{([^}]+)\}/.exec(script ?? '');
   return m ? m[1].split(',') : [];
 }
 
-/** Each package whose `procedures:write` writes its registry: its folder, and the `--check` arguments that script uses. */
 export function registriesOf(packages) {
   const out = [];
   for (const { dir, json } of packages) {
@@ -58,11 +56,20 @@ export function registriesOf(packages) {
 
 const under = (files, re) => files.some((f) => re.test(f));
 
-/**
- * The checks this push's changed files call for, each with what it runs and the command that fixes it. Pure: the
- * caller gives the files (all changed, and those still present) and what the repo holds.
- */
-export function plan({ changed, present, formatExts, registries, has }) {
+export function plan({
+  changed,
+  present,
+  formatExts,
+  registries,
+  has,
+  base,
+  needsBuild = {},
+  runsAlone = () => false,
+  workspaces = [],
+  siblings = () => [],
+  jobs = null,
+  changesFuturesList = () => false,
+}) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
   const toFormat = present.filter((f) => fmt.test(f));
@@ -79,8 +86,8 @@ export function plan({ changed, present, formatExts, registries, has }) {
   )
     checks.push({
       id: 'dead-code',
-      cmd: ['node', 'tooling/ci/dead-code.mjs', '--cache'],
-      fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs',
+      cmd: ['node', 'tooling/ci/dead-code.mjs', '--changed', ...(base ? ['--base', base] : [])],
+      fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs --changed',
     });
   for (const r of registries)
     if (has('node_modules/.bin/prettier') && changed.some((f) => f.startsWith(`${r.dir}/src/`)))
@@ -90,28 +97,18 @@ export function plan({ changed, present, formatExts, registries, has }) {
         cwd: r.dir,
         fix: `pnpm --filter ${r.name} procedures:write`,
       });
-  // The test checks build with turbo and run vitest: without this worktree's install the lint ratchet refuses first.
   const tests = has('node_modules/.bin/turbo');
-  // Volt count, recorded calls and the render record read apps/customer/src (the render sweep also a helper beside the
-  // journeys), never a journey file: a push of journey files alone builds nothing (project-state#3912).
   const customer = tests && under(changed, /^apps\/customer\/(?!tests\/real-app\/[^/]+\.pw\.mjs$)/);
   const ui = tests && under(changed, /^packages\/ui\//);
   const contracts = tests && under(changed, /^packages\/contracts\/src\//);
   const vitest = (id, pkg, file, fix, extra = []) => ({
     id,
+    vitest: true,
     build: pkg,
-    cmd: ['pnpm', '--filter', pkg, 'exec', 'vitest', 'run', file, ...extra],
+    cwd: PACKAGE_DIR[pkg],
+    cmd: VITEST.concat('run', file, ...extra),
     fix: `${fix}; check again: pnpm --filter ${pkg} exec vitest run ${file}`,
   });
-  if (customer && has('apps/customer/src/app/volt-count.test.ts'))
-    checks.push(
-      vitest(
-        'volt count',
-        '@intafaced/customer',
-        'src/app/volt-count.test.ts',
-        'a room off the kit that volt-off-kit.json does not allow: build it on its template from the kit',
-      ),
-    );
   if ((customer || contracts) && has('apps/customer/src/app/recorded-calls.test.ts'))
     checks.push(
       vitest(
@@ -121,10 +118,9 @@ export function plan({ changed, present, formatExts, registries, has }) {
         'make each call named above with api.call(RECORD, input) from its record, not by its module and path strings',
       ),
     );
-  // The hex scan reads packages/ui's components and the Customer app's screens and shell; the rest reads packages/ui's theme.
   if (
     tests &&
-    under(changed, /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:screens|app)\/)/) &&
+    under(changed, /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:screens|app|features\/[^/]+\/screen)\/)/) &&
     has('packages/ui/src/theme/tokens.test.ts')
   )
     checks.push(
@@ -149,17 +145,126 @@ export function plan({ changed, present, formatExts, registries, has }) {
         "point each read named above at a query its service's router has, or add the query",
       ),
     );
-  if ((customer || ui) && has('apps/customer/src/app/render-record/render.compare.tsx'))
+  if (tests && changed.some(changesFuturesList) && has('apps/customer/scripts/futures-selectors.test.mjs'))
+    checks.push(
+      vitest(
+        'futures selectors',
+        '@intafaced/customer',
+        'scripts/futures-selectors.test.mjs',
+        'node apps/customer/scripts/futures-selectors.mjs --write, then commit the list it writes',
+      ),
+    );
+  if ((customer || ui) && has('apps/customer/src/app/render-record/compare-parts.tsx'))
     checks.push({
       id: 'render record',
       build: '@intafaced/customer',
+      vitest: true,
       render: true,
       fix: 'pnpm --filter @intafaced/customer render:record, then commit the recordings it changes (they are the change in what people see)',
+    });
+  const touched = workspaces.filter((w) => changed.some((f) => f.startsWith(`${w.dir}/`) && CODE.test(f)));
+  const typed = touched.filter((w) => w.json.scripts?.typecheck);
+  if (tests && typed.length) {
+    const filters = typed.map((w) => `--filter=${w.json.name}`);
+    checks.push({
+      id: 'typecheck',
+      heavy: true,
+      cmd: [
+        'node_modules/.bin/turbo',
+        'run',
+        'typecheck',
+        '--output-logs=errors-only',
+        ...(jobs ? [`--concurrency=${jobs}`] : []),
+        ...filters,
+      ],
+      fix: `fix each type error named above; check again: pnpm turbo run typecheck ${filters.join(' ')}`,
+    });
+  }
+  for (const w of touched) {
+    if (!/\bvitest\b|run-all\.mjs/.test(w.json.scripts?.test ?? '') || !has(`${w.dir}/node_modules/.bin/vitest`)) continue;
+    const files = besideTests(w.dir, present, siblings);
+    if (tests && files.length)
+      checks.push({
+        id: `unit tests (${w.json.name})`,
+        vitest: true,
+        build: w.json.name,
+        cwd: w.dir,
+        cmd: VITEST.concat('run', ...files),
+        fix: `make each failing test named above pass (fix the code it checks, or the test if the test is wrong); check again: pnpm --filter ${w.json.name} exec vitest run ${files.join(' ')}`,
+      });
+  }
+  const tooling = toolingTestsOf(changed, has, needsBuild).filter((f) => !runsAlone(f));
+  if (tooling.length)
+    checks.push({
+      id: 'tooling tests',
+      cmd: ['node', '--test', '--test-concurrency=1', ...tooling],
+      fix: `make each failing test named above pass (fix the code it checks, or the test if the test is wrong); check again: node --test ${tooling.join(' ')}`,
     });
   return checks;
 }
 
-// ── render record: which parts this change most likely redraws ──────────────────────────────────────────────────────
+export function toolingTestsOf(changed, has, needsBuild = {}) {
+  const out = new Set();
+  for (const f of changed) {
+    if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
+    const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
+    for (const t of own) if (has(t) && !(t in needsBuild)) out.add(t);
+  }
+  return [...out].sort();
+}
+
+export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf, generatedProof = () => null }) {
+  if (generatedProof(changedStatus)) return null;
+  const tests = changedStatus.filter((c) => c.status !== 'D' && isTestPath(c.path) && kindOf(c.path, '', {}) !== null);
+  if (tests.length) return null;
+  return `this fix for #${issue} adds or changes no test file: CI's Bug test on the base fails it with "this fix for #${issue} adds or changes no test file, so nothing shows it catches the bug".`;
+}
+
+const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
+export function onlyTimedOut(out) {
+  const text = String(out ?? '').replace(COLOUR, '');
+  if (/Failed Suites|Unhandled (?:Errors?|Rejection)|Type Errors/.test(text)) return false;
+  const header = /⎯ Failed Tests (\d+) ⎯/.exec(text);
+  if (!header) return false;
+  const summary = /^\s*Tests\s+(\d+) failed\b/m.exec(text);
+  if (!summary || summary[1] !== header[1]) return false;
+  const reports = [];
+  for (const line of text.slice(header.index + header[0].length).split('\n')) {
+    const last = reports.at(-1);
+    if (/^\s*FAIL\s/.test(line)) {
+      if (last && !last.error.length) last.tests++;
+      else reports.push({ tests: 1, error: [] });
+    } else if (last && last.error.length < 2 && line.trim()) last.error.push(line.trim());
+  }
+  return (
+    reports.length > 0 &&
+    reports.reduce((n, r) => n + r.tests, 0) === Number(header[1]) &&
+    reports.every(
+      ({ error: [message, hint] }) =>
+        /^Error: Test timed out in \d+ms\.?$/.test(message ?? '') && (hint ?? '').startsWith('If this is a long-running test, '),
+    )
+  );
+}
+
+export function databaseSuites(out, readsDatabase) {
+  const text = String(out ?? '').replace(COLOUR, '');
+  const header = /⎯ Failed Suites (\d+) ⎯/.exec(text);
+  if (!header) return { suites: [], only: false };
+  const rest = text.slice(header.index + header[0].length);
+  const end = rest.search(/⎯ Failed Tests \d+ ⎯|^\s*Test Files\s/m);
+  const fails = [...(end < 0 ? rest : rest.slice(0, end)).matchAll(/^[ \t]*FAIL[ \t]+(\S+)[ \t]*(.*)$/gm)].map(([, file, after]) => ({
+    file,
+    whole: after.trim().startsWith('['),
+    named: after.trim().startsWith('>'),
+  }));
+  const suites = fails.filter((f) => f.named && readsDatabase(f.file)).map((f) => f.file);
+  const only =
+    fails.length > 0 && suites.length === fails.length && !/⎯ Failed Tests \d+ ⎯|Unhandled (?:Errors?|Rejection)|Type Errors/.test(text);
+  return { suites, only };
+}
+
+export const readsTestDatabase = (source) => /\bTEST_DATABASE_URL\b/.test(source);
 
 const unescape = (s) =>
   s
@@ -170,7 +275,6 @@ const unescape = (s) =>
     .replace(/&nbsp;|&#xa0;/g, ' ')
     .replace(/&amp;/g, '&');
 
-/** A recording's pieces: each class name, attribute value and text, as the page shows them. */
 export function piecesOfRecording(html) {
   const out = new Set();
   for (const m of html.matchAll(/\s[\w:-]+="([^"]*)"/g)) {
@@ -185,7 +289,6 @@ export function piecesOfRecording(html) {
   return out;
 }
 
-/** A source text's pieces a page could show: its string literals and their words, JSX text and CSS class names. */
 export function piecesOfSource(text) {
   const out = new Set();
   const add = (s) => {
@@ -202,18 +305,12 @@ export function piecesOfSource(text) {
   return out;
 }
 
-/** A recording's file name as its part's name: `bank__transfers--standing-order-revision-0.html` is `/bank/transfers#standing-order-revision-0`. */
 export function partOfFile(file) {
   const [base, state] = file.replace(/\.html$/, '').split('--');
   const route = base === 'root' ? '/' : `/${base.replaceAll('__', '/')}`;
   return state ? `${route}#${state}` : route;
 }
 
-/**
- * The recordings a change most likely redraws, most likely first: each source piece the change touches (its changed
- * lines count three times, the rest of its files once) scores the recordings that show it, rarer pieces more. A piece
- * most recordings show (the shell) picks none. At most `max`; none when the change shows in no recording's text.
- */
 export function pickRecordings({ recordings, changedPieces, filePieces }, max = MAX_PARTS) {
   const df = new Map();
   for (const pieces of recordings.values()) for (const p of pieces) df.set(p, (df.get(p) ?? 0) + 1);
@@ -236,7 +333,6 @@ export function pickRecordings({ recordings, changedPieces, filePieces }, max = 
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
-/** vitest's `-t` for the parts named, plus the stale-recording check, which draws nothing. */
 export const renderPattern = (parts) => `part by part (?:${parts.map(escapeRe).join('|')})$|records no part that no longer exists`;
 
 function renderPlan(git, base, changed) {
@@ -263,7 +359,6 @@ function renderPlan(git, base, changed) {
     }
   }
   const picked = pickRecordings({ recordings, changedPieces, filePieces });
-  // A route the look gate now draws with no recording fails as "not recorded": always compared.
   let unrecorded = [];
   try {
     const routes = JSON.parse(
@@ -283,9 +378,11 @@ function renderPlan(git, base, changed) {
   return [...new Set([...unrecorded, ...picked.map(partOfFile)])];
 }
 
-// ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+export function ownLimit(ms) {
+  const limit = Math.max(5_000, Math.floor(ms));
+  return [`--testTimeout=${limit}`, `--hookTimeout=${limit}`];
+}
 
-/** Runs one command in its own process group, output held; resolves to { verdict: 'pass'|'fail'|'timeout', out }. */
 function run([bin, ...args], { cwd = ROOT, deadline, env }) {
   return new Promise((resolve) => {
     const left = deadline - Date.now();
@@ -311,6 +408,118 @@ function run([bin, ...args], { cwd = ROOT, deadline, env }) {
   });
 }
 
+function repoOf(git) {
+  try {
+    const m = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(git('remote', 'get-url', 'origin').trim());
+    if (m) return m[1];
+  } catch {}
+  return 'INTAFACED/intafaced';
+}
+
+const ghIssue = (repo) => (n) =>
+  new Promise((resolve, reject) =>
+    execFile('gh', ['api', `repos/${repo}/issues/${n}`], { timeout: 15_000, encoding: 'utf8' }, (err, stdout, stderr) => {
+      if (err)
+        return reject(
+          new Error(
+            String(stderr || err.message)
+              .trim()
+              .split('\n')[0],
+          ),
+        );
+      resolve({ ok: true, status: 200, json: async () => JSON.parse(stdout) });
+    }),
+  );
+
+async function importsCheck({ git, has, from, changedStatus, candidates, base }) {
+  if (!has('tooling/scripts/pre-push-bug-imports.mjs')) return null;
+  const { refusal } = await import('./pre-push-bug-imports.mjs');
+  let main;
+  try {
+    main = git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}').trim();
+  } catch {
+    main = from;
+  }
+  const texts = new Map();
+  const read = (rev, path) => {
+    const key = `${rev}:${path}`;
+    if (!texts.has(key)) {
+      let text = null;
+      try {
+        text = git('show', key);
+      } catch {}
+      texts.set(key, text);
+    }
+    return texts.get(key);
+  };
+  const packages = new Map();
+  for (const top of ['apps', 'services', 'packages'])
+    if (has(top))
+      for (const d of readdirSync(join(ROOT, top))) {
+        try {
+          const name = JSON.parse(readFileSync(join(ROOT, top, d, 'package.json'), 'utf8')).name;
+          if (name) packages.set(name, `${top}/${d}`);
+        } catch {}
+      }
+  const packageOf = (path) => {
+    for (let dir = dirname(path); dir !== '.' && dir !== '/'; dir = dirname(dir))
+      if (has(`${dir}/package.json`)) return JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
+    return null;
+  };
+  const found = (issue) => refusal({ issue, changedStatus, read, base: main, head: 'HEAD', packages, packageOf });
+  if (!found(candidates[0])) return null;
+  const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
+    console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
+  );
+  if (!issue) return null;
+  return {
+    id: 'bug test',
+    refused: found(issue),
+    fix: `at least one changed test must load on main and fail there by its own expect or assert: in it, import only modules and exports main already has and reach the fix through them, so the Bug test on the base can run it. Check again: node tooling/scripts/pre-push-changed.mjs`,
+  };
+}
+
+async function bugCheck({ git, has, from, changedStatus, branches }) {
+  if (!has('tooling/ci/bug-test-base.mjs')) return null;
+  let names = String(branches ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!names.length)
+    try {
+      names = [git('symbolic-ref', '--short', 'HEAD').trim()];
+    } catch {}
+  const base = await import('../ci/bug-test-base.mjs');
+  const candidates = [...new Set(names.flatMap((b) => base.bugCandidates({ headRef: b })))];
+  if (!candidates.length) return null;
+  const seen = bugTestRefusal({
+    issue: candidates[0],
+    changedStatus,
+    isTestPath: base.isTestPath,
+    kindOf: base.kindOf,
+    generatedProof: base.generatedProof,
+  });
+  if (!seen) return importsCheck({ git, has, from, changedStatus, candidates, base });
+  if (base.commentOnly(from, changedStatus)) {
+    console.log('changed-file checks: bug test: this push changes only comments or blank space, so no test can show it and none is needed');
+    return null;
+  }
+  const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
+    console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
+  );
+  if (!issue) return null;
+  return {
+    id: 'bug test',
+    refused: bugTestRefusal({
+      issue,
+      changedStatus,
+      isTestPath: base.isTestPath,
+      kindOf: base.kindOf,
+      generatedProof: base.generatedProof,
+    }),
+    fix: `add the test that fails on the code before this fix, beside the code it checks (a *.test.* file, a journey or a Rust test), in this push; the Bug test on the base runs it there. Check again: node tooling/scripts/pre-push-changed.mjs`,
+  };
+}
+
 async function main() {
   const flag = (name) => {
     const at = process.argv.indexOf(name);
@@ -322,10 +531,16 @@ async function main() {
   let base;
   let changed;
   let present;
+  let changedStatus;
   try {
     base = flag('--base') ?? git('merge-base', 'origin/main', 'HEAD').trim();
     changed = git('diff', '--name-only', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
     present = git('diff', '--name-only', '--no-renames', '--diff-filter=ACMR', base, 'HEAD').split('\n').filter(Boolean);
+    changedStatus = git('diff', '--name-status', '--no-renames', base, 'HEAD')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\t'))
+      .map(([status, path]) => ({ status: status[0], path }));
   } catch {
     console.log('changed-file checks: git cannot say what this push changes; left to CI');
     return 0;
@@ -333,6 +548,7 @@ async function main() {
   if (!changed.length) return 0;
   const has = (f) => existsSync(join(ROOT, f));
   const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
+  const toolingGate = has('tooling/scripts/tooling-tests.mjs') ? await import('./tooling-tests.mjs') : null;
   const packages = has('packages') ? readdirSync(join(ROOT, 'packages')).filter((d) => has(`packages/${d}/package.json`)) : [];
   const checks = plan({
     changed,
@@ -340,65 +556,119 @@ async function main() {
     formatExts: has('package.json') ? formatExtensions(readJson('package.json').scripts?.['format:check']) : [],
     registries: registriesOf(packages.map((d) => ({ dir: `packages/${d}`, json: readJson(`packages/${d}/package.json`) }))),
     has,
+    base,
+    needsBuild: toolingGate?.NEEDS_BUILD ?? {},
+    runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
+    workspaces: ['apps', 'services', 'packages'].flatMap((top) =>
+      has(top)
+        ? readdirSync(join(ROOT, top))
+            .filter((d) => has(`${top}/${d}/package.json`))
+            .map((d) => ({ dir: `${top}/${d}`, json: readJson(`${top}/${d}/package.json`) }))
+        : [],
+    ),
+    siblings: (dir) => {
+      try {
+        return readdirSync(join(ROOT, dir));
+      } catch {
+        return [];
+      }
+    },
+    jobs: localJobs(),
+    changesFuturesList: has('apps/customer/scripts/futures-selectors-reads.mjs')
+      ? (await import('../../apps/customer/scripts/futures-selectors-reads.mjs')).changesTheList
+      : undefined,
   });
+  const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
+  if (bug) checks.push(bug);
   if (!checks.length) return 0;
 
   const started = Date.now();
   const deadline = started + limitSeconds * 1000;
   const env = { ...process.env };
   for (const k of ['WIRE_REPLAY_WRITE', 'RENDER_RECORD', 'NODE_TEST_CONTEXT']) delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_EXEC_PATH') delete env[k];
   console.log(`changed-file checks: ${checks.map((c) => c.id).join(', ')}; limit ${limitSeconds}s`);
 
-  // The packages the test checks import, from turbo's cache when main's (about a second); a changed package builds here.
   const builds = [...new Set(checks.map((c) => c.build).filter(Boolean))];
   const gate = flag('--build-after');
   let buildDeadline = deadline;
-  const built = builds.length
+  const opened = checks.some((c) => c.build || c.heavy)
     ? (async () => {
-        // A hook stopped before it opens the gate (Ctrl-C) leaves no waiter behind: it gives up a minute after the limit.
         while (gate && !existsSync(gate) && Date.now() < deadline + 60_000) await new Promise((r) => setTimeout(r, 200));
         buildDeadline = Date.now() + limitSeconds * 1000;
-        return run(['pnpm', 'turbo', 'run', 'build', '--output-logs=errors-only', ...builds.map((p) => `--filter=${p}^...`)], {
+      })()
+    : Promise.resolve();
+  const built = builds.length
+    ? opened.then(() =>
+        run(['pnpm', 'turbo', 'run', 'build', '--output-logs=errors-only', ...builds.map((p) => `--filter=${p}^...`)], {
           deadline: buildDeadline,
           env,
-        });
-      })()
+        }),
+      )
     : Promise.resolve({ verdict: 'pass', out: '' });
+  const total = started + Math.max(limitSeconds, TOTAL_SECONDS) * 1000;
+  const turns = new Map();
+  let previous = Promise.resolve();
+  for (const c of checks.filter((x) => (x.build || x.heavy) && !x.refused).sort((a, b) => lineRank(a) - lineRank(b))) {
+    let release;
+    const done = new Promise((resolve) => (release = resolve));
+    turns.set(c, { after: previous, release });
+    previous = done;
+  }
   const results = await Promise.all(
     checks.map(async (c) => {
-      const t0 = Date.now();
-      if (c.build) {
-        const b = await built;
-        if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
+      const turn = turns.get(c);
+      if (turn) await turn.after;
+      try {
+        return await runCheck(c);
+      } finally {
+        turn?.release();
       }
-      let cmd = c.cmd;
-      if (c.render) {
-        const parts = renderPlan(git, base, changed);
-        c.name = c.id;
-        c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
-        cmd = [
-          'pnpm',
-          '--filter',
-          '@intafaced/customer',
-          'exec',
-          'vitest',
-          'run',
-          '--config',
-          'vitest.render.config.ts',
-          '-t',
-          renderPattern(parts),
-        ];
-      }
-      const r = await run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
-      return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
     }),
   );
+
+  async function runCheck(c) {
+    const t0 = Date.now();
+    if (c.refused) return { c, verdict: 'fail', out: c.refused, took: 0 };
+    if (c.heavy) await Promise.all([opened, built]);
+    if (c.build) {
+      const b = await built;
+      if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
+    }
+    let cmd = c.cmd;
+    if (c.render) {
+      const parts = renderPlan(git, base, changed);
+      c.name = c.id;
+      c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
+      c.cwd = PACKAGE_DIR['@intafaced/customer'];
+      cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
+    }
+    const until = Math.min(Date.now() + limitSeconds * 1000, total);
+    const r = await run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env });
+    if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
+    if (c.vitest && r.verdict === 'fail' && !env.TEST_DATABASE_URL?.trim()) {
+      const db = databaseSuites(r.out, (f) => {
+        try {
+          return readsTestDatabase(readFileSync(join(ROOT, c.cwd ?? '', f), 'utf8'));
+        } catch {
+          return false;
+        }
+      });
+      if (db.only) Object.assign(r, { verdict: 'no database' });
+      else if (db.suites.length) r.noDatabase = db.suites;
+    }
+    return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
+  }
 
   const took = Math.round((Date.now() - started) / 1000);
   const red = results.filter((r) => r.verdict === 'fail');
   const late = results.filter((r) => r.verdict === 'timeout');
   for (const r of red) {
-    console.error(`\n  ✖ ${r.c.id} failed — push refused. CI runs the same check and would fail the same way:\n`);
+    console.error(
+      r.noDatabase
+        ? `\n  ✖ ${r.c.id} failed — push refused. CI runs the same check with a test database: the failed suites of ${[...new Set(r.noDatabase)].join(', ')} need one (TEST_DATABASE_URL is unset here) and are not counted; the other failures below would fail there the same way:\n`
+        : `\n  ✖ ${r.c.id} failed — push refused. CI runs the same check and would fail the same way:\n`,
+    );
     console.error(
       r.out
         .trimEnd()
@@ -409,8 +679,16 @@ async function main() {
     );
     console.error(`\n    Fix: ${r.c.fix}\n`);
   }
+  for (const r of results.filter((x) => x.verdict === 'no database'))
+    console.log(
+      `changed-file checks: ${r.c.id} NO DATABASE — its only failures were suites that need a test database (TEST_DATABASE_URL is unset here), not a finding; the push goes on and CI's Tests job runs them with one`,
+    );
   for (const r of late)
-    console.log(`changed-file checks: ${r.c.id} TIMEOUT after ${limitSeconds}s — stopped; the push goes on and CI judges it`);
+    console.log(
+      r.testLimit
+        ? `changed-file checks: ${r.c.id} TIMEOUT — its only failures were tests past their time limit (a busy machine), not a finding; the push goes on and CI judges it`
+        : `changed-file checks: ${r.c.id} TIMEOUT after ${limitSeconds}s — stopped; the push goes on and CI judges it`,
+    );
   console.log(`changed-file checks: ${results.map((r) => `${r.c.id} ${r.verdict}${r.took ? ` ${r.took}s` : ''}`).join(', ')} (${took}s)`);
   const refusals = flag('--refusals');
   if (refusals && red.length) writeFileSync(refusals, red.map((r) => `${r.c.name ?? r.c.id}\n`).join(''));

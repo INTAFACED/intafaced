@@ -1,11 +1,3 @@
-//! Holds on received funds (`holds/received-holds.ts`, `holds/holds.router.ts`; PP-money-balance-05): a person may
-//! choose that a payment from someone they have never paid waits for their answer instead of being paid in. The send
-//! posts as any other; its hold is decided inside the send's reservation ([`decide`]), set aside after the send posts
-//! ([`place_for`]) through svc-ledger's `payReceivedHold` recipe, and answered once: Accept releases it
-//! (`payReceivedRelease`), Deny or the release date returns it to the payer (`payReceivedReturn`). The recovery timer
-//! ([`sweep`]) finishes any step a crash left owed. Money moves only through those recipes, never by entries
-//! assembled here.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -19,12 +11,9 @@ use crate::spaces::ports::PostFailure;
 use crate::spaces::space::{at, in_tx, pg, with};
 
 const DAY_MS: i64 = 86_400_000;
-/// `POST_IN_FLIGHT_BOUND_SECONDS`: how long a post of unknown outcome may still land.
 pub const POST_IN_FLIGHT_BOUND_SECONDS: i64 = 7 * 60;
-/// `RELEASE_DATE_ACTOR`: who decided a hold that went back at its release date.
 pub const RELEASE_DATE_ACTOR: &str = "system:release-date";
 
-/// `readStrangerHoldDays`: the owner's release period, 1 to 365 days, or none.
 pub fn read_hold_days(raw: Option<&str>) -> Option<i64> {
     let t = raw.unwrap_or("").trim();
     if t.is_empty() || t.len() > 3 || !t.bytes().all(|b| b.is_ascii_digit()) {
@@ -33,14 +22,12 @@ pub fn read_hold_days(raw: Option<&str>) -> Option<i64> {
     t.parse::<i64>().ok().filter(|d| (1..=365).contains(d))
 }
 
-/// The release period the slice was given (`BANK_STRANGER_HOLD_DAYS`), when it is one.
 pub fn hold_days(d: &Deps<'_>) -> Option<i64> {
     d.w.settings
         .stranger_hold_days
         .filter(|days| (1..=365).contains(days))
 }
 
-/// The columns of a hold, in [`Hold::from_row`]'s order, times in milliseconds.
 fn hold_cols(alias: &str) -> String {
     let ms = |c: &str| format!("floor(extract(epoch from {alias}{c}) * 1000)::int8");
     [
@@ -63,7 +50,6 @@ fn hold_cols(alias: &str) -> String {
     .join(", ")
 }
 
-/// One `bank.received_holds` row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hold {
     pub transfer_id: String,
@@ -112,7 +98,6 @@ impl Hold {
         })
     }
 
-    /// `toView`: `ReceivedHoldView`, in `holdView`'s key order.
     pub fn view(&self, from_handle: Option<&str>, note: Option<&str>) -> Json {
         let opt = |v: Option<&str>| v.map_or(Json::Null, Json::str);
         Json::obj([
@@ -133,7 +118,6 @@ impl Hold {
     }
 }
 
-/// `logHoldFailure`.
 fn log_failure(event: &str, transfer_id: &str, detail: &str) {
     eprintln!(
         "{}",
@@ -148,7 +132,6 @@ fn log_failure(event: &str, transfer_id: &str, detail: &str) {
     );
 }
 
-/// What a failure says, as `err.message` reads it.
 pub fn reason_of(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.message.clone(),
@@ -157,7 +140,6 @@ pub fn reason_of(r: &Refusal) -> String {
     }
 }
 
-/// `ReceiveRuleView`.
 fn rule_view(strangers: &str, days: Option<i64>) -> Json {
     Json::obj([
         ("strangers", Json::str(strangers)),
@@ -165,7 +147,6 @@ fn rule_view(strangers: &str, days: Option<i64>) -> Json {
     ])
 }
 
-/// `rule`: the person's choice for payments from strangers (`pay_in` until they choose) and the release period.
 pub fn rule(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     let strangers = with(d.store, |c| {
         let rows = c
@@ -184,7 +165,6 @@ pub fn rule(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     ))
 }
 
-/// `setRule`: `hold` needs a published release period, so a payment is never held without a date.
 pub fn set_rule(d: &Deps<'_>, user_id: &str, strangers: &str) -> Result<Json, Refusal> {
     if strangers == "hold" && hold_days(d).is_none() {
         return Err(refuse(
@@ -206,7 +186,6 @@ pub fn set_rule(d: &Deps<'_>, user_id: &str, strangers: &str) -> Result<Json, Re
     rule(d, user_id)
 }
 
-/// What [`decide`] is asked about one send.
 pub struct Decide<'a> {
     pub transfer_id: &'a str,
     pub payer_user_id: &'a str,
@@ -217,9 +196,6 @@ pub struct Decide<'a> {
     pub now: Instant,
 }
 
-/// `decide`, inside the send's reservation: whether this payment is held. Only a payer the recipient has never paid,
-/// paying no request of theirs, while the recipient chose `hold` and a release period is published. A held payment's
-/// row starts `placing`; it is set aside once the send posts.
 pub fn decide(
     tx: &mut impl GenericClient,
     hold_days: Option<i64>,
@@ -228,30 +204,8 @@ pub fn decide(
     let Some(days) = hold_days else {
         return Ok(false);
     };
-    if i.request_id.is_some() || i.payer_user_id == i.recipient_user_id {
-        return Ok(false);
-    }
-    let rule = tx
-        .query(
-            "SELECT strangers FROM bank.receive_rules WHERE user_id = $1",
-            &[&i.recipient_user_id],
-        )
-        .map_err(|e| pg(&e))?;
-    let strangers = rule
-        .first()
-        .map(|r| r.try_get::<_, String>(0).map_err(|e| pg(&e)))
-        .transpose()?;
-    if strangers.as_deref() != Some("hold") {
-        return Ok(false);
-    }
-    let known = tx
-        .query(
-            "SELECT 1 AS one FROM bank.personal_transfers \
-              WHERE from_user_id = $1 AND to_user_id = $2 AND status = 'posted' LIMIT 1",
-            &[&i.recipient_user_id, &i.payer_user_id],
-        )
-        .map_err(|e| pg(&e))?;
-    if !known.is_empty() {
+    if i.request_id.is_some() || !holds_from(tx, Some(days), i.payer_user_id, i.recipient_user_id)?
+    {
         return Ok(false);
     }
     let release_at = i.now.0 + days * DAY_MS;
@@ -278,6 +232,38 @@ pub fn decide(
     Ok(true)
 }
 
+pub fn holds_from(
+    tx: &mut impl GenericClient,
+    hold_days: Option<i64>,
+    payer_user_id: &str,
+    recipient_user_id: &str,
+) -> Result<bool, Refusal> {
+    if hold_days.is_none() || payer_user_id == recipient_user_id {
+        return Ok(false);
+    }
+    let rule = tx
+        .query(
+            "SELECT strangers FROM bank.receive_rules WHERE user_id = $1",
+            &[&recipient_user_id],
+        )
+        .map_err(|e| pg(&e))?;
+    let strangers = rule
+        .first()
+        .map(|r| r.try_get::<_, String>(0).map_err(|e| pg(&e)))
+        .transpose()?;
+    if strangers.as_deref() != Some("hold") {
+        return Ok(false);
+    }
+    let known = tx
+        .query(
+            "SELECT 1 AS one FROM bank.personal_transfers \
+              WHERE from_user_id = $1 AND to_user_id = $2 AND status = 'posted' LIMIT 1",
+            &[&recipient_user_id, &payer_user_id],
+        )
+        .map_err(|e| pg(&e))?;
+    Ok(known.is_empty())
+}
+
 fn find(c: &mut impl GenericClient, transfer_id: &str) -> Result<Option<Hold>, Refusal> {
     let rows = c
         .query(
@@ -291,8 +277,6 @@ fn find(c: &mut impl GenericClient, transfer_id: &str) -> Result<Option<Hold>, R
     rows.first().map(Hold::from_row).transpose()
 }
 
-/// `placeFor`: after the send posted, set its hold aside. False when there is no hold (or it lapsed); a failure to set
-/// it aside is logged and left to the recovery timer, never the send's answer.
 pub fn place_for(d: &Deps<'_>, transfer_id: &str, at_time: Instant) -> Result<bool, Refusal> {
     let Some(row) = with(d.store, |c| find(c, transfer_id))? else {
         return Ok(false);
@@ -310,7 +294,6 @@ pub fn place_for(d: &Deps<'_>, transfer_id: &str, at_time: Instant) -> Result<bo
     Ok(true)
 }
 
-/// `waiting`: the person's holds still open or under way, newest first, 50 at most.
 pub fn waiting(d: &Deps<'_>, user_id: &str) -> Result<Vec<Json>, Refusal> {
     with(d.store, |c| {
         let rows = c
@@ -338,15 +321,12 @@ pub fn waiting(d: &Deps<'_>, user_id: &str) -> Result<Vec<Json>, Refusal> {
     })
 }
 
-/// `HoldOutcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Release,
     Return,
 }
 
-/// `decideHold`: the recipient's one answer. The claim is written first, so a lost ledger post is still recorded and
-/// the recovery timer finishes it; the same answer again is the same outcome, the other one is refused.
 pub fn decide_hold(
     d: &Deps<'_>,
     user_id: &str,
@@ -441,9 +421,6 @@ pub fn decide_hold(
     Ok(finished.view(handle.as_deref(), note.as_deref()))
 }
 
-/// `sweep`: the recovery timer. Every hold still owed a step (set aside, released, returned, or gone back at its release
-/// date) is advanced; a hold lapsed within twice the in-flight bound whose post landed after all is put back to held.
-/// One result per row it worked on: `Ok` completed, `Err` failed with why.
 pub fn sweep(d: &Deps<'_>, limit: i64) -> Vec<Result<(), String>> {
     let now = d.now;
     let mut results = Vec::new();
@@ -540,17 +517,14 @@ fn advance(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<(), Refusal> {
     }
 }
 
-/// `bankTransferKey('p2p', transferId, 0)`: the send's own ledger key.
 fn send_key(transfer_id: &str) -> String {
     format!("bank.transfer.p2p:{transfer_id}:0")
 }
 
-/// `payReceivedHold(...).idempotencyKey`.
 pub fn hold_key(transfer_id: &str) -> String {
     format!("pay.recv.hold:{}", transfer_id.trim())
 }
 
-/// The recipe inputs (`PayReceivedHoldInput`): the hold's own id is the send's, amounts as decimal strings.
 fn hold_input(row: &Hold) -> Json {
     Json::obj([
         ("holdId", Json::str(row.transfer_id.clone())),
@@ -611,10 +585,7 @@ fn place(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<(), Refusal> {
     if claimed.is_empty() {
         return Ok(());
     }
-    let tx_id = match d
-        .ledger
-        .post_recipe("payReceivedHold", &hold_input(row), &key)
-    {
+    let tx_id = match super::moves::post_customer(d, "payReceivedHold", &hold_input(row), &key) {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,
@@ -689,14 +660,12 @@ fn mark_lapsed(d: &Deps<'_>, transfer_id: &str, now: Instant, why: &str) -> Resu
 }
 
 fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
-    let (recipe, key, done) = match row.state.as_str() {
+    let (key, done) = match row.state.as_str() {
         "releasing" => (
-            "payReceivedRelease",
             format!("pay.recv.release:{}", row.transfer_id.trim()),
             "released",
         ),
         "returning" => (
-            "payReceivedReturn",
             format!("pay.recv.return:{}", row.transfer_id.trim()),
             "returned",
         ),
@@ -721,7 +690,17 @@ fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
             Json::str(row.payer_user_id.clone()),
         ));
     }
-    let tx_id = match d.ledger.post_recipe(recipe, &Json::Object(input), &key) {
+    let posted = super::moves::post_customer(
+        d,
+        if done == "returned" {
+            "payReceivedReturn"
+        } else {
+            "payReceivedRelease"
+        },
+        &Json::Object(input),
+        &key,
+    );
+    let tx_id = match posted {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,
@@ -748,7 +727,6 @@ fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
     Ok(updated.unwrap_or_else(|| row.clone()))
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal

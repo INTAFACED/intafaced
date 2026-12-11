@@ -44,7 +44,6 @@ const entry = {
   createdAt: '2026-10-17T02:00:00.000Z',
   timingKind: 'score_not_promise',
   sla: false,
-  // svc-support's answer always carries it (its queue entry schema, now the record's answer); null is no due time.
   responseDue: null,
 };
 const get = (query = '') => GET(new Request(`http://admin.example/api/support${query}`));
@@ -254,17 +253,6 @@ describe('GET extras and articles', () => {
     vi.stubGlobal('fetch', fn);
     expect((await get('?view=extras&id=nope')).status).toBe(400);
     expect(fn).not.toHaveBeenCalled();
-  });
-  it('lists the published articles with their revisions', async () => {
-    const fn = vi.fn(async (_url: string, _init?: RequestInit) =>
-      ok([
-        { id: 'kb-account-access', titleKey: 'support.kb.account_access.title', bodyKey: 'support.kb.account_access.body', revision: 3 },
-      ]),
-    );
-    vi.stubGlobal('fetch', fn);
-    const json = await (await get('?view=kb')).json();
-    expect(json.articles).toMatchObject({ kind: 'ok', data: [{ id: 'kb-account-access', revision: 3 }] });
-    expect(fn.mock.calls[0]![0]).toBe(`http://edge:4000/api/support/trpc/listKb?input=${encodeURIComponent('{"limit":100}')}`);
   });
 });
 

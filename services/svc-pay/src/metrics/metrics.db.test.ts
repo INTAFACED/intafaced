@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -33,16 +34,7 @@ import {
   type MetricsRuntime,
 } from './index.js';
 import type { MerchantDayRow, StatusRow, LinkRow } from './compute.js';
-
-/**
- * W2 acceptance suite for the metrics read model. Postgres is real: the figures
- * are produced by triggers, a dirty log and SQL aggregates, none of which an
- * in-memory fake would have.
- *
- * Same arrangement as the other svc-pay db suites: `TEST_DATABASE_URL`, or a
- * Testcontainer when it is unset. Every forward migration is applied, as in
- * production.
- */
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -66,14 +58,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
 }
 
-// ── an oracle that shares no code with the SQL it checks ─────────────────────
-
-/**
- * Recomputes every projected figure from the raw source rows with plain loops
- * and bigint. It deliberately does not call `computeFromSource`: if the SQL and
- * the oracle agree, it is because two independent implementations of the same
- * definition agree.
- */
 async function oracle(sql: TestDatabase['sql'], only?: string): Promise<DayProjection> {
   const payments = await sql<Array<{ id: string; merchant_id: string; currency: string; status: string; created_at: Date }>>`
     SELECT id, merchant_id, currency, status::text AS status, created_at FROM pay.payments`;
@@ -179,13 +163,10 @@ async function allKeys(sql: TestDatabase['sql']): Promise<MetricsKey[]> {
   return [...m.values()];
 }
 
-/** The projection must equal the oracle exactly, in every table. */
 async function expectProjectionEqualsSource(sql: TestDatabase['sql']): Promise<void> {
   const projection = await readProjection(sql, await allKeys(sql));
   expect(diffProjections(await oracle(sql), projection)).toEqual([]);
 }
-
-// ── fixtures ─────────────────────────────────────────────────────────────────
 
 const userOf = () => randomUUID();
 const principal = (userId: string, extra: Partial<Principal> = {}): Principal => ({
@@ -206,21 +187,6 @@ const ctxOf = (p: Principal | null): Context => ({
   forwardedPrincipal: p ? { raw: 'test-principal', signature: 'test-signature', region: 'DE' } : undefined,
 });
 
-/**
- * 30 s per test, not vitest's 5 s default. Measured on CI (runs 38718530279 to
- * 38737143811): this file takes 3 s on a laptop and 45 to 106 s there, because
- * the pay package runs 145 test files against one Postgres on a shared runner. The
- * seeded-run tests alone took 2.3 to 6.2 s on main before and after the flows were
- * made concurrent, so a 5 s limit failed about one run in five on speed alone.
- *
- * It matters beyond the one red test. vitest does not cancel a test body that has
- * timed out: the seeding and the refreshers keep running while the next test's
- * beforeEach issues its TRUNCATE (ACCESS EXCLUSIVE on the pay tables), and the two
- * deadlock. PR 4784's "deadlock detected" failures were exactly that, the test
- * harness's TRUNCATE against the previous test's leftover transactions, never two
- * product statements against each other. A timeout generous enough not to trip
- * keeps that from starting.
- */
 describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -257,7 +223,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: memoryPayoutDestinations(),
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>
@@ -291,8 +257,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     await adminStop();
   }, 30_000);
 
-  // ── service-driven seeding ────────────────────────────────────────────────
-
   async function merchant(userId = userOf(), feeBps = 250) {
     return pay.createMerchant({ userId, pricing: { feeBps }, status: 'active', kybStatus: 'approved' });
   }
@@ -320,18 +284,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
   const settle = (merchantId: string, window: string, assetId = 'USDT') =>
     pay.settleWindow({ merchantId, window, assetId, from: new Date(Date.now() - DAY_MS), to: new Date(Date.now() + DAY_MS) });
 
-  /**
-   * Two merchants and a third in another asset, with captures, refunds, a decline, a link payment and a settlement.
-   *
-   * Every call is a few real Postgres transactions, so run one after another this
-   * was ~55 serial commits and the test's wall clock was commit latency times
-   * 55; on a loaded CI runner that reached the 5 s default. The flows below
-   * touch different payments, so they run concurrently (the pool has 8
-   * connections), keeping only the real dependencies in order: merchants exist
-   * before payments, a payment is captured before it is refunded, and every
-   * capture and refund is in before a merchant is settled. The concurrent
-   * writers also give the projection's dirty log real interleaving to absorb.
-   */
   async function seedRun() {
     const [a, b, c] = await Promise.all([merchant(), merchant(), merchant()]);
     await Promise.all([
@@ -356,7 +308,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       capturedPayment(b.id, '12.000000000000000001'),
       cryptoCaptured(c.id, '3', 'BTC'),
       (async () => {
-        // A link payment for B
         const link = await pay.createPaymentLink({ merchantId: b.id, label: 'Invoice', amount: amt('9'), currency: 'USDT' });
         await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'ID', method: 'crypto' });
         const [row] = await sql<Array<{ payment_id: string }>>`SELECT payment_id FROM pay.checkout_sessions WHERE merchant_id = ${b.id}`;
@@ -369,8 +320,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     await Promise.all([settle(a.id, 'w1'), settle(b.id, 'w1')]);
     return { a, b, c };
   }
-
-  // ── raw seeding (backdated, fast) ─────────────────────────────────────────
 
   async function rawPayment(merchantId: string, currency: string, createdAt: Date, status = 'created'): Promise<string> {
     const [row] = await sql<Array<{ id: string }>>`
@@ -386,8 +335,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
         VALUES (${merchantId}, ${randomUUID()}, ${asset}, ${gross}::numeric, ${fees}::numeric, (${gross}::numeric - ${fees}::numeric),
                 ${status}::pay.settlement_status, ${createdAt}, ${status === 'paid_out' ? 'ledger' : null}, ${status === 'paid_out' ? 'ref' : null})`;
   const daysAgo = (n: number, hour = 12) => new Date(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() - n, hour));
-
-  // ───────────────────────────────────────────────────────────────────────────
 
   describe('projection equals a recompute from source', () => {
     it('triggers mark the source transaction: a rolled-back write leaves no mark, a committed one leaves one', async () => {
@@ -419,7 +366,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(report.pendingKeys).toBe(0);
       expect(report.checkedKeys).toBeGreaterThan(0);
 
-      // The oracle is not vacuous: real figures are in there.
       const projection = await readProjection(sql, await allKeys(sql));
       const usdt = projection.days.filter((r) => r.assetCode === 'USDT');
       expect(usdt.reduce((n, r) => n + r.captured, 0n)).toBe(
@@ -446,7 +392,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       const m = await merchant();
       const day = dayOf(new Date());
       await rawPayment(m.id, 'USDT', new Date());
-      // An in-flight source transaction (uncommitted) holds its mark invisible to the refresher.
       let release!: () => void;
       const gate = new Promise<void>((r) => (release = r));
       let inserted!: () => void;
@@ -458,7 +403,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
         await gate;
       });
       await ready;
-      await projector.drain(); // sees only the first payment
+      await projector.drain();
       release();
       await writer;
       expect((await projector.pending()).keys).toBe(1);
@@ -498,7 +443,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       const before = JSON.parse(JSON.stringify(await snapshot()));
       expect(before.days.length).toBeGreaterThan(0);
 
-      // Truly empty: no projection rows, no marks.
       await sql`TRUNCATE pay.metrics_merchant_day_link, pay.metrics_merchant_day_status, pay.metrics_merchant_day, pay.metrics_dirty`;
       expect((await snapshot()).days).toHaveLength(0);
       const rebuilt = await projector.rebuild();
@@ -506,7 +450,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(rebuilt.remaining).toBe(0);
       expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(before);
 
-      // And the in-place variant with `clear`.
       const cleared = await projector.rebuild({ clear: true });
       expect(cleared.remaining).toBe(0);
       expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(before);
@@ -543,7 +486,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       const mismatch = report.diffs.find((d) => d.kind === 'mismatch')!;
       expect(mismatch.merchantId).toBe(a.id);
       expect(mismatch.expected).not.toEqual(mismatch.actual);
-      // Scoped to one merchant, the other merchant's damage is not reported.
       const onlyA = await projector.reconcile({ merchantId: a.id });
       expect(onlyA.diffs.every((d) => d.merchantId === a.id)).toBe(true);
       const fix = await projector.rebuild();
@@ -561,12 +503,29 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(report.pendingKeys).toBe(1);
     });
 
-    it('computeFromSource on no keys is empty, and the rebuild CLI is wired to the same projector', () => {
-      const cli = readFileSync(join(here, 'rebuild-cli.ts'), 'utf8');
-      expect(cli).toContain('projector.rebuild');
-      expect(cli).toContain('projector.reconcile');
-      return expect(computeFromSource(sql, [])).resolves.toEqual({ days: [], statuses: [], links: [] });
-    });
+    it('computeFromSource on no keys is empty, and the rebuild CLI is wired to the same projector', async () => {
+      await expect(computeFromSource(sql, [])).resolves.toEqual({ days: [], statuses: [], links: [] });
+      const m = await merchant();
+      await projector.drain();
+      await rawPayment(m.id, 'USDT', new Date());
+      const cli = (...args: string[]) =>
+        spawnSync(process.execPath, ['--import', 'tsx', join(here, 'rebuild-cli.ts'), ...args], {
+          cwd: join(here, '..', '..'),
+          env: { ...process.env, DATABASE_URL: db!.url },
+          encoding: 'utf8',
+          timeout: 60_000,
+        });
+      const rebuilt = cli('--merchant', m.id);
+      expect(rebuilt.stderr).toBe('');
+      expect(rebuilt.status).toBe(0);
+      expect(rebuilt.stdout).toMatch(/^rebuilt: marked [1-9]\d* merchant-days, processed [1-9]\d*, remaining 0, failed 0$/m);
+      expect(rebuilt.stdout).toMatch(/^reconcile: checked [1-9]\d*, pending 0, diffs 0$/m);
+      expect((await projector.reconcile({ merchantId: m.id })).pendingKeys).toBe(0);
+      const checked = cli('--check', '--merchant', m.id);
+      expect(checked.status).toBe(0);
+      expect(checked.stdout).not.toMatch(/^rebuilt:/m);
+      expect(checked.stdout).toMatch(/^reconcile: checked [1-9]\d*, pending 0, diffs 0$/m);
+    }, 120_000);
   });
 
   describe('merchant figures', () => {
@@ -580,7 +539,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(sa.refunded).toEqual([{ assetCode: 'USDT', amount: '30' }]);
       expect(sa.net).toEqual([{ assetCode: 'USDT', amount: formatAmount(amt('147.75') - amt('30')) }]);
       expect(sa.largestPayment).toEqual([{ assetCode: 'USDT', amount: '100' }]);
-      // floor(147.75 / 3) = 49.25 exactly
       expect(sa.averagePayment).toEqual([{ assetCode: 'USDT', amount: '49.25' }]);
       expect(sa.paymentCount).toBe(4);
       expect(sa.statusMix.find((s) => s.status === 'failed')!.count).toBe(1);
@@ -592,7 +550,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(sa.conversionVolume).toBeNull();
       expect(sa.linkUsage).toEqual({ linksUsed: 0, paymentsViaLinks: 0 });
 
-      // Balances come from the ledger, not from a copy.
       const { merchantClearing, merchantProceeds } = await import('@intafaced/ledger-client');
       const bal = sa.balances.find((x) => x.assetCode === 'USDT')!;
       expect(bal.clearing).toBe(formatAmount((await ledger.balance(merchantClearing(a.id, 'USDT'))).amount));
@@ -601,7 +558,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       const sb = await metrics.reader.merchantSnapshot(b.id, { kind: 'preset', preset: 'today' });
       expect(sb.linkUsage).toEqual({ linksUsed: 1, paymentsViaLinks: 1 });
       expect(sb.largestPayment).toEqual([{ assetCode: 'USDT', amount: '1000' }]);
-      // A's snapshot carries nothing of B's.
       expect(JSON.stringify(sa)).not.toContain(b.id);
     });
 
@@ -615,9 +571,9 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       await bucket(0, '1');
       await bucket(3, '10');
       await bucket(6, '100');
-      await bucket(7, '1000'); // outside rolling_7d, inside 30d
+      await bucket(7, '1000');
       await bucket(29, '10000');
-      await bucket(30, '100000'); // outside rolling_30d
+      await bucket(30, '100000');
       await projector.drain();
       const total = async (preset: 'today' | 'rolling_7d' | 'rolling_30d') =>
         (await metrics.reader.merchantSnapshot(m.id, { kind: 'preset', preset })).captured[0]?.amount;
@@ -658,7 +614,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       for (const field of [snap.captured, snap.refunded, snap.net, snap.averagePayment, snap.largestPayment, snap.feeRevenue]) {
         for (const x of field) expect(typeof x.amount).toBe('string');
       }
-      // The module's own source never converts an amount to a float.
       for (const file of ['compute.ts', 'reader.ts', 'projector.ts']) {
         const src = readFileSync(join(here, file), 'utf8');
         expect(src, file).not.toMatch(/parseFloat|toFixed|Math\.(round|floor|ceil)/);
@@ -707,7 +662,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(g.onboardingFunnel).toContainEqual({ step: 'status.pending', count: 0 });
       expect(g.railHealth.map((r) => r.railId).sort()).toEqual(['bank-payout', 'card-sandbox', 'crypto-native']);
       expect(g.railHealth.find((r) => r.railId === 'bank-payout')).toMatchObject({ ok: false });
-      // pendingSettlement = captured and not yet settled, net of refunds: c's 3 BTC, plus anything A/B captured after their window.
       expect(g.pendingSettlement.find((x) => x.assetCode === 'BTC')?.amount).toBe('3');
       expect(g.freshness.lagSeconds).toBe(0);
     });
@@ -761,8 +715,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect((await metrics.reader.merchantList({ limit: 1, filter: { merchantId: randomUUID() } })).rows).toEqual([]);
     });
   });
-
-  // ── isolation: M1, M2, M3, M5 through the real router ───────────────────────
 
   describe('isolation through the router', () => {
     const founderUser = userOf();
@@ -916,7 +868,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       await expect(router.createCaller(ctxOf(principal(ua))).founderAdmin.merchants.list({ limit: 5 })).rejects.toMatchObject({
         code: 'FORBIDDEN',
       });
-      // An API key (kid plus admin:read) is refused even for a founder's own user id and a live entitlement.
       const calls = entitled('enabled');
       const keyCaller = mount(calls).createCaller(ctxOf(principal(founderUser, { kid: randomUUID(), scopes: ['admin:read'] })));
       await expect(keyCaller.founderAdmin.merchants.list({ limit: 5 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -958,7 +909,6 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
         actorScope: 'pay:write',
       });
       const stranger = await merchant(uq);
-      // Sub-merchants start `pending`; they must be live to take payments.
       await sql`UPDATE pay.merchants SET status = 'active', kyb_status = 'approved' WHERE id = ANY(${sql.array([leaf.id, sibling.id])}::uuid[])`;
       await capturedPayment(leaf.id, '25');
       await capturedPayment(sibling.id, '8');
@@ -969,15 +919,12 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
           (f) => f,
           () => 'ok' as const,
         );
-      // The leaf reads itself.
       expect((await asCaller(principal(us)).merchantMetrics.snapshot({ merchantId: leaf.id, window: today })).captured).toEqual([
         { assetCode: 'USDT', amount: '25' },
       ]);
-      // The middle node holds only the default (visibility) areas over the leaf: refused by name, no figures.
       const denied = await read(up, leaf.id);
       expect(denied).toMatchObject({ code: 'FORBIDDEN' });
       expect(JSON.stringify(denied)).toContain('submerchant_permission_denied');
-      // One of the two areas is not enough.
       const grant = (area: string) =>
         trees.grantPermission({
           actorMerchantId: root.id,
@@ -992,22 +939,17 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       expect(await read(up, leaf.id)).toMatchObject({ code: 'FORBIDDEN' });
       await grant('settlement');
       expect(await read(up, leaf.id)).toBe('ok');
-      // The tree root holds every area over its subtree.
       expect(await read(ur, leaf.id)).toBe('ok');
       expect(await read(ur, sibling.id)).toBe('ok');
-      // The middle node's grant does not reach the sibling subtree: same answer as an unknown id.
       const missing = await read(up, randomUUID());
       expect(await read(up, sibling.id)).toEqual(missing);
-      // Children cannot read up or sideways: same answer as an unknown id.
       expect(await read(us, mid.id)).toEqual(missing);
       expect(await read(us, root.id)).toEqual(missing);
       expect(await read(us, sibling.id)).toEqual(missing);
       expect(await read(ut, leaf.id)).toEqual(missing);
-      // Another tree's owner sees nothing of this one, and this tree sees nothing of theirs.
       expect(await read(uq, leaf.id)).toEqual(missing);
       expect(await read(uq, root.id)).toEqual(missing);
       expect(await read(ur, stranger.id)).toEqual(missing);
-      // Revoking removes access again.
       await trees.revokePermission({
         actorMerchantId: root.id,
         granteeMerchantId: mid.id,
@@ -1056,7 +998,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
           } else if (roll < 0.7) {
             await rawSettlement(owner, pick(assets), '100', '2.5', pick(['posted', 'paid_out', 'pending', 'failed']), at);
           } else {
-            await projector.refreshPending({ maxKeys: 1 + Math.floor(rnd() * 3) }); // partial refresh mid-stream
+            await projector.refreshPending({ maxKeys: 1 + Math.floor(rnd() * 3) });
           }
         }
         await projector.drain();

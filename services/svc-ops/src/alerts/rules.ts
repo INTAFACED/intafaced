@@ -17,7 +17,6 @@ import type { AlertNotifyStore, ContactSave, GroupInput, RouteSave, SendInput, S
 
 export type RuleChange = 'created' | 'updated' | 'paused' | 'resumed' | 'retired' | 'restored';
 
-/** What a rule is, without its bookkeeping. Every number is set: a blank never reaches the store. */
 export type RuleFields = Pick<
   OpsAlertRule,
   | 'name'
@@ -41,14 +40,12 @@ export interface RuleState extends RuleFields {
 export interface ApplyCommand {
   readonly key: string;
   readonly fingerprint: string;
-  /** Null creates a rule. */
   readonly ruleId: string | null;
   readonly newId: string;
   readonly change: RuleChange;
   readonly actor: string;
   readonly reason: string;
   readonly at: string;
-  /** Runs against the locked current row, so a stale edit is refused on what is stored, not on what the caller last saw. */
   readonly compute: (current: OpsAlertRule | null) => RuleState;
 }
 
@@ -85,8 +82,7 @@ export interface AlertRuleStore {
   versions(id: string, limit: number): Promise<readonly RuleVersion[]>;
 }
 
-/** A blank threshold, interval or pending period refuses by name; nothing here picks a number. */
-export function resolveDraft(draft: OpsAlertRuleDraft): RuleFields {
+function resolveDraft(draft: OpsAlertRuleDraft): RuleFields {
   if (!hasAnalyticsMetric(draft.signal)) {
     throw new OpsError(
       OPS_ALERT_SIGNAL_UNKNOWN,
@@ -120,15 +116,23 @@ export function resolveDraft(draft: OpsAlertRuleDraft): RuleFields {
   };
 }
 
-/** Same label set, same hash, whatever the key order. An empty set has none: unlabelled rules are not routed together. */
 export function labelsHash(labels: Readonly<Record<string, string>>): string | null {
   const entries = Object.entries(labels).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   if (entries.length === 0) return null;
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value === null || typeof value !== 'object' || value instanceof Date) return value;
+  const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(entries.map(([key, inner]) => [key, canonical(inner)]));
+}
+
 export function fingerprintOf(body: unknown): string {
-  return createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify(canonical(body)))
+    .digest('hex');
 }
 
 function stateOf(rule: OpsAlertRule): RuleState {
@@ -165,7 +169,6 @@ export interface Actor {
   readonly key: string;
 }
 
-/** Enforced alert-quality requirements. Absent means this deployment has no policy store, so a save is not blocked. */
 export interface AlertQualityGate {
   assertWritable(fields: RuleFields): Promise<void>;
 }
@@ -269,7 +272,6 @@ export class AlertRules {
     return this.store.versions(id, limit);
   }
 
-  /** Routing, silences and contact points share the alert desk. Absent means nothing is saved. */
   notify(): AlertNotifyStore {
     const gate = this.quality as (AlertQualityGate & Partial<AlertNotifyStore>) | undefined;
     if (!gate || typeof gate.saveRoute !== 'function') {
@@ -314,7 +316,6 @@ export class AlertRules {
     const alerts: { ruleId: string; name: string; instance: string; labels: Readonly<Record<string, string>>; state: string }[] = [];
     let offset = 0;
     let truncated = false;
-    // Truncated only when one more row that the silence matches exists past the page.
     while (!truncated) {
       const batch = await read(offset, limit);
       for (const row of batch) {

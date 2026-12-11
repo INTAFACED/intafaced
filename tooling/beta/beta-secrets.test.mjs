@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
 import { BETA_SETTINGS, betaEnvs, betaSecretPlan, generateValues, planText, secretUses, writeToGitHub } from './beta-secrets.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./beta-secrets.mjs', import.meta.url));
+const PUBLIC_TEST_AGENT_KEY_SEED = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/trade.json', import.meta.url), 'utf8'))
+  .values.TRADE_AGENT_KEY_SEED.value;
 const posture = await tsImport('../../packages/config/src/production-posture.ts', import.meta.url);
 const betaPosture = await tsImport('../../packages/config/src/beta-posture.ts', import.meta.url);
 const config = await tsImport('../../packages/config/src/env.ts', import.meta.url);
@@ -15,7 +18,6 @@ const uses = secretUses();
 const plan = betaSecretPlan(uses);
 const names = plan.secrets.map((s) => s.name);
 
-/** What the boot refuses that names one of the plan's settings: the generated values' own share of the boot check. */
 function refusalsOfPlannedSecrets(envs) {
   const planned = new Set(uses.map((u) => u.key));
   const out = [];
@@ -43,17 +45,15 @@ test('the dry run lists every secret the beta services read at boot, by name, wi
     'POSTGRES_PASSWORD',
     'SVC_IDENTITY_DB_PASSWORD',
     'SVC_LEDGER_DB_PASSWORD',
+    'TRADE_AGENT_KEY_SEED',
   ])
     assert.ok(names.includes(n), `${n} is in the plan`);
   assert.equal(BETA_SETTINGS.INTERNAL_SERVICE_BODY_BIND, 'require');
   assert.equal(new Set(names).size, names.length, 'one GitHub secret per name');
-  // Every setting of every process the stack hands a secret is read from a planned secret.
   const reads = new Set(plan.secrets.flatMap((s) => s.reads));
   for (const u of uses) assert.ok(reads.has(`${u.service} ${u.key}`), `${u.service} ${u.key} has a planned secret`);
-  // A secret several processes must agree on is one secret: identity signs what the edge and svc-ws read.
   const edgeAuthority = plan.secrets.find((s) => s.name === 'IDENTITY_EDGE_AUTHORITY_SECRET');
   assert.deepEqual([...edgeAuthority.reads].sort(), ['edge IDENTITY_OWNERSHIP_SECRET', 'identity IDENTITY_EDGE_AUTHORITY_SECRET']);
-  // Only a TEST stand-in that is off by default goes unread.
   assert.deepEqual(plan.unused, ['notifyVerifyCode']);
 
   const r = spawnSync(process.execPath, [SCRIPT, 'plan'], { encoding: 'utf8' });
@@ -76,16 +76,18 @@ test("the boot check passes on generated values: staging's posture refuses none 
     assert.ok(!appEnv.hasLocalTestMarker(value) && !/^test/i.test(value), `${name} carries no TEST marker`);
     assert.ok(value.length >= 32, `${name} meets every 32-character floor`);
   }
-  // Each process reads the values it was given, and services that must agree get the same one.
   const edge = envs.find((e) => e.name === 'edge').env;
   const identity = envs.find((e) => e.name === 'identity').env;
   assert.equal(edge.IDENTITY_OWNERSHIP_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));
   assert.equal(identity.IDENTITY_EDGE_AUTHORITY_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));
   assert.equal(new URL(identity.DATABASE_URL).password, values.get('SVC_IDENTITY_DB_PASSWORD'));
   assert.notEqual(values.get('SVC_IDENTITY_DB_PASSWORD'), values.get('SVC_LEDGER_DB_PASSWORD'), 'one password per role');
-  // The console's session key keeps the exact shape apps/admin/src/lib/founder-session.ts accepts.
   assert.match(values.get('ADMIN_SESSION_SECRET'), /^[A-Za-z0-9_-]{43}$/);
   assert.equal(Buffer.from(values.get('PAY_TRAVEL_RULE_MESSAGE_KEY'), 'base64').length, 32);
+  const trade = envs.find((e) => e.name === 'trade').env;
+  assert.equal(trade.TRADE_AGENT_KEY_SEED, values.get('TRADE_AGENT_KEY_SEED'));
+  assert.notEqual(trade.TRADE_AGENT_KEY_SEED, PUBLIC_TEST_AGENT_KEY_SEED);
+  assert.match(trade.TRADE_AGENT_KEY_SEED, /^[0-9a-f]{64}$/);
 });
 
 test('the same boot check refuses a planted dev value, published password, TEST marker or soft body binding', () => {
@@ -99,7 +101,6 @@ test('the same boot check refuses a planted dev value, published password, TEST 
   assert.ok(appEnv.hasLocalTestMarker(`local-test:${values.get('IDENTITY_PAY_QR_KEY')}`), 'the stack form would be refused');
 });
 
-/** A stand-in for gh that records every call; `secrets` is what the environment already holds. */
 function fakeGh({ environment = true, secrets = [] } = {}) {
   const calls = [];
   const gh = (args, input) => {

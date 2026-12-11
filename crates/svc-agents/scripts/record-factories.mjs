@@ -1,18 +1,3 @@
-// Records, from the TypeScript svc-agents in this checkout, what the Rust factories slice is held to
-// (`tests/factories_parity.rs`): for each factory, every case in `scripts/factories/<factory>.mjs` sent through the
-// router's caller as the person it names (scopes, tier) under the tier laws it names, at a fixed clock, and the answer:
-// the data the call returned (after its output schema), or its error's code and message. One file per factory,
-// `tests/fixtures/factories/<factory>.golden.json`.
-//
-// A case file exports `cases` (`{ name, path, input?, tier?, scopes?, laws? }`; `laws` is `AGENTS_TIER_LAWS`'s text)
-// and may export `deps(c)`, the router dependencies a case adds (a port double); the Rust test builds the same double.
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/svc-agents^..." build`):
-//   TZ=UTC node --import tsx crates/svc-agents/scripts/record-factories.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-agents/scripts/record-factories.mjs --check  fails when one is stale
-//
-// It stops being runnable when the TypeScript service is deleted, and from then on what it wrote is the reference.
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -36,7 +21,6 @@ process.env.NODE_ENV = 'test';
 process.env.APP_ENV = 'test';
 process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
 
-// The fixed clock both sides read: 2026-11-19T00:00:00Z, the wire replay's.
 export const FIXED_MS = Date.UTC(2026, 10, 19);
 const RealDate = Date;
 class FixedDate extends RealDate {
@@ -79,7 +63,6 @@ const ctx = (c) => {
   });
 };
 
-/** The router as the wire replay builds it: every optional dependency left out, the fee asset `fixture-asset`. */
 const baseDeps = (c) => ({
   runtime: {},
   gateway: { routingTable: { routes: [] } },

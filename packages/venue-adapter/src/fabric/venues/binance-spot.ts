@@ -21,55 +21,6 @@ import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contract
 export { BinanceSpotTrade, mapBinanceSpotOrder, signBinanceQuery } from './binance-spot-trade.js';
 export { BinanceSpotAccount, mapBinanceSpotBalances } from './binance-spot-account.js';
 
-/**
- * BINANCE SPOT — the first venue in the fabric, done properly.
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * WHY ONE VENUE AND NOT SIX
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * Six adapters that each fetch a book and normalise a symbol is a week's work
- * and proves nothing: the hard parts of §27 are the parts that only show up
- * when a venue misbehaves, and they are identical across venues. One adapter
- * that is genuinely WS-first, genuinely sequenced, genuinely gap-detected,
- * genuinely rate-governed and genuinely latency-graded establishes all of that
- * machinery; the second venue is then mostly a schema map.
- *
- * Binance first because its depth stream is the one that punishes the mistake
- * hardest — the sequence bookkeeping is entirely on the client, the ranges are
- * batched under load, and the join between the REST snapshot and the WS stream
- * has a window that a naive implementation loses updates in with no symptom.
- * An adapter that is correct here is correct nearly everywhere.
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * WHAT WORKS WITHOUT CREDENTIALS, AND WHAT REFUSES TO PRETEND
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * `BinanceSpotMarketData` is REAL and needs no keys: markets, snapshots, the
- * depth stream and the trade tape are public, and this adapter talks to the
- * actual venue.
- *
- * `BinanceSpotTrade` and `BinanceSpotAccount` need API keys the owner must
- * issue. Every method on them calls `requireCredentials` FIRST, so with no key
- * configured they throw `VenueCredentialsMissingError` naming the operation and
- * what the owner has to do. They do not return an empty array, they do not
- * return a plausible `rejected` order, and they do not route.
- *
- * With a trade-only key, signed REST is real (`binance-spot-trade.ts`,
- * `binance-spot-account.ts`). `transferRails` stays `not_ready` — wallet
- * permission is refused, not faked. `positions` on spot is `[]`.
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * FEES ARE INDICATIVE AND SAY SO
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * The fee schedule below is Binance's published spot default. It is marked
- * `indicative: true` because the rate an ACCOUNT actually pays depends on its
- * VIP tier and BNB discount, which need credentials to read. A route costed on
- * defaults for an account that pays more is wrong against the user, so the flag
- * travels with the number rather than being assumed away.
- */
-
 const VENUE: VenueDescriptor = {
   id: 'binance-spot',
   displayName: 'Binance Spot',
@@ -81,7 +32,7 @@ const REST_BASE = 'https://api.binance.com';
 const WS_BASE = 'wss://stream.binance.com:9443/ws';
 
 /**
- * Binance publishes 6000 request-weight per minute per IP. The governor is
+ * External: Binance publishes 6000 request-weight per minute per IP. The governor is
  * created with the default 20% headroom, so it will spend 4800 — see
  * `rate-limit.ts` for why that margin is not tuning.
  */
@@ -91,10 +42,8 @@ export const BINANCE_SPOT_RATE_LIMIT: RateLimitPolicy = {
   windowMs: 60_000,
 };
 
-/** Published spot defaults: 0.1% both sides. Account rates need a key — hence `indicative`. */
 const DEFAULT_FEE_BPS = { maker: 10, taker: 10 } as const;
 
-/** Weight the venue charges per depth limit. Counting requests instead would blow the limit. */
 function depthWeight(limit: number): number {
   if (limit <= 100) return 5;
   if (limit <= 500) return 25;
@@ -102,7 +51,6 @@ function depthWeight(limit: number): number {
   return 250;
 }
 
-/** Unset / not a positive int — never invent a 1000-level snapshot. */
 export const SNAPSHOT_BOOK_LIMIT_UNSET = 'venue.snapshot_book.limit_unset' as const;
 
 export class SnapshotBookLimitUnsetError extends Error {
@@ -159,26 +107,10 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     this.#stream = observeStreamRoundTrip(options.stream ?? webSocketStreamPort(), this.wsGrader, this.#clock);
   }
 
-  /**
-   * This adapter's `rest-round-trip` grade, from the calls it has actually made.
-   *
-   * Every REST read goes through `#get`, which records an observation on all
-   * four of its exits (ok / 429-reject / non-2xx / unreachable), so this is a
-   * measurement of real traffic and not a self-report. Before the first call it
-   * is UNGRADED — `grade: null`, not `'F'` — because we have not measured this
-   * venue, which is a different fact from having measured it and found it bad.
-   *
-   * Declared on `MarketDataAdapter` so a consumer holding the interface can read
-   * it; see that contract for why it is optional there.
-   */
   latencyGrade(now: Date = new Date(this.#clock())): RestLatencyGrade {
     return this.grader.grade(now) as RestLatencyGrade;
   }
 
-  /**
-   * WebSocket handshake grade. Timed on `StreamPort.open`, not on REST, and not
-   * on first-frame silence. Unopened streams stay `grade: null`.
-   */
   streamLatencyGrade(now: Date = new Date(this.#clock())): WsLatencyGrade {
     return this.wsGrader.grade(now) as WsLatencyGrade;
   }
@@ -196,10 +128,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
       try {
         published.push(this.#market(raw as Record<string, unknown>, observedAt));
       } catch (error) {
-        // A blank filter is refused for that symbol. Leaving it out keeps the
-        // symbols that published real filters. Throw only when publishing the
-        // rest would mean inventing a tick or a zero minimum — here, when
-        // nothing left is publishable.
         if (error instanceof VenueUnavailableError) {
           refused = error;
           continue;
@@ -211,13 +139,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     return published;
   }
 
-  /**
-   * A full book.
-   *
-   * `limit` is required — omitted depth never becomes 1000. Venue max 5000 is a
-   * cap (an over-limit request is rejected AFTER the weight has been spent),
-   * not a default. The owner may pass 1000 explicitly.
-   */
   async snapshotBook(symbol: string, limit?: number | null): Promise<VenueBookSnapshot> {
     const published = publishedSnapshotLimit(limit);
     if (published === undefined) {
@@ -232,8 +153,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
       unknown
     >;
 
-    // D26-P1-T8: a two-sided dust book is refused here, not only in svc-trade's
-    // mark gate. Empty / one-sided still pass through as honest absence.
     return assertPayoutGradeBook({
       venueId: VENUE.id,
       symbol,
@@ -241,14 +160,12 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
       asks: readLevels(body.asks, 'asks', VENUE.id),
       sequence: readInteger(body.lastUpdateId, VENUE.id, 'lastUpdateId'),
       sequenced: true,
-      // Our clock at the moment the read finished. A venue that has silently
-      // stopped updating still returns a plausible timestamp of its own.
       observedAt: new Date(this.#clock()),
     });
   }
 
   /**
-   * The depth stream, at Binance's 100ms cadence.
+   * External: The depth stream, at Binance's 100ms cadence.
    *
    * The caller must open this BEFORE taking the seeding snapshot and buffer what
    * arrives — `SequencedBookTracker` does exactly that. Doing it the other way
@@ -269,7 +186,7 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
             venueId: VENUE.id,
             symbol,
             sequence: {
-              // `U`/`u` — the range this frame covers. Binance batches under
+              // External: `U`/`u` — the range this frame covers. Binance batches under
               // load; treating `u` as the only sequence would read every batched
               // frame as a gap and resnapshot forever.
               firstSequence: readInteger(event.U, VENUE.id, 'U'),
@@ -311,8 +228,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
             tradeId: event.t === undefined || event.t === null ? null : String(event.t),
             price: readDecimal(event.p, VENUE.id, 'trade.price'),
             amount: readDecimal(event.q, VENUE.id, 'trade.quantity'),
-            // `m` is "buyer is the maker", so the AGGRESSOR is the seller.
-            // Getting this backwards inverts every volume-side signal built on it.
             takerSide: typeof event.m === 'boolean' ? (event.m ? 'sell' : 'buy') : null,
             tradedAt: new Date(readInteger(event.T, VENUE.id, 'trade.time')),
             observedAt: new Date(this.#clock()),
@@ -333,21 +248,10 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     };
   }
 
-  // ────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Every REST read goes through here: governor first, then timed, then the
-   * venue's own verdict fed back into the governor.
-   *
-   * The order matters. Asking the governor AFTER the request would be a
-   * governor that only ever reports how badly we have already overspent.
-   */
   async #get(path: string, weight: number): Promise<unknown> {
     const now = this.#clock();
     const decision = this.governor.tryAcquire(weight, now);
     if (!decision.admitted) {
-      // Excluded and reported, never a silent wait. The caller decides whether
-      // it can afford to come back at `retryAfterMs`.
       throw new VenueUnavailableError(VENUE.id, 'rate_limited', `${decision.detail} (retry in ${decision.retryAfterMs}ms)`);
     }
 
@@ -363,9 +267,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     const roundTripMs = this.#clock() - started;
 
     if (response.status === 429 || response.status === 418) {
-      // The venue has just proven our model of its limit wrong. Believe it over
-      // our arithmetic — continuing to spend tokens we think we have is how a
-      // soft limit becomes a ban.
       const retryAfterMs = retryAfterFrom(response.header('Retry-After'));
       this.governor.observeVenueBackoff(retryAfterMs, `HTTP ${response.status}`, this.#clock());
       this.grader.observe({ roundTripMs, outcome: 'reject', at: new Date(this.#clock()) });
@@ -418,9 +319,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
       contractSize: null,
       expiry: null,
       precision: {
-        // A TICK, not a decimal count — see `market.ts`. Binance publishes the
-        // tick directly, which is the only reason a count model ever looked
-        // adequate: it happens to be a power of ten here and is not elsewhere.
         price: readDecimal(priceFilter.tickSize, VENUE.id, 'tickSize'),
         amount: readDecimal(lotSize.stepSize, VENUE.id, 'stepSize'),
       },
@@ -436,21 +334,10 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-
-/** `BTC/USDT` → `BTCUSDT`. The venue's spelling is used when talking TO it, and nowhere else. */
 export function venueSymbolOf(unified: string): string {
   return unified.replace(/[/:]/g, '').toUpperCase();
 }
 
-/**
- * Wire levels from a delta, kept as strings and kept complete.
- *
- * Zero quantities are PRESERVED here, unlike `readLevels`: in a snapshot a zero
- * level is noise, in a delta it is the only encoding of removal, and dropping
- * one leaves phantom liquidity in the book forever. The tracker validates and
- * canonicalises them.
- */
 function wireLevels(raw: unknown, side: 'bids' | 'asks'): (readonly [string, string])[] {
   if (!Array.isArray(raw)) {
     throw new VenueUnavailableError(VENUE.id, 'malformed', `depthUpdate ${side} is not an array`);
@@ -459,21 +346,12 @@ function wireLevels(raw: unknown, side: 'bids' | 'asks'): (readonly [string, str
     if (!Array.isArray(level) || level.length < 2) {
       throw new VenueUnavailableError(VENUE.id, 'malformed', `depthUpdate ${side} carries a malformed level`);
     }
-    // Read them to prove they are decimal strings, then emit the canonical form.
     const price = readDecimal(level[0], VENUE.id, `${side}.price`);
     const quantity = readDecimal(level[1], VENUE.id, `${side}.quantity`);
     return [formatAmount(price), formatAmount(quantity)] as const;
   });
 }
 
-/**
- * `Retry-After` → ms, with a floor.
- *
- * The floor is the point: a venue that answers 429 with no header, or with a
- * header we cannot parse, has still told us to stop. Defaulting to zero would
- * mean the backoff we just set expires immediately and we go straight back into
- * the limit that produced it.
- */
 export function retryAfterFrom(header: string | null, fallbackMs = 60_000): number {
   if (!header) return fallbackMs;
   const seconds = Number(header.trim());

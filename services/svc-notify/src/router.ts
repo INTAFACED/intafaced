@@ -11,7 +11,11 @@ import { guestNotificationsRouter } from './guests/router.js';
 import { guestVerificationRouter } from './guests/verification-router.js';
 import { supportChartsRouter } from './alerts/support-charts-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
+import { securityPageRouter, type SecurityPageDeps } from './security-page/router.js';
+import { MemorySecurityCheckBook } from './security-page/book.js';
 import { navMetricsRouter } from './nav-metrics/router.js';
+import { telegramRouter } from './telegram/router.js';
+import type { TelegramDesk } from './telegram/desk.js';
 import { reconAlertFeedRouter } from './reconciliation-alert-feed/router.js';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import type { NavMetricStore } from './nav-metrics/counts.js';
@@ -55,6 +59,8 @@ import {
   isSourcedAlertKind,
   isUnpublishedAlertKind,
   type PriceAlert,
+  type AlertMarketKind,
+  alertMarketOf,
 } from './alerts/types.js';
 import { describeChannelsPolicy } from './channels-policy.js';
 import { pushKeyPolicy } from './push-key.js';
@@ -81,7 +87,7 @@ import { CategoryPrefError } from './preferences/categories.js';
 import { QuietHoursError } from './preferences/quiet-hours.js';
 import { RecentDeliveriesError } from './preferences/recent.js';
 import { NoticeError, NOTICES_LIST_LIMIT_MAX } from './notices/board.js';
-import { OpsConfigError } from './ops-config/four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError } from './ops-config/four-eyes.js';
 import { RecipientHealthError } from './recipient-health.js';
 import { CONTACT_CHANNELS } from './ops-config/contact-policy.js';
 import {
@@ -269,13 +275,10 @@ async function loadOperatorDeliveries(notify: NotifyService, limit: number | und
   }
 }
 
-/** The answer when this deployment has no alert service at all. */
 const NO_ALERT_SERVICE = { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' } as const;
 
-/** The refusals an edit or pause can raise, as tRPC errors. Anything else is not ours to hide. */
 function alertManagerError(err: unknown): unknown {
   if (err instanceof TRPCError) return err;
-  // A value the caller sent that the alert cannot hold (a side on a kind that watches the mark): theirs to fix, named by code.
   if (err instanceof AlertValidationError) {
     return new TRPCError({ code: 'BAD_REQUEST', message: `${err.code}: ${err.message}`, cause: err });
   }
@@ -311,6 +314,7 @@ function priceAlertToWire(row: PriceAlert) {
     id: row.id,
     userId: row.userId,
     marketId: row.marketId,
+    market: alertMarketOf(row),
     kind: row.kind,
     direction: row.direction,
     targetPrice: row.targetPrice,
@@ -333,19 +337,13 @@ function priceAlertToWire(row: PriceAlert) {
   };
 }
 
-/**
- * @param alerts Optional v22.alerts MVP service. When absent, alert procedures
- * refuse with a clear shape rather than inventing a silent empty list that
- * pretends the feature is live.
- * @param loadVenueIncident Matching halt / incident-silence truth. Default is
- * unwired — `ok` is process liveness, never an invented all-clear.
- */
-/** The owner values store, or a typed refusal while this process has none wired. */
 function ownerValuesOrRefuse(alerts: AlertService | undefined): AlertOwnerValues {
   const values = alerts?.ownerValuesStore();
   if (!values) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.alert_owner_values_unwired' });
   return values;
 }
+
+const opsConfigProposalOutput = proposalOutput.extend({ actionType: z.literal(OPS_CONFIG_ACTION) });
 
 export function createNotifyRouter(
   notify: NotifyService,
@@ -361,8 +359,12 @@ export function createNotifyRouter(
     store: new MemoryReconAlertFeedStore(),
     attached: () => false,
   },
+  telegram?: TelegramDesk,
+  securityPage: SecurityPageDeps = { book: new MemorySecurityCheckBook(), on: false },
 ) {
   return router({
+    securityPage: securityPageRouter(securityPage),
+    telegram: telegramRouter(telegram),
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),
     guestVerification: guestVerificationRouter(verifications),
@@ -427,41 +429,14 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Fan-out mountain vs §13 socket honesty (D26-P1-O5).
-       *
-       * Static board — integrators read this before wiring UI. Does not reflect
-       * runtime credentials; use `channels` for configured vs unprobed.
-       */
       channelsPolicy: publicProcedure.query(() => describeChannelsPolicy()),
 
-      /**
-       * The push gateway's public application key, which a browser needs to create a device subscription
-       * (HM-notifications-02). Public by design; null with `notify.push_key_unset` until the owner configures push
-       * delivery (key, gateway URL and token), so the app shows the permission state and never registers a device that
-       * nothing could reach.
-       */
       pushKey: mountRecord(NOTIFY_PUSH_KEY, () => pushKeyPolicy(process.env), notifyRefusal),
 
-      /**
-       * v22.alerts refuse honesty — price watch core, unpublished kinds, dark marks.
-       *
-       * Static board — integrators read this before wiring watch UI. Does not
-       * reflect runtime mark wiring; use `alerts` / `evaluateAlert` for that.
-       */
       alertsPolicy: publicProcedure.query(() => describeAlertsPolicy()),
 
-      /**
-       * Notification centre owner values — page size, unread cap, retention.
-       * Blank values report unset with their typed code; nothing is defaulted.
-       */
-      // Its answer is the record's; any input is still taken as before (the wire replay holds that), since the call reads none.
       inboxPolicy: publicProcedure.output(NOTIFY_INBOX_POLICY.output).query(() => describeInboxPolicy(inbox)),
 
-      /**
-       * Public announcement. Real content is not published here.
-       * Caller text is ignored. The slot stays empty.
-       */
       announcement: publicProcedure
         .input(z.object({ text: z.string().max(2000).optional() }).optional())
         .output(noticeWireOutput)
@@ -482,21 +457,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /**
-       * Which channels are configured vs unprobed, and what is missing.
-       *
-       * `requires` names environment variables — an operator instruction in a
-       * user-facing response, deliberately. This platform is run by its owner,
-       * the same person reads both surfaces, and a vaguer answer would send them
-       * into the source to find out which key is absent. It names no provider,
-       * only our own variable names (§0.7).
-       *
-       * `socket` is the Doctrine §13 tracker id for out-of-app channels
-       * (`socket.notify-email|push|sms`). Null for `inapp` — that is the
-       * fan-out mountain (`ops.notifications`), not a credential socket
-       * (D26-P1-O5). Closing a socket needs Class X credentials; refusing
-       * when unset is the honest state, not a half-built channel.
-       */
       channels: mountRecord(
         NOTIFY_CHANNELS,
         () =>
@@ -524,14 +484,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Register an address and send it a confirmation code.
-       *
-       * The outcome is reported, never smoothed over. `refused` with
-       * `channel.not_configured` means the owner has not obtained credentials
-       * for this channel and the address will stay unconfirmed — the truth, and
-       * infinitely better than a green tick over silence.
-       */
       registerTarget: mountRecord(
         NOTIFY_REGISTER_TARGET,
         async ({ ctx, input }) => {
@@ -551,11 +503,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Confirm an address. Wrong, expired and already-spent codes are one
-       * answer (`verified: false`, `code: null`). Rate limit is a named refuse
-       * code so the client can render "try later" without inventing copy.
-       */
       verifyTarget: mountRecord(
         NOTIFY_VERIFY_TARGET,
         async ({ ctx, input }) => {
@@ -573,26 +520,12 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * What actually happened to one of the caller's notifications, per channel.
-       *
-       * An id the caller does not own returns an empty list rather than an
-       * error, because an error distinguishing "not yours" from "no such row"
-       * tells a stranger which notification ids exist.
-       */
       deliveries: mountRecord(
         NOTIFY_DELIVERIES,
         async ({ ctx, input }) => (await notify.deliveriesFor(ctx.principal.userId, input.notificationId)).map(deliveryToWire),
         notifyRefusal,
       ),
 
-      /**
-       * Operator delivery-outcomes view (`ops.notifications` residual).
-       *
-       * Cross-user newest-first. `admin:read` only — never `notify:read`, which
-       * is self-scoped. `accepted` ≠ end-device delivered (mountain honesty).
-       * Bound limit (max 200). Omit is not 50. Canonical door: `notify.ops.deliveries`.
-       */
       operatorDeliveries: mountRecord(
         NOTIFY_OPERATOR_DELIVERIES,
         async ({ input }) => loadOperatorDeliveries(notify, input?.limit, input?.status),
@@ -625,10 +558,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /**
-       * Alert engine and delivery health (C-ops-01; J-charts-desk-18 #3 #4), `admin:read` only: the sweep's last pass and
-       * its lag, firings today by kind, alert deliveries today by channel and status, and the open alert count. Read only.
-       */
       opsAlertEngineHealth: scopedProcedure('admin:read', { module: 'notify' }).query(async () => {
         if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.alert_ops_unwired' });
         try {
@@ -641,10 +570,6 @@ export function createNotifyRouter(
         }
       }),
 
-      /**
-       * The alert owner values (J-charts-desk-18 #5 #6): the price-alert quota per plan and the trigger-log retention, where
-       * each comes from, who set it and when. `get` is admin:read; `set` is admin:write, one value per write with a reason.
-       */
       opsAlertOwnerValues: router({
         get: scopedProcedure('admin:read', { module: 'notify' }).query(async ({ ctx }) => ownerValuesOrRefuse(alerts).get(ctx.principal)),
         set: scopedProcedure('admin:write', { module: 'notify' })
@@ -702,12 +627,6 @@ export function createNotifyRouter(
         )
         .query(() => providerHealth(process.env)),
 
-      /**
-       * Recipients by state (active, unconfirmed, quarantined), addresses masked.
-       * `thresholdCode` is `notify.quarantine_threshold_unset` until the owner sets
-       * the count: nothing is quarantined meanwhile and the page says so. Page size
-       * is owner-published like the deliveries list: omit refuses.
-       */
       operatorRecipients: mountRecord(
         NOTIFY_OPERATOR_RECIPIENTS,
         async ({ input }) => {
@@ -725,7 +644,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** Lift a quarantine. Reason required; `reasonId` makes a replay a no-op; audited. */
       operatorReleaseRecipient: mountRecord(
         NOTIFY_OPERATOR_RELEASE_RECIPIENT,
         async ({ ctx, input }) => {
@@ -745,7 +663,6 @@ export function createNotifyRouter(
           .query(async ({ input }) => loadOperatorDeliveries(notify, input?.limit, input?.status)),
       }),
 
-      /** Out-of-app mute prefs. Critical severity never respects mute (dispatch law). */
       mutePrefs: mountRecord(NOTIFY_MUTE_PREFS, async ({ ctx }) => notify.listMutePrefs(ctx.principal.userId), notifyRefusal),
 
       setMute: mountRecord(
@@ -757,10 +674,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Per-topic out-of-app choices. Inbox is always enabled. Unset means enabled.
-       * `configured` is the channel credential fact, not the person's choice.
-       */
       topicPrefs: scopedProcedure('notify:read', { module: 'notify' })
         .output(z.array(topicPrefOutput))
         .query(async ({ ctx }) => {
@@ -791,10 +704,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /**
-       * The category-by-channel grid. `security` and the inbox are locked on.
-       * `notConnected` names the delivery vendor a switched-off channel is missing.
-       */
       categoryPrefs: mountRecord(
         NOTIFY_CATEGORY_PREFS,
         async ({ ctx }) => {
@@ -804,7 +713,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** A write to a locked cell stores nothing and answers `locked: true`. */
       setCategoryPref: mountRecord(
         NOTIFY_SET_CATEGORY_PREF,
         async ({ ctx, input }) => {
@@ -851,10 +759,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /**
-       * One page of this account's finished deliveries, newest first.
-       * Limit above {@link RECENT_DELIVERIES_LIMIT_MAX} is clamped to that constant.
-       */
       recentDeliveries: scopedProcedure('notify:read', { module: 'notify' })
         .input(
           z.object({
@@ -881,7 +785,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Published notices only. Signed-out callers can read this. Drafts are absent. */
       notices: mountRecord(
         NOTIFY_NOTICES,
         async ({ input }) => {
@@ -901,10 +804,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Who a notice can be for: `everyone` (the public board) and each member audience, with whether its membership can
-       * be read here. `p2p-merchants` is unavailable while P2P_URL is unset.
-       */
       noticeAudiences: mountRecord(
         NOTIFY_NOTICE_AUDIENCES,
         () => {
@@ -914,10 +813,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Open announcements for the member audiences the signed-in account is in (P2P merchants), newest first. Not one of
-       * them: an empty list. Membership that cannot be read refuses `notify.notice_audience_unavailable`.
-       */
       memberNotices: scopedProcedure('notify:read', { module: 'notify' })
         .input(z.object({ limit: z.number().int().min(1) }))
         .output(z.array(noticeWireOutput))
@@ -943,10 +838,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Published changelog entries, newest first, optionally one area or breaking
-       * entries only. Signed-out. An entry with no release date reads `releaseOn: null`.
-       */
       changelog: mountRecord(
         NOTIFY_CHANGELOG,
         async ({ input }) => {
@@ -967,11 +858,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Advance notice. Breaking entries whose release date has not passed, soonest
-       * first (an entry with no date is never listed), and every endpoint a published
-       * entry retires. Signed-out.
-       */
       upcomingChanges: mountRecord(
         NOTIFY_UPCOMING_CHANGES,
         async ({ input }) => {
@@ -982,7 +868,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** Open published incidents and maintenance windows. Signed-out. */
       noticeStatus: mountRecord(
         NOTIFY_NOTICE_STATUS,
         async () => {
@@ -993,18 +878,11 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** Maintenance windows that name a market and have not ended, for svc-trade's lifecycle read (J-cex-spot-14 #5). Signed-out. */
       marketMaintenance: publicProcedure.output(marketMaintenanceReadSchema).query(async () => {
-        // No board wired: refuse, so the lifecycle read says unavailable rather than claiming no maintenance.
         if (!notify.notices) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.notices_unavailable' });
         return notify.notices.marketMaintenance();
       }),
 
-      /**
-       * Open funding incidents and maintenance for one asset on one network, for
-       * the deposit and withdraw banners. Signed-out. Another network of the same
-       * asset is not included. Each incident carries its newest entry and phase.
-       */
       fundingNotices: mountRecord(
         NOTIFY_FUNDING_NOTICES,
         async ({ input }) => {
@@ -1019,11 +897,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Machine-readable status. Signed-out. A component nothing measures reads
-       * `unknown`. History is incident minutes per day with no uptime percentage.
-       * `days` above the feed maximum is clamped to it.
-       */
       statusFeed: mountRecord(
         NOTIFY_STATUS_FEED,
         async ({ input }) => {
@@ -1046,10 +919,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * The founders' notice desk: drafts and published notices, newest written first, with the incident fields and the
-       * author. Drafts never leave this door; the signed-out reads list published rows only.
-       */
       operatorNotices: mountRecord(
         NOTIFY_OPERATOR_NOTICES,
         async ({ input }) => {
@@ -1066,7 +935,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** What identity's approval for one draft's publish has to carry: action, target, version and payload hash. */
       noticeProposal: mountRecord(
         NOTIFY_NOTICE_PROPOSAL,
         async ({ input }) => {
@@ -1093,22 +961,15 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Owner channel settings (I-order-01). Whether each out-of-app channel has
-       * credentials (never the credentials), the owner's on/off switch and the
-       * adapter name. A channel with no credentials stays `unconfigured`: a switch
-       * cannot make it send.
-       */
       channelSettings: mountRecord(
         NOTIFY_CHANNEL_SETTINGS,
         async () => (notify.channelSettings ? [...(await notify.channelSettings.get())] : typedUnavailable('channel_settings')),
         notifyRefusal,
       ),
 
-      /** The hash, target and version the second person's approval has to carry for this exact change. */
       channelSettingProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object({ channel: outOfAppChannelSchema, enabled: z.boolean(), adapter: z.string().max(64).nullable().optional() }))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.channelSettings) return typedUnavailable('channel_settings');
           try {
@@ -1118,7 +979,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Switch a channel and name its adapter. Needs an approval from a different person. */
       setChannelSettings: scopedProcedure('admin:write', { module: 'notify' })
         .input(
           z.object({
@@ -1138,18 +998,13 @@ export function createNotifyRouter(
           }
         }),
 
-      /**
-       * Genuine-communication policy (BK-safe-02): official domains, the never-ask
-       * statement, our contact channels, SMS links and where to report phishing.
-       * Signed-out. Before the owner publishes one it reads `not_published`.
-       */
       contactPolicy: publicProcedure
         .output(contactPolicyOutput)
         .query(async () => (notify.contactPolicy ? await notify.contactPolicy.current() : typedUnavailable('contact_policy'))),
 
       contactPolicyProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(contactPolicyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.contactPolicy) return typedUnavailable('contact_policy');
           try {
@@ -1159,7 +1014,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Publish a new version. Every field is required; needs an approval from a different person. */
       publishContactPolicy: scopedProcedure('admin:write', { module: 'notify' })
         .input(z.object({ ...contactPolicyInput, ...approvalInput }))
         .output(contactPolicyOutput)
@@ -1172,7 +1026,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Identity message templates: the newest version of each key and the fields it may use. */
       templates: mountRecord(
         NOTIFY_TEMPLATES,
         async () => (notify.templates ? [...(await notify.templates.list())] : typedUnavailable('templates')),
@@ -1209,7 +1062,7 @@ export function createNotifyRouter(
 
       templateProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(templateCopyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {
@@ -1219,7 +1072,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Save a new version. Unknown fields are refused here; needs an approval from a different person. */
       setTemplate: scopedProcedure('admin:write', { module: 'notify' })
         .input(z.object({ ...templateCopyInput, ...approvalInput }))
         .output(templateOutput)
@@ -1232,7 +1084,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Render a saved version with TEST sample values (and any values the caller supplies). */
       previewTemplate: scopedProcedure('admin:read', { module: 'notify' })
         .input(
           z.object({
@@ -1251,7 +1102,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /** Send the newest version, filled with TEST values, to the caller's own confirmed address. There is no address field. */
       testSendTemplate: scopedProcedure('admin:write', { module: 'notify' })
         .input(z.object({ key: z.string().min(1).max(64), channel: outOfAppChannelSchema, clientRequestId: z.string().min(1).max(128) }))
         .output(
@@ -1270,21 +1120,6 @@ export function createNotifyRouter(
           }
         }),
 
-      /**
-       * v22.alerts — sourced-mark watchlists (price, funding, liquidation
-       * proximity, whale flow).
-       *
-       * The user surface is create / list / cancel / evaluate. Sweep still
-       * runs (`AlertService.evaluateDueAlerts` in `index.ts`). `evaluateAlert`
-       * is the public door that must refuse dark/missing marks by name.
-       *
-       * `evaluation` rides with the list rather than sitting behind its own
-       * procedure: a client cannot render somebody's watchlist without also
-       * receiving the fact that no watch on it can currently cross.
-       *
-       * Whale create stores; evaluate refuses `alerts.whale_mark_dark` without
-       * a flow mark (a live price is not a volume). Intelligence stays unpublished.
-       */
       alerts: mountRecord(
         NOTIFY_ALERTS,
         async ({ ctx, input }) => {
@@ -1346,10 +1181,17 @@ export function createNotifyRouter(
               throw err;
             }
           }
+          const named: { marketId: string; marketKind: AlertMarketKind } | undefined =
+            'market' in input && input.market
+              ? input.market.kind === 'venue'
+                ? { marketId: input.market.symbol, marketKind: 'venue' }
+                : { marketId: input.market.marketId, marketKind: 'ours' }
+              : 'marketId' in input && input.marketId !== undefined
+                ? { marketId: input.marketId, marketKind: 'ours' }
+                : undefined;
           const priceAlert =
             (input.kind === undefined || input.kind === 'price') &&
-            'marketId' in input &&
-            input.marketId !== undefined &&
+            named !== undefined &&
             'direction' in input &&
             input.direction !== undefined;
           const refuseUnpublishedPortfolio: () => never = () => {
@@ -1360,11 +1202,11 @@ export function createNotifyRouter(
           };
           if (
             !priceAlert &&
-            (!('marketId' in input) || input.marketId === undefined || input.direction === undefined || input.targetPrice === undefined)
+            (named === undefined || !('direction' in input) || input.direction === undefined || input.targetPrice === undefined)
           ) {
             refuseUnpublishedPortfolio();
           }
-          if (!('marketId' in input) || input.marketId === undefined || input.direction === undefined) {
+          if (named === undefined || !('direction' in input) || input.direction === undefined) {
             refuseUnpublishedPortfolio();
           }
           const kind = priceAlert ? 'price' : input.kind;
@@ -1387,13 +1229,13 @@ export function createNotifyRouter(
               webhookUrl?: string;
             };
             const condition = extras.condition;
-            // A named condition and a direction that disagree is a bad request, never a guess. `crossing` has no direction.
             if (condition && condition !== 'crossing' && directionOfCondition(condition) !== input.direction) {
               throw new TRPCError({ code: 'BAD_REQUEST', message: 'alert.invalid_direction: condition and direction disagree' });
             }
             const row = await alerts.create({
               userId: ctx.principal.userId,
-              marketId: input.marketId,
+              marketId: named.marketId,
+              ...(named.marketKind === 'venue' ? { marketKind: 'venue' as const } : {}),
               kind,
               direction: input.direction,
               targetPrice: 'targetPrice' in input ? input.targetPrice : undefined,
@@ -1409,7 +1251,12 @@ export function createNotifyRouter(
             });
             return {
               alert: priceAlertToWire(row),
-              evaluation: kind === 'whale' ? alerts.whaleEvaluationStatus() : alerts.evaluationStatus(),
+              evaluation:
+                kind === 'whale'
+                  ? alerts.whaleEvaluationStatus()
+                  : named.marketKind === 'venue'
+                    ? alerts.venueEvaluationStatus()
+                    : alerts.evaluationStatus(),
             };
           } catch (err) {
             if (err instanceof NotifyPriceUnsetError) {
@@ -1421,7 +1268,6 @@ export function createNotifyRouter(
             }
             if (err instanceof AlertLimitError) {
               throw new TRPCError({
-                // A blank owner setting is a precondition; a value outside a set one is the caller's to fix.
                 code: err.code.startsWith('notify.') || err.code === 'alert.quota_reached' ? 'PRECONDITION_FAILED' : 'BAD_REQUEST',
                 message: err.message,
                 cause: err,
@@ -1431,7 +1277,6 @@ export function createNotifyRouter(
               throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.code}: ${err.message}`, cause: err });
             }
             if (err instanceof AlertWebhookError) {
-              // A blank owner setting is a precondition; a URL the policy refuses is the caller's to fix.
               throw new TRPCError({
                 code: err.code.startsWith('notify.') ? 'PRECONDITION_FAILED' : 'BAD_REQUEST',
                 message: err.message,
@@ -1444,10 +1289,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * The owner's alert webhook policy as the alerts page publishes it (J-charts-desk-10 #4): the ports a webhook may use and the
-       * resend schedule. Either blank is `null`, and the page says what that means: no webhook can be saved, or nothing is resent.
-       */
       alertWebhookPolicy: mountRecord(
         NOTIFY_ALERT_WEBHOOK_POLICY,
         () => {
@@ -1461,10 +1302,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * A watchlist alert: the same price rule on each market named, one alert per market, all or none. Held to the price-alert
-       * quota as a whole (a batch that would pass it creates nothing), and checked like a single create in every other way.
-       */
       createAlerts: mountRecord(
         NOTIFY_CREATE_ALERTS,
         async ({ ctx, input }) => {
@@ -1495,12 +1332,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * A watchlist alert (J-charts-desk-09 #7): one price rule on every market of one of the person's watchlists, read from
-       * identity. One price alert per market is stored with the rule, all or none, under the price-alert quota; each sweep then
-       * adds an alert for a market added to the list since. Refuses `identity.watchlists_unavailable` when identity gives no
-       * answer and `alert.watchlist_not_found` for a list the person does not have: never an empty list standing in for either.
-       */
       createWatchlistAlert: mountRecord(
         NOTIFY_CREATE_WATCHLIST_ALERT,
         async ({ ctx, input }) => {
@@ -1516,21 +1347,18 @@ export function createNotifyRouter(
                 cause: err,
               });
             }
-            // Named by code (`alert.invalid_market: …`), so the page can say which refusal it was.
             throw alertManagerError(err);
           }
         },
         notifyRefusal,
       ),
 
-      /** The person's watchlist alerts, newest first, each with the markets it covers and why its last sweep added nothing. */
       watchlistAlerts: mountRecord(
         NOTIFY_WATCHLIST_ALERTS,
         async ({ ctx }) => ({ items: watchRules ? (await watchRules.list(ctx.principal.userId)).map(watchRuleToWire) : [] }),
         notifyRefusal,
       ),
 
-      /** Stop following a list. The alerts it made stay, each managed on its own. Stopping twice is harmless. */
       stopWatchlistAlert: mountRecord(
         NOTIFY_STOP_WATCHLIST_ALERT,
         async ({ ctx, input }) => {
@@ -1551,10 +1379,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Change an alert that is active or stopped. Only what is sent changes; `null` clears a name, message or expiry. Checked as a
-       * create is: a blank owner setting refuses, a value outside a set one is a bad request. Nothing is written on a refusal.
-       */
       updateAlert: mountRecord(
         NOTIFY_UPDATE_ALERT,
         async ({ ctx, input }) => {
@@ -1579,7 +1403,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** Pause (`active: false`) an active alert or resume a stopped one. Repeating it is harmless: the alert is returned as it is. */
       setAlertActive: mountRecord(
         NOTIFY_SET_ALERT_ACTIVE,
         async ({ ctx, input }) => {
@@ -1596,7 +1419,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** How many price alerts the person holds open and the cap the owner set. `max: null` is a blank setting: creates refuse. */
       alertQuota: mountRecord(
         NOTIFY_ALERT_QUOTA,
         async ({ ctx }) => {
@@ -1606,10 +1428,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * The person's trigger log: each time an alert fired and the mark that fired it, newest first. The owner sets how long
-       * rows are kept; blank refuses `notify.alert_trigger_log_retention_unset` rather than answering an empty list.
-       */
       alertTriggers: mountRecord(
         NOTIFY_ALERT_TRIGGERS,
         async ({ ctx, input }) => {
@@ -1651,7 +1469,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /** Delete an alert whatever its state. Deleting one that is already gone answers `deleted: false`. */
       deleteAlert: mountRecord(
         NOTIFY_DELETE_ALERT,
         async ({ ctx, input }) => {
@@ -1661,10 +1478,6 @@ export function createNotifyRouter(
         notifyRefusal,
       ),
 
-      /**
-       * Condition eval against the sourced mark. Dark / missing MarkSource
-       * refuses `alert.price_unavailable` and never returns fired as live.
-       */
       evaluateAlert: mountRecord(
         NOTIFY_EVALUATE_ALERT,
         async ({ ctx, input }) => {

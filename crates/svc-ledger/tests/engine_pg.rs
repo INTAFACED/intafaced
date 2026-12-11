@@ -52,7 +52,6 @@ static FIXTURE: LazyLock<Json> =
 const CHECK_VIOLATION: &str = "23514";
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// A recorded post, read as the door hands it to the engine.
 fn request(name: &str) -> PostRequest {
     let body = FIXTURE
         .get("posts")
@@ -61,7 +60,6 @@ fn request(name: &str) -> PostRequest {
     read_post(body).unwrap()
 }
 
-/// A recorded account.
 fn account(name: &str) -> AccountRef {
     let a = FIXTURE
         .get("accounts")
@@ -88,15 +86,13 @@ fn options(conflict: Conflict) -> EngineOptions {
     }
 }
 
-/// A migrated book and the engine over it (`new PostgresLedger(db.sql)`).
 struct Book {
     db: TestDb,
     store: Store,
 }
 
 fn book() -> Option<Book> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     let store = db::open(&db.url, "svc-ledger", 10, false).unwrap();
     Some(Book { db, store })
 }
@@ -114,7 +110,6 @@ impl Book {
         })
     }
 
-    /// `engine.post(request)`: refuse mode, as the default engine is built.
     fn post_req(&self, r: &PostRequest) -> Result<Posted, Failure> {
         self.post_as(r, Conflict::Refuse, &mut Vec::new())
     }
@@ -123,7 +118,6 @@ impl Book {
         self.post_req(&request(name))
     }
 
-    /// `engine.post` where any error counts (`rejects.toBeTruthy()`): a refusal or a store error.
     fn post_fails(&self, name: &str) -> bool {
         engine::post(
             self.store.pool().unwrap(),
@@ -134,7 +128,6 @@ impl Book {
         .is_err()
     }
 
-    /// `formatAmount((await engine.balance(ref)).amount)`.
     fn bal(&self, name: &str) -> String {
         let a = account(name);
         let (_, amount) = with_client(self.store.pool().unwrap(), |c| {
@@ -185,7 +178,6 @@ fn insufficient(r: Result<Posted, Failure>) {
     }
 }
 
-/// The SQLSTATE and constraint a statement was refused with.
 fn refused(r: Result<u64, postgres::Error>) -> (String, String) {
     let e = r.expect_err("the database accepted it");
     let db = e
@@ -215,8 +207,6 @@ fn leg(account: &AccountRef, direction: Direction, amount: &str) -> Entry {
     }
 }
 
-// ── ledger/postgres-ledger.test.ts: "svc-ledger — database-level guarantees" ─────────────────────────────────────────
-
 const PL_USER: &str = "99999999-9999-4999-8999-999999999999";
 
 #[test]
@@ -233,6 +223,7 @@ fn an_unbalanced_post_is_refused_before_any_row_is_written() {
         ],
         meta: None,
         correlation_id: None,
+        signed_at_s: None,
     };
     assert_eq!(code(&b.post_req(&r).unwrap_err()), errors::UNBALANCED);
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
@@ -242,7 +233,6 @@ fn an_unbalanced_post_is_refused_before_any_row_is_written() {
 #[test]
 fn a_number_amount_never_reaches_the_book() {
     let Some(b) = book() else { return };
-    // The engine takes scaled integers only; a number can arrive only on the wire, and is refused there.
     let body = json::parse(&format!(
         r#"{{"idempotencyKey":"js-number-engine-1","module":"test","reason":"number-amount","entries":[{{"account":{{"ownerType":"user","ownerId":"{PL_USER}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":10}},{{"account":{{"ownerType":"user","ownerId":"{PL_USER}","assetId":"USDT","kind":"available"}},"direction":"credit","amount":10}}]}}"#
     ))
@@ -252,7 +242,7 @@ fn a_number_amount_never_reaches_the_book() {
         "a number amount is not read as money"
     );
     let posting = support::idle_posting();
-    let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body);
+    let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body, None);
     assert!(out.is_err(), "{out:?}");
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
 }
@@ -387,7 +377,6 @@ fn fifty_concurrent_posts_serialise_without_drift_or_a_broken_chain() {
     }
     assert_eq!(b.bal("pl.usdt"), "9500");
     assert!(b.balances_ok());
-    // Concurrency must not fork the chain.
     assert_eq!(b.chain(), Chain::Ok { length: 51 });
 }
 
@@ -448,18 +437,14 @@ fn detect_mode_answers_a_different_body_with_the_original_and_reports_it() {
             reason: other.reason.clone(),
         }]
     );
-    // The same body is a plain retry: nothing reported.
     b.post_as(&request("pl.detect.first"), Conflict::Detect, &mut seen)
         .unwrap();
     assert_eq!(seen.len(), 1);
-    // The default engine (the spec) refuses.
     assert_eq!(
         code(&b.post_req(&other).unwrap_err()),
         errors::IDEMPOTENCY_CONFLICT
     );
 }
-
-// ── ledger/bank-transfer-reversal.pg.test.ts ─────────────────────────────────────────────────────────────────────────
 
 fn reverses_a_posted_send_once(b: &Book) {
     b.post("btr.deposit").unwrap();
@@ -481,14 +466,11 @@ fn a_reversal_the_recipient_can_no_longer_fund_is_refused_and_moves_nothing() {
     let Some(b) = book() else { return };
     reverses_a_posted_send_once(&b);
     b.post("btr.t2").unwrap();
-    // The recipient spends 30 of it, so the whole 50 can no longer come back.
     b.post("btr.t3").unwrap();
     insufficient(b.post("btr.reverse.t2"));
     assert_eq!(b.bal("btr.from"), "980");
     assert_eq!(b.bal("btr.to"), "20");
 }
-
-// ── ledger/futures-order-margin.pg.test.ts ───────────────────────────────────────────────────────────────────────────
 
 fn holds_applies_a_fill_and_posts_each_key_once(b: &Book) {
     b.post("fom.deposit").unwrap();
@@ -519,8 +501,6 @@ fn order_margin_refuses_a_release_or_fill_past_what_the_one_order_holds() {
     assert_eq!(b.bal("fom.position.2"), "0");
     assert_eq!(b.bal("fom.available"), "250");
 }
-
-// ── ledger/merchant-proceeds.pg.test.ts ──────────────────────────────────────────────────────────────────────────────
 
 const MERCHANT: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const MERCHANT_OWNER: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -582,8 +562,6 @@ fn merchant_proceeds_upserts_a_module_row_and_refuses_a_debit_past_zero() {
     assert_eq!(b.bal("mp.proceeds"), "97.5");
 }
 
-// ── ledger/pay-received-hold.pg.test.ts ──────────────────────────────────────────────────────────────────────────────
-
 fn holds_releases_once_and_refuses_a_return_after_the_release(b: &Book) {
     b.post("prh.deposit").unwrap();
     b.post("prh.hold.h1").unwrap();
@@ -616,8 +594,6 @@ fn a_received_hold_returns_to_the_payer_once_and_never_draws_on_another_hold() {
     assert_eq!(b.bal("prh.held.h2"), "0");
     assert_eq!(b.bal("prh.recipient"), "800");
 }
-
-// ── ledger/staff-hold.pg.test.ts ─────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_staff_hold_of_40_releases_15_and_confirms_the_remaining_25_once() {
@@ -675,8 +651,6 @@ fn one_staff_hold_never_draws_on_another() {
     assert_eq!(b.bal("sh.c.available"), "85");
 }
 
-// ── ledger/tx-hash-bind.test.ts ──────────────────────────────────────────────────────────────────────────────────────
-
 const THB_USER: &str = "99999999-9999-4999-8999-999999999999";
 
 fn broken_at(c: Chain, id: &str) {
@@ -707,8 +681,6 @@ fn a_rewritten_key_is_refused_and_the_original_key_does_not_post_again() {
     assert_eq!(b.bal("thb.usdt"), "10");
     assert!(b.chain().ok());
 
-    // A role that can disable the trigger can change the key. The stored hash covered the original key, so the chain
-    // must not stay green.
     c.batch_execute(
         "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
          ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;",
@@ -721,13 +693,11 @@ fn a_rewritten_key_is_refused_and_the_original_key_does_not_post_again() {
     .unwrap();
     broken_at(b.chain(), &first.id);
 
-    // The column no longer holds the original key. The claim still does, so this post must not move the balance again.
     assert!(b.post_fails("thb.bind-1"));
     assert_eq!(b.bal("thb.usdt"), "10");
     assert_eq!(b.tx_count(), 1);
 }
 
-/// `legacyShortDigest`: the row's digest with the key left out, the hash a post before the bind stored.
 fn legacy_short_digest(c: &mut Client, tx_id: &str) -> String {
     let tx = c
         .query_one(
@@ -803,7 +773,6 @@ fn a_legacy_short_digest_does_not_launder_a_rewritten_key() {
     assert_eq!(b.tx_count(), 1);
 }
 
-/// A database migrated as one was before the bind (every file before `0018`).
 fn historical_book() -> Option<Book> {
     let db = TestDb::new()?;
     let prior: Vec<(&str, &str)> = FILES
@@ -816,7 +785,6 @@ fn historical_book() -> Option<Book> {
     Some(Book { db, store })
 }
 
-/// `read0016()`: the claim-bind step (`0018`) with the request digest column (`0021`), run as the TypeScript runs them.
 fn bind_step(b: &Book) {
     let up = |prefix: &str| {
         FILES
@@ -830,7 +798,6 @@ fn bind_step(b: &Book) {
         .unwrap();
 }
 
-/// `insertHistoricalDeposit`: a 10 USDT deposit whose stored hash never covered the key, and its `0015` claim.
 fn insert_historical_deposit(b: &Book, rail_ref: &str) -> (String, String, String) {
     let key = format!("deposit:test:{rail_ref}");
     let mut c = b.sql();
@@ -849,7 +816,7 @@ fn insert_historical_deposit(b: &Book, rail_ref: &str) -> (String, String, Strin
         .query_one("SELECT gen_random_uuid()::text", &[])
         .unwrap()
         .get(0);
-    let posted_at_ms = 1_775_131_200_000; // 2026-04-02T12:00:00.000Z
+    let posted_at_ms = 1_775_131_200_000;
     let ten = parse_amount("10").unwrap();
     let entries = [
         HashEntry {
@@ -982,7 +949,6 @@ fn changed_receipt_metadata_is_refused_not_answered_with_bytes_that_contradict_t
         Err(f) => assert_eq!(code(&f), "ledger.posted_claim_mismatch"),
         Ok(t) => panic!("answered: {t:?}"),
     };
-    // `getTxByKey` and `getTx`, as the engine's reads answer them.
     mismatch(
         with_client(b.store.pool().unwrap(), |c| {
             Ok(balances::tx_by_key(c, &tx.idempotency_key))
@@ -1017,7 +983,6 @@ fn a_second_posted_key_for_the_same_journal_movement_is_refused() {
 #[test]
 fn a_chain_tip_whose_hash_matches_but_whose_sequence_does_not_name_the_last_row_is_refused() {
     let Some(b) = book() else { return };
-    // The book the earlier cases of the TypeScript's describe left: two posts.
     b.post("thb.receipt-proof").unwrap();
     b.post("thb.claim-unique").unwrap();
     assert!(b.chain().ok());
@@ -1029,6 +994,104 @@ fn a_chain_tip_whose_hash_matches_but_whose_sequence_does_not_name_the_last_row_
         .batch_execute("UPDATE ledger.chain_tip SET seq = seq - 1 WHERE id = true")
         .unwrap();
     assert!(b.chain().ok());
+}
+
+#[test]
+fn new_posts_write_a_v2_digest_binding_key_and_meta_even_if_claims_are_tampered_too() {
+    let Some(b) = book() else { return };
+    let first = b.post("thb.bind-1").unwrap();
+    assert!(
+        first.hash.starts_with("v2:"),
+        "expected v2 digest prefix, got {}",
+        first.hash
+    );
+    assert_eq!(
+        chain::hash_version(&first.hash),
+        Some(chain::HashVersion::V2)
+    );
+    assert!(b.chain().ok());
+
+    let mut c = b.sql();
+    c.batch_execute(
+        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;
+         ALTER TABLE ledger.ledger_posted_keys DISABLE TRIGGER ledger_posted_keys_immutable;",
+    )
+    .unwrap();
+    c.execute(
+        r#"UPDATE ledger.ledger_tx SET meta = '{"rail":"test","railRef":"tampered"}'::jsonb WHERE id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    c.execute(
+        r#"UPDATE ledger.ledger_posted_keys SET posted_meta = '{"rail":"test","railRef":"tampered"}'::jsonb WHERE tx_id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    broken_at(b.chain(), &first.id);
+
+    c.execute(
+        r#"UPDATE ledger.ledger_tx SET meta = '{"rail":"test","railRef":"bind-1"}'::jsonb WHERE id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    c.execute(
+        r#"UPDATE ledger.ledger_posted_keys SET posted_meta = '{"rail":"test","railRef":"bind-1"}'::jsonb WHERE tx_id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    assert!(b.chain().ok());
+
+    c.execute(
+        "UPDATE ledger.ledger_tx SET idempotency_key = 'deposit:test:tampered-key' WHERE id = $1::text::uuid",
+        &[&first.id],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger.ledger_posted_keys SET idempotency_key = 'deposit:test:tampered-key' WHERE tx_id = $1::text::uuid",
+        &[&first.id],
+    )
+    .unwrap();
+    broken_at(b.chain(), &first.id);
+}
+
+#[test]
+fn historical_v1_journal_chains_compatibly_into_new_v2_posts_and_rejects_unknown_versions() {
+    let Some(b) = historical_book() else { return };
+    let (v1_id, _, v1_hash) = insert_historical_deposit(&b, "bind-hist");
+    bind_step(&b);
+    assert_eq!(chain::hash_version(&v1_hash), Some(chain::HashVersion::V1));
+    assert!(b.chain().ok());
+
+    let v2 = b.post("thb.bind-1").unwrap();
+    assert_eq!(v2.previous_hash.as_deref(), Some(v1_hash.as_str()));
+    assert_eq!(chain::hash_version(&v2.hash), Some(chain::HashVersion::V2));
+    assert!(b.chain().ok());
+
+    let mut c = b.sql();
+    c.batch_execute(
+        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_posted_keys DISABLE TRIGGER ledger_posted_keys_immutable;",
+    )
+    .unwrap();
+    let bogus = format!("v3:{v1_hash}");
+    c.execute(
+        "UPDATE ledger.ledger_tx SET hash = $2 WHERE id = $1::text::uuid",
+        &[&v2.id, &bogus],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger.ledger_posted_keys SET posted_hash = $2 WHERE tx_id = $1::text::uuid",
+        &[&v2.id, &bogus],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger.chain_tip SET hash = $1 WHERE id = true",
+        &[&bogus],
+    )
+    .unwrap();
+    broken_at(b.chain(), &v2.id);
+    assert_ne!(v1_id, v2.id);
 }
 
 #[test]
@@ -1116,5 +1179,36 @@ fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
             Some(&Json::str("10")),
             "available,hold,escrow",
         )
+    );
+}
+
+#[test]
+fn historical_chain_walk_keeps_the_sequence_prefix() {
+    let Some(b) = book() else { return };
+    const CUT: i64 = 1_795_000_000_001;
+    type Clock = fn() -> i64;
+    let posts: [(&str, Clock); 3] = [
+        ("pl.neg.deposit", || CUT - 1),
+        ("pl.ba.deposit", || CUT + 1),
+        ("pl.precision.deposit", || CUT),
+    ];
+    for (name, clock_ms) in posts {
+        engine::post(
+            b.store.pool().unwrap(),
+            &request(name),
+            &EngineOptions {
+                clock_ms,
+                ..options(Conflict::Refuse)
+            },
+            &mut Vec::new(),
+        )
+        .unwrap();
+    }
+
+    assert_eq!(b.chain(), Chain::Ok { length: 3 });
+    let cutoff = service_kit::time::Instant(CUT).iso();
+    assert_eq!(
+        reconcile::verify_chain(&mut b.sql(), 1000, Some(&cutoff)).unwrap(),
+        Chain::Ok { length: 1 },
     );
 }

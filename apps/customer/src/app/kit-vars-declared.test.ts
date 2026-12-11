@@ -1,0 +1,39 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, '..');
+const ui = join(here, '../../../../packages/ui/src');
+const NOT_LOADED = new Set([join(ui, 'tokens.css')]);
+
+const KIT_NAME = /--(?:if|lit)-[\w-]+/;
+const DECLARED = new RegExp(`(${KIT_NAME.source})['"]?\\s*:|setProperty\\(\\s*['"](${KIT_NAME.source})['"]`, 'g');
+const READ = new RegExp(`(?:var\\(\\s*|\\()(${KIT_NAME.source})\\s*[,)]`, 'g');
+
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : files(path);
+    return /\.(css|tsx?)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && !NOT_LOADED.has(path) ? [path] : [];
+  });
+}
+
+function undeclaredKitReads(sources: Record<string, string>, declaredIn: string[]): string[] {
+  const declared = new Set(declaredIn.flatMap((text) => [...text.matchAll(DECLARED)].map((m) => (m[1] ?? m[2])!)));
+  return Object.entries(sources).flatMap(([file, text]) =>
+    text
+      .split('\n')
+      .flatMap((line, i) => [...line.matchAll(READ)].filter((m) => !declared.has(m[1]!)).map((m) => `${file}:${i + 1} ${m[1]}`)),
+  );
+}
+
+describe('kit token names the customer app reads', () => {
+  it('are each declared by a sheet the app loads or set by code', () => {
+    const appFiles = files(app);
+    const declaredIn = [...appFiles, ...files(ui)].map((path) => readFileSync(path, 'utf8'));
+    const sources = Object.fromEntries(appFiles.map((path) => [relative(app, path), readFileSync(path, 'utf8')]));
+    expect(undeclaredKitReads(sources, declaredIn)).toEqual([]);
+  });
+});

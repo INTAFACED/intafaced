@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// The test-doubles step of the call-records codemod: a test that hands the app an API client of its own (an object with
-// `query` and `mutate`) and reaches code that now calls by record gets that double a `call`, which sends the record's
-// module, path, input and answer schema to the double's own `query` or `mutate`, as the real client's `call` sends them
-// down the same wire. So a double that answers by name answers by record the same way, and one that never answers
-// still never answers. run.mjs runs it with the rest.
-//
-//   node tooling/codemod/call-records/doubles.mjs [--write]
-//
-// Safe to rerun: a double that has `call` is left as it is.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -28,10 +19,6 @@ export const CALL_METHOD = [
   '},',
 ].join('\n');
 
-/**
- * The `call` for a double with only one of `query` and `mutate` (a `useApi` mock that sends only reads, or only writes): it
- * sends a record of that kind to it, and refuses the other kind as the missing method did when the call went by name.
- */
 export function callMethodFor(keys) {
   if (keys.includes('query') && keys.includes('mutate')) return CALL_METHOD;
   const has = keys.includes('query') ? 'query' : 'mutate';
@@ -51,18 +38,18 @@ export function callMethodFor(keys) {
 }
 
 const tracked = (pattern) =>
-  execFileSync('git', ['ls-files', '--', pattern], { cwd: REPO, encoding: 'utf8' })
+  execFileSync('git', ['ls-files', '--', pattern], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter(Boolean)
     .map((f) => join(REPO, f));
 const isTest = (f) => /\.test\.tsx?$/.test(f);
 
-/** The app files that call by record: `api.call(SOME_RECORD, ...)`. */
+export const callsByRecord = (src) => /\.call\(\s*[A-Z][A-Z0-9_]+\b|\bcallAs\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*[A-Z][A-Z0-9_]+\b/.test(src);
+
 function recordCallers(files) {
-  return new Set(files.filter((f) => !isTest(f) && /\.call\(\s*[A-Z][A-Z0-9_]+\b/.test(readFileSync(f, 'utf8'))));
+  return new Set(files.filter((f) => !isTest(f) && callsByRecord(readFileSync(f, 'utf8'))));
 }
 
-/** Whether `file`, following its relative imports (and the modules its `vi.mock` calls name), reaches one of `targets`. */
 function reaches(file, targets, memo = new Map()) {
   const seen = new Set();
   const stack = [file];
@@ -87,10 +74,6 @@ function reaches(file, targets, memo = new Map()) {
   return false;
 }
 
-/**
- * The object literals in `file` shaped as an API client double, with no `call`: `query` and `mutate`, or one of them in what
- * a `useApi` mock returns (`useApi: () => ({ mutate })`).
- */
 export function doublesIn(file) {
   const p = load(file);
   const out = [];
@@ -104,7 +87,6 @@ export function doublesIn(file) {
   return { p, out };
 }
 
-/** Whether an object is a const the file hands on as an `api` (`useSession: () => ({ userId, api })`). */
 function handedAsApi(p, node) {
   let n = p.parents.get(node);
   while (n?.type === 'ParenthesizedExpression' || n?.type === 'TSAsExpression' || n?.type === 'TSSatisfiesExpression') n = p.parents.get(n);
@@ -118,7 +100,6 @@ function handedAsApi(p, node) {
   return found;
 }
 
-/** Whether an object is what a `useApi` mock returns: `useApi: () => ({ ... })`. */
 function fromUseApi(p, node) {
   let n = p.parents.get(node);
   while (n?.type === 'ParenthesizedExpression') n = p.parents.get(n);
@@ -126,7 +107,6 @@ function fromUseApi(p, node) {
   return prop?.type === 'Property' && keyOf(prop) === 'useApi';
 }
 
-/** The edit adding `call` to one double: after its last property, in the literal's own indentation. */
 function addCall(p, node) {
   const method = callMethodFor(node.properties.filter((pr) => pr.type === 'Property').map(keyOf));
   const last = node.properties[node.properties.length - 1];
@@ -154,7 +134,6 @@ function addCall(p, node) {
 function run({ write = false } = {}) {
   const files = tracked('apps').filter((f) => /^apps\/[^/]+\/(src|tests)\/.*\.tsx?$/.test(relative(REPO, f)));
   const targets = recordCallers(files);
-  // The Business API's own record callers (`pay.queryRecord(RECORD, ...)`): their doubles get its record forms (pay-business.mjs).
   const businessTargets = new Set(files.filter((f) => !isTest(f) && callsBusinessRecord(readFileSync(f, 'utf8'))));
   const memo = new Map();
   const businessMemo = new Map();

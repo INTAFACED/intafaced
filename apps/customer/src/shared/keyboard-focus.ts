@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 
-/** Keep native keyboard focus above fixed phone navigation after responsive reflow. */
 export function useKeepKeyboardFocusVisible() {
   useEffect(() => {
     let frame = 0;
@@ -28,7 +27,6 @@ export function useKeepKeyboardFocusVisible() {
       if (nav && nav.height > 0 && nav.top < bottom && nav.bottom > top) bottom = Math.max(top, nav.top);
       if (rect.top >= top && rect.bottom <= bottom) return;
 
-      // Scrolling leaves the original DOM focus and input selection intact.
       const horizontal = target.scrollLeft;
       target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
       target.scrollLeft = horizontal;

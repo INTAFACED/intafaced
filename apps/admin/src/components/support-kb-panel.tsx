@@ -10,23 +10,12 @@ import type { SupportKbView } from '@/lib/support/types';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 import { formatAsOf } from '@/lib/as-of';
 
-/**
- * HELP ARTICLES — publish and unpublish.
- *
- * An article is two translation-catalogue keys (a title and a body), not text typed here: the words live in the
- * catalogue, so this form publishes keys. Publishing bumps the revision, and a publish or unpublish must quote the
- * revision it was made from, so two people cannot overwrite each other. svc-support lists only published articles, so
- * an article that is hidden is not listed; its revision is in the answer the unpublish gave, and is needed to publish it again.
- */
-
 export interface KbForm {
   readonly id: string;
   readonly titleKey: string;
   readonly bodyKey: string;
-  /** 0 creates a new article. Otherwise the revision being replaced. */
   readonly baseRevision: string;
   readonly category: string;
-  /** Separated by commas. */
   readonly tags: string;
 }
 
@@ -37,14 +26,13 @@ export type KbStep =
   | { readonly kind: 'unpublish'; readonly id: string; readonly revision: number }
   | { readonly kind: 'audience'; readonly id: string; readonly revision: number; readonly audience: SupportKbAudience };
 
-/** The words for who may read an article. An article with no audience on the wire is public. */
-export const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
+const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
   public: 'Everyone',
   signed_in: 'Signed-in customers only',
   staff: 'Staff only',
 };
 
-export const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
+const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
 
 export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   const base = form.baseRevision.trim() === '' ? NaN : Number(form.baseRevision);
@@ -74,7 +62,6 @@ export function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   return kbPublishRequest(form) ? null : 'Use at most 20 tags.';
 }
 
-/** The English words behind a catalogue key, or null when the catalogue has no text for it. */
 export function kbEnglishText(key: string): string | null {
   if (!Object.prototype.hasOwnProperty.call(en, key)) return null;
   const text: unknown = (en as Record<string, unknown>)[key];
@@ -349,7 +336,6 @@ export function KbPanel({ initial }: { initial: SupportKbView | null }) {
       setOutcome(reply);
       setStep(null);
       if (reply.ok && step.kind === 'publish') setForm(emptyKbForm);
-      // Read the list again either way, so "outcome not known" is followed by what is true.
       await refresh();
     } finally {
       lock.current = false;

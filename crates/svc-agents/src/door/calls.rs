@@ -3,8 +3,8 @@
 
 use super::{Access, Call, Kind, Post, Pre, Scoped, Slice};
 
-/// The 196 calls.
-pub const CALLS: [Call; 196] = [
+/// The 197 calls.
+pub const CALLS: [Call; 197] = [
     Call {
         path: "agent.catalogue",
         kind: Kind::Query,
@@ -697,6 +697,23 @@ pub const CALLS: [Call; 196] = [
             lacks_identity_write: false,
         },
         slice: Slice::Navigator,
+        has_input: false,
+    },
+    Call {
+        path: "ops.reconcileSpendHolds",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "admin:write",
+            person: true,
+            module: true,
+        }),
+        pre: Pre::PersonMfa,
+        post: Post {
+            key: false,
+            sub_account: false,
+            lacks_identity_write: false,
+        },
+        slice: Slice::Ops,
         has_input: false,
     },
     Call {

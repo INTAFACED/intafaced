@@ -69,7 +69,6 @@ describe('recipe-gate', () => {
   });
 
   it('accepts our fee on a hosted-checkout payment exactly as svc-pay posts it, under module pay (J-merchant-04)', () => {
-    // svc-pay payment-service/lifecycle.ts outsideCustodyFeePost: the partner on a bank payment, the business on one to its own wallet.
     const partner = recipes.partnerFeeEarn({
       partnerId: 'bank-transfer-sandbox',
       module: 'pay',
@@ -137,7 +136,6 @@ describe('recipe-gate', () => {
       recipes.withdrawReturned({ userId: USER, assetId: 'USDT', amount: amt('10'), rail: 'crypto-native', withdrawalId: 'w1:0' }),
     );
     expect(() => assertKnownRecipePost(returned)).not.toThrow();
-    // The same reason from one person to another is not a recipe.
     expect(() =>
       assertKnownRecipePost({
         ...returned,
@@ -147,7 +145,6 @@ describe('recipe-gate', () => {
         ],
       }),
     ).toThrow(expect.objectContaining({ code: RECIPE_REQUIRED_CODE }));
-    // Nor is the return taken from the person back to the boundary.
     expect(() =>
       assertKnownRecipePost({
         ...returned,
@@ -205,7 +202,6 @@ describe('recipe-gate', () => {
       expect(() => assertKnownRecipePost(toWire(post))).not.toThrow();
     }
     const settle = toWire(recipes.withdrawSettle(w));
-    // The fee leg sent to another person instead of the house fee pot is not a recipe.
     const stolen = {
       ...settle,
       entries: settle.entries.map((e) => (e.account.ownerType === 'house' ? { ...e, account: userAvailable(USER2, 'USDT') } : e)),
@@ -260,8 +256,6 @@ describe('recipe-gate', () => {
   it('refuses a flex-reason post that debits treasury and credits an arbitrary account', () => {
     const treasury = railBoundary('card-sandbox', 'USDT');
     const arbitrary = { ...userAvailable(USER2, 'USDT'), purpose: 'not-a-recipe' };
-    // Leg counts sit at the sampled minimum so a maxLegs cap alone does not
-    // catch them — the signature has to. The emission case adds one extra leg.
     const raids: ReadonlyArray<{ module: string; reason: string; legs: number }> = [
       { module: 'trade', reason: 'trade.fill', legs: 4 },
       { module: 'pay', reason: 'pay.settled', legs: 2 },
@@ -397,7 +391,6 @@ describe('recipe-gate', () => {
     accept(recipes.futuresMarginRelease({ ...release, amount: 0n, fee: amt('0.02') }));
     accept(recipes.futuresMarginRelease({ ...release, amount: amt('5'), fee: amt('0.02'), subAccountId: SUB }));
 
-    // The same shape with the fee paid to the rewards engine instead of house fees is not a recipe.
     const wire = toWire(recipes.futuresMarginRelease({ ...release, amount: amt('5'), fee: amt('0.02') }));
     const feeLeg = wire.entries.findIndex((e) => e.account.ownerType === 'house');
     const forged = { ...wire, entries: wire.entries.map((e, i) => (i === feeLeg ? { ...e, account: rewardsEngine('USDT') } : e)) };
@@ -601,7 +594,6 @@ describe('recipe-gate', () => {
       }),
     );
 
-    // A rebate leaves house trade fees only: the same two legs from another house account are not a recipe.
     const rebate = toWire(recipes.tradeFillMakerRebate({ ...fill, makerFeeBps: 0, takerFeeBps: 10, makerRebateBps: 5 }));
     const fromInsurance = {
       ...rebate,
@@ -610,12 +602,10 @@ describe('recipe-gate', () => {
       ),
     };
     expect(() => assertKnownRecipePost(fromInsurance)).toThrow(expect.objectContaining({ code: RECIPE_REQUIRED_CODE }));
-    // Nor is a rebate inside the fill itself.
     expect(() => assertKnownRecipePost({ ...rebate, reason: 'trade.fill' })).toThrow(
       expect.objectContaining({ code: RECIPE_REQUIRED_CODE }),
     );
 
-    // Locked campaign rewards: only the rewards engine into a campaigns:lock pot, and out of one only to the customer or the engine.
     const rewardKey = `task:${USER2}:${USER}:once`;
     const reward = { rewardKey, userId: USER, assetId: 'USDT', amount: amt('2') };
     accept(recipes.campaignRewardLock({ ...reward, assetId: 'BTC' }));
@@ -632,15 +622,11 @@ describe('recipe-gate', () => {
     const locked = toWire(recipes.campaignRewardLock(reward));
     const unlocked = toWire(recipes.campaignRewardUnlock(reward));
     const forfeited = toWire(recipes.campaignRewardForfeit(reward));
-    // Into another module pot, or out of house fees instead of the rewards engine.
     refuse(swap(locked, isPot, { ownerId: 'pay:clearing:m1' }));
     refuse(swap(locked, isHouse, { ownerId: 'fees:trade' }));
-    // Out of a merchant's clearing instead of a lock pot.
     refuse(swap(unlocked, isPot, { ownerId: 'pay:clearing:m1' }));
     refuse(swap(forfeited, isPot, { ownerId: 'pay:clearing:m1' }));
-    // A customer's own funds into the rewards engine is never a forfeit.
     refuse(swap(forfeited, isPot, { ownerType: 'user', ownerId: USER }));
-    // Nor into house fees.
     refuse(swap(forfeited, isHouse, { ownerId: 'fees:trade' }));
     refuse({ ...forfeited, reason: 'campaigns.reward.unlocked' });
     refuse({ ...unlocked, module: 'token' });
@@ -710,6 +696,43 @@ describe('recipe-gate', () => {
         module: merchant.module,
         reason: 'pay.conversion.late_shortfall',
         entries: merchant.entries.map((entry) => ({ account: entry.account, direction: entry.direction })),
+      }),
+    ).toThrow(expect.objectContaining({ code: RECIPE_REQUIRED_CODE }));
+  });
+
+  it('accepts a below-minimum fxConversionReverse straight to inventory and refuses one that touches userAvailable', () => {
+    const rev = recipes.fxConversionReverse({
+      conversionId: 'cv-gate-rev',
+      merchantId: 'm1',
+      merchantUserId: USER,
+      venueId: 'binance-spot',
+      fromAsset: 'USD',
+      toAsset: 'USDT',
+      fromAmount: amt('10'),
+      toAmount: amt('7'),
+      feeAmount: amt('2'),
+      spreadAmount: amt('1'),
+    });
+    expect(rev.entries.some((entry) => entry.account.ownerType === 'user' || entry.account.ownerId?.startsWith('fees:'))).toBe(false);
+    expect(() => assertKnownRecipePost(toWire(rev))).not.toThrow();
+
+    const booked = recipes.fxConversion({
+      conversionId: 'cv-gate-rev',
+      merchantId: 'm1',
+      merchantUserId: USER,
+      venueId: 'binance-spot',
+      fromAsset: 'USD',
+      toAsset: 'USDT',
+      fromAmount: amt('10'),
+      toAmount: amt('10'),
+      feeAmount: 0n,
+      spreadAmount: 0n,
+    });
+    expect(() =>
+      assertKnownRecipePost({
+        module: booked.module,
+        reason: 'pay.conversion.reversed',
+        entries: booked.entries.map((entry) => ({ account: entry.account, direction: entry.direction })),
       }),
     ).toThrow(expect.objectContaining({ code: RECIPE_REQUIRED_CODE }));
   });

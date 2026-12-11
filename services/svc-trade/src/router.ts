@@ -1,3 +1,10 @@
+import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
+import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
+import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
+import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
+import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
+import { asFactsTrpc } from './market-facts/outside-json.js';
 import type { VenueGrid } from './grid/venue-grid.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { recurringRouter } from './recurring/router.js';
@@ -5,6 +12,18 @@ import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
+import type { MarginUseWatch } from './venue/margin-use-watch.js';
+import { marginUseWorkItemsRouter } from './venue/margin-use-router.js';
+import type { VenueProfitLocks } from './venue/profit-lock.js';
+import { profitLockRouter } from './venue/profit-lock-router.js';
+import { tradeJournalRouter } from './venue/trade-journal-router.js';
+import type { TradeJournalDeps } from './venue/trade-journal.js';
+import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
+import { dailyLossRouter } from './venue/daily-loss-router.js';
+import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { entryExitsRouter } from './venue/entry-exits-router.js';
+import type { VenueEntryExits } from './venue/entry-exits.js';
+import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
 import { agentDeskAdminRouter } from './venue/agent-desk-admin.js';
 import { venueAccountAdminRouter } from './admin/venue-account-admin.js';
@@ -31,7 +50,7 @@ import {
 } from '@intafaced/contracts/trpc';
 import { AuthError, requireTier, TIER_ORDER, type Principal } from '@intafaced/auth';
 import { checkAccess } from '@intafaced/config';
-import { formatAmount, parseAmount, InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { orderSideSchema, timeInForceSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type FillRecord, type Market, type OrderRecord, type TimeInForce } from './spot/types.js';
@@ -53,17 +72,11 @@ import { otcMakerRoutingStatus, OTC_MAKER_ROUTING_RESIDUAL } from './otc/maker-r
 import { listOtcMakers, selectOtcMakers, UNPUBLISHED_OTC_MAKER_DIRECTORY } from './otc/maker-directory.js';
 import { otcMidFeedStatus, OTC_MID_FEED_RESIDUAL } from './otc/mid-feed.js';
 import type { OtcDeskService } from './otc/otc-service.js';
-import { copyDetachOutput, copyFlattenOutput, copyPauseOutput, copyResumeOutput, copyStopOutput } from './copy/copy-control-wire.js';
-import {
-  copyDeskStatusOutput,
-  copyOpsStatusOutput,
-  presentCopyOpsStatus,
-  presentCustomerCopyDesk,
-  unmountedCopyDeskFacts,
-} from './copy/desk-status.js';
+import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
-import { refusedAlwaysAnswer } from './copy/lead-answers.js';
+import './desk/answers.js';
+import './otc/answers.js';
 import { signalsRouter } from './signals/router.js';
 import type { SignalDesk } from './signals/signal-desk.js';
 import type { PlatformPauseDesk } from './copy/platform-pauses.js';
@@ -71,13 +84,6 @@ import { TradeOpsError } from './admin/common.js';
 import { logRefusalSpec } from './refusal-spec-log.js';
 import { describeCopyPolicy } from './copy/copy-policy.js';
 import { ListMyFollowsLimitUnsetError, publishedListMyFollowsLimit, type CopyService } from './copy/copy-service.js';
-import {
-  copyCopiedPositionsAnswer,
-  copyFollowPositionsAnswer,
-  copyLeaderProfileAnswer,
-  copyListLeadersAnswer,
-  copyListMyFollowsAnswer,
-} from './copy/follow-answers.js';
 import { publishedCopyPageLimit, refuseLeaderDirectoryRanking } from './copy/leader-listing.js';
 import { refusePnlLinkedCopyFee } from './copy/fee-share.js';
 import { describeFuturesPolicy } from './futures/futures-policy.js';
@@ -85,13 +91,10 @@ import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { describeOtcPolicy } from './otc/otc-policy.js';
 import { convertHistoryProcedures } from './convert/convert-history-router.js';
-import { staffAccessMineInputSchema, staffAccessMineOutputSchema } from '@intafaced/contracts/staff-access';
 import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
 import { VenueCopyRefusal } from './copy/venue-copy.js';
-import { optionsPolicyAnswer } from './desk/answers.js';
-import { otcDeskStatusAnswer, rfqQuoteAnswer } from './otc/answers.js';
 import { algoDeskProcedures, optionsDeskProcedures, rfqHistoryProcedures, scaleProcedures } from './desk/procedures.js';
 import { presentAlgo, presentAlgoDesk, presentScheduleHonesty } from './algo/present.js';
 import { tradingControlsRouter } from './controls/router.js';
@@ -122,6 +125,19 @@ import {
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_LIST_MY_FOLLOWS,
+  TRADE_COPY_PAUSE,
+  TRADE_COPY_STOP,
+  TRADE_COPY_DETACH,
+  TRADE_COPY_RESUME,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import {
   TRADE_CONVERT_PAIRS,
@@ -149,28 +165,11 @@ import {
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 } from '@intafaced/contracts/trade-otc-procedures';
-import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE } from '@intafaced/contracts/trade-rfq-procedures';
-
-/**
- * svc-trade's API (§5.2).
- *
- * Every amount on this boundary is a DECIMAL STRING, in and out. `Amount` is a
- * scaled bigint and bigint does not survive JSON; a JS number would round the
- * 18th decimal place away silently, which is the place the ledger reconciles
- * at. The conversion happens here and nowhere else.
- *
- * Authorisation is declared on the procedure — `scopedProcedure('trade:write',
- * { module: 'trade' })` checks the scope, the verification tier and the
- * jurisdiction matrix in one middleware, so nothing can accidentally skip the
- * matrix. `TradeService` repeats the scope check internally, because a service
- * whose only gate lives in one transport gains a hole the day it gains a second
- * transport.
- *
- * `trade:withdraw` appears nowhere here, deliberately: it is an
- * INTERACTIVE_ONLY scope that no API key may hold, which is what protects a
- * leaked bot key from moving value off the platform.
- */
+import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
+import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 const copySignedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'amounts are signed decimal strings with at most 18 decimal places');
 
@@ -234,7 +233,6 @@ const copyTrailOutput = z
 
 const standingCaller = z.object({ userId: z.string().guid(), instructionId: z.string().guid() });
 
-/** Only svc-bank may act for a standing instruction; the user id is the signed body's. */
 function requireBankCaller(service: string | null): void {
   if (service !== 'svc-bank') {
     throw new TRPCError({ code: 'FORBIDDEN', message: 'standing-instruction convert is callable only by svc-bank' });
@@ -258,13 +256,9 @@ const marketOutput = z.object({
   listedAt: z.string().nullable(),
   futuresContractStyle: z.enum(['perpetual', 'dated']).nullable(),
   futuresExpiryAt: z.string().nullable(),
-  /** Stored contract family; null where none is recorded. */
   family: z.enum(['linear', 'inverse']).nullable(),
-  /** Asset a futures market settles in, as stored; null where none is recorded. */
   settleAsset: z.string().nullable(),
-  /** Contract multiplier as stored; null where the market never recorded one. */
   contractSize: decimal.nullable(),
-  /** A futures market still in prelaunch. */
   premarket: z.boolean(),
 });
 
@@ -280,7 +274,6 @@ const orderOutput = z.object({
   remaining: decimal,
   status: z.enum(['pending', 'open', 'filled', 'cancelled', 'rejected', 'expired', 'recovery_required', 'hold_unknown']),
   timeInForce: timeInForceSchema,
-  /** What is locked in the ledger for this order — the asset and the amount posted. */
   holdAsset: z.string(),
   holdAmount: decimal,
   feeDiscountBps: z.number().int(),
@@ -377,16 +370,6 @@ function presentFill(fill: FillRecord) {
   };
 }
 
-/**
- * Map a domain error to the wire.
- *
- * Integrators branch on these, so the mapping is part of the contract: a venue
- * that returns the wrong class breaks every bot's retry logic. In particular
- * `ledger.insufficient_funds` must NOT look retryable — retrying a rejected
- * hold just rejects it again — while an unreachable engine must, because the
- * order may not have been placed at all.
- */
-
 export function toTrpcError(err: unknown): TRPCError {
   const historyError = convertHistoryTrpcError(err);
   if (historyError) return historyError;
@@ -394,12 +377,9 @@ export function toTrpcError(err: unknown): TRPCError {
   if (desk) return desk;
   const copyClose = copyCloseTrpcError(err);
   if (copyClose) return copyClose;
-  // The venue's own refusal of a copy close on the follower's agent account (J-copy-bots-otc-03): its code and words.
   if (err instanceof VenueCopyRefusal) {
     return new TRPCError({ code: err.unavailable ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST', message: err.message, cause: err });
   }
-  // Identity's step-up codes (a copy close-all) reach the person unchanged: confirm again (403), or identity could not
-  // check it (503).
   if (err instanceof StepUpCheckError) {
     const code = err.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE';
     return new TRPCError({ code, message: err.message, cause: err });
@@ -414,10 +394,6 @@ export function toTrpcError(err: unknown): TRPCError {
       cause: err,
     });
   }
-  if (err instanceof InsufficientFundsError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
-
   if (
     err instanceof FillsMineLimitUnsetError ||
     err instanceof OrderHistoryLimitUnsetError ||
@@ -511,20 +487,13 @@ export function toTrpcError(err: unknown): TRPCError {
       case 'trade.spot_disabled':
       case 'trade.market_not_tradable':
       case 'trade.market_kind_unsupported':
-      // `TRADE_FUTURES_ENABLED` off. FORBIDDEN, next to the other refusals that
-      // are decisions rather than faults — explicitly not
-      // INTERNAL_SERVER_ERROR, because the shipped default of a flag is not a
-      // server error and must never page anybody.
       case 'trade.futures_disabled':
       case 'trade.fx_not_spot':
       case 'trade.paper_fill_refused':
-      // RC-identity-01: the person proves their email, then retries.
       case 'trade.email_proof_required':
-      // Below the bot verification level, or no level published: 403, as on the REST door (ccxt-errors.ts).
       case 'trade.bots_verification_insufficient':
       case 'trade.bots_verification_level_not_set':
         return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      // Identity could not answer the email-proof read; nothing moved, try again.
       case 'trade.identity_unavailable':
         return new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: err.message, cause: err });
       case 'trade.perks_unavailable':
@@ -533,8 +502,6 @@ export function toTrpcError(err: unknown): TRPCError {
       case 'trade.fee_exceeds_fill':
       case 'trade.hold_uncovered':
       case 'trade.reconcile_unknown_engine_miss':
-        // Neither is the caller's fault and neither is retryable by them. They
-        // are operator alarms that happen to surface on a request.
         return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: err.message, cause: err });
       default:
         return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
@@ -550,9 +517,6 @@ export function toTrpcError(err: unknown): TRPCError {
   }
 
   if (err instanceof LedgerError) {
-    // The cause's code is what a client reads (`data.cause.code`). The posting freeze travels as the API names it:
-    // `posting_frozen` (refused before the engine, a 400 like the REST door) or `trade.settlement_pending` (after the
-    // engine: the outcome is not known, so not a refusal). The ledger's own error stays the cause of the renamed one.
     const published = publicLedgerCode(err);
     if (published === err.code) return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
     const message = publicLedgerMessage(err);
@@ -562,9 +526,6 @@ export function toTrpcError(err: unknown): TRPCError {
     return new TRPCError({ code: published === SETTLEMENT_PENDING ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST', message, cause });
   }
 
-  // Matching holds no book for the market (its 404): the named refusal `trade.no_book`, as on the REST and ccxt
-  // doors, not a 500. Mapped here, at the door, so the service's own TradeError catch-alls (copy mirroring retries a
-  // missing book on the next tick) keep treating it as the transient engine state it is.
   if (err instanceof MatchingNoBookError) {
     return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
   }
@@ -591,12 +552,6 @@ interface StoredPlaceAttempt {
   orderId: string | null;
 }
 
-/**
- * Latest custodial place for a user and clientOrderId. An officer reads this
- * record. It does not decide the customer's answer. A new key past `maxRows`
- * drops the oldest row. Writing the same key again replaces the row and does
- * not add a second clientOrderId entry.
- */
 export class PlaceAttemptBook {
   private readonly byKey = new Map<string, StoredPlaceAttempt>();
   private readonly byClientOrderId = new Map<string, string[]>();
@@ -607,7 +562,6 @@ export class PlaceAttemptBook {
     return `${userId}\0${clientOrderId}`;
   }
 
-  /** Latest write wins. A repeat for the same user and clientOrderId replaces the row. */
   record(row: StoredPlaceAttempt): void {
     const key = this.key(row.userId, row.clientOrderId);
     if (!this.byKey.has(key)) {
@@ -694,13 +648,6 @@ function refuseCustodialTradeJurisdiction(ctx: Context & { principal: Principal 
   if (!decision.allowed) throw new JurisdictionError(decision);
 }
 
-/**
- * Record the place, then hold. Tier below `basic` is `tier.insufficient` and
- * never calls `placeOrder`. A jurisdiction refusal is recorded and thrown the
- * same way. Every other call reaches `placeOrder`. The book stores the latest
- * outcome and does not answer the retry. A timeout stays `unknown` and returns
- * no order.
- */
 async function placeAttributedOrder(
   ctx: Context & { principal: Principal },
   input: CustodialPlaceInput,
@@ -780,6 +727,12 @@ async function placeAttributedOrder(
   }
 }
 
+export interface DeskFacts {
+  readonly coins: CoinFactsReader;
+  readonly headlines: HeadlinesReader;
+  readonly optionsVolume: OptionsVolumeReader;
+}
+
 export function createTradeRouter(
   trade: TradeService,
   otc?: OtcDeskService,
@@ -801,10 +754,15 @@ export function createTradeRouter(
   autoTopUp?: VenueAutoTopUp | null,
   venueAccounts?: VenueAccountReadDeps | null,
   riskAlerts?: VenueRiskAlerts | null,
+  journal?: TradeJournalDeps | null,
+  dailyLoss?: VenueDailyLossLimits | null,
+  venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
+  profitLocks?: VenueProfitLocks | null,
+  marginUse?: MarginUseWatch | null,
+  entryExits?: VenueEntryExits | null,
+  facts?: DeskFacts | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
-  /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
-  // Mapped outside `guard`: guard wraps any TRPCError thrown inside it again as a 500, which loses the code.
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
     try {
       if (!leadDesk) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
@@ -824,7 +782,6 @@ export function createTradeRouter(
       throw toTrpcError(err);
     }
   };
-  /** The copy and bots kill switch's refusals carry their code at the end of the message, where the console reads it. */
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
       if (!platformPauses) throw new TradeOpsError('copy_bots_pauses_unavailable', 'The copy and bots kill switch is not available');
@@ -854,15 +811,10 @@ export function createTradeRouter(
       venueAccountAdminRouter(venueAccounts),
       quantLiveAdminRouter(quantHalts),
     ),
-    /**
-     * `staffAccess.mine`: the signed-in person's own access list (J-cex-spot-18 #5, row d115): every operator read or act
-     * that names their account, with the operator and the time, newest first.
-     */
     staffAccess: router({
-      mine: scopedProcedure('trade:read')
-        .input(staffAccessMineInputSchema)
-        .output(staffAccessMineOutputSchema)
-        .query(async ({ ctx, input }) => {
+      mine: mountRecord(
+        TRADE_STAFF_ACCESS_MINE,
+        async ({ ctx, input }) => {
           if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'trade_ops_admin_unconfigured' });
           try {
             return await admin.staffAccessOf(ctx.principal, input);
@@ -871,27 +823,27 @@ export function createTradeRouter(
               throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [trade_ops.${err.code}]`, cause: err });
             throw toTrpcError(err);
           }
-        }),
+        },
+        tradeRefusal,
+      ),
     }),
-    /** `support.tradeSummary`: read-only, svc-support only (D-ops-06). The case check is svc-support's; this door audits the read. */
     support: supportTradeSummaryRouter(supportSummary),
-    /** `venue.ownActivity`: a person's own venue spot trading, svc-tax only (J-cex-spot-01 #11). Read-only. */
     venue: ownVenueActivityRouter(venueActivity),
-    /** `signals.*`: chart alert webhooks (signals/router.ts); the alert intake is the public REST route. */
     signals: signalsRouter(signals),
-    /** `bots.grid.*`: the spot grid bot (grid/router.ts). Unmounted, every door answers `trade.grid_unavailable`.
-     * `bots.recurring.*`: the recurring buy of a basket on the person's own venue account (recurring/router.ts). */
     bots: router({ grid: gridRouter(grid, venueGrid), recurring: recurringRouter(recurring) }),
-    /** `autoTopUp.*`: auto top-up of an isolated position's margin on the person's own venue account (venue/auto-top-up-router.ts). */
     autoTopUp: autoTopUpRouter(autoTopUp),
-    /** `riskAlerts.*`: margin and liquidation-risk alerts on a position on the person's own venue account (venue/risk-alerts-router.ts). */
     riskAlerts: riskAlertsRouter(riskAlerts),
+    profitLock: profitLockRouter(profitLocks),
+    ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
+    journal: tradeJournalRouter(journal),
+    dailyLoss: dailyLossRouter(dailyLoss),
+    venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    entryExits: entryExitsRouter(entryExits),
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-trade') }))
       .query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
-      /** Public. Reading what is listed needs no authentication (§9). */
       list: publicProcedure
         .input(z.object({ limit: z.number().int().min(1).max(500) }))
         .output(z.array(marketOutput))
@@ -908,13 +860,6 @@ export function createTradeRouter(
     }),
 
     orders: router({
-      /**
-       * THE MONEY PATH. `trade:write`, then `placeAttributedOrder`: tier and
-       * jurisdiction are recorded against clientOrderId before any hold.
-       * The book is a record the officer reads. `placeOrder` decides a retry.
-       * The middleware does not take `{ module: 'trade' }` — that gate throws
-       * before the attempt row exists, so a tier refusal would be invisible.
-       */
       create: scopedProcedure('trade:write')
         .input(
           z
@@ -925,18 +870,10 @@ export function createTradeRouter(
               qty: decimal,
               price: decimal.optional(),
               timeInForce: timeInForceSchema.optional(),
-              /**
-               * Required. Without one a retry opens a second hold under a fresh
-               * order id — the money-path equivalent of double-spend on a timeout.
-               */
               clientOrderId: z.string().min(1).max(64),
               subAccountId: z.string().guid().optional(),
             })
             .superRefine((order, ctx) => {
-              // Rejected at the boundary rather than guessed at: a limit order
-              // with no price is the single most common integration bug, and a
-              // market order carrying one is a caller who thinks they placed a
-              // limit.
               if (order.type === 'limit' && order.price === undefined) {
                 ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a limit order requires a price' });
               }
@@ -948,18 +885,11 @@ export function createTradeRouter(
         .output(orderOutput)
         .mutation(({ ctx, input }) => guard(() => placeAttributedOrder(ctx, input, trade, placeAttempts))),
 
-      /** Risk officer read of the latest place attempt for a clientOrderId. No hold. */
       placeAttempt: scopedProcedure('admin:read')
         .input(z.object({ clientOrderId: z.string().min(1).max(64) }).strict())
         .output(placeAttemptOutput)
         .query(({ input }) => presentPlaceAttempt(placeAttempts.lookup(input.clientOrderId))),
 
-      /**
-       * Cancelling is `trade:write` but is NOT gated on the market being
-       * tradable or on the kill-switch. An operator who has halted a market
-       * must still let users out; a control that traps funds is not a safety
-       * control.
-       */
       cancel: scopedProcedure('trade:write', { module: 'trade' })
         .input(z.object({ orderId: z.string().guid() }))
         .output(orderOutput)
@@ -1030,11 +960,6 @@ export function createTradeRouter(
         ),
     }),
 
-    /**
-     * Convert for a svc-bank auto-invest schedule. No principal: the signed
-     * service call names the user and the instruction. Identity decides the
-     * `standing_instruction` authority; this door only proves the caller.
-     */
     standing: router({
       quote: serviceProcedure
         .input(
@@ -1076,15 +1001,9 @@ export function createTradeRouter(
         }),
     }),
 
-    /**
-     * One-tap Convert (`trade.convert`) — firm RFQ. Book is the quote source;
-     * accept settles exact in/out via ledger-client (not a matching order).
-     */
     convert: router({
-      /** What can be converted now, each coin with its per-conversion limit or none set (J-cex-spot-11 #1). */
       pairs: mountRecord(TRADE_CONVERT_PAIRS, ({ ctx }) => guard(async () => trade.convertPairs(ctx.principal)), tradeRefusal),
 
-      /** Place a limit convert: the source held until a quote reaches the target rate, then settled once (#8). */
       limitPlace: mountRecord(
         TRADE_CONVERT_LIMIT_PLACE,
         ({ ctx, input }) =>
@@ -1100,17 +1019,14 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** The caller's limit converts, newest first: waiting, filled, ended and cancelled. */
       limits: mountRecord(TRADE_CONVERT_LIMITS, ({ ctx }) => guard(async () => trade.limitConverts(ctx.principal)), tradeRefusal),
 
-      /** Cancel a waiting limit convert: its hold released once. */
       limitCancel: mountRecord(
         TRADE_CONVERT_LIMIT_CANCEL,
         ({ ctx, input }) => guard(async () => trade.cancelLimitConvert(ctx.principal, input.id)),
         tradeRefusal,
       ),
 
-      /** How one asset converts to another: a direct market, or a typed refusal such as a two-leg cash route (#11). */
       route: mountRecord(
         TRADE_CONVERT_ROUTE,
         ({ ctx, input }) => guard(async () => trade.convertRoute(ctx.principal, input)),
@@ -1166,16 +1082,12 @@ export function createTradeRouter(
       ...convertHistoryProcedures(trade),
     }),
 
-    /**
-     * OTC RFQ desk (trade.otc / D-S-02 Part A).
-     * Default desk law unpublished → refuse-closed (DIRECTION §8). Never invents spread/stake.
-     */
     otc: router({
       policy: publicProcedure.query(() => describeOtcPolicy()),
 
-      deskStatus: scopedProcedure('trade:read', { module: 'trade' })
-        .output(otcDeskStatusAnswer)
-        .query(() => {
+      deskStatus: mountRecord(
+        TRADE_OTC_DESK_STATUS,
+        () => {
           if (!otc) {
             const deskLaw = OTC_DESK_LAW_RESIDUAL;
             return {
@@ -1196,9 +1108,10 @@ export function createTradeRouter(
             };
           }
           return otc.deskStatus();
-        }),
+        },
+        tradeRefusal,
+      ),
 
-      /** Liquidity-provider directory and multi-select check (CB-otc-01). */
       makers: router({
         list: mountRecord(
           TRADE_OTC_MAKERS_LIST,
@@ -1219,17 +1132,6 @@ export function createTradeRouter(
 
       quote: scopedProcedure('trade:read', { module: 'trade' })
         .input(
-          /**
-           * `.strict()`, and it is the money guard rather than tidiness.
-           *
-           * zod strips unknown keys by default, so a body carrying `midPrice`
-           * was accepted and silently discarded. That is the posture #1097
-           * fixed the *reading* of but not the *shape* of: a client sending a
-           * price got a 200 and a quote priced off something else, which is
-           * indistinguishable from the desk having honoured it. On the one
-           * surface where the customer naming the price was a live exploit,
-           * an unknown field is refused and named instead of ignored.
-           */
           z
             .object({
               side: orderSideSchema,
@@ -1237,7 +1139,6 @@ export function createTradeRouter(
               quoteAsset: z.string().min(1).max(32),
               qty: decimal,
               makerId: z.string().min(1).max(120).optional(),
-              /** CB-otc-01: the providers this request asks, from `otc.makers.list`; the owner's cap is checked in the desk. */
               makerIds: z.array(z.string().max(120)).max(50).optional(),
             })
             .strict(),
@@ -1245,8 +1146,6 @@ export function createTradeRouter(
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            // No `midPrice` on this input, deliberately. The taker names the
-            // side and the size; the desk names the price.
             return otc.quote(ctx.principal, {
               side: input.side,
               baseAsset: input.baseAsset,
@@ -1281,14 +1180,12 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** Owner bounds for one-click buy and convert at OTC pricing (CB-otc-12). */
       convertBounds: mountRecord(
         TRADE_OTC_CONVERT_BOUNDS,
         () => (otc ? otc.convertBoundsStatus() : { convert: null, oneClickBuy: null }),
         tradeRefusal,
       ),
 
-      /** Bounds-gated OTC quote for one-click buy / convert. The desk names the price. */
       convertQuote: mountRecord(
         TRADE_OTC_CONVERT_QUOTE,
         ({ ctx, input }) =>
@@ -1300,28 +1197,11 @@ export function createTradeRouter(
       ),
     }),
 
-    /**
-     * Professional RFQ (PTX-M12) — firm quote/accept/expire on the OTC desk.
-     * Size required; desk names the price (no mid on the wire). Not a book fill.
-     */
     rfq: router({
       ...rfqHistoryProcedures(trade),
-      quote: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z
-            .object({
-              side: orderSideSchema,
-              baseAsset: z.string().min(1).max(32),
-              quoteAsset: z.string().min(1).max(32),
-              qty: z.string(),
-              makerId: z.string().min(1).max(120).optional(),
-              /** CB-otc-01: the providers this request asks, from `otc.makers.list`; the owner's cap is checked in the desk. */
-              makerIds: z.array(z.string().max(120)).max(50).optional(),
-            })
-            .strict(),
-        )
-        .output(rfqQuoteAnswer)
-        .mutation(({ ctx, input }) =>
+      quote: mountRecord(
+        TRADE_RFQ_QUOTE,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
             return otc.rfqQuote(ctx.principal, {
@@ -1333,7 +1213,8 @@ export function createTradeRouter(
               makerIds: input.makerIds,
             });
           }),
-        ),
+        tradeRefusal,
+      ),
 
       accept: mountRecord(
         TRADE_RFQ_ACCEPT,
@@ -1394,12 +1275,7 @@ export function createTradeRouter(
         ),
     }),
 
-    /**
-     * TWAP algo (D-S-04 / trade.algo) — schedule emits child orders.
-     * Parent holds no value; progress is sum of child fills only.
-     */
     algo: router({
-      // The flags this service was started with, so the room shows whether slices are placed (CB-order-controls-03 #1).
       policy: mountRecord(TRADE_ALGO_POLICY, () => trade.algoPolicy(), tradeRefusal),
       ...algoDeskProcedures(trade),
 
@@ -1445,7 +1321,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      // The slice sizes a TWAP create would plan, so the review shows exactly what the service will place.
       previewTwapSizes: mountRecord(
         TRADE_ALGO_PREVIEW_TWAP_SIZES,
         ({ ctx, input }) =>
@@ -1493,29 +1368,11 @@ export function createTradeRouter(
       ),
     }),
 
-    /**
-     * Forex settlement posture (trade.forex / D26-P1-T7).
-     * Always refuse-closed until D26-P0-05 + fiat settle rails — never invents
-     * settlement asset. §13 socket.forex-settlement.
-     *
-     * Completeness = honest refuse product on public doors (status + listing
-     * probe + place path), not fundable FX. Do not mark trade.forex done.
-     */
     forex: router({
       settlementStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => forexSettlementStatus()),
 
-      /**
-       * R-fx product posture. FX is not crypto spot convert/matching.
-       * Holiday calendar + rail named degrade — never invent mids or days.
-       */
       productStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => fxNamedDegrade()),
 
-      /**
-       * Same listing gate as TradeService.listMarket / setMarketStatus(active).
-       * Public-door probe so refuse is not unit-helper-only until an admin
-       * listMarket transport mounts. Production active non-paper forex/
-       * commodity → trade.unsettled_asset_class_listing naming the socket.
-       */
       assertProductionListing: scopedProcedure('trade:write', { module: 'trade' })
         .input(
           z.object({
@@ -1532,36 +1389,41 @@ export function createTradeRouter(
         ),
     }),
 
-    /**
-     * Futures product policy (trade.futures / D26-P1-T1g).
-     * Jobs capability + insurance listing + ADL disclosure constants — no invented D3/D5 numbers.
-     */
     futures: router({
       policy: publicProcedure.query(() => describeFuturesPolicy({})),
     }),
 
-    /**
-     * Options product policy (trade.options / SOCKET §13).
-     * Settlement asset law stamp required before listing — no invented live set.
-     */
+    facts: router({
+      coin: mountRecord(
+        TRADE_COIN_FACTS,
+        ({ input }) => asFactsTrpc(() => (facts?.coins ?? unsetCoinFacts).coin(input.asset)),
+        tradeRefusal,
+      ),
+      headlines: mountRecord(
+        TRADE_HEADLINES,
+        ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
+        tradeRefusal,
+      ),
+      optionsVolume: mountRecord(
+        TRADE_OPTIONS_DAY_VOLUME,
+        ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
+        tradeRefusal,
+      ),
+    }),
+
     options: router({
-      policy: publicProcedure.output(optionsPolicyAnswer).query(() => describeOptionsPolicy()),
+      policy: mountRecord(TRADE_OPTIONS_POLICY, () => describeOptionsPolicy(), tradeRefusal),
       ...optionsDeskProcedures(trade),
     }),
 
-    /**
-     * Copy trading (trade.copy / D-S-03 / SPEC-SOVEREIGN-ROUTING-AND-COPY).
-     *
-     * Follow / kill / unfollow are product-mounted. Blank DIRECTION §8 laws
-     * refuse-closed — never invent leader_share_bps or jurisdiction allowlist.
-     * Fee-share settle posts only via ledger-client when owner law is published.
-     */
     copy: router({
       policy: publicProcedure.query(() => describeCopyPolicy()),
 
-      deskStatus: scopedProcedure('trade:read', { module: 'trade' })
-        .output(copyDeskStatusOutput)
-        .query(() => (copy ? copy.deskStatus() : presentCustomerCopyDesk(unmountedCopyDeskFacts()))),
+      deskStatus: mountRecord(
+        TRADE_COPY_DESK_STATUS,
+        () => (copy ? copy.deskStatus() : presentCustomerCopyDesk(unmountedCopyDeskFacts())),
+        tradeRefusal,
+      ),
 
       opsStatus: scopedProcedure('admin:read')
         .output(copyOpsStatusOutput)
@@ -1583,7 +1445,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** Edit limits on a follow (J-copy-bots-otc-02): the sizing mode is locked; a blank cap clears it. */
       amendFollow: mountRecord(
         TRADE_COPY_AMEND_FOLLOW,
         ({ ctx, input }) =>
@@ -1594,10 +1455,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /**
-       * Start copying on the venue, checked and not written (J-copy-bots-otc-01 #5 #7): the wizard asks this before the
-       * follower's wallet opens an agent account for the follow, so a refused gate or term writes and signs nothing.
-       */
       checkVenueFollow: mountRecord(
         TRADE_COPY_CHECK_VENUE_FOLLOW,
         ({ ctx, input }) =>
@@ -1657,99 +1514,69 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      pause: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyPauseOutput)
-        .mutation(({ ctx, input }) =>
+      pause: mountRecord(
+        TRADE_COPY_PAUSE,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.pause(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      stop: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64), closeOnly: z.boolean().optional() }))
-        .output(copyStopOutput)
-        .mutation(({ ctx, input }) =>
+      stop: mountRecord(
+        TRADE_COPY_STOP,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.stop(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      detach: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyDetachOutput)
-        .mutation(({ ctx, input }) =>
+      detach: mountRecord(
+        TRADE_COPY_DETACH,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.detach(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      flatten: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            requestId: z.string().max(64).nullable().optional(),
-            stepUpApprovalId: z.string().max(128).nullable().optional(),
-          }),
-        )
-        .output(copyFlattenOutput)
-        .mutation(({ ctx, input }) =>
+      flatten: mountRecord(
+        TRADE_COPY_FLATTEN,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.flatten(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      resume: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyResumeOutput)
-        .mutation(({ ctx, input }) =>
+      resume: mountRecord(
+        TRADE_COPY_RESUME,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.resume(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      /**
-       * Published leader directory. Listed rows only, stable by listed time.
-       * Limit is required. Any sort or order parameter is a ranking refuse.
-       */
-      listLeaders: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z
-            .object({
-              limit: z.number().optional(),
-              cursor: z.string().max(500).optional(),
-              sort: z.string().max(64).optional(),
-              order: z.string().max(64).optional(),
-              orderBy: z.string().max(64).optional(),
-              return: z.string().max(64).optional(),
-              profit: z.string().max(64).optional(),
-              copiers: z.string().max(64).optional(),
-              rank: z.string().max(64).optional(),
-              // A ranked category or the trending row: accepted only so it can be refused by name (CB-copy-23).
-              category: z.string().max(64).optional(),
-              trending: z.boolean().optional(),
-              marketMode: z.string().max(16).optional(),
-              q: z.string().max(200).optional(),
-            })
-            .optional(),
-        )
-        .output(copyListLeadersAnswer)
-        .query(({ ctx, input }) =>
+      listLeaders: mountRecord(
+        TRADE_COPY_LIST_LEADERS,
+        ({ ctx, input }) =>
           guard(async () => {
             const query = input ?? {};
             refuseLeaderDirectoryRanking(query);
@@ -1757,20 +1584,19 @@ export function createTradeRouter(
             if (!copy) return { leaders: [], nextCursor: null };
             return copy.listLeaders(ctx.principal, query);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      /** One listed leader's page: listing facts and the metrics the owner defined. Not listed → NOT_FOUND. */
-      leaderProfile: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ leaderRef: z.string().min(1).max(80) }))
-        .output(copyLeaderProfileAnswer)
-        .query(({ ctx, input }) =>
+      leaderProfile: mountRecord(
+        TRADE_COPY_LEADER_PROFILE,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Leader not found', 'trade.copy_leader_not_found');
             return copy.leaderProfile(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      /** One listed leader's own spot trades, newest first. Limit is required. */
       leaderTrades: mountRecord(
         TRADE_COPY_LEADER_TRADES,
         ({ ctx, input }) =>
@@ -1781,29 +1607,26 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** The caller's copied orders on one of their follows, newest first. */
-      followPositions: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyFollowPositionsAnswer)
-        .query(({ ctx, input }) =>
+      followPositions: mountRecord(
+        TRADE_COPY_FOLLOW_POSITIONS,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
             return copy.followPositions(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      /** The caller's copied positions on one of their follows, newest first, with what is still open (CB-copy-09/10). */
-      copiedPositions: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyCopiedPositionsAnswer)
-        .query(({ ctx, input }) =>
+      copiedPositions: mountRecord(
+        TRADE_COPY_COPIED_POSITIONS,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
             return copy.copiedPositions(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      /** The caller's own lead earnings: settled fee-share rows and their sum per asset; never a profit figure (J-copy-bots-otc-06 #3). */
       leadEarnings: mountRecord(
         TRADE_COPY_LEAD_EARNINGS,
         ({ ctx, input }) =>
@@ -1814,7 +1637,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** The caller's own copied venue fills, their fees as the venue reports them, and the lead's share (J-copy-bots-otc-06 #1). */
       myCopyFees: mountRecord(
         COPY_MY_COPY_FEES,
         ({ ctx, input }) =>
@@ -1825,7 +1647,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** The caller's own lead level: not set while the owner's thresholds are blank; the maximum ratio is never set (J-copy-bots-otc-06 #5). */
       leadLevel: mountRecord(
         TRADE_COPY_LEAD_LEVEL,
         ({ ctx }) =>
@@ -1836,27 +1657,10 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). */
-      setProfitShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      setProfitShare: mountRecord(TRADE_COPY_SET_PROFIT_SHARE, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
-      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). */
-      setMaxRatio: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      setMaxRatio: mountRecord(TRADE_COPY_SET_MAX_RATIO, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
-      /** Close one copied position, whole or by an amount (CB-copy-10). Once per close. */
       closeCopiedPosition: mountRecord(
         TRADE_COPY_CLOSE_COPIED_POSITION,
         ({ ctx, input }) =>
@@ -1867,7 +1671,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** Leader fills this follow did not copy, with the reason id, newest first (CB-copy-11). */
       skipLog: mountRecord(
         TRADE_COPY_SKIP_LOG,
         ({ ctx, input }) =>
@@ -1878,7 +1681,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** Events for the caller's own follow, since the follow began. Limit is required. */
       followEvents: scopedProcedure('trade:read', { module: 'trade' })
         .input(
           z.object({
@@ -1894,39 +1696,27 @@ export function createTradeRouter(
           }),
         ),
 
-      /** Apply to lead (CB-copy-12). One open application per person; the same submit again answers it. */
       applyToLead: mountRecord(
         TRADE_COPY_APPLY_TO_LEAD,
         ({ ctx, input }) => lead((desk) => desk.apply(ctx.principal, input)),
         tradeRefusal,
       ),
 
-      /** What applying to lead is measured by for the caller: whom they follow, the threshold and their venue USDC. */
       leadEligibility: mountRecord(TRADE_COPY_LEAD_ELIGIBILITY, ({ ctx }) => lead((desk) => desk.eligibility(ctx.principal)), tradeRefusal),
 
-      /** The caller's newest lead application, or null. */
       myLeadApplication: mountRecord(TRADE_COPY_MY_LEAD_APPLICATION, ({ ctx }) => lead((desk) => desk.mine(ctx.principal)), tradeRefusal),
 
-      /** The caller's lead account once approved, or null (CB-copy-18, J-copy-bots-otc-04 #4). */
       myLead: mountRecord(TRADE_COPY_MY_LEAD, ({ ctx }) => lead((desk) => desk.myLead(ctx.principal)), tradeRefusal),
 
-      /** The caller's new-trader missions and how far each has come (CB-copy-12, J-copy-bots-otc-04 #3). */
       leadMissions: mountRecord(TRADE_COPY_LEAD_MISSIONS, ({ ctx }) => lead((desk) => desk.missions(ctx.principal)), tradeRefusal),
 
-      /** The caller's own lead trades, ongoing and history, with counts (CB-copy-15, J-copy-bots-otc-04 #8). */
       leadTrades: mountRecord(TRADE_COPY_LEAD_TRADES, ({ ctx }) => lead((desk) => desk.trading.trades(ctx.principal)), tradeRefusal),
 
-      /** The caller's copiers and each one's state (CB-copy-15, J-copy-bots-otc-04 #8). */
       leadCopiers: mountRecord(TRADE_COPY_LEAD_COPIERS, ({ ctx }) => lead((desk) => desk.trading.copiers(ctx.principal)), tradeRefusal),
 
-      /** The scopes the platform has paused now (CB-ops-03): leads by listing ref, bot types and symbols. */
       platformPauses: mountRecord(TRADE_COPY_PLATFORM_PAUSES, () => pauses((desk) => desk.publicPauses()), tradeRefusal),
 
       ops: router({
-        /**
-         * The copy and bots kill switch (CB-ops-03): pause or resume a lead, a bot type or a symbol, two founders each
-         * time. `propose` records the first founder's identity approval; `confirm` is the second founder's.
-         */
         pauses: router({
           desk: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => pauses((desk) => desk.desk(ctx.principal))),
           request: scopedProcedure('admin:read', { module: 'trade' })
@@ -1949,7 +1739,6 @@ export function createTradeRouter(
             .mutation(({ ctx, input }) => pauses((desk) => desk.confirm(ctx.principal, input))),
         }),
 
-        /** The founders' lead desk (CB-ops-01): the queue, the criteria, two-founder approval, rejection, leads, audit. */
         leadDesk: router({
           queue: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.queue(ctx.principal))),
           leads: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.leads(ctx.principal))),
@@ -1980,11 +1769,6 @@ export function createTradeRouter(
             .mutation(({ ctx, input }) => lead((desk) => desk.reject(ctx.principal, input))),
         }),
 
-        /**
-         * Finance's settlement oversight (CB-ops-02, CB-copy-pro-share-01): every lead fee share judged against its ledger
-         * posts and the builder fee the venue reported, a reconcile of one window, and one follow's position accounting.
-         * Read only.
-         */
         settlements: router({
           list: scopedProcedure('admin:read', { module: 'trade' }).query(() =>
             guard(async () => {
@@ -2010,7 +1794,6 @@ export function createTradeRouter(
             ),
         }),
 
-        /** Operator writes need `admin:write`, the trade operator desk's write scope. */
         upsertListing: scopedProcedure('admin:write', { module: 'trade' })
           .input(
             z.object({
@@ -2056,22 +1839,17 @@ export function createTradeRouter(
           ),
       }),
 
-      /** Caller's follows only — product desk list. Omit limit → named refuse, never invent 50. */
-      listMyFollows: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ limit: z.number().optional() }).optional())
-        .output(copyListMyFollowsAnswer)
-        .query(({ ctx, input }) =>
+      listMyFollows: mountRecord(
+        TRADE_COPY_LIST_MY_FOLLOWS,
+        ({ ctx, input }) =>
           guard(async () => {
             const limit = publishedListMyFollowsLimit(input?.limit);
             if (!copy) return [];
             return copy.listMyFollows(ctx.principal, limit);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      /**
-       * Detach follows in every closed region. Unpublished law = all regions.
-       * Counts only — never another user's envelope. Never flattens or moves value.
-       */
       closeFollowsInClosedRegions: scopedProcedure('trade:write', { module: 'trade' }).mutation(() =>
         guard(async () => {
           if (!copy) {
@@ -2081,12 +1859,6 @@ export function createTradeRouter(
         }),
       ),
 
-      /**
-       * Plan a mirror of a leader fill under one of the caller's follows.
-       * Size/side/market come from the leader fill row — caller qty/notional
-       * cannot invent a different shape. Envelope / cap / expiry refuse typed.
-       * Does not place a spot order (auto-mirror execution is a separate residual).
-       */
       planMirror: scopedProcedure('trade:write', { module: 'trade' })
         .input(
           z.object({
@@ -2118,10 +1890,6 @@ export function createTradeRouter(
           }),
         ),
 
-      /**
-       * Place a planned mirror into spot via follower placeOrder (limit at plan envelope).
-       * TRADE_COPY_PLACE_MIRROR off / blank §8 / paper→live refuse by name.
-       */
       placeMirror: scopedProcedure('trade:write', { module: 'trade' })
         .input(
           z.object({
@@ -2139,13 +1907,6 @@ export function createTradeRouter(
           }),
         ),
 
-      /**
-       * Attribute + settle leader fee-share for a follower fill.
-       * Blank §8 → PRECONDITION_FAILED. Never invents rates.
-       * `fillId` is the leader fill (mirror claim). `followerFillId` is the
-       * follower's own fills row. protocolFee is that row's fee_amount —
-       * never notional×bps or a caller fillFeeAmount. Missing fill row refuses.
-       */
       settleFeeShare: scopedProcedure('trade:write', { module: 'trade' })
         .input(
           z.object({
@@ -2167,10 +1928,6 @@ export function createTradeRouter(
           }),
         ),
 
-      /**
-       * Caller's own follow result. Fees and P&L are per quote asset.
-       * Another account's follow id is not found.
-       */
       result: scopedProcedure('trade:read', { module: 'trade' })
         .input(z.object({ followId: z.string().min(1).max(64) }))
         .output(copyResultOutput)
@@ -2181,10 +1938,6 @@ export function createTradeRouter(
           }),
         ),
 
-      /**
-       * Leader-intent trail for the caller's follow. Window and limit are
-       * required. Oldest first.
-       */
       mirrorTrail: scopedProcedure('trade:read', { module: 'trade' })
         .input(
           z.object({

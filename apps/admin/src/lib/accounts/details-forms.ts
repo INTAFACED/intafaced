@@ -7,12 +7,6 @@ import {
   type CustomerDetailKey,
 } from '@intafaced/contracts';
 
-/**
- * The details routes' forms (J-ops-console-04 #9), read on the server: what may be sent to identity, and the business key
- * each request carries, so the same edit or decision asked again is answered with what identity stored.
- */
-
-/** A UUID derived from a business key, so the same edit asked again carries the same request id (never a random one). */
 export function keyUuid(key: string): string {
   const hex = createHash('sha256').update(key).digest('hex');
   const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
@@ -41,13 +35,6 @@ export interface EditForm {
   readonly value: string | null;
 }
 
-/**
- * The edit form, checked before anything is sent: one detail, its new value (null takes it off the record), a reason and
- * the record as the founder read it: its version and the newest entry in its details history. The request id is the
- * business key of that edit on that reading by that founder. Every attempt identity stores (an applied change, an opened
- * or decided review, a refusal) adds a history entry, so the next reading is a new request and a refused or rejected edit
- * never blocks the next one; asked again on the same reading, identity answers with what it stored.
- */
 export function readEditForm(raw: unknown, founderId: string): EditForm | null {
   if (!exactKeys(raw, ['userId', 'field', 'value', 'reason', 'basis'])) return null;
   const { userId, field, value, reason, basis } = raw;
@@ -90,7 +77,6 @@ export interface DecideForm {
   readonly note: string;
 }
 
-/** A decision on one review; its key is the founder, the review and the decision, so a retry replays the stored answer. */
 export function readDecideForm(raw: unknown, founderId: string): DecideForm | null {
   if (!exactKeys(raw, ['userId', 'reviewId', 'decision', 'note'])) return null;
   if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || typeof raw.reviewId !== 'string') return null;

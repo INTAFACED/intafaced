@@ -70,18 +70,13 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
     journal: Vec<(String, LedgerTx)>,
-    /// `loseSorterReplies`: a sorter split is booked and its answer lost.
     lose: bool,
-    /// `dropSorterPosts`, `failSorterPosts`: a sorter split fails with this, and nothing reaches the book.
     fail: Option<PostFailure>,
 }
 
@@ -134,15 +129,12 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `balanceOf(spaceId)`.
     fn pot(&self, space: &str) -> String {
         self.of(&LedgerAccount::sub_account_available(space, "USDT"))
     }
-    /// `mainOf(userId)`.
     fn main(&self, user: &str) -> String {
         self.of(&LedgerAccount::user_available(user, "USDT"))
     }
-    /// `sorterMoves()`.
     fn sorter_moves(&self) -> usize {
         self.0
             .lock()
@@ -164,7 +156,6 @@ impl Book {
             ("to", to.json()),
             ("amount", Json::str(amount)),
         ]);
-        // The test's own `ledger.post(...)`: past the flaky proxy.
         let (lose, fail) = {
             let mut st = self.0.lock().unwrap();
             (std::mem::take(&mut st.lose), st.fail.take())
@@ -255,7 +246,6 @@ impl Ledger for Book {
         };
         let held = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
         if held < amount {
-            // As the shared HTTP client does: one attempt, its count stamped on the error it gives up with.
             return Err(PostFailure::Coded {
                 code: "ledger.insufficient_funds".to_owned(),
                 message: format!(
@@ -341,17 +331,21 @@ impl Freeze for Open {
     }
 }
 
+/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
+    partner_wiring_at("on")
+}
+
+fn partner_wiring_at(custody_layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        custody_layer: custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     }
 }
 
-/// `spaceLimit: '5'`.
 fn rules_() -> Rules {
     Rules {
         space_limit: Some("5".to_owned()),
@@ -380,7 +374,6 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
     }
 }
 
-/// The transfers slice handed the sorter (`onCreditPosted: (credit) => made.sorter.sortCredit(credit)`).
 fn transfers_wiring(identity: &Identity, min: Option<&str>) -> TransfersWiring {
     let mut w = TransfersWiring::none();
     w.recipients = Box::new(identity.clone());
@@ -432,13 +425,11 @@ struct Bank {
     door: BankDoor,
     ledger: Book,
     identity: Identity,
-    /// `options.incomeSorterMinCredit`.
     min: Option<&'static str>,
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     db.client()
         .batch_execute(
             "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
@@ -447,7 +438,6 @@ fn bank() -> Option<Bank> {
         .unwrap();
     let ledger = Book::default();
     let identity = Identity::default();
-    // `memoryPartyHandles({ [ADA]: 'ada', [BOB]: 'bob' })`.
     identity.0.set_handle(ADA, "ada");
     identity.0.set_handle(BOB, "bob");
     let min = Some("1");
@@ -475,7 +465,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     fn refused(&self, code: &str) {
         let cause = self
             .1
@@ -561,13 +550,11 @@ fn uuid() -> String {
     random_uuid().unwrap()
 }
 
-/// A moment past the sweep's one-minute hands-off window.
 fn later() -> Instant {
     Instant(door::system_now().0 + 120_000)
 }
 
 impl Bank {
-    /// `caller(user).<path>(input)`.
     fn call(&self, user: &str, path: &str, input: &str) -> Answer {
         match door::call(path).map(|c| c.kind) {
             Some(Kind::Query) if input.is_empty() => send(
@@ -593,7 +580,6 @@ impl Bank {
             ),
         }
     }
-    /// `options.incomeSorterMinCredit = min`: the door, the send's hand-off and the sweep read it from here on.
     fn set_min(&mut self, min: Option<&'static str>) {
         self.min = min;
         self.door = door_for(&self.db, &self.ledger, &self.identity, min);
@@ -601,9 +587,11 @@ impl Bank {
     fn sql(&self, q: &str) {
         self.db.client().batch_execute(q).unwrap();
     }
-    /// `bank.sorter.sweep(10, now)`.
     fn sweep(&self, now: Instant) -> (i64, i64, i64) {
-        let partner = partner_wiring();
+        self.sweep_at(now, "on")
+    }
+    fn sweep_at(&self, now: Instant, custody_layer: &str) -> (i64, i64, i64) {
+        let partner = partner_wiring_at(custody_layer);
         let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, self.min);
         let custody = partner.custody(&self.store);
@@ -627,7 +615,6 @@ impl Bank {
     fn primary(&self, user: &str) -> space::Space {
         space::with(&self.store, |c| space::ensure_primary(c, user, "USDT")).unwrap()
     }
-    /// `bank.spaces.create({ userId, assetId, name, lockedUntil: null })`.
     fn pot(&self, name: &str, user: &str, asset: &str) -> space::Space {
         space::create_within_limit(
             &self.store,
@@ -645,7 +632,6 @@ impl Bank {
     fn archive(&self, space_id: &str) {
         space::archive(&self.store, space_id).unwrap();
     }
-    /// `bobPays(amount, transferId)`: Bob pays Ada from his account, as the customer door does.
     fn bob_pays_as(&self, amount: &str, transfer_id: &str) -> Json {
         let from = self.primary(BOB);
         self.ledger.fund(BOB, amount);
@@ -663,7 +649,6 @@ impl Bank {
     fn bob_pays(&self, amount: &str) -> Json {
         self.bob_pays_as(amount, &format!("pay-{}", uuid()))
     }
-    /// A move between two of Ada's own spaces (`transfers.create`).
     fn own_move(&self, from: &str, to: &str, amount: &str) {
         self.call(
             ADA,
@@ -689,7 +674,6 @@ impl Bank {
             ),
         )
     }
-    /// `sixtyForty()`: TEST bills 60%, TEST savings 40%.
     fn sixty_forty(&self) -> (space::Space, space::Space, String) {
         let bills = self.pot("TEST bills", ADA, "USDT");
         let savings = self.pot("TEST savings", ADA, "USDT");
@@ -705,7 +689,6 @@ impl Bank {
             &format!(r#"{{"sorterId":"{sorter_id}","limit":10}}"#),
         )
     }
-    /// The first run's legs, `(status, rejectionCode)` each.
     fn legs(&self, sorter_id: &str) -> Vec<(String, String)> {
         let runs = arr(&self.runs(ADA, sorter_id).ok());
         arr(runs[0].get("legs").unwrap())
@@ -716,13 +699,11 @@ impl Bank {
     fn list(&self, user: &str) -> Json {
         self.call(user, "sorter.list", "").ok()
     }
-    /// `backdate(sorterId)`: the sorter as if made before every payment so far.
     fn backdate(&self, sorter_id: &str) {
         self.sql(&format!(
             "UPDATE bank.income_sorters SET created_at = created_at - interval '1 hour' WHERE id = '{sorter_id}'"
         ));
     }
-    /// Every split's attempt eight minutes older: past the post in-flight bound.
     fn age_attempts(&self) {
         self.sql("UPDATE bank.income_sorter_run_legs SET attempted_at = attempted_at - interval '8 minutes'");
     }
@@ -737,8 +718,6 @@ fn pending() -> (String, String) {
 fn rejected(code: &str) -> (String, String) {
     ("rejected".to_owned(), code.to_owned())
 }
-
-// ---------------------------------------------------------------------------------------------------------------
 
 #[test]
 fn says_when_the_owner_has_published_no_terms_and_then_makes_no_sorter_and_sorts_nothing() {
@@ -785,7 +764,6 @@ fn refuses_a_sorter_over_100_and_every_target_that_is_not_the_persons_own_live_n
         .refused("bank.asset_mismatch");
     assert_eq!(b.list(ADA).get("sorters"), Some(&Json::Array(vec![])));
 
-    // Exactly 100% is a sorter; the same id sent again is the same sorter; a second live one for the asset is refused.
     let id = uuid();
     let legs = [(bills.id.as_str(), 6000), (savings.id.as_str(), 4000)];
     let made = b.make(&id, &legs).ok();
@@ -831,7 +809,6 @@ fn splits_a_test_100_payment_60_and_40_once_however_often_the_send_or_the_sweep_
     assert_eq!(b.ledger.pot(&savings.id), "40");
     assert_eq!(b.ledger.main(ADA), "0");
 
-    // Bob's retry of the same send, and two sweeps, move nothing more.
     let again = b.bob_pays_as("100", &transfer_id);
     assert_eq!(s(&again, "ledgerTxId"), s(&paid, "ledgerTxId"));
     assert_eq!(b.sweep(later()), (0, 0, 0));
@@ -856,7 +833,6 @@ fn splits_a_test_100_payment_60_and_40_once_however_often_the_send_or_the_sweep_
             (savings.id.clone(), "40".to_owned(), "settled".to_owned()),
         ]
     );
-    // Bob sees nothing of how Ada sorts.
     b.runs(BOB, &sorter_id).refused("bank.sorter_not_found");
 }
 
@@ -867,7 +843,6 @@ fn rounds_each_share_down_and_leaves_the_rest_in_the_account_a_payment_under_the
     let bills = b.pot("TEST bills", ADA, "USDT");
     b.bob_pays("50");
     let id = s(&b.make(&uuid(), &[(&bills.id, 3333)]).ok(), "id");
-    // A payment from before the sorter is never sorted, by the send or the sweep.
     assert_eq!(b.sweep(later()), (0, 0, 0));
     b.bob_pays("0.5");
     assert_eq!(b.ledger.pot(&bills.id), "0");
@@ -893,7 +868,6 @@ fn rounds_each_share_down_and_leaves_the_rest_in_the_account_a_payment_under_the
             ("0.5".to_owned(), "below_minimum".to_owned(), 0),
         ]
     );
-    // Recorded once, the small payment is never weighed again, so it cannot hold the sweep back.
     assert_eq!(b.sweep(later()), (0, 0, 0));
 }
 
@@ -936,7 +910,6 @@ fn a_split_whose_reply_was_lost_stays_pending_and_the_sweep_settles_it_under_the
     b.ledger.lose(true);
     b.bob_pays("100");
     assert_eq!(b.legs(&sorter_id), vec![pending(), pending()]);
-    // A run younger than a minute is the send's; the sweep leaves it alone.
     assert_eq!(b.sweep(door::system_now()), (0, 0, 0));
     b.ledger.lose(false);
     assert_eq!(b.sweep(later()), (0, 1, 0));
@@ -973,7 +946,6 @@ fn a_refused_split_moves_nothing_and_is_recorded_with_its_code_the_other_split_s
         b.legs(&sorter_id),
         vec![settled(), rejected("bank.space_archived")]
     );
-    // The sorter still names the archived space and says so: its share stays in the account until the person changes it.
     let listed = arr(b.list(ADA).get("sorters").unwrap());
     let legs: Vec<(String, String)> = arr(listed[0].get("legs").unwrap())
         .iter()
@@ -986,7 +958,6 @@ fn a_refused_split_moves_nothing_and_is_recorded_with_its_code_the_other_split_s
             ("TEST savings".to_owned(), "true".to_owned())
         ]
     );
-    // A refused split is final: the sweep does not move it later.
     assert_eq!(b.sweep(later()), (0, 0, 0));
     assert_eq!(b.ledger.main(ADA), "40");
 }
@@ -1022,7 +993,6 @@ fn an_absent_key_is_no_proof_while_an_earlier_post_may_still_land_the_split_wait
     b.ledger.fail(Some(socket_hang_up()));
     let paid = b.bob_pays("100");
     b.ledger.fail(None);
-    // The account empties while both posts are still in flight: nothing under the keys, and nothing may be refused yet.
     let main = b.primary(ADA);
     let elsewhere = b.pot("TEST elsewhere", ADA, "USDT");
     b.own_move(&main.id, &elsewhere.id, "100");
@@ -1030,7 +1000,6 @@ fn an_absent_key_is_no_proof_while_an_earlier_post_may_still_land_the_split_wait
     assert_eq!(b.legs(&sorter_id), vec![pending(), pending()]);
     assert_eq!(b.ledger.sorter_moves(), 0);
 
-    // The first split's post lands late; the next sweep finds it under its key and settles it.
     b.own_move(&elsewhere.id, &main.id, "60");
     b.ledger.book(
         &format!(
@@ -1043,8 +1012,6 @@ fn an_absent_key_is_no_proof_while_an_earlier_post_may_still_land_the_split_wait
     );
     assert_eq!(b.sweep(later()), (0, 1, 1));
 
-    // Past the bound with nothing under its key, the second post is dead: the split posts again, and the empty account
-    // refuses it by the ledger's code.
     b.age_attempts();
     assert_eq!(b.sweep(later()), (0, 1, 0));
     assert_eq!(
@@ -1099,7 +1066,6 @@ fn a_frozen_or_unreachable_ledger_never_makes_a_split_final_it_stays_pending_and
         assert_eq!(b.legs(&sorter_id), vec![pending(), pending()]);
     }
     b.ledger.fail(None);
-    // Inside the bound the splits wait; past it they post and land, once.
     let waiting = b.sweep(later());
     assert_eq!((waiting.1, waiting.2), (1, 2));
     b.age_attempts();
@@ -1129,9 +1095,6 @@ fn a_cancelled_sorter_sorts_nothing_new_what_it_sorted_stays() {
     assert_eq!(b.ledger.pot(&bills.id), "60");
     assert_eq!(b.ledger.main(ADA), "100");
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// the job door (not in the TypeScript suite)
 
 fn job(b: &Bank, body: &str, signed: bool) -> Answer {
     let headers = if signed {
@@ -1166,4 +1129,25 @@ fn the_sweep_job_door_sorts_a_payment_its_send_never_sorted_and_answers_the_repo
     );
     assert_eq!(b.ledger.pot(&bills.id), "60");
     assert_eq!(b.ledger.pot(&savings.id), "40");
+}
+
+#[test]
+fn with_the_custody_layer_off_each_split_is_refused_no_partner_bank_before_svc_ledger_and_moves_nothing()
+ {
+    let Some(b) = bank() else { return };
+    b.bob_pays("100");
+    let (bills, savings, sorter_id) = b.sixty_forty();
+    b.backdate(&sorter_id);
+    assert_eq!(b.sweep_at(later(), "off").0, 1);
+    assert_eq!(
+        b.legs(&sorter_id),
+        vec![
+            rejected("bank.no_partner_bank"),
+            rejected("bank.no_partner_bank")
+        ]
+    );
+    assert_eq!(b.ledger.pot(&bills.id), "0");
+    assert_eq!(b.ledger.pot(&savings.id), "0");
+    assert_eq!(b.ledger.main(ADA), "100");
+    assert_eq!(b.ledger.sorter_moves(), 0);
 }

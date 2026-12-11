@@ -1,7 +1,3 @@
-//! The svc-matching process, started as the TypeScript `index.ts` it replaced started: the journal first, the bus, the
-//! engine, the scrape and `/health`, the doors, then the cold start: replay the journal, confirm every resting order's
-//! ledger hold, and only then listen. Then the expiry sweep; on SIGTERM or SIGINT, the drain.
-
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -34,7 +30,6 @@ fn process_env() -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Milliseconds since the epoch.
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -52,8 +47,6 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    // A write past `RLIMIT_FSIZE` must come back as a short write the journal refuses, as it does under Node, not end
-    // the process with `SIGXFSZ` (`PORT.md`, the journal slice).
     signal_hook::flag::register(
         signal_hook::consts::SIGXFSZ,
         Arc::new(AtomicBool::new(false)),
@@ -76,7 +69,6 @@ fn run() -> Result<ExitCode, String> {
     out
 }
 
-/// The per-service keys, when `S2S_AUTH_MODE` turns them on: the signer for outgoing calls and the verifier.
 struct S2sParts {
     signer: Option<(Arc<service_kit::s2s::ServiceSigner>, service_kit::s2s::Mode)>,
     keys: Option<Keys>,
@@ -117,7 +109,6 @@ fn serve(
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let service = str_of("SERVICE_NAME");
 
-    // The journal comes first: the books are replayed from it before anything can reach a port.
     let path = std::path::PathBuf::from(str_of("MATCHING_JOURNAL_PATH"));
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -148,7 +139,6 @@ fn serve(
         snapshot_every: u64::try_from(env.int("MATCHING_SNAPSHOT_EVERY").unwrap_or(0)).unwrap_or(0),
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: env.flag("MATCHING_ENGINE_ENABLED"),
-        // `spreadFillPublisherFor(bus)`: spread fills go out on the same bus, as `matching.spread.filled`.
         spread_fills: true,
     });
 
@@ -165,7 +155,6 @@ fn serve(
     let door = MatchingDoor::new(
         DoorConfig {
             internal_secret: str_of("INTERNAL_SERVICE_SECRET"),
-            // Order writes are money instructions: an unbound v1 signature is refused whatever the fleet default.
             body_bind: BodyBind::Require,
             keys: keys.keys,
             edge_secret: env.str("EDGE_PRINCIPAL_SECRET").map(str::to_owned),
@@ -206,9 +195,6 @@ fn serve(
     let port_number = env.int("HTTP_PORT").unwrap_or(DEFAULT_PORT);
     let port = u16::try_from(port_number)
         .map_err(|_| format!("options.port should be >= 0 and < 65536. Received {port_number}."))?;
-    // Replay, confirm holds, then listen. A startup publish that keeps timing out exits here, before listen: not a
-    // half-started engine. A hold service that cannot be asked still listens, with /ready 503 and the reason on
-    // /health, and submit refuses. The book does not open.
     let mut server = None;
     let boot = {
         let mut engine = door.engine();
@@ -224,7 +210,6 @@ fn serve(
         Boot::Exit { message } => {
             log.error(Vec::new(), &message);
             eprintln!("{message}");
-            // The bus is why we are leaving; the journal closes with the engine.
             js.close();
             drop(door);
             return Ok(ExitCode::FAILURE);
@@ -234,11 +219,12 @@ fn serve(
     let Some(server) = server else {
         return Err("svc-matching did not listen".to_owned());
     };
+    let bound = server.server_addr().to_ip().map_or(port, |a| a.port());
     let resting = door.engine().resting_order_count();
     let n = |v: usize| Json::int(i64::try_from(v).unwrap_or(i64::MAX));
     log.info(
         vec![
-            ("port", Json::int(i64::from(port))),
+            ("port", Json::int(i64::from(bound))),
             ("records", n(recovered.records)),
             ("markets", n(recovered.markets)),
             ("restingOrders", n(resting)),
@@ -279,8 +265,6 @@ fn serve(
         ready_body: String::new(),
     };
     std::thread::scope(|scope| {
-        // GTD and GTT rests leave at their expiry even in a quiet market, one pass at a time. On a signal the engine is
-        // disabled first, so nothing more is admitted or swept while the doors drain.
         let (app, stop) = (&app, &stop);
         scope.spawn(move || {
             let mut last = Clock::now();
@@ -301,8 +285,6 @@ fn serve(
         });
         server::serve(&server, app, log, telemetry, stop);
     });
-    // Drain rather than drop: in-flight requests finish, then the listener, the bus and the journal (its descriptor and
-    // its writer lock, released with the engine) close before the process exits.
     app.wire.engine().set_enabled(false);
     drop(server);
     js.close();

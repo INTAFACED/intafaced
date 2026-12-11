@@ -1,17 +1,5 @@
-/**
- * trade.futures product policy — honesty door (jobs capability + insurance list + ADL disclosure).
- *
- * Combines bot/integrator-facing notes that were split across capability, listing,
- * and disclosure modules. Does not start jobs, read pots, or invent owner numbers.
- */
-
-/** Stable product copy version — bump only when the disclosed meaning changes. */
 export const ADL_DISCLOSURE_VERSION = 'DIRECTION-2026-07-31:34' as const;
 
-/**
- * In-product disclosure text. Describes mechanism existence only — no invented
- * threshold, ranking formula, or reduce size.
- */
 export const ADL_DISCLOSURE_COPY =
   'Auto-deleveraging (ADL) is a last-resort risk control. If a liquidated ' +
   'position\u2019s shortfall cannot be covered by its margin and the insurance fund, ' +
@@ -30,18 +18,13 @@ export type FuturesJobsCapabilityNote = {
   readonly nextFundingTimestamp: 'unpublished';
   readonly indexPrice: 'unpublished';
   readonly ladderNumbers: 'd3_unset';
-  /** DIRECTION:33 — empty insurance pot blocks live list. Size stays owner law. */
   readonly insuranceEmptyBlocksLiveList: true;
   readonly insuranceTargetSize: 'owner_unset';
-  /** BUILD-STOP D2 — no invented |rate| ceiling. True only when env is a non-empty string. */
   readonly fundingMaxAbsRateConfigured: boolean;
   readonly fundingMaxAbsRateDefault: false;
-  /** Count only — never the UUID list. Omitted / non-positive → 0. */
   readonly fundingMarketCount: number;
-  /** True only when a known venue adapter + non-empty symbol map is wired. Never echoes venue id or symbols. */
   readonly venueMarkConfigured: boolean;
   readonly venueMarkDefault: false;
-  /** True only when TRADE_FUTURES_FUNDING_INTERVAL_MS is a named integer. Never echoes the ms. */
   readonly fundingIntervalConfigured: boolean;
   readonly fundingIntervalDefault: false;
 };
@@ -79,7 +62,6 @@ export function presentFuturesJobsCapabilityNote(input: {
   };
 }
 
-/** Ops/bot-facing listing policy. Does not read the pot (no invented funded). Size/schedule stay owner-unset. */
 export function presentInsuranceListingPolicy(): {
   readonly emptyPotBlocksLiveList: true;
   readonly targetSize: 'owner_unset';
@@ -107,7 +89,6 @@ export type FuturesPolicySummary = {
   };
 };
 
-/** Public trade.futures policy door — mirrors capability + listing + ADL disclosure law. */
 export function describeFuturesPolicy(input: Parameters<typeof presentFuturesJobsCapabilityNote>[0] = {}): FuturesPolicySummary {
   return {
     jobs: presentFuturesJobsCapabilityNote(input),

@@ -1,23 +1,20 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, type ReactNode } from 'react';
+import { useLifetime } from '../../../shared/lifetime';
+import { keyOf } from '../../../shared/object-key';
 import type { ApiResult } from '../../../shared/api';
 import { MoneyDisplay } from './presentation';
-import { Button, StateBlock } from '@intafaced/ui';
-import { EmptyState } from '../ui-kit';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { DateTime } from './ui/DateTime';
-import type { ListState } from './hooks';
 import { activeHalts, type PayoutState } from './model';
 import { portalCopy } from './copy';
-import { StatusChip } from './ui/StatusChip';
 import { CopyReference } from './ui/CopyReference';
 import { uiCopy } from './ui/copy';
-import type { ChipKind } from './ui/status-vocabulary';
 import { NotLiveCard } from './chrome/NotLiveCard';
 import { isNotLive, notLiveReason, refusalText, refusalTitle } from './refusal';
 import type { AssetAmount, HaltScope, HaltStatus } from './schemas';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** One page says each refusal once: the first failure to draw a given title and text keeps it, the rest draw nothing. */
 type Once = { claim: (key: string, owner: string) => boolean; release: (key: string, owner: string) => void };
 const RefusalOnce = createContext<Once | null>(null);
 export function RefusalOnceProvider({ children }: { children: ReactNode }) {
@@ -35,36 +32,25 @@ export function RefusalOnceProvider({ children }: { children: ReactNode }) {
   return <RefusalOnce.Provider value={store.current}>{children}</RefusalOnce.Provider>;
 }
 
-/**
- * "Say each refusal once" for one refusal on the page: `claim()` is true when this part is the one that says `key`; the
- * words are given back when it goes. Outside the frame's `RefusalOnceProvider` every part says its own.
- */
 export function useSaidOnce(key: string): () => boolean {
   const once = useContext(RefusalOnce);
   const id = useId();
-  useEffect(() => () => once?.release(key, id), [once, key, id]);
+  useLifetime(() => once?.release(key, id), `${keyOf(once)}|${key}|${id}`);
   return () => !once || once.claim(key, id);
 }
 
-/** Loading skeleton (B11): the shape of the page that is coming, announced once to assistive tech. */
 export function PortalLoading({ rows = 3, label }: { rows?: number; label?: string }) {
   const { t } = portalCopy.useCopy();
   return <StateBlock kind="loading" rows={rows} label={label ?? t('loading')} />;
 }
 
-/** A feature that is not live yet. One calm card; see NotLiveCard. */
-export const NotLive = NotLiveCard;
+const NotLive = NotLiveCard;
 
-/**
- * A refusal in plain words. When the service has not switched the feature on, it is a card naming the blocker instead:
- * pass `notLive` to word it for the page, or the code's own reason (or a general one) is used.
- */
 export function PortalFailure({ result, retry, notLive }: { result: Failed; retry?: () => void; notLive?: string }) {
   const { t } = portalCopy.useCopy();
   const { t: u } = uiCopy.useCopy();
   const claim = useSaidOnce(`${refusalTitle(result)}|${refusalText(result)}`);
   if (isNotLive(result)) return <NotLive reason={notLive ?? notLiveReason(result)} />;
-  // The same refusal, twice on one page, is said once.
   if (!claim()) return null;
   return (
     <div data-testid="failure" className="lt-refusal" role={result.reason === 'uncertain' ? 'alert' : 'status'}>
@@ -83,11 +69,10 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
           {t('signIn')}
         </a>
       ) : (
-        // Asking again never turns a "you may not" into a "yes", so a refusal for permission has no Try again.
         retry &&
         result.reason !== 'uncertain' &&
         result.reason !== 'forbidden' && (
-          <Button variant="secondary" onClick={retry}>
+          <Button tone="secondary" onClick={retry}>
             {t('tryAgain')}
           </Button>
         )
@@ -96,53 +81,6 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
   );
 }
 
-/** Loading, refused and empty for a paged list; the rows themselves come from `children`. */
-export function ListShell<T>({
-  state,
-  empty,
-  retry,
-  children,
-}: {
-  state: ListState<T>;
-  empty: { title: string; body: string; action?: ReactNode };
-  retry: () => void;
-  children: (items: T[]) => ReactNode;
-}) {
-  if (state.status === 'loading') return <PortalLoading />;
-  if (state.status === 'failed') return <PortalFailure result={state.failure} retry={retry} />;
-  if (state.items.length === 0)
-    return (
-      <EmptyState title={empty.title} action={empty.action}>
-        {empty.body}
-      </EmptyState>
-    );
-  return <>{children(state.items)}</>;
-}
-
-/** Row count and "Load more" (B3). The count says "so far" while another page exists, so it is never read as a total. */
-export function MoreFooter<T>({ state, onMore }: { state: Extract<ListState<T>, { status: 'ready' }>; onMore: () => void }) {
-  const { t } = portalCopy.useCopy();
-  const failed = typeof state.more === 'object';
-  return (
-    <div className="pp-more">
-      <p className="lt-muted" role="status">
-        {state.hasMore ? t('rowsSoFar', { count: state.items.length }) : t('rowsAll', { count: state.items.length })}
-      </p>
-      {state.hasMore && (
-        <Button variant="secondary" onClick={onMore} disabled={state.more === 'loading'}>
-          {state.more === 'loading' ? t('loadingMore') : failed ? t('tryAgain') : t('loadMore')}
-        </Button>
-      )}
-      {failed && (
-        <p className="error-text" role="alert">
-          {refusalText(state.more as Failed)}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** One line per asset. Two assets are never added together; an empty list is "nothing yet", not zero. */
 export function MoneyLines({ items, emptyLabel }: { items: readonly AssetAmount[]; emptyLabel?: string }) {
   const { t } = portalCopy.useCopy();
   if (items.length === 0)
@@ -168,13 +106,6 @@ export function Money({ value, asset }: { value: string; asset: string }) {
     </span>
   );
 }
-
-/** One shared vocabulary per entity (B4): the words come from `ui/StatusChip`. Kept under this name for existing pages. */
-export function Chip({ kind, value }: { kind: ChipKind; value: string }) {
-  return <StatusChip entity={kind} value={value} />;
-}
-
-export { Timeline, type TimelineEvent as TimelineItem } from './ui/Timeline';
 
 export function SelectField({
   label,
@@ -206,15 +137,6 @@ export function SelectField({
   );
 }
 
-export function BackLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a className="text-link pp-back" href={href}>
-      ← {children}
-    </a>
-  );
-}
-
-/** A summary line of key facts (B5): label and value pairs, ids copyable by selection. */
 export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactNode]> }) {
   return (
     <dl data-testid="pp-facts" className="pp-facts">
@@ -228,7 +150,6 @@ export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactN
   );
 }
 
-/** Loading and refusal for one read that is not a list. */
 export function Gate<T>({
   resource,
   retry,
@@ -245,23 +166,11 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-// ---- W3b -------------------------------------------------------------------------------------------------
-
-/** A figure or setting nobody has configured. It is never a zero and never a default. */
 export function NotConfigured({ children }: { children?: ReactNode }) {
   const { t } = portalCopy.useCopy();
   return <span className="pp-notconf">{children ?? t('notConfigured')}</span>;
 }
-export function TestTag() {
-  const { t } = portalCopy.useCopy();
-  return (
-    <span className="pp-test" title={t('testValueTip')}>
-      {t('testValue')}
-    </span>
-  );
-}
 
-/** Operation pauses (B11): which operation is paused and since when. An unreadable pause store counts as paused. */
 export function HaltBanner({
   resource,
   scopes,
@@ -271,7 +180,6 @@ export function HaltBanner({
 }) {
   const { t } = portalCopy.useCopy();
   if (resource.status === 'loading') return null;
-  // A refused or failed read (a team member's read is refused too) is not "nothing is paused": say we could not check.
   if (resource.status === 'failed')
     return (
       <p className="pp-callout pp-callout--warn" role="alert">
@@ -304,33 +212,6 @@ export function HaltBanner({
         );
       })}
     </div>
-  );
-}
-
-/** Ordered steps with no clock where the service keeps none: it says so once instead of inventing times. */
-export function Steps({
-  items,
-  label,
-}: {
-  items: ReadonlyArray<{ title: string; detail?: string; state: 'done' | 'current' | 'todo' | 'bad' }>;
-  label: string;
-}) {
-  const { t } = portalCopy.useCopy();
-  return (
-    <ol className="pp-timeline pp-steps-list" aria-label={label}>
-      {items.map((item, i) => (
-        <li key={i} className={`pp-stepitem pp-stepitem--${item.state}`}>
-          <span className="pp-timeline-dot" aria-hidden="true" />
-          <div>
-            <strong>
-              {item.title}
-              <span className="lt-sr"> ({t(`stepItem_${item.state}` as 'stepItem_done')})</span>
-            </strong>
-            {item.detail && <p className="lt-muted">{item.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 

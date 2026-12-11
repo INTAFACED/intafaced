@@ -1,5 +1,3 @@
-// Ordinary compiled App/Login and mounted-contract fixture foundation.
-// Isolated responses do not establish live SQL/scheduler/ledger authority.
 import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -73,8 +71,6 @@ function ownerSpaces(principal = ownerA) {
   ];
 }
 
-// Mirror the mounted formatter's nested data. Named BankError codes belong in
-// cause.code; intafacedCode is for AuthError/JurisdictionError, not BankError.
 function trpcRefusal(status, message, { protocolCode, authCode, domainCode } = {}) {
   const protocol =
     protocolCode ??

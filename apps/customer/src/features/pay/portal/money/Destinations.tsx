@@ -25,7 +25,6 @@ import type { DestinationProof } from '../access/destination-step-up';
 const EVM = /^0x[0-9a-fA-F]{40}$/;
 const IBAN = /^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}$/;
 const IFSC = /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/;
-/** A first look at the shape, so an obvious slip is caught before the review. The service checks it properly. */
 export function referenceProblem(kind: 'crypto' | 'bank', ref: string): 'empty' | 'crypto' | 'bank' | null {
   const text = normaliseReference(ref);
   if (!text) return 'empty';
@@ -33,10 +32,8 @@ export function referenceProblem(kind: 'crypto' | 'bank', ref: string): 'empty' 
   return IBAN.test(text) || IFSC.test(text) ? null : 'bank';
 }
 
-/** What is sent to the service: the reference with every space removed. The review shows exactly this. */
 export const normaliseReference = (ref: string): string => ref.replace(/\s+/g, '');
 
-/** `/pay/payouts/destinations`: where your payouts can go. Full numbers and addresses are never shown again once saved. */
 function Destinations({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const [said, setSaid] = useState<string | null>(null);
@@ -68,7 +65,6 @@ function Destinations({ portal, merchantId }: { portal: PortalApi; merchantId: s
             href: '/pay/payouts/destinations',
             value: list.state.status !== 'ready' ? '—' : defaultRow ? defaultRow.destinationMasked : t('dstDefaultNone'),
             note: defaultRow ? railWords(t, defaultRow.railId) : undefined,
-            // Words ("None chosen") are set in the smaller value style, like the date tile; an address stays a figure.
             size: defaultRow ? undefined : 'text',
           },
           {
@@ -124,10 +120,8 @@ function Destinations({ portal, merchantId }: { portal: PortalApi; merchantId: s
   );
 }
 
-/** Where the page's index links to. */
 const SECTION = { saved: 'destinations-saved', manage: 'destinations-manage', add: 'destinations-add' };
 
-/** `/pay/payouts/destinations` on the settings template: the index of its parts, what it means, and the page for the account. */
 export function DestinationsRoom({ portal }: { portal: PortalApi }) {
   const { t } = mc.useCopy();
   return (
@@ -145,11 +139,7 @@ export function DestinationsRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/**
- * Where a destination stands (J-merchant-02 #5), in the service's words: Unverified until it is verified, then waiting
- * until the time svc-pay gives, then Active. Never inferred from anything else.
- */
-export function DestinationState({ item }: { item: Pick<DestinationItem, 'state' | 'activatesAt'> }) {
+function DestinationState({ item }: { item: Pick<DestinationItem, 'state' | 'activatesAt'> }) {
   const { t } = mc.useCopy();
   if (item.state === 'active') return <span>{t('dstStateActive')}</span>;
   if (item.state === 'held' && item.activatesAt)
@@ -162,7 +152,6 @@ export function DestinationState({ item }: { item: Pick<DestinationItem, 'state'
   return <strong>{t('dstStateUnverified')}</strong>;
 }
 
-/** Verify a saved, unverified destination: the full address typed again, then a fresh confirmation. */
 function VerifyDestination({
   portal,
   merchantId,
@@ -220,7 +209,6 @@ function VerifyDestination({
             code: 'portal.local',
             message: problem ? t('dstRefEmpty') : t('dstVerifyMismatch'),
           };
-        // A code is good once: the next try asks for a new one, whatever this one's answer.
         if ('code' in proof) setProof({ code: '' });
         return portal.setPayoutDestination(merchantId, item.railId, kind, sentRef, proof);
       }}
@@ -232,7 +220,6 @@ function VerifyDestination({
   );
 }
 
-/** Choose the default and remove a destination. Owner only on the service; the buttons say so instead of vanishing. */
 function ManageDestinations({
   portal,
   merchantId,
@@ -244,7 +231,6 @@ function ManageDestinations({
   merchantId: string;
   rows: readonly DestinationItem[];
   onChanged: () => void;
-  /** Said by the page, so it survives the list reloading. */
   setSaid: (words: string) => void;
 }) {
   const { t } = mc.useCopy();
@@ -340,7 +326,6 @@ function ManageDestinations({
   );
 }
 
-/** What the owner checks before saving: the network, the address exactly as it is sent, and what it replaces. */
 export function SaveReview({
   railId,
   kind,
@@ -381,10 +366,6 @@ export function SaveReview({
   );
 }
 
-/**
- * Why Save is off, as a copy key, or null. The saved list must have been read first: the service keeps one destination
- * per network, so without the list the "Replaces…" warning cannot be shown and a save could overwrite one unseen.
- */
 export function saveBlock(input: {
   owner: boolean;
   listState: 'loading' | 'ready' | 'failed';
@@ -399,10 +380,6 @@ export function saveBlock(input: {
   return null;
 }
 
-/**
- * The service keeps ONE destination per network (merchant and rail), so adding on a network that already has one
- * replaces it. That is also why a payout names its destination by `railId` alone (see PayoutNew).
- */
 function AddDestination({
   portal,
   merchantId,
@@ -413,7 +390,6 @@ function AddDestination({
   portal: PortalApi;
   merchantId: string;
   existing: readonly DestinationItem[];
-  /** Whether the saved list has been read. Until it has, the page cannot tell whether saving replaces something. */
   listState: 'loading' | 'ready' | 'failed';
   onAdded: () => void;
 }) {
@@ -433,8 +409,6 @@ function AddDestination({
   const problem = kind ? referenceProblem(kind, ref) : null;
   const sentRef = normaliseReference(ref);
   const onRail = rail ? (existing.find((d) => d.railId === rail.id) ?? null) : null;
-  // J-merchant-02 #5: a new destination (or one replacing an unverified one) is saved unverified, with no code. Only a
-  // verified one is changed through the fresh confirmation and the hold.
   const replaces = onRail && onRail.state !== 'unverified' ? onRail : null;
   const block = saveBlock({ owner, listState, hasRail: rail !== null, problem });
   const why = block ? t(block) : null;
@@ -471,7 +445,7 @@ function AddDestination({
             autoComplete="off"
             spellCheck={false}
           />
-          <PortalReview
+          <PortalReview<{ kind: string; ref: string; railId: string }>
             title={replaces ? t('dstReplace') : t('dstSave')}
             variant="primary"
             description={replaces ? t('dstReplaceReviewBody') : t('dstSaveReviewBody')}
@@ -487,7 +461,6 @@ function AddDestination({
             }
             perform={() => {
               if (!replaces) return portal.destinationAdd({ merchantId, railId: rail!.id, kind: kind!, ref: sentRef });
-              // A code is good once: the next try asks for a new one, whatever this one's answer.
               if ('code' in proof) setProof({ code: '' });
               return portal.setPayoutDestination(merchantId, rail!.id, kind!, sentRef, proof);
             }}

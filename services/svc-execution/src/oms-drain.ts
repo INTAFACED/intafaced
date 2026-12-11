@@ -1,16 +1,10 @@
-/**
- * Drain one in-flight algo — stop slicing that parent or group.
- *
- * No new children. Existing children stop or the outcome is unknown.
- * Residual is confirmed filled plus remaining when every child is known.
- * This door never invents a canceled order and does not touch matching.
- */
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { cancelOmsOrder, type OmsCancelFn } from './oms-cancel.js';
 import { hasTerminalSliceEvidence } from './oms-slice-intent.js';
 import { venueOrderToExecution } from './oms-trade-submit.js';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
+import { VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
 export type OmsDrainInput = {
   readonly parentClientOrderId?: string;
@@ -20,7 +14,7 @@ export type OmsDrainInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsDrainChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
+type OmsDrainChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
 
 export type OmsDrainChild = {
   readonly clientOrderId: string;
@@ -35,21 +29,19 @@ export type OmsDrainResidual = {
   readonly remaining: string | null;
 };
 
-export type OmsDrainOk = {
+type OmsDrainOk = {
   readonly ok: true;
   readonly algo: { readonly parentClientOrderId?: string; readonly executionGroupId?: string };
   readonly children: readonly OmsDrainChild[];
   readonly residual: OmsDrainResidual;
 };
 
-export type OmsDrainRefuse =
+type OmsDrainRefuse =
   | { readonly ok: false; readonly reason: 'missing_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };
 
 export type OmsDrainResult = OmsDrainOk | OmsDrainRefuse;
-
-const TERMINAL_STOPPED = new Set(['canceled', 'filled', 'expired', 'rejected']);
 
 type ResidualPiece = {
   readonly filled: Amount;
@@ -60,7 +52,6 @@ function alreadyStopped(row: EmsOrderEvidence): boolean {
   return row.state === 'REJECTED' || row.state === 'UNWIRED' || row.state === 'CANCELED' || hasTerminalSliceEvidence(row);
 }
 
-/** Stored terminal observations survive restart; legacy remaining is never backfilled. */
 function storedResidual(row: EmsOrderEvidence): ResidualPiece | null {
   const execution = row.execution;
   if (row.drainedRemaining !== undefined) return { filled: execution?.filledAmount ?? ZERO, remaining: row.drainedRemaining };
@@ -104,8 +95,6 @@ export async function drainInFlightAlgo(input: OmsDrainInput): Promise<OmsDrainR
   let unknown = false;
 
   for (const row of rows) {
-    // The execute door also journals a parent command fingerprint before planning.
-    // It has no venue or execution and cannot supply a child's residual.
     if (!row.venueId.trim() && row.state === 'UNWIRED' && row.execution === null && row.requestFingerprint) continue;
     if (alreadyStopped(row)) {
       children.push({
@@ -152,14 +141,12 @@ export async function drainInFlightAlgo(input: OmsDrainInput): Promise<OmsDrainR
       continue;
     }
 
-    // A concurrent bound observation may have stopped the child while cancel awaited.
-    // Consume that retained outcome instead of resynthesizing it from a late response.
     const retained = input.emsStore.get(row.clientOrderId);
     if (retained && hasTerminalSliceEvidence(retained)) {
       const stored = storedResidual(retained);
       if (stored) confirmed.push(stored);
       if (retained.drainedRemaining === undefined) unknown = true;
-      const terminalResponse = TERMINAL_STOPPED.has(cancelled.order.status);
+      const terminalResponse = VENUE_ORDER_FINAL[cancelled.order.status];
       children.push({
         clientOrderId: row.clientOrderId,
         venueId: row.venueId,
@@ -171,9 +158,8 @@ export async function drainInFlightAlgo(input: OmsDrainInput): Promise<OmsDrainR
       continue;
     }
 
-    if (TERMINAL_STOPPED.has(cancelled.order.status)) {
+    if (VENUE_ORDER_FINAL[cancelled.order.status]) {
       confirmed.push({ filled: cancelled.order.filled, remaining: cancelled.order.remaining });
-      // Preserve the actual terminal fill before marking the child stopped.
       const evidence = input.emsStore.get(row.clientOrderId);
       if (evidence) {
         const price = cancelled.order.averagePrice;
@@ -205,7 +191,6 @@ export async function drainInFlightAlgo(input: OmsDrainInput): Promise<OmsDrainR
     }
 
     unknown = true;
-    // A still-working partial child supplies a fill, but never proves a stop.
     confirmed.push({ filled: cancelled.order.filled, remaining: ZERO });
     children.push({
       clientOrderId: row.clientOrderId,

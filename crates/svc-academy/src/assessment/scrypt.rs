@@ -1,18 +1,12 @@
-//! scrypt (RFC 7914) at Node's defaults, for quiz access codes: `crypto.scrypt(code, salt, 32)` with N = 16384, r = 8,
-//! p = 1 (`curriculum/course-quizzes.ts` `hashAccessCode`, `accessCodeMatches`). A stored hash is
-//! `scrypt$<salt hex>$<hash hex>`, and every hash the TypeScript stored keeps verifying here.
-
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
 const N: usize = 16_384;
 const R: usize = 8;
-/// 32-bit words in one block of 128 * r bytes.
 const WORDS: usize = 32 * R;
 
 type HmacSha256 = Hmac<Sha256>;
 
-/// PBKDF2-HMAC-SHA256 with one iteration, `len` bytes.
 fn pbkdf2_once(password: &[u8], salt: &[u8], len: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(len);
     let mut i: u32 = 1;
@@ -38,7 +32,6 @@ macro_rules! quarter {
     };
 }
 
-/// Salsa20/8 core on one 64-byte block.
 fn salsa20_8(b: &mut [u32; 16]) {
     let mut x = *b;
     for _ in 0..4 {
@@ -56,7 +49,6 @@ fn salsa20_8(b: &mut [u32; 16]) {
     }
 }
 
-/// BlockMix with Salsa20/8: `out` gets the even blocks then the odd ones.
 fn block_mix(input: &[u32], out: &mut [u32]) {
     let mut x = [0u32; 16];
     if let Some(last) = input.as_chunks::<16>().0.iter().last() {
@@ -96,7 +88,6 @@ fn ro_mix(block: &mut [u32]) {
     block.copy_from_slice(&x);
 }
 
-/// `scrypt(password, salt, len)` at N = 16384, r = 8, p = 1.
 pub fn scrypt(password: &[u8], salt: &[u8], len: usize) -> Vec<u8> {
     let b = pbkdf2_once(password, salt, 128 * R);
     let mut words: Vec<u32> = b
@@ -121,7 +112,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `Buffer.from(text, 'hex')`: pairs of hex digits up to the first that is not one.
 fn from_hex(text: &str) -> Vec<u8> {
     let digits: Vec<u8> = text.bytes().collect();
     let mut out = Vec::new();
@@ -137,7 +127,6 @@ fn from_hex(text: &str) -> Vec<u8> {
     out
 }
 
-/// `hashAccessCode(code, salt)`: `scrypt$<salt>$<hash>`, hex.
 pub fn hash_access_code(code: &str, salt: &[u8]) -> String {
     format!(
         "scrypt${}${}",
@@ -146,15 +135,12 @@ pub fn hash_access_code(code: &str, salt: &[u8]) -> String {
     )
 }
 
-/// A fresh 16-byte salt.
 pub fn random_salt() -> [u8; 16] {
     let mut salt = [0u8; 16];
-    // A failing system source leaves the salt it has; there is no other source to fall back to.
     let _ = getrandom::fill(&mut salt);
     salt
 }
 
-/// `accessCodeMatches(code, stored)`: a malformed hash matches nothing; the comparison takes the same time either way.
 pub fn access_code_matches(code: &str, stored: &str) -> bool {
     let mut parts = stored.split('$');
     let (scheme, salt, hash) = (parts.next(), parts.next(), parts.next());
@@ -182,7 +168,6 @@ mod tests {
 
     #[test]
     fn a_hash_node_stored_keeps_verifying() {
-        // node -e "require('crypto').scryptSync('open sesame', Buffer.from('000102030405060708090a0b0c0d0e0f','hex'), 32)"
         let stored = "scrypt$000102030405060708090a0b0c0d0e0f$7d37f3a0bc8f007da895288b85f2a303dd90e17a4ac347c66a41f93144ee076e";
         assert!(access_code_matches("open sesame", stored));
         assert!(!access_code_matches("open sesame!", stored));

@@ -4,32 +4,25 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
-import { WalletProvider, usePolled, useWallet } from '../../protocol';
+import { WalletProvider, usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
-
-/**
- * Staking on the venue (`/trade/staking`, J-cex-spot-21): the venue's validators, reward rate and staking fee-discount
- * tiers as it publishes them, and the person's own staking balance, delegations with each lock-up's end, the unstaking
- * queue and the rewards. Moving between spot and staking and delegating are each one signed venue action, sent once
- * under its own key; before a lock-up ends the venue refuses an undelegation at prepare, so nothing is signed; at its
- * pending limit it refuses a move to spot when the signed move arrives, and nothing is sent again. Every figure is the
- * venue's own; one it doesn't publish reads "not published". INTAFACED holds nothing and the ledger posts nothing.
- */
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof stakingCopy.useCopy>['t'];
 type Validator = VenueStaking['validators'][number];
 type Action = 'to_staking' | 'to_spot' | 'delegate' | 'undelegate';
 const DAY_S = 86_400;
-/** How often the room reads the venue again. */
 const POLL_MS = 5_000;
 
 export function StakingRoom() {
   const { t } = stakingCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} description={t('lead')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -39,7 +32,7 @@ export function StakingRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
@@ -50,49 +43,6 @@ export function StakingRoom() {
   );
 }
 
-/** Connect, the connected address and network, and the switch when the wallet is on another network. */
-function WalletBar({ t }: { t: T }) {
-  const wallet = useWallet();
-  return (
-    <section aria-label={t('walletTitle')} data-testid="venue-wallet">
-      <h2>{t('walletTitle')}</h2>
-      {wallet.status === 'connected' && wallet.address ? (
-        <>
-          <dl>
-            <div>
-              <dt>{t('connectedAddress')}</dt>
-              <dd data-testid="venue-wallet-address">{wallet.address.toLowerCase()}</dd>
-            </div>
-            <div>
-              <dt>{t('network')}</dt>
-              <dd>{wallet.chainId ?? ''}</dd>
-            </div>
-          </dl>
-          {wallet.guard && !wallet.guard.ok ? (
-            <p role="alert">
-              {t('wrongNetwork', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-              <Button onClick={() => void wallet.switchNetwork()}>{t('switchNetwork')}</Button>
-            </p>
-          ) : null}
-          <Button tone="quiet" onClick={wallet.disconnect}>
-            {t('disconnect')}
-          </Button>
-        </>
-      ) : wallet.wallets.length === 0 ? (
-        <p>{t('noWallet')}</p>
-      ) : (
-        wallet.wallets.map((entry) => (
-          <Button key={entry.info.uuid} disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-            {t('connectWallet', { name: entry.info.name })}
-          </Button>
-        ))
-      )}
-      {wallet.problem ? <p role="alert">{wallet.problem}</p> : null}
-    </section>
-  );
-}
-
-/** The kit's TEST label, on a TEST venue only. */
 function TestMark({ test, t }: { test: boolean; t: T }) {
   return test ? (
     <span className="lt-test" data-testid="venue-test">
@@ -103,20 +53,17 @@ function TestMark({ test, t }: { test: boolean; t: T }) {
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
-/** Whole basis points as a percent with two places (`230` → `2.30`). */
 function bpsPercent(bps: number): string {
   return `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}`;
 }
 
-/** A span of seconds in words: whole days, else whole hours; `null` is not published. */
 function spanText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const spotOf = (rows: readonly { asset: string; free: string }[] | null | undefined, asset: string) =>
@@ -129,8 +76,6 @@ function Room({ status }: { status: VenueUp }) {
   const venue = status.venue.displayName;
   const [revision, setRevision] = useState(0);
   const [form, setForm] = useState<{ action: Action; validator: Validator | null; amount: string } | null>(null);
-  // The venue's terms are not this person's: a move re-reads their own staking and spot, never the terms, so the open
-  // form (and its answer) stays on screen.
   const terms = usePolled((signal) => api.staking(signal), 'staking:terms', POLL_MS);
   const mine = usePolled(
     (signal) => (owner ? api.stakingAccount(owner, signal) : Promise.resolve(null)),
@@ -196,7 +141,7 @@ function Room({ status }: { status: VenueUp }) {
       actions={
         <div>
           <TestMark test={status.test} t={t} />
-          <WalletBar t={t} />
+          <WalletBar />
           {owner ? null : <p>{t('connectFirst')}</p>}
         </div>
       }
@@ -379,7 +324,7 @@ function Mine({
                           {t('amountOf', { amount: displayAmount(d.amount), asset })}
                         </td>
                         <td data-cell="ends" data-value={d.lockUpEndsAt}>
-                          {new Date(d.lockUpEndsAt).toLocaleString()}
+                          {localeDateTime(new Date(d.lockUpEndsAt))}
                         </td>
                         <td>
                           {v ? (
@@ -417,10 +362,10 @@ function Mine({
                         {t('amountOf', { amount: displayAmount(p.amount), asset })}
                       </td>
                       <td data-cell="requested" data-value={p.requestedAt}>
-                        {new Date(p.requestedAt).toLocaleString()}
+                        {localeDateTime(new Date(p.requestedAt))}
                       </td>
                       <td data-cell="arrives" data-value={p.arrivesAt}>
-                        {new Date(p.arrivesAt).toLocaleString()}
+                        {localeDateTime(new Date(p.arrivesAt))}
                       </td>
                     </tr>
                   ))}
@@ -448,10 +393,10 @@ function Mine({
                         {t('amountOf', { amount: displayAmount(p.amount), asset })}
                       </td>
                       <td data-cell="requested" data-value={p.requestedAt}>
-                        {new Date(p.requestedAt).toLocaleString()}
+                        {localeDateTime(new Date(p.requestedAt))}
                       </td>
                       <td data-cell="arrived" data-value={p.arrivedAt}>
-                        {new Date(p.arrivedAt).toLocaleString()}
+                        {localeDateTime(new Date(p.arrivedAt))}
                       </td>
                     </tr>
                   ))}
@@ -502,7 +447,6 @@ function MoveForm({
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [problem, setProblem] = useState<string | null>(null);
 
-  /** The venue's figures now: free spot and the account's staking. */
   const figures = async (): Promise<Figures | null> => {
     const [b, s] = await Promise.all([api.balances(owner), api.stakingAccount(owner)]);
     if (!b.ok || !s.ok) return null;
@@ -527,7 +471,6 @@ function MoveForm({
   };
 
   const send = async (from: { amount: string; key: string }, again: boolean) => {
-    // Only the amount and key are carried on: `from` is a stage object, and its own `at` must not override the new one.
     const s = { amount: from.amount, key: from.key };
     const prior = stage.at === 'done' ? stage : null;
     setStage({ at: 'sending', ...s });
@@ -609,16 +552,14 @@ function MoveForm({
   );
 }
 
-/** The venue's refusal in its own words; a refusal at prepare (before the wallet) also says nothing was signed. */
 function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>; venue: string; t: T }) {
-  // The venue names the lock-up's end as an ISO time in its refusal; it is shown again in the person's own time.
   const ends = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/.exec(stage.message)?.[0] ?? null;
   return (
     <div role="alert" data-testid="staking-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="staking-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: new Date(ends).toLocaleString() })}
+          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="staking-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -671,7 +612,7 @@ function Done({
               after: delegatedTo(after, validator?.address),
               ends: (() => {
                 const d = after.account.delegations.find((x) => x.validator === validator?.address);
-                return d ? new Date(d.lockUpEndsAt).toLocaleString() : t('asOfUnknown');
+                return d ? localeDateTime(new Date(d.lockUpEndsAt)) : t('asOfUnknown');
               })(),
               venue,
             })
@@ -691,12 +632,11 @@ function Done({
                 venue,
                 arrives: (() => {
                   const p = after.account.pending.find((x) => x.nonce === nonce);
-                  return p ? new Date(p.arrivesAt).toLocaleString() : t('asOfUnknown');
+                  return p ? localeDateTime(new Date(p.arrivesAt)) : t('asOfUnknown');
                 })(),
               });
     line = <p data-testid="staking-result-line">{text}</p>;
   }
-  // A move to spot the venue refused at its pending limit: signed and sent once, never sent again.
   const atLimit = !accepted && outcome !== null && action === 'to_spot' && terms.maxPendingWithdrawals !== null;
   return (
     <div
@@ -709,7 +649,7 @@ function Done({
       {line}
       {atLimit ? (
         <p data-testid="staking-limit-refused" data-limit={terms.maxPendingWithdrawals ?? ''}>
-          {t('limitRefused', { venue, n: String(terms.maxPendingWithdrawals) })}
+          {t('limitRefused', { venue, count: String(terms.maxPendingWithdrawals) })}
         </p>
       ) : null}
       {stage.again && stage.result.kind === 'outcome' && stage.result.reused ? (

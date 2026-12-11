@@ -3,8 +3,6 @@ import { issueAccessToken, verifyAccessToken, type Principal, type TokenConfig }
 import { streamTokenAudience } from '@intafaced/contracts/stream-token';
 import { mintStreamToken, parseStreamTokenTtl, StreamTokenError } from './stream-token.js';
 
-// J-developer-09 #2: the stream token is cut from the key's own exchanged principal and grants no more than it.
-
 const tokens: TokenConfig = {
   secret: 'test-access-secret-at-least-32-chars!!',
   issuer: 'intafaced',
@@ -65,7 +63,6 @@ describe('mintStreamToken', () => {
     const life = Date.parse(out.expiresAt) - before;
     expect(life).toBeGreaterThan(18_000);
     expect(life).toBeLessThanOrEqual(21_000);
-    // Minted for the stream audience: the platform audience (the edge's) refuses it.
     await expect(verifyAccessToken(out.token, tokens)).rejects.toThrow();
     const stream = await verifyAccessToken(out.token, { ...tokens, audience: streamTokenAudience(tokens.audience) });
     expect(stream.userId).toBe(principal.userId);
@@ -75,7 +72,6 @@ describe('mintStreamToken', () => {
     expect(stream.scopes).toEqual(principal.scopes);
     expect(stream.tier).toBe(principal.tier);
     expect(stream.key_env).toBe('live');
-    // A second mint is a different token.
     expect((await mintStreamToken({ principal, ttlSeconds: 20, tokens })).token).not.toBe(out.token);
   });
 

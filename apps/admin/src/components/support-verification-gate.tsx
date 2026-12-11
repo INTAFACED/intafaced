@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket } from '@intafaced/contracts';
 import {
   CHECK_KIND_WORDS,
@@ -19,15 +20,6 @@ import { fetchVerification, postVerification } from '@/lib/support/verification-
 import { formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
 import { Failed } from './support-action-parts';
-
-/**
- * VERIFY THE CUSTOMER — the balance disclosure gate on the ticket (RC-support-public-01, J-support-public-20 #2).
- *
- * The person who wrote in may not be the account holder, so the desk reads no balance, fills or withdrawal destination
- * until two checks match on this request: the email on the customer's account, and the id of one of their own orders,
- * withdrawals or deposits. Each is answered by the service that owns the fact, never ticked by the agent; the typed value
- * is never shown back or kept. Every control is here with its named blocker; every answer is svc-support's, as it came.
- */
 
 export interface VerificationGateViewProps {
   readonly view: SupportVerificationView | null;
@@ -48,7 +40,6 @@ export function VerificationGateView(p: VerificationGateViewProps) {
   const current = part?.kind === 'ok' ? part.data : null;
   const emailOk = isCheckValue('email', p.email);
   const idOk = isCheckValue(p.recordKind, p.recordValue);
-  // The owner value for attempts is blank, or used up: no check can be taken, and the card says so.
   const checkBlocker = !current
     ? 'The checks could not be read.'
     : current.attemptsAllowed === null
@@ -222,16 +213,13 @@ export function TicketVerification({ ticket }: { ticket: Pick<SupportTicket, 'id
   const [outcome, setOutcome] = useState<VerificationReply | null>(null);
   const [version, setVersion] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  useResource(async (signal) => {
     setLoading(true);
-    void fetchVerification(ticket.id, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setView(next);
-      setLoading(false);
-    });
-    return () => controller.abort();
-  }, [ticket.id, version]);
+    const next = await fetchVerification(ticket.id, signal);
+    if (signal.aborted) return;
+    setView(next);
+    setLoading(false);
+  }, `support-verification:${ticket.id}:${version}`);
 
   const send = useCallback(async (request: Parameters<typeof postVerification>[0], clear?: () => void) => {
     setBusy(true);

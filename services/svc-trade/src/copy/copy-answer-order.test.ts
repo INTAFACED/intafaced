@@ -1,9 +1,3 @@
-/**
- * The copy doors' answer schemas (lead-answers.ts, follow-answers.ts) send each answer byte for byte as its handler built
- * it. A zod object writes its keys in the schema's order, not the answer's, so a schema whose
- * order differs at any depth changes the JSON on the wire even when it names the same keys. Each answer here is built by
- * the real service, desk or presenter the router calls, and its JSON before and after the schema must be equal.
- */
 import type { Principal } from '@intafaced/auth';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
@@ -70,7 +64,6 @@ const fee: CopyFeeShareLaw = {
 };
 const jur: CopyJurisdictionLaw = { published: true, allowedRegions: ['SG'] };
 
-/** The answer as the router sends it, and as the handler built it, must be the same bytes. */
 function keepsOrder(schema: z.ZodType, answer: unknown) {
   expect(JSON.stringify(schema.parse(answer))).toBe(JSON.stringify(answer));
 }
@@ -87,7 +80,6 @@ const leaderFills: LeaderFill[] = [BUY, SELL].map((fillId, i) => ({
   price: parseAmount('45000'),
 }));
 
-/** Copied positions as the read port answers them: one spot-booked, one reported by a TEST venue. */
 const positions: CopiedPosition[] = [
   {
     orderId: 'buy-order-1',
@@ -139,7 +131,6 @@ class FakeClosePort implements CopyClosePort {
       qty: input.qty,
       price: parseAmount('44000'),
     };
-    // The key the next ask reads back is the base key, without its attempt.
     this.records.set(input.closeKey.replace(/#\d+$/, ''), record);
     return { orderId: record.followerOrderId };
   }
@@ -228,7 +219,7 @@ const followInput = (clientRequestId: string) => ({
   maxNotionalPerOrder: '100',
   maxAggregateExposure: '500',
   fixedOrderSize: '20',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
   clientRequestId,
 });
 
@@ -239,7 +230,6 @@ describe('copy follow answer schemas keep each answer byte for byte (weed projec
     keepsOrder(copyFollowAnswer, made);
     keepsOrder(copyFollowAnswer, await copy.amendFollow(follower, { followId: made.followId, maxPerMarket: '50' }));
     const granted = await copy.grantSessionKey(follower, { followId: made.followId });
-    // A granted follow carries its key fields last: the presenter spreads them after every other key.
     expect(Object.keys(granted).slice(-3)).toEqual(['sessionKeyPrefix', 'sessionKeyId', 'sessionKey']);
     keepsOrder(copyGrantSessionKeyAnswer, granted);
     keepsOrder(copyListMyFollowsAnswer, await copy.listMyFollows(follower, 50));
@@ -248,7 +238,12 @@ describe('copy follow answer schemas keep each answer byte for byte (weed projec
   });
 
   it('the venue follow check, unwritten and written', async () => {
-    const port: VenueFollowsPort = { bind: async () => undefined, copiedOrders: async () => null };
+    const port: VenueFollowsPort = {
+      bind: async () => undefined,
+      copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
+    };
     const { copy } = await copyDesk(port);
     const venue = { ...followInput('order-venue-0001'), permittedMarkets: ['BTC-USDC'] };
     const unwritten = await copy.checkVenueFollow(follower, venue);
@@ -266,7 +261,6 @@ describe('copy follow answer schemas keep each answer byte for byte (weed projec
     expect(page.leaders).toHaveLength(1);
     keepsOrder(copyListLeadersAnswer, page);
     keepsOrder(copyLeaderProfileAnswer, await copy.leaderProfile(follower, { leaderRef }));
-    // leaderTrades reads its orders from the spot tables; the pairing and the page are the real ones.
     const at = (minute: number) => new Date(Date.UTC(2026, 9, 23, 0, minute));
     const order = (side: 'buy' | 'sell', qty: string, quote: string, minute: number, id: string): LeaderOrderFills => ({
       orderId: `00000000-0000-4000-8000-0000000000${id}`,
@@ -305,15 +299,12 @@ describe('copy follow answer schemas keep each answer byte for byte (weed projec
   });
 });
 
-/** A fake of the lead desk's reads: each query answers the canned rows its text names. */
 function fakeSql(answer: (text: string) => unknown[]): Sql {
   const query = (strings: TemplateStringsArray) => {
-    // `sql([...])` and a nested fragment are not queries of their own.
     if (!('raw' in strings)) return strings;
     const text = strings.join('?');
     return /^\s*SELECT\b/.test(text) ? Promise.resolve(answer(text)) : strings;
   };
-  // A transaction runs its body on the same fake.
   const fake = Object.assign(query, { begin: async (fn: (tx: typeof query) => unknown) => fn(fake) });
   return fake as Sql;
 }
@@ -386,7 +377,6 @@ describe('copy lead answer schemas keep each answer byte for byte (weed project-
       keepsOrder(leadMissionsAnswer, await desk.missions(leader));
     }
     const { desk } = await leadDesk('pending', read);
-    // The open application answered again: its row, unchanged.
     keepsOrder(applyToLeadAnswer, await desk.apply(leader, { displayName: 'Order Leader' }));
   });
 

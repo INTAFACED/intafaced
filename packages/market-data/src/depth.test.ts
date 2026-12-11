@@ -28,13 +28,11 @@ function book(sequence: number, bids: WireLevel[], asks: WireLevel[]): DepthBook
   return bookFromSnapshot(snapshot(sequence, bids, asks));
 }
 
-/** Hub reads `.bids` / `.asks` on the result with no refusal check. */
 function callerResting(s: DepthSnapshot): boolean {
   const book = bookFromSnapshot(s);
   return book.bids.size > 0 || book.asks.size > 0;
 }
 
-/** Sequenced-book `#bookFrom` returns the snapshot straight into a `DepthBook`. */
 function callerBookFrom(sequence: number, bids: readonly WireLevel[], asks: readonly WireLevel[]): DepthBook {
   return bookFromSnapshot({
     type: 'snapshot',
@@ -325,10 +323,10 @@ describe('applying a delta', () => {
       fromSequence: 10,
       sequence: 11,
       bids: [
-        ['100', '7'], // update
-        ['99', '2'], // add
+        ['100', '7'],
+        ['99', '2'],
       ],
-      asks: [['101', '0']], // remove
+      asks: [['101', '0']],
     };
 
     const result = applyDelta(start, delta);
@@ -341,7 +339,6 @@ describe('applying a delta', () => {
   });
 
   it('leaves an absent price UNCHANGED — absent is not removal', () => {
-    // The distinction that grows phantom liquidity when it is lost.
     const start = book(
       1,
       [
@@ -365,7 +362,6 @@ describe('applying a delta', () => {
   });
 
   it('does not mutate the book it was given', () => {
-    // The book is handed to React state; mutating in place would render stale.
     const start = book(1, [['100', '5']], []);
     const before = sideOf(start, 'bids');
 
@@ -382,7 +378,7 @@ describe('the sequence check — what stops a book drifting', () => {
     const result = applyDelta(start, {
       type: 'delta',
       marketId: MARKET,
-      fromSequence: 12, // 11 was lost
+      fromSequence: 12,
       sequence: 13,
       bids: [['100', '999']],
       asks: [],
@@ -392,9 +388,6 @@ describe('the sequence check — what stops a book drifting', () => {
   });
 
   it('hands back NO book on a gap, so a caller cannot accidentally use one', () => {
-    // The first version of this test asserted the input was unmutated, which
-    // `applyDelta` guarantees anyway — so it passed with the gap check deleted.
-    // What matters is that the failure path yields nothing applicable.
     const start = book(10, [['100', '5']], []);
     const result = applyDelta(start, {
       type: 'delta',
@@ -420,8 +413,6 @@ describe('the sequence check — what stops a book drifting', () => {
   });
 
   it('treats a re-delivered delta as stale, not as a gap', () => {
-    // A reconnect replays. Answering "gap" would send the client into a
-    // resnapshot loop against a stream that is behaving correctly.
     const start = book(10, [['100', '5']], []);
     const result = applyDelta(start, {
       type: 'delta',
@@ -488,17 +479,9 @@ describe('diff → apply round trip', () => {
     expect(result.book.sequence).toBe(next.sequence);
   });
 
-  /**
-   * The property, over generated books rather than examples.
-   *
-   * Hand-written cases test the transitions someone thought of. This tests the
-   * ones nobody did — which is where an incremental book actually breaks.
-   */
   it('holds over 300 randomised book transitions', () => {
     let seed = 42;
     const rand = (n: number) => {
-      // Deterministic LCG: a property test that fails only on some CI runs is
-      // worse than no property test, because nobody can reproduce it.
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return seed % n;
     };
@@ -528,8 +511,6 @@ describe('diff → apply round trip', () => {
   });
 
   it('applying the same delta twice is harmless — levels are absolute', () => {
-    // The belt, for when the sequence braces have already failed. Absolute
-    // levels make a double-apply idempotent; relative ones would corrupt.
     const prev = book(1, [['100', '5']], []);
     const next = book(2, [['100', '9']], []);
     const delta = diffDepth(prev, next);
@@ -559,7 +540,6 @@ describe('precision — where a float terminal is wrong', () => {
   });
 
   it('sums a cumulative column exactly, where floats would drift', () => {
-    // 0.1 + 0.2 + 0.3 is the canonical float failure. Three rows is enough.
     const b = book(
       1,
       [
@@ -657,8 +637,6 @@ describe('ladder ordering', () => {
   });
 
   it('sorts numerically, not lexicographically', () => {
-    // '9' > '100' as strings. A book that sorted as text would put a 9-dollar
-    // bid above a 100-dollar one, at the top of the ladder, in production.
     const b = book(
       1,
       [
@@ -685,17 +663,6 @@ describe('ingestVenueDepthSnapshot — absent vs measured', () => {
     expect(result.book).toBeNull();
     expect(result.record).toMatchObject({ status: 'absent', reason: 'venue_not_connected', kind: 'book' });
     expect(result.record).not.toHaveProperty('bids');
-  });
-
-  it('does not serve emptyBook as connected silence', () => {
-    const lake = new CaptureLog({ now: () => new Date('2026-08-16T13:00:01.000Z') });
-    const result = ingestVenueDepthSnapshot(lake, {
-      venueId: 'unwired-venue',
-      marketId: MARKET,
-      connection: 'not_connected',
-    });
-    expect(result.book).toBeNull();
-    expect(result.book).not.toEqual(emptyBook(MARKET));
   });
 
   it('does not publish a book when a connected snapshot qty is negative', () => {

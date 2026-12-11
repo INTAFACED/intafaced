@@ -14,7 +14,6 @@ import {
 import { P2pError, type P2pService } from './p2p-service.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/** Owner-published merchants.history page size. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertMerchantHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new P2pError(resolveP2pCopy(P2P_COPY.merchantHistoryLimitUnset), 'p2p.merchant_history_limit_unset');
@@ -26,36 +25,9 @@ export function assertMerchantHistoryLimit(limit: number | undefined): number {
   return Math.min(200, n);
 }
 
-/**
- * THE P2P MERCHANT PROGRAMME — the writer and the history.
- *
- * `TRK-p2p.merchants.md` Stage 1: schema + apply/approve. `merchant-programme.ts`
- * holds the rules; this file is the only thing that writes them down.
- *
- * ── EVERY TRANSITION LEAVES A ROW ────────────────────────────────────────
- *
- * `p2p_merchant_events` is append-only and enforced by a trigger, for the
- * reason svc-pay's ADR gives about its own merchants: an operator must be able
- * to answer "why is this merchant suspended" from the database. A status column
- * alone cannot, and a standing that changes without a record is one nobody can
- * defend a decision about — least of all to the merchant.
- *
- * ── NO MONEY HERE, AND THAT IS THE POINT ─────────────────────────────────
- *
- * Membership is not a balance and grants no custody. Escrow still moves every
- * coin through `ledger-client` recipes exactly as it does for an ordinary
- * trader (§0.6). Stage 1 is membership; Stage 2 (offer ceilings) lives in
- * `merchant-limits.ts` and reads this table. Stage 3 consumes the existing
- * shared planes rather than rebuilding them: identity owns named keys, scopes
- * and revocation; the edge owns request throttling; router.ts re-reads this
- * standing on every API-key call. Only `approved` proceeds, so suspension is
- * an immediate API revoke. Machine credentials never moderate disputes.
- */
-
 export interface MerchantRecord {
   readonly userId: string;
   readonly status: MerchantStatus;
-  /** Reputation as it stood when they applied — see the migration for why it is stored. */
   readonly appliedCompletionRate: number;
   readonly appliedTradesTotal: number;
   readonly appliedAt: Date;
@@ -93,10 +65,6 @@ function toRecord(row: MerchantRow): MerchantRecord {
 }
 
 export interface MerchantServiceOptions {
-  /**
-   * Thresholds. Product law is an open question in the spec (§5), so the
-   * numbers arrive from configuration rather than being frozen into the rule.
-   */
   readonly eligibility?: EligibilityPolicy;
 }
 
@@ -111,13 +79,6 @@ export class MerchantService {
     this.eligibility = options.eligibility ?? DEFAULT_ELIGIBILITY;
   }
 
-  /**
-   * Apply, on your own behalf.
-   *
-   * Eligibility is checked against EARNED reputation — the spec's second DoD
-   * line — and the snapshot that justified the application is written onto the
-   * row, because reputation moves and a decision has to remain explicable.
-   */
   async apply(userId: string, actorScope: string): Promise<MerchantRecord> {
     const snapshot = await this.p2p.reputationOf(userId);
     const verdict = checkEligibility(snapshot, this.eligibility);
@@ -128,12 +89,6 @@ export class MerchantService {
     return transaction(
       this.sql,
       async (tx) => {
-        /**
-         * A live application blocks a second one; a FINISHED one does not.
-         * Re-entry after a rejection or withdrawal is a new application by
-         * design — it re-runs eligibility against current reputation instead
-         * of restoring a standing that was taken away.
-         */
         const [existing] = await tx<MerchantRow[]>`
           SELECT * FROM p2p.p2p_merchants WHERE user_id = ${userId} FOR UPDATE
         `;
@@ -169,12 +124,6 @@ export class MerchantService {
     );
   }
 
-  /**
-   * Move a merchant, as an operator or as themselves.
-   *
-   * The actor is passed in from the authenticated principal — never from a
-   * request body, or the history records who the caller said they were.
-   */
   async transition(input: {
     userId: string;
     to: MerchantStatus;
@@ -185,8 +134,6 @@ export class MerchantService {
   }): Promise<MerchantRecord> {
     const reason = input.reason.trim();
     if (!reason) {
-      // The database refuses a blank reason too. This is the same rule said
-      // where the caller can act on it, rather than as a constraint violation.
       throw new P2pError('A reason is required: an unexplained change of standing is not reviewable.', 'p2p.merchant_reason_required');
     }
 
@@ -194,12 +141,6 @@ export class MerchantService {
     if (!currentStanding) throw new P2pError('No merchant application for this account.', 'p2p.merchant_not_found');
 
     const freezing = currentStanding.status === 'approved' && input.to === 'suspended';
-    /**
-     * ANY grant of `approved` re-reads live reputation — first approval as
-     * well as unfreeze. Restore already refused a failing snapshot; first
-     * approval used to stamp the badge on the apply-time row even after a
-     * later dispute loss. Same rule, same sentence, both edges.
-     */
     const granting = input.to === 'approved';
     let recordedReason = reason;
     if (freezing || granting) {
@@ -252,13 +193,6 @@ export class MerchantService {
     return row ? toRecord(row) : null;
   }
 
-  /**
-   * Suspend approved standing when live reputation no longer meets programme
-   * rules — called after a human moderator attributes a dispute loss.
-   *
-   * Idempotent for non-approved rows. Leaves a reviewable history row naming
-   * the dispute; does not move escrow (the ruling already did, via ledger).
-   */
   async suspendIfStandingBrokenByDisputeLaw(input: {
     userId: string;
     tradeId: string;
@@ -285,7 +219,6 @@ export class MerchantService {
     });
   }
 
-  /** Newest first — the current standing is what somebody is usually asking about. */
   async history(userId: string, limit?: number): Promise<MerchantEvent[]> {
     const lim = assertMerchantHistoryLimit(limit);
     const rows = await this.sql<

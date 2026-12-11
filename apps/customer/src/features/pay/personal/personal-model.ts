@@ -1,7 +1,3 @@
-/**
- * Pure rules for the personal Pay rooms: payment links, what this device remembers about payments sent and links made,
- * and the receipt text. No React, no network. Money is a decimal string and a scaled bigint, never a number.
- */
 import { dec } from '../../../data/decimal';
 import { isRecord } from '@intafaced/contracts/guards';
 
@@ -10,17 +6,14 @@ const HANDLE = /^[a-zA-Z0-9_]{3,32}$/;
 const ASSET = /^[A-Z0-9._-]{1,16}$/;
 const CONTROL = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]', 'g');
 
-/** A note is plain text up to this long. */
 export const NOTE_MAX = 140;
 
-/** Strip control characters and trim. Empty becomes null. */
 export function cleanNote(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null;
   const text = raw.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX).trim();
   return text === '' ? null : text;
 }
 
-/** A positive exact amount with at most 18 decimals, as typed. Null when it is not one. */
 export function cleanAmount(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null;
   const text = raw.trim();
@@ -29,31 +22,24 @@ export function cleanAmount(raw: string | null | undefined): string | null {
   return value !== null && value > 0n ? text : null;
 }
 
-// ── Payment links ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/** What a payment link asks Send to fill in. The payer still reviews and confirms every field. */
 export interface PaymentRequest {
-  /** The payee: a handle (no @) or an Account ID. */
   to: string;
   kind: 'handle' | 'accountId';
   amount: string | null;
   asset: string | null;
   note: string | null;
-  /** A signed pay code (PP-send-request-11): when present, the service says who it pays and `to` is not trusted. */
   qr: string | null;
 }
 
-/** The characters a signed pay code is made of, with room to spare. Anything else is dropped, never sent. */
 const PAY_QR = /^[A-Za-z0-9._-]{1,200}$/;
 
-export function payee(raw: string | null | undefined): { to: string; kind: 'handle' | 'accountId' } | null {
+function payee(raw: string | null | undefined): { to: string; kind: 'handle' | 'accountId' } | null {
   if (typeof raw !== 'string') return null;
   const text = raw.trim().replace(/^@/, '');
   if (UUID.test(text)) return { to: text.toLowerCase(), kind: 'accountId' };
   return HANDLE.test(text) ? { to: text, kind: 'handle' } : null;
 }
 
-/** `/pay/send?to=…` for a payee, with whatever the requester asked for. */
 export function requestPath(input: {
   to: string;
   amount?: string | null;
@@ -71,13 +57,11 @@ export function requestPath(input: {
   }
   const note = cleanNote(input.note);
   if (note) params.set('note', note);
-  // Last, so nothing after it in the link can be mistaken for part of the code.
   const qr = (input.qr ?? '').trim();
   if (PAY_QR.test(qr)) params.set('qr', qr);
   return `/pay/send?${params.toString()}`;
 }
 
-/** Read a link's query string. Null when there is no usable payee; bad optional fields are dropped, never guessed. */
 export function parseRequestSearch(search: string): PaymentRequest | null {
   let params: URLSearchParams;
   try {
@@ -91,7 +75,6 @@ export function parseRequestSearch(search: string): PaymentRequest | null {
   const knownAsset = ASSET.test(asset) ? asset : null;
   return {
     ...who,
-    // An amount with no asset means nothing (which balance?), so it is dropped.
     amount: knownAsset ? cleanAmount(params.get('amount')) : null,
     asset: knownAsset,
     note: cleanNote(params.get('note')),
@@ -99,7 +82,6 @@ export function parseRequestSearch(search: string): PaymentRequest | null {
   };
 }
 
-/** A pasted link or path: only this app's own `/pay/send` links count. */
 export function parseRequestLink(raw: string, origin: string): PaymentRequest | null {
   const text = raw.trim();
   if (text === '') return null;
@@ -113,14 +95,12 @@ export function parseRequestLink(raw: string, origin: string): PaymentRequest | 
   }
 }
 
-// ── What this device remembers ──────────────────────────────────────────────────────────────────────────────────
-
 export interface MemoryStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-export const browserStorage = (): MemoryStorage | null => {
+const browserStorage = (): MemoryStorage | null => {
   try {
     return globalThis.localStorage ?? null;
   } catch {
@@ -157,7 +137,6 @@ function writeList(key: string, rows: unknown[], storage: MemoryStorage | null):
   }
 }
 
-/** A payment this device confirmed. The note is private to this device: the transfer call carries no note. */
 export interface SentEntry {
   transferId: string;
   ledgerTxId: string;
@@ -187,7 +166,6 @@ export function readSent(userId: string, storage: MemoryStorage | null = browser
   return readList(sentKey(userId), storage, readSentRow);
 }
 
-/** Remember a confirmed payment, newest first, one row per transfer. Failing to remember is harmless. */
 export function recordSent(userId: string, entry: SentEntry, storage: MemoryStorage | null = browserStorage()): boolean {
   const rest = readSent(userId, storage).filter((row) => row.transferId !== entry.transferId);
   return writeList(sentKey(userId), [entry, ...rest], storage);
@@ -200,7 +178,6 @@ export interface Contact {
   times: number;
 }
 
-/** People this device has paid, most recent first. The newest row decides the handle shown. */
 export function contactsFrom(entries: readonly SentEntry[], limit = 6): Contact[] {
   const byUser = new Map<string, Contact>();
   for (const entry of [...entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
@@ -214,12 +191,10 @@ export function contactsFrom(entries: readonly SentEntry[], limit = 6): Contact[
   return [...byUser.values()].slice(0, limit);
 }
 
-/** A short, safe label for a contact chip. */
 export function contactLabel(contact: Pick<Contact, 'userId' | 'handle'>): string {
   return contact.handle ? `@${contact.handle}` : `${contact.userId.slice(0, 8)}…`;
 }
 
-/** Plain-text receipt for copying or sharing. */
 export function receiptText(
   entry: SentEntry,
   labels: { title: string; to: string; amount: string; when: string; reference: string; note: string },
@@ -235,7 +210,6 @@ export function receiptText(
   return lines.join('\n');
 }
 
-/** Payment links this device created. The service does not know about them. */
 export interface RequestEntry {
   id: string;
   path: string;
@@ -273,23 +247,16 @@ export function removeRequest(userId: string, id: string, storage: MemoryStorage
   );
 }
 
-// ── Prefill for the Send card ───────────────────────────────────────────────────────────────────────────────────
-
 export interface Source {
   id: string;
   asset: string;
   balance: string;
 }
 
-/**
- * What Send does with a link: the asset that matches one the customer can send, and an amount only when it fits that
- * balance. Anything that does not fit is dropped with a reason, so a typed number never lands on the wrong asset.
- */
 export function applyPrefill(
   request: PaymentRequest,
   sources: readonly Source[],
 ): { sourceId: string | null; amount: string; problem: null | 'assetNotHeld' | 'amountTooLarge' } {
-  // An amount without an asset says nothing about which balance it is in, so it is never filled.
   if (!request.asset) return { sourceId: null, amount: '', problem: null };
   const match = sources.find((row) => row.asset === request.asset) ?? null;
   if (!match) return { sourceId: null, amount: '', problem: request.amount ? 'assetNotHeld' : null };

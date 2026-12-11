@@ -1,9 +1,3 @@
-//! The `own-runs` slice's calls (`README.md`), answered as `own/routes.ts` and `own/automation-routes.ts` answer them:
-//! a session of the person's own agent and its runs, the runs list, the held calls and the person's decisions on them,
-//! what the agent holds, the order the person asks it for, its background test runs, and its schedules and triggers.
-//! The door has already checked the caller, the scope, the region, the person checks (`assertPersonSetsLimits`) and the
-//! input; each handler runs inside its route's `guard`.
-
 use service_kit::json::{self, Json};
 use service_kit::money::Amount;
 use service_kit::money::{format_amount, is_js_whitespace, js_trim, parse_amount};
@@ -38,7 +32,6 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).as_str().unwrap_or("")
 }
 
-/// A whole number the input check already bounded.
 #[allow(
     clippy::cast_possible_truncation,
     reason = "the input check bounds it to a small whole number"
@@ -51,7 +44,6 @@ fn trpc(code: &'static str, message: impl Into<String>) -> OwnError {
     OwnError::Trpc(TrpcError::plain(code, message))
 }
 
-/// `guard(fn, codeOf)` around one step.
 fn guarded<T, E: Into<OwnError>>(
     r: Result<T, E>,
     code_of: fn(&str) -> Option<&'static str>,
@@ -59,18 +51,16 @@ fn guarded<T, E: Into<OwnError>>(
     r.map_err(|e| OwnError::Trpc(guard(e.into(), code_of)))
 }
 
-/// A runtime failure outside `runError`: tRPC's 500 with its words, as an uncaught throw answers.
 fn thrown(e: RunError) -> OwnError {
     match e {
         RunError::Store(s) => OwnError::Thrown(s.message),
         RunError::Agent(d) | RunError::MeteredReplay(d) => OwnError::Thrown(d.error.message),
         RunError::Trpc(t) => OwnError::Trpc(t),
-        RunError::Other(m) => OwnError::Thrown(m),
+        RunError::DefiniteRefusal(m) | RunError::Other(m) => OwnError::Thrown(m),
         RunError::Refused { refusal, .. } => OwnError::Thrown(refusal.code),
     }
 }
 
-/// `assertOwnAgentOn`: new work of a quarantined agent, or of one whose kind is off, refuses `agents.agent.disabled`.
 fn assert_own_agent_on(pool: &Pool, agent_id: &str) -> Result<(), OwnError> {
     if own_agent_switch(pool, agent_id)? == "active" {
         Ok(())
@@ -83,8 +73,6 @@ fn freeze<'a>(d: &'a Deps<'_>) -> Option<&'a dyn SelfFreezeRead> {
     d.rt.self_freeze.as_deref()
 }
 
-/// `automation-routes.ts`'s own `guard`: a code ending `.not_found` is NOT_FOUND, an owner's account refusing is
-/// FORBIDDEN, a blank owner cadence PRECONDITION_FAILED, anything else BAD_REQUEST.
 fn automation_code(code: &str) -> Option<&'static str> {
     Some(if code.ends_with(".not_found") {
         "NOT_FOUND"
@@ -97,7 +85,6 @@ fn automation_code(code: &str) -> Option<&'static str> {
     })
 }
 
-/// `closedRequest`: a closed request's typed refusal, as the agent's call reads it.
 fn closed_request(request: &Request) -> OwnError {
     trpc(
         "FORBIDDEN",
@@ -105,9 +92,6 @@ fn closed_request(request: &Request) -> OwnError {
     )
 }
 
-/// `checkEditedInput`: an edited input is the tool's declared input and nothing else, every field one the tool
-/// declares, none blank; a comment within the limits its door checks. Anything else refuses
-/// `agents.approval.input_invalid` and replaces nothing.
 pub fn check_edited_input(tool: &str, args: &[(String, String)]) -> Result<(), OwnRefusal> {
     let invalid = || OwnRefusal::new("agents.approval.input_invalid");
     let declared: Vec<&str> = own_tool(tool)
@@ -136,7 +120,6 @@ pub fn check_edited_input(tool: &str, args: &[(String, String)]) -> Result<(), O
     Ok(())
 }
 
-/// One order read from the person's words (`ownAgentOrderDraftSchema`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrderDraft {
     pub side: &'static str,
@@ -165,7 +148,6 @@ impl OrderDraft {
     }
 }
 
-/// `[0-9]+(?:\.[0-9]+)?`.
 fn is_decimal(t: &str) -> bool {
     let mut parts = t.splitn(2, '.');
     let whole = parts.next().unwrap_or("");
@@ -173,13 +155,8 @@ fn is_decimal(t: &str) -> bool {
     digits(whole) && parts.next().is_none_or(digits)
 }
 
-/// `draftOrder` (`own/trade-draft.ts`): the test engine reads one order from the person's words, "buy 0.0001 BTC at
-/// market" or "sell 0.5 ETH at 3100", and drafts it; it sends, holds and signs nothing. Words that are not one order
-/// refuse `agents.order_not_understood`: it never guesses a size, a side or an asset. The TypeScript's case-blind
-/// pattern (`ORDER_WORDS`) is read by hand: its letters are ASCII, which its `i` flag folds as ASCII.
 pub fn draft_order(ask: &str) -> Result<OrderDraft, OwnError> {
     let not_understood = || OwnError::from(OwnRefusal::new("agents.order_not_understood"));
-    // `\s*[.!]?\s*$`: at most one stop or bang at the end, with spaces either side.
     let mut words = ask.trim_matches(is_js_whitespace);
     if let Some(rest) = words.strip_suffix(['.', '!']) {
         words = rest.trim_end_matches(is_js_whitespace);
@@ -208,7 +185,6 @@ pub fn draft_order(ask: &str) -> Result<OrderDraft, OwnError> {
     {
         return Err(not_understood());
     }
-    // `positive`: a figure at or below zero refuses; one the money type cannot read is its own fault, as there.
     let positive = |t: &str| -> Result<String, OwnError> {
         let units = parse_amount(t).map_err(OwnError::Thrown)?;
         if units <= Amount::ZERO {
@@ -224,7 +200,6 @@ pub fn draft_order(ask: &str) -> Result<OrderDraft, OwnError> {
     })
 }
 
-/// `ownAgentHolds`: what the agent holds for the person across its sessions.
 fn holds(pool: &Pool, owner_id: &str, session_agent_id: &str) -> Result<Json, OwnError> {
     let row = db::with_client(pool, |c| {
         Ok(c.query_one(
@@ -246,7 +221,6 @@ fn holds(pool: &Pool, owner_id: &str, session_agent_id: &str) -> Result<Json, Ow
     ]))
 }
 
-/// `messageParamsOf`: an action row's stored words' parameters, strings and numbers only.
 fn message_params_of(raw: Option<String>) -> Json {
     let fields = raw
         .and_then(|t| json::parse(&t).ok())
@@ -263,15 +237,12 @@ fn message_params_of(raw: Option<String>) -> Json {
     )
 }
 
-/// One row of `own.runs` and what it sorts by.
 struct RunRow {
     occurred_at: String,
     sequence: Option<i64>,
     view: Json,
 }
 
-/// `own.runs`: every engine call asked of the agent by the person (admitted, refused with its code, or failed), and
-/// each tool call a rule holds for the person, newest first; at one instant a held call comes first.
 fn runs(
     pool: &Pool,
     user: &str,
@@ -331,7 +302,6 @@ fn runs(
             ]),
         });
     }
-    // The tool calls a rule holds for the person: a held call has not run, so it has no action and cost nothing.
     for request in approvals::waiting(pool, user, agent_id, limit)? {
         let occurred_at = request.created_at.iso();
         out.push(RunRow {
@@ -369,7 +339,6 @@ fn runs(
     ))
 }
 
-/// `pinSession`: the session keeps the version's instructions it opened on for its whole life.
 fn pin_session(
     pool: &Pool,
     owner_id: &str,
@@ -391,7 +360,6 @@ fn pin_session(
     Ok(())
 }
 
-/// `sessionInstructions`: the instructions a session opened on, or none for one opened before sessions were pinned.
 fn session_instructions(
     pool: &Pool,
     owner_id: &str,
@@ -407,7 +375,6 @@ fn session_instructions(
     Ok(rows.first().map(|r| r.try_get(0)).transpose()?)
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     answer(ctx, d).map(Some).map_err(|e| guard(e, no_mapping))
 }
@@ -438,8 +405,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             }
             let session = runtime::open_own_session(&rt(pool), user, &own_guardrail(&agent)?)
                 .map_err(thrown)?;
-            // The session keeps this version's instructions for its whole life; its tools and cap are in its
-            // guardrail already.
             pin_session(
                 pool,
                 user,
@@ -473,10 +438,7 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             let pool = pool_of(d.store)?;
             let (agent, session) =
                 owned_own_session(pool, user, text(input, "id"), text(input, "sessionId"))?;
-            // While the owner's own freeze is on (or cannot be read) the agent does nothing for them.
             guarded(assert_not_self_frozen(user, freeze(d)), owner_forbidden)?;
-            // A session keeps the instructions it opened on, whatever was edited or published since; one opened before
-            // sessions were pinned reads the agent as it stands.
             let instructions =
                 session_instructions(pool, user, &session.id)?.unwrap_or(agent.instructions);
             let messages = [ChatMessage {
@@ -585,7 +547,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
                 approvals::edit(pool, user, &stored.id, &args, ttl)
             })();
             let (replaced, request) = guarded(edited, approval_refused)?;
-            // The new request is announced after its commit; a bus fault here never fails the edit (the sweep sends it).
             let _ = publish_pending_approval_requests(
                 pool,
                 d.m,
@@ -641,11 +602,9 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
     }
 }
 
-/// The schedules and triggers (`ownAutomationRouter`), inside its own `guard`.
 fn automation_call(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, OwnError> {
     let input = &ctx.input;
     let asset = d.m.fee_asset_id.as_str();
-    // `stores()`: without a database or a fee asset every call is unavailable.
     let pool = pool_of(d.store)?;
     if asset.is_empty() {
         return Err(trpc("SERVICE_UNAVAILABLE", "agents.capability_unavailable"));

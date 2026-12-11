@@ -9,11 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
-
-/**
- * P-ads-merchant-02 / J-p2p-03 #4: a buy ad's per-order range fits its maker's verification level, refused at post and
- * at edit with the level's band; an edit that makes a sell ad offer more than the free balance is refused as a new ad.
- */
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -68,12 +64,11 @@ describe('svc-p2p per-order limits by level and the balance on edit (P-ads-merch
   }, 30_000);
 
   const service = (verificationLimits: VerificationLimitConfig = TABLE) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       verificationLimits,
       sellBalanceAtPost: true,
-      // A TEST reference, so the floating buy ad below posts (P-ads-merchant-03) and is left to the take.
       referencePrices: { price: async () => parseAmount('0.93') },
     });
 
@@ -100,25 +95,20 @@ describe('svc-p2p per-order limits by level and the balance on edit (P-ads-merch
   });
 
   it('refuses a buy ad whose per-order maximum passes the level, with the band, and posts nothing', async () => {
-    // 538 x 0.93 = 500.34 EUR, above the basic level's 500.
     await expect(service().createOffer(ad({ maxAmt: parseAmount('538') }))).rejects.toMatchObject({
       code: 'p2p.verification_order_max',
       limit: { until: null, min: '0.5', max: '500', currency: 'EUR' },
     });
-    // The lower level's 100 EUR refuses the 465 EUR ad the basic level takes.
     await expect(service().createOffer(ad({ makerTier: 'none' }))).rejects.toMatchObject({ code: 'p2p.verification_order_max' });
     expect(await offers()).toHaveLength(0);
   });
 
   it('prices the smallest and largest order as a take does, to the cent, so it refuses exactly what a take would', async () => {
-    // 0.53 x 0.93 = 0.4929, a take of 0.49 EUR: under 0.5.
     await expect(service().createOffer(ad({ minAmt: parseAmount('0.53') }))).rejects.toMatchObject({
       code: 'p2p.verification_order_min',
       limit: { min: '0.5', max: '500', currency: 'EUR' },
     });
-    // 537.635 x 0.93 = 500.00055, a take of 500.00 EUR: inside, so the ad posts.
     await expect(service().createOffer(ad({ maxAmt: parseAmount('537.635') }))).resolves.toBeTruthy();
-    // 537.64 x 0.93 = 500.0052, a take of 500.01 EUR: past it.
     await expect(service().createOffer(ad({ maxAmt: parseAmount('537.64') }))).rejects.toMatchObject({
       code: 'p2p.verification_order_max',
     });
@@ -134,11 +124,9 @@ describe('svc-p2p per-order limits by level and the balance on edit (P-ads-merch
   it('lets a buy ad listed past the level be brought down step by step, and refuses only an edit that widens it', async () => {
     const legacy = await service({ status: 'absent' }).createOffer(ad({ maxAmt: parseAmount('1000'), makerTier: undefined }));
     const p2p = service();
-    // 600 x 0.93 = 558 EUR, still past 500, but narrower than 930: allowed, even with no level stored on the row.
     await expect(
       p2p.updateOffer({ offerId: legacy.id, makerId: MAKER, idempotencyKey: 'down-1', maxAmt: parseAmount('600') }),
     ).resolves.toMatchObject({ maxAmt: parseAmount('600') });
-    // Widening it again is checked, and the row has no level to check it on.
     await expect(
       p2p.updateOffer({ offerId: legacy.id, makerId: MAKER, idempotencyKey: 'up-1', maxAmt: parseAmount('700') }),
     ).rejects.toMatchObject({ code: 'p2p.verification_level_unwired' });
@@ -182,7 +170,6 @@ describe('svc-p2p per-order limits by level and the balance on edit (P-ads-merch
     await expect(
       p2p.updateOffer({ offerId: posted.id, makerId: MAKER, idempotencyKey: 'edit-total-100', totalAmt: parseAmount('100') }),
     ).resolves.toMatchObject({ totalAmt: parseAmount('100') });
-    // Offering less never reads the balance: a spent balance does not stop an ad shrinking.
     await ledger.post(
       recipes.withdrawHold({ userId: MAKER, assetId: ASSET, amount: parseAmount('100'), rail: 'test', withdrawalId: 'out-1' }),
     );

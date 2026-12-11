@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
+import { withOwnerProof } from './identity-call-schemas.js';
 import { mfaResetCancelSchema, mfaResetStatusSchema, mfaResetViewSchema } from './identity.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `mfaReset.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
@@ -56,7 +54,7 @@ export const IDENTITY_MFA_RESET_START = defineProcedure({
   path: 'mfaReset.start',
   access: { caller: 'public' },
   refusals: {},
-  input: z.object({ identifier: z.string().min(1).max(320), password: z.string().min(1).max(200) }).strict(),
+  input: withOwnerProof({ identifier: z.string().min(1).max(320) }),
   output: mfaResetViewSchema,
   samples: [
     { verdict: 'accept', input: { identifier: 'USDC', password: 'placeholder' } },

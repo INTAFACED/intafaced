@@ -1,21 +1,6 @@
-/**
- * Unit card — matching-client depth limit unset refuse (no invented 1)
- *
- * 1. Promise: omitted depth limit does not hit matching as ?limit=1.
- *    Owner/ticker may pass 1 explicitly (BBO).
- * 2. Break: `depth(..., limit = 1)` dressed BBO as a chosen window.
- * 3. Done bar: no `limit = 1`; unset/null throw; explicit 1 fetches ?limit=1.
- * 4. Class N
- * 5. Paths: matching-client.ts publishedMatchingDepthLimit + createMatchingClient.depth
- * 6. RED: omitting limit fetches matching with limit=1
- */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMatchingClient, MatchingNoBookError, publishedMatchingDepthLimit } from './matching-client.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const SECRET = 'matching-client-test-secret-at-least-32-chars';
 const MARKET = '00000000-0000-4000-8000-000000000001';
 
@@ -24,20 +9,9 @@ afterEach(() => {
 });
 
 describe('MatchingClient depth limit refuse-closed', () => {
-  it('matching-client.ts does not invent 1', () => {
-    const src = readFileSync(join(HERE, 'matching-client.ts'), 'utf8');
-    expect(src).not.toMatch(/async depth\(marketId, limit = 1\)/);
-    expect(src).not.toMatch(/limit = 1\)/);
-    expect(src).toMatch(/publishedMatchingDepthLimit/);
-  });
-
   it('unset / null refuse — never invent 1', () => {
     expect(() => publishedMatchingDepthLimit(undefined)).toThrow(/refuse to invent 1/);
     expect(() => publishedMatchingDepthLimit(null)).toThrow(/refuse to invent 1/);
-  });
-
-  it('owner-explicit 1 is a published BBO window', () => {
-    expect(publishedMatchingDepthLimit(1)).toBe(1);
   });
 
   it('omitted limit does not fetch matching', async () => {

@@ -1,17 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { formatDateTime } from './portal/ui/format';
 import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
-import { PayAmount, PayDetails, ReviewedAction } from './components';
+import { Checkbox } from '@intafaced/ui/lit';
+import { PayAmount, PayDetails, ReviewedAction } from './volt/parts';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
 import type { PersonalPayApi } from './pay-api';
 import { releaseCopy } from './p2p-release-copy';
 import type { Trade } from './schemas';
 
-/** svc-p2p's release confirmation refusals, said in this room's words: nothing was released, and what to do next. */
 const STEP_UP_REFUSALS = {
   'auth.step_up_required': 'stepUpRequired',
   'auth.step_up_expired': 'stepUpExpired',
@@ -21,14 +21,8 @@ const STEP_UP_REFUSALS = {
 
 const CHECKS = ['inMyBank', 'amountMatches', 'senderTerms', 'noReversal', 'stillProtected'] as const;
 type Check = (typeof CHECKS)[number];
+const unticked = () => Object.fromEntries(CHECKS.map((key) => [key, false])) as Record<Check, boolean>;
 
-/**
- * J-p2p-02 #5 (P-trade-orders-16, -07): the seller releases the escrow once they have seen the money in their own bank.
- * The review names the buyer by handle (never the account id), shows what the buyer gets and the fee the release takes,
- * and asks the seller to tick five facts about the payment and to confirm it's them with a passkey or authenticator
- * code. Release stays off until both are done; one confirmation covers this session's releases for ten minutes (svc-p2p
- * release-step-up.ts).
- */
 export function ReleaseAction({
   trade,
   pay,
@@ -43,20 +37,15 @@ export function ReleaseAction({
   disabled: boolean;
 }) {
   const { t, requestedLocale } = releaseCopy.useCopy();
-  const [checks, setChecks] = useState<Record<Check, boolean>>({
-    inMyBank: false,
-    amountMatches: false,
-    senderTerms: false,
-    noReversal: false,
-    stillProtected: false,
-  });
-  // undefined: not confirmed yet; null: no factor on the account, so the release goes without one and svc-p2p decides.
+  const [checks, setChecks] = useState<Record<Check, boolean>>(unticked);
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
-  // A confirmation names one order: another order on the same page asks again unless the window covers it.
-  useEffect(() => setApproval(undefined), [trade.id]);
+  const [order, setOrder] = useState(trade.id);
+  if (order !== trade.id) {
+    setOrder(trade.id);
+    setApproval(undefined);
+    setChecks(unticked());
+  }
   const buyer = useResource((signal) => pay.reputation(trade.buyerId, signal), `pay:reputation:${trade.buyerId}`);
-  // A release confirmed in this session in the last ten minutes covers this one too; an unread window asks for a check.
-  // The window belongs to the signed-in seller's session, not to one order.
   const covered = useResource((signal) => pay.releaseStepUpWindow(signal), `pay:release-step-up:${trade.sellerId}`);
   const coveredUntil =
     covered.resource.status === 'ready' &&
@@ -72,8 +61,9 @@ export function ReleaseAction({
       title={t('release')}
       variant="primary"
       description={t('releaseWhy')}
+      onOpen={() => setChecks(unticked())}
       review={
-        <div className="p2p-order-review" data-testid="order-release-review">
+        <div className="lt-stack" data-testid="order-release-review">
           <PayDetails
             values={[
               [payCopy.t('order'), <span lang="zxx">{trade.id}</span>],
@@ -127,7 +117,6 @@ export function ReleaseAction({
       notReadyReason={t(ticked ? 'notConfirmed' : 'notTicked')}
       perform={async (current) => {
         const result = await release(current, approval ?? undefined);
-        // A confirmation is spent once, kept or refused: the next try asks for a new one, and reads the window again.
         if (!result.ok) {
           setApproval(undefined);
           covered.reload();
@@ -152,28 +141,17 @@ function ReleaseChecklist({
   onChange: (update: (current: Record<Check, boolean>) => Record<Check, boolean>) => void;
 }) {
   const { t } = releaseCopy.useCopy();
-  // A new order on the same page starts unticked.
-  useEffect(() => onChange(() => Object.fromEntries(CHECKS.map((key) => [key, false])) as Record<Check, boolean>), [trade.id]);
   return (
-    <fieldset className="p2p-paid-checklist" data-testid="order-release-checklist">
+    <fieldset className="lt-stack lt-stack-tight" data-testid="order-release-checklist">
       <legend>{t('checklist')}</legend>
       {CHECKS.map((key) => (
-        <label key={key}>
-          <input
-            type="checkbox"
-            checked={checks[key]}
-            onChange={(event) => {
-              // Read it now: React puts a controlled box back before a functional update runs.
-              const checked = event.target.checked;
-              onChange((current) => ({ ...current, [key]: checked }));
-            }}
-          />
-          <span>
-            {key === 'amountMatches'
-              ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency })
-              : t(key)}
-          </span>
-        </label>
+        <Checkbox
+          key={key}
+          checked={checks[key]}
+          onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}
+        >
+          {key === 'amountMatches' ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
+        </Checkbox>
       ))}
     </fieldset>
   );

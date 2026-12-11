@@ -1,5 +1,3 @@
-//! `lot-book.transfers.test.ts`, case for case (J-portfolio-05 #2 and #3). Every figure is
-//! hand-computed TEST data.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -42,7 +40,6 @@ fn leg(asset: &str, qty: &str) -> FillLeg {
     }
 }
 
-/// Day 1: buy 1 BTC for 100 USDT, no fee (the ledger says 0).
 fn buy() -> Fill {
     Fill {
         tx_id: "b1".to_owned(),
@@ -54,7 +51,6 @@ fn buy() -> Fill {
     }
 }
 
-/// Day 8: sell 0.5 BTC, 150 USDT received after a 1.5 USDT fee.
 fn sell() -> Fill {
     Fill {
         tx_id: "s1".to_owned(),
@@ -66,7 +62,6 @@ fn sell() -> Fill {
     }
 }
 
-/// Day 5: 0.5 BTC deposited from outside (worth 100 at 200).
 fn deposit_on(day: i64) -> InflowLine {
     InflowLine {
         tx_id: "d1".to_owned(),
@@ -88,7 +83,6 @@ fn line(tx: &str, day: i64, amount: &str, reason: &str, debit: bool) -> AccountL
     }
 }
 
-/// Day 9: 0.5 BTC withdrawn (worth 125 at 250).
 fn withdrawal() -> AccountLine {
     line("w1", 9, "0.5", "withdraw.held", false)
 }
@@ -490,8 +484,6 @@ fn a_fee_in_the_coin_bought_is_worth_what_the_fill_paid_for_it() {
     );
     assert_eq!(text(&j, "feesUsd"), some("1"));
 }
-
-// outsideWithdrawals
 
 fn kept(holds: &[WithdrawalHold]) -> Vec<(String, Amount)> {
     outside_withdrawals(holds)

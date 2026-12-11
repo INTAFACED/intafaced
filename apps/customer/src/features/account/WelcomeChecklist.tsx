@@ -9,13 +9,7 @@ import { RecordTable } from '../../shared/record/record-parts';
 import { welcomeChecklistCopy } from './welcome-checklist-copy';
 import { timeLeft } from './time-left';
 import { CAMPAIGNS_TASKS_WELCOME_LIST, CAMPAIGNS_TASKS_WELCOME_CLAIM } from '@intafaced/contracts/campaigns-tasks-procedures';
-
-/**
- * The welcome checklist on /uc/promotion (CM-rewards-hub-03, J-campaigns-04): the account's
- * welcome window and each task, ticked by svc-campaigns from real events (verified, a USDC deposit from the connected
- * wallet the venue credited, a spot fill), with its reward ("not set" when blank) and a claim per task. Everything is read from svc-campaigns; after any
- * claim answer, or none, the list is read again, so a lost reply never sends a second claim.
- */
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -43,14 +37,17 @@ const key = (code: string) => code.replace(/\./g, '_') as 'identity_verified';
 function useFormat() {
   const { renderedLocale } = welcomeChecklistCopy.useCopy();
   return useMemo(() => {
-    const time = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return {
       when: (isoTime: string) => time.format(new Date(isoTime)),
       left: (seconds: number) => timeLeft(seconds, renderedLocale),
@@ -119,7 +116,6 @@ function Tasks({
   const { when, left } = useFormat();
   const w = data.window!;
   const remaining = w.closesAt ? (new Date(w.closesAt).getTime() - Date.now()) / 1000 : 0;
-  // Claims are taken only while the window is open and the campaign runs.
   const running = data.campaign!.state === 'active';
   const claimable = w.state === 'open' && running;
   return (
@@ -179,7 +175,6 @@ function Tasks({
                           : null}
                   </span>
                 ) : null}
-                {/* A paid reward's chain transaction, in the app's explorer: it left our wallet for theirs, never a balance. */}
                 {task.record?.payout ? (
                   <>
                     {' '}
@@ -194,7 +189,6 @@ function Tasks({
                     </a>
                   </>
                 ) : null}
-                {/* A posted reward's transaction is in the customer's own activity; a paid one's booking is ours, not theirs. */}
                 {task.record?.ledgerTxId && task.record.state !== 'paid' ? (
                   <>
                     {' '}

@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,19 +11,8 @@ import { RankService } from '../rank/rank-service.js';
 import { AuthError, AuthService } from './auth-service.js';
 import { listPasskeys, passkeySettings, setPasskeyPurposes, setPasskeySecondStep } from './passkey-manage.js';
 import { credentialsFor, encodePurposes, parsePurposes, stepUpPurposeOf } from './passkey-purposes.js';
-import {
-  b64urlEncode,
-  buildAuthenticatorData,
-  buildClientDataJSON,
-  coseKeyFromJwk,
-  type AuthenticationOptionsJSON,
-  type AuthenticationResponseJSON,
-} from './webauthn.js';
-
-/**
- * I-signin-sessions-10 (J-identity-04 #4): a passkey as the second step after the password, and passkeys bound to a
- * purpose. Every number here is a TEST fixture.
- */
+import { softPasskey } from './soft-passkey.testkit.js';
+import { b64urlEncode, type AuthenticationOptionsJSON } from './webauthn.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
@@ -41,35 +30,6 @@ const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(join(here, '..', '..', 'drizzle', f), 'utf8'));
-
-/** A software passkey: its stored credential and assertions over any challenge. */
-function softPasskey() {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const cose = coseKeyFromJwk(publicKey.export({ format: 'jwk' }) as { x: string; y: string });
-  const id = b64urlEncode(randomBytes(16));
-  let counter = 0;
-  return {
-    id,
-    stored: { credentialId: id, publicKey: b64urlEncode(cose), counter: 0, createdAt: new Date().toISOString(), transports: ['internal'] },
-    assert(challenge: string): AuthenticationResponseJSON {
-      counter += 1;
-      const clientDataJSON = buildClientDataJSON({ type: 'webauthn.get', challenge, origin: webauthnConfig.origin });
-      const authData = buildAuthenticatorData({ rpID: webauthnConfig.rpID, counter });
-      const hash = createHash('sha256').update(clientDataJSON).digest();
-      const signature = cryptoSign('SHA256', Buffer.concat([authData, hash]), { key: privateKey, dsaEncoding: 'der' });
-      return {
-        id,
-        rawId: id,
-        type: 'public-key',
-        response: {
-          clientDataJSON: b64urlEncode(clientDataJSON),
-          authenticatorData: b64urlEncode(authData),
-          signature: b64urlEncode(signature),
-        },
-      };
-    },
-  };
-}
 
 describe('passkey purposes (pure)', () => {
   it('reads the step-up field only in its sorted, comma-joined form', () => {
@@ -169,7 +129,6 @@ if (!available) {
       const session = await auth.loginSecondStepPasskey({ credential: key.assert(step.passkey!.challenge) });
       expect(session.userId).toBe(who.userId);
       await expect(verifyAccessToken(session.accessToken, tokenConfig)).resolves.toMatchObject({ userId: who.userId, mfa: true });
-      // The challenge is spent.
       expect((await refusal(auth.loginSecondStepPasskey({ credential: key.assert(step.passkey!.challenge) }))).code).toBe(
         'auth.second_step_expired',
       );
@@ -187,7 +146,7 @@ if (!available) {
       );
       expect(await mfaFailures(who.userId)).toBe(1);
       const sessions = await db.sql`SELECT id FROM sessions WHERE user_id = ${who.userId}`;
-      expect(sessions).toHaveLength(1); // the sign-up session only
+      expect(sessions).toHaveLength(1);
     });
 
     it('refuses a code sent instead of the passkey when the account has no authenticator', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenuePosition } from '../venue-api';
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -10,8 +11,6 @@ import {
   totalsOf,
   percentOf,
 } from './positions-math';
-
-// J-derivatives-05 #1 #2: the room's figures from the venue's own position and fills. Every figure is TEST.
 
 const position = (over: Partial<VenuePosition> = {}): VenuePosition => ({
   symbol: 'BTC-PERP',
@@ -58,7 +57,6 @@ describe('positions room figures', () => {
     expect(openingFees(position(), fills)).toBe('0.87');
     expect(breakEven(position(), fills)).toBe('60029');
     expect(breakEven(position({ side: 'short' }), fills)).toBe('59971');
-    // A fee that does not divide evenly is carried to 18 places, never rounded to the tick.
     expect(breakEven(position(), [fill('buy', '0.03', '0.1')])).toBe('60003.333333333333333333');
   });
 
@@ -96,14 +94,10 @@ describe('positions room figures', () => {
   });
 });
 
-// J-derivatives-06 #5: the mark at which the margin ratio (maintenance 9 over margin 180 and its result) reaches a level.
 describe('preLiquidationStop', () => {
   it('a long: margin + size × (mark − entry) = maintenance ÷ level, rounded up to the tick', () => {
-    // 9 ÷ 0.5 = 18; 60000 + (18 − 180) ÷ 0.03 = 54600.
     expect(preLiquidationStop(position(), '50', '0.1')).toEqual({ ok: true, trigger: '54600' });
-    // 9 ÷ 0.33 = 27.2727…; 60000 − 5090.9090… = 54909.0909…, up to 54910: it fires at the level or just before it.
     expect(preLiquidationStop(position(), '33', '1')).toEqual({ ok: true, trigger: '54910' });
-    // At 100% it is the venue's own liquidation price.
     expect(preLiquidationStop(position(), '99.99', '0.01')).toMatchObject({ ok: true });
   });
   it('a short: the mark rises by the same move, rounded down to the tick', () => {
@@ -111,12 +105,26 @@ describe('preLiquidationStop', () => {
     expect(preLiquidationStop(short, '50', '0.1')).toEqual({ ok: true, trigger: '65400' });
     expect(preLiquidationStop(short, '33', '1')).toEqual({ ok: true, trigger: '65090' });
   });
+  it('lands on the venue price rule, 5 significant figures as well as the tick, still toward the price now (#13297)', () => {
+    const long = preLiquidationStop(position(), '33', '0.1');
+    expect(long).toEqual({ ok: true, trigger: '54910' });
+    expect(long.ok && onVenuePriceRule(long.trigger, '0.1', 'down')).toBe('54910');
+    const short = position({ side: 'short', markPrice: '59990', unrealisedPnl: '0.3' });
+    expect(preLiquidationStop(short, '33', '0.1')).toEqual({ ok: true, trigger: '65090' });
+    const cheap = position({
+      size: '1000',
+      entryPrice: '1.5',
+      markPrice: '1.5',
+      margin: '300',
+      maintenanceMargin: { known: true, value: '8.6' },
+    });
+    expect(preLiquidationStop(cheap, '30', '0.00001')).toEqual({ ok: true, trigger: '1.2287' });
+  });
   it('refuses a level outside (0, 100), an unpublished maintenance, and a ratio already past the level', () => {
     for (const level of ['0', '100', '120', '-5', 'abc', ''])
       expect(preLiquidationStop(position(), level, '1')).toEqual({ ok: false, why: 'level' });
     expect(preLiquidationStop(position({ maintenanceMargin: { known: false } }), '50', '1')).toEqual({ ok: false, why: 'unpublished' });
     expect(preLiquidationStop(position({ maintenanceMargin: undefined }), '50', '1')).toEqual({ ok: false, why: 'unpublished' });
-    // 9 ÷ 0.01 = 900: the mark would have to be 84000, above the mark now, so it would fire at once.
     expect(preLiquidationStop(position(), '1', '1')).toEqual({ ok: false, why: 'crossed' });
   });
 });

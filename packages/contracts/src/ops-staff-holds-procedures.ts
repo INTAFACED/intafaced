@@ -1,9 +1,6 @@
 import { defineProcedure } from './procedure.js';
 import { staffHoldListInputSchema, staffHoldListSchema } from './ops-staff-holds.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-ops `staffHolds.*`, one record per call: svc-ops mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_STAFF_HOLDS_LIST = defineProcedure({

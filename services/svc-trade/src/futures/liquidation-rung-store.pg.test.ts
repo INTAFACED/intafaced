@@ -1,27 +1,33 @@
-/**
- * THE RUNG STATE MACHINE AGAINST REAL POSTGRES.
- *
- * `liquidation-rung-machine.test.ts` proves the laws against a memory model of
- * the store. This file proves the model is honest: the row lock, the one-live-rung
- * unique index and the single transaction that moves the row AND the rung are
- * Postgres facts, and a mock can only assert that statements were issued.
- *
- * H8a PG-hard: never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`). Local without that env starts
- * Testcontainers `postgres:16-alpine`; Docker/PG down is a failed suite.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, InsufficientFundsError, parseAmount as amt, type AccountRef, type PostRequest } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  InsufficientFundsError,
+  stampPostAttempts,
+  parseAmount as amt,
+  type AccountRef,
+  type PostRequest,
+} from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { ABANDONED_PARKED, runLiquidationTick, type LiquidationTickDeps } from './liquidation-tick.js';
 import { sqlLiquidationPositionLoader } from './position-loaders.js';
 import type { RungPlan } from './liquidation-rungs.js';
 import { sqlLiquidationAttemptStore, sqlLiquidationRungStore, sqlPositionCloser, sqlPositionReducer } from './tick-stores.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
+
+type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
+
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -107,7 +113,6 @@ describe('liquidation rungs (Postgres)', () => {
     `;
   });
 
-  /** One open long: size 10, entry 100, margin 100 — at mark 93 it is partially liquidated, at 60 it is closed. */
   async function openPosition(size = '10', margin = '100'): Promise<string> {
     const user = `11111111-1111-4111-8111-${String(++userSeq).padStart(12, '0')}`;
     const [row] = await sql<{ id: string }[]>`
@@ -161,7 +166,7 @@ describe('liquidation rungs (Postgres)', () => {
       attempts: sqlLiquidationAttemptStore(sql),
       rungs: sqlLiquidationRungStore(sql),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: {
+      ledger: tradeLedgerOver({
         async post(req) {
           await hooks.beforePost?.(req);
           const potTake = req.entries
@@ -169,7 +174,7 @@ describe('liquidation rungs (Postgres)', () => {
             .reduce((sum, e) => sum + e.amount, 0n);
           const firstTime = !booked.has(req.idempotencyKey);
           if (potTake > 0n && firstTime && potTake > pot.amount) {
-            throw new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount));
+            throw firstAttempt(new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount)));
           }
           if (firstTime) pot.amount -= potTake;
           posts.push(req);
@@ -185,11 +190,10 @@ describe('liquidation rungs (Postgres)', () => {
         async balance(ref: AccountRef) {
           return { account: ref, accountId: 'x', amount: ref.kind === 'collateral' ? pot.amount : amt('1000000') };
         },
-        // The production client cannot answer this (services/svc-trade/src/ledger-client.ts). Nothing may ask.
         async getTxByKey() {
           throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
         },
-      } as LiquidationTickDeps['ledger'],
+      } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
       now: () => AT,
       ladder: {
         depth: {
@@ -235,7 +239,6 @@ describe('liquidation rungs (Postgres)', () => {
     for (let i = 0; i < 20; i++) ids.push(await openPosition());
     const fa = fixture();
     const fb = fixture();
-    // One shared ledger: a second book would hide a double post.
     fb.deps.ledger = fa.deps.ledger;
     const [a, b] = await Promise.all([runLiquidationTick(fa.deps), runLiquidationTick(fb.deps)]);
     expect(a.errored + b.errored).toBe(0);
@@ -243,7 +246,6 @@ describe('liquidation rungs (Postgres)', () => {
     for (const id of ids) {
       expect(await rungStates(id)).toEqual(['partial:applied']);
     }
-    // One reduction per position, and the ledger took exactly what the rows lost.
     let rowLoss = 0n;
     for (const id of ids) rowLoss += amt('100') - amt((await readRow(id)).margin);
     expect(fa.marginTaken()).toBe(rowLoss);
@@ -336,7 +338,7 @@ describe('liquidation rungs (Postgres)', () => {
       return realApply(...args);
     };
     await runLiquidationTick(f.deps);
-    await sql`UPDATE trade.positions SET margin_current = GREATEST(margin_current - 1, 0) WHERE id = ${id}`; // funding
+    await sql`UPDATE trade.positions SET margin_current = GREATEST(margin_current - 1, 0) WHERE id = ${id}`;
     const t2 = await runLiquidationTick(f.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['partially_liquidated']);
     expect(f.lossKeys()).toHaveLength(1);
@@ -366,7 +368,6 @@ describe('liquidation rungs (Postgres)', () => {
     expect(f.posts.length).toBe(posts);
     expect(await rungStates(id)).toEqual(['partial:abandoned']);
 
-    // An operator reconciles by hand and releases the park.
     await sql`UPDATE trade.liquidation_rungs SET state = 'resolved' WHERE position_id = ${id}`;
     await sql`UPDATE trade.positions SET size = '10', margin_current = '100' WHERE id = ${id}`;
     const t3 = await runLiquidationTick(f.deps);
@@ -457,31 +458,17 @@ describe('liquidation rungs (Postgres)', () => {
   });
 
   describe('probe L: a short margin release is amended, never left open', () => {
-    const potOf = (user: string, id: string) =>
-      ({ ownerType: 'user', ownerId: user, assetId: 'USDT', kind: 'collateral', purpose: `position:${id}` }) as AccountRef;
-    const avail = (user: string) => ({ ownerType: 'user', ownerId: user, assetId: 'USDT', kind: 'available' }) as AccountRef;
-    const fees = { ownerType: 'house', ownerId: 'fees:trade', assetId: 'USDT', kind: 'available' } as AccountRef;
-
     async function storedClosingRung(id: string) {
       const user_id = (await sql<{ user_id: string }[]>`SELECT user_id FROM trade.positions WHERE id = ${id}`)[0]!.user_id;
-      const loss: PostRequest = {
-        idempotencyKey: `futures.loss:liq:${id}:rung:r1:loss`,
-        module: 'trade',
-        reason: 'futures.loss.realized',
-        entries: [
-          { account: potOf(user_id, id), direction: 'credit', amount: amt('70') },
-          { account: fees, direction: 'debit', amount: amt('70') },
-        ],
-      };
-      const release: PostRequest = {
-        idempotencyKey: `futures.margin.release:${id}:rung:r1`,
-        module: 'trade',
-        reason: 'futures.margin.release',
-        entries: [
-          { account: potOf(user_id, id), direction: 'credit', amount: amt('30') },
-          { account: avail(user_id), direction: 'debit', amount: amt('30') },
-        ],
-      };
+      const loss = futuresLossCall({
+        lossId: `liq:${id}:rung:r1:loss`,
+        positionId: id,
+        userId: user_id,
+        assetId: 'USDT',
+        fromMargin: amt('70'),
+        fromInsurance: 0n,
+      });
+      const release = futuresReleaseCall({ releaseId: 'rung:r1', positionId: id, userId: user_id, assetId: 'USDT', amount: amt('30') });
       const store = sqlLiquidationRungStore(sql);
       const r = await store.begin({
         rungId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -491,7 +478,7 @@ describe('liquidation rungs (Postgres)', () => {
         fromSize: amt('10'),
         fromMargin: amt('100'),
         plan: {
-          recipes: [loss, release],
+          calls: [loss, release],
           sizeClosed: amt('10'),
           marginRemaining: 0n,
           marginTaken: amt('70'),
@@ -529,8 +516,8 @@ describe('liquidation rungs (Postgres)', () => {
       pot.amount = amt('95');
       const f = fixture();
       let crash = true;
-      const real = f.deps.ledger.post;
-      f.deps.ledger.post = async (req) => {
+      const real = (f.deps.ledger as LedgerWithPost).post;
+      (f.deps.ledger as LedgerWithPost).post = async (req) => {
         if (crash && req.reason === 'futures.margin.release' && req.entries[0]!.amount === amt('25')) {
           crash = false;
           throw new Error('died right after amending');
@@ -539,9 +526,9 @@ describe('liquidation rungs (Postgres)', () => {
       };
       const t1 = await runLiquidationTick(f.deps);
       expect(t1.items[0]!.outcome).toBe('errored');
-      const [stored] = await sql<{ plan: { recipes: { reason: string; entries: { amount: string }[] }[] } }[]>`
+      const [stored] = await sql<{ plan: { calls: { recipe: string; input: { amount?: string } }[] } }[]>`
         SELECT plan FROM trade.liquidation_rungs WHERE position_id = ${id}`;
-      expect(stored!.plan.recipes.find((r) => r.reason === 'futures.margin.release')!.entries[0]!.amount).toBe(amt('25').toString());
+      expect(stored!.plan.calls.find((c) => c.recipe === 'futuresMarginRelease')!.input.amount).toBe('25');
       expect(await rungStates(id)).toEqual(['closing:planned']);
 
       const t2 = await runLiquidationTick(f.deps);
@@ -565,20 +552,14 @@ describe('liquidation rungs (Postgres)', () => {
     it('M: bankrupt closing rung, funding left the pot at 99: the loss is re-split 99 + 61 insurance and the position closes', async () => {
       const id = await openPosition();
       const user_id = (await sql<{ user_id: string }[]>`SELECT user_id FROM trade.positions WHERE id = ${id}`)[0]!.user_id;
-      const loss: PostRequest = {
-        idempotencyKey: `futures.loss:liq:${id}:rung:r1:loss`,
-        module: 'trade',
-        reason: 'futures.loss.realized',
-        entries: [
-          { account: potOf(user_id, id), direction: 'credit', amount: amt('100') },
-          {
-            account: { ownerType: 'house', ownerId: 'insurance-fund', assetId: 'USDT', kind: 'available' } as AccountRef,
-            direction: 'credit',
-            amount: amt('60'),
-          },
-          { account: fees, direction: 'debit', amount: amt('160') },
-        ],
-      };
+      const loss = futuresLossCall({
+        lossId: `liq:${id}:rung:r1:loss`,
+        positionId: id,
+        userId: user_id,
+        assetId: 'USDT',
+        fromMargin: amt('100'),
+        fromInsurance: amt('60'),
+      });
       const begun = await sqlLiquidationRungStore(sql).begin({
         rungId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         positionId: id,
@@ -587,7 +568,7 @@ describe('liquidation rungs (Postgres)', () => {
         fromSize: amt('10'),
         fromMargin: amt('100'),
         plan: {
-          recipes: [loss],
+          calls: [loss],
           sizeClosed: amt('10'),
           marginRemaining: 0n,
           marginTaken: amt('100'),
@@ -598,7 +579,7 @@ describe('liquidation rungs (Postgres)', () => {
           marginAsset: 'USDT',
         },
       });
-      await sql`UPDATE trade.positions SET margin_current = 99 WHERE id = ${id}`; // funding, after the rung was stored
+      await sql`UPDATE trade.positions SET margin_current = 99 WHERE id = ${id}`;
       expect(begun.status).toBe('created');
       pot.amount = amt('99');
       const f = fixture();
@@ -621,15 +602,14 @@ describe('liquidation rungs (Postgres)', () => {
       const id = await openPosition();
       const user_id = (await sql<{ user_id: string }[]>`SELECT user_id FROM trade.positions WHERE id = ${id}`)[0]!.user_id;
       await sql`UPDATE trade.positions SET margin_current = 30 WHERE id = ${id}`;
-      const loss: PostRequest = {
-        idempotencyKey: `futures.loss:liq:${id}:rung:r1:loss`,
-        module: 'trade',
-        reason: 'futures.loss.realized',
-        entries: [
-          { account: potOf(user_id, id), direction: 'credit', amount: amt('40') },
-          { account: fees, direction: 'debit', amount: amt('40') },
-        ],
-      };
+      const loss = futuresLossCall({
+        lossId: `liq:${id}:rung:r1:loss`,
+        positionId: id,
+        userId: user_id,
+        assetId: 'USDT',
+        fromMargin: amt('40'),
+        fromInsurance: 0n,
+      });
       await sqlLiquidationRungStore(sql).begin({
         rungId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         positionId: id,
@@ -638,7 +618,7 @@ describe('liquidation rungs (Postgres)', () => {
         fromSize: amt('10'),
         fromMargin: amt('30'),
         plan: {
-          recipes: [loss],
+          calls: [loss],
           sizeClosed: amt('4'),
           marginRemaining: 0n,
           marginTaken: amt('40'),
@@ -742,7 +722,7 @@ describe('liquidation rungs (Postgres)', () => {
     const id = await openPosition();
     const reducer = sqlPositionReducer(sql);
     const input = { liquidationId: 'x', sizeClosed: amt('1'), marginRemaining: amt('90'), reason: 'ladder_partial' };
-    expect(await reducer.reduce(id, { ...input, sizeClosed: amt('10') })).toBe(false); // would take it to zero
+    expect(await reducer.reduce(id, { ...input, sizeClosed: amt('10') })).toBe(false);
     expect(await reducer.reduce(id, { ...input, sizeClosed: 0n })).toBe(false);
     await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${id}`;
     expect(await reducer.reduce(id, input)).toBe(false);
@@ -776,7 +756,7 @@ describe('liquidation rungs (Postgres)', () => {
     expect(f.lossKeys()).toHaveLength(1);
     const claims = await sql`SELECT 1 FROM trade.liquidation_attempts WHERE liquidation_id = ${`liq:${id}`}`;
     expect(claims).toHaveLength(1);
-    expect(published).toHaveLength(1); // fanned out once, after the commit
+    expect(published).toHaveLength(1);
   });
 
   it('a claim left by the old code on an open position keeps the old behaviour: parked, nothing posted', async () => {
@@ -790,9 +770,50 @@ describe('liquidation rungs (Postgres)', () => {
     expect(await rungStates(id)).toEqual([]);
   });
 
+  it('#12346: a closing rung stored before rungs kept door calls, its loss drawn wholly from insurance, replays and books once', async () => {
+    const id = await openPosition();
+    pot.amount = 0n;
+    const [pos] = await sql<{ user_id: string }[]>`SELECT user_id::text AS user_id FROM trade.positions WHERE id = ${id}`;
+    const rungId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const loss = postRecipeRequest(
+      futuresLossCall({
+        lossId: `liq:${id}:rung:${rungId}:loss`,
+        positionId: id,
+        userId: pos!.user_id,
+        assetId: 'USDT',
+        fromMargin: 0n,
+        fromInsurance: amt('160'),
+      }),
+    ).request;
+    expect(loss.entries.map((e) => e.account.ownerType)).toEqual(['house', 'house']);
+    const stored = {
+      recipes: [{ ...loss, entries: loss.entries.map((e) => ({ ...e, amount: e.amount.toString() })) }],
+      sizeClosed: amt('10').toString(),
+      marginRemaining: '0',
+      marginTaken: '0',
+      releaseShort: amt('100').toString(),
+      lossShort: '0',
+      reason: 'ladder_full_close',
+      fromInsurance: amt('160').toString(),
+      marginAsset: 'USDT',
+    };
+    await sql`
+      INSERT INTO trade.liquidation_rungs (rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state)
+      VALUES (${rungId}, ${id}, ${`liq:${id}`}, 'closing', '10', '100', ${sql.json(stored as never)}, 'planned')
+    `;
+    const f = fixture();
+    const t = await runLiquidationTick(f.deps);
+    expect(t.items[0]).toMatchObject({ outcome: 'liquidated' });
+    expect(f.posts.map(body)).toEqual([body(loss)]);
+    expect(await runLiquidationTick(f.deps)).toMatchObject({ items: [] });
+    expect([...f.booked.keys()]).toEqual([loss.idempotencyKey]);
+    expect(await rungStates(id)).toEqual(['closing:applied']);
+    expect((await readRow(id)).status).toBe('liquidated');
+  });
+
   describe('the store itself', () => {
     const plan = (): RungPlan => ({
-      recipes: [],
+      calls: [],
       sizeClosed: amt('1'),
       marginRemaining: amt('90'),
       marginTaken: amt('10'),
@@ -866,37 +887,27 @@ describe('liquidation rungs (Postgres)', () => {
       `;
       await ins('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'partial', 'planned');
       await expect(ins('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', 'partial', 'posted')).rejects.toMatchObject({ code: '23505' });
-      // A finished rung does not count as live.
       await ins('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'closing', 'applied');
       await ins('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'closing', 'abandoned');
       await expect(ins('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'sideways', 'applied')).rejects.toMatchObject({ code: '23514' });
       await expect(ins('ffffffff-ffff-4fff-8fff-ffffffffffff', 'partial', 'maybe')).rejects.toMatchObject({ code: '23514' });
     });
 
-    it('amounts beyond 2^53 survive the jsonb round trip, recipes included', async () => {
+    it('amounts beyond 2^53 survive the jsonb round trip, door calls included', async () => {
       const id = await openPosition('12345678.123456789012345678', '98765432.123456789012345678');
       const store = sqlLiquidationRungStore(sql);
       const big = 2n ** 53n + 1n;
       const huge = 123456789012345678901234567890n;
       const p: RungPlan = {
-        recipes: [
-          {
-            idempotencyKey: 'futures.loss:liq:x:rung:r:loss',
-            module: 'trade',
-            reason: 'futures.loss.realized',
-            entries: [
-              {
-                account: { ownerType: 'user', ownerId: 'u', assetId: 'USDT', kind: 'available' } as never,
-                direction: 'credit',
-                amount: big,
-              },
-              {
-                account: { ownerType: 'house', ownerId: 'fees', assetId: 'USDT', kind: 'available' } as never,
-                direction: 'debit',
-                amount: big,
-              },
-            ],
-          },
+        calls: [
+          futuresLossCall({
+            lossId: 'liq:x:rung:r:loss',
+            positionId: id,
+            userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab',
+            assetId: 'USDT',
+            fromMargin: big,
+            fromInsurance: huge,
+          }),
         ],
         sizeClosed: huge,
         marginRemaining: big,

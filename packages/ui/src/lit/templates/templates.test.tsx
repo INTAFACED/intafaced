@@ -1,4 +1,3 @@
-// Lane B2: the templates' honesty rules, as tests. Rendered to static markup.
 import * as React from 'react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,9 +13,10 @@ import { RegistryLegalSlot as LegalSlot } from './legal/LegalSlot.js';
 import { formatMoney, reconcileParts, sumDecimals } from './money.js';
 import { HOLDINGS, ROOMS, galleryStates } from './__gallery__/fixtures.js';
 import type { ReviewData } from './types.js';
+import { lit } from '../tokens.js';
+import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-/** Rendered with the legal switch on, as launch prep will run it. */
 const withLegal = (el: React.ReactElement) => html(<LegalSlotsSwitch.Provider value={true}>{el}</LegalSlotsSwitch.Provider>);
 
 describe('chart parts reconcile to the total they show', () => {
@@ -181,13 +181,11 @@ describe('legal slots come only from the registry', () => {
     const out = html(<LegalSlot moment="crypto-risk-band" market="uk" on="2026-10-26" onLink={() => {}} />);
     expect(out).toContain('class="lit-legal lt-legal-band"');
     expect(out).toContain('data-bold="true"');
-    // English fixed text keeps its own direction inside a right-to-left page.
     expect(out).toContain('lang="en" dir="ltr"');
     expect(out).toContain('data-type="risk-band"');
     expect(out).toContain('data-moment="crypto-risk-band"');
     expect(out).toContain('data-jurisdiction="uk"');
     expect(out).not.toContain('data-missing');
-    // The rule's link is the kit's learn-more button, with the rule's exact words.
     expect(out).toContain('>Take 2 mins to learn more</button>');
     expect(html(<LegalSlot moment="crypto-risk-band" market="unset" />)).toContain('data-missing="true"');
   });
@@ -274,7 +272,6 @@ describe('every template draws every state, on Simple and Pro', () => {
           expect(out).toContain('data-busy="true"');
         }
         if (state === 'gated') {
-          // The layout shows behind the gate as locked outlines: no figures, and no skeleton bars (never "loading").
           expect(out).toContain('class="lt-locked"');
           expect(out).not.toContain('lt-ghost-item');
           expect(out).not.toMatch(/£\d/);
@@ -386,6 +383,17 @@ describe('states never contradict themselves', () => {
     expect(html(<OverviewTemplate title="Home" state={states[3]} hero={null} needsYou={null} />)).toContain('Refresh to see needs you');
   });
 
+  it('a loading room with a note shows the note in its status line, and its skeletons stay', async () => {
+    const { MonitorTemplate } = await import('./templates.js');
+    const out = html(
+      <MonitorTemplate title="Positions" state={{ kind: 'loading', note: 'Reconnecting to the trading service.' }} figures={[]} />,
+    );
+    expect(out).toMatch(/<p class="lt-hint" role="status" data-loading-note="true">Reconnecting to the trading service\.<\/p>/);
+    expect(out).not.toContain('Loading Positions');
+    expect(out).toContain('aria-busy="true"');
+    expect(html(<MonitorTemplate title="Positions" state={{ kind: 'loading' }} figures={[]} />)).toContain('Loading Positions');
+  });
+
   it('behind a gate, no region of a ready room disappears: data shows locked, controls stay visible', () => {
     const LIVE = new Set(['rooms', 'help', 'index', 'contact', 'filters', 'toc']);
     const regions = (out: string) => new Set([...out.matchAll(/data-region="([^"]+)"/g)].map((m) => m[1] ?? ''));
@@ -394,8 +402,6 @@ describe('states never contradict themselves', () => {
         const ready = regions(html(room({ mode, state: 'ready', market: 'uk' })));
         const gated = regions(html(room({ mode, state: 'gated', market: 'uk' })));
         for (const r of ready) {
-          // Live regions draw outside the Gate as plain content (lt-live), so they carry no region tag there;
-          // in-flight movements are figures, which a gated room never shows.
           if (LIVE.has(r) || r === 'in-flight') continue;
           expect(gated.has(r), `${id} ${mode} ${r}`).toBe(true);
         }
@@ -427,11 +433,67 @@ describe('states never contradict themselves', () => {
     expect(css).toMatch(/:is\(button, a\)\.lt-chip \{\s*min-block-size: 24px;[^}]*\}/);
   });
 
+  it('a part drawn as a button draws the same words as the part drawn as a link: no element rule resets its type (issue 12108)', () => {
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const file of ['./templates.css', '../components/components.css']) {
+      const css = strip(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'));
+      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+        selectors: (m[1] ?? '').split(',').map((s) => s.trim()),
+        body: m[2] ?? '',
+      }));
+      const typed = new Set<string>();
+      for (const r of rules) {
+        if (!/font-(?:size|weight)\s*:/.test(r.body)) continue;
+        for (const s of r.selectors) {
+          const m = /^\.([\w-]+)$/.exec(s);
+          if (m?.[1]) typed.add(m[1]);
+        }
+      }
+      const resets = rules.flatMap((r) =>
+        /(?:^|[\s;])font\s*:/.test(r.body)
+          ? r.selectors.filter((s) => {
+              const m = /^(?:button|a|input|select|textarea)\.([\w-]+)$/.exec(s);
+              return typed.has(m?.[1] ?? '');
+            })
+          : [],
+      );
+      expect(resets, `${file}: use font-family: inherit, not the font shorthand`).toEqual([]);
+    }
+  });
+
+  it("an empty table's message wraps, even in a dense table whose cells keep to one line (/otc on a phone at 130%)", () => {
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    expect(css).toMatch(/\.lt-table-dense td \{[^}]*white-space: nowrap;/);
+    const rules = [...css.matchAll(/\n\.lt-table tr\[data-empty\] td \{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).toMatch(/white-space: normal;/);
+  });
+
   it('a text link is an inline block, so its 24 px minimum holds for an <a> too (WCAG 2.5.8)', () => {
     const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
     const rule = css.match(/\n\.lt-link \{([^}]*)\}/)?.[1] ?? '';
     expect(rule).toMatch(/display: inline-block;/);
     expect(rule).toMatch(/min-block-size: max\(1\.5rem, 24px\);/);
+  });
+
+  it("each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime", () => {
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    const drawn = [0, 1, 2, 3, 4].map((n) => {
+      const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
+      const m = /^(?:color-mix\(in srgb, )?var\(--lit-([a-z0-9-]+)\)(?: (\d+)%, transparent\))?$/.exec(rule.trim());
+      expect(m, `part ${n}: ${rule}`).not.toBeNull();
+      const value = lit[m![1] as keyof typeof lit];
+      expect(value, `part ${n}: --lit-${m![1]}`).toMatch(/^#[0-9a-f]{6}$/i);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+      return toHex(`rgba(${r}, ${g}, ${b}, ${Number(m![2] ?? 100) / 100})`, lit.page);
+    });
+    for (const [i, a] of drawn.entries()) {
+      expect(contrastRatio(a, lit.page), `part ${i} ${a} on the page`).toBeGreaterThanOrEqual(3);
+      expect(deltaE2000(a, lit['primary-bg']), `part ${i} ${a} is the main action's lime`).toBeGreaterThanOrEqual(20);
+      for (const [j, b] of drawn.entries()) {
+        if (j > i) expect(deltaE2000(a, b), `parts ${i} ${a} and ${j} ${b}`).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 
   it('the line key colours each line by the chart role the chart draws it with, and no raw colour', () => {
@@ -450,14 +512,12 @@ describe('states never contradict themselves', () => {
     expect(print).toMatch(
       /body:has\(\.lt-print-alone\) \*:not\(:has\(\.lt-print-alone\)\):not\(\.lt-print-alone, \.lt-print-alone \*\) \{\s*display: none !important;/,
     );
-    // Its frame prints as plain in-flow blocks, so the browser keeps its named page.
     expect(print).toMatch(
       /body:has\(\.lt-print-alone\),\s*body:has\(\.lt-print-alone\) \*:has\(\.lt-print-alone\) \{\s*display: block !important;\s*position: static !important;\s*float: none !important;\s*\}/,
     );
     expect(print).toMatch(/\.lt-print-alone \{\s*page: lt-print-alone;\s*\}/);
     expect(print).toMatch(/\.lt-print-alone section \{\s*break-inside: avoid;\s*\}/);
     expect(print).toMatch(/\.lt-print-alone \.lt-no-print \{\s*display: none;\s*\}/);
-    // Only its own named page is A4: no unnamed @page rule changes how any other room prints.
     expect(css).not.toMatch(/@page\s*\{/);
   });
 
@@ -481,14 +541,12 @@ describe('states never contradict themselves', () => {
       expect(at, room).toBeGreaterThan(-1);
       expect(at, room).toBeLessThan(gate);
     }
-    // A side-column room gates only its main area: the index keeps its grid column beside it.
     const settings = html(ROOMS.settings({ mode: 'simple', state: 'gated', market: 'uk' }));
     expect(settings).toMatch(/lt-grid-settings"><section[^>]*data-region="index"[\s\S]*class="lt-gate-area"/);
   });
 
   it('behind a gate, reading keeps "Talk to a person" live and draws no empty index', async () => {
     const out = html(ROOMS.reading({ mode: 'simple', state: 'gated', market: 'uk' }));
-    // The inert room's own markup: from its opening div to the div that closes it.
     const open = out.lastIndexOf('<div', out.indexOf('lit-gate__room'));
     let depth = 0;
     let end = open;
@@ -511,15 +569,12 @@ describe('states never contradict themselves', () => {
 
   it('behind a gate, "Talk to a person" stays outside the inert room', () => {
     const out = html(ROOMS.flow({ mode: 'simple', state: 'gated', market: 'uk' }));
-    // The live help sits after the Gate, in its own lt-live block, never inside the inert room.
     const live = out.lastIndexOf('class="lt-live"');
     const room = out.slice(out.indexOf('lit-gate__room'), live);
     expect(room).not.toContain('Talk to a person');
     expect(out.slice(live)).toContain('Talk to a person');
-    // The card comes before the room, in the flow.
     expect(out.indexOf('lit-gate__card')).toBeLessThan(out.indexOf('lit-gate__room'));
     expect(out).toContain('>Verify now</a>');
-    // Controls stay named and dimmed behind the gate, never folded into a lock.
     expect(out).toMatch(/data-region="actions" data-dimmed="true"[^>]*>[\s\S]*Continue/);
   });
 
@@ -577,7 +632,6 @@ describe('gallery fixtures are shaped as the API sends them', () => {
 describe('the desk on a computer leaves no empty slot beside a panel', () => {
   const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
   const wide = css.slice(css.indexOf('@container room (min-width: 1024px) {\n  .lt-desk'));
-  // Each pro desk rule in the computer layout: the regions whose absence it needs, and its areas.
   const rules = [...wide.matchAll(/\.lt-desk\[data-desk='pro'\](:not\(:has\(([^{]*)\)\))? \{([^}]*)\}/g)]
     .filter((m) => !m[0].includes('[data-arranged]'))
     .map((m) => ({
@@ -595,7 +649,7 @@ describe('the desk on a computer leaves no empty slot beside a panel', () => {
   ])('%s: a row that draws a panel has no empty slot beside it', (_, present) => {
     expect(rules.length).toBeGreaterThanOrEqual(3);
     for (const row of layoutFor(present).rows) {
-      if (!row.some((area) => present.includes(area))) continue; // a row of absent regions collapses
+      if (!row.some((area) => present.includes(area))) continue;
       expect(
         row.filter((area) => !present.includes(area)),
         row.join(' '),
@@ -665,7 +719,7 @@ describe('sections that fold', () => {
     expect(out).toContain('role="region"');
     expect(out).toContain('TEST volume body');
     expect(out).not.toContain('TEST insights body');
-    const head = /<button type="button" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
+    const head = /<button type="button" class="lt-disclosure-toggle" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
     expect(out).toContain(`aria-labelledby="${head}"`);
   });
   it('draws nothing open when no section is named', () => {

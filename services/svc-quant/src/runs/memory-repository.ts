@@ -4,7 +4,7 @@ import { idempotencyConflict } from '../studio/keys.js';
 import { decodeListCursor, encodeListCursor } from '../studio/keys.js';
 import { assertResultFits, assertRunResultCap } from './limit.js';
 import type { BeginRun, ClaimInput, FinishRun, RunRepository } from './repository.js';
-import type { ClaimRow, PaperSettings, RunCounts, RunKind, StoredPaperRun, StoredRun } from './types.js';
+import type { ClaimRow, PaperSettings, RunCounts, StoredPaperRun, StoredRun } from './types.js';
 import type { QuotaGate } from '../quota/quota.js';
 
 interface MemoryRun extends StoredRun {
@@ -36,11 +36,6 @@ function cloneRun(row: MemoryRun): StoredRun {
   };
 }
 
-/**
- * In-memory port for tests and for the router when no database is injected.
- * Production index.ts passes the Postgres repository. A finished row cannot
- * be finished again.
- */
 export function createMemoryRunRepository(cap: number | null | undefined, quota?: QuotaGate): RunRepository {
   const limit = assertRunResultCap(cap);
   const rows = new Map<string, MemoryRun>();
@@ -71,7 +66,6 @@ export function createMemoryRunRepository(cap: number | null | undefined, quota?
       if (existing) return cloneRun(existing);
       if (quota && input.userId) {
         const own = [...rows.values()].filter((row) => row.userId === input.userId);
-        // Memory counts only this store's run results as storage; Postgres adds the strategies' source.
         const stored = own.reduce((sum, row) => sum + BigInt(Buffer.byteLength(JSON.stringify(row.response ?? null), 'utf8')), 0n);
         await quota.check(null, input.userId, [
           { resource: 'concurrent_runs', used: BigInt(own.filter((row) => !row.finished).length), adding: 1n },
@@ -265,8 +259,4 @@ export function createMemoryRunRepository(cap: number | null | undefined, quota?
       return structuredClone(row);
     },
   };
-}
-
-export function isRunKind(value: string | null | undefined): value is RunKind {
-  return value === 'backtest' || value === 'sandbox' || value === 'paper';
 }

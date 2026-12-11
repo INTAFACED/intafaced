@@ -1,7 +1,5 @@
 import type { DeskRequest } from '@/lib/desk';
 
-/** Pure parts of the listing form, so each rule is a test. The service still decides; this only keeps an unusable request off the wire. */
-
 export const LISTING_MOVES = ['hide_pool', 'restore_pool', 'delist_market', 'restore_market'] as const;
 export type ListingMove = (typeof LISTING_MOVES)[number];
 
@@ -26,10 +24,8 @@ export interface ListingForm {
   readonly reasonCode: string;
 }
 
-/** The market symbol as the service keys it: trimmed and upper-case. */
-export const cleanSymbol = (symbol: string): string => symbol.trim().toUpperCase();
+const cleanSymbol = (symbol: string): string => symbol.trim().toUpperCase();
 
-/** Why the form cannot be sent yet, in words, or null. */
 export function listingProblem(form: ListingForm): string | null {
   if (moveIsPool(form.move)) {
     if (!/^[1-9][0-9]{0,15}$/.test(form.chainId.trim())) return 'Enter the chain id as a whole number.';
@@ -43,7 +39,6 @@ export function listingProblem(form: ListingForm): string | null {
   return null;
 }
 
-/** The request for a form that passed `listingProblem`. `reason` is the free text the approver reads and signs. */
 export function listingRequest(form: ListingForm, reason: string): DeskRequest {
   const poolAddress = form.poolAddress.trim();
   const chainId = Number(form.chainId.trim());
@@ -63,10 +58,6 @@ export function listingRequest(form: ListingForm, reason: string): DeskRequest {
 
 const CODE = /^[a-z][a-z0-9_]{1,63}$/;
 
-/**
- * The reason code list as an admin typed it: one code per line (commas also split). Returns the list, or the problem in words.
- * The service checks the same rules; this keeps a bad list off the wire.
- */
 export function parseReasonCodeLines(text: string): { ok: true; codes: string[] } | { ok: false; problem: string } {
   const codes = text
     .split(/[\n,]/)
@@ -81,7 +72,6 @@ export function parseReasonCodeLines(text: string): { ok: true; codes: string[] 
   return { ok: true, codes };
 }
 
-/** What svc-ops says when it refuses an edit, in words. */
 export function reasonCodeRefusalWords(code: string | null): string | null {
   return code === 'ops.protocol_listing_storage_unconfigured'
     ? 'svc-ops has no durable storage for this on this deployment, so an edit would be lost. Nothing was changed.'

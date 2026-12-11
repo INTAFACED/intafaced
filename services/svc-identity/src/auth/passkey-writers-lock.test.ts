@@ -11,16 +11,6 @@ import { unenrollPasskey } from './unenroll-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
 import { sleep } from '@intafaced/contracts/sleep';
 
-/**
- * Concurrency proof for the three standalone passkey writers (#4618) against
- * real Postgres: enroll-passkey.ts, verify-passkey.ts and unenroll-passkey.ts
- * read-modify-write `users.webauthn_creds`. Without `SELECT … FOR UPDATE` in
- * one transaction a race loses an update or brings a removed passkey back.
- *
- * Each race is forced open (a gate in the ceremony, or a delay after the
- * read), so these fail on the unlocked code every time, not just sometimes.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -37,7 +27,6 @@ function deferred() {
   return { promise, release };
 }
 
-/** Resolves for everyone once `n` callers have arrived. */
 function barrier(n: number) {
   let arrived = 0;
   const gate = deferred();
@@ -48,7 +37,7 @@ function barrier(n: number) {
   };
 }
 
-const mfaActor: FactorActor = { mfa: true, privileged: false };
+const mfaActor: FactorActor = { mfa: true, privileged: false, stepUpVerified: true };
 const passwordOnly: FactorActor = { mfa: false, privileged: false };
 
 const rp = { rpId: 'intafaced.com', rpName: 'INTAFACED', origin: 'https://app.intafaced.com' };
@@ -88,7 +77,6 @@ function assertion(id: string) {
   });
 }
 
-/** Registration ceremony that stores whatever id the response carries, after `before()`. */
 function enrollCeremony(before: () => Promise<void>): PasskeyCeremony {
   return {
     generate: async () => {
@@ -104,7 +92,6 @@ function enrollCeremony(before: () => Promise<void>): PasskeyCeremony {
   };
 }
 
-/** Authentication ceremony that reports `newCounter` for the asserted credential, after `before()`. */
 function verifyCeremony(before: () => Promise<void>, newCounter: (id: string) => number): VerifyPasskeyCeremony {
   return {
     generate: async () => {
@@ -155,7 +142,7 @@ if (!available) {
   describe('passkey writers take the user row lock (#4618)', () => {
     it('two parallel enrolments both land (no lost update)', async () => {
       const userId = await makeUser([]);
-      const ceremony = enrollCeremony(barrier(2)); // both read the list, then both write
+      const ceremony = enrollCeremony(barrier(2));
       const challenges = holdingChallenges(userId);
       await Promise.all([
         enrollPasskey(db.sql, userId, rp, registration('cred-a'), challenges, mfaActor, ceremony),
@@ -177,7 +164,7 @@ if (!available) {
         mfaActor,
         enrollCeremony(() => gate.promise),
       );
-      await sleep(50); // the enrolment has read ['old'] and is parked in its ceremony
+      await sleep(50);
       await unenrollPasskey(db.sql, userId, 'old');
       gate.release();
       await enrolling;
@@ -186,8 +173,6 @@ if (!available) {
 
     it('two parallel password-only first-factor enrolments leave exactly one passkey (gate runs under the lock)', async () => {
       const userId = await makeUser([]);
-      // Both callers pass the router's unlocked "has a factor?" check on the empty
-      // account, then meet at the barrier before either takes the row lock.
       const ceremony = enrollCeremony(barrier(2));
       const challenges = holdingChallenges(userId);
       const outcomes = await Promise.allSettled([
@@ -197,7 +182,7 @@ if (!available) {
       expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
       const refused = outcomes.filter((o): o is PromiseRejectedResult => o.status === 'rejected');
       expect(refused).toHaveLength(1);
-      expect(refused[0]!.reason).toMatchObject({ code: 'auth.mfa_required' });
+      expect(refused[0]!.reason).toMatchObject({ code: 'identity.step_up_required' });
       expect(await credsOf(userId)).toHaveLength(1);
     });
 
@@ -231,9 +216,8 @@ if (!available) {
           () => 9,
         ),
       );
-      await sleep(50); // the assertion has read both passkeys and is parked in its ceremony
+      await sleep(50);
       const unenrolling = unenrollPasskey(db.sql, userId, 'k2');
-      // Unlocked code finishes the unenrol inside this window; locked code makes it wait.
       await Promise.race([unenrolling.catch(() => undefined), sleep(300)]);
       gate.release();
       await Promise.all([verifying, unenrolling]);
@@ -244,8 +228,6 @@ if (!available) {
 
     it('two parallel unenrols of different passkeys both stick', async () => {
       const userId = await makeUser([cred('k1'), cred('k2'), cred('k3')]);
-      // Hold every plain (non-transaction) statement open for a moment after it
-      // returns, so unlocked code has read the list before either side writes.
       const slow = new Proxy(db.sql, {
         apply: async (target, thisArg, args) => {
           const result = await Reflect.apply(target, thisArg, args as never);

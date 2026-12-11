@@ -3,9 +3,10 @@ import { useDataEnv, useSource } from '../../data/hooks';
 import type { Loadable } from '../../data/types';
 import { useResource } from '../../shared/resource';
 import {
+  WalletBar,
   bpsToPercent,
   rateShown,
-  useOwner,
+  useTradingWallet,
   useVenueApi,
   useVenueMode,
   venueApi,
@@ -15,12 +16,12 @@ import {
   type VenuePublicFees,
 } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
-import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame, FeesWalletBar as WalletBar } from './venue-fees-kit';
+import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-fees-kit';
+import { Stamp } from '../../shared/Stamp';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
 
-/** A published rate: "not set" when the venue publishes none, "Zero fee", the venue's rebate, or the percent. */
 function RateCell({ rate, t }: { rate: Rate; t: T }) {
   if (!rate.known) return <>{t('notSet')}</>;
   const shown = rateShown(rate.value);
@@ -29,8 +30,7 @@ function RateCell({ rate, t }: { rate: Rate; t: T }) {
   return <span data-rate="fee">{t('pct', { pct: shown.value })}</span>;
 }
 
-/** The venue's published tiers: each from its volume, with its spot and perpetual maker and taker rates. */
-export function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
+function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
   if (!schedule.tiers) return <p data-fees="venue-tiers-blank">{t('tiersNotSet')}</p>;
   return (
     <table className="lt-table" data-fees="venue-tiers">
@@ -74,11 +74,6 @@ export function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; 
   );
 }
 
-/**
- * /fees, the venue part (J-cex-spot-10 #2): every trade is placed on the venue, which charges its own maker and taker fee;
- * our builder fee is added on top and named apart, never above the venue's own cap on it. Every figure is read from the
- * venue now; a blank one reads "not set".
- */
 export function VenueFeesView({ load }: { load: Loadable<VenuePublicFees> }) {
   const { t } = venueFeesCopy.useCopy();
   return (
@@ -114,6 +109,7 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
       <h3>{t('tiersTitle')}</h3>
       <TiersTable schedule={fees.schedule} t={t} />
       <h3>{t('marketsTitle')}</h3>
+      <p>{t('marketsRateNote')}</p>
       <p data-fees="builder-cap">
         {t('capLine', {
           spot: spotCaps.length ? spotCaps.map((c) => `${c}%`).join(', ') : t('notSet'),
@@ -157,7 +153,42 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
           ))}
         </tbody>
       </table>
+      {fees.withdrawal !== undefined ? <WithdrawalTerms terms={fees.withdrawal} t={t} /> : null}
     </>
+  );
+}
+
+function WithdrawalTerms({ terms, t }: { terms: VenuePublicFees['value']['withdrawal']; t: T }) {
+  if (!terms) {
+    return (
+      <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
+        <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset: 'USDC' })}</h3>
+        <p data-cell="withdrawal-none">{t('withdrawalNone')}</p>
+        <p>{t('withdrawalNoTradingFee')}</p>
+      </section>
+    );
+  }
+  const { asset } = terms;
+  return (
+    <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
+      <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset })}</h3>
+      <ul>
+        <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
+          {terms.fee.known ? t('withdrawalFee', { amount: terms.fee.value, asset }) : t('withdrawalFeeUnpublished')}
+        </li>
+        <li data-cell="withdrawal-network-fee" data-value={terms.networkFee.known ? terms.networkFee.value : ''}>
+          {terms.networkFee.known
+            ? t('withdrawalNetworkFee', { amount: terms.networkFee.value, asset })
+            : t('withdrawalNetworkFeeUnpublished')}
+        </li>
+        <li data-cell="withdrawal-arrival">
+          {terms.arrivalSeconds === null
+            ? t('withdrawalArrivalUnpublished')
+            : t('withdrawalArrival', { minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))) })}
+        </li>
+      </ul>
+      <p>{t('withdrawalNoTradingFee')}</p>
+    </section>
   );
 }
 
@@ -170,11 +201,6 @@ export function VenueFees() {
   return <VenueFeesView load={useSource(source)} />;
 }
 
-/**
- * My tier, the venue part (J-cex-spot-10 #6): the tier the venue last placed the person's venue account in, the volume
- * it counted and the rates it charges, read from the venue for the connected wallet, with the published tiers and the
- * next threshold. The venue moves the tier only at its own next update; until then the page shows what it last reported.
- */
 export function VenueTier() {
   const mode = useVenueMode();
   if (mode.mode !== 'on') return null;
@@ -187,12 +213,22 @@ export function VenueTier() {
 
 function VenueTierBody() {
   const { t } = venueFeesCopy.useCopy();
-  const owner = useOwner();
+  const trading = useTradingWallet();
+  const owner = trading.address;
   return (
     <section aria-labelledby="tier-venue" data-tier-page="venue">
       <h2 id="tier-venue">{t('tierTitle')}</h2>
       <p>{t('tierLead')}</p>
-      <WalletBar />
+      {trading.source === 'made' ? (
+        <p data-tier-owner="made">
+          {t('tierMadeWallet')}{' '}
+          <span className="lt-mono lt-wrap" data-testid="tier-made-address">
+            {trading.address}
+          </span>
+        </p>
+      ) : (
+        <WalletBar />
+      )}
       {owner ? <OwnerTier owner={owner} /> : null}
     </section>
   );
@@ -211,10 +247,6 @@ function OwnerTier({ owner }: { owner: string }) {
 type Discount = NonNullable<NonNullable<VenueFeeTier['value']['account']>['stakingDiscount']>;
 type BuilderRows = VenuePublicFees['value']['markets'] | null;
 
-/**
- * The venue's staking discount on its own fee (J-cex-spot-21 #4): the stake it counts, its tier and discount, and each
- * market's venue rates before and after it, as the venue reports them; our builder fee beside them, unchanged.
- */
 function StakingDiscountView({ discount, builder, t }: { discount: Discount; builder: BuilderRows; t: T }) {
   const pct = bpsToPercent(String(discount.discountBps));
   return (
@@ -246,7 +278,6 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
         </thead>
         <tbody>
           {discount.markets.map((m) => {
-            // A venue market we don't list has no builder fee of ours: it reads "not offered here", never loading.
             const ours = builder?.find((b) => b.symbol === m.symbol)?.builderFeeBps ?? null;
             const bps = (r: Rate) => (r.known ? r.value : '');
             return (
@@ -264,7 +295,6 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
                 <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.after.takerFeeBps)}>
                   <RateCell rate={m.after.takerFeeBps} t={t} />
                 </td>
-                {/* No data-value until our fees answer: "loading" is never read as "not set" (J-cex-spot-21 #4). */}
                 <td
                   data-cell="builder-fee"
                   data-label={t('colBuilder')}
@@ -314,7 +344,15 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
         </div>
         <div>
           <dt>{t('updatedAt')}</dt>
-          <dd data-cell="updated">{a?.tierUpdatedAt ? <time dateTime={a.tierUpdatedAt}>{a.tierUpdatedAt}</time> : t('notReported')}</dd>
+          <dd data-cell="updated">
+            {a?.tierUpdatedAt ? (
+              <time dateTime={a.tierUpdatedAt}>
+                <Stamp at={a.tierUpdatedAt} />
+              </time>
+            ) : (
+              t('notReported')
+            )}
+          </dd>
         </div>
         <div>
           <dt>{t('yourSpotRates')}</dt>

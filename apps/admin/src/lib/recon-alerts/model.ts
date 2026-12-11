@@ -1,9 +1,4 @@
-/**
- * Pure model of the reconciliation alerts room (OPS-reconciliation-03, -04). Client components reach this file, so it declares
- * plain words only and never imports the contracts entry point.
- */
-
-export const ALERT_ACTIONS = ['acknowledge', 'snooze', 'unsnooze', 'resolve'] as const;
+const ALERT_ACTIONS = ['acknowledge', 'snooze', 'unsnooze', 'resolve'] as const;
 export type AlertAction = (typeof ALERT_ACTIONS)[number];
 
 const REFUSAL_WORDS: Readonly<Record<string, string>> = {
@@ -21,7 +16,6 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     'svc-ops could not ask the ledger whether those transactions exist, so it resolved nothing. Try again once the ledger answers.',
 };
 
-/** Why a resolve or accept cannot be asked for on this alert, or null when it can. Shown beside the control; never hides it. */
 export function closeBlocked(state: string, cause: string): string | null {
   if (cause === 'error')
     return 'This alert is a run that could not finish (platform team). There is no discrepancy to fix or accept: it resolves when a run of the same control and period passes.';
@@ -30,7 +24,6 @@ export function closeBlocked(state: string, cause: string): string | null {
   return null;
 }
 
-/** Corrective transaction ids as typed: comma or whitespace separated, lower case, each once. */
 export function txIdsFrom(raw: string): string[] {
   return [
     ...new Set(
@@ -58,10 +51,6 @@ export const TEAM_WORDS: Readonly<Record<string, string>> = {
   platform: 'Platform team: the run could not finish',
 };
 
-/**
- * The business key for one founder's move on one version of one alert. Built on the server from the session's own user id,
- * so a retry of the same press returns the stored result and two founders never share a key.
- */
 export function alertKey(action: AlertAction, alertId: string, version: number, userId: string): string {
   return `alert:${action}:${alertId}:v${version}:${userId}`;
 }

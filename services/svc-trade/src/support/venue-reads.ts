@@ -1,0 +1,177 @@
+import type { FastifyInstance } from 'fastify';
+import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type { ServiceAuthMode, ServiceVerifier, SupportCustomerBalances, SupportWithdrawalDestination } from '@intafaced/contracts';
+import { httpRecordHandler } from '@intafaced/contracts/procedure-http';
+import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
+import { SUPPORT_VENUE_LINKS_READ, SUPPORT_VENUE_WITHDRAWALS_READ, type SupportVenueLink } from '@intafaced/contracts/support-read-grants';
+import type { UserVenueAccount, UserVenueArrival, UserVenueBalance } from '@intafaced/venue-contracts';
+import type { PreparedActionStore } from '../venue/prepared-action-store.js';
+import type { VenueOrderByKey } from '../venue/user-venue-door.js';
+
+export interface SupportVenue {
+  readonly venue: { readonly id: string };
+  balances(account: UserVenueAccount): Promise<{ readonly value: readonly UserVenueBalance[] }>;
+}
+
+export async function venueBalances(
+  deps: { readonly venue: () => Promise<SupportVenue>; readonly store: Pick<PreparedActionStore, 'ownerSignedAccounts'> },
+  userId: string,
+): Promise<SupportCustomerBalances> {
+  const venue = await deps.venue();
+  const venueId = venue.venue.id;
+  const sums = new Map<string, { free: Amount; used: Amount; total: Amount }>();
+  for (const { owner, subAccount } of await deps.store.ownerSignedAccounts(userId, venueId)) {
+    const read = await venue.balances({ venueId, owner, subAccount });
+    for (const b of read.value) {
+      const held = sums.get(b.asset) ?? { free: ZERO, used: ZERO, total: ZERO };
+      sums.set(b.asset, { free: add(held.free, b.free), used: add(held.used, b.locked), total: add(held.total, b.total) });
+    }
+  }
+  const out: SupportCustomerBalances = {};
+  for (const [asset, b] of [...sums].sort(([a], [z]) => a.localeCompare(z))) {
+    if (b.free < ZERO || b.used < ZERO || b.total < ZERO) throw new Error(`the venue reports ${asset} below zero`);
+    out[asset] = { free: formatAmount(b.free), used: formatAmount(b.used), total: formatAmount(b.total) };
+  }
+  return out;
+}
+
+async function venueWithdrawals(
+  store: Pick<PreparedActionStore, 'find'>,
+  userId: string,
+  withdrawalIds: readonly string[],
+): Promise<SupportWithdrawalDestination[]> {
+  const out: SupportWithdrawalDestination[] = [];
+  for (const id of new Set(withdrawalIds)) {
+    const row = await store.find(userId, id);
+    const intent = row?.prepared.intent;
+    if (!row || row.signature === null || intent?.kind !== 'withdraw') continue;
+    out.push({ withdrawalId: id, destination: { kind: 'wallet', ref: intent.destination.toLowerCase() } });
+  }
+  return out;
+}
+
+export interface SupportVenueWithdrawalsDeps {
+  readonly store: Pick<PreparedActionStore, 'find'> | null;
+  readonly secret: string;
+  readonly s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
+}
+
+const answer = httpRecordHandler(SUPPORT_VENUE_WITHDRAWALS_READ, async (deps: { store: Pick<PreparedActionStore, 'find'> }, input) => ({
+  withdrawals: await venueWithdrawals(deps.store, input.userId.toLowerCase(), input.withdrawalIds),
+}));
+
+export function registerSupportVenueWithdrawals(app: FastifyInstance, deps: SupportVenueWithdrawalsDeps): void {
+  registerSupportDoor(app, {
+    record: SUPPORT_VENUE_WITHDRAWALS_READ,
+    deps,
+    what: 'withdrawal read',
+    handle: (store, body) => answer({ store }, body),
+  });
+}
+
+export interface SupportVenueLinkSource {
+  readonly venue: () => Promise<SupportLinkVenue>;
+  readonly store: Pick<PreparedActionStore, 'ownerSignedAccounts'>;
+  readonly orderState: (userId: string, actionKey: string) => Promise<Pick<VenueOrderByKey, 'state'> | null>;
+}
+
+export interface SupportLinkVenue {
+  readonly venue: { readonly id: string };
+  arrivals?(account: UserVenueAccount): Promise<{ readonly value: readonly UserVenueArrival[] }>;
+}
+
+export async function venueLinks(
+  deps: SupportVenueLinkSource,
+  { userId, kind, recordIds }: { readonly userId: string; readonly kind: 'order' | 'deposit'; readonly recordIds: readonly string[] },
+): Promise<SupportVenueLink[]> {
+  const ids = [...new Set(recordIds)];
+  if (kind === 'order') {
+    const out: SupportVenueLink[] = [];
+    for (const id of ids) {
+      const read = await deps.orderState(userId, id);
+      if (!read || read.state === 'not_sent') continue;
+      out.push({ recordId: id, unresolved: read.state === 'unknown' });
+    }
+    return out;
+  }
+  const venue = await deps.venue();
+  if (!venue.arrivals) throw new Error(`${venue.venue.id} keeps no record of credits`);
+  const credited = new Set<string>();
+  for (const { owner, subAccount } of await deps.store.ownerSignedAccounts(userId, venue.venue.id)) {
+    const read = await venue.arrivals({ venueId: venue.venue.id, owner, subAccount });
+    for (const a of read.value) if (a.kind === 'deposit') credited.add(a.arrivalId);
+  }
+  return ids.filter((id) => credited.has(id)).map((recordId) => ({ recordId, unresolved: false }));
+}
+
+const linksAnswer = httpRecordHandler(SUPPORT_VENUE_LINKS_READ, async (deps: SupportVenueLinkSource, input) => ({
+  records: await venueLinks(deps, { userId: input.userId.toLowerCase(), kind: input.kind, recordIds: input.recordIds }),
+}));
+
+export interface SupportVenueLinksDeps {
+  readonly source: SupportVenueLinkSource | null;
+  readonly secret: string;
+  readonly s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
+}
+
+export function registerSupportVenueLinks(app: FastifyInstance, deps: SupportVenueLinksDeps): void {
+  registerSupportDoor(app, {
+    record: SUPPORT_VENUE_LINKS_READ,
+    deps: { ...deps, store: deps.source },
+    what: 'link read',
+    handle: (source, body) => linksAnswer(source, body),
+  });
+}
+
+function registerSupportDoor<D>(
+  app: FastifyInstance,
+  {
+    record,
+    deps,
+    what,
+    handle,
+  }: {
+    readonly record: {
+      readonly path: string;
+      readonly access: { readonly callers: readonly string[] };
+      readonly input: { safeParse(v: unknown): { success: boolean } };
+    };
+    readonly deps: {
+      readonly store: D | null;
+      readonly secret: string;
+      readonly s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
+    };
+    readonly what: string;
+    readonly handle: (store: D, body: unknown) => Promise<unknown>;
+  },
+): void {
+  const callers: readonly string[] = record.access.callers;
+  app.post(record.path, async (req, reply) => {
+    let caller: string | null = null;
+    try {
+      caller =
+        typeof deps.secret === 'string' && deps.secret.length > 0
+          ? verifyServiceRequest(req, {
+              verifier: deps.s2s?.verifier,
+              mode: deps.s2s?.mode,
+              legacySecret: deps.secret,
+              bodyBindMode: 'require',
+            }).service
+          : null;
+    } catch {
+      caller = null;
+    }
+    if (caller === null) return reply.code(401).send({ error: 'service credentials required', code: 'trade.unauthenticated' });
+    if (!callers.includes(caller))
+      return reply.code(403).send({ error: `this ${what} is for the support service only`, code: 'trade.support_read_forbidden' });
+    if (!record.input.safeParse(req.body).success)
+      return reply.code(400).send({ error: `${what} input is invalid`, code: 'trade.support_read_input' });
+    const store = deps.store;
+    if (!store) return reply.code(503).send({ error: 'the venue door is off', code: 'trade.support_read_unavailable' });
+    try {
+      return await handle(store, req.body);
+    } catch {
+      return reply.code(503).send({ error: `${what} unavailable`, code: 'trade.support_read_unavailable' });
+    }
+  });
+}

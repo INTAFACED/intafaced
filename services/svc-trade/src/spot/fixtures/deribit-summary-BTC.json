@@ -1,0 +1,25 @@
+{
+  "jsonrpc": "2.0",
+  "result": [
+    {
+      "instrument_name": "BTC-9DEC26-41000-P",
+      "base_currency": "BTC",
+      "volume": 5.1
+    },
+    {
+      "instrument_name": "BTC-18DEC26-50000-C",
+      "base_currency": "BTC",
+      "volume": 614.7
+    },
+    {
+      "instrument_name": "BTC-6DEC26-44000-C",
+      "base_currency": "BTC",
+      "volume": 40.4
+    },
+    {
+      "instrument_name": "BTC-18DEC26-36000-P",
+      "base_currency": "BTC",
+      "volume": 99.2
+    }
+  ]
+}

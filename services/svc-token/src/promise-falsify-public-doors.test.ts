@@ -1,36 +1,3 @@
-/**
- * Unit card (D26-P2-01g):
- * Promise: stake / unstake / buyback crash windows refuse invent through mounted
- *   Fastify tRPC public doors (`/trpc` + signed createEdgeContext) and the
- *   S2S emissions HTTP door wired to TokenService.mintNextEpoch — not
- *   createCaller-only or stub-mint theater.
- * Break: underfunded stake could invent an active row; locked unstake could
- *   invent a return of principal; overlapping buyback windows could invent a
- *   second burn after the irreversible leg; zero tokensBought / bad revenue
- *   could spend the window claim; mint could invent supply when emissions are off;
- *   yield over-claim could invent fees that were never in houseFees.
- * Done bar:
- *   · stake over available → BAD_REQUEST; zero stake rows; available untouched.
- *   · unstake locked m12 → BAD_REQUEST / token.stake_locked; principal still staked.
- *   · recordBuyback overlapping window → CONFLICT / token.buyback_window_overlap;
- *     burn account does not double (read the burn, not only the exception).
- *   · concurrent same-window recordBuyback → each 400 unmoved or 409 overlap
- *     (not always one of each: winner DELETE-releases pending, so both can 400);
- *     never 500 (GiST deadlock) and never 200 (invented buy).
- *   · tokensBought>0 with no market-buy on the ledger → BAD_REQUEST /
- *     token.buyback_tokens_unmoved; no settle, engine untouched.
- *   · tokensBought=0 / invalid revenueTotal refuse before claim — window free later.
- *   · mintEpoch + POST /internal/emissions/mint-next refuse when emissions off.
- *   · distributeRevenue over houseFees → BAD_REQUEST / token.yield_source_underfunded.
- * Class: N (honesty) / M surface (no invent emission/buyback §8 numbers — P0-04).
- * Leverage: createTokenRouter + TokenService + MemoryLedger + registerInternalEmissions
- *   (Phase A — deepen existing token doors, no rebuild).
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -51,7 +18,7 @@ import {
   recipes,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
@@ -59,6 +26,7 @@ import { registerInternalEmissions } from './internal-emissions.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 const SECRET = 'token-promise-falsify-public-doors-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -241,7 +209,6 @@ describe('D26-P2-01g public doors PG-hard', () => {
     return data;
   }
 
-  /** Unique half-open window per test — avoids GiST races with sibling files. */
   function uniqueWindow(tag: string): { from: string; to: string } {
     let h = 0;
     for (let i = 0; i < tag.length; i += 1) h = (h * 33 + tag.charCodeAt(i)) >>> 0;
@@ -366,7 +333,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
     `;
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-token');
-    token = new TokenService(sql, ledger, bus, options);
+    token = new TokenService(sql, tokenLedgerOver(ledger), bus, options);
   });
 
   describe('D26-P2-01g public doors — stake refuse invent funding', () => {
@@ -443,7 +410,6 @@ describe('D26-P2-01g public doors PG-hard', () => {
         cause: { code: 'token.buyback_window_overlap' },
       });
 
-      // THE POINT — read the burn account, not only the exception name.
       expect(amt((await ops.burnedSupply()).burned)).toBe(burnedAfterFirst);
       expect(await sql`SELECT id FROM token.buyback_runs WHERE id = ${firstId}`).toHaveLength(1);
       expect(bus.emitted('buybackExecuted')).toHaveLength(0);
@@ -784,9 +750,6 @@ describe('D26-P2-01g public doors PG-hard', () => {
         ),
       ]);
 
-      // Each is 400 unmoved or 409 overlap — never 200 (invent a buy) or 500
-      // (unmapped GiST deadlock). Do not require the exact 400+409 pair: if the
-      // other INSERT runs after the winner DELETE-releases pending, both are 400.
       const codes = [left.statusCode, right.statusCode];
       expect(
         codes.every((c) => c === 400 || c === 409),
@@ -914,7 +877,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
 
     it('POST /trpc/recordBuyback live getTxByKey throw is 400 unmoved, never 500', async () => {
       const inner = ledger;
-      const s2s: LedgerClient = {
+      const s2s: MemoryLedgerBook = {
         post: inner.post.bind(inner),
         balance: inner.balance.bind(inner),
         balances: inner.balances.bind(inner),
@@ -925,7 +888,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
           throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
         },
       };
-      token = new TokenService(sql, s2s, bus, options);
+      token = new TokenService(sql, tokenLedgerOver(s2s), bus, options);
       const app = await mountDoors();
       const window = uniqueWindow('mounted-gettx-live');
 

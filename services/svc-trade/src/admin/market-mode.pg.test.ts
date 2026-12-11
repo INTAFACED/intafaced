@@ -1,8 +1,3 @@
-/**
- * A market's trading mode, set by two operators (SP-developer-status-01; J-cex-spot-14 #3 #4). Real Postgres via
- * TEST_DATABASE_URL. The write appends one APPLIED transition to the lifecycle evidence, the record order admission
- * reads; a retry of the approved change writes nothing new; a mode change under someone else's refuses as stale.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +12,7 @@ import { decideMarketAction } from '../market-lifecycle.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from '../spot/testing.js';
 import { MemoryApprovalBook, TradeOpsError } from './common.js';
 import { MARKET_MODE_SET_ACTION, MarketModeAdmin, marketModePayloadHash } from './market-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -58,12 +54,19 @@ describe('market trading mode (two-person)', () => {
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.operator_audit, trade.market_lifecycle_evidence, trade.fills, trade.orders, trade.markets
       RESTART IDENTITY CASCADE`;
-    const trade = new TradeService(db.sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 150,
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    });
+    const trade = new TradeService(
+      db.sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 150,
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+      },
+    );
     await trade.listMarket({
       symbol: 'ETH/USDT',
       baseAsset: 'ETH',
@@ -137,7 +140,7 @@ describe('market trading mode (two-person)', () => {
   it('a later change is never timed before the one it follows, so the lifecycle read takes it as latest', async () => {
     approve('a1', 'LIMIT_ONLY', 'OPEN', 'none');
     const first = await set('a1', 'LIMIT_ONLY', 'OPEN');
-    now = new Date('2026-11-06T07:59:00.000Z'); // this writer's clock is behind the first
+    now = new Date('2026-11-06T07:59:00.000Z');
     approve('a2', 'CANCEL_ONLY', 'LIMIT_ONLY', first.transitionId!);
     const second = await set('a2', 'CANCEL_ONLY', 'LIMIT_ONLY');
     expect(Date.parse(second.effectiveAt!)).toBeGreaterThan(Date.parse(first.effectiveAt!));
@@ -174,7 +177,6 @@ describe('market trading mode (two-person)', () => {
     expect(await transitions()).toHaveLength(0);
   });
 
-  /** A transition another door wrote (matching's halt, a partial apply), stored as the lifecycle read stores it. */
   async function foreign(state: string, outcome: Record<string, unknown>, resolvedState: string | null = state) {
     const [market] = await db.sql<Array<{ id: string }>>`SELECT id FROM trade.markets WHERE symbol = 'ETH/USDT'`;
     const record = {
@@ -202,7 +204,6 @@ describe('market trading mode (two-person)', () => {
   }
 
   it('never overwrites a partial or unknown transition: it needs recovery evidence first', async () => {
-    // The contract keeps a partial transition's resolved state null; before this door refused it, null read as OPEN.
     const id = await foreign('LIMIT_ONLY', { outcome: 'PARTIAL', appliedTargets: ['market-1'], unresolvedTargets: ['engine-1'] }, null);
     approve('a1', 'LIMIT_ONLY', 'OPEN', id);
     await expect(set('a1', 'LIMIT_ONLY', 'OPEN')).rejects.toMatchObject({ code: 'trade.market_mode_recovery_required' });
@@ -228,7 +229,6 @@ describe('market trading mode (two-person)', () => {
     const view = await set('a1', 'CANCEL_ONLY', 'OPEN');
     const [row] = await transitions();
     expect(row!.transition.reasonCode).toBe('trade.mode_cancel_only');
-    // The snapshot order admission derives from this transition names the state and its reason.
     const snapshot = marketStateSnapshotSchema.parse({
       ...READY_MARKET_LIFECYCLE.snapshot({ id: view.marketId } as never, { now: now.toISOString() }),
       state: 'CANCEL_ONLY',

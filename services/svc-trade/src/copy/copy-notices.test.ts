@@ -1,7 +1,3 @@
-/**
- * J-copy-bots-otc-03 #6: the follower is told when a follow skipped a leader fill or stopped copying. svc-trade
- * publishes `trade.copy.skipped` / `.stopped` on the real catalog schema, once per key, after the row it reports.
- */
 import type { Principal } from '@intafaced/auth';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
@@ -64,7 +60,7 @@ function setup(fills: LeaderFill[], bus = new MemoryEventBus('svc-trade')) {
       maxAggregateExposure: '500',
       ...(maxNotionalPerOrder === '100' ? { fixedOrderSize: '20' } : {}),
       maxLoss: '5',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await svc.grantSessionKey(principal, { followId: made.followId });
     return made.followId;
@@ -75,7 +71,6 @@ function setup(fills: LeaderFill[], bus = new MemoryEventBus('svc-trade')) {
 describe('copy notices (J-copy-bots-otc-03 #6)', () => {
   it('a skip the follower did not choose is published once per leader fill, with its reason id and no raw code', async () => {
     const ctx = setup([fill(BUY)]);
-    // The loss on this follow cannot be read, so the copy is held back by a risk control.
     const followId = await ctx.follow('10');
     await ctx.svc.runMirrorSweep();
     await ctx.svc.runMirrorSweep();

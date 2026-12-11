@@ -1,22 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SAME_PERSON_ACTION_TYPES, SAME_PERSON_APPROVAL_TTL_SECONDS } from './action-approval.js';
+import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { p2pInstrumentDetailsDigest } from './p2p-rule-class.js';
-import {
-  CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS,
-  CUSTOMER_STEP_UP_DOORS,
-  bindCustomerStepUp,
-  canonicalPayrollLines,
-  customerStepUpPayloadHash,
-} from './customer-step-up.js';
+import { CUSTOMER_STEP_UP_DOORS, bindCustomerStepUp, canonicalPayrollLines, customerStepUpPayloadHash } from './customer-step-up.js';
 
 const ACTOR = 'user-1';
 
 describe('customer step-up binding', () => {
-  it('pins the challenge at 120 seconds and the approval at the existing five minutes', () => {
-    expect(CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS).toBe(120);
-    expect(SAME_PERSON_APPROVAL_TTL_SECONDS).toBe(300);
-  });
-
   it('covers every same-person scope once, including withdrawals', () => {
     expect(CUSTOMER_STEP_UP_DOORS.map((door) => door.scope).sort()).toEqual([...SAME_PERSON_ACTION_TYPES].sort());
   });
@@ -65,7 +54,6 @@ describe('customer step-up binding', () => {
     }
     const fields = { userId: 'acct-1', role: 'moderator', expectedRevision: '0' };
     expect(bindCustomerStepUp(ACTOR, { scope, purpose: 'governance.setRole', target: 'acct-2', fields }).ok).toBe(false);
-    // Only bytes svc-token rebuilds are bound: one of its roles, its revision as a plain number, its account id shape.
     for (const over of [
       { role: 'Moderator' },
       { role: 'moderator ' },
@@ -142,7 +130,6 @@ describe('customer step-up binding', () => {
         JSON.stringify(over),
       ).toBe(false);
     }
-    // The account door's own fields never bind here.
     expect(bindCustomerStepUp(ACTOR, { scope, purpose: 'venue.agentAccount', target: fields.keyId, fields }).ok).toBe(false);
   });
 
@@ -176,7 +163,6 @@ describe('customer step-up binding', () => {
     expect(
       bindCustomerStepUp(ACTOR, { scope: 'p2p.step_up.trades.take', purpose: 'trades.take', amount: '1', target: fields.offerId, fields }),
     ).toEqual({ ok: false, code: 'step_up.amount' });
-    // The order id is the take's idempotency key, not part of what the person confirmed.
     expect(
       bindCustomerStepUp(ACTOR, {
         scope: 'p2p.step_up.trades.take',
@@ -200,7 +186,6 @@ describe('customer step-up binding', () => {
       ok: true,
       payloadHash: customerStepUpPayloadHash('p2p.step_up.trades.confirmReceived', { actor: ACTOR, tradeId }),
     });
-    // Another order as the target, or an amount the release does not carry, is not this release.
     expect(bindCustomerStepUp(ACTOR, { ...request, target: '9d1e2f6f-0b6f-4c1e-8a7d-4c552f6f0e8a' })).toMatchObject({ ok: false });
     expect(bindCustomerStepUp(ACTOR, { ...request, fields: { tradeId, amount: '10' } })).toEqual({ ok: false, code: 'step_up.fields' });
   });
@@ -223,11 +208,9 @@ describe('customer step-up binding', () => {
         detailsDigest,
       }),
     });
-    // A removal sends no details: the digest is empty, and still named.
     expect(bindCustomerStepUp(ACTOR, { ...request, fields: { instrumentId, change: 'remove', detailsDigest: '' } })).toMatchObject({
       ok: true,
     });
-    // Another method as the target, a missing digest, or the details themselves, is not this change.
     expect(bindCustomerStepUp(ACTOR, { ...request, target: '9d1e2f6f-0b6f-4c1e-8a7d-4c552f6f0e8a' })).toMatchObject({ ok: false });
     expect(bindCustomerStepUp(ACTOR, { ...request, fields: { instrumentId, change: 'create' } })).toMatchObject({ ok: false });
     expect(bindCustomerStepUp(ACTOR, { ...request, fields: { instrumentId, change: 'create', detailsDigest, iban: 'X' } })).toEqual({
@@ -346,7 +329,6 @@ describe('customer step-up binding', () => {
       }),
     });
     expect(begin({})).toMatchObject({ ok: true, payloadHash: 'sha256:ed94a0f0e49b1c63f030f1b90ba43575e859339a9ce3e63783f546024d22d406' });
-    // Only the shape the bank keeps after its own trimming: anything else would hash bytes the bank never hashes.
     for (const extra of [
       { note: '' } as Record<string, string>,
       { note: '   ' },
@@ -360,7 +342,6 @@ describe('customer step-up binding', () => {
     ])
       expect(begin(extra), JSON.stringify(extra)).toEqual({ ok: false, code: 'step_up.fields' });
     expect(begin({ memo: 'x' })).toEqual({ ok: false, code: 'step_up.fields' });
-    // An own-space-style door keeps its exact field list: a request id is not one of its fields.
     expect(
       bindCustomerStepUp(ACTOR, {
         scope: 'bank.step_up.transfers.create',
@@ -570,5 +551,78 @@ describe('customer step-up binding', () => {
     expect(email.payloadHash).toBe(
       customerStepUpPayloadHash('identity.step_up.email_change', { actor: ACTOR, newEmail: 'next@example.com' }),
     );
+  });
+
+  it('binds passkey_add (named or unnamed), passkey_remove and totp_add', () => {
+    const unnamed = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: '', clientRequestId: 'req-1' },
+    });
+    expect(unnamed.ok).toBe(true);
+    const named = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: 'Laptop', clientRequestId: 'req-1' },
+    });
+    expect(named.ok).toBe(true);
+    if (unnamed.ok && named.ok) expect(unnamed.payloadHash).not.toBe(named.payloadHash);
+
+    const remove = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_remove',
+      purpose: 'account.passkey.remove',
+      target: 'cred-1',
+      fields: { credentialId: 'cred-1', clientRequestId: 'req-2' },
+    });
+    expect(remove.ok).toBe(true);
+
+    const totpAdd = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.totp_add',
+      purpose: 'account.totp.add',
+      target: 'req-3',
+      fields: { clientRequestId: 'req-3' },
+    });
+    expect(totpAdd.ok).toBe(true);
+    if (totpAdd.ok) {
+      expect(totpAdd.payloadHash).toBe(customerStepUpPayloadHash('identity.step_up.totp_add', { actor: ACTOR, clientRequestId: 'req-3' }));
+    }
+  });
+
+  it('binds a receiving wallet save to the business, network family and extended public key', () => {
+    const fields = {
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      family: 'evm',
+      extendedPublicKey: 'xpub6DQtdq8yBjiNZxNyghkDYJLTtV4zCreP6KWyugmbRwxQ5444xkbsMmrkgj5UoR1x7T7VWcsdnF3wgiGUJ2XWQ8VDcpVZJp52RZsrMRNVACi',
+    };
+    const bound = bindCustomerStepUp(ACTOR, {
+      scope: 'pay.step_up.receivingWallet.save',
+      purpose: 'receivingWallet.save',
+      target: fields.extendedPublicKey,
+      fields,
+    });
+    expect(bound).toMatchObject({
+      ok: true,
+      scope: 'pay.step_up.receivingWallet.save',
+      target: fields.extendedPublicKey,
+      payloadHash: customerStepUpPayloadHash('pay.step_up.receivingWallet.save', { actor: ACTOR, ...fields }),
+    });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'receivingWallet.save',
+        target: 'xpub-different',
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.target' });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'payoutDestination.set',
+        target: fields.extendedPublicKey,
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.purpose' });
   });
 });

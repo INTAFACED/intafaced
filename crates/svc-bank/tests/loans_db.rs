@@ -282,12 +282,8 @@ fn refuses_to_abandon_a_loan_whose_principal_has_been_drawn() {
     assert!(message(&e).contains("secures drawn principal"), "{e:?}");
 }
 
-// ── Recovering a pending loan looks the draw up first ────────────────────────────────────────────────────────────
-
 const LOAN_ID: &str = "6f000000-0000-4000-8000-0000000000a1";
 
-/// The suite's `ledger.post` override: the kit's book, with a count of draw posts, a draw whose reply is lost once
-/// after it commits (`loseDrawReply`), and a gate a draw post can be parked behind.
 struct Hooked<'a> {
     inner: &'a Book,
     lose_draw: AtomicBool,
@@ -350,7 +346,6 @@ impl Ledger for Hooked<'_> {
     }
 }
 
-/// The kit's dependencies, with `ledger` in place of the kit's book.
 fn deps<'a>(k: &'a Kit, ledger: &'a dyn Ledger) -> Deps<'a> {
     Deps {
         store: &k.store,
@@ -377,7 +372,6 @@ fn open_ask<'a>(product: &'a str, collateral: &str, principal: &str) -> OpenAsk<
     }
 }
 
-/// `openWithLostDrawReply`: a funded reserve, 1 BTC, and an open whose draw commits and whose reply is lost.
 fn open_with_lost_draw_reply<'a>(k: &'a Kit) -> Hooked<'a> {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -496,7 +490,6 @@ fn resume_re_checks_the_ltv_before_re_posting_a_draw_a_failed_check_posts_nothin
     let p = k.product();
     open_pending(&k, &p.id);
     k.fund_reserve("USDT", "100000");
-    // BTC crashed while the loan sat pending: 1 BTC at 5200 against a 5000 draw is 96% LTV.
     k.prices.btc("5200");
     let resumed = k.d(|d| service::resume_pending(d, Some(100.0))).unwrap();
     assert_eq!(resumed.len(), 1);
@@ -515,7 +508,6 @@ fn resume_refuses_a_mark_older_than_the_price_policy_before_re_posting_a_draw() 
     let p = k.product();
     open_pending(&k, &p.id);
     k.fund_reserve("USDT", "100000");
-    // The feed is stuck at a mark stamped two policy windows before "now".
     k.prices.stamp(plus(
         k.now,
         -2 * default_mark_policy().max_age_seconds * 1000,
@@ -553,10 +545,8 @@ fn abandon_blocks_while_a_resume_is_inside_its_draw_post_then_sees_the_loan_acti
     let p = k.product();
     open_pending(&k, &p.id);
     k.fund_reserve("USDT", "100000");
-    // Old enough that the bound alone would let an abandon through.
     k.age_last_attempt(LOAN_ID, service::IN_FLIGHT_BOUND_SECONDS + 60);
 
-    // Park the resume inside its draw post.
     let gated = Hooked::new(&k.ledger);
     let (entered_tx, entered) = mpsc::channel();
     let (open, gate) = mpsc::channel();
@@ -579,7 +569,6 @@ fn abandon_blocks_while_a_resume_is_inside_its_draw_post_then_sees_the_loan_acti
             Err(mpsc::RecvTimeoutError::Timeout),
             "abandon settled while the draw was in flight"
         );
-        // Nothing was released while the draw was in flight.
         let l = k.loan(LOAN_ID);
         assert_eq!(fmt(k.d(|d| service::collateral_of(d, &l)).unwrap()), "1");
 
@@ -638,9 +627,6 @@ fn a_retried_open_with_the_same_loan_id_opens_one_loan_not_two() {
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "1");
 }
 
-// ── Interest accrual is idempotent per (loan, day) ───────────────────────────────────────────────────────────────
-
-/// 36.5% APR == 0.1%/day.
 fn open_accruing(k: &Kit) -> Loan {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -750,8 +736,6 @@ fn does_not_charge_interest_on_a_loan_whose_principal_was_never_drawn() {
     assert_eq!(r.days.len(), 0);
 }
 
-// ── Repayment ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn repay(k: &Kit, id: &str, amount: &str) -> Result<service::Repaid, Refusal> {
     k.d(|d| service::repay(d, id, amt(amount), &uuid()))
 }
@@ -823,4 +807,42 @@ fn a_repayment_the_borrower_cannot_fund_fails_without_corrupting_the_loan() {
     ));
     assert_eq!(status.as_deref(), Some("rejected"));
     assert_eq!(fmt(k.debt(&l.id).total), "5000");
+}
+
+#[test]
+fn same_id_open_retry_adopts_a_booked_draw_after_the_mark_falls() {
+    let Some(k) = kit() else { return };
+    let lossy = open_with_lost_draw_reply(&k);
+    let pending = k.loan(LOAN_ID);
+    assert_eq!(pending.status, "pending");
+    assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
+
+    k.prices.btc("8000");
+    let replay = service::open(
+        &deps(&k, &lossy),
+        &open_ask(&pending.product_id, "1", "5000"),
+    );
+    let opened = replay.unwrap_or_else(|e| panic!("{}", message(&e)));
+    assert_eq!(opened.loan.status, "active");
+    assert_eq!(lossy.posts(), 1);
+}
+
+#[test]
+fn same_id_open_retry_without_a_booked_draw_re_checks_the_ltv_and_posts_no_draw() {
+    let Some(k) = kit() else { return };
+    k.fund(BORROWER, "BTC", "1");
+    let p = k.product();
+    open_pending(&k, &p.id);
+    assert_eq!(k.status(LOAN_ID), "pending");
+    k.fund_reserve("USDT", "100000");
+
+    k.prices.btc("8000");
+    let e = k
+        .open_as(BORROWER, LOAN_ID, &p.id, "1", "5000")
+        .err()
+        .unwrap();
+    assert_eq!(code(&e), "bank.ltv_exceeded");
+    assert_eq!(k.status(LOAN_ID), "pending");
+    assert_eq!(keyed(&k, "bank.loan.draw:"), 0);
+    assert_eq!(k.ledger.available(BORROWER, "USDT"), "0");
 }

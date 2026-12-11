@@ -1,11 +1,3 @@
-/**
- * Feed source and symbol control for the chart (C-ops-03 (b)(c), J-charts-desk-19 #2 #3 #4): what svc-trade
- * `admin.chartFeedControls.*` answers, parsed, and the words the page uses. Client-safe, no network.
- *
- * svc-trade decides every change and its effect; this file only reads it. A value the service did not send is never
- * filled in: a blank fallback list reads "not set", and the page says what each state really does.
- */
-
 const CHART_FEED_STATES = ['on', 'disabled', 'delisted_with_history'] as const;
 export type ChartFeedState = (typeof CHART_FEED_STATES)[number];
 
@@ -21,10 +13,9 @@ export type ChartFeedAction =
 export const PRIMARY_SOURCE = 'primary';
 export const CHART_FEED_ACTION_TYPE = 'trade.chart_feed_control';
 export const CHART_FEED_TARGET_SERVICE = 'svc-trade';
-/** Identity stores the policy version and does not check it; svc-trade binds the hash, the target and the version. */
 export const CHART_FEED_POLICY_VERSION = 'trade-chart-feed-control-v1';
 
-export interface ChartFeedMarket {
+interface ChartFeedMarket {
   readonly symbol: string;
   readonly test: boolean;
   readonly source: string;
@@ -89,7 +80,6 @@ export const STATE_LABEL: Readonly<Record<ChartFeedState, string>> = {
   delisted_with_history: 'Delisted, history kept',
 };
 
-/** What each state really does to the chart's candle read, in svc-trade (`candleGateOf`). Nothing more is claimed. */
 export const STATE_EFFECT: Readonly<Record<ChartFeedState, string>> = {
   on: 'The chart reads candles from its source.',
   disabled: 'The candle read for this market refuses (trade.chart_feed.disabled). Trading is not touched.',
@@ -113,7 +103,6 @@ export const FALLBACK_NOT_SET =
 export const FALLBACK_NOT_CONNECTED =
   'No adapter for a fallback source is connected on this deployment: a chart switched to one refuses its candle read rather than show INTAFACED trades under another name.';
 
-/** A reason the service keeps in the journal and the audit: 12 to 500 characters here, svc-trade's own floor is 3. */
 export const reasonReady = (reason: string): boolean => {
   const n = reason.trim().length;
   return n >= 12 && n <= 500;
@@ -228,7 +217,6 @@ export function parseChartFeedExport(raw: unknown): ChartFeedExport | null {
   return rows ? { asOf: raw.asOf, from: raw.from, to: raw.to, rowLimit: raw.rowLimit, rows } : null;
 }
 
-/** An action from the page's form: a known kind, and a source name only on a switch. */
 export function actionOf(kind: unknown, to: unknown): ChartFeedAction | null {
   if (kind === 'switch_source') {
     return typeof to === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(to.trim()) ? { kind, to: to.trim() } : null;
@@ -237,12 +225,9 @@ export function actionOf(kind: unknown, to: unknown): ChartFeedAction | null {
   return null;
 }
 
-/** One line for a journal row: "primary, On → test-backup, On". */
 export function changeText(r: Pick<ChartFeedControlRow, 'fromSource' | 'fromState' | 'toSource' | 'toState'>): string {
   return `${r.fromSource}, ${STATE_LABEL[r.fromState]} → ${r.toSource}, ${STATE_LABEL[r.toState]}`;
 }
-
-// ── The audit file ────────────────────────────────────────────────────────────
 
 export const CHART_CONTROL_COLUMNS = [
   'time',
@@ -260,7 +245,6 @@ export const CHART_CONTROL_COLUMNS = [
   'version',
 ] as const;
 
-/** Each applied change as a file row: who proposed, approved and applied it, and when (UTC ISO). */
 export function chartControlRows(rows: readonly ChartFeedControlRow[]): string[][] {
   return rows.map((r) => [
     r.at,

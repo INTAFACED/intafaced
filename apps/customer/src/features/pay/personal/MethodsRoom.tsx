@@ -6,10 +6,6 @@ import type { PersonalPayApi } from '../pay-api';
 import { METHODS_SECTIONS, PaymentMethods } from './PaymentMethods';
 import { methodsCopy } from './payment-methods-copy';
 
-/**
- * P2P payment methods on the settings template (J-p2p-04): the P2P rooms above, the index holds this room's sections; the
- * sections are the catalogue, adding a method and the ones the person holds.
- */
 export function MethodsRoom({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { t } = methodsCopy.useCopy();
   const sections = [

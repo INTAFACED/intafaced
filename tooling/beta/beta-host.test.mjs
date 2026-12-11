@@ -1,20 +1,32 @@
 import assert from 'node:assert/strict';
-import { userVenueKind } from '../scripts/local-test-venue.mjs';
+import { HL_TESTNET_WALLET_NODE, liveTestNetworkRefusal, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
 import opsService from '../scripts/local-stack-services/ops.mjs';
-import { GRANT } from './beta-invited.mjs';
+import tradeService from '../scripts/local-stack-services/trade.mjs';
+import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
+import { AGENTS_INVITE_PREFIX, GRANT } from './beta-invited.mjs';
+import { paidSignaturesLimit } from './beta-limits.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import * as host from './beta-host.mjs';
 import {
   ANVIL_IMAGE,
+  BETA_CUSTODY,
   BETA_LINK,
   BETA_OWN_HOSTS,
   BETA_SLOT,
+  BETA_PAID_SIGNATURES_PER_MONTH,
+  BETA_WALLET_PROVIDER,
+  invitesRefused,
+  ownerWalkEmail,
+  stackSettings,
+  serveMailbox,
+  statusLine,
   MAILBOX_PORT,
-  UPDATE_EVERY_MS,
   anvilLauncher,
   betaPaths,
+  recordLimits,
   decide,
   ensureAnvil,
   environEntries,
@@ -28,8 +40,10 @@ import {
   mailboxRows,
   outsideAddresses,
   reservedHost,
+  selfRestart,
   stackEnv,
   stopCommands,
+  testersOn,
   unitText,
 } from './beta-host.mjs';
 import { stopDecision } from '../scripts/verify-app.mjs';
@@ -108,6 +122,7 @@ test('fundsCheck passes a stack whose every route stays on this machine and whos
   });
   assert.equal(r.ok, true, r.lines.join('\n'));
   assert.match(r.lines.join('\n'), /2 of 2 running processes/);
+  assert.match(r.lines.join('\n'), /the 2 running processes: edge, ledger/, 'status names each running process and their count');
 });
 
 test('fundsCheck fails on a route off the machine, naming the process, key and host', () => {
@@ -122,8 +137,6 @@ test('fundsCheck fails on a route off the machine, naming the process, key and h
 });
 
 test("the beta's own round passes the stack's TEST official-channel list, which names the beta's help centre, and nothing else off the machine", () => {
-  // The value the stack gives svc-support (tooling/profiles/test-owner-values/support.json): with NO_HOSTS the beta
-  // refused it and stopped the stack on 23 Nov 2026 (#10305).
   const profile = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/support.json', import.meta.url), 'utf8'));
   const channels = profile.values.SUPPORT_OFFICIAL_CHANNELS.value;
   assert.deepEqual([...BETA_OWN_HOSTS], ['beta.intafaced.com']);
@@ -142,6 +155,68 @@ test("the beta's own round passes the stack's TEST official-channel list, which 
     const r = fundsCheck({ records, readEnviron: () => environ({ ...support, OTHER_URL: off }), page: PAGE, allow: BETA_OWN_HOSTS });
     assert.equal(r.ok, false, off);
   }
+});
+
+test("#11417: the beta's own round passes its TEST wallet provider's node on the venue's network, and no other test network", async () => {
+  const { BETA_ROUND_HOSTS } = await import('./beta-host.mjs');
+  const beta = stackEnv(betaPaths('/home/x'), {});
+  const provider = {
+    TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta),
+    EDGE_URL: 'http://127.0.0.1:17500',
+  };
+  const records = { 'test-wallet-provider': { pid: 51 } };
+  const pass = fundsCheck({ records, readEnviron: () => environ(provider), page: PAGE, allow: BETA_ROUND_HOSTS });
+  assert.equal(pass.ok, true, pass.lines.join('\n'));
+  assert.deepEqual(
+    pass.lines.filter((l) => l.startsWith('FAIL')),
+    [],
+  );
+  assert.deepEqual([...BETA_ROUND_HOSTS].sort(), ['beta.intafaced.com', new URL(HL_TESTNET_WALLET_NODE.url).host].sort());
+  for (const off of [
+    'https://sepolia.base.org',
+    'https://arb1.arbitrum.io/rpc',
+    'https://sepolia-rollup.arbitrum.io.evil.xyz/rpc',
+    'https://evil.sepolia-rollup.arbitrum.io/rpc',
+  ]) {
+    const r = fundsCheck({
+      records,
+      readEnviron: () => environ({ ...provider, TEST_WALLET_PROVIDER_RPC_URLS: JSON.stringify({ 421614: off }) }),
+      page: PAGE,
+      allow: BETA_ROUND_HOSTS,
+    });
+    assert.equal(r.ok, false, off);
+  }
+});
+
+test("the beta's stack runs the custody layer off, as launch does, and its check fails any process that runs it otherwise (#11019)", async () => {
+  assert.equal(BETA_CUSTODY, 'off');
+  assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_CUSTODY_LAYER, 'off');
+  assert.equal(stackEnv(betaPaths('/home/x'), { LOCAL_STACK_CUSTODY_LAYER: 'on' }).LOCAL_STACK_CUSTODY_LAYER, 'off');
+  const { startCustodyLayer } = await import('../scripts/local-test-state.mjs');
+  assert.equal(startCustodyLayer(stackEnv(betaPaths('/home/x'), {})), 'off');
+  const ok = () => environ({ A: 'http://127.0.0.1:1' });
+  const off = {
+    ledger: { pid: 1, custodyLayer: 'off' },
+    bank: { pid: 2, custodyLayer: 'off' },
+    trade: { pid: 3, custodyLayer: 'off' },
+    edge: { pid: 4 },
+  };
+  const pass = fundsCheck({ records: off, readEnviron: ok, page: PAGE, custody: BETA_CUSTODY });
+  assert.equal(pass.ok, true, pass.lines.join('\n'));
+  assert.ok(pass.lines.includes('ok   ledger, bank, trade: LEDGER_CUSTODY_LAYER off, as launch runs it'), pass.lines.join('\n'));
+  const on = Object.fromEntries(Object.entries(off).map(([k, v]) => [k, v.custodyLayer ? { ...v, custodyLayer: 'on' } : v]));
+  const before = fundsCheck({ records: on, readEnviron: ok, page: PAGE, custody: BETA_CUSTODY });
+  assert.equal(before.ok, false);
+  assert.ok(before.lines.includes('FAIL trade (pid 3): runs LEDGER_CUSTODY_LAYER on, not off as launch does'), before.lines.join('\n'));
+  assert.equal(
+    fundsCheck({ records: { ...off, trade: { pid: 3, custodyLayer: 'on' } }, readEnviron: ok, page: PAGE, custody: 'off' }).ok,
+    false,
+  );
+  const unrecorded = fundsCheck({ records: { ...off, ledger: { pid: 1 } }, readEnviron: ok, page: PAGE, custody: 'off' });
+  assert.ok(unrecorded.lines.includes('FAIL ledger (pid 1): runs LEDGER_CUSTODY_LAYER unrecorded (on), not off as launch does'));
+  const { ledger: _ledger, ...noLedger } = off;
+  assert.equal(fundsCheck({ records: noLedger, readEnviron: ok, page: PAGE, custody: 'off' }).ok, false);
+  assert.equal(fundsCheck({ records: on, readEnviron: ok, page: PAGE }).ok, true);
 });
 
 test('fundsCheck fails closed: no process, no readable process, no page, or a page with no TEST banner', () => {
@@ -240,7 +315,6 @@ test('hosted allow list (#10208): the test networks and the beta host pass; a pl
     /1 of 1 running processes: every address in their environments is this machine, a reserved name or the hosted allow list/,
   );
 
-  // Without the allow list, the same hosted environment is three findings: the loopback check is unchanged.
   assert.equal(fundsCheck({ records, readEnviron: () => environ(hosted), page: PAGE }).ok, false);
 
   for (const [key, url, host] of [
@@ -279,26 +353,20 @@ test('decide: no screening file builds nothing; a moved main updates; the same c
   assert.equal(decide({ screening: true, head: 'a', target: 'a' }), 'launch');
 });
 
-test('decide: a moved main updates at most once every 2 hours; between, the round only launches', () => {
-  const now = Date.parse('2026-11-23T08:00:00Z');
-  const ago = (ms) => new Date(now - ms).toISOString();
-  assert.equal(UPDATE_EVERY_MS, 2 * 3600_000);
-  assert.equal(decide({ screening: true, head: 'a', target: 'b', updatedAt: ago(30 * 60_000), now }), 'launch');
-  assert.equal(decide({ screening: true, head: 'a', target: 'b', updatedAt: ago(UPDATE_EVERY_MS - 1), now }), 'launch');
-  assert.equal(decide({ screening: true, head: 'a', target: 'b', updatedAt: ago(UPDATE_EVERY_MS), now }), 'update');
-  assert.equal(decide({ screening: true, head: 'a', target: 'b', updatedAt: undefined, now }), 'update');
-  assert.equal(decide({ screening: false, head: 'a', target: 'b', updatedAt: ago(1), now }), 'blocked');
+test('decide: every round moves to a moved main; the same commit only launches', () => {
+  assert.equal(decide({ screening: true, head: 'a', target: 'b' }), 'update');
+  assert.equal(decide({ screening: true, head: 'a', target: 'a' }), 'launch');
+  assert.equal(decide({ screening: false, head: 'a', target: 'b' }), 'blocked');
 });
 
 test('the page names the commit served, and the newer main it waits for', () => {
   const html = mailboxPage([], { status: { state: 'up', sha: 'aaaaaaaaa111', mainAt: 'bbbbbbbbb222' } });
-  assert.match(html, /Beta: up on main aaaaaaaaa \(main is at bbbbbbbbb; the beta updates at most every 2 hours\)/);
+  assert.match(html, /Beta: up on main aaaaaaaaa \(main is at bbbbbbbbb; the beta moves to it in its next round\)/);
   assert.doesNotMatch(mailboxPage([], { status: { state: 'up', sha: 'aaaaaaaaa111', mainAt: 'aaaaaaaaa111' } }), /main is at/);
 });
 
 test("the beta's stop stops the stack it runs even when the latest verify launch found it already up", () => {
   const paths = betaPaths('/home/x');
-  // Every round after the first runs verify launch on a running stack: its record says it did not start it.
   const launch = { startedByUs: false, stack: 's1' };
   const gated = (args) =>
     args.includes('verify') && stopDecision({ claim: { slot: BETA_SLOT, live: true }, launch, stack: 's1' }) !== 'stop';
@@ -340,8 +408,28 @@ test('the service keeps the supervisor running from the beta checkout and leaves
   assert.match(unit, /KillMode=process/);
 });
 
+test('a new copy of the supervisor starts at once, so the TEST mailbox is never down for the restart delay (#10888)', () => {
+  const calls = [];
+  const systemctl =
+    (pid) =>
+    (...args) => {
+      calls.push(args);
+      if (args[0] === 'show') return { status: 0, stdout: `MainPID=${pid}\n` };
+      return { status: 0, stdout: '' };
+    };
+  assert.equal(selfRestart({ pid: 4242, systemctl: systemctl(4242) }), 'restart');
+  assert.deepEqual(calls.at(-1), ['restart', '--no-block', 'intafaced-beta.service']);
+
+  calls.length = 0;
+  assert.equal(selfRestart({ pid: 4242, systemctl: systemctl(999) }), 'exit', 'run by hand, not as the unit');
+  assert.ok(!calls.some((a) => a[0] === 'restart'));
+
+  const refused = (...args) => (args[0] === 'show' ? { status: 0, stdout: 'MainPID=4242\n' } : { status: 1, stdout: '' });
+  assert.equal(selfRestart({ pid: 4242, systemctl: refused }), 'exit', 'a refused restart falls back to exiting');
+  assert.equal(selfRestart({ pid: 4242, systemctl: () => ({ status: 1, stdout: '' }) }), 'exit', 'no systemd');
+});
+
 test('reserved names never reach a service, so they pass; a real host that only looks like one does not', () => {
-  // What a real stack held on 22 Nov: svc-mining-pool, svc-pay and svc-ops settings on reserved names.
   for (const h of [
     '198.51.100.1',
     '192.0.2.7',
@@ -365,8 +453,6 @@ test('reserved names never reach a service, so they pass; a real host that only 
 
 test("the beta's Customer build shows only rooms finished in Volt; the switch is the beta's alone", () => {
   assert.equal(stackEnv(betaPaths('/home/x'), {}).INTAFACED_BETA_VOLT_ONLY, '1');
-  // The trade desks run on Hyperliquid's test network, not the stack's stand-in venue (#10603); the stack's own switch
-  // reads it (local-test-venue.mjs userVenueKind), so a value it refuses could never reach the beta.
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE, 'hl-testnet');
   assert.equal(
     stackEnv(betaPaths('/home/x'), { LOCAL_STACK_USER_VENUE: 'on' }).LOCAL_STACK_USER_VENUE,
@@ -374,12 +460,18 @@ test("the beta's Customer build shows only rooms finished in Volt; the switch is
     'the beta wins over a shell',
   );
   assert.equal(userVenueKind(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE), 'hl-testnet');
-  // The journeys' TEST markets stay off the beta's board (#10599): the stack's switch (local-stack-services/trade.mjs)
-  // reads exactly 'off', and the beta wins over a shell.
+  for (const shell of [{}, { LOCAL_STACK_LIVE_TEST_NETWORK: 'off' }]) {
+    const beta = stackEnv(betaPaths('/home/x'), shell);
+    assert.equal(beta.LOCAL_STACK_LIVE_TEST_NETWORK, 'on');
+    assert.equal(liveTestNetworkRefusal(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta), null);
+    const nodes = JSON.parse(walletProviderNodes(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta));
+    assert.deepEqual(nodes, { 421614: HL_TESTNET_WALLET_NODE.url });
+    assert.ok(HOSTED_TEST_NETWORK_HOSTS.includes(new URL(HL_TESTNET_WALLET_NODE.url).host));
+  }
+  assert.equal(walletProviderNodes('hl-testnet', {}), '');
+  for (const kind of ['', 'sim', 'hl-recorded']) assert.equal(walletProviderNodes(kind, { LOCAL_STACK_LIVE_TEST_NETWORK: 'on' }), '');
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_TEST_MARKETS, 'off');
   assert.equal(stackEnv(betaPaths('/home/x'), { LOCAL_STACK_TEST_MARKETS: 'on' }).LOCAL_STACK_TEST_MARKETS, 'off');
-  // The beta publishes svc-ops' labelled TEST price list (#10632): without it valuation.prices returns
-  // valuation.prices_unset and Home and Money show "No total" even after the tester's TEST partner account is funded.
   const betaVal = stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_VALUATION_PRICES;
   assert.equal(betaVal, 'test');
   assert.equal(stackEnv(betaPaths('/home/x'), { LOCAL_STACK_VALUATION_PRICES: 'off' }).LOCAL_STACK_VALUATION_PRICES, 'test');
@@ -390,8 +482,6 @@ test("the beta's Customer build shows only rooms finished in Volt; the switch is
     new RegExp(`(?:^|,)${GRANT.asset}=\\d+(?:\\.\\d+)?(?:,|$)`),
     `OPS_VALUATION_TEST_PRICES must price the invited tester's ${GRANT.asset} grant`,
   );
-  // Check the exact wiring into local-stack-services/ops.mjs: setting the beta's value populates OPS_VALUATION_TEST_PRICES
-  // from the ops profile, and leaving it unset leaves it absent (the journeys' default).
   const readOpsEnv = () =>
     opsService({
       c: () => ({}),
@@ -413,6 +503,59 @@ test("the beta's Customer build shows only rooms finished in Volt; the switch is
   }
 });
 
+test("the beta's balance watch reads the test network every 15 s, inside its 1200 weight a minute per IP; the TEST venue keeps the engine's second", () => {
+  const tradeEnv = (venue) => {
+    const prev = process.env.LOCAL_STACK_USER_VENUE;
+    try {
+      process.env.LOCAL_STACK_USER_VENUE = venue;
+      return tradeService({
+        c: () => ({}),
+        secrets: {},
+        dbUrl: () => 'postgres://127.0.0.1/db',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { trade: 1 },
+        P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
+        TEST_FUTURES_LADDER_POLICY: '',
+      }).env();
+    } finally {
+      if (prev === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+      else process.env.LOCAL_STACK_USER_VENUE = prev;
+    }
+  };
+  const beta = tradeEnv(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE);
+  assert.equal(beta.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '15000');
+  assert.equal(beta.TRADE_PROTECTION_ENGINE_INTERVAL_MS, '1000');
+  for (const venue of ['on', 'hl-recorded']) assert.equal(tradeEnv(venue).TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, venue);
+  assert.equal(beta.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, '24');
+  assert.equal(beta.TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE, '3');
+  assert.equal(beta.TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE, '2');
+  assert.equal(beta.TRADE_BUILDER_FEE_RECON_INTERVAL_MS, '3600000');
+  for (const venue of ['on', 'hl-recorded']) {
+    assert.equal(tradeEnv(venue).TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, undefined, venue);
+    assert.equal(tradeEnv(venue).TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE, undefined, venue);
+    assert.equal(tradeEnv(venue).TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE, undefined, venue);
+    assert.equal(tradeEnv(venue).TRADE_BUILDER_FEE_RECON_INTERVAL_MS, undefined, venue);
+  }
+  assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_RESTART_ON_SETTINGS, 'on');
+  for (const key of ['TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS', 'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS', 'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS'])
+    assert.equal(beta[key], '60000', key);
+  assert.equal(beta.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000');
+  assert.equal(beta.TRADE_HISTORY_BOOK_INTERVAL_MS, '60000');
+  assert.equal(tradeEnv('on').TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '3000');
+  assert.equal(tradeEnv('on').TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '2000');
+  assert.equal(tradeEnv('on').TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '2000');
+  assert.equal(tradeEnv('on').TRADE_HISTORY_JOBS_INTERVAL_MS, '2000');
+  assert.equal(tradeEnv('on').TRADE_HISTORY_BOOK_INTERVAL_MS, '5000');
+  for (const key of [
+    'TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS',
+    'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS',
+    'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS',
+    'TRADE_HISTORY_JOBS_INTERVAL_MS',
+    'TRADE_HISTORY_BOOK_INTERVAL_MS',
+  ])
+    assert.equal(tradeEnv('hl-recorded')[key], '60000', key);
+});
+
 test("the beta runs its TEST chain with the journeys' pinned anvil image, so the indexer starts and the protocol has a node (#10305)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-anvil-'));
   const paths = betaPaths(dir);
@@ -420,7 +563,6 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
   const calls = [];
   const sh = (ok) => (cmd, args) => (calls.push([cmd, ...args].join(' ')), { status: ok(args) ? 0 : 1 });
 
-  // The image is missing: it is pulled, then the launcher is written and the stack is given it.
   assert.deepEqual(
     ensureAnvil(
       paths,
@@ -449,20 +591,42 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
     false,
     'the same launcher is not new',
   );
-  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
+  assert.equal(host.ANVIL_DIR_LABEL, 'intafaced.beta.anvil');
+  assert.equal(host.ANVIL_SLOT_LABEL, 'intafaced.beta.slot');
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.match(
-    anvilLauncher(),
-    /^#!\/bin\/sh\nexec docker run --rm --init --network host ghcr\.io\/foundry-rs\/foundry:v1\.5\.1 "anvil \$\*"\n$/,
+    anvilLauncher(paths),
+    new RegExp(
+      `^#!/bin/sh\\nexec docker run --rm --init --network host --label '${host.ANVIL_DIR_LABEL}=${path.resolve(paths.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' --label '${host.ANVIL_SLOT_LABEL}=${BETA_SLOT}' ghcr\\.io/foundry-rs/foundry:v1\\.9\\.0 "anvil \\$\\*"\\n$`,
+    ),
   );
+  fs.writeFileSync(paths.anvil, anvilLauncher(paths, 'ghcr.io/foundry-rs/foundry:v1.5.1'));
+  assert.equal(
+    ensureAnvil(
+      paths,
+      sh(() => true),
+    ).fresh,
+    true,
+    'a changed launcher is new',
+  );
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
+  fs.writeFileSync(paths.anvil, `#!/bin/sh\nexec docker run --rm --init --network host ${ANVIL_IMAGE} "anvil $*"\n`);
+  assert.equal(
+    ensureAnvil(
+      paths,
+      sh(() => true),
+    ).fresh,
+    true,
+    'an unlabeled launcher is rewritten with the beta anvil labels',
+  );
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.equal(fs.statSync(paths.anvil).mode & 0o777, 0o755);
   assert.equal(stackEnv(paths, {}).LOCAL_STACK_ANVIL_BIN, paths.anvil);
   assert.equal(stackEnv(paths, { LOCAL_STACK_ANVIL_BIN: '/opt/anvil' }).LOCAL_STACK_ANVIL_BIN, '/opt/anvil', 'a chosen anvil wins');
 
-  // The image is the one CI's journeys run their chain with.
-  const workflow = fs.readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
-  assert.ok(workflow.includes(`docker run --rm --init --network host ${ANVIL_IMAGE} "anvil $*"`));
+  const workflow = fs.readFileSync(new URL('../../.github/actions/journey-runner/action.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes(`docker run --rm --init --network host ghcr.io/foundry-rs/foundry:v1.5.1 "anvil $*"`));
 
-  // No docker, or a failed pull: no launcher, and the stack starts as before, with no TEST chain.
   calls.length = 0;
   assert.match(
     ensureAnvil(
@@ -473,4 +637,338 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
   );
   assert.equal(fs.existsSync(paths.anvil), false);
   assert.equal(stackEnv(paths, {}).LOCAL_STACK_ANVIL_BIN, undefined);
+});
+
+test("passkeys and wallet messages work on the beta's public name: svc-identity's relying party is its host, svc-protocol accepts its origin, and the TEST funds check still passes", async () => {
+  const { localTestServiceEnvs, PLAN_SECRETS, publicOrigin } = await import('../scripts/local-test-stack.mjs');
+  const origin = stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PUBLIC_ORIGIN: 'https://other.example.com' }).LOCAL_STACK_PUBLIC_ORIGIN;
+  assert.equal(origin, 'https://beta.intafaced.com', 'the beta wins over a shell');
+  const identityEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'identity').env;
+  const prior = process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+  try {
+    delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    assert.equal(identityEnv().WEBAUTHN_RP_ID, 'localhost', 'unset: the stack keeps its localhost relying party');
+    process.env.LOCAL_STACK_PUBLIC_ORIGIN = origin;
+    const identity = identityEnv();
+    assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
+    assert.equal(identity.WEBAUTHN_ORIGIN, 'https://beta.intafaced.com');
+    assert.deepEqual(
+      outsideAddresses(Object.entries(identity), BETA_OWN_HOSTS).filter((a) => a.key.startsWith('WEBAUTHN')),
+      [],
+    );
+    const protocol = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
+    assert.ok(protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').includes('https://beta.intafaced.com'));
+    assert.ok(
+      protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').some((o) => /^http:\/\/localhost:\d+$/.test(o)),
+      'the stack keeps its own',
+    );
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    else process.env.LOCAL_STACK_PUBLIC_ORIGIN = prior;
+  }
+  for (const bad of ['http://beta.intafaced.com', 'https://beta.intafaced.com/', 'https://beta.intafaced.com/app', 'beta.intafaced.com'])
+    assert.throws(() => publicOrigin({ LOCAL_STACK_PUBLIC_ORIGIN: bad }), /LOCAL_STACK_PUBLIC_ORIGIN must be one https origin/, bad);
+});
+
+test('recordLimits keeps the outside limits in status.json and says a new warning once in round.log (#11063, #11567)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-limits-host-'));
+  const paths = betaPaths(root);
+  fs.mkdirSync(path.join(paths.state, 'logs'), { recursive: true });
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'abc', at: '2026-11-27T09:00:00.000Z' }));
+  fs.writeFileSync(paths.testnet, JSON.stringify({ funder: '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6', accounts: {} }));
+  fs.writeFileSync(path.join(paths.state, 'logs', 'protocol.log'), '{"level":30,"time":1,"msg":"request completed"}\n');
+  const deps = { spotFree: async () => '68', seatLimit: '', walletProvider: 'test', paidCeiling: null };
+  const limits = await recordLimits(paths, deps);
+  assert.deepEqual(
+    limits.map((l) => l.name),
+    ['wallet-provider', 'funder', 'venue-weight', 'login-seats', 'backup'],
+  );
+  const s = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
+  assert.equal(s.state, 'up', "the round's own fields stay");
+  assert.equal(s.at, '2026-11-27T09:00:00.000Z');
+  assert.deepEqual(s.limits, limits);
+  assert.match(s.limitsLine, /^limits: warn \(funder, backup\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
+  await recordLimits(paths, deps);
+  const warned = fs
+    .readFileSync(paths.log, 'utf8')
+    .split('\n')
+    .filter((l) => l.includes('limit: warn'));
+  assert.equal(warned.length, 2, 'the same warning is said once');
+  assert.match(warned[0], /covers 2 testers/);
+  assert.match(warned[1], /backup: none yet/);
+});
+
+test("the beta runs the owner's provider under its paid-signature ceiling; walkers are kept on TEST under it (#11092, #11567)", () => {
+  assert.equal(BETA_PAID_SIGNATURES_PER_MONTH, 400, "the ceiling sits inside the owner's recorded budget (project-state#4094)");
+  assert.equal(BETA_WALLET_PROVIDER, 'turnkey', "with the ceiling set, the beta runs the owner's provider");
+  const env = stackEnv(betaPaths('/home/x'), {});
+  assert.equal(env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET, BETA_WALLET_PROVIDER);
+  assert.equal(env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS, AGENTS_INVITE_PREFIX);
+  assert.equal(env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH, '400', 'the ceiling reaches the stack');
+  assert.equal(env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, undefined, 'no walk is opted in by default');
+  assert.equal(
+    stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'test' }).LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
+    'turnkey',
+  );
+  const protocolEnv = (stack) => {
+    const prev = { ...process.env };
+    try {
+      Object.assign(process.env, stack);
+      return protocolService({
+        c: () => ({}),
+        secrets: { internal: 'x'.repeat(40) },
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
+        UNUSED: 'http://127.0.0.1:1',
+        CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      }).env();
+    } finally {
+      for (const k of Object.keys(stack)) if (prev[k] === undefined) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  const beta = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey', LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: '400' });
+  assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'turnkey');
+  assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
+  assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
+  const journey = protocolEnv({});
+  assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
+  assert.equal(journey.PROTOCOL_PAID_SIGNATURES_PER_MONTH, undefined);
+  const sha = 'a'.repeat(40);
+  assert.match(statusLine({ state: 'up', sha, walletProvider: 'test' }), /new wallets at the TEST provider; invites refused/);
+  assert.match(statusLine({ state: 'up', sha, walletProvider: 'turnkey' }), /new wallets at the owner's wallet provider/);
+  assert.doesNotMatch(statusLine({ state: 'up', sha, walletProvider: 'turnkey' }), /invites refused/);
+  assert.match(invitesRefused('test'), /TEST wallet provider/);
+  assert.equal(invitesRefused('turnkey'), null);
+});
+
+test('while the TEST provider is on, a new invitee is refused at the mailbox and never recorded; one already invited is served (#11092)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-invite-'));
+  const paths = betaPaths(home);
+  fs.mkdirSync(path.dirname(paths.invited), { recursive: true });
+  const known = 'zen-yoda-0123456789';
+  const fresh = 'new-tester-abcdef0123';
+  fs.writeFileSync(paths.invited, JSON.stringify({ tokens: { [known]: new Date().toISOString() } }));
+  const open = (server) => new Promise((r) => server.on('listening', () => r(server.address().port)));
+  const view = (port, token) => fetch(`http://127.0.0.1:${port}/`, { headers: { 'x-beta-viewer': token } });
+  const closed = serveMailbox(paths, 0, { walletProvider: 'test' });
+  try {
+    const port = await open(closed);
+    const refused = await view(port, fresh);
+    assert.equal(refused.status, 403);
+    assert.match(await refused.text(), /not open to new testers yet/);
+    assert.ok(!Object.hasOwn(JSON.parse(fs.readFileSync(paths.invited, 'utf8')).tokens, fresh), 'a refused invitee is never recorded');
+    const served = await view(port, known);
+    assert.equal(served.status, 200, "one already invited (the agents' walk) keeps its mailbox");
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200, "the box's own loopback reads every row");
+  } finally {
+    closed.close();
+  }
+  const opened = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  try {
+    const port = await open(opened);
+    assert.equal((await view(port, fresh)).status, 200);
+    assert.ok(
+      Object.hasOwn(JSON.parse(fs.readFileSync(paths.invited, 'utf8')).tokens, fresh),
+      'on the real provider the invitee is recorded',
+    );
+  } finally {
+    opened.close();
+  }
+});
+
+test("the mailbox leads with the viewer's sign-up address, a copy control and a link back to the beta", () => {
+  const viewer = 'alice-gmail-com-0123456789';
+  const page = mailboxPage([], { viewer });
+  const address = `${viewer}.1@local-test.invalid`;
+  const lead = page.indexOf(`Sign up with <code id="signup-address">${address}</code>`);
+  assert.ok(lead > 0, 'names the address to sign up with');
+  assert.ok(lead < page.indexOf('<h1>'), 'before anything else but the TEST label');
+  assert.match(page, /<button type="button" id="copy-address"[^>]*>Copy<\/button>/);
+  assert.ok(page.includes(`navigator.clipboard.writeText(${JSON.stringify(address)})`), 'the button copies that address');
+  assert.ok(page.includes(`<a href="${BETA_LINK}">Back to the beta</a>`), 'a link back to the beta app');
+  assert.ok(!mailboxPage([]).includes('Sign up with'), 'the box loopback, with no viewer, names no address');
+});
+
+test('the owner-walk opt-in names one walker account, restarts the stack once onto it, and refuses anything but a walker email', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-owner-walk-'));
+  const paths = betaPaths(root);
+  fs.mkdirSync(paths.root, { recursive: true });
+  assert.equal(ownerWalkEmail(paths), null);
+  const email = `${AGENTS_INVITE_PREFIX}-0123456789.owner-walk@local-test.invalid`;
+  fs.writeFileSync(paths.ownerWalk, `${email.toUpperCase()}\n`);
+  assert.equal(ownerWalkEmail(paths), email);
+  assert.equal(stackEnv(paths, {}).LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, email);
+  assert.equal(stackSettings(paths).LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, email, 'part of the settings, so a change restarts the stack');
+  for (const bad of ['alice-gmail-com-0123456789@local-test.invalid', `${AGENTS_INVITE_PREFIX}@example.com`, '']) {
+    fs.writeFileSync(paths.ownerWalk, `${bad}\n`);
+    assert.equal(ownerWalkEmail(paths), null, bad);
+    assert.equal(stackEnv(paths, {}).LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, undefined, bad);
+  }
+});
+
+test('status shows this month’s paid signatures against the ceiling, from svc-protocol’s log', async () => {
+  const now = Date.parse('2026-11-29T12:00:00.000Z');
+  const line = (month, count) => ({ month, count, ceiling: 400 });
+  assert.deepEqual(paidSignaturesLimit({ last: line('2026-11', 12), ceiling: 400, now }), {
+    name: 'paid-signatures',
+    state: 'ok',
+    line: 'paid signatures this month: 12 of 400',
+  });
+  assert.equal(paidSignaturesLimit({ last: line('2026-11', 320), ceiling: 400, now }).state, 'warn');
+  assert.equal(
+    paidSignaturesLimit({ last: line('2026-11', 400), ceiling: 400, now }).line,
+    'paid signatures this month: 400 of 400; further signatures are refused until the 1st (UTC)',
+  );
+  assert.equal(paidSignaturesLimit({ last: line('2026-10', 399), ceiling: 400, now }).line, 'paid signatures this month: 0 of 400');
+  assert.equal(paidSignaturesLimit({ last: undefined, ceiling: 400, now }).state, 'unread');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-paid-status-'));
+  const paths = betaPaths(root);
+  fs.mkdirSync(path.join(paths.state, 'logs'), { recursive: true });
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'abc' }));
+  const month = new Date().toISOString().slice(0, 7);
+  fs.writeFileSync(
+    path.join(paths.state, 'logs', 'protocol.log'),
+    `${JSON.stringify({ msg: 'protocol.paid_signatures', month, count: 7, ceiling: 400, at: new Date().toISOString() })}\n`,
+  );
+  const limits = await recordLimits(paths, { spotFree: async () => '1000', seatLimit: '', paidCeiling: 400 });
+  assert.equal(limits.find((l) => l.name === 'paid-signatures').line, 'paid signatures this month: 7 of 400');
+  assert.match(fs.readFileSync(paths.status, 'utf8'), /paid signatures this month: 7 of 400/);
+});
+
+test('a revoked tester is refused at the mailbox and never recorded again (#12398)', async () => {
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-revoked-')));
+  const gone = 'gone-tester-0123456789';
+  revokeInvited(paths.invited, gone);
+  const open = (server) => new Promise((r) => server.on('listening', () => r(server.address().port)));
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  try {
+    const port = await open(mailbox);
+    const answer = await fetch(`http://127.0.0.1:${port}/`, { headers: { 'x-beta-viewer': gone } });
+    assert.equal(answer.status, 403);
+    assert.ok(!Object.hasOwn(JSON.parse(fs.readFileSync(paths.invited, 'utf8')).tokens ?? {}, gone), 'never recorded again');
+  } finally {
+    mailbox.close();
+  }
+});
+
+test("the stack's logs rotate: one over the limit is copied aside and emptied in place, one under it is left", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
+  const big = path.join(dir, 'edge.log');
+  const small = path.join(dir, 'trade.log');
+  fs.writeFileSync(big, 'x'.repeat(2048));
+  fs.writeFileSync(small, 'y'.repeat(10));
+  fs.writeFileSync(`${big}.1`, 'old');
+  assert.equal(typeof host.rotateLogs, 'function', 'beta-host.mjs rotates the stack logs');
+  const { rotateLogs } = host;
+  const fd = fs.openSync(big, 'a');
+  assert.deepEqual(rotateLogs(dir, { maxBytes: 1024 }), ['edge.log']);
+  fs.writeSync(fd, 'z');
+  fs.closeSync(fd);
+  assert.equal(fs.readFileSync(`${big}.1`, 'utf8'), 'x'.repeat(2048), 'the old copy replaces the older one');
+  assert.equal(fs.readFileSync(big, 'utf8'), 'z', 'emptied, and the open writer appends at its start');
+  assert.equal(fs.readFileSync(small, 'utf8'), 'y'.repeat(10));
+  assert.equal(fs.existsSync(`${small}.1`), false);
+  assert.deepEqual(rotateLogs(path.join(dir, 'missing')), []);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("#12399: a viewer's own code stays on their mailbox page however many other rows the outbox holds", async () => {
+  const http = await import('node:http');
+  const { viewerToken } = await import('./beta-front.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-mailbox-cap-'));
+  const paths = { ...betaPaths(dir), state: dir };
+  const token = viewerToken('alice@gmail.com');
+  const at = (n) => new Date(Date.now() + 3600_000 + n * 1000).toISOString();
+  const lines = [`LOCAL-TEST purpose=signup-code email=${token}.1@local-test.invalid expires=${at(0)} code=424242`];
+  for (let i = 1; i <= 100; i += 1)
+    lines.push(`LOCAL-TEST purpose=signup-code email=other${i}.1@local-test.invalid expires=${at(i)} code=${String(100000 + i)}`);
+  fs.writeFileSync(path.join(dir, 'email-outbox.log'), `${lines.join('\n')}\n`);
+  const server = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  await new Promise((r) => (server.listening ? r() : server.on('listening', r)));
+  const page = (headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: server.address().port, path: '/', headers }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        })
+        .on('error', reject),
+    );
+  try {
+    const mine = await page({ 'x-beta-viewer': token });
+    assert.match(mine, /424242/, "the viewer's code, the oldest of 101 rows, is on their page");
+    assert.doesNotMatch(mine, /No mail yet/);
+    assert.doesNotMatch(mine, /other\d+\.1@/, "no other address's mail");
+    assert.equal(mailboxRows(lines.join('\n'), { viewer: token }).length, 1);
+    assert.equal(mailboxRows(lines.join('\n')).length, 60, 'the box itself still sees the newest 60');
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('#12399: the round counts a tester seen through the front on any request, not only on a mailbox visit', async () => {
+  const { viewerToken } = await import('./beta-front.mjs');
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-02T06:00:00Z');
+  const alice = viewerToken('alice@gmail.com');
+  recordInvited(paths.invited, alice, new Date(now - 3 * 24 * 3_600_000));
+  assert.equal(testersOn(paths, now), 0);
+  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [alice]: new Date(now - 60_000).toISOString() } }));
+  assert.equal(testersOn(paths, now), 1, 'a passkey sign-in a minute ago holds the beta');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("#13948: the agents' own walks (zenyoda… tokens) are never testers, so with only them seen the beta follows main", async () => {
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-agents-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-06T00:32:00Z');
+  const walk = `${AGENTS_INVITE_PREFIX}-service-walk-1a2b3c4d5e`;
+  const ready = `${AGENTS_INVITE_PREFIX}33-pm-me-4d5e6f7a8b`;
+  for (const t of [walk, ready]) recordInvited(paths.invited, t, new Date(now - 3 * 24 * 3_600_000));
+  fs.writeFileSync(
+    paths.seen,
+    JSON.stringify({ tokens: { [walk]: new Date(now - 60_000).toISOString(), [ready]: new Date(now - 3_600_000).toISOString() } }),
+  );
+  assert.equal(testersOn(paths, now), 0, 'an agent walk seen a minute ago is not a tester');
+  const due = host.moveDue({ testers: testersOn(paths, now), now, updatedAt: '2026-12-05T20:06:00Z' });
+  assert.equal(due.due, true, `main follows each merge, not the daily slot: ${due.why}`);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("a tester's signed venue connection on the beta lasts a day, not the journeys' minute (#14305)", () => {
+  const protocolEnvWith = (stack) => {
+    const prev = { ...process.env };
+    try {
+      delete process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS;
+      Object.assign(process.env, stack);
+      return protocolService({
+        c: () => ({}),
+        secrets: { internal: 'x'.repeat(40) },
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
+        UNUSED: 'http://127.0.0.1:1',
+        CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      }).env();
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  const beta = protocolEnvWith(stackSettings(betaPaths('/home/x')));
+  const seconds = Number(/^TEST:(\d+)$/.exec(beta.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS)?.[1]);
+  assert.equal(seconds, 86_400, 'the beta signs a TEST connection for a day');
+  assert.ok(seconds <= 30 * 86_400, "inside svc-protocol's 30-day ceiling");
+  assert.equal(protocolEnvWith({}).PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, 'TEST:60');
+  assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
 });

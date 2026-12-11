@@ -1,50 +1,24 @@
-/**
- * Who may add or remove a second factor (TOTP, passkey).
- *
- * THE HOLE THIS CLOSES. `totp.enrol`, `totp.confirm`, `webauthn.registerOptions`,
- * `webauthn.registerVerify` (and the top-level passkey routes) only needed a live
- * session. A stolen PASSWORD gives a live, non-MFA session on any account whose
- * only factor is a passkey (password login sets `mfa` only for a TOTP code). That
- * session could register the attacker's own passkey, then sign in with it (a
- * passkey login is always `mfa: true`) and pass every step-up and founder check.
- *
- * THE RULE.
- *   · The account already has any second factor (TOTP enrolled or >= 1 passkey):
- *     adding, replacing or removing a factor needs an MFA session — the session's
- *     `mfa` claim is true, which is what a TOTP login, a passkey login or a fresh
- *     `auth.stepUp` token (five minutes, `mfa: true`) all carry.
- *   · The account has none: a password session may enrol the FIRST factor, so a
- *     new customer can turn two-factor on — EXCEPT for privileged identities
- *     (founders, anything carrying an `admin:*` scope), which refuse with
- *     `auth.privileged_enrolment_requires_invite`. Their first factor must come
- *     through an invite-gated path, not a password.
- *   · Removing a factor always needs an MFA session (the account has one by
- *     definition), refused before any lookup so it cannot be used to probe ids.
- *   · An API-key (`kid`) or sub-account (`sub_account`) principal may never add
- *     or remove a factor, not even the first one: it is not a person at a
- *     keyboard, and a leaked key must not be able to mint a sign-in factor.
- *
- * "Has no factor" is read here under `SELECT … FOR UPDATE` on the user row, in
- * the SAME transaction as the write, so two parallel first-factor enrolments
- * serialise: the second sees the first's factor and now needs MFA.
- */
 import type { Queryable } from '@intafaced/db';
 import { TRPCError } from '@intafaced/contracts/trpc';
+import { z } from 'zod';
 import { userCopy } from '../user-copy.js';
 import { AuthError } from './auth-service.js';
+import { assertNotSecurityLocked, SecurityLockError } from './security-lock.js';
+import { SecurityStepUpError, type SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
+
+export const FactorGateRow = z.object({
+  totp_secret: z.string().nullable(),
+  webauthn_creds: z.unknown(),
+});
 
 export interface FactorActor {
-  /** The session's `mfa` claim: passed a second factor, or holds a fresh step-up token. */
   readonly mfa: boolean;
-  /** Founder / admin-scope identity: password-only first-factor enrolment is refused. */
   readonly privileged: boolean;
-  /** API-key or sub-account principal: every factor change is refused. */
   readonly delegated?: boolean;
-  /** The session doing the enrolling. Kept alive when TOTP enrolment revokes the account's other sessions. */
   readonly sessionId?: string | undefined;
+  readonly stepUpVerified?: boolean;
 }
 
-/** Derive the actor from a verified principal. `privilegedUserIds` is the founder pair. */
 export function factorActor(
   principal: {
     readonly userId: string;
@@ -52,7 +26,6 @@ export function factorActor(
     readonly scopes: readonly string[];
     readonly kid?: string | undefined;
     readonly sub_account?: string | undefined;
-    /** The access token's session claim. */
     readonly sid?: string | undefined;
   },
   privilegedUserIds: readonly string[] = [],
@@ -70,22 +43,20 @@ export function accountHasSecondFactor(row: { totp_secret: string | null; webaut
   return Boolean(row.totp_secret) || (Array.isArray(row.webauthn_creds) && row.webauthn_creds.length > 0);
 }
 
-function refuseMfa(): never {
-  throw new AuthError('Verify with your second factor before changing two-factor settings', 'auth.mfa_required');
-}
-
 function refuseDelegated(actor: FactorActor): void {
   if (actor.delegated) {
     throw new AuthError('Sign in yourself to change two-factor settings; an API key or sub-account cannot', 'auth.mfa_required');
   }
 }
 
-/**
- * Throws unless `actor` may add a factor to `userId`. With `lock`, takes the row
- * lock the caller's write then relies on; `sql` MUST then be the writer's own
- * transaction, or the lock is released before the write.
- */
+export async function readSecondFactor(sql: Queryable, userId: string): Promise<boolean> {
+  const rows = FactorGateRow.array().parse(await sql`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
+  if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
+  return accountHasSecondFactor(rows[0]);
+}
+
 export async function assertMayAddFactor(sql: Queryable, userId: string, actor: FactorActor, lock: boolean): Promise<void> {
+  refuseDelegated(actor);
   const rows = lock
     ? await sql<
         Array<{ totp_secret: string | null; webauthn_creds: unknown }>
@@ -94,33 +65,92 @@ export async function assertMayAddFactor(sql: Queryable, userId: string, actor: 
         Array<{ totp_secret: string | null; webauthn_creds: unknown }>
       >`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`;
   if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
+  await assertNotSecurityLocked(sql, userId);
   checkMayAddFactor(rows[0], actor);
 }
 
-/** The rule itself, on a row the caller already read (and, for writes, locked). */
 export function checkMayAddFactor(row: { totp_secret: string | null; webauthn_creds: unknown }, actor: FactorActor): void {
   refuseDelegated(actor);
-  if (actor.mfa) return;
-  if (accountHasSecondFactor(row)) refuseMfa();
-  if (actor.privileged) {
+  if (accountHasSecondFactor(row)) {
+    if (!actor.stepUpVerified) throw new SecurityStepUpError('identity.step_up_required');
+    return;
+  }
+  if (actor.privileged && !actor.mfa) {
     throw new AuthError('This account needs an invite to enrol its first two-factor method', 'auth.privileged_enrolment_requires_invite');
   }
 }
 
-/** Removing any factor needs an interactive MFA session. Call before touching the row. */
 export function assertMayRemoveFactor(actor: FactorActor): void {
   refuseDelegated(actor);
-  if (!actor.mfa) refuseMfa();
+  if (!actor.stepUpVerified) throw new SecurityStepUpError('identity.step_up_required');
 }
 
-/**
- * The two factor-gate refusals as tRPC errors, or null for anything else.
- *
- * Both are 403, never 401: the customer app treats every 401 as "session
- * expired" and signs the person out, but a missing second factor is "prove it
- * again", not "you are logged out". The typed code travels in `cause.code`.
- */
+export async function gateAddFactor(params: {
+  readonly hasSecondFactor: () => Promise<boolean>;
+  readonly assertUnlocked: () => Promise<void>;
+  readonly actor: FactorActor;
+  readonly principal: SecurityStepUpPrincipal;
+  readonly stepUp?: SecurityStepUp | undefined;
+  readonly mode: 'assertHeld' | 'require';
+  readonly scope: 'identity.step_up.passkey_add' | 'identity.step_up.totp_add';
+  readonly fields: Readonly<Record<string, string>>;
+  readonly clientRequestId?: string | undefined;
+  readonly stepUpApprovalId?: string | null | undefined;
+}): Promise<FactorActor> {
+  refuseDelegated(params.actor);
+  await params.assertUnlocked();
+  const hasFactor = await params.hasSecondFactor();
+  if (!hasFactor) {
+    if (params.actor.privileged && !params.actor.mfa) {
+      throw new AuthError('This account needs an invite to enrol its first two-factor method', 'auth.privileged_enrolment_requires_invite');
+    }
+    return params.actor;
+  }
+  if (!params.stepUp || !params.stepUpApprovalId || !params.clientRequestId) {
+    throw new SecurityStepUpError('identity.step_up_required');
+  }
+  await params.stepUp[params.mode](params.principal, params.scope, params.fields, params.stepUpApprovalId);
+  return { ...params.actor, stepUpVerified: true };
+}
+
+export async function gateRemoveFactor(params: {
+  readonly assertUnlocked: () => Promise<void>;
+  readonly actor: FactorActor;
+  readonly principal: SecurityStepUpPrincipal;
+  readonly stepUp?: SecurityStepUp | undefined;
+  readonly credentialId: string;
+  readonly clientRequestId?: string | undefined;
+  readonly stepUpApprovalId?: string | null | undefined;
+}): Promise<FactorActor> {
+  refuseDelegated(params.actor);
+  await params.assertUnlocked();
+  if (!params.stepUp || !params.stepUpApprovalId || !params.clientRequestId) {
+    throw new SecurityStepUpError('identity.step_up_required');
+  }
+  await params.stepUp.require(
+    params.principal,
+    'identity.step_up.passkey_remove',
+    { credentialId: params.credentialId, clientRequestId: params.clientRequestId },
+    params.stepUpApprovalId,
+  );
+  return { ...params.actor, stepUpVerified: true };
+}
+
 export function factorGateTrpcError(err: unknown): TRPCError | null {
+  if (err instanceof SecurityStepUpError) {
+    return new TRPCError({
+      code: err.code === 'identity.delegated_refused' ? 'FORBIDDEN' : 'PRECONDITION_FAILED',
+      message: userCopy(err.code),
+      cause: err,
+    });
+  }
+  if (err instanceof SecurityLockError) {
+    return new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: userCopy(err.code),
+      cause: err.unlocksAt ? { code: err.code, unlocksAt: err.unlocksAt.toISOString() } : { code: err.code },
+    });
+  }
   if (!(err instanceof AuthError)) return null;
   if (err.code !== 'auth.mfa_required' && err.code !== 'auth.privileged_enrolment_requires_invite') return null;
   return new TRPCError({ code: 'FORBIDDEN', message: userCopy(err.code), cause: err });

@@ -31,7 +31,7 @@ export const WALLET_SESSION_UNSET = 'protocol.wallet_session_unset' as const;
 export const WALLET_SESSION_ORIGIN_UNLISTED = 'protocol.wallet_session_origin_unlisted' as const;
 export const WALLET_CHALLENGE_INVALID = 'protocol.wallet_challenge_invalid' as const;
 export const WALLET_SIGNATURE_NOT_OWNER = 'protocol.wallet_signature_not_owner' as const;
-export const WALLET_SESSION_INVALID = 'protocol.wallet_session_invalid' as const;
+const WALLET_SESSION_INVALID = 'protocol.wallet_session_invalid' as const;
 
 export type WalletSessionRefusalCode =
   | typeof WALLET_SESSION_UNSET
@@ -51,9 +51,9 @@ export class WalletSessionRefusedError extends Error {
 }
 
 /** How long a challenge waits for its signature: an engineering bound, the same as svc-identity's wallet challenge. */
-export const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** The shortest secret accepted: 32 characters, as every other HMAC secret on the platform. */
-export const WALLET_SESSION_SECRET_MIN = 32;
+const WALLET_SESSION_SECRET_MIN = 32;
 
 const STATEMENT = 'Open your INTAFACED wallet address book. This proves you own this address. It grants no permission and moves no funds.';
 
@@ -111,8 +111,6 @@ function requireSetting(setting: WalletSessionSetting | null): WalletSessionSett
   return setting;
 }
 
-// ── Sealing ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** `venue-challenge` is the venue wallet connection's challenge (src/venue-wallet/connection.ts), sealed with the same secret. */
 export type SealPurpose = 'challenge' | 'session' | 'venue-challenge';
 type Purpose = SealPurpose;
@@ -141,8 +139,6 @@ export function unseal(secret: string, purpose: Purpose, token: string): Record<
   }
 }
 
-// ── Challenge ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 interface ChallengeFields {
   readonly address: Address;
   readonly chainId: number;
@@ -153,7 +149,7 @@ interface ChallengeFields {
 }
 
 /** The exact message the wallet signs, rebuilt the same way from the same sealed fields. */
-export function walletSessionMessage(fields: ChallengeFields): string {
+function walletSessionMessage(fields: ChallengeFields): string {
   const origin = new URL(fields.origin);
   return createSiweMessage({
     domain: origin.host,
@@ -216,8 +212,6 @@ function readChallenge(secret: string, token: string): ChallengeFields | null {
   if (typeof i !== 'number' || typeof e !== 'number') return null;
   return { address: a as Address, chainId: c, origin: o, nonce: n, issuedAt: i, expiresAt: e };
 }
-
-// ── Session ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface WalletSession {
   readonly session: string;

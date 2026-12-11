@@ -1,14 +1,12 @@
 import { defineCopy } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
-/** Words only the reports and exports pages use. Plain English: what happened, why, what to do next. */
 const en = {
   reportsTitle: 'Reports',
   reportsPurpose: 'Every report INTAFACED can build from your account’s own records, and when you last made one.',
   exportsTitle: 'Report files',
   exportsPurpose: 'Ask for a report, follow it while it is built, then download it or delete it.',
   requestAction: 'Request a report',
-  // catalog
   catalogTitle: 'Available reports',
   catalogBody: 'Open a report to choose its dates, filters and columns.',
   catalogNote: 'Every report contains only your own account’s records. Check a file before you use it for your books.',
@@ -39,7 +37,6 @@ const en = {
   kindHint_ledger_statement: 'Your balances at the moment the file is made.',
   kindHint_disputes: 'Every dispute, with amount, status and reason.',
   kindHint_fees: 'The fee charged on each payment.',
-  // request
   requestTitle: 'Request a report',
   requestBody: 'The file is built in the background. You can leave this page; it will be in the list below when it is ready.',
   statusFilter: 'Status',
@@ -59,7 +56,6 @@ const en = {
   rangeNow: 'now',
   rangeAll: 'All dates',
   atGeneration: 'Balances when the file was made',
-  // jobs
   jobsTitle: 'Your report files',
   jobsBody: 'Files you asked for. Others on your team see only their own unless they are an owner or admin.',
   searchHint: 'The full file reference.',
@@ -111,7 +107,6 @@ const en = {
   deleteReview: 'The file is deleted and can no longer be downloaded. The report itself can be requested again.',
 } as const;
 export const reportsCopy = defineCopy('pay.portal.settings.reports', en);
-/** The wording as written, for the copy lint. */
 export const reportsMessages: Record<string, string> = en;
 
 registerRefusals({

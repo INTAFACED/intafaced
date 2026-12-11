@@ -1,11 +1,9 @@
 import { defineCopy } from '../../shared/i18n';
 import { currentPreferences } from '../../shared/preferences';
 import { Failure } from '../../shared/ui';
-import type { ApiResult } from '../../shared/api';
 import { uiCopy, uiMessage, type UiMessage } from '../../shared/ui-copy';
+import { localeDate, localeDateTime, localeTime } from '@intafaced/i18n/display';
 
-// Authored presentation only. Native symbols, IDs, statuses and monetary values
-// enter through explicit parameters and never become translated wire values.
 const en = {
   unavailableMarketData: 'Market information unavailable',
   unavailableMarketErrorDetails: 'View market error',
@@ -37,7 +35,10 @@ const en = {
   dailyZoneFallback: 'Use native UTC',
   dailyZoneSelected: 'Selected daily boundary · {zone}',
   dailyZoneSnapshot: '{zone} · Derived local-day snapshot · manual refresh',
-  dailyZoneWindow: '{source} source · Up to {days} prior local dates + today · Requested from {since} · Read {read}',
+  dailyZoneWindow: {
+    one: '{source} source · Up to {count} prior local date + today · Requested from {since} · Read {read}',
+    other: '{source} source · Up to {count} prior local dates + today · Requested from {since} · Read {read}',
+  },
   dailyZoneLimits:
     'Today is partial. Missing source candles stay absent; no completeness watermark. Open/close use chronological source candles. Not venue-native or live. Short history may leave indicators without warmup. Label time is separate from the daily boundary.',
   dailyZoneEmpty: 'No source candles were published in this captured daily window.',
@@ -806,6 +807,7 @@ const en = {
   replacementOrderStatus: 'Replacement {status}.',
 } as const;
 type TradeCopy = ReturnType<typeof defineCopy<typeof en>>;
+type TradeTranslation = { [K in keyof typeof en]: (typeof en)[K] extends string ? string : { one: string; other: string } };
 const es = {
   unavailableMarketData: 'Información de mercado no disponible',
   unavailableMarketErrorDetails: 'Ver error de mercado',
@@ -838,7 +840,10 @@ const es = {
   dailyZoneFallback: 'Usar UTC nativo',
   dailyZoneSelected: 'Límite diario elegido · {zone}',
   dailyZoneSnapshot: '{zone} · Captura diaria local derivada · actualización manual',
-  dailyZoneWindow: 'Origen {source} · Hasta {days} fechas locales anteriores y hoy · Solicitado desde {since} · Leído {read}',
+  dailyZoneWindow: {
+    one: 'Origen {source} · Hasta {count} fecha local anterior y hoy · Solicitado desde {since} · Leído {read}',
+    other: 'Origen {source} · Hasta {count} fechas locales anteriores y hoy · Solicitado desde {since} · Leído {read}',
+  },
   dailyZoneLimits:
     'Hoy es parcial. Las velas ausentes siguen sin datos; no hay marca de integridad. Apertura/cierre usan velas de origen cronológicas. No es nativo del mercado ni en directo. El historial corto puede dejar indicadores sin datos iniciales. Los horarios y el límite diario son independientes.',
   dailyZoneEmpty: 'No se publicaron velas de origen en este período diario capturado.',
@@ -1631,7 +1636,7 @@ const es = {
   unknownOutcome: 'resultado desconocido',
   originalOrderStatus: 'Original {status}.',
   replacementOrderStatus: 'Reemplazo {status}.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies TradeTranslation;
 const fr = {
   unavailableMarketData: 'Informations de marché indisponibles',
   unavailableMarketErrorDetails: 'Voir l’erreur de marché',
@@ -1666,7 +1671,10 @@ const fr = {
   dailyZoneFallback: 'Utiliser UTC natif',
   dailyZoneSelected: 'Limite quotidienne choisie · {zone}',
   dailyZoneSnapshot: '{zone} · Instantané quotidien local dérivé · actualisation manuelle',
-  dailyZoneWindow: 'Source {source} · Jusqu’à {days} dates locales précédentes et aujourd’hui · Demandé depuis {since} · Lu {read}',
+  dailyZoneWindow: {
+    one: 'Source {source} · Jusqu’à {count} date locale précédente et aujourd’hui · Demandé depuis {since} · Lu {read}',
+    other: 'Source {source} · Jusqu’à {count} dates locales précédentes et aujourd’hui · Demandé depuis {since} · Lu {read}',
+  },
   dailyZoneLimits:
     'Aujourd’hui est partiel. Les bougies absentes restent sans données ; aucun repère d’exhaustivité. Ouverture/clôture utilisent les bougies source chronologiques. Ni natif du marché ni en direct. Un historique court peut laisser des indicateurs sans données initiales. Les horaires et la limite quotidienne sont indépendants.',
   dailyZoneEmpty: 'Aucune bougie source n’a été publiée dans cette période quotidienne capturée.',
@@ -2462,12 +2470,9 @@ const fr = {
   unknownOutcome: 'résultat inconnu',
   originalOrderStatus: 'Initial {status}.',
   replacementOrderStatus: 'Remplacement {status}.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies TradeTranslation;
 export const tradeCopy: TradeCopy = defineCopy('trade', en, { es, fr });
 export const CopyText: TradeCopy['Copy'] = tradeCopy.Copy;
-// Composed notices keep their authored key while nested authored parameters
-// render in the current locale. Captured IDs, quantities and provider text stay
-// with the original response; no component scans or translates those values.
 export function TradeMessage<K extends keyof typeof en>({ k, params }: { k: K; params: () => TradeArguments<K>[0] }) {
   const { requestedLocale } = tradeCopy.useCopy();
   const translate = tradeCopy.t as unknown as (key: K, ...args: TradeArguments<K>) => string;
@@ -2532,23 +2537,18 @@ export function choiceNode(value: string) {
   return key ? <CopyText k={key} /> : value;
 }
 
-/** Timestamp presentation follows View; source ISO values and candle boundaries
- * stay with their contracts. Invalid timestamps retain the native unknown text. */
 export function tradeDate(value: string | number, style: 'date' | 'time' | 'dateTime' = 'dateTime') {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Invalid Date';
   const { language, timeZone } = currentPreferences();
   const options = timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Etc/GMT-8' : 'UTC' };
   return style === 'date'
-    ? date.toLocaleDateString(language, options)
+    ? localeDate(date, options, language)
     : style === 'time'
-      ? date.toLocaleTimeString(language, options)
-      : date.toLocaleString(language, options);
+      ? localeTime(date, options, language)
+      : localeDateTime(date, options, language);
 }
 
-// Authored refusal provenance stays outside the API object and recovery marker.
-// Original provider messages are never matched or translated.
-type TradeRefusal = Extract<ApiResult<never>, { ok: false }>;
 type TradeArguments<K extends keyof typeof en> = Parameters<typeof tradeCopy.t<K>> extends [unknown, ...infer A] ? A : never;
 const authoredRefusals = new WeakMap<object, () => string>();
 export function tradeRefusal<K extends keyof typeof en, const O extends { reason: string }>(
@@ -2569,12 +2569,6 @@ export function tradeError<K extends keyof typeof en>(key: K, ...args: TradeArgu
   authoredRefusals.set(error, message);
   return error;
 }
-export function tradeFailureFrom(source: { message: string; messageCopy?: UiMessage }, reason: TradeRefusal['reason']): TradeRefusal {
-  const result: TradeRefusal = { ok: false, reason, message: source.message };
-  const message = authoredRefusals.get(source) ?? (source.messageCopy ? () => uiMessage(source.messageCopy!) : undefined);
-  if (message) authoredRefusals.set(result, message);
-  return result;
-}
 export function TradeOriginalMessage({ source }: { source: { message: string; messageCopy?: UiMessage } }) {
   const { requestedLocale } = tradeCopy.useCopy();
   const message = authoredRefusals.get(source);
@@ -2586,8 +2580,6 @@ export function TradeOriginalMessage({ source }: { source: { message: string; me
   );
 }
 
-/** Service prose has no supplied language. Explicit authored refusals follow
- * the current locale without changing the original API message or wire data. */
 export function TradeFailure(props: Parameters<typeof Failure>[0]) {
   const { requestedLocale } = tradeCopy.useCopy();
   const message = authoredRefusals.get(props.result);

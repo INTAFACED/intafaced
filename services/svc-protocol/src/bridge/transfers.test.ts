@@ -39,9 +39,10 @@ function memoryStore(): BridgeTransferStore & { rows: BridgeTransferRecord[] } {
   let n = 0;
   return {
     rows,
-    async insert(row) {
+    async insert(row, maxWaiting) {
       const prior = rows.find((r) => r.wallet === row.wallet && r.key === row.key);
       if (prior) return { ...prior };
+      if (rows.filter((r) => r.wallet === row.wallet && r.state === 'awaiting_burn').length >= maxWaiting) return 'full';
       const stored: BridgeTransferRecord = {
         ...row,
         id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
@@ -170,6 +171,18 @@ describe('bridge transfers: start', () => {
       state: 'awaiting_burn',
     });
   });
+
+  it('preserves the waiting count when two tabs start a transfer at once (#10030)', async () => {
+    const w = world();
+    for (let i = 0; i < MAX_WAITING_PER_WALLET - 1; i++) await startTransfer(w.deps, { ...START, clientKey: `bridge-fill-${i}` });
+    const results = await Promise.allSettled([
+      startTransfer(w.deps, { ...START, clientKey: 'bridge-tab-one' }),
+      startTransfer(w.deps, { ...START, clientKey: 'bridge-tab-two', amount: '2' }),
+    ]);
+    expect(await w.store.countWaiting(WALLET)).toBe(MAX_WAITING_PER_WALLET);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results).toContainEqual({ status: 'rejected', reason: refusal(BRIDGE_TOO_MANY_WAITING) });
+  });
 });
 
 describe('bridge transfers: the burn, the attestation and the mint', () => {
@@ -276,5 +289,22 @@ describe('bridge transfers: the burn, the attestation and the mint', () => {
     expect((await listTransfers(w.deps, { wallet: WALLET })).transfers[0]).toMatchObject({ state: 'burn_submitted' });
     const next = await startTransfer(w.deps, { ...START, clientKey: 'bridge-key-0003' });
     await expect(burnSubmitted(w.deps, { wallet: WALLET, id: next.id, txHash: hash(7) })).rejects.toEqual(refusal(BRIDGE_UNREACHABLE));
+  });
+
+  it('moves a submitted burn the chain dropped onto the mined replacement for its intent, then on to mint_ready (#10029)', async () => {
+    const w = world();
+    const t = await startTransfer(w.deps, START);
+    const data = t.burnCall!.data as Hex;
+    const original = w.send(8, data, { status: 'pending' });
+    await burnSubmitted(w.deps, { wallet: WALLET, id: t.id, txHash: original });
+    w.txs.delete(original);
+    const replacement = w.send(9, data);
+    w.setAttestation({ status: 'ready', attestation: ATTESTATION });
+
+    const [first] = (await listTransfers(w.deps, { wallet: WALLET })).transfers;
+    expect(first).toMatchObject({ id: t.id, burnTx: replacement, state: 'burn_submitted', burnCall: null });
+    const [row] = (await listTransfers(w.deps, { wallet: WALLET })).transfers;
+    expect(row).toMatchObject({ id: t.id, burnTx: replacement, state: 'mint_ready' });
+    expect(row?.mintCall).toBeTruthy();
   });
 });

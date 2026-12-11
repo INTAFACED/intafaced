@@ -1,6 +1,6 @@
 // The TEST partner bank keeps each person's start across a svc-bank restart, as an outside bank would.
 //
-// svc-bank's TEST partner (services/svc-bank/src/partner/test-partner.ts) keeps its book in the process, so a restart
+// svc-bank's TEST partner (crates/svc-bank/src/partner/mod.rs) keeps its book in the process, so a restart
 // of svc-bank emptied it: every person's switches went back off and their TEST pay-ins were gone. A journey that
 // restarted svc-bank to blank an owner value then read "0 USDT" where it had paid in 100 (#8392 `0822ed95`, J-bank-01
 // #3 and #7), unless it knew to put the start back. Now every `testPartner.set` and `testPartner.fund` a journey file

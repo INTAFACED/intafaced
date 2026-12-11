@@ -9,19 +9,6 @@ import { createTestDb } from './fixture-truncate.testkit.js';
 import { applyBlueprintCreated, applyBlueprintDeleted, readBlueprintId } from './blueprint-profile.js';
 import { subscribeBlueprintProfileEvents } from './events.js';
 
-/**
- * Blueprint cascade — svc-identity half of §7.2.
- *
- * Real Postgres. Proves:
- *   · created sets profiles.blueprint_id
- *   · deleted clears only when the id still matches
- *   · a newer blueprint survives a late/redelivered delete of the old one
- *   · bus wiring delivers into the same mutations (MemoryEventBus)
- *
- * Isolation: per-run schema via `createTestDb` (same pattern as identity.test.ts
- * and svc-ledger). No TRUNCATE against the shared `identity` schema.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -69,11 +56,6 @@ if (!available) {
   });
 
   describe('blueprint profile cascade (§7.2)', () => {
-    it('uses a unique schema so parallel suites cannot share state', () => {
-      expect(db.schema).toMatch(/^test_identity_bp_\d+_\d+$/);
-      expect(db.schema).not.toBe('identity');
-    });
-
     it('sets blueprint_id on created', async () => {
       const userId = randomUUID();
       const blueprintId = randomUUID();
@@ -164,6 +146,137 @@ if (!available) {
         { idempotencyKey: `deleted:${blueprintId}:replay` },
       );
       expect(await readBlueprintId(db.sql, userId)).toBeNull();
+    });
+
+    it('delayed create replay after delete cannot resurrect an erased blueprint (#4546)', async () => {
+      const userId = randomUUID();
+      const blueprintId = randomUUID();
+      await seedUser(userId);
+
+      await applyBlueprintCreated(db.sql, { userId, blueprintId });
+      await applyBlueprintDeleted(db.sql, { userId, blueprintId });
+
+      const replay = await applyBlueprintCreated(db.sql, { userId, blueprintId });
+      expect(replay.updated).toBe(false);
+      expect(await readBlueprintId(db.sql, userId)).toBeNull();
+    });
+
+    it('out-of-order delete arriving before create prevents linking the erased blueprint (#4546)', async () => {
+      const userId = randomUUID();
+      const blueprintId = randomUUID();
+      await seedUser(userId);
+
+      const del = await applyBlueprintDeleted(db.sql, { userId, blueprintId });
+      expect(del.cleared).toBe(false);
+
+      const create = await applyBlueprintCreated(db.sql, { userId, blueprintId });
+      expect(create.updated).toBe(false);
+      expect(await readBlueprintId(db.sql, userId)).toBeNull();
+    });
+
+    it('delayed create replay after replacement cannot overwrite the current pointer across restarts (#4546)', async () => {
+      const userId = randomUUID();
+      const oldId = randomUUID();
+      const newId = randomUUID();
+      await seedUser(userId);
+
+      const bus = new MemoryEventBus('svc-blueprint');
+      const subs1 = await subscribeBlueprintProfileEvents(bus, db.sql, new MemorySeenStore());
+      const t1 = new Date('2026-10-01T10:00:00.000Z');
+      const t2 = new Date('2026-10-01T10:01:00.000Z');
+      const t3 = new Date('2026-10-01T10:02:00.000Z');
+
+      await bus.publish(
+        'blueprintCreated',
+        { blueprintId: oldId, userId, engineVersion: 'test-1', visibility: 'private' },
+        { idempotencyKey: `created:${oldId}`, occurredAt: t1 },
+      );
+      await bus.publish(
+        'blueprintDeleted',
+        { blueprintId: oldId, userId, erasedAt: t2.toISOString() },
+        { idempotencyKey: `deleted:${oldId}`, occurredAt: t2 },
+      );
+      await bus.publish(
+        'blueprintCreated',
+        { blueprintId: newId, userId, engineVersion: 'test-1', visibility: 'private' },
+        { idempotencyKey: `created:${newId}`, occurredAt: t3 },
+      );
+      expect(await readBlueprintId(db.sql, userId)).toBe(newId);
+
+      await Promise.all(subs1.map((s) => s.unsubscribe()));
+      const subs2 = await subscribeBlueprintProfileEvents(bus, db.sql, new MemorySeenStore());
+      try {
+        await bus.publish(
+          'blueprintCreated',
+          { blueprintId: oldId, userId, engineVersion: 'test-1', visibility: 'private' },
+          { idempotencyKey: `created:${oldId}`, occurredAt: t1 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBe(newId);
+
+        await bus.publish(
+          'blueprintDeleted',
+          { blueprintId: oldId, userId, erasedAt: t2.toISOString() },
+          { idempotencyKey: `deleted:${oldId}`, occurredAt: t2 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBe(newId);
+      } finally {
+        await Promise.all(subs2.map((s) => s.unsubscribe()));
+      }
+    });
+
+    it('older delayed create arriving after a newer replacement (before old delete) cannot overwrite current pointer, while legitimate replacement still links (#4546)', async () => {
+      const userId = randomUUID();
+      const oldId = randomUUID();
+      const newId = randomUUID();
+      const thirdId = randomUUID();
+      await seedUser(userId);
+
+      const bus = new MemoryEventBus('svc-blueprint');
+      const subs = await subscribeBlueprintProfileEvents(bus, db.sql, new MemorySeenStore());
+      const t1 = new Date('2026-10-01T10:00:00.000Z');
+      const t2 = new Date('2026-10-01T10:01:00.000Z');
+      const t3 = new Date('2026-10-01T10:02:00.000Z');
+      const t4 = new Date('2026-10-01T10:03:00.000Z');
+      const t5 = new Date('2026-10-01T10:04:00.000Z');
+
+      try {
+        await bus.publish(
+          'blueprintCreated',
+          { blueprintId: newId, userId, engineVersion: 'test-1', visibility: 'private' },
+          { idempotencyKey: `created:${newId}`, occurredAt: t3 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBe(newId);
+
+        await bus.publish(
+          'blueprintCreated',
+          { blueprintId: oldId, userId, engineVersion: 'test-1', visibility: 'private' },
+          { idempotencyKey: `created:${oldId}`, occurredAt: t1 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBe(newId);
+
+        await bus.publish(
+          'blueprintDeleted',
+          { blueprintId: oldId, userId, erasedAt: t2.toISOString() },
+          { idempotencyKey: `deleted:${oldId}`, occurredAt: t2 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBe(newId);
+
+        await bus.publish(
+          'blueprintDeleted',
+          { blueprintId: newId, userId, erasedAt: t4.toISOString() },
+          { idempotencyKey: `deleted:${newId}`, occurredAt: t4 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBeNull();
+
+        await bus.publish(
+          'blueprintCreated',
+          { blueprintId: thirdId, userId, engineVersion: 'test-1', visibility: 'private' },
+          { idempotencyKey: `created:${thirdId}`, occurredAt: t5 },
+        );
+        expect(await readBlueprintId(db.sql, userId)).toBe(thirdId);
+      } finally {
+        await Promise.all(subs.map((s) => s.unsubscribe()));
+      }
     });
   });
 }

@@ -2,8 +2,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, fromUnits, journeyState, otherTrader, toUnits } from './stack.mjs';
-import { awayBid as engineAwayBid, reviewSheet, signUp, verify } from './desk.mjs';
+import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
+import { reviewSheet, signUp, verify } from './desk.mjs';
+import { ownSpotMarket } from './own-market.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { approverSessions, makeContext, twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
 import {
@@ -30,6 +31,7 @@ import {
 // is read only to show it posts nothing. Money line: an order from the ladder or the chart is the desk's own signed venue
 // order (J-cex-spot-02): one venue order per client order id and one signature; nothing is signed or sent from a click
 // without the review unless instant placement is on. The user-venue door is on for this file only.
+// Today's engine queue read's privacy (#8 on our own book, custody on) is J-charts-desk-14-custodial.pw.mjs.
 const J = 'J-charts-desk-14';
 const SYMBOL = 'BTC-USDC';
 const DESK = `/trade/spot/${SYMBOL}`;
@@ -51,8 +53,6 @@ const ownerOf = (s) => privateKeyToAccount(s.walletKey).address.toLowerCase();
 
 // ── the TEST venue's own record ──
 
-/** Today's engine market, read only for the engine queue read's privacy checks in #8. */
-const ENGINE_SYMBOL = 'BTC/USDT';
 const venueOpen = async (owner) => (await venueRecord(owner, '/open-orders')).value;
 const venueByClientId = async (owner, venueClientOrderId) =>
   (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId })).value;
@@ -749,7 +749,7 @@ test(`${J} #4 clicks a ladder ask; the ticket fills with the price and the revie
   const asked = door.of('preview').at(-1).body.intent;
   expect(asked).toMatchObject({ symbol: SYMBOL, side: 'buy', type: 'limit', timeInForce: 'GTC' });
   expect(same(asked.price, askPrice) && same(asked.amount, SMALL)).toBe(true);
-  await expect(review.getByTestId('client-order-id')).toHaveText(asked.clientOrderKey);
+  await expect(review.getByTestId('client-order-id')).toHaveAttribute('data-order-key', asked.clientOrderKey);
   // Nothing was prepared, signed or sent, and the venue holds the same orders.
   expect(door.sent()).toEqual([]);
   expect(signatures(wallet)).toBe(0);
@@ -771,7 +771,7 @@ test(`${J} #4 clicks a ladder ask; the ticket fills with the price and the revie
   await expect(review).toBeVisible();
   const lock = (await (await restPreview).json()).value.lock;
   expect(lock.asset).toBe('USDC');
-  const key = (await review.getByTestId('client-order-id').innerText()).trim();
+  const key = await review.getByTestId('client-order-id').getAttribute('data-order-key');
   const prepared = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST');
   await review.getByRole('button', { name: 'Confirm buy' }).click();
   await continueInWallet(page);
@@ -1346,39 +1346,182 @@ test(`${J} #8 reads my place in the queue and the fill chance of a resting order
   ).get(`/api/v1/venue/orders/by-client-id?owner=${owner}&clientOrderId=${encodeURIComponent(mine.venueClientOrderId)}`);
   expect(gone.status, JSON.stringify(gone.body).slice(0, 300)).toBe(200);
   expect(gone.body.value?.status).toBe('canceled');
+});
 
-  // Today's engine queue read keeps its privacy: another person's order id refuses exactly as an order that does not
-  // exist (no existence leak), its owner reads it, and once cancelled it is not open.
-  const other = await api(otherTrader());
-  const engine = await api(s.account);
-  const away = await engineAwayBid(85, ENGINE_SYMBOL);
-  const rested = await other.post('/api/v1/orders', {
-    symbol: ENGINE_SYMBOL,
-    type: 'limit',
-    side: 'buy',
-    price: away,
-    amount: SMALL,
-    timeInForce: 'GTC',
-    clientOrderId: `jcd14-q8-other-${randomBytes(4).toString('hex')}`,
+/**
+ * Every state the DOM's ladder shows, from the page's first paint: a loading bone, the empty note, or rows (each read's
+ * mark, and every row's price, sizes and my orders), in order. Installed before the desk loads.
+ */
+function watchLadder(page) {
+  return page.addInitScript(() => {
+    const seen = [];
+    Object.defineProperty(window, '__ladderSeen', { value: seen });
+    let last = '';
+    const look = () => {
+      const region = document.querySelector('[data-testid="of-dom"]');
+      if (!region) return;
+      const grid = region.querySelector('[data-testid="of-ladder"]');
+      const rows = [...region.querySelectorAll('[data-testid="of-ladder-row"]')].map((row) => ({
+        price: row.getAttribute('data-price'),
+        bid: row.getAttribute('data-bid'),
+        ask: row.getAttribute('data-ask'),
+        myBid: row.getAttribute('data-my-bid'),
+      }));
+      const state = grid && rows.length ? 'rows' : region.querySelector('[data-testid="of-ladder-empty"]') ? 'empty' : 'loading';
+      const nonce = region.getAttribute('data-book-nonce') ?? '';
+      const key = `${state}|${nonce}|${JSON.stringify(rows)}`;
+      if (key === last) return;
+      last = key;
+      seen.push({ state, nonce, rows });
+    };
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
   });
-  expect(rested.status, JSON.stringify(rested.body).slice(0, 300)).toBeLessThan(300);
-  const theirId = rested.body.id;
-  let cancelled = false;
+}
+
+test(`${J} #9 opens depth or the ladder: the full book at once from a first snapshot, then its updates; never blank until the first update`, async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const s = state();
+  const owner = ownerOf(s);
+  const ledgerBefore = await ledgerView(s.account);
+  // A market of this step's own, quoted three levels a side by another TEST trader, with a resting bid of my own under
+  // them; later a second trader's bid at a new price is the update.
+  const { symbol, base } = await ownSpotMarket(J, 'J14', 'N');
+  const maker = 'jcd14-ninth-maker';
+  await fundedOther(maker, { USDC: '1000', [base]: '10' });
+  for (const [side, price] of [
+    ['buy', '9.9'],
+    ['buy', '9.8'],
+    ['buy', '9.7'],
+    ['sell', '10.1'],
+    ['sell', '10.2'],
+    ['sell', '10.3'],
+  ])
+    expect(await otherTraderRun(maker, limitIntent(symbol, side, price, '1', `order:jcd14-9:${symbol}:${side}:${price}`))).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+  /** At one tick, the ladder is the TEST venue's own book on this market, level for level, with its totals. */
+  const isVenueBook = () =>
+    expect
+      .poll(
+        async () => {
+          const flow = await readFlow(page);
+          const { status, body } = await testVenue('/book', { symbol, depth: 50 });
+          if (status !== 200) return `the TEST venue answered ${status}`;
+          const want = (levels) => levels.map((l) => `${canon(l.price)}:${canon(l.amount)}`);
+          const bids = flow.rows.filter((r) => r.bid).map((r) => `${canon(r.price)}:${canon(r.bid)}`);
+          const asks = flow.rows
+            .filter((r) => r.ask)
+            .map((r) => `${canon(r.price)}:${canon(r.ask)}`)
+            .reverse();
+          if (flow.symbol !== symbol) return `DOM on ${flow.symbol}`;
+          if (JSON.stringify(bids) !== JSON.stringify(want(body.value.bids))) return `bids ${bids} vs ${want(body.value.bids)}`;
+          if (JSON.stringify(asks) !== JSON.stringify(want(body.value.asks))) return `asks ${asks} vs ${want(body.value.asks)}`;
+          if (!same(flow.bidTotal, fromUnits(sumOf(body.value.bids))) || !same(flow.askTotal, fromUnits(sumOf(body.value.asks))))
+            return 'totals';
+          return 'same';
+        },
+        { timeout: 20_000, message: `the ladder is the TEST venue's own ${symbol} book` },
+      )
+      .toBe('same');
+  const myPrice = '9.5';
+  const theirPrice = '9.6';
+  const AMOUNT = '1';
+  const myKey = `order:jcd14-9-mine:${symbol}:${myPrice}`;
+  const other = 'jcd14-ninth';
+  const theirKey = `order:jcd14-9-theirs:${symbol}:${theirPrice}`;
+  await fundedOther(other, { USDC: '1000' });
   try {
-    const own = await other.get(`/api/v1/orders/${theirId}/queue`);
-    expect(own.status, JSON.stringify(own.body).slice(0, 300)).toBe(200);
-    const foreign = await engine.get(`/api/v1/orders/${theirId}/queue`);
-    const missing = await engine.get(`/api/v1/orders/${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}/queue`);
-    expect(foreign.status).toBe(404);
-    expect(foreign.body.intafacedCode).toBe('trade.order_not_found');
-    expect([missing.status, missing.body.intafacedCode]).toEqual([foreign.status, foreign.body.intafacedCode]);
-    const del = await other.delete(`/api/v1/orders/${theirId}?symbol=${encodeURIComponent(ENGINE_SYMBOL)}`);
-    expect(del.status, JSON.stringify(del.body).slice(0, 300)).toBeLessThan(300);
-    cancelled = true;
-    const closed = await other.get(`/api/v1/orders/${theirId}/queue`);
-    expect(closed.status).toBe(409);
-    expect(closed.body.intafacedCode).toBe('trade.order_not_open');
+    expect(await personRun(s.walletKey, limitIntent(symbol, 'buy', myPrice, AMOUNT, myKey))).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    // The TEST venue's own record of my account has that bid resting.
+    const mine = (await venueOpen(owner)).find((o) => o.symbol === symbol && sameDecimal(o.price, myPrice));
+    expect(mine && sameDecimal(mine.amount, AMOUNT), 'my bid rests on the TEST venue').toBe(true);
+
+    // The desk opens with the ladder watched from the first paint, and the DOM's book reads answered to the page kept.
+    await watchLadder(page);
+    const reads = [];
+    page.on('response', (r) => {
+      const url = new URL(r.url());
+      if (url.pathname === '/api/v1/venue/book' && url.searchParams.get('depth') === '50' && url.searchParams.get('symbol') === symbol)
+        reads.push(r.json().catch(() => null));
+    });
+    const wallet = await openVenueDesk(page, s.account, `/trade/spot/${symbol}`, s.walletKey);
+    await openDom(page);
+    await setLadder(page, 'Single', '1 tick');
+    const door = doorCalls(page);
+    const seen = () => page.evaluate(() => window.__ladderSeen.slice());
+    await expect.poll(async () => (await seen()).some((x) => x.state === 'rows'), { timeout: 20_000 }).toBe(true);
+
+    // The first rows are the whole first snapshot at once: every bid and ask level of the first book read, each at its
+    // size, my bid among them, before any later read; nothing before them but the loading bone.
+    const states = await seen();
+    const first = states.findIndex((x) => x.state === 'rows');
+    expect(
+      states
+        .slice(0, first)
+        .map((x) => x.state)
+        .every((x) => x === 'loading'),
+    ).toBe(true);
+    const shown = states[first];
+    const answers = (await Promise.all(reads)).filter(Boolean);
+    expect(answers.length, 'the DOM read the book from the venue door').toBeGreaterThan(0);
+    const levelOf = (l) => (Array.isArray(l) ? { price: l[0], amount: l[1] } : l);
+    const asText = (levels) => levels.map(levelOf).map((l) => `${canon(l.price)}:${canon(l.amount)}`);
+    const snap = answers[0];
+    const shownBids = shown.rows.filter((r) => r.bid).map((r) => `${canon(r.price)}:${canon(r.bid)}`);
+    const shownAsks = shown.rows
+      .filter((r) => r.ask)
+      .map((r) => `${canon(r.price)}:${canon(r.ask)}`)
+      .reverse();
+    expect(shownBids).toEqual(asText(snap.value.bids));
+    expect(shownAsks).toEqual(asText(snap.value.asks));
+    expect([snap.value.bids.length, snap.value.asks.length], 'the whole book: four bids, three asks').toEqual([4, 3]);
+    const myRow = shown.rows.find((r) => same(r.price, myPrice));
+    expect(myRow && same(myRow.myBid, AMOUNT), `my bid at ${myPrice} is in the first rows`).toBe(true);
+    // And that book is the TEST venue's own.
+    await isVenueBook();
+
+    // An update: another trader's bid rests at a new price; the ladder shows it with no reload, from a later read.
+    expect(await otherTraderRun(other, limitIntent(symbol, 'buy', theirPrice, AMOUNT, theirKey))).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    const theirs = (await venueOpen(otherTraderKey(other).address.toLowerCase())).find((o) => sameDecimal(o.price, theirPrice));
+    expect(theirs, 'their bid rests on the TEST venue').toBeTruthy();
+    await expect
+      .poll(
+        async () => (await readFlow(page)).rows.some((r) => same(r.price, theirPrice) && r.bid && toUnits(canon(r.bid)) >= toUnits(AMOUNT)),
+        {
+          timeout: 20_000,
+          message: `the ladder shows the new bid at ${theirPrice}`,
+        },
+      )
+      .toBe(true);
+    await isVenueBook();
+    const after = await seen();
+    expect(after.filter((x) => x.state === 'rows' && x.nonce !== shown.nonce).length, 'later reads updated the ladder').toBeGreaterThan(0);
+    // Never blank: once the first rows showed, the ladder never went back to loading or empty.
+    expect(
+      after
+        .slice(first)
+        .map((x) => x.state)
+        .filter((x) => x !== 'rows'),
+    ).toEqual([]);
+
+    // Reading sends nothing, signs nothing, and the ledger posts nothing.
+    expect(door.sent()).toEqual([]);
+    expect(signatures(wallet)).toBe(0);
+    expect(await ledgerView(s.account)).toEqual(ledgerBefore);
   } finally {
-    if (!cancelled) await other.delete(`/api/v1/orders/${theirId}?symbol=${encodeURIComponent(ENGINE_SYMBOL)}`).catch(() => undefined);
+    await otherTraderRun(other, { kind: 'cancel_order', symbol, clientOrderKey: theirKey }).catch(() => undefined);
+    await personRun(s.walletKey, { kind: 'cancel_order', symbol, clientOrderKey: myKey }).catch(() => undefined);
   }
+  await expect
+    .poll(async () => (await venueOpen(owner)).some((o) => o.symbol === symbol && sameDecimal(o.price, myPrice)), { timeout: 15_000 })
+    .toBe(false);
 });

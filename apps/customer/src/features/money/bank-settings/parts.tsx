@@ -9,29 +9,19 @@ import { uiCopy, uiMessage } from '../../../shared/ui-copy';
 import { refusalCopy } from '../../../data/refusals';
 import { t as copyText } from '../copy';
 
-/**
- * The bank's settings rooms' shared parts, drawn only from the Volt kit: the same words, roles and names as the older
- * money parts they stand in for (`DepthParts`, `components`' Section, ResourceView and Continuation, and `shared/ui`'s
- * Failure and Loading).
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type UiT = ReturnType<typeof uiCopy.useCopy>['t'];
 
-/** A service sometimes answers with its own refusal code as the message ("token.params_invalid"). */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
-/** A setting or code name inside a sentence; only underscored names count, so "v1.2" and "e.g." stay. */
 const EMBEDDED_KEY = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*\b/gi;
 const embeddedKey = (message: string) => message.match(EMBEDDED_KEY)?.find((key) => key.includes('_'));
 
-/** What a failed read says, in the same words `shared/ui`'s Failure uses. */
 export interface FailureWords {
   title: string;
   body: string;
   bodyLang?: string;
   reference?: string;
   action?: { label: string; href: string };
-  /** `alert` when the outcome is not confirmed, else `status`. */
   role: 'alert' | 'status';
   retry: boolean;
 }
@@ -78,7 +68,6 @@ function failureWords(
 
 const UNREACHABLE = new Set<string>(['unreachable', 'aborted', 'invalid_response', 'uncertain']);
 
-/** A room's read that failed, as the template's refused state, in Failure's words. */
 export function useRoomRefusal(): (result: Failed) => { refusal: RoomRefusal; retry: boolean } {
   const ui = uiCopy.useCopy();
   return (result) => {
@@ -96,7 +85,6 @@ export function useRoomRefusal(): (result: Failed) => { refusal: RoomRefusal; re
   };
 }
 
-/** A part of a room whose read failed, in place: Failure's words, its test id and its Try again. */
 export function Failure({ result, retry }: { result: Failed; retry?: () => void }) {
   const ui = uiCopy.useCopy();
   const words = failureWords(result, ui);
@@ -122,7 +110,6 @@ export function Failure({ result, retry }: { result: Failed; retry?: () => void 
   );
 }
 
-/** A part of a room still reading: its final shape, and the words for a reader. */
 export function Loading({ label }: { label?: ReactNode }) {
   const { t } = uiCopy.useCopy();
   return (
@@ -150,7 +137,6 @@ export function ResourceView<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** One of a room's sections: its heading (named as a region by it), a lead line, and its rows. */
 export function Panel({
   title,
   lead,
@@ -164,7 +150,6 @@ export function Panel({
   children: ReactNode;
   id?: string;
   actions?: ReactNode;
-  /** A section inside another section is a level 3 heading. */
   level?: 2 | 3;
 }) {
   const heading = useId();
@@ -179,7 +164,6 @@ export function Panel({
   );
 }
 
-/** A control that is on the screen but cannot be used, with the reason next to it in plain words. */
 export function DisabledAction({
   label,
   reason,
@@ -202,7 +186,6 @@ export function DisabledAction({
   );
 }
 
-/** Several controls that are blocked for one reason: the buttons sit side by side and the reason is said once. */
 export function DisabledActions({
   labels,
   reason,
@@ -229,7 +212,6 @@ export function DisabledActions({
   );
 }
 
-/** One label and its value in a list of facts (`<dl>`). */
 export function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div>
@@ -239,9 +221,7 @@ export function Fact({ label, children }: { label: ReactNode; children: ReactNod
   );
 }
 
-/** How many records a list read, what the limit means, and the way to read more where the service allows it. */
 export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
-  // A list shorter than its limit is the whole list, and is seen whole: no count line under it.
   if (count < limit) return null;
   return (
     <div className="lt-toolbar">
@@ -260,7 +240,6 @@ export function Continuation({ count, limit, onMore }: { count: number; limit: n
   );
 }
 
-/** One on-or-off setting: its name, its state in words beside it, and the kit's switch, named by the setting. */
 export function ChannelSwitch({
   label,
   on,

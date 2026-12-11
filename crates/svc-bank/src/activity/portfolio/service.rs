@@ -1,10 +1,3 @@
-//! `PortfolioService` (`portfolio/portfolio-service.ts`): the person's own total, its allocation, value over time and
-//! holdings change, the balance breakdown and the entries behind one balance. Balances come from svc-ledger: the
-//! person's own accounts (`user` owner) plus every named Space they own (`subaccount` owner, one read per Space), Space
-//! ids from svc-bank's own table filtered by the person, so another person's Space is never read. Prices come from
-//! svc-trade's public tickers. If prices are needed and cannot be had the call refuses `bank.prices_unavailable`; a
-//! person holding only USDT, USDC or USD needs none. Read only; `user_id` is always the verified principal.
-
 use std::collections::{BTreeSet, HashMap};
 
 use service_kit::json::Json;
@@ -14,8 +7,8 @@ use service_kit::time::{Instant, js_date};
 use super::allocation::{Allocation, allocate};
 use super::candles::{CloseSeries, CloseSource};
 use super::history::{
-    HistoryError, Holdings, HoldingsChange, HoldingsHistory, ValueInputs, ValueOverTime, bucket_of,
-    choose_interval, coins_of, grid_of, holdings_change, value_over_time,
+    Grid, HistoryError, Holdings, HoldingsChange, HoldingsHistory, ValueInputs, ValueOverTime,
+    bucket_of, choose_interval, coins_of, grid_of, holdings_change, value_over_time,
 };
 use super::tickers::TickerSource;
 use super::valuation::{
@@ -27,7 +20,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::ports::{Ledger, LedgerBalance};
 
-/// One named Space as the service needs it (`SpaceRecord`'s id, owner, kind and name).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     pub id: String,
@@ -36,21 +28,28 @@ pub struct Named {
     pub name: String,
 }
 
-/// `SpaceLister`: the person's named Spaces (live, plus archived ones that still hold value), and every named Space
-/// they have owned (for a history read).
 pub trait SpaceLister {
     fn named_spaces(&self, user_id: &str) -> Result<Vec<Named>, Refusal>;
     fn all_named_spaces(&self, user_id: &str) -> Result<Vec<Named>, Refusal>;
 }
 
-/// `TransferFeeReads`: the fee each of the person's own personal sends charged, by ledger transaction id.
 pub trait FeeReads {
     fn fees_for(&self, user_id: &str, tx_ids: &[String])
     -> Result<HashMap<String, String>, String>;
 }
 
-/// How a call failed: a refusal, or `balanceEntries`' own two (`ActivityLookupBoundedError`,
-/// `ActivityUnavailableError`).
+pub trait PartnerHoldings {
+    fn holdings(&self, user_id: &str, from_ms: i64) -> Option<Result<Holdings, String>>;
+}
+
+pub struct NotHeld;
+
+impl PartnerHoldings for NotHeld {
+    fn holdings(&self, _: &str, _: i64) -> Option<Result<Holdings, String>> {
+        None
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fail {
     Refused(Refusal),
@@ -64,19 +63,15 @@ impl From<Refusal> for Fail {
     }
 }
 
-/// Ledger history reads and candle reads run this many at a time.
 const VALUE_READ_PARALLEL: usize = 8;
-/// Entries read per ledger page, and the most pages read for one balance before it is called too long to prove.
 const ENTRY_PAGE: usize = 200;
 const ENTRY_MAX_PAGES: usize = 50;
 pub const BALANCE_ENTRIES_DEFAULT_LIMIT: usize = 50;
 pub const BALANCE_ENTRIES_MAX_LIMIT: usize = 200;
 
 const BTC_DP: Amount = Amount::from_scaled(100_000_000);
-/// 10^-8 units up to the ledger's 18 places: a count.
 const BTC_SCALE_UP: i128 = 10_000_000_000;
 
-/// `inBatches`: `each` over `items`, `VALUE_READ_PARALLEL` at a time, results in order.
 fn in_batches<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let mut out = Vec::new();
     for chunk in items.chunks(VALUE_READ_PARALLEL) {
@@ -89,7 +84,6 @@ fn in_batches<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> V
     out
 }
 
-/// The summary's options.
 #[derive(Debug, Clone, Default)]
 pub struct SummaryInput<'a> {
     pub asset_id: Option<&'a str>,
@@ -98,7 +92,6 @@ pub struct SummaryInput<'a> {
     pub scope: Option<&'a str>,
 }
 
-/// `balanceEntries`' input.
 #[derive(Debug, Clone)]
 pub struct EntriesInput<'a> {
     pub asset_id: &'a str,
@@ -107,7 +100,6 @@ pub struct EntriesInput<'a> {
     pub limit: usize,
 }
 
-/// The service over its ports, for one call.
 pub struct Service<'a> {
     pub ledger: &'a dyn Ledger,
     pub spaces: &'a dyn SpaceLister,
@@ -116,6 +108,7 @@ pub struct Service<'a> {
     pub history: &'a dyn HoldingsHistory,
     pub closes: &'a dyn CloseSource,
     pub fees: &'a dyn FeeReads,
+    pub partner: &'a dyn PartnerHoldings,
     pub now: Instant,
 }
 
@@ -135,7 +128,6 @@ fn ledger_read(r: Result<Vec<LedgerBalance>, String>) -> Result<Vec<LedgerBalanc
 }
 
 impl Service<'_> {
-    /// `displayUnit`: USD and BTC are priced from the same book; any other currency refuses by name.
     fn display_unit<'v>(
         display_currency: Option<&str>,
         value_in: Option<&'v str>,
@@ -154,7 +146,6 @@ impl Service<'_> {
         }
     }
 
-    /// `summary`: the caller's own total; `assetId` narrows it to one asset; a BTC display adds the value in BTC.
     pub fn summary(&self, user_id: &str, input: &SummaryInput<'_>) -> Result<Json, Refusal> {
         let value_in = Self::display_unit(input.display_currency, input.value_in)?;
         let btc = value_in == Some("btc");
@@ -166,7 +157,6 @@ impl Service<'_> {
         Ok(Json::Object(fields))
     }
 
-    /// `allocation`: the priced holdings grouped by class and by where they sit.
     pub fn allocation(&self, user_id: &str) -> Result<Allocation, Refusal> {
         let (summary, holdings, _) = self.valued(user_id, None, false, None)?;
         let listed = self.registry();
@@ -178,8 +168,6 @@ impl Service<'_> {
         Ok(allocate(&summary, &holdings, kinds.as_ref()))
     }
 
-    /// The registry's kind by upper-case asset id; `None` when it cannot be read (a failed read or a row that does not
-    /// fit, as `assetsListOutputSchema.parse` refuses the whole answer).
     fn registry(&self) -> Option<HashMap<String, String>> {
         let rows = self.ledger.assets().ok()?;
         rows.iter()
@@ -216,8 +204,6 @@ impl Service<'_> {
         Ok((summary, holdings, prices))
     }
 
-    /// `rowsInScope`: `combined` (the default) is main plus every named Space; `main` the person's own accounts; else
-    /// one of the caller's own named Spaces, refused (and never read) when it is not theirs.
     fn rows_in_scope(
         &self,
         user_id: &str,
@@ -256,7 +242,6 @@ impl Service<'_> {
             .collect())
     }
 
-    /// `everythingOwnedBy`: main plus every named Space of this person.
     fn everything_owned_by(&self, user_id: &str) -> Result<Vec<LedgerBalance>, Refusal> {
         let named = self.named_of(user_id)?;
         let mut rows = ledger_read(self.ledger.balances("user", user_id))?;
@@ -266,7 +251,6 @@ impl Service<'_> {
         Ok(rows)
     }
 
-    /// `accounts`: the main account, then each named Space. Names only, no amounts.
     pub fn accounts(&self, user_id: &str) -> Result<Json, Refusal> {
         let mut accounts = vec![Json::obj([
             ("accountId", Json::str("main")),
@@ -283,8 +267,6 @@ impl Service<'_> {
         Ok(Json::obj([("accounts", Json::Array(accounts))]))
     }
 
-    /// `balanceBreakdown`: each asset split into spendable and every lock kind with the claims behind it. An asset whose
-    /// accounts are all zero is absent; a negative amount is shown as it is.
     pub fn balance_breakdown(
         &self,
         user_id: &str,
@@ -377,8 +359,6 @@ impl Service<'_> {
         Ok(Json::obj([("assets", Json::Array(out))]))
     }
 
-    /// `replayInputs`: the ledger's holdings history for every account the person owns and the candles of every coin
-    /// in it, over a range.
     fn replay_inputs(
         &self,
         user_id: &str,
@@ -398,7 +378,6 @@ impl Service<'_> {
             None => Some(now),
             Some(t) => js_date(t).map(|t| t.0),
         };
-        // `new Date(...)` of a bad string is NaN, and NaN is never before anything.
         let (Some(from), Some(asked)) = (from, asked) else {
             return Err(invalid());
         };
@@ -421,16 +400,29 @@ impl Service<'_> {
         let start = grid.samples.first().copied().unwrap_or_default();
         let end = grid.samples.last().copied().unwrap_or_default();
 
+        let from_iso = Instant(start).iso();
+        let bucket = bucket_of(interval);
+        let histories = match self.partner.holdings(user_id, start) {
+            Some(held) => vec![held.map_err(|_| history_unavailable())?],
+            None => self.ledger_histories(user_id, &from_iso, bucket)?,
+        };
+        self.priced(histories, interval, grid, start, end, prices_optional)
+    }
+
+    fn ledger_histories(
+        &self,
+        user_id: &str,
+        from_iso: &str,
+        bucket: i64,
+    ) -> Result<Vec<Holdings>, Refusal> {
         let mut owners = vec![("user", user_id.to_owned())];
         owners.extend(
             self.every_named_of(user_id)?
                 .into_iter()
                 .map(|s| ("subaccount", s.id)),
         );
-        let from_iso = Instant(start).iso();
-        let bucket = bucket_of(interval);
         let answers = in_batches(&owners, |(t, id)| {
-            self.history.holdings_history(t, id, &from_iso, bucket)
+            self.history.holdings_history(t, id, from_iso, bucket)
         });
         let mut histories: Vec<Holdings> = Vec::new();
         for a in answers {
@@ -448,7 +440,18 @@ impl Service<'_> {
         if histories.len() != owners.len() {
             return Err(history_unavailable());
         }
+        Ok(histories)
+    }
 
+    fn priced(
+        &self,
+        histories: Vec<Holdings>,
+        interval: &'static str,
+        grid: Grid,
+        start: i64,
+        end: i64,
+        prices_optional: bool,
+    ) -> Result<ValueInputs, Refusal> {
         let coins = coins_of(&histories);
         let mut closes: HashMap<String, Option<CloseSeries>> = HashMap::new();
         if !coins.is_empty() {
@@ -464,7 +467,6 @@ impl Service<'_> {
                     Ok(found) => {
                         closes.insert(asset.clone(), found);
                     }
-                    // One coin's candles that cannot be read leave that coin unpriced, not the whole answer refused.
                     Err(_) if prices_optional => {
                         closes.insert(asset.clone(), None);
                     }
@@ -484,7 +486,6 @@ impl Service<'_> {
         })
     }
 
-    /// `valueOverTime`.
     pub fn value_over_time(
         &self,
         user_id: &str,
@@ -496,7 +497,6 @@ impl Service<'_> {
         ))
     }
 
-    /// `holdingsChange`: only the two ends, and the amounts need no price.
     pub fn holdings_change(
         &self,
         user_id: &str,
@@ -515,7 +515,6 @@ impl Service<'_> {
         Ok(holdings_change(&inputs))
     }
 
-    /// `balanceEntries`: every ledger entry behind one asset's spendable balance, newest first, with the sum check.
     pub fn balance_entries(&self, user_id: &str, input: &EntriesInput<'_>) -> Result<Json, Fail> {
         let asset_id = input.asset_id.to_uppercase();
         let limit = input.limit.clamp(1, BALANCE_ENTRIES_MAX_LIMIT);
@@ -608,7 +607,6 @@ impl Service<'_> {
             .into());
         }
 
-        // Newest first: by time, then by book position when the ledger sends one, then by transaction id.
         let position = |e: &PageEntry| -> i128 {
             e.entry_id
                 .as_deref()
@@ -633,7 +631,6 @@ impl Service<'_> {
                     ids.push(e.tx_id.clone());
                 }
             }
-            // A fee that cannot be read is unknown (null), never a zero; the entries and their check stand.
             if let Ok(f) = self.fees.fees_for(user_id, &ids) {
                 fees = f;
             }
@@ -686,8 +683,6 @@ impl Service<'_> {
     }
 }
 
-/// `btcValuation`: the USD value of everything counted, divided by the last BTC price (BTC/USDT, else BTC/USDC),
-/// rounded half-up once to 8 places. Nothing held is 0 with no price; something held and nothing priced is blank.
 fn btc_valuation(summary: &Summary, prices: &PriceBook) -> Json {
     let out = |total: Option<String>, price: Option<String>, reason: Option<&str>| {
         Json::obj([
@@ -717,7 +712,6 @@ fn btc_valuation(summary: &Summary, prices: &PriceBook) -> Json {
         .iter()
         .map(|r| service_kit::money::parse_amount(&r.value_usd).unwrap_or_default())
         .sum();
-    // value / price in units of 10^-8, half-up (the value is never negative: every counted holding is above zero).
     let units = mul_div(value, BTC_DP, price, Rounding::HalfUp);
     out(
         Some(format_amount(units * BTC_SCALE_UP)),

@@ -1,0 +1,88 @@
+import { z } from 'zod';
+import { defineProcedure, type Refusals } from './procedure.js';
+
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
+const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
+
+const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/);
+const owner = z.string().max(64);
+
+export const DAILY_LOSS_MODES = ['advisory', 'blocking'] as const;
+
+export const dailyLossTermsSchema = z.object({ mode: z.enum(DAILY_LOSS_MODES), limit: decimal });
+
+export const dailyLossViewSchema = z.object({
+  venue: z.object({ id: z.string(), name: z.string(), test: z.boolean() }),
+  owner: z.string(),
+  asset: z.string().nullable(),
+  active: dailyLossTermsSchema.nullable(),
+  pending: z.object({ terms: dailyLossTermsSchema.nullable(), effectiveAt: z.string() }).nullable(),
+  today: z
+    .object({
+      loss: decimal.nullable(),
+      since: z.string(),
+      asOf: z.string().nullable(),
+      resetsAt: z.string(),
+      reached: z.boolean(),
+    })
+    .nullable(),
+});
+
+const refuse = (map: Record<string, 'BAD_REQUEST' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
+
+const COMMON = {
+  'trade.daily_loss_unavailable': 'SERVICE_UNAVAILABLE',
+  'trade.daily_loss_request_invalid': 'BAD_REQUEST',
+} as const;
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+
+export const DAILY_LOSS_GET = defineProcedure({
+  ...base,
+  name: 'trade.dailyLoss.get',
+  kind: 'query',
+  path: 'dailyLoss.get',
+  access: READ,
+  refusals: refuse({ ...COMMON }),
+  input: z.object({ owner, terms: z.boolean().optional() }),
+  output: dailyLossViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER } },
+    { verdict: 'accept', input: { owner: OWNER, terms: true } },
+    { verdict: 'refuse', input: { owner: 7 } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+export const DAILY_LOSS_SET = defineProcedure({
+  ...base,
+  name: 'trade.dailyLoss.set',
+  kind: 'mutation',
+  path: 'dailyLoss.set',
+  access: WRITE,
+  refusals: refuse({ ...COMMON, 'trade.daily_loss_field_invalid': 'BAD_REQUEST' }),
+  input: z.object({ owner, limit: z.string().max(64), mode: z.enum(DAILY_LOSS_MODES).optional() }),
+  output: dailyLossViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, limit: '250' } },
+    { verdict: 'accept', input: { owner: OWNER, limit: '100.5', mode: 'blocking' } },
+    { verdict: 'refuse', input: { owner: OWNER, limit: '100', mode: 'hard' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+  ],
+});
+
+export const DAILY_LOSS_OFF = defineProcedure({
+  ...base,
+  name: 'trade.dailyLoss.off',
+  kind: 'mutation',
+  path: 'dailyLoss.off',
+  access: WRITE,
+  refusals: refuse({ ...COMMON }),
+  input: z.object({ owner }),
+  output: dailyLossViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER } },
+    { verdict: 'refuse', input: {} },
+  ],
+});

@@ -11,12 +11,6 @@ import {
   NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE,
 } from '@intafaced/contracts/notify-status-page-procedures';
 
-/**
- * The maintenance desk as the signed-in founder. svc-notify holds the windows with their derived state, moves and
- * reminders (`statusPage.maintenance.windows`), takes drafts and publishes on the notice board (`notify.draftNotice`
- * and the same four-eyes publish as incidents), and takes the operators' moves (`statusPage.maintenance.move`).
- */
-
 const LIST_LIMIT = 50;
 
 export async function loadMaintenanceDesk(ctx: FounderCallContext): Promise<MaintenanceDeskView> {
@@ -34,11 +28,7 @@ export async function loadMaintenanceDesk(ctx: FounderCallContext): Promise<Main
   };
 }
 
-/**
- * The draft's key is its content and the newest window the founder saw when writing it (`basis`): a lost reply sent
- * again finds the same draft, while the same window written again after the desk moved on is a new draft.
- */
-export function maintenanceDraftKey(founder: string, input: MaintenanceDraftInput & { basis: string | null }): string {
+function maintenanceDraftKey(founder: string, input: MaintenanceDraftInput & { basis: string | null }): string {
   const fields = [
     input.basis,
     input.title.trim(),
@@ -75,7 +65,6 @@ export async function draftMaintenance(ctx: FounderCallContext, input: Maintenan
   );
 }
 
-/** One operator move with its reason. The same move again answers the window as it stands. */
 export async function moveMaintenance(ctx: FounderCallContext, input: { id: string; to: MaintenanceTarget; reason: string }) {
   return reply(
     await founderRecordRead(ctx, NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE, { ...input, reason: input.reason.trim() }, anyData),

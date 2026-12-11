@@ -11,7 +11,6 @@ import { MemoryRecipientHealthStore, RecipientHealthError, maskAddress } from '.
 const USER = 'user-1';
 const ADDRESS = 'ada@example.com';
 
-/** An email gateway that answers whatever the test tells it to. */
 class ScriptedEmail implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason = null;
@@ -173,7 +172,6 @@ describe('recipient quarantine', () => {
     await dispatcher.dispatch(note());
     email.mode = 'reject';
     await dispatcher.dispatch(note());
-    // reject, ok, reject: never two in a row.
     expect(await health.quarantineOf(USER, 'email', ADDRESS)).toBeNull();
   });
 
@@ -303,5 +301,46 @@ describe('recipient quarantine', () => {
       },
     });
     expect(emailOutcome(await dispatcher.dispatch(note()))).toMatchObject({ status: 'accepted' });
+  });
+
+  it('refuses a held email when the address was quarantined before the hold is released', async () => {
+    const { MemoryHoldStore } = await import('./preferences/account.js');
+    const { releaseDueHolds } = await import('./preferences/release.js');
+    const h = await harness(1);
+    const held = note();
+    const now = new Date();
+    const holds = new MemoryHoldStore();
+    await holds.hold({ userId: USER, notificationId: held.id, channel: 'email', holdUntil: now });
+    await h.dispatcher.dispatch(note());
+    expect(await h.health.quarantineOf(USER, 'email', ADDRESS)).toMatchObject({
+      reason: 'consecutive_failures:1:channel.transport_rejected',
+    });
+    h.email.mode = 'ok';
+    const deliveries = new MemoryDeliveryStore();
+    const dispatcher = new NotificationDispatcher(
+      new ChannelRegistry([new InAppChannel(), h.email, new UnconfiguredChannel('push', []), new UnconfiguredChannel('sms', [])]),
+      h.targets,
+      deliveries,
+      {
+        maxAttempts: 3,
+        outOfAppEnabled: true,
+        loadNotification: async () => held,
+        recipientHealth: {
+          quarantineOf: (userId, channel, address) => h.health.quarantineOf(userId, channel, address),
+          record: async () => {},
+        },
+      },
+    );
+    await releaseDueHolds(holds, dispatcher, now);
+    const rows = await deliveries.listForNotification(held.id);
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        channel: 'email',
+        status: 'refused',
+        refusalCode: 'channel.recipient_quarantined',
+        detail: 'consecutive_failures:1:channel.transport_rejected',
+      }),
+    );
+    expect(h.email.sent).toHaveLength(1);
   });
 });

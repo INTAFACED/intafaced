@@ -35,12 +35,10 @@ use crate::business_kit::{Bank, amt, bank, uuid};
 const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
 const PEER: &str = "22222222-2222-4222-8222-222222222222";
 
-/// `uid(n)`.
 fn uid(n: u32) -> String {
     format!("00000000-0000-4000-8000-{n:012}")
 }
 
-/// The refusal's code, as `rejects.toMatchObject({ code })` reads a `BankError`.
 fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     match r {
         Err(Refusal::Bank(e)) => e.row.code.to_owned(),
@@ -54,7 +52,6 @@ struct Opened {
     pot: String,
 }
 
-/// `openAccount()`.
 fn open_account(b: &Bank) -> Opened {
     let id = uuid();
     let account = b
@@ -81,14 +78,12 @@ fn open_account(b: &Bank) -> Opened {
     }
 }
 
-/// `ownSpace(userId)`: a funded main space of the teammate's own.
 fn own_space(b: &Bank, user: &str) -> String {
     let space = b.primary(user, "USDT");
     b.ledger.fund_user(user, "USDT", "1000");
     space
 }
 
-/// `seat(accountId, who)`.
 fn seat(b: &Bank, account: &str, who: &[(&str, &str)]) {
     for (user, role) in who {
         b.deps(|d| svc::add_member(d, account, ADMIN, user, role))
@@ -205,7 +200,6 @@ fn a_viewer_a_signer_an_editor_and_a_security_auditor_cannot_decide_a_waiting_pa
         assert_eq!(code(approve(&b, &id, u)), "bank.business_role_forbidden");
         assert_eq!(code(reject(&b, &id, u)), "bank.business_role_forbidden");
     }
-    // The payment is still waiting and a real approver settles it.
     let (_, ledger_tx_id) = approve(&b, &id, PEER).unwrap();
     assert!(!ledger_tx_id.is_empty());
     assert!(b.ledger.reconciles());
@@ -220,7 +214,6 @@ fn an_initiator_cannot_decide_their_own_payment_even_a_non_signing_administrator
     let id = pending_id(propose(&b, &o.account.id, PEER, &peer_space, &o.pot).unwrap());
     assert_eq!(code(approve(&b, &id, PEER)), "bank.business_self_approve");
     assert_eq!(code(reject(&b, &id, PEER)), "bank.business_self_approve");
-    // A different administrator decides it.
     assert!(!approve(&b, &id, ADMIN).unwrap().1.is_empty());
 }
 
@@ -289,7 +282,6 @@ fn keeps_one_administrator_neither_re_adding_nor_re_roling_demotes_the_last_one(
         code(change(&b, &o.account.id, ADMIN, ADMIN, Some("maker"))),
         "bank.business_last_admin"
     );
-    // A non-signing administrator counts as an administrator, so the first can step down once there are two.
     seat(&b, &o.account.id, &[(PEER, "non_signing_admin")]);
     change(&b, &o.account.id, ADMIN, ADMIN, Some("maker")).unwrap();
     assert_eq!(
@@ -308,7 +300,6 @@ fn a_security_auditor_and_a_viewer_read_the_team_but_change_nothing() {
         &o.account.id,
         &[(&u1, "security_auditor"), (&u2, "viewer")],
     );
-    // The team read names members by handle (see the module's note).
     for (id, handle) in [
         (ADMIN, "Roles_Admin"),
         (u1.as_str(), "Roles_Auditor"),

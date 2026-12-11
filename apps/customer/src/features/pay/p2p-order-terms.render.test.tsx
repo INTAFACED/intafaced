@@ -6,8 +6,6 @@ import { P2POrder } from './P2POrder';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade } from './schemas';
 
-/** J-p2p-01 #5: the order page shows the ad's terms as they were when the order was placed. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -48,12 +46,10 @@ const trade = (terms: Trade['terms']): Trade => ({
   ...(terms === undefined ? {} : { terms }),
 });
 
-/** Only what the order page reads: the trade, an empty action journal, and a contacts list that is not answered. */
 function payWith(order: Trade): PersonalPayApi {
   return {
     viewer: BUYER,
     trade: async () => ({ ok: true, data: order }),
-    // The other side by handle (J-p2p-02 #2): this order's counterparty has no public profile here.
     reputation: async () => ({ ok: true, data: { handle: null, profile: { status: 'absent' } } }),
     contacts: () => new Promise(() => undefined),
     guard: { status: () => null, restore: async () => undefined, knownProof: () => null },
@@ -69,14 +65,13 @@ async function terms(order: Trade) {
     ),
   );
   await act(async () => undefined);
-  return host.querySelector('.p2p-order-facts')!;
+  return host.querySelector('[data-testid="p2p-order-facts"]')!;
 }
 
 describe('P2P order page terms (J-p2p-01 #5)', () => {
   it('shows the terms copied when the order was placed, line breaks kept', async () => {
     const facts = await terms(trade('TEST terms: pay from an account in your own name.\nNo third-party payments.'));
     expect(facts.textContent).toContain('Terms when placed');
-    // The maker's own words: no interface language is claimed for them.
     expect(facts.querySelector('[data-testid="order-terms"]')!.getAttribute('lang')).toBe('und');
     expect(facts.querySelector('[data-testid="order-terms"]')!.textContent).toBe(
       'TEST terms: pay from an account in your own name.\nNo third-party payments.',

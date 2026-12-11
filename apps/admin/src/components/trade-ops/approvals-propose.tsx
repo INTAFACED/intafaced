@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { Badge, Button, Field, Input, KeyValue, SegmentedControl } from '@intafaced/ui';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import { BLOCKERS } from '@/lib/trade-ops/blockers';
@@ -13,28 +14,24 @@ import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 import { recordApproval } from './approvals-log';
 
-/**
- * Panel (b): ask for a restriction change. Two forms.
- *   1. Propose: creates the approval request in identity (real call). The second person approves it by id.
- *   2. Apply: the complete form for applying an approved request (restrict/restore, reason, expected version,
- *      approval id, request id). It is refused with the named blocker restriction_no_four_eyes until the action
- *      type exists in svc-identity / svc-trade, and it says so before and after you press it.
- */
 export function ApprovalsPropose(props: { sessionUserId: string; userId: string; version: string | null; restricted: boolean | null }) {
   const [change, setChange] = useState<'restrict' | 'restore'>(props.restricted ? 'restore' : 'restrict');
   const [reason, setReason] = useState('');
   const [version, setVersion] = useState(props.version ?? '');
   const [approvalId, setApprovalId] = useState('');
-  const [requestId, setRequestId] = useState('');
+  const hydrated = useHydrated();
+  const [drawn] = useState(() => (typeof window === 'undefined' ? '' : crypto.randomUUID()));
+  const [typedRequestId, setRequestId] = useState<string | null>(null);
+  const requestId = typedRequestId ?? (hydrated ? drawn : '');
   const [proposed, setProposed] = useState<Outcome<ActionApproval> | null>(null);
 
-  useEffect(() => {
-    setRequestId(crypto.randomUUID());
-  }, []);
-  useEffect(() => {
+  const source = `${props.userId}:${props.version ?? ''}:${String(props.restricted)}`;
+  const [seenSource, setSeenSource] = useState(source);
+  if (source !== seenSource) {
+    setSeenSource(source);
     setVersion(props.version ?? '');
     setChange(props.restricted ? 'restore' : 'restrict');
-  }, [props.version, props.restricted, props.userId]);
+  }
 
   const reasonLen = reason.trim().length;
   const reasonError =

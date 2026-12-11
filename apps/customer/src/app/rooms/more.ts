@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The more area's room labels, in English and as written in each other language: every title and description of a row
- * in `moreRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const moreCopy = areaCopy({
   en: {
     Market: 'Market',
@@ -59,6 +55,8 @@ export const moreCopy = areaCopy({
     'Launch orders': 'Launch orders',
     'Your asset launch orders': 'Your asset launch orders',
     Academy: 'Academy',
+    Learn: 'Learn',
+    'Courses and lessons from the Academy': 'Courses and lessons from the Academy',
     'Rooms, learning and certifications': 'Rooms, learning and certifications',
     Agents: 'Agents',
     'Your agent fleet': 'Your agent fleet',
@@ -156,6 +154,8 @@ export const moreCopy = areaCopy({
     'Launch orders': 'Órdenes de lanzamiento',
     'Your asset launch orders': 'Tus órdenes de lanzamiento de activos',
     Academy: 'Academy',
+    Learn: 'Aprender',
+    'Courses and lessons from the Academy': 'Cursos y lecciones de la Academia',
     'Rooms, learning and certifications': 'Secciones, aprendizaje y certificaciones',
     Agents: 'Agentes',
     'Your agent fleet': 'Tu grupo de agentes',
@@ -243,6 +243,8 @@ export const moreCopy = areaCopy({
     'Launch orders': 'Ordres de lancement',
     'Your asset launch orders': 'Vos ordres de lancement d’actifs',
     Academy: 'Academy',
+    Learn: 'Apprendre',
+    'Courses and lessons from the Academy': 'Cours et leçons de l’Académie',
     'Rooms, learning and certifications': 'Espaces, apprentissage et certifications',
     Agents: 'Agents',
     'Your agent fleet': 'Votre flotte d’agents',
@@ -306,13 +308,26 @@ export const moreCopy = areaCopy({
   },
 });
 
-/** The more area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
+const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set([
+  'agents',
+  'agents/team',
+  'agents/approvals',
+  'mining',
+  'launch',
+  'market',
+  'market/mine',
+  'predict',
+  'token',
+  'blueprint',
+  'campaigns',
+  'campaigns/drops',
+  'campaigns/mine',
+]);
+
 export const moreRooms = areaRooms('more', moreCopy, [
   { path: '/more', title: 'More', description: 'Explore the rest of Intafaced', door: 'More', area: 'more', screen: 'more' },
-  // Academy tabs and the progress page (AC-order-01, IA-SPEC 2.9). Exact rows win over the reader pattern below them.
   ...(
     [
-      // Written out whole so the look gate's route sweep shoots each tab (intafaced issue 10317).
       ['/academy/learning', 'Academy learning'],
       ['/academy/certificates', 'Academy certificates'],
       ['/academy/rooms', 'Academy rooms'],
@@ -327,9 +342,11 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More' as const,
     area: 'more' as const,
     hidden: true,
+    kit: true as const,
   })),
   {
     path: '/academy/learning/course/:slug',
+    kit: true,
     title: 'Academy course',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -338,6 +355,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/learning/course/:slug/assignment/:itemId',
+    kit: true,
     title: 'Academy course',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -346,6 +364,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/programmes/:slug',
+    kit: true,
     title: 'Academy programme',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -354,6 +373,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/rooms/discussion/:courseSlug',
+    kit: true,
     title: 'Course discussion',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -362,6 +382,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/rooms/discussion/:courseSlug/:postId',
+    kit: true,
     title: 'Discussion post',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -375,9 +396,11 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    kit: true,
   },
   {
     path: '/academy/rooms/messages/:conversationId',
+    kit: true,
     title: 'Course team conversation',
     description: 'Rooms, learning and certifications',
     door: 'More',
@@ -386,14 +409,31 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/academy/certificates/verify/:code',
+    kit: true,
     title: 'Certificate check',
     description: 'Check a certificate by its link',
     door: 'More',
     area: 'more',
     hidden: true,
   },
-  { path: '/campaigns/:campaignId', title: 'Campaign', description: 'One published campaign', door: 'More', area: 'more', hidden: true },
-  { path: '/academy/:slug', title: 'Academy reader', description: 'Read a learning path', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/campaigns/:campaignId',
+    kit: true,
+    title: 'Campaign',
+    description: 'One published campaign',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/academy/:slug',
+    title: 'Academy reader',
+    description: 'Read a learning path',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+    kit: true,
+  },
   {
     path: '/quant/live/:runId',
     title: 'Live run',
@@ -428,15 +468,17 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/market/strategy',
+    kit: true,
     title: 'Strategy listing',
     description: 'Publish a strategy subscription',
     door: 'More',
     area: 'more',
     hidden: true,
   },
+  { path: '/academy', title: 'Academy', description: 'Rooms, learning and certifications', door: 'More', area: 'more', kit: true },
+  { path: '/learn', title: 'Learn', description: 'Courses and lessons from the Academy', door: 'More', area: 'more', kit: true },
   ...(
     [
-      ['academy', 'Academy', 'Rooms, learning and certifications'],
       ['agents', 'Agents', 'Your agent fleet'],
       ['agents/team', 'Agents team', 'Roles, a shared pool and project limits for your business'],
       ['agents/approvals', 'Approvals', 'What your agents want to do, held until you decide'],
@@ -471,10 +513,11 @@ export const moreRooms = areaRooms('more', moreCopy, [
     description,
     door: 'More' as const,
     area: 'more' as const,
+    ...(KIT_INDEX_ROOMS.has(slug) ? { kit: true as const } : {}),
   })),
-  // Sections and records of the six More rooms (MC-order-01). Never offered in search; `features/more/more-room-routes.ts` is the matching table.
   {
     path: '/predict/positions',
+    kit: true,
     title: 'Predict positions',
     description: 'Browse and trade predictions',
     door: 'More',
@@ -483,6 +526,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/predict/settings',
+    kit: true,
     title: 'Predict settings',
     description: 'Browse and trade predictions',
     door: 'More',
@@ -491,6 +535,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/predict/:marketId',
+    kit: true,
     title: 'Prediction market',
     description: 'Browse and trade predictions',
     door: 'More',
@@ -499,6 +544,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/market/purchases',
+    kit: true,
     title: 'Market purchases',
     description: 'Browse available listings',
     door: 'More',
@@ -507,6 +553,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/market/:listingId',
+    kit: true,
     title: 'Market listing',
     description: 'Browse available listings',
     door: 'More',
@@ -520,41 +567,100 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    kit: true,
   },
-  { path: '/agents/new', title: 'New agent', description: 'Build an agent of your own', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/agents/new',
+    title: 'New agent',
+    description: 'Build an agent of your own',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+    kit: true,
+  },
   {
     path: '/agents/runs/:runId',
+    kit: true,
     title: 'Agent run',
     description: 'A background run of an agent session',
     door: 'More',
     area: 'more',
     hidden: true,
   },
-  { path: '/agents/:agentId', title: 'Your agent', description: 'An agent of your own', door: 'More', area: 'more', hidden: true },
-  { path: '/launch/new', title: 'New launch', description: 'Issue and list an asset', door: 'More', area: 'more', hidden: true },
-  { path: '/launch/check', title: 'Launch check', description: 'Issue and list an asset', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/agents/:agentId',
+    title: 'Your agent',
+    description: 'An agent of your own',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+    kit: true,
+  },
+  { path: '/launch/new', kit: true, title: 'New launch', description: 'Issue and list an asset', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/launch/check',
+    kit: true,
+    title: 'Launch check',
+    description: 'Issue and list an asset',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
   {
     path: '/launch/requirements',
+    kit: true,
     title: 'Launch requirements',
     description: 'Issue and list an asset',
     door: 'More',
     area: 'more',
     hidden: true,
   },
-  { path: '/launch/mine', title: 'My Launch orders', description: 'Issue and list an asset', door: 'More', area: 'more', hidden: true },
-  { path: '/launch/:projectId', title: 'Launch project', description: 'Issue and list an asset', door: 'More', area: 'more', hidden: true },
-  { path: '/token/governance', title: 'Token governance', description: 'Access and staking', door: 'More', area: 'more', hidden: true },
-  { path: '/token/economy', title: 'Token economy', description: 'Access and staking', door: 'More', area: 'more', hidden: true },
-  { path: '/token/burn', title: 'Token burn', description: 'Access and staking', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/launch/mine',
+    kit: true,
+    title: 'My Launch orders',
+    description: 'Issue and list an asset',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/launch/:projectId',
+    kit: true,
+    title: 'Launch project',
+    description: 'Issue and list an asset',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/token/governance',
+    kit: true,
+    title: 'Token governance',
+    description: 'Access and staking',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/token/economy',
+    kit: true,
+    title: 'Token economy',
+    description: 'Access and staking',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  { path: '/token/burn', kit: true, title: 'Token burn', description: 'Access and staking', door: 'More', area: 'more', hidden: true },
   {
     path: '/token/governance/:proposalId',
+    kit: true,
     title: 'Governance proposal',
     description: 'Access and staking',
     door: 'More',
     area: 'more',
     hidden: true,
   },
-  // The support desk's own addresses (SP-tickets-01): a new request, "My requests" and one request; and live chat (SP-chat-01).
   {
     path: '/support/chat',
     title: 'Chat with support',
@@ -587,12 +693,45 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
   },
-  { path: '/mining/workers', title: 'Mining workers', description: 'Pool activity and payouts', door: 'More', area: 'more', hidden: true },
-  { path: '/mining/shares', title: 'Mining shares', description: 'Pool activity and payouts', door: 'More', area: 'more', hidden: true },
-  { path: '/mining/rewards', title: 'Mining rewards', description: 'Pool activity and payouts', door: 'More', area: 'more', hidden: true },
-  { path: '/mining/status', title: 'Mining status', description: 'Pool activity and payouts', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/mining/workers',
+    kit: true,
+    title: 'Mining workers',
+    description: 'Pool activity and payouts',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/mining/shares',
+    kit: true,
+    title: 'Mining shares',
+    description: 'Pool activity and payouts',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/mining/rewards',
+    kit: true,
+    title: 'Mining rewards',
+    description: 'Pool activity and payouts',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
+  {
+    path: '/mining/status',
+    kit: true,
+    title: 'Mining status',
+    description: 'Pool activity and payouts',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+  },
   {
     path: '/mining/workers/:workerId',
+    kit: true,
     title: 'Mining worker',
     description: 'Pool activity and payouts',
     door: 'More',
@@ -601,6 +740,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/blueprint/crew',
+    kit: true,
     title: 'Blueprint crew',
     description: 'Your profile and connected intelligence',
     door: 'More',
@@ -609,14 +749,13 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/blueprint/shared/:cardId',
+    kit: true,
     title: 'Shared card',
     description: 'Your profile and connected intelligence',
     door: 'More',
     area: 'more',
     hidden: true,
   },
-  // Any deeper address under one of the six rooms reaches the More routes, which answer it with the "no customer route" panel
-  // and a link to /more (MC-order-01). Kept after every section and record row, so a real page always matches first.
   ...(
     [
       ['predict', 'Prediction markets', 'Browse and trade predictions'],
@@ -633,6 +772,14 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More' as const,
     area: 'more' as const,
     hidden: true,
+    kit: true as const,
   })),
-  { path: '/uc/innovation/myorders', title: 'Launch orders', description: 'Your asset launch orders', door: 'More', area: 'more' },
+  {
+    path: '/uc/innovation/myorders',
+    title: 'Launch orders',
+    description: 'Your asset launch orders',
+    door: 'More',
+    area: 'more',
+    kit: true,
+  },
 ]);

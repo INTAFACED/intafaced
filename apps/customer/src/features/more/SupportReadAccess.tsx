@@ -4,7 +4,7 @@ import { SelectField } from '@intafaced/ui/lit/templates';
 import { SUPPORT_GRANT_READ, SUPPORT_READ_ACCESS, type SupportReadGrant } from '@intafaced/contracts/support-read-grants';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { deskCopy } from './support-desk-copy';
 import { ticketReference } from './support-desk';
@@ -13,7 +13,6 @@ import type { Ticket } from './support-schemas';
 import { KitDetails, type KitAction } from './volt-action';
 import { EmptyNote, KitRead, ScrollTable } from './volt-parts';
 
-/** The lengths a customer picks from, in seconds, each inside the service's own bounds (half a minute to one week). */
 const READ_GRANT_LENGTHS = [
   ['900', 'readAccessLength900'],
   ['3600', 'readAccessLength3600'],
@@ -23,15 +22,8 @@ const READ_GRANT_LENGTHS = [
 
 const KIND_KEY = { balance: 'readAccessKindBalance', destination: 'readAccessKindDestination', fills: 'readAccessKindFills' } as const;
 
-/** What the grant line says: never given, still holding, or ended. Judged on the service's clock when it answered. */
 const grantState = (grant: SupportReadGrant | null): 'none' | 'active' | 'ended' => (!grant ? 'none' : grant.active ? 'active' : 'ended');
 
-/**
- * Support's access to this request's customer's balance and withdrawal details (J-support-public-20 #2): the team reads
- * neither until the customer allows it here for a length of time they pick, and each read the team was answered is
- * listed here: what was read, who read it and when. A closed request takes no new permission and opens no read.
- * The parent mounts this only inside a verified exact-owner ticket read.
- */
 export function SupportReadAccess({ ticket, action }: { ticket: Ticket; action: KitAction }) {
   const copy = deskCopy.useCopy();
   const api = useApi(),

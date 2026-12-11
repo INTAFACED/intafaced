@@ -1,25 +1,3 @@
-//! The own-runs slice's schedules, triggers and background test runs against a real Postgres
-//! (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin database name ends in `_test`), each test in
-//! its own throwaway database migrated by the crate's own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it
-//! fails.
-//!
-//! Ported case for case, through the `AgentsDoor` with signed principals, and `tick_schedules` /
-//! `deliver_trigger_event` as `index.ts`'s workers and consumer call them:
-//! - `services/svc-agents/src/own/automation.test.ts`, every database case (its pure cases are `src/own/automation.rs`'s
-//!   unit tests). The #8326 case's interleaving (the TypeScript wraps `sql.begin` and `runtime.think`) is made with the
-//!   slice's `Pause` hooks.
-//! - `services/svc-agents/src/own/self-freeze.test.ts`, the halves of its #2 and fail-closed cases that reach
-//!   `own.schedules.create`, `own.triggers.create`, `own.session.open` and the schedule workers. The other calls those
-//!   cases make (`own.identity.*`, `own.consents.*`, `own.access.grant`, `own.policy.*`) and the freeze event's consumer
-//!   (#1, #4) are own-controls' and own-sharing's, owed there.
-//! - `services/svc-agents/src/fleet/control.db.test.ts`, "stops a background run at its next step once the agent is
-//!   quarantined, and refuses a new one as disabled", with one case more for the kind kill's stop code and a finished
-//!   run.
-//!
-//! Done in SQL as the call writes it, because its slice is not ported: `own.limits.set` (own-controls) and an
-//! operator's quarantine and kind kill (`fleet.*`, ops). The freeze read is a fake that can be open, frozen or down,
-//! or absent; the ledger is an empty `MemoryLedger`, which books
-//! a window's earn and refuses its collect for funds; the bus is a list.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,6 +15,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
+use service_kit::s2s::CallSigner;
 use service_kit::server::Request;
 use support::TestDb;
 use svc_agents::db::{self, Store};
@@ -53,6 +32,8 @@ use svc_agents::own::automation::{
     AutoRuns, Cadence, Pause, TriggerEvent, deliver_trigger_event, schedule_run_key, tick_schedules,
 };
 use svc_agents::own::background::{self, Settings};
+use svc_agents::own::schedule_pass::{self, SchedulePass};
+use svc_agents::own::test_age;
 use svc_agents::runtime::{Rt, Runtime};
 use svc_agents::self_freeze::{
     OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading, SelfFreezeRead, Unavailable,
@@ -74,8 +55,6 @@ const FILL_SETTLED: &str = "intafaced.trade.fill.settled";
 const TABLE: &str = r#"{"routes":[
   {"task":"own.run","providerId":"primary","model":"reasoning-md","maxOutputTokens":2048,"price":{"inputPerMillion":"1","outputPerMillion":"5"}}]}"#;
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FreezeState {
     Open,
@@ -83,7 +62,6 @@ enum FreezeState {
     Down,
 }
 
-/// `MemorySelfFreezeRead`: open, the person frozen since `SINCE`, or identity down (`down = true`).
 #[derive(Clone)]
 struct Freeze(Arc<Mutex<FreezeState>>);
 
@@ -108,7 +86,6 @@ impl SelfFreezeRead for Freeze {
     }
 }
 
-/// `MemoryEventBus`.
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<String>>>);
 impl Bus for FakeBus {
@@ -118,9 +95,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// `new MemoryLedger()`, as the TypeScript suite builds it: nobody holds a balance in it, so a window's earn is booked
-/// once under its key and its collect (or a custodial fee charge) is refused for funds. The window stays unpaid and
-/// the session open, as the TypeScript's does.
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<BTreeMap<String, String>>>);
 impl Ledger for FakeLedger {
@@ -138,8 +112,6 @@ impl Ledger for FakeLedger {
             .clone())
     }
 }
-
-// ── The world ───────────────────────────────────────────────────────────────
 
 struct World {
     db: TestDb,
@@ -190,14 +162,12 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// `new AgentRuntime(...)` with the spend gate, and the freeze read given (none: not wired).
     fn runtime(freeze: Option<&Freeze>) -> Runtime {
         let mut r = Runtime::unwired();
         r.self_freeze = freeze.map(|f| Box::new(f.clone()) as Box<dyn SelfFreezeRead>);
         r
     }
 
-    /// `createAgentsRouter({ ..., ownCadence: CADENCE, selfFreeze })`, with the background values given.
     fn people(&self, freeze: Option<&Freeze>, bg: Settings) -> People {
         let env: BTreeMap<String, String> = [
             ("APP_ENV", "test"),
@@ -251,14 +221,12 @@ impl World {
         self.db.client().execute(sql, args).unwrap();
     }
 
-    /// `completions()`: the engine runs that were executed.
     fn completions(&self) -> i64 {
         self.count(
             "SELECT count(*)::bigint FROM agents.agent_actions WHERE kind = 'completion' AND status = 'executed'",
         )
     }
 
-    /// A text Postgres reads as a time: now, or `offset` from it.
     fn pg_time(&self, expr: &str) -> String {
         self.db
             .client()
@@ -268,7 +236,6 @@ impl World {
     }
 }
 
-/// The `AutoRunDeps` the workers and the consumer run with.
 fn auto_runs<'a>(
     w: &'a World,
     rt: &'a Runtime,
@@ -301,8 +268,6 @@ macro_rules! world_or_skip {
     };
 }
 
-// ── The door ────────────────────────────────────────────────────────────────
-
 fn principal_headers(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -325,7 +290,6 @@ fn principal_headers(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     ]
 }
 
-/// What a call answered: its data, or its error's tRPC code and message.
 #[derive(Debug, Clone, PartialEq)]
 enum Answer {
     Data(Json),
@@ -401,7 +365,6 @@ fn num(v: &Json, key: &str) -> i64 {
     }
 }
 
-/// The router, as the person and another person call it.
 struct People {
     door: AgentsDoor,
 }
@@ -431,7 +394,6 @@ impl People {
         answer_of(res.status, &res.body)
     }
 
-    /// `agent(person, { limits })`: a saved agent with its own cap of 1, and the person's caps for it unless left out.
     fn agent(&self, w: &World, limits: bool) -> String {
         let created = self
             .mutate(
@@ -463,7 +425,6 @@ impl People {
         )
         .data();
         if limits {
-            // `own.limits.set({ id, perCall: '0.012', perSession: '0.02', perPeriod: '5' })` (own-controls), its row.
             w.sql(
                 "INSERT INTO agents.own_agent_limits (agent_id, owner_id, per_call, per_session, per_period, period)
                  VALUES ($1::text::uuid, $2::text, 0.012, 0.02, 5, 'month')",
@@ -542,9 +503,6 @@ fn fill<'a>(event_id: &'a str, envelope: &'a str, user: &'a str, at: &'a str) ->
     }
 }
 
-// ── automation.test.ts: schedules through the service (J-agents-07 #1 #2 #4) ─
-
-/// "refuses a repeating schedule with the interval blank and stores none (#1)".
 #[test]
 fn refuses_a_repeating_schedule_with_the_interval_blank_and_stores_none() {
     let w = world_or_skip!();
@@ -561,7 +519,6 @@ fn refuses_a_repeating_schedule_with_the_interval_blank_and_stores_none() {
     assert!(p.schedule_list(&id).is_empty());
 }
 
-/// "two workers waking together make one run of the occurrence; a blank cap per run skips with the reason (#2)".
 #[test]
 fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_the_reason() {
     let w = world_or_skip!();
@@ -574,14 +531,13 @@ fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_t
         .data();
     let blank = p.schedule(&id, "sched:blank:2", "once", "", "").data();
     assert_eq!(get(&blank, "perRunCap"), &Json::Null);
-    // The same create key again is the same schedule.
     let again = p
         .schedule(&id, "sched:capped:1", "repeat", "60", "0.1")
         .data();
     assert_eq!(text(&again, "id"), text(&capped, "id"));
 
     tick_schedules(&deps, 2).unwrap();
-    tick_schedules(&deps, 2).unwrap(); // nothing is due again for an hour
+    tick_schedules(&deps, 2).unwrap();
     let schedules = p.schedule_list(&id);
     let ran = by_id(&schedules, &text(&capped, "id"));
     assert_eq!(text(ran, "state"), "active");
@@ -620,14 +576,61 @@ fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_t
     assert_eq!(num(&recent[0], "runs"), 0);
     assert_eq!(get(&recent[0], "sessionId"), &Json::Null);
     assert_eq!(w.completions(), 1);
-    // Another person reads the agent as not found.
     assert_eq!(
         p.schedules(OTHER, &id).refused(),
         ("NOT_FOUND".to_owned(), "agents.own.not_found".to_owned())
     );
 }
 
-/// "skips with the person's caps for the agent unset, and runs nothing".
+struct Between<F: Fn() + Sync> {
+    between: F,
+    done: Mutex<bool>,
+}
+
+impl<F: Fn() + Sync> Pause for Between<F> {
+    fn worker_woke(&self, worker: u32) {
+        let mut done = self.done.lock().unwrap();
+        if worker == 0 && !*done {
+            *done = true;
+            (self.between)();
+        }
+    }
+}
+
+#[test]
+fn a_schedule_created_while_the_workers_read_what_is_due_is_woken_for_by_both() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
+    let id = p.agent(&w, true);
+    let created = Mutex::new(None);
+    let between = Between {
+        between: || {
+            let s = p
+                .schedule(&id, "sched:between:1", "repeat", "60", "0.1")
+                .data();
+            *created.lock().unwrap() = Some(text(&s, "id"));
+        },
+        done: Mutex::new(false),
+    };
+    let deps = auto_runs(&w, &rt, CADENCE, Some(&between));
+    tick_schedules(&deps, 2).unwrap();
+    let sched = created
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the schedule was created between the reads");
+    tick_schedules(&deps, 2).unwrap();
+    let schedules = p.schedule_list(&id);
+    let recent = list(get(by_id(&schedules, &sched), "recent"));
+    assert_eq!(recent.len(), 1);
+    assert_eq!(num(&recent[0], "ordinal"), 1);
+    assert_eq!(text(&recent[0], "state"), "ran");
+    assert_eq!(num(&recent[0], "runs"), 1);
+    assert_eq!(num(&recent[0], "wakes"), 2);
+    assert_eq!(w.completions(), 1);
+}
+
 #[test]
 fn skips_with_the_persons_caps_for_the_agent_unset_and_runs_nothing() {
     let w = world_or_skip!();
@@ -646,7 +649,6 @@ fn skips_with_the_persons_caps_for_the_agent_unset_and_runs_nothing() {
     assert_eq!(w.completions(), 0);
 }
 
-/// "resumes a run a crash left claimed once, never twice".
 #[test]
 fn resumes_a_run_a_crash_left_claimed_once_never_twice() {
     let w = world_or_skip!();
@@ -657,7 +659,6 @@ fn resumes_a_run_a_crash_left_claimed_once_never_twice() {
     let schedule = p.schedule(&id, "sched:crash:1", "once", "", "0.1").data();
     tick_schedules(&deps, 1).unwrap();
     assert_eq!(w.completions(), 1);
-    // As if the process stopped after the engine call and before the row was settled: claimed, its lease long gone.
     w.sql(
         "UPDATE agents.own_agent_auto_runs SET state = 'claimed', updated_at = now() - interval '1 hour'",
         &[],
@@ -672,7 +673,6 @@ fn resumes_a_run_a_crash_left_claimed_once_never_twice() {
     assert_eq!(w.completions(), 1);
 }
 
-/// "a cancelled schedule has no next occurrence and none runs when it would have been due (#4)".
 #[test]
 fn a_cancelled_schedule_has_no_next_occurrence_and_none_runs_when_it_would_have_been_due() {
     let w = world_or_skip!();
@@ -684,7 +684,6 @@ fn a_cancelled_schedule_has_no_next_occurrence_and_none_runs_when_it_would_have_
         .schedule(&id, "sched:cancel:1", "repeat", "1", "0.1")
         .data();
     tick_schedules(&deps, 1).unwrap();
-    // Its next occurrence is due now, and it is cancelled before any worker wakes.
     w.sql(
         "UPDATE agents.own_agent_schedules SET next_due_at = now() - interval '1 second'",
         &[],
@@ -706,9 +705,6 @@ fn a_cancelled_schedule_has_no_next_occurrence_and_none_runs_when_it_would_have_
     assert_eq!(w.completions(), 1);
 }
 
-// ── automation.test.ts: triggers through the service (J-agents-07 #3) ────────
-
-/// "the same event id twice is one run; a restart does not repeat it".
 #[test]
 fn the_same_event_id_twice_is_one_run_and_a_restart_does_not_repeat_it() {
     let w = world_or_skip!();
@@ -718,7 +714,6 @@ fn the_same_event_id_twice_is_one_run_and_a_restart_does_not_repeat_it() {
     let id = p.agent(&w, true);
     let trigger = p.trigger(&id, "trigger:1", "trade.fill.settled").data();
     let now = w.pg_time("now()");
-    // A fill that settled before the trigger was added, delivered late, never runs it.
     let before = w.pg_time(&format!(
         "'{}'::timestamptz - interval '60 seconds'",
         text(&trigger, "createdAt")
@@ -735,14 +730,12 @@ fn the_same_event_id_twice_is_one_run_and_a_restart_does_not_repeat_it() {
         deliver_trigger_event(&deps, &fill("fill-1", "env-2", USER, &now)).unwrap(),
         0
     );
-    // A new process, as after a restart: the seen-set is the table.
     let rt2 = World::runtime(Some(&Freeze::new(FreezeState::Open)));
     let restarted = auto_runs(&w, &rt2, CADENCE, None);
     assert_eq!(
         deliver_trigger_event(&restarted, &fill("fill-1", "env-3", USER, &now)).unwrap(),
         0
     );
-    // Another person's event never runs this person's trigger.
     assert_eq!(
         deliver_trigger_event(&deps, &fill("fill-1", "env-4", OTHER, &now)).unwrap(),
         0
@@ -792,7 +785,6 @@ fn states(runs: &[Json]) -> Vec<(String, String)> {
     out
 }
 
-/// "two fills arriving together cannot both pass a daily limit of one".
 #[test]
 fn two_fills_arriving_together_cannot_both_pass_a_daily_limit_of_one() {
     let w = world_or_skip!();
@@ -832,7 +824,6 @@ fn two_fills_arriving_together_cannot_both_pass_a_daily_limit_of_one() {
     assert_eq!(w.completions(), 1);
 }
 
-/// A latch one thread opens and others wait on.
 #[derive(Default)]
 struct Latch(Mutex<bool>, Condvar);
 impl Latch {
@@ -848,8 +839,6 @@ impl Latch {
     }
 }
 
-/// The TypeScript's `ordered` and `bWaits` proxies: fill a's claim transaction begins first and takes the trigger's
-/// lock only once fill b has claimed and committed; b's engine call waits until a's delivery is done.
 #[derive(Default)]
 struct Ordered {
     a_began: Latch,
@@ -878,7 +867,6 @@ impl Pause for Ordered {
     }
 }
 
-/// "a fill whose transaction began first but took the lock second still counts the one claimed before it (#8326)".
 #[test]
 fn a_fill_whose_transaction_began_first_but_took_the_lock_second_still_counts_the_one_claimed_before_it()
  {
@@ -904,7 +892,6 @@ fn a_fill_whose_transaction_began_first_but_took_the_lock_second_still_counts_th
             ordered.a_delivered.open();
             out
         });
-        // Fill b starts only once a's transaction is open: the first begin is always a's.
         ordered.a_began.wait();
         let b =
             s.spawn(|| deliver_trigger_event(&limited, &fill("fill-b", "env-fill-b", USER, &now)));
@@ -929,16 +916,12 @@ fn a_fill_whose_transaction_began_first_but_took_the_lock_second_still_counts_th
     assert_eq!(w.completions(), 1);
 }
 
-// ── self-freeze.test.ts ─────────────────────────────────────────────────────
-
-/// `equip`'s part this slice owns: an agent with its caps, a repeating schedule due far ahead, and a trigger.
 fn equip(w: &World, p: &People) -> (String, String) {
     let id = p.agent(w, true);
     let schedule = p
         .schedule(&id, "sched:freeze:1", "repeat", "60", "0.1")
         .data();
     let schedule_id = text(&schedule, "id");
-    // Due far ahead, so the test's own tick decides when it runs.
     w.sql(
         "UPDATE agents.own_agent_schedules SET next_due_at = now() + interval '1 day' WHERE id = $1::text::uuid",
         &[&schedule_id],
@@ -967,7 +950,6 @@ fn create_schedule_trigger_and_session_refuse(p: &People, id: &str, code: &str) 
             .refused(),
         refused
     );
-    // An agent order: no session of the agent opens, so nothing runs or trades for the person.
     assert_eq!(
         p.mutate(
             USER,
@@ -979,9 +961,6 @@ fn create_schedule_trigger_and_session_refuse(p: &People, id: &str, code: &str) 
     );
 }
 
-/// "#2 while frozen ... an agent order, a permission change and a new key are each refused owner_frozen_self, and
-/// nothing changes": the new schedule, the new trigger and the session. The key, token, consent, access and policy
-/// halves are own-sharing's and own-controls' calls, owed there.
 #[test]
 fn while_frozen_a_new_schedule_a_new_trigger_and_an_agent_order_are_refused_and_nothing_changes() {
     let w = world_or_skip!();
@@ -990,11 +969,9 @@ fn while_frozen_a_new_schedule_a_new_trigger_and_an_agent_order_are_refused_and_
     let freeze = Freeze::new(FreezeState::Frozen);
     let p = w.people(Some(&freeze), Settings::default());
     create_schedule_trigger_and_session_refuse(&p, &id, OWNER_FROZEN_SELF);
-    // Nothing was scheduled or opened.
     assert_eq!(live(&w), before);
 }
 
-/// "a scheduled occurrence that comes due while frozen is skipped by the freeze code, and the agent never runs".
 #[test]
 fn a_scheduled_occurrence_that_comes_due_while_frozen_is_skipped_by_the_freeze_code() {
     let w = world_or_skip!();
@@ -1034,8 +1011,6 @@ fn a_scheduled_occurrence_that_comes_due_while_frozen_is_skipped_by_the_freeze_c
     assert_eq!(w.completions(), 0);
 }
 
-/// "fails closed: identity down, or no freeze read wired, refuses every one owner_freeze_unread and changes nothing":
-/// the new schedule, the session and the scheduled run (the other calls are own-sharing's and own-controls').
 #[test]
 fn fails_closed_identity_down_or_no_freeze_read_wired_refuses_owner_freeze_unread_and_changes_nothing()
  {
@@ -1091,12 +1066,9 @@ fn fails_closed_identity_down_or_no_freeze_read_wired_refuses_owner_freeze_unrea
     assert_eq!(w.completions(), 0);
 }
 
-// ── control.db.test.ts: background test runs ───────────────────────────────
-
 const CUSTOMER: &str = USER;
 const OWN: &str = "77777777-7777-4777-8777-777777777777";
 
-/// The suite's `beforeEach`: the person's own agent, written as its row.
 fn own_agent(w: &World) {
     w.sql(
         "INSERT INTO agents.own_agents (id, owner_id, template, name, create_key, per_session_cap)
@@ -1109,7 +1081,6 @@ fn latest(w: &World) -> Json {
     list(&background::list(w.pool(), CUSTOMER, OWN, 5).unwrap())[0].clone()
 }
 
-/// "stops a background run at its next step once the agent is quarantined, and refuses a new one as disabled".
 #[test]
 fn stops_a_background_run_at_its_next_step_once_quarantined_and_refuses_a_new_one_as_disabled() {
     let w = world_or_skip!();
@@ -1126,7 +1097,6 @@ fn stops_a_background_run_at_its_next_step_once_quarantined_and_refuses_a_new_on
     assert_eq!(text(&first, "cost"), "0");
     assert_eq!(text(&first, "label"), "TEST");
 
-    // `fleet.quarantine({ ref: 'own:<id>', reason })` (ops), as the switch row it writes.
     w.sql(
         "INSERT INTO agents.agent_switches (agent_ref, reason, set_by) VALUES ($1::text, 'TEST quarantine', 'founder-a')",
         &[&format!("own:{OWN}")],
@@ -1169,8 +1139,6 @@ fn stops_a_background_run_at_its_next_step_once_quarantined_and_refuses_a_new_on
     );
 }
 
-/// One case more: a run started through the door finishes at its last step and is listed newest first; a kind kill
-/// stops another at its next step with the kind's code.
 #[test]
 fn a_started_run_finishes_at_its_last_step_and_a_kind_kill_stops_another_with_its_code() {
     let w = world_or_skip!();
@@ -1225,8 +1193,6 @@ fn a_started_run_finishes_at_its_last_step_and_a_kind_kill_stops_another_with_it
     assert_eq!(text(stopped, "stopCode"), "agents.agent.disabled_by_kind");
 }
 
-/// The `fillSettled` consumer the binary runs, end to end over a stand-in JetStream: the fill runs its owner's trigger
-/// once and its ack is lost, so JetStream delivers it again; the redelivery runs nothing and is acked.
 #[test]
 fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_runs_nothing() {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1250,7 +1216,7 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
         ("id", Json::str("0b8f6a1e-0000-4000-8000-0000000000bb")),
         ("subject", Json::str(FILL_SETTLED.subject())),
         ("version", Json::int(1)),
-        ("occurredAt", Json::str(now.clone())),
+        ("occurredAt", Json::str("2026-11-22T00:00:00.000Z")),
         ("producer", Json::str("svc-trade")),
         ("idempotencyKey", Json::str(format!("fill:{fill_id}"))),
         (
@@ -1295,7 +1261,253 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
     assert_eq!(runs.len(), 1);
     assert_eq!(text(&runs[0], "eventId"), fill_id);
     assert_eq!(num(&runs[0], "runs"), 1);
-    // The same envelope delivered again is the same delivery: one row, and the run row stood between it and a second run.
     assert_eq!(list(get(&listed[0], "deliveries")).len(), 1);
     assert_eq!(w.completions(), 1);
+}
+
+#[test]
+fn automation_mutations_return_rows_older_than_the_listing_page() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let id = p.agent(&w, true);
+    let schedule = p.schedule(&id, "sched:old", "repeat", "1", "0.1").data();
+    let trigger = p.trigger(&id, "trigger:old", "trade.fill.settled").data();
+    for table in ["own_agent_schedules", "own_agent_triggers"] {
+        w.sql(
+            &format!("UPDATE agents.{table} SET created_at = now() - interval '1 hour'"),
+            &[],
+        );
+    }
+    for n in 0..50 {
+        p.schedule(&id, &format!("sched:new:{n}"), "once", "", "0.1")
+            .data();
+        p.trigger(&id, &format!("trigger:new:{n}"), "trade.fill.settled")
+            .data();
+    }
+
+    let cancel = || {
+        p.mutate(
+            USER,
+            "own.schedules.cancel",
+            &Json::obj([
+                ("id", Json::str(id.clone())),
+                ("scheduleId", Json::str(text(&schedule, "id"))),
+            ]),
+        )
+    };
+    let answers = (
+        p.schedule(&id, "sched:old", "repeat", "1", "0.1"),
+        p.trigger(&id, "trigger:old", "trade.fill.settled"),
+        cancel(),
+        cancel(),
+    );
+    assert!(
+        matches!(&answers, (
+            Answer::Data(s), Answer::Data(t), Answer::Data(c), Answer::Data(r)
+        ) if text(s, "id") == text(&schedule, "id")
+            && text(t, "id") == text(&trigger, "id")
+            && text(c, "state") == "cancelled"
+            && c == r),
+        "{answers:?}"
+    );
+}
+
+fn schedule_pass(p: &People, service: Option<&str>) -> (u16, Json) {
+    let body = "{}";
+    let mut headers = service.map_or_else(Vec::new, |s| {
+        CallSigner::new(s, "svc-agents", SERVICE_SECRET, None)
+            .sign(body, "POST", schedule_pass::PATH, "application/json")
+            .unwrap()
+    });
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = p.door.handle(&Request {
+        method: "POST",
+        url: schedule_pass::PATH,
+        headers: &headers,
+        body,
+    });
+    (res.status, json::parse(&res.body).unwrap())
+}
+
+#[test]
+fn the_schedule_pass_door_answers_only_the_stack_and_only_while_the_timer_runs() {
+    let w = world_or_skip!();
+    let off = w.open();
+    let id = off.agent(&w, true);
+    off.schedule(&id, "sched:door:off", "repeat", "1", "0.1")
+        .data();
+    let (status, body) = schedule_pass(&off, Some("local-test-stack"));
+    assert_eq!(status, 409, "{}", body.compact());
+    assert_eq!(text(&body, "code"), "agents.schedule_workers_off");
+    let on = People {
+        door: w
+            .open()
+            .door
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let (status, body) = schedule_pass(&on, None);
+    assert_eq!(status, 401, "{}", body.compact());
+    assert_eq!(text(&body, "code"), "agents.unauthenticated");
+    for other in ["svc-edge", "svc-agents", "svc-trade"] {
+        let (status, body) = schedule_pass(&on, Some(other));
+        assert_eq!(status, 403, "{other}: {}", body.compact());
+        assert_eq!(text(&body, "code"), "agents.schedule_pass_forbidden");
+    }
+    assert_eq!(
+        w.count("SELECT count(*)::bigint FROM agents.own_agent_auto_runs"),
+        0
+    );
+    assert_eq!(w.completions(), 0);
+}
+
+#[test]
+fn a_schedule_pass_names_the_occurrences_it_claimed_and_none_of_a_cancelled_schedule() {
+    let w = world_or_skip!();
+    let p = People {
+        door: w
+            .open()
+            .door
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let id = p.agent(&w, true);
+    let schedule = p.schedule(&id, "sched:door:1", "repeat", "1", "0.1").data();
+    let sid = text(&schedule, "id");
+    let (status, body) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(status, 200, "{}", body.compact());
+    assert_eq!(get(&body, "ok"), &Json::Bool(true));
+    assert_eq!(
+        list(get(&body, "runs")),
+        &[Json::str(schedule_run_key(&sid, 1))]
+    );
+    let recent = list(get(&p.schedule_list(&id)[0], "recent")).to_vec();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(text(&recent[0], "state"), "ran");
+    assert_eq!(w.completions(), 1);
+    w.sql(
+        "UPDATE agents.own_agent_schedules SET next_due_at = now() - interval '1 second'",
+        &[],
+    );
+    let cancelled = p
+        .mutate(
+            USER,
+            "own.schedules.cancel",
+            &Json::obj([
+                ("id", Json::str(id.clone())),
+                ("scheduleId", Json::str(sid.clone())),
+            ]),
+        )
+        .data();
+    assert_eq!(get(&cancelled, "nextDueAt"), &Json::Null);
+    let (status, body) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(status, 200, "{}", body.compact());
+    assert_eq!(list(get(&body, "runs")), &[] as &[Json]);
+    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 1);
+    assert_eq!(w.completions(), 1);
+}
+
+fn age(p: &People, service: Option<&str>, body: &str) -> (u16, Json) {
+    let mut headers = service.map_or_else(Vec::new, |s| {
+        CallSigner::new(s, "svc-agents", SERVICE_SECRET, None)
+            .sign(body, "POST", test_age::PATH, "application/json")
+            .unwrap()
+    });
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = p.door.handle(&Request {
+        method: "POST",
+        url: test_age::PATH,
+        headers: &headers,
+        body,
+    });
+    (res.status, json::parse(&res.body).unwrap())
+}
+
+#[test]
+fn the_test_age_door_ages_a_schedule_and_a_cancelled_one_still_runs_nothing() {
+    let w = world_or_skip!();
+    let closed = w.open();
+    let id = closed.agent(&w, true);
+    let schedule = closed
+        .schedule(&id, "sched:age:1", "repeat", "60", "0.1")
+        .data();
+    let sid = text(&schedule, "id");
+    let body = |subject: &str, id: &str, ms: i64| {
+        Json::obj([
+            ("subject", Json::str(subject)),
+            ("id", Json::str(id)),
+            ("ms", Json::int(ms)),
+        ])
+        .compact()
+    };
+    let (status, res) = age(
+        &closed,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 1000),
+    );
+    assert_eq!(status, 403, "{}", res.compact());
+    assert_eq!(text(&res, "error"), "test_age.door_closed");
+    let p = People {
+        door: w
+            .open()
+            .door
+            .with_test_age(true)
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let next_of = || {
+        w.pg_time(&format!(
+            "(SELECT next_due_at FROM agents.own_agent_schedules WHERE id = '{sid}')"
+        ))
+    };
+    let before = next_of();
+    for (who, code) in [(None, 401), (Some("svc-edge"), 401)] {
+        let (status, res) = age(&p, who, &body("schedule", &sid, 1000));
+        assert_eq!(status, code, "{who:?}: {}", res.compact());
+    }
+    let (status, res) = age(&p, Some("local-test-stack"), &body("invite", &sid, 1000));
+    assert_eq!(status, 400, "{}", res.compact());
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", "00000000-0000-0000-0000-000000000000", 1000),
+    );
+    assert_eq!(status, 404, "{}", res.compact());
+    assert_eq!(next_of(), before, "a refused call ages nothing");
+
+    let (_, first) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&first, "runs")).len(), 1);
+    let (_, idle) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&idle, "runs")), &[] as &[Json]);
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 3_610_000),
+    );
+    assert_eq!(status, 200, "{}", res.compact());
+    assert_eq!(num(&res, "occurrences"), 1);
+    assert_ne!(get(&res, "nextDueAt"), &Json::Null);
+    let (_, due) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(
+        list(get(&due, "runs")),
+        &[Json::str(schedule_run_key(&sid, 2))]
+    );
+
+    p.mutate(
+        USER,
+        "own.schedules.cancel",
+        &Json::obj([
+            ("id", Json::str(id.clone())),
+            ("scheduleId", Json::str(sid.clone())),
+        ]),
+    )
+    .data();
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 3_610_000),
+    );
+    assert_eq!(status, 200, "{}", res.compact());
+    assert_eq!(get(&res, "nextDueAt"), &Json::Null);
+    assert_eq!(num(&res, "occurrences"), 2);
+    let (_, after) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&after, "runs")), &[] as &[Json]);
+    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 2);
 }

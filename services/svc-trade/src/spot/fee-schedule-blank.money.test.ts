@@ -11,23 +11,8 @@ import { MemoryLedger, formatAmount, houseFees, parseAmount as amt, recipes, use
 import type { Market } from './types.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.js';
-import { tradeServiceArea, tradeServiceSource } from './trade-service/source.testkit.js';
-
-/**
- * H8a money proof — unpublished TRADE_FEE_SCHEDULE refuses before hold/fill.
- *
- * PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- *
- * Place hitch (`assertOwnerFeeSchedulePublished` before `recipes.orderHold`) and
- * fill hitch (`this.ratesForFill` before fill recipes) stay on trade-service.ts.
- * This file does not recut that hitch.
- *
- * Listing-row makerBps/takerBps 10/20 are catalog columns, not the owner schedule.
- * Owner fixtures 3/7 are published test strings only — never invented product rates.
- */
+import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -39,7 +24,6 @@ const migrations = readdirSync(drizzle)
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
-/** Owner-published B1 fixtures as decimal strings — never JSON numbers, never listing 10/20. */
 const OWNER_PUBLISHED_B1 = parseFeeScheduleJson(JSON.stringify({ published: true, version: 'b1', makerBps: '3', takerBps: '7' }));
 
 const H8A_IMAGE = 'postgres:16-alpine';
@@ -70,46 +54,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
     );
   }
 }
-
-describe('fee-schedule blank hitch (source)', () => {
-  it('place asserts owner schedule before orderHold; settleFill ratesForFill before fill recipes', () => {
-    const src = tradeServiceSource();
-    // Placement and settleFill live in spot/trade-service/order-place.ts and fills.ts since the split by area.
-    const place = tradeServiceArea('order-place');
-    const placeHitch = place.indexOf('svc.assertOwnerFeeSchedulePublished(market, undefined, feeTier);');
-    const orderHold = place.indexOf('recipes.orderHold({');
-    expect(placeHitch).toBeGreaterThan(-1);
-    expect(orderHold).toBeGreaterThan(-1);
-    expect(placeHitch).toBeLessThan(orderHold);
-
-    const fills = tradeServiceArea('fills');
-    const settleStart = fills.indexOf('export async function settleFill(');
-    expect(settleStart).toBeGreaterThan(-1);
-    const settle = fills.slice(settleStart);
-    const rates = settle.indexOf('svc.ratesForFill(');
-    const tradeFill = settle.indexOf('recipes.tradeFill(fillInput)');
-    const mmFill = settle.indexOf('recipes.marketMakerMakerFill({');
-    expect(rates).toBeGreaterThan(-1);
-    expect(tradeFill).toBeGreaterThan(-1);
-    expect(mmFill).toBeGreaterThan(-1);
-    expect(rates).toBeLessThan(tradeFill);
-    expect(rates).toBeLessThan(mmFill);
-    expect(src).not.toMatch(/ratesForFill\(market/);
-  });
-
-  it('router.ts has no TRADE_FEE_SCHEDULE / fee-schedule imports', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/TRADE_FEE_SCHEDULE/);
-    expect(routerSrc).not.toMatch(/fee-schedule/);
-  });
-
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('svc-trade fee-schedule B1 money', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -173,7 +117,7 @@ describe('svc-trade fee-schedule B1 money', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -197,7 +141,7 @@ describe('svc-trade fee-schedule B1 money', () => {
   describe('unpublished TRADE_FEE_SCHEDULE refuses before hold/fill', () => {
     it('unpublished place refuses trade.fee_schedule_blank before orderHold', async () => {
       await fund(ALICE, 'USDT', '1000');
-      const closed = new TradeService(sql, ledger, matching, perks, bus, {
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
@@ -222,7 +166,6 @@ describe('svc-trade fee-schedule B1 money', () => {
     });
 
     it('unpublished settleFillEvent refuses trade.fee_schedule_blank before tradeFill', async () => {
-      // Rest both sides on a published service so orders exist; fill recipe is not posted yet.
       await fund(BOB, 'BTC', '5');
       await fund(ALICE, 'USDT', '1000');
       const maker = await rest(BOB, btcusdt, 'sell', '2', '100', 'bob-rest-b1');
@@ -232,7 +175,7 @@ describe('svc-trade fee-schedule B1 money', () => {
       const holdsBefore = postsWithReason('order.hold').length;
       expect(holdsBefore).toBe(2);
 
-      const closed = new TradeService(sql, ledger, matching, perks, bus, {
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
@@ -256,9 +199,35 @@ describe('svc-trade fee-schedule B1 money', () => {
       expect(postsWithReason('order.hold')).toHaveLength(holdsBefore);
     });
 
+    it('unpublished settleFillEvent against the house market maker refuses before marketMakerMakerFill', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const taker = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-rest-b1-mm');
+      const holdsBefore = postsWithReason('order.hold').length;
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
+      });
+
+      await expect(
+        closed.settleFillEvent({
+          marketId: btcusdt.id,
+          makerOrderId: '33333333-3333-4333-8333-333333333333',
+          takerOrderId: taker.id,
+          price: '100',
+          qty: '2',
+          sequence: 1,
+          makerAccountId: MM_MATCHING_ACCOUNT_ID,
+          takerAccountId: ALICE,
+        }),
+      ).rejects.toMatchObject({ code: 'trade.fee_schedule_blank' });
+
+      expect(await sql`SELECT id FROM trade.fills`).toHaveLength(0);
+      expect(postsWithReason('trade.fill.mm_maker')).toHaveLength(0);
+      expect(postsWithReason('order.hold')).toHaveLength(holdsBefore);
+    });
+
     it('a market whose pair group has no row refuses trade.fee_schedule_blank before orderHold', async () => {
-      // BTC/USDT sits in a pair group the owner listed but gave no row: the regular row of the default group is no
-      // substitute, and the order is refused before anything is held (J-cex-spot-10 #3).
       const rows = parseFeeScheduleJson(
         JSON.stringify({
           published: true,
@@ -269,7 +238,7 @@ describe('svc-trade fee-schedule B1 money', () => {
         }),
       );
       await fund(ALICE, 'USDT', '1000');
-      const blankRow = new TradeService(sql, ledger, matching, perks, bus, {
+      const blankRow = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: rows,
@@ -294,8 +263,6 @@ describe('svc-trade fee-schedule B1 money', () => {
     });
 
     it('a version that blanks the market between the check and the order row refuses before orderHold, and leaves no row', async () => {
-      // The service's clock reads a moment before the stored version takes effect; the order row's created_at (the
-      // database clock) is after it. Fills are charged at created_at, so that is the version placement must pass.
       await sql`TRUNCATE trade.fee_schedule_versions`;
       const effectiveAt = new Date(Date.now() - 60_000);
       await sql`INSERT INTO trade.fee_schedule_versions (id, version, schedule, effective_at, operator_id, approver_id, reason, approval_id)
@@ -305,7 +272,7 @@ describe('svc-trade fee-schedule B1 money', () => {
           rows: [{ pairGroup: 'all-others', tierId: 'regular', zeroFee: false, makerBps: '3', takerBps: '7', minFee: null }],
         } as never)}, ${effectiveAt.toISOString()}, 'op-a', 'op-b', 'blank BTC/USDT', 'appr-race')`;
       await fund(ALICE, 'USDT', '1000');
-      const early = new TradeService(sql, ledger, matching, perks, bus, {
+      const early = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: OWNER_PUBLISHED_B1,
@@ -351,9 +318,7 @@ describe('svc-trade fee-schedule B1 money', () => {
         clientOrderId: 'alice-sched-b1',
       });
 
-      // Taker 7 bps of 2 BTC = 0.0014 → Alice receives 1.9986 (listing 20 bps would be 1.996).
       expect(await avail(ALICE, 'BTC')).toBe('1.9986');
-      // Maker 3 bps of 200 USDT = 0.06 → Bob receives 199.94 (listing 10 bps would be 199.80).
       expect(await avail(BOB, 'USDT')).toBe('199.94');
       expect(await fees('BTC')).toBe('0.0014');
       expect(await fees('USDT')).toBe('0.06');

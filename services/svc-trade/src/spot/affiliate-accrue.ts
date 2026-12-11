@@ -1,20 +1,8 @@
-/**
- * D26-P1-O2 — trade fill → identity affiliate accrue (producer caller).
- *
- * Accrual never moves value (identity store only). Fill already posted
- * `tradeFill` / `marketMakerMakerFill` into `houseFees('trade')`. This port
- * claims commission rows under owner rate law.
- *
- * MUST NOT fail the fill: rank-perks law is that the fill path settles even
- * when svc-identity is down. 412 `affiliate.accrual.rates_unset` is honest
- * skip, not a retry of the ledger post. Never invent rates.
- */
-
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-export const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
+const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
 
 export type AffiliateFeeLeg = {
   readonly userId: string;
@@ -29,7 +17,6 @@ export interface AffiliateAccruePort {
 
 export class NoopAffiliateAccrue implements AffiliateAccruePort {
   async accrueTradeFee(): Promise<void> {
-    /* tests / stacks without a producer wire */
   }
 }
 
@@ -44,7 +31,6 @@ export type AffiliateLegsAfterFillInput = {
   readonly houseMmUserId: string;
 };
 
-/** One identity fee-event per paying user-side. Skip zero fees and house MM. */
 export function affiliateLegsAfterFill(input: AffiliateLegsAfterFillInput): AffiliateFeeLeg[] {
   const legs: AffiliateFeeLeg[] = [];
   if (input.makerFee > 0n && input.makerUserId !== input.houseMmUserId) {
@@ -66,13 +52,11 @@ export function affiliateLegsAfterFill(input: AffiliateLegsAfterFillInput): Affi
   return legs;
 }
 
-/** Awaited after ledger post; never throws (fill already happened). */
 export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: readonly AffiliateFeeLeg[]): Promise<void> {
   for (const leg of legs) {
     try {
       await port.accrueTradeFee(leg);
     } catch {
-      /* identity down / 5xx / timeout — do not unwind the fill */
     }
   }
 }
@@ -107,7 +91,6 @@ export function createAffiliateAccrueClient(
         signal: AbortSignal.timeout(FETCH_MS),
       });
       if (response.ok) return;
-      // Unpublished owner rates — honest; fill already posted house fees.
       if (response.status === 412) return;
       throw new Error(`affiliate accrue refused (${response.status})`);
     },

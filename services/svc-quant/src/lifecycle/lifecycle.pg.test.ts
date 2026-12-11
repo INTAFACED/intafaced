@@ -7,8 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPostgresLifecycleRepository } from './postgres-repository.js';
 import type { RecordPromotion } from './repository.js';
 
-// AL-lifecycle-01 on Postgres: a decision and its stage row are one write; the same key reads the first answer back;
-// two presses racing under different keys move the stage once; an operator's criterion keeps its audit row.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
 const SCHEMA = `qlife_${process.pid}_${Date.now().toString(36)}`;

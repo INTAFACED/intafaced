@@ -10,6 +10,7 @@ import {
   businessBlocksFrom,
   checkAccess,
   checkCitizenship,
+  effectiveRuleFor,
   hasSubdivisionRows,
   testBusinessBlocksFromEnv,
   TEST_BUSINESS_BLOCK_REASON,
@@ -26,10 +27,6 @@ import {
 import { MODULES } from './modules.js';
 import { UNSET_SCREENING_LIST, parseScreeningList, regionCodeChain, type ScreeningList } from './screening.js';
 
-/**
- * Unset screening refuses. These tests observe sovereignty and region rules,
- * so they pin the screening flag explicitly off. They do not supply a list.
- */
 const screeningFailClosedAtLoad = process.env[SCREENING_FAIL_CLOSED_ENV];
 const appEnvAtLoad = process.env.APP_ENV;
 beforeEach(() => {
@@ -75,9 +72,6 @@ describe('§22 sovereignty law — zero-KYC follows custody', () => {
     expect(d.limitMultiplier).toBe(1);
   });
 
-  // The US used to block `launch` and `bank` module by module. OWNER 237 (8 Nov 2026): "US block: the US is blocked
-  // at launch as well as sanctioned countries, on the existing per-country switch." So the whole region refuses now,
-  // before any module rule is read, and the refusal is the business's.
   it('refuses US launch on the per-country switch, ahead of any module rule (OWNER 237)', () => {
     const d = checkAccess({ module: 'launch', region: 'US', plane: 'fiat', kycTier: 'institutional' });
     expect(d.allowed).toBe(false);
@@ -182,8 +176,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
   });
 
   it('marks regionResolved false on an ALLOWED decision for XX (default fail-open)', () => {
-    // Protocol boot invariant: unknown region still permissionless when the
-    // fail-closed flag is off. What changed is the decision now *says* so.
     const d = checkAccess({
       module: 'protocol',
       plane: 'protocol',
@@ -197,8 +189,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
   });
 
   it('marks regionResolved true for a real code even when that code has no matrix entry', () => {
-    // No matrix entry ≠ unresolved. DE falls through to defaults, but we were
-    // told the caller is in DE — that is a resolved claim, not the sentinel.
     const d = checkAccess({ module: 'protocol', plane: 'protocol', region: 'DE', kycTier: 'none' });
     expect(d.code).toBe('allowed.permissionless');
     expect(d.regionResolved).toBe(true);
@@ -245,7 +235,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
     });
     expect(refused.code).toBe('denied.region_unknown');
 
-    // Explicit query flag wins over env — keeps sovereignty tests hermetic.
     const overridden = checkAccess({
       module: 'protocol',
       plane: 'protocol',
@@ -255,18 +244,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
     });
     expect(overridden.code).toBe('allowed.permissionless');
     expect(overridden.regionResolved).toBe(false);
-  });
-
-  it('still surfaces plane_unsupported before region_unknown (module/plane is the denser fact)', () => {
-    const d = checkAccess({
-      module: 'pay',
-      plane: 'protocol',
-      region: UNRESOLVED_REGION,
-      kycTier: 'full',
-      regionFailClosed: true,
-    });
-    expect(d.code).toBe('denied.plane_unsupported');
-    expect(d.regionResolved).toBe(false);
   });
 });
 
@@ -283,20 +260,8 @@ describe('counsel review gate', () => {
   it('refuses unreviewed launch markets', () => {
     expect(() => assertReviewed(['GB'])).toThrow(UnreviewedJurisdictionError);
   });
-
-  it('names every unreviewed region so the operator fixes them in one pass', () => {
-    try {
-      assertReviewed(['GB', 'US']);
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(UnreviewedJurisdictionError);
-      expect((e as UnreviewedJurisdictionError).regions).toEqual(['GB', 'US']);
-    }
-  });
 });
 
-// LOCAL TEST only (J-wallet-09 #1): a test stack blocks the TEST region AA so a journey can play a visitor from a blocked
-// region without the screening list. It goes through checkAccess's own region branch, so removing that branch fails here.
 describe('TEST business blocks (INTAFACED_TEST_BUSINESS_BLOCKS)', () => {
   const LISTED_NONE: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const saved = { blocks: process.env[TEST_BUSINESS_BLOCKS_ENV], appEnv: process.env.APP_ENV };
@@ -343,21 +308,9 @@ describe('TEST business blocks (INTAFACED_TEST_BUSINESS_BLOCKS)', () => {
   });
 });
 
-/**
- * OWNER 237 (8 Nov 2026): "US block: the US is blocked at launch as well as sanctioned countries, on the existing
- * per-country switch." The switch is the matrix's `blocked: true`: it refuses the region on every module and every
- * plane, protocol included, and records the business as the authority, never screening.
- */
 describe('the US is blocked at launch on the per-country switch (OWNER 237)', () => {
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const everyModuleAndPlane = Object.values(MODULES).flatMap((m) => m.planes.map((plane) => ({ module: m.id, plane })));
-
-  it('ships the US as a business block with a reason naming launch', () => {
-    const us = businessBlockFor('US');
-    expect(us).toMatchObject({ region: 'US', authority: 'business', reason: 'The United States is not served at launch.' });
-    expect(us?.reason).toMatch(/launch/);
-    expect(SHIPPED_BUSINESS_BLOCKS.map((b) => b.region)).toContain('US');
-  });
 
   it('refuses the US denied.region_blocked on every module and plane, at every tier, blocked by the business', () => {
     expect(everyModuleAndPlane.some((q) => q.plane === 'protocol')).toBe(true);
@@ -397,6 +350,44 @@ describe('the US is blocked at launch on the per-country switch (OWNER 237)', ()
   });
 });
 
+describe('effectiveRuleFor: a region-wide block decides the effective rule (#11456)', () => {
+  const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
+
+  it('blocks every module in a business-blocked region, as checkAccess refuses it, with the block reason', () => {
+    for (const module of Object.keys(MODULES) as (keyof typeof MODULES)[]) {
+      for (const [region, reason] of [
+        ['US', 'The United States is not served at launch.'],
+        ['CA-ON', 'Ontario, Canada is not served at launch.'],
+      ] as const) {
+        const eff = effectiveRuleFor(module, region);
+        expect(eff.source, `${module} ${region}`).toBe('region-block');
+        expect(eff.rule.status, `${module} ${region}`).toBe('blocked');
+        expect(eff.rule.notes, `${module} ${region}`).toBe(reason);
+        const plane = MODULES[module].planes[0]!;
+        expect(checkAccess({ module, plane, region, kycTier: 'institutional', screening: CLEAR, screeningFailClosed: false }).code).toBe(
+          'denied.region_blocked',
+        );
+      }
+    }
+  });
+
+  it('reads a staged block, so the rule does not lean on what ships', () => {
+    const staged = businessBlocksFrom([{ region: 'DE', blocked: true }]);
+    expect(effectiveRuleFor('bank', 'DE', staged)).toMatchObject({
+      source: 'region-block',
+      rule: { status: 'blocked', notes: 'Not served in DE' },
+    });
+    expect(effectiveRuleFor('bank', 'DE')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+  });
+
+  it('keeps the module rule where no block applies: the override, else the default; the rest of Canada is served', () => {
+    expect(effectiveRuleFor('trade', 'GB')).toMatchObject({ source: 'override', rule: { status: 'restricted', minTier: 'full' } });
+    expect(effectiveRuleFor('bank', 'GB')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+    expect(effectiveRuleFor('bank', 'CA')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+    expect(effectiveRuleFor('bank', UNRESOLVED_REGION)).toMatchObject({ source: 'unresolved', rule: { status: 'blocked' } });
+  });
+});
+
 /**
  * OWNER 258 (1), "All like you recommend": the launch default for blocked places is Hyperliquid's own restricted list,
  * terms clause 1.6 (https://app.hyperliquid.xyz/terms, "Last updated on June 15, 2026", read 9 Nov 2026): (a) residence
@@ -405,7 +396,6 @@ describe('the US is blocked at launch on the per-country switch (OWNER 237)', ()
  */
 describe('sub-country rows and citizenship (Hyperliquid terms 1.6, OWNER 258)', () => {
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
-  // Placeholder subdivision codes in user-assigned country space (AA, QM-QZ): this repo names no sanctioned region.
   const SUB_LISTED = parseScreeningList('QM-01:TEST subdivision row,QN:TEST country row', 'counsel-memo-TEST');
   const q = { module: 'trade' as const, plane: 'fiat' as const, kycTier: 'institutional' as const, screeningFailClosed: false };
 

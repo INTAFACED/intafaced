@@ -4,7 +4,6 @@ import { usePreferences } from '../../../shared/preferences';
 import { portfolioCopy } from './portfolio-copy';
 import { CONVENTIONS, type Convention } from './portfolio-paths';
 
-/** /wallet/conventions/<id>: one convention the portfolio follows, in plain words, on the reading template. */
 export function ConventionPage({ id }: { id: string }) {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);

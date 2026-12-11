@@ -1,24 +1,7 @@
-//! svc-bank's own refines: the `.refine(...)` checks its TypeScript schemas carry, by the name
-//! `scripts/record-door.mjs` gives each in `door/schemas.json`. Each takes the value zod hands a refine (the part's
-//! parsed output) and answers as the TypeScript function does.
-
 use service_kit::schema::{Refiner, Value};
 
-/// Every refine the schemas name.
-pub const NAMES: [&str; 7] = [
-    "account_profile",
-    "no_control_characters",
-    "note_or_report",
-    "some_nonzero_digit",
-    "calendar_day",
-    "at_most_eight_keys",
-    "two_different_users",
-];
-
-/// The refines, for the kit's zod engine.
 pub struct BankRefines;
 
-/// `BUSINESS_PROFILE` (`account-home/profile.ts`): `business:` and a lowercase uuid.
 fn business_profile(s: &str) -> bool {
     let Some(id) = s.strip_prefix("business:") else {
         return false;
@@ -32,8 +15,6 @@ fn business_profile(s: &str) -> bool {
         })
 }
 
-/// `new Date(`${day}T00:00:00.000Z`)` is a date and its `toISOString().slice(0, 10)` is `day` again: `YYYY-MM-DD` of a
-/// day the calendar has, years 0000 to 9999 (any other year's ISO text is not ten characters).
 fn calendar_day(day: &str) -> bool {
     let b = day.as_bytes();
     if b.len() != 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') {
@@ -64,30 +45,24 @@ fn calendar_day(day: &str) -> bool {
 impl Refiner for BankRefines {
     fn refine(&self, id: &str, value: &Value) -> Result<bool, String> {
         match id {
-            // `value === PERSONAL_PROFILE || BUSINESS_PROFILE.test(value)` (`accountDetails.list`).
             "account_profile" => {
                 Ok(matches!(value, Value::String(s) if s == "personal" || business_profile(s)))
             }
-            // `!/[\u0000-\u001F]/.test(value)`: no control character (a transfer's message, a saved filter's name).
             "no_control_characters" => Ok(match value {
                 Value::String(s) => !s.chars().any(|c| u32::from(c) <= 0x1f),
                 other => !other.js_string().chars().any(|c| u32::from(c) <= 0x1f),
             }),
-            // `value.text !== undefined || value.reportDescription !== undefined` (`activity.note.set`).
             "note_or_report" => Ok(!matches!(value.get("text"), Value::Undefined)
                 || !matches!(value.get("reportDescription"), Value::Undefined)),
-            // `/[1-9]/.test(value)`: an amount that is not zero.
             "some_nonzero_digit" => Ok(value
                 .js_string()
                 .bytes()
                 .any(|c| (b'1'..=b'9').contains(&c))),
             "calendar_day" => Ok(calendar_day(&value.js_string())),
-            // `Object.keys(value).length <= 8`.
             "at_most_eight_keys" => Ok(match value {
                 Value::Object(o) => o.len() <= 8,
                 _ => true,
             }),
-            // `input.fromUserId !== input.toUserId` (`transfers.settleWithdrawal`).
             "two_different_users" => Ok(value.get("fromUserId") != value.get("toUserId")),
             other => Err(format!("no refine named {other}")),
         }

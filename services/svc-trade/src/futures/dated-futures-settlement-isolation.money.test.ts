@@ -1,12 +1,3 @@
-/**
- * Dated futures expiry: one position that cannot be paid must not stop the rest.
- *
- * A winner is paid from the clearing pot (`futuresLossSink`, the account losers pay into). When that pot cannot cover one winner,
- * the post throws. Before this suite's fix the throw escaped the position loop, so every
- * later position in the market (and every later market in the scan) stayed unsettled,
- * and nothing in the market was marked closed. Each position settles on its own now;
- * the one that cannot be paid comes back as a typed refusal and stays open for the next run.
- */
 import {
   MemoryLedger,
   formatAmount,
@@ -15,9 +6,10 @@ import {
   positionCollateralAccount,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { reportDatedSettlement } from './futures-jobs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 import { describe, expect, it } from 'vitest';
 import {
   runDatedFuturesSettlementJob,
@@ -38,7 +30,6 @@ function position(positionId: string, userId: string, side: 'long' | 'short'): D
   return { positionId, userId, side, size: amt('1'), entryPrice: amt('100'), margin: amt('20'), marginAsset: 'USDT' };
 }
 
-/** Alice (long, wins at 110) is listed first; Carol (short, loses) second. The clearing pot is empty. */
 async function seed(ledger: MemoryLedger) {
   await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'alice' }));
   await ledger.post(recipes.futuresMarginLock({ positionId: POS_WIN, userId: ALICE, assetId: 'USDT', amount: amt('20') }));
@@ -46,12 +37,8 @@ async function seed(ledger: MemoryLedger) {
   await ledger.post(recipes.futuresMarginLock({ positionId: POS_LOSS, userId: CAROL, assetId: 'USDT', amount: amt('20') }));
 }
 
-/**
- * Fund the clearing pot the way it fills in production: a loser's deposit, margin
- * lock and realised loss. `futuresRealizeProfit` pays winners from that pot.
- */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -74,7 +61,7 @@ const positions = [position(POS_WIN, ALICE, 'long'), position(POS_LOSS, CAROL, '
 
 describe('dated futures settlement isolates an unpayable winner', () => {
   it('settles the later position and reports the unpayable winner, which stays open', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const closed: string[] = [];
     const result = await runDatedFuturesSettlementJob({
@@ -99,7 +86,7 @@ describe('dated futures settlement isolates an unpayable winner', () => {
   });
 
   it('scan marks each settled position closed even when an earlier one cannot be paid, and moves to the next market', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const closed: string[] = [];
     const results = await runDatedFuturesSettlementScan({
@@ -123,7 +110,7 @@ describe('dated futures settlement isolates an unpayable winner', () => {
   });
 
   it('a retry settles the winner once the pot covers it, without paying twice', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const run = () =>
       runDatedFuturesSettlementJob({ style: 'dated', expiryAt: EXPIRY, now: AFTER, ownerSettlementPrice: '110', positions, ledger });
@@ -137,7 +124,7 @@ describe('dated futures settlement isolates an unpayable winner', () => {
   });
 
   it('the job reports every unsettled position so a stuck winner is not silent', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const results = await runDatedFuturesSettlementScan({
       now: AFTER,

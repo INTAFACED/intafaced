@@ -1,5 +1,5 @@
 // volt-room: /launch/requirements
-import { Tag } from '@intafaced/ui/lit';
+import { Tag, Text } from '@intafaced/ui/lit';
 import { ReadingTemplate, Tabs } from '@intafaced/ui/lit/templates';
 import { launchCopy } from '../launch-copy';
 import { launchDepthCopy } from '../launch-depth-copy';
@@ -7,7 +7,6 @@ import { launchCatalogueCopy } from '../launch-catalogue-copy';
 import { moreRoomRoutesCopy } from '../more-room-routes-copy';
 import { preservePaperHref } from '../trade-context';
 
-/** The Launch room's sections, each at its own address (MoreRoutes' SECTION_TABS). */
 const SECTIONS = [
   { href: '/launch', key: 'catalogue' },
   { href: '/launch/new', key: 'tabJourney' },
@@ -16,10 +15,6 @@ const SECTIONS = [
   { href: '/launch/mine', key: 'tabParticipation' },
 ] as const;
 
-/**
- * /launch/requirements on the reading template: what launching an asset needs, and why none of it can start here. It
- * shows no account data, so it opens signed out too. The Launch room's sections are links to their own addresses.
- */
 export function LaunchRequirementsRoom({ paper }: { paper: boolean }) {
   const { t } = launchCopy.useCopy();
   const depth = launchDepthCopy.useCopy();
@@ -31,7 +26,7 @@ export function LaunchRequirementsRoom({ paper }: { paper: boolean }) {
         title={routes.t('launchRequirements')}
         description={t('scope')}
         state={{ kind: 'ready' }}
-        meta={
+        section={
           <Tabs
             label={depth.t('sections')}
             current={preservePaperHref('/launch/requirements', paper)}
@@ -47,17 +42,12 @@ export function LaunchRequirementsRoom({ paper }: { paper: boolean }) {
   );
 }
 
-/**
- * No customer launch/participation contract is mounted. Keep each required capability explicit; Market access listings
- * do not fulfil asset listing. `orders`: the participation side's words (/uc/innovation/myorders).
- */
 export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
   const { Copy, t, languageFor, directionFor } = launchCopy.useCopy();
   return (
     <div lang={languageFor('launchUnavailable')} dir={directionFor('launchUnavailable')}>
       <Tabs
         label={t('nav')}
-        // Neither link is the page this is drawn on: the overview and participation are their own addresses.
         current=""
         items={[
           { label: t('overview'), href: '/launch' },
@@ -65,9 +55,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
         ]}
       />
       <section>
-        <h2>
+        <Text as="h2" variant="heading">
           <Copy k={orders ? 'ordersUnavailable' : 'launchUnavailable'} />
-        </h2>
+        </Text>
         <p>
           <Copy k={orders ? 'ordersBody' : 'launchBody'} />
         </p>
@@ -75,9 +65,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
           <Copy k="support" />
         </a>
         <section>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="required" />
-          </h3>
+          </Text>
           <dl className="lt-kv">
             {(['issuance', 'listing', 'sale'] as const).map((key) => (
               <div key={key}>
@@ -93,9 +83,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
               </div>
             ))}
           </dl>
-          <h4>
+          <Text as="h4" variant="label">
             <Copy k="details" />
-          </h4>
+          </Text>
           <p>
             <Copy k="detailsBody" />
           </p>
@@ -103,9 +93,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
       </section>
       <aside>
         <section>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k={orders ? 'returnTitle' : 'history'} />
-          </h3>
+          </Text>
           <p>
             <Copy k={orders ? 'returnBody' : 'historyBody'} />
           </p>
@@ -114,9 +104,9 @@ export function LaunchRequirements({ orders = false }: { orders?: boolean }) {
           </a>
         </section>
         <section>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="market" />
-          </h3>
+          </Text>
           <p>
             <Copy k="marketBody" />
           </p>

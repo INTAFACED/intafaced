@@ -1,9 +1,3 @@
-/**
- * `trade.bots.recurring.*`: the recurring buy of a basket on the person's own venue account (J-copy-bots-otc-16;
- * recurring-buys.ts). Every door is a record (`@intafaced/contracts/trade-recurring-procedures`). Refusals keep their typed
- * code on `data.cause.code`. With the user-venue door off there is no recurring buy, and every door answers 503
- * `trade.recurring_unavailable`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
@@ -61,7 +55,11 @@ export function recurringRouter(recurring: RecurringBuys | null | undefined) {
       ({ ctx, input }) => call((r) => r.submitPermission(ctx.principal, input)),
       refusalOf,
     ),
-    get: mountRecord(RECURRING_GET, ({ ctx, input }) => call((r) => r.get(ctx.principal, input.ruleId)), refusalOf),
+    get: mountRecord(
+      RECURRING_GET,
+      ({ ctx, input }) => call((r) => r.get(ctx.principal, input.ruleId, { prepare: input.prepare === true })),
+      refusalOf,
+    ),
     list: mountRecord(RECURRING_LIST, ({ ctx }) => call(async (r) => [...(await r.list(ctx.principal))]), refusalOf),
     update: mountRecord(RECURRING_UPDATE, ({ ctx, input }) => call((r) => r.update(ctx.principal, input)), refusalOf),
     terminate: mountRecord(RECURRING_TERMINATE, ({ ctx, input }) => call((r) => r.terminate(ctx.principal, input.ruleId)), refusalOf),

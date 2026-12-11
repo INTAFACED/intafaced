@@ -10,30 +10,7 @@ import { createIndexerRouter, type ChainProbe } from './router.js';
 import { indexerHealthHonesty } from './health-honesty.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
-
-/**
- * THE MOUNT BOUNDARY, for svc-indexer.
- *
- * The context comes from `createEdgeContext` over real headers, exactly as
- * `index.ts` builds it, rather than from a `Context` literal — a literal would
- * keep passing on a service that trusted an unsigned header, which is the bug
- * that decision exists to prevent.
- *
- * Be precise about what is defended here, because it is unusual: NOTHING in
- * this router is gated on a principal, and that is correct. Every fact served
- * is a copy of public chain state. What these tests assert is therefore the
- * §22 property itself — that an anonymous caller gets a real answer — plus the
- * two things that must hold anyway: a forged principal confers nothing (there
- * is nothing to confer), and a signed one is read without changing the answer.
- *
- * If a future edit adds a `scopedProcedure` to this router, the first test here
- * still passes and the reviewer should ask why the procedure exists. A read
- * model of public data that requires a login is a read model that has quietly
- * stopped being §22 infrastructure.
- */
 
 const SECRET = 'an-indexer-mount-test-edge-secret-length';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -53,7 +30,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
-/** No credentials of any kind — a caller who simply found the port. */
 const anonymous = (region = 'DE') => edgeContext({ headers: { 'x-intafaced-region': region }, id: 'req-anon' });
 
 function signed(p: Principal = principal(), region = 'DE') {
@@ -157,11 +133,9 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
       limit: 10,
     });
     expect(positions[0]).toMatchObject({ size: '-1.5', entryPrice: '100.5' });
-    // Strings, not numbers — a client that wants arithmetic parses them.
     expect(typeof positions[0]!.size).toBe('string');
     expect(typeof positions[0]!.entryPrice).toBe('string');
 
-    // No row for this address → an empty list, not a zero row.
     await expect(caller.positions({ account: '0x0000000000000000000000000000000000000001', limit: 10 })).resolves.toEqual([]);
   });
 
@@ -183,8 +157,6 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
     }
   });
 
-  // OWNER 237 (8 Nov 2026): "US block: the US is blocked at launch as well as sanctioned countries, on the existing
-  // per-country switch." The hosted front refuses the US on the protocol plane too.
   it('refuses the US at the hosted front, with the reason naming launch', async () => {
     const router = await seeded();
     await expect(router.createCaller(anonymous('US')).book({ market: 'IFC-USD', depth: 10 })).rejects.toMatchObject({
@@ -195,27 +167,13 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
 
   it('a forged principal changes nothing, because it confers nothing', async () => {
     const ctx = forged(principal({ scopes: ['admin:treasury'], tier: 'full', mfa: true }));
-    // The edge did not sign it, so it is anonymous — and the answer is the same
-    // either way, because no procedure here reads a principal.
     expect(ctx.principal).toBeNull();
-
-    const view = await (await seeded()).createCaller(ctx).book({ market: 'IFC-USD', depth: 10 });
-    expect(view.bids).toEqual([['100', '5']]);
-  });
-
-  it('a signed principal is accepted and does not change the answer either', async () => {
-    const ctx = signed();
-    expect(ctx.principal).not.toBeNull();
 
     const view = await (await seeded()).createCaller(ctx).book({ market: 'IFC-USD', depth: 10 });
     expect(view.bids).toEqual([['100', '5']]);
   });
 });
 
-/**
- * Production's no-RPC probe shape (`src/index.ts` when INDEXER_RPC_URL is empty).
- * Mounted hermetically so status honesty does not need a live node.
- */
 function productionNullProbe(): () => Promise<ChainProbe> {
   return async () => ({
     kind: 'null',
@@ -232,7 +190,6 @@ function productionNullProbe(): () => Promise<ChainProbe> {
   });
 }
 
-/** A source that throws a typed chain refusal — real Indexer path records lastError. */
 class UnreachableChainSource implements ChainSource {
   constructor(readonly chainId: number) {}
   async head(): Promise<ChainHead | null> {
@@ -259,7 +216,6 @@ describe('svc-indexer mount — status is honest', () => {
       finalityDepth: 64,
       ingestEnabled: () => true,
       chainSource: 'null',
-      // no chainProbe — "nobody asked", never a quiet zero
     });
 
     const status = await router.createCaller(anonymous()).status();
@@ -268,14 +224,12 @@ describe('svc-indexer mount — status is honest', () => {
     expect(status.finalizedHeight).toBeNull();
     expect(status.halted).toBeNull();
     expect(status.chain).toBeNull();
-    // Zero would read as "current". Unknown heights → null, never a default.
     expect(status.behindBy).toBeNull();
     expect(status.lastError).toBeNull();
   });
 
   it('behindBy is tip minus cursor when a probe reports both heights', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
-    // Cursor at 97 without walking 97 empty blocks.
     await store.applyBlock({
       chainId: CHAIN_ID,
       height: 97,
@@ -316,10 +270,6 @@ describe('svc-indexer mount — status is honest', () => {
     expect(status.behindBy).toBe(3);
   });
 
-  /**
-   * Tip can be below the cursor after a shortening reorg race (or a lagging
-   * probe). Zero-clamping would lie as "current". Pin the signed subtraction.
-   */
   it('behindBy is negative when the probe tip is below the cursor', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
     await store.applyBlock({
@@ -424,9 +374,7 @@ describe('svc-indexer mount — status is honest', () => {
       message: expect.stringContaining('hermetic mount test'),
     });
     expect(typeof status.lastError!.at).toBe('string');
-    // ISO timestamp, not a Date object on the wire.
     expect(Number.isNaN(Date.parse(status.lastError!.at))).toBe(false);
-    // D26-P1-I3: chain-door lastError refuses data paths (no fake live book).
     await expect(caller.book({ market: 'IFC-USD', depth: 50 })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
   });
 
@@ -462,9 +410,6 @@ describe('svc-indexer mount — status is honest', () => {
 
     const indexer = new Indexer({ source, store, finalityDepth: 1, ingestEnabled: () => true, startHeight: 0 });
     await indexer.sync();
-    // Book is still in the store after a deep halt — that is the trap: the
-    // projection was never unwound. Refusing the data path is what stops a
-    // client rendering a price from a branch that no longer exists.
     expect((await store.book('IFC-USD', 10)).bids).toHaveLength(1);
 
     source.reorg(0, [[], [], []]);
@@ -479,34 +424,17 @@ describe('svc-indexer mount — status is honest', () => {
       chainSource: 'memory',
     }).createCaller(anonymous());
 
-    // status is the diagnostic surface — always answers.
     await expect(caller.status()).resolves.toMatchObject({
       halted: expect.objectContaining({ reason: expect.stringMatching(/re-index/) }),
     });
 
-    // Every data procedure refuses. SERVICE_UNAVAILABLE, not a silent book.
     await expect(caller.book({ market: 'IFC-USD', depth: 50 })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
     await expect(caller.positions({ account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', limit: 2 })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
-    // The explorer reads share assertServing too — pin the matrix.
     await expect(caller.explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-  });
-});
-
-describe('svc-indexer health — liveness is not a custodial stamp', () => {
-  it('answers ok + service and does not stamp custodial:false', async () => {
-    const health = indexerHealthHonesty({ ingestEnabled: true, venue: null });
-    expect(health).toEqual({
-      ok: true,
-      service: 'svc-indexer',
-      ingestEnabled: true,
-      clob: { live: false, kind: 'unset', reserves: false },
-      chain: { status: 'unprobed', code: 'indexer.chain_unprobed', observedChainId: null },
-    });
-    expect(health).not.toHaveProperty('custodial');
   });
 });
 

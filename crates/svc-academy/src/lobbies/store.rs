@@ -1,12 +1,3 @@
-//! The lobbies' part of `AcademyService` (`academy-service.ts`, Rooms and Sessions) and of `AcademyCustomerStore`
-//! (`learning/customer-store.ts`: the caller's seats, upcoming sessions and calendar), over the same SQL against the
-//! `academy` schema.
-//!
-//! Each method takes its checks in the TypeScript's order: an owner value checked before the first query refuses
-//! even when the database is down, and one checked after it does not. Values go out as postgres.js read them:
-//! timestamps at millisecond precision (`floor(epoch * 1000)`), numeric as a decimal string scaled to an `Amount`,
-//! `count(*)` as text read as a number, jsonb as parsed JSON in JavaScript's key order.
-
 use postgres::types::ToSql;
 use postgres::{IsolationLevel, Row};
 use service_kit::json::{self, Json};
@@ -23,7 +14,6 @@ use crate::lobbies::seat::{self, Access, RoomTerms, Seat, SeatRequest};
 use crate::lobbies::{calendar, spine};
 use crate::ports::{Ports, StreamCredential};
 
-/// A room (`RoomRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Room {
     pub id: String,
@@ -36,7 +26,6 @@ pub struct Room {
     pub host_id: String,
 }
 
-/// A session (`SessionRecord`): `scene` is the stored jsonb as read, `scene_fingerprint` that of its readable form.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Session {
     pub id: String,
@@ -52,7 +41,6 @@ pub struct Session {
     pub scene_fingerprint: String,
 }
 
-/// `CallerSeat`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallerSeat {
     pub session_id: String,
@@ -60,14 +48,12 @@ pub struct CallerSeat {
     pub role: String,
 }
 
-/// `UpcomingSession`: a session the caller is seated in, as the wire carries it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Upcoming {
     pub session: Session,
     pub role: String,
 }
 
-/// A room to open (`createRoom`'s input, `minStake` already an amount).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewRoom {
     pub host_id: String,
@@ -113,7 +99,6 @@ fn to_room(row: &Row) -> Result<Room, Refusal> {
     })
 }
 
-/// jsonb as postgres.js hands it over: `JSON.parse` of its text.
 fn jsonb(text: &str) -> Result<Value, Refusal> {
     json::parse(text)
         .map(|j| Value::from_json(&j))
@@ -123,7 +108,6 @@ fn jsonb(text: &str) -> Result<Value, Refusal> {
 fn to_session(row: &Row) -> Result<Session, Refusal> {
     let text: String = get(row, "scene")?;
     let stored = jsonb(&text)?;
-    // `SessionRow`'s `scene: z.record(z.string(), z.unknown())`.
     if !matches!(stored, Value::Object(_)) {
         return Err(broken("session scene is not an object"));
     }
@@ -148,8 +132,6 @@ fn academy(message: impl Into<String>, code: &str) -> Refusal {
     Refusal::Academy(AcademyError::new(message, code))
 }
 
-/// `assertSqlListLimit` (`sql-list-limit.ts`) and `assertCustomerListLimit` (`learning/limits.ts`): a finite number
-/// at least 1 once floored, cut to 200.
 pub fn list_limit(limit: &Value, code: &str, label: &str) -> Result<i64, Refusal> {
     let unset = || {
         academy(
@@ -170,7 +152,6 @@ pub fn list_limit(limit: &Value, code: &str, label: &str) -> Result<i64, Refusal
     Ok(if n >= 200.0 { 200 } else { n as i64 })
 }
 
-/// `assertPublishedMaxRoomCapacity`: the owner's lobby ceiling, an integer in 1..=100000, or `room_capacity_unset`.
 pub fn published_max_room_capacity(max: Option<&Json>) -> Result<i64, Refusal> {
     match max {
         Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 1.0 && *n <= 100_000.0 => Ok(*n as i64),
@@ -181,20 +162,16 @@ pub fn published_max_room_capacity(max: Option<&Json>) -> Result<i64, Refusal> {
     }
 }
 
-/// The lobbies over one store and the service's ports.
 pub struct Lobbies<'a> {
     pub store: &'a Store,
     pub ports: &'a Ports,
-    /// `options.maxRoomCapacity` (`ACADEMY_MAX_ROOM_CAPACITY`).
     pub max_room_capacity: Option<&'a Json>,
-    /// `new Date()` for this call.
     pub now: Instant,
 }
 
 type Params<'p> = [&'p (dyn ToSql + Sync)];
 
 impl Lobbies<'_> {
-    /// A method is entered: a service that refuses every method (the replay's) refuses here, before any check.
     pub fn enter(&self) -> Result<(), Refusal> {
         match self.store {
             Store::Refuses(r) => Err(r.clone()),
@@ -218,9 +195,6 @@ impl Lobbies<'_> {
         })
     }
 
-    // ── Rooms ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    /// `createRoom`: host rights first, then the owner's ceiling, then the stake gate's threshold, then the insert.
     pub fn create_room(&self, input: &NewRoom) -> Result<Room, Refusal> {
         self.enter()?;
         self.assert_may_host(&input.host_id)?;
@@ -280,7 +254,6 @@ impl Lobbies<'_> {
         }
     }
 
-    /// `listRooms`: the limit is checked before the query.
     pub fn list_rooms(&self, kind: Option<&str>, limit: &Value) -> Result<Vec<Room>, Refusal> {
         self.enter()?;
         let limit = list_limit(limit, "academy.rooms_list_limit_unset", "Rooms")?;
@@ -299,7 +272,6 @@ impl Lobbies<'_> {
         rows.iter().map(to_room).collect()
     }
 
-    /// `invite`: the host's call; a repeat replaces the expiry.
     pub fn invite(
         &self,
         room_id: &str,
@@ -320,7 +292,6 @@ impl Lobbies<'_> {
         Ok(())
     }
 
-    /// `pinLesson`: the host's call, a catalogue lesson only; a repeat keeps its first place.
     pub fn pin_lesson(&self, room_id: &str, host_id: &str, item_slug: &str) -> Result<(), Refusal> {
         self.enter()?;
         let room = self.room(room_id)?;
@@ -342,7 +313,6 @@ impl Lobbies<'_> {
         Ok(())
     }
 
-    /// `unpinLesson`: the host's call; unpinning one not pinned changes nothing.
     pub fn unpin_lesson(
         &self,
         room_id: &str,
@@ -359,8 +329,6 @@ impl Lobbies<'_> {
         Ok(())
     }
 
-    /// `pinnedLessons`: in the order pinned, paged by the spine's size; a pin whose lesson left the catalogue is not
-    /// shown.
     pub fn pinned_lessons(&self, room_id: &str) -> Result<Vec<&'static spine::Summary>, Refusal> {
         self.enter()?;
         let size = i64::try_from(spine::size()).unwrap_or(i64::MAX);
@@ -379,8 +347,6 @@ impl Lobbies<'_> {
         }
         Ok(out)
     }
-
-    // ── Sessions ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     pub fn schedule_session(
         &self,
@@ -421,7 +387,6 @@ impl Lobbies<'_> {
         }
     }
 
-    /// `listSessions({ roomId, limit })`: the limit is checked before the query.
     pub fn list_sessions(
         &self,
         room_id: Option<&str>,
@@ -443,8 +408,6 @@ impl Lobbies<'_> {
         rows.iter().map(to_session).collect()
     }
 
-    /// `startSession`: the stream room is opened before the conditional update; a call that loses the update did not
-    /// start the session, closes the room it opened unless the stored live session keeps that same room, and refuses.
     pub fn start_session(&self, session_id: &str, host_id: &str) -> Result<Session, Refusal> {
         self.enter()?;
         let session = self.session(session_id)?;
@@ -461,7 +424,6 @@ impl Lobbies<'_> {
         } else {
             None
         };
-        // `streamRoom ? this.stream.id : null`: an empty room name is no room.
         let opened = stream_room.as_deref().filter(|r| !r.is_empty());
         let provider = opened.map(|_| stream.id().to_owned());
         let rows = self.query(
@@ -490,8 +452,6 @@ impl Lobbies<'_> {
         }
     }
 
-    /// `endSession`: the terminal state and every live seat's leaving are written in one transaction before the
-    /// provider's room is deleted; a retry re-drives the delete without changing the terminal state.
     pub fn end_session(
         &self,
         session_id: &str,
@@ -531,15 +491,12 @@ impl Lobbies<'_> {
         Ok(terminal)
     }
 
-    /// `occupancy`: live attendees, a `COUNT(*)`.
     pub fn occupancy(&self, session_id: &str) -> Result<i64, Refusal> {
         self.enter()?;
         let rows = self.query(OCCUPANCY, &[&session_id])?;
         count(rows.first())
     }
 
-    /// `join`: the stake and the invitation are read before the lock; under the session row's lock the session is
-    /// checked live again, the seats counted and the seat decided, then granted.
     pub fn join(&self, session_id: &str, user_id: &str) -> Result<&'static str, Refusal> {
         self.enter()?;
         let now = self.now;
@@ -628,7 +585,6 @@ impl Lobbies<'_> {
         }
     }
 
-    /// `leave`.
     pub fn leave(&self, session_id: &str, user_id: &str) -> Result<(), Refusal> {
         self.enter()?;
         self.execute(
@@ -639,7 +595,6 @@ impl Lobbies<'_> {
         Ok(())
     }
 
-    /// `streamCredential`: only for a live session carrying a stream, only to a caller seated in it.
     pub fn stream_credential(
         &self,
         session_id: &str,
@@ -675,8 +630,6 @@ impl Lobbies<'_> {
             .credential(&session.id, &stream_room, user_id, &role)
     }
 
-    /// `updateScene`: the host writes the whole scene, held to the concurrent-edit policy; an unreadable stored scene
-    /// counts as the empty one.
     pub fn update_scene(
         &self,
         session_id: &str,
@@ -716,9 +669,6 @@ impl Lobbies<'_> {
         Ok(stored)
     }
 
-    // ── The caller's seats (`AcademyCustomerStore`) ───────────────────────────────────────────────────────────────
-
-    /// `callerLiveSeats`: newest seat first.
     pub fn caller_live_seats(&self, user_id: &str) -> Result<Vec<CallerSeat>, Refusal> {
         self.enter()?;
         let rows = self.query(
@@ -740,7 +690,6 @@ impl Lobbies<'_> {
             .collect()
     }
 
-    /// `myUpcomingSessions`: the limit is checked before the query.
     pub fn my_upcoming_sessions(
         &self,
         user_id: &str,
@@ -767,7 +716,6 @@ impl Lobbies<'_> {
         )?;
         rows.iter()
             .map(|r| {
-                // `sceneOf`: no row check; a scene that is not an object goes out as `{}`.
                 let text: String = get(r, "scene")?;
                 let raw = jsonb(&text)?;
                 let readable = scene::readable_or_empty(&raw);
@@ -795,7 +743,6 @@ impl Lobbies<'_> {
             .collect()
     }
 
-    /// `sessionCalendar`: only for a session the caller is seated in.
     pub fn session_calendar(&self, user_id: &str, session_id: &str) -> Result<String, Refusal> {
         self.enter()?;
         let rows = self.query(
@@ -822,8 +769,6 @@ impl Lobbies<'_> {
         ))
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
-
     fn live_invite(
         &self,
         room_id: &str,
@@ -843,7 +788,6 @@ impl Lobbies<'_> {
         }
     }
 
-    /// `assertMayHost`: asked once, on `createRoom`; an unreadable perk table refuses (the port fails closed).
     fn assert_may_host(&self, user_id: &str) -> Result<(), Refusal> {
         let perks = self.ports.host_rights.perks_of(user_id)?;
         if may_host(&perks) {
@@ -860,14 +804,12 @@ impl Lobbies<'_> {
 const OCCUPANCY: &str = "SELECT COUNT(*)::text AS count FROM academy.session_attendees \
      WHERE session_id = $1::text::uuid AND left_at IS NULL";
 
-/// `Number(rows[0]?.count ?? '0')`.
 fn count(row: Option<&Row>) -> Result<i64, Refusal> {
     let Some(row) = row else { return Ok(0) };
     let text: String = get(row, "count")?;
     text.parse().map_err(|_| broken(format!("count {text}")))
 }
 
-/// `assertHost`.
 pub fn assert_host(owner_id: &str, caller_id: &str, what: &str) -> Result<(), Refusal> {
     if owner_id == caller_id {
         Ok(())

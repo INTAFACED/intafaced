@@ -2,15 +2,10 @@ import type { ApiResult } from '../../../../../shared/api';
 import { registerRefusals } from '../../refusal';
 import { applicationCopy } from './application-copy';
 
-/**
- * A file sent as base64 can be refused by an HTTP body limit (413) before svc-pay reads its upload rules. That
- * answer carries no `pay.*` code, so the upload calls give it this one and the screen says the file is too large.
- */
-export const KYB_BODY_TOO_LARGE = 'portal.kyb_body_too_large';
+const KYB_BODY_TOO_LARGE = 'portal.kyb_body_too_large';
 export const sizedOut = <T>(result: ApiResult<T>): ApiResult<T> =>
   !result.ok && result.status === 413 ? { ...result, code: KYB_BODY_TOO_LARGE } : result;
 
-/** Plain words for the refusals the business application can meet. The codes never reach the screen. */
 registerRefusals({
   'pay.kyb_requirements_unset': () => applicationCopy.t('rTypeUnset'),
   'pay.kyb_country_not_served': () => applicationCopy.t('rCountry'),

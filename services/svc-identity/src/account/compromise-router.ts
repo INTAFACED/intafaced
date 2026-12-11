@@ -1,8 +1,3 @@
-/**
- * `account.compromised.*` (I-signin-sessions-28, J-identity-13 #3 to #5): the person's own compromised-account case.
- * Shapes and refusals: `@intafaced/contracts/identity-compromise`. Customer sessions only; an API key or sub-account
- * is refused. The case moves no money.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, type AuthService } from '../auth/auth-service.js';
 import { factorActor } from '../auth/factor-gate.js';
@@ -30,15 +25,14 @@ function toTrpc(err: unknown): never {
 
 export function createCompromiseRouter(auth: AuthService, privilegedUserIds: readonly string[]) {
   return router({
-    /** Ends every session and key, freezes the account and opens one case; again while it is open, the same case. */
     start: mountRecord(
       IDENTITY_ACCOUNT_COMPROMISED_START,
       async ({ ctx, input }) => {
         try {
           const opened = await auth.startCompromise({
+            ...input,
             userId: ctx.principal.userId,
             actor: factorActor(ctx.principal, privilegedUserIds),
-            password: input.password,
           });
           return { caseId: opened.caseId, openedAt: opened.openedAt.toISOString(), changed: opened.changed };
         } catch (err) {

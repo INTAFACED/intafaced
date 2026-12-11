@@ -1,7 +1,3 @@
-//! A control's schedule in UTC (`ledger/reconciliation-schedule.ts`): its period, the period's bounds around an instant,
-//! when the control falls due in a period, and a past run's read instant (its as-of minus a margin of seconds). Weeks are
-//! ISO (Monday starts the week); months are calendar months. Instants are milliseconds, as `Date` holds them.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 use service_kit::time::{civil_from_days, days_from_civil, days_in_month};
@@ -10,14 +6,10 @@ use super::{ASOF_INVALID, ControlError, MARGIN_UNSET};
 
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 86_400_000;
-/// `SCALE`: the ledger's 18 places (one second, as the margin parses).
 const SCALE: i128 = Amount::ONE.scaled();
-/// `MS_DIVISOR`: one millisecond is a thousandth of the scale.
 const MS_DIVISOR: i128 = SCALE / 1000;
-/// `MAX_MARGIN_SECONDS`: a margin past a year is refused.
 const MAX_MARGIN_SECONDS: i128 = 366 * 24 * 60 * 60;
 
-/// `ReconciliationSchedule`, as its schema leaves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Schedule {
     Hourly {
@@ -39,7 +31,6 @@ pub enum Schedule {
     },
 }
 
-/// `ReconciliationPeriod`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Period {
     Hour,
@@ -58,7 +49,6 @@ impl Period {
         }
     }
 
-    /// The stored column's word; none for a word the enum does not hold.
     pub fn from_word(word: &str) -> Option<Period> {
         Some(match word {
             "hour" => Period::Hour,
@@ -71,7 +61,6 @@ impl Period {
 }
 
 impl Schedule {
-    /// A schedule its schema has parsed: every field a whole number in range.
     pub fn from_parsed(j: &Json) -> Option<Schedule> {
         #[expect(
             clippy::cast_possible_truncation,
@@ -103,7 +92,6 @@ impl Schedule {
         })
     }
 
-    /// `periodForSchedule`.
     pub fn period(self) -> Period {
         match self {
             Schedule::Hourly { .. } => Period::Hour,
@@ -114,27 +102,22 @@ impl Schedule {
     }
 }
 
-/// A period's half-open bounds, in milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bounds {
     pub start: i64,
     pub end: i64,
 }
 
-/// The UTC day number and the milliseconds into it.
 fn day_of(at: i64) -> (i64, i64) {
     (at.div_euclid(DAY_MS), at.rem_euclid(DAY_MS))
 }
 
-/// `utcIsoWeekStart`: Monday 00:00 UTC of the ISO week that holds `at`.
 pub fn iso_week_start(at: i64) -> i64 {
     let (days, _) = day_of(at);
-    // 1970-01-01 was a Thursday: day 0 is weekday 4, Monday 1 to Sunday 7.
     let weekday = (days + 3).rem_euclid(7) + 1;
     (days - (weekday - 1)) * DAY_MS
 }
 
-/// `periodBounds(period, at)`.
 pub fn period_bounds(period: Period, at: i64) -> Bounds {
     let (days, into) = day_of(at);
     match period {
@@ -171,8 +154,6 @@ pub fn period_bounds(period: Period, at: i64) -> Bounds {
     }
 }
 
-/// `dueInstant(schedule, periodStart)`: when the control falls due in the period that starts here; none when a monthly
-/// day does not exist that month (31 February), which is no run and no zero.
 pub fn due_instant(schedule: Schedule, period_start: i64) -> Option<i64> {
     let minutes = |m: i64| m * 60_000;
     match schedule {
@@ -193,15 +174,12 @@ pub fn due_instant(schedule: Schedule, period_start: i64) -> Option<i64> {
     }
 }
 
-/// `marginMillis(margin)`: a decimal number of seconds as milliseconds, below one truncated. A blank, a non-number, a
-/// negative or more than a year is `ops.control_margin_unset`.
 pub fn margin_millis(margin: &str) -> Result<i64, ControlError> {
     let unset = || ControlError::code(MARGIN_UNSET);
     let t = service_kit::schema::js_trim(margin);
     if t.is_empty() {
         return Err(unset());
     }
-    // The margin is seconds parsed at the ledger's 18 places, not money: its scaled integer is what is divided.
     let scaled = parse_amount(t).map_err(|_| unset())?.scaled();
     if scaled < 0 || scaled / SCALE > MAX_MARGIN_SECONDS {
         return Err(unset());
@@ -209,12 +187,10 @@ pub fn margin_millis(margin: &str) -> Result<i64, ControlError> {
     i64::try_from(scaled / MS_DIVISOR).map_err(|_| unset())
 }
 
-/// `readInstant(asOf, margin)`: the as-of less the margin.
 pub fn read_instant(as_of: i64, margin: &str) -> Result<i64, ControlError> {
     Ok(as_of - margin_millis(margin)?)
 }
 
-/// `assertNotFuture(asOf, now)`.
 pub fn assert_not_future(as_of: i64, now: i64) -> Result<(), ControlError> {
     if as_of > now {
         return Err(ControlError::code(ASOF_INVALID));
@@ -238,7 +214,7 @@ mod tests {
 
     #[test]
     fn periods_are_utc_hours_days_iso_weeks_and_calendar_months() {
-        let t = at("2026-03-04T05:06:07.008Z"); // a Wednesday
+        let t = at("2026-03-04T05:06:07.008Z");
         let b = period_bounds(Period::Hour, t);
         assert_eq!(
             (iso(b.start), iso(b.end)),
@@ -250,7 +226,6 @@ mod tests {
         let b = period_bounds(Period::IsoWeek, t);
         assert_eq!(iso(b.start), "2026-03-02T00:00:00.000Z");
         assert_eq!(iso(b.end), "2026-03-09T00:00:00.000Z");
-        // A Sunday belongs to the week that began the Monday before.
         assert_eq!(
             iso(iso_week_start(at("2026-03-08T23:59:59.999Z"))),
             "2026-03-02T00:00:00.000Z"

@@ -30,12 +30,6 @@ import {
 import { ENROLMENT_COPY, type EnrolmentReply, type EnrolmentView, type MailView, type ReportsView } from './enrolment-model';
 import { IDENTITY_LEARNER_CARD_LOOKUP } from '@intafaced/contracts/identity-learner-card-procedures';
 
-/**
- * Staff enrolment, invitations, course email and learner exports (J-academy-15), as the signed-in operator. Addresses
- * and handles are resolved to accounts one by one through identity's exact lookup (audited there); svc-academy records
- * the operator from their own token with the reason, and refuses by name. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage: 'svc-academy did not accept your session. These pages need the Academy operator permission (admin:read).',
@@ -49,7 +43,6 @@ function enrolmentRefusal(code: string | null, status: number, uncertain = false
 
 const readCard = parseWith(identityLearnerCardResultSchema);
 
-/** The account a whole email or handle names, through identity's exact lookup: its id, null when none, or why not known. */
 async function accountOf(ctx: FounderCallContext, term: string): Promise<{ userId: string | null } | { failed: RefusalView }> {
   const value = term.trim();
   const input = value.startsWith('@') ? { handle: value.slice(1) } : value.includes('@') ? { email: value } : { handle: value };
@@ -59,8 +52,7 @@ async function accountOf(ctx: FounderCallContext, term: string): Promise<{ userI
   return { failed: why.reply.ok ? enrolmentRefusal(null, 502, true) : why.reply };
 }
 
-/** One per line, trimmed, blank lines left out. */
-export const linesOf = (text: unknown) =>
+const linesOf = (text: unknown) =>
   typeof text === 'string'
     ? text
         .split(/\r?\n/)
@@ -140,7 +132,6 @@ export async function loadReports(ctx: FounderCallContext): Promise<ReportsView>
   return { tasks: partFrom(tasks, (d) => d, ACADEMY), tags: partFrom(tags, (d) => d, ACADEMY), asOf: new Date().toISOString() };
 }
 
-/** A finished export's file, as svc-academy stored it, or why it cannot be served. */
 export async function reportFile(ctx: FounderCallContext, id: string) {
   const result = await founderRecordCall(ctx, ACADEMY_ADMIN_REPORT_FILE, { id });
   return result.kind === 'ok' ? { ok: true as const, file: result.data } : failure(result);
@@ -149,7 +140,6 @@ export async function reportFile(ctx: FounderCallContext, id: string) {
 type Body = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** One change from the console, by its `op`. */
 export async function changeEnrolment(ctx: FounderCallContext, body: Body): Promise<{ status: number; reply: EnrolmentReply }> {
   switch (body.op) {
     case 'bulkEnrol': {
@@ -157,7 +147,6 @@ export async function changeEnrolment(ctx: FounderCallContext, body: Body): Prom
       if (addresses.length === 0) return incomplete('Paste at least one address, one per line.');
       const rows: Array<{ address: string; userId: string | null }> = [];
       for (const address of addresses) {
-        // Only a whole address is looked up; anything else is sent as typed, so svc-academy names it.
         if (!address.includes('@')) {
           rows.push({ address, userId: null });
           continue;

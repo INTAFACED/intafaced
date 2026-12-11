@@ -1,7 +1,3 @@
-/**
- * RC-identity-01 (J-identity-01 step 8): a new custodial order needs a proved
- * email. Refused before any hold; cancel stays open; identity down fails closed.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +13,7 @@ import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } 
 import { TEST_MAX_LEVERAGE_AMOUNT } from '../futures/initial-margin.test-harness.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubEmailProof, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -58,7 +55,7 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
     const ledger = new MemoryLedger();
     const matching = new StubMatching();
     const emailProof = new StubEmailProof();
-    const trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -67,6 +64,7 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
       convertSpreadBps: 25,
       convertQuoteTtlMs: 60_000,
       marketSlippageCapBps: 200,
+      botVerification: { mode: 'off' },
       emailProof,
     });
     const market: Market = await trade.listMarket({
@@ -104,7 +102,6 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
     expect(await db.sql`SELECT id FROM trade.orders`).toHaveLength(0);
     expect(emailProof.lookedUp).toEqual([ALICE]);
 
-    // No cache: the next request reads identity again.
     emailProof.missing.delete(ALICE);
     const placed = await trade.placeOrder(alice, order('ep-1'));
     expect(placed.status).toBe('open');
@@ -187,7 +184,7 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
     marks.set({ marketId: MARKET, price: '50000', quality: 'mid', asOfMs: now.getTime() });
     const emailProof = new StubEmailProof();
     emailProof.missing.add(ALICE);
-    const positions = new PositionService(db.sql, ledger, {
+    const positions = new PositionService(db.sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -207,7 +204,7 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
 
   it('a production service with no email-proof source refuses every new live order', async () => {
     const { ledger, matching, order } = await setup();
-    const bare = new ProductionTradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const bare = new ProductionTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       accountAdmission: readyTestAdmission(),

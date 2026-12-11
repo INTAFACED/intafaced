@@ -6,7 +6,8 @@ import { isVerifyFirst, type ApiResult } from '../../shared/api';
 import { VerifyFirstNote } from '../../shared/verify-first';
 import type { Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, ReviewDialog as Dialog, StateBlock, Amount, StatusTag } from '@intafaced/ui';
+import { Button, StateBlock, Amount, StatusTag } from '@intafaced/ui/lit';
+import { Dialog } from '@intafaced/ui/lit/templates';
 import { EmptyState } from './ui-kit';
 import type { MoneyKind } from './portal/access/money-step';
 import { StepUpNote } from './portal/access/step-up';
@@ -40,7 +41,7 @@ function Failure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: 
   );
 }
 
-export function PayFailure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
+function PayFailure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const { requestedLocale } = payCopy.useCopy();
   const authored = payAuthoredMessage(result);
   return (
@@ -116,12 +117,10 @@ export function PayPagination({
   setLimit,
   fetched = count,
 }: {
-  /** Rows shown on screen. */
   count: number;
   limit: number;
   max?: number;
   setLimit: (limit: number) => void;
-  /** Rows the read returned, when the screen shows fewer (a client-side filter such as "your offers"). A full read means more may exist. */
   fetched?: number;
 }) {
   const full = fetched === limit;
@@ -132,7 +131,7 @@ export function PayPagination({
         {full ? payCopy.t('moreRecordsMayExist') : ''}
       </p>
       {full && limit < max && (
-        <Button variant="secondary" onClick={() => setLimit(max)}>
+        <Button tone="secondary" onClick={() => setLimit(max)}>
           <PayCopy k="showRecords" params={{ max }} />
         </Button>
       )}
@@ -156,7 +155,7 @@ export function PayDetails({ values }: { values: [string, ReactNode, string?][] 
     </dl>
   );
 }
-export function PayAmount({ value, unit, label }: { value: string; unit: string; label: string }) {
+function PayAmount({ value, unit, label }: { value: string; unit: string; label: string }) {
   const viewport = useRef<HTMLSpanElement>(null);
   const digits = useRef<HTMLSpanElement>(null);
   const overflows = useOverflows(viewport, digits, value);
@@ -232,7 +231,6 @@ export function Status({ value }: { value: string }) {
     />
   );
 }
-/** `refreshed`: the page already shows the new state itself, so it does not tell the person to refresh. */
 function MutationResult({ result, title, refreshed = false }: { result: ApiResult<unknown> | null; title: string; refreshed?: boolean }) {
   if (!result) return null;
   return result.ok ? (
@@ -264,20 +262,15 @@ export function ReviewedAction<T>({
   disabled?: boolean;
   disabledReason?: string;
   variant?: 'primary' | 'secondary' | 'sell';
-  /**
-   * Money leaving the account. Opening the action first asks "Confirm it's you" (a passkey or an authenticator code);
-   * the review opens once that is done. If the confirmation runs out before the send, the person confirms again and the
-   * same `perform` runs once more, so the same request id goes out. See `portal/access/step-up-store.ts`.
-   */
   stepUp?: MoneyKind;
-  /** The review's own confirm stays off until the person has done what the review asks (a checklist, for example). */
   ready?: boolean;
   notReadyReason?: string;
 }) {
   const { opened, busy, result, unknown, open, close, confirm } = useReviewedAction({ perform, onConfirmed, disabled, stepUp, ready });
+  const tone = variant === 'sell' ? 'down' : variant;
   return (
     <div className="pay-action" title={disabled ? disabledReason : undefined}>
-      <Button variant={variant} disabled={disabled || busy || unknown} onClick={open}>
+      <Button tone={tone} disabled={disabled || busy || unknown} onClick={open}>
         {title}
       </Button>
       <MutationResult result={result} title={title} refreshed={Boolean(onConfirmed)} />
@@ -289,7 +282,7 @@ export function ReviewedAction<T>({
             {stepUp && <StepUpNote kind={stepUp} />}
             <MutationResult result={result} title={title} refreshed={Boolean(onConfirmed)} />
             {!ready && notReadyReason ? <p className="lt-muted">{notReadyReason}</p> : null}
-            <Button variant={variant} disabled={!ready || busy || unknown} onClick={() => void confirm()}>
+            <Button tone={tone} disabled={!ready || busy || unknown} onClick={() => void confirm()}>
               {busy ? payCopy.t('waitingForConfirmation') : title}
             </Button>
           </div>

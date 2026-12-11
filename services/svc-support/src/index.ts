@@ -42,12 +42,13 @@ import { SupportService } from './support-service.js';
 import { PostgresSupportStore } from './store.js';
 import { createSupportRouter } from './router.js';
 import { SqlCheckBook, VerificationChecks } from './verification-checks.js';
-import { createReadOwners, ReadGrants, SqlReadGrantBook } from './read-grants.js';
+import { createReadOwners, createVenueLinksClient, createVenueWithdrawalsClient, ReadGrants, SqlReadGrantBook } from './read-grants.js';
 import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageGuestLink } from './test-age-door.js';
 
-// §9 — register the TracerProvider before the first span is created.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -57,10 +58,7 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-support — tickets + KB + operator queue (ops.support).
- * Durable Postgres store. No ledger. No balances.
- */
+const testAgeDoor = testAgeDoorOpen(process.env);
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
@@ -72,10 +70,6 @@ await sql`SELECT 1 FROM support.tickets LIMIT 1`.catch(() => {
   throw new Error('support schema is missing — run migrations before starting svc-support');
 });
 
-// Migration 0001 is checked separately from 0000. A desk booting on 0000 alone
-// would serve tickets and silently record no history — the audit trail would be
-// permanently empty and nothing would say why, which is the failure mode this
-// whole slice exists to remove.
 await sql`SELECT 1 FROM support.ticket_events LIMIT 1`.catch(() => {
   throw new Error('support.ticket_events is missing — apply migration 0001 before starting svc-support');
 });
@@ -146,13 +140,6 @@ await sql`SELECT 1 FROM support.rating_requests LIMIT 1`.catch(() => {
   throw new Error('support.rating_requests is missing — apply migration 0021 before starting svc-support');
 });
 
-/**
- * `ownedStreams: ['support']` — this process creates `INTAFACED_SUPPORT`. The one subject
- * on it says a request was resolved, so svc-notify can ask the customer to rate it. The bus
- * is connected on first need and again on each sweep until it answers: a bus that cannot be
- * reached leaves the asks pending in `support.rating_requests`, the desk still serves, and
- * they go out once it is back, with no restart.
- */
 let bus: JetStreamEventBus | null = null;
 let connecting: Promise<JetStreamEventBus | null> | null = null;
 const connectBus = (): Promise<JetStreamEventBus | null> => {
@@ -180,22 +167,16 @@ const ratingRequests = new RatingRequestOutbox(new SqlRatingRequestBook(sql), as
 });
 
 const store = new PostgresSupportStore(sql);
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the outgoing reads on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-support');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
-// Account state is READ from svc-identity per request, never cached here.
 const accounts = createAccountStateClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
-// Order status is READ from svc-trade per request. Unset TRADE_URL stays unknown.
 const orders = env.TRADE_URL ? createTicketOrderClient(env.TRADE_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : new DarkTicketOrderSource();
-// Both adapters stay blank unless a LOCAL-TEST name is set, and that is refused outside dev and test (attach then refuses).
 const testAttachments = openLocalTestAttachments({
   appEnv: process.env.APP_ENV,
   store: env.SUPPORT_ATTACHMENT_STORE,
   scanner: env.SUPPORT_MALWARE_SCANNER,
   scanDelayMs: env.SUPPORT_LOCAL_TEST_SCAN_DELAY_MS,
 });
-// Third argument is the attachment desk; its size and type limits come from the owner's settings. Staff is fourth, orders fifth, then the blank-by-default staff heartbeat window.
-// One staff book and one group book, shared by the desk and its routing (SP-routing-01).
 const staffBook = new SqlStaffBook(sql);
 const groupBook = new SqlGroupBook(sql);
 const support = new SupportService(
@@ -227,7 +208,6 @@ const support = new SupportService(
   env.SUPPORT_FRAUD_GROUP ?? null,
   env.SUPPORT_CUSTOMER_SEES ?? null,
 );
-// Guest requests (SP-tickets-01): mail goes through svc-notify's guest verification door on svc-support's own secret.
 const guests = new GuestRequests(
   sql,
   support,
@@ -250,8 +230,6 @@ const routing = new DeskRouting(
   env.SUPPORT_ROUTING_SWEEP_SECONDS ?? null,
 );
 const contactBook = new SqlContactBook(sql);
-// Live chat (SP-chat-01): the profile type is read from svc-identity per chat; claims are signed with a key derived from
-// the internal secret, which never leaves this process.
 const chat = new SupportChat(
   new SqlChatBook(sql),
   support,
@@ -269,24 +247,28 @@ const chat = new SupportChat(
   },
   async () => (await contactBook.get()).chatHours,
   undefined,
-  // Continue by email (chat-email.ts): identity mails the customer's own proved address. Blank answers vendor.email.
   env.SUPPORT_CHAT_EMAIL === 'identity' ? createIdentityChatMail(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : NO_CHAT_MAIL,
 );
 const loop = createTicketKbLoopObserver();
-// A request's links to the customer's own records (J-support-public-20 #1): svc-trade says whose an order is, svc-pay whose
-// a withdrawal or deposit is. An owner with no URL leaves its links refused as unverifiable.
 const linkBook = new SqlLinkBook(sql);
 const checkBook = new SqlCheckBook(sql);
+const venueWithdrawals =
+  env.LEDGER_CUSTODY_LAYER === 'off'
+    ? createVenueWithdrawalsClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
+    : undefined;
 const links = new TicketLinks(
   linkBook,
   support,
   env.TRADE_URL ? orders : null,
   env.PAY_URL ? createPayOwnershipClient(env.PAY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : null,
+  undefined,
+  env.LEDGER_CUSTODY_LAYER === 'off' ? (venueWithdrawals ?? (async () => null)) : null,
+  env.LEDGER_CUSTODY_LAYER === 'off'
+    ? (createVenueLinksClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }) ?? (async () => null))
+    : null,
 );
 support.useRecoveryLinks(() => links.recoveryTickets());
 support.useResponseTargets(new SqlResponseTargetBook(sql));
-// A customer's alerts and layouts for a ticket (J-charts-desk-19 #1): read per lookup from svc-notify and svc-identity on
-// svc-support's own credentials. No notify address or secret leaves the alerts unwired, and the lookup says so.
 support.useChartsSources({
   alerts: createNotifyChartsClient({ notifyUrl: env.NOTIFY_URL, secret: env.NOTIFY_SUPPORT_SERVICE_SECRET, s2s: s2sKey }),
   layouts: createIdentityLayoutsClient({ identityUrl: env.IDENTITY_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
@@ -299,7 +281,7 @@ const appRouter = createSupportRouter(
   contactBook,
   attachmentSettings,
   new SqlSurveyBook(sql, undefined, env.SUPPORT_SURVEY_CAP ?? null),
-  createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET),
+  createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey),
   new SqlHelpCentreBook(sql),
   new SqlKbLibraryBook(sql),
   new RequestForms(new SqlFormsStore(sql), { forms: env.SUPPORT_FORM_CAP ?? null, fields: env.SUPPORT_FIELD_CAP ?? null }),
@@ -307,37 +289,34 @@ const appRouter = createSupportRouter(
   new KbAuthoring(store, new SqlKbReviewBook(sql)),
   guests,
   env.SUPPORT_KB_SEGMENT_CAP ?? null,
-  // Checks the customer can confirm: no owner serves the desk a check door yet (svc-identity, svc-trade, svc-pay), so none
-  // is wired and every check refuses naming its owner. The reads open on the customer's own grant (`reads`, below).
   new VerificationChecks(checkBook, support, env.SUPPORT_VERIFICATION_ATTEMPTS ?? null),
   officialChannelsFromEnv(env.SUPPORT_OFFICIAL_CHANNELS),
-  // Complaints and bereavement reports (BK-safe-03): the deadline limit is the owner's; blank reads "not set".
   new SafetyCases(
     new SqlSafetyBook(sql),
     support,
     env.SUPPORT_COMPLAINT_RESPONSE_DAYS ?? null,
     undefined,
-    // A scam report's transfer is checked with svc-bank (J-bank-18 #3); unset BANK_URL leaves every report unchecked.
     createBankScamTransferClient({ bankUrl: env.BANK_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-    // The owner's money-mule policy (J-bank-18 #3); blank reads "not published".
     env.SUPPORT_MULE_POLICY ?? null,
   ),
   chat,
   routing,
-  // Withdrawal freezes (J-support-public-20 #7): svc-identity records each one.
   new WithdrawalFreezes(support, createIdentityWithdrawalFreezeClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)),
   links,
-  // The customer's grant for support to read (J-support-public-20 #2): svc-trade answers the balance, svc-pay where each
-  // linked withdrawal goes. An owner with no URL leaves its read refused, naming it.
   new ReadGrants({
     book: new SqlReadGrantBook(sql),
     support,
     linkedWithdrawals: async (ticketId) =>
       (await linkBook.list(ticketId)).filter((link) => link.kind === 'withdrawal').map((link) => link.recordId),
-    owners: createReadOwners({ tradeUrl: env.TRADE_URL, payUrl: env.PAY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
+    owners: createReadOwners({
+      tradeUrl: env.TRADE_URL,
+      payUrl: env.PAY_URL,
+      internalSecret: env.INTERNAL_SERVICE_SECRET,
+      s2s: s2sKey,
+      venueWithdrawals,
+    }),
     audit: (row) => checkBook.audit(row),
   }),
-  // Account freezes (J-support-public-20 #7): svc-identity records each one and announces it to revoke agent permissions.
   new AccountFreezes(support, createIdentityAccountFreezeClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)),
 );
 const edgeContext = createEdgeContext({
@@ -353,16 +332,20 @@ const app = await createSupportHttpApp({
   identitySecret: env.INTERNAL_SERVICE_SECRET,
   loop,
   logLevel: env.LOG_LEVEL,
+  testAge: {
+    open: testAgeDoor,
+    internalSecret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
+    subjects: { guest_link: ageGuestLink(sql) },
+  },
 });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info({ port: env.HTTP_PORT }, 'svc-support ready');
 
-// Publish asks a crash or a bus outage left pending: once now, then each minute.
 const sweep = (): void => void ratingRequests.flush().catch((err: unknown) => app.log.warn({ err }, 'rating request sweep failed'));
 sweep();
 const sweepTimer = setInterval(sweep, 60_000);
-// Guest addresses past the owner's retention are erased, here and in svc-notify: once now, then each hour.
 const eraseGuests = (): void => {
   void guests.eraseDue().catch((err: unknown) => app.log.warn({ err }, 'guest erase sweep failed'));
   void chat.eraseDue().catch((err: unknown) => app.log.warn({ err }, 'chat enquiry erase sweep failed'));
@@ -371,9 +354,7 @@ eraseGuests();
 const guestTimer = setInterval(eraseGuests, 3_600_000);
 guestTimer.unref();
 sweepTimer.unref();
-// The routing worker's sweep re-selects waiting requests by state, at the owner's interval; blank runs none.
 if (env.SUPPORT_ROUTING_SWEEP_SECONDS) {
-  // One sweep at a time: a pass still running when the next tick comes is not joined by a second one.
   let sweeping = false;
   const routingTimer = setInterval(() => {
     if (sweeping) return;
@@ -388,7 +369,6 @@ if (env.SUPPORT_ROUTING_SWEEP_SECONDS) {
   routingTimer.unref();
 }
 
-// Held attachments: scanned again only when the owner has set both the interval and the batch. Blank runs no pass.
 let rescanTimer: NodeJS.Timeout | null = null;
 if (env.SUPPORT_ATTACHMENT_RESCAN_SECONDS && env.SUPPORT_ATTACHMENT_RESCAN_BATCH) {
   const batch = env.SUPPORT_ATTACHMENT_RESCAN_BATCH;

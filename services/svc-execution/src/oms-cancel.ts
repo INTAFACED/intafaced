@@ -1,10 +1,3 @@
-/**
- * OMS cancel door — cancel by client order id on an injected venue fn.
- *
- * TradeAdapter.cancelOrder is client-id first (a pending order has no venue id).
- * Does not invent a canceled status: if the venue still says open/filled, that
- * result is returned. Missing injection or throw is `cancel_failed`.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueOrder } from '@intafaced/venue-contracts';
 import { venueOrderToExecution } from './oms-trade-submit.js';
@@ -18,12 +11,11 @@ export type OmsCancelInput = {
   readonly clientOrderId: string;
   readonly kind?: VenueKind;
   readonly cancelByVenue?: Readonly<Record<string, OmsCancelFn>>;
-  /** Optional EMS reconciliation sink for a previously unknown child. */
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsCancelOk = { readonly ok: true; readonly order: VenueOrder };
-export type OmsCancelRefuse =
+type OmsCancelOk = { readonly ok: true; readonly order: VenueOrder };
+type OmsCancelRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'cancel_failed'; readonly detail: string };
 
@@ -69,7 +61,6 @@ export async function cancelOmsOrder(input: OmsCancelInput): Promise<OmsCancelRe
     };
   }
 
-  // Read the retained row after the remote await: another observation may have completed this child.
   const evidence = input.emsStore?.get(clientOrderId);
   if (evidence && !matchesRetainedSliceIntent(evidence, order)) {
     return { ok: false, reason: 'cancel_failed', detail: 'venue observation does not match the retained slice intent' };
@@ -107,7 +98,6 @@ export async function cancelOmsOrder(input: OmsCancelInput): Promise<OmsCancelRe
         recordedAtMs: Date.now(),
       });
     } catch {
-      // Preserve the retained row when the venue response cannot provide valid execution evidence.
     }
   }
 

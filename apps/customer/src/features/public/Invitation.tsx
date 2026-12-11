@@ -1,5 +1,8 @@
 // volt-room: /invite
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useEventListener, useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { useFocusStep } from '../../shared/focus-step';
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -12,7 +15,7 @@ import { invitationCopy as copy } from './invitation-copy';
 import { inviteTimeText } from './invite-time';
 import { usePreferences } from '../../shared/preferences';
 import { ReferrerChange } from './ReferrerChange';
-import { useShareVisit } from './share-visit';
+import { useShareVisit } from '../../shared/share-visit';
 import {
   currentReferrerFor,
   finishInvitation,
@@ -29,7 +32,13 @@ import {
   type ReferralRefusal,
 } from './invitation-guards';
 import { callAs } from '../../shared/api';
-import { IDENTITY_AFFILIATES_MY_REFERRER, IDENTITY_AFFILIATES_ATTACH_WINDOW } from '@intafaced/contracts/identity-affiliates-procedures';
+import {
+  IDENTITY_AFFILIATES_MY_REFERRER,
+  IDENTITY_AFFILIATES_ATTACH_WINDOW,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+} from '@intafaced/contracts/identity-affiliates-procedures';
+import { Stamp } from '../../shared/Stamp';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Context = { client: ApiClient; owner: string | null; token: string | null; url: string; generation: number };
 type Original = Context & { owner: string; capability: string };
@@ -54,7 +63,6 @@ const REFUSAL_COPY = {
   'referral.attach_window_closed': 'refusalWindowClosed',
   'referral.attach_window_unset': 'refusalWindowNotSet',
 } as const satisfies Record<ReferralRefusal, string>;
-/** A share tag's named refusals (RC-campaigns-06); anything else reads as a plain refusal with its code. */
 const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnknown' | 'tagOff' | 'tagBusy'> = {
   'share.tag_invalid': 'tagInvalid',
   'share.revoked': 'tagRevoked',
@@ -64,7 +72,6 @@ const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnkn
   'share.rate_unset': 'tagOff',
   'share.rate_limited': 'tagBusy',
 };
-/** A link that could not attach for these reasons can still be asked for through a reviewed change (J-campaigns-05 #5). */
 const REVIEWABLE = new Set<string>(['referral.attach_window_closed', 'referral.attach_window_unset', 'referral.already_set']);
 
 export function Invitation() {
@@ -73,7 +80,6 @@ export function Invitation() {
   const { t, languageFor } = copy.useCopy();
   const search = new URLSearchParams(location.search);
   const tag = search.get('token') ? null : search.get('tag');
-  // A signed share tag counts its visit first; its link then works as a `?token=` link does (J-campaigns-05 #2).
   const visit = useShareVisit(api, tag);
   const capability = search.get('token') ?? (visit.status === 'ready' ? visit.data.token : null);
   const parsed = z.string().guid().safeParse(capability);
@@ -83,11 +89,9 @@ export function Invitation() {
   if (version.current.client !== api || version.current.owner !== userId || version.current.token !== token || version.current.url !== url)
     version.current = { client: api, owner: userId, token, url, generation: version.current.generation + 1 };
   const context = version.current;
-  const current = useRef(context),
-    privateContext = useRef(context),
-    mounted = useRef(true);
+  const current = useRef(context);
+  const mounted = useMounted();
   current.current = context;
-  const privateVisible = privateContext.current === context;
   const original = useRef<Original | null>(null),
     running = useRef<Original | null>(null);
   const sendAbort = useRef<AbortController | null>(null),
@@ -109,6 +113,12 @@ export function Invitation() {
     owner: userId,
     value: userId ? readInvitations(userId) : emptyJournal,
   }));
+  const [privateContext, setPrivateContext] = useState(context);
+  const privateVisible = privateContext === context;
+  if (!privateVisible) {
+    setPrivateContext(context);
+    discardPrivate();
+  }
   const sameContext = (captured: Context) =>
     mounted.current && current.current === captured && location.href === captured.url && captured.client.canWrite();
   const sameActor = (intent: Original) =>
@@ -164,46 +174,28 @@ export function Invitation() {
     const owner = current.current.owner;
     setStored({ owner, value: owner ? readInvitations(owner) : emptyJournal });
   }
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const departed = () => {
-      const previous = version.current;
-      if (previous.url === location.href) return;
-      // Observe each departure before React can batch an A→B→A URL into A.
-      const next = { ...previous, url: location.href, generation: previous.generation + 1 };
-      version.current = next;
-      current.current = next;
-      discardPrivate();
-      invalidateNavigation((value) => value + 1);
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      mounted.current = false;
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-      sendAbort.current?.abort();
-      readAbort.current?.abort();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    privateContext.current = context;
+  function departed() {
+    const previous = version.current;
+    if (previous.url === location.href) return;
+    const next = { ...previous, url: location.href, generation: previous.generation + 1 };
+    version.current = next;
+    current.current = next;
     discardPrivate();
-  }, [context]);
-  useEffect(() => {
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === invitationKey(userId) || event.key === null))
-        setStored({ owner: userId, value: readInvitations(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => window.removeEventListener('storage', changed);
-  }, [userId]);
-  useEffect(() => {
-    if (visibleReview) reviewHeading.current?.focus();
-  }, [visibleReview]);
-  useEffect(() => {
-    if (!busy && (visibleReceipts.length || unknowns.length || problem)) outcomeHeading.current?.focus();
-  }, [busy, receipts, problem, stored]);
+    invalidateNavigation((value) => value + 1);
+  }
+  useEventListener(window, 'popstate', departed);
+  useEventListener(window, 'hashchange', departed);
+  useLeave(() => {
+    sendAbort.current?.abort();
+    readAbort.current?.abort();
+  });
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === invitationKey(userId) || event.key === null)) setStored({ owner: userId, value: readInvitations(userId) });
+  });
+  useFocusStep([visibleReview], () => (visibleReview ? reviewHeading.current : null));
+  useFocusStep([busy, receipts, problem, stored], () =>
+    !busy && (visibleReceipts.length || unknowns.length || problem) ? outcomeHeading.current : null,
+  );
 
   function sync(owner: string) {
     if (mounted.current && current.current.owner === owner) setStored({ owner, value: readInvitations(owner) });
@@ -281,7 +273,7 @@ export function Invitation() {
           finishInvitation(record);
           return;
         }
-        const answer = await intent.client.mutate('identity', 'affiliates.shareHits', { token: intent.capability }, invitationReply, {
+        const answer = await callAs(intent.client, IDENTITY_AFFILIATES_SHARE_HITS, { token: intent.capability }, invitationReply, {
           signal: controller.signal,
         });
         if (!same(intent)) return;
@@ -351,7 +343,9 @@ export function Invitation() {
           <div>
             <dt>{t('started')}</dt>
             <dd lang="zxx">
-              <time dateTime={record.createdAt}>{record.createdAt}</time>
+              <time dateTime={record.createdAt}>
+                <Stamp at={record.createdAt} />
+              </time>
             </dd>
           </div>
           <div>
@@ -401,7 +395,7 @@ export function Invitation() {
         <section data-testid="invitation__card" className="lt-stack" role="alert">
           <h2>{t(SHARE_REFUSAL_TITLE[visit.failure.code ?? ''] ?? 'tagRefused')}</h2>
           <p className="lt-hint">{t('tagRefusedBody')}</p>
-          {visit.failure.code && <p lang="zxx">{visit.failure.code}</p>}
+          {visit.failure.code && <RefusalReference code={visit.failure.code} />}
         </section>
       )}
       {tag && visit.status === 'ready' && (
@@ -515,7 +509,7 @@ export function Invitation() {
           <FailureNote result={unknownFailure} />
           {unknownFailure.code && (
             <p lang="zxx">
-              HTTP {unknownFailure.status} · {unknownFailure.code}
+              HTTP {unknownFailure.status} · <RefusalReference code={unknownFailure.code} />
             </p>
           )}
         </div>
@@ -531,7 +525,7 @@ export function Invitation() {
             <div>
               <p lang="und">{receipt.answer.message}</p>
               <p lang="zxx">
-                HTTP {receipt.answer.status} · {receipt.answer.code}
+                HTTP {receipt.answer.status} · <RefusalReference code={receipt.answer.code} />
               </p>
             </div>
           )}
@@ -596,7 +590,9 @@ export function Invitation() {
                   <div>
                     <dt>{t('attributedAt')}</dt>
                     <dd lang="zxx">
-                      <time dateTime={visibleRead.data.attributedAt}>{visibleRead.data.attributedAt}</time>
+                      <time dateTime={visibleRead.data.attributedAt}>
+                        <Stamp at={visibleRead.data.attributedAt} />
+                      </time>
                     </dd>
                   </div>
                 </dl>
@@ -627,7 +623,6 @@ export function Invitation() {
   );
 }
 
-/** How long this account may still attach a referrer through a link, as the service measures it (J-campaigns-05 #4-#5). */
 function AttachWindowNote() {
   const { api } = useSession();
   const { t, requestedLocale } = copy.useCopy();

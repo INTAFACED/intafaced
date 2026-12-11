@@ -1,40 +1,12 @@
 #!/usr/bin/env node
-/**
- * DEAD CODE: no change adds a file or an export that nothing uses (project-state#2848).
- *
- * An agent copies the nearest example, and dead code reads as live. knip (configured in knip.jsonc) lists every file no
- * entry reaches and every export no other file imports, across every workspace. What it lists on main today is
- * tooling/ci/dead-code-baseline.json, which may only shrink: a finding missing from it fails and is named with its fix.
- * A baseline row knip no longer finds is printed for deletion (`--write` deletes it) and never fails: a fix never fails
- * the build.
- *
- * It also holds KEEPERS, the modules a dead-code sweep must never remove: before this gate the reachability scan held
- * them, and a missing keeper fails here.
- *
- * Usage (from the repo root):
- *   node tooling/ci/dead-code.mjs           run knip, compare with the baseline, exit 1 on a new finding
- *   node tooling/ci/dead-code.mjs --write   also delete the baseline rows knip no longer finds (never adds one)
- *   node tooling/ci/dead-code.mjs --cache   knip keeps its cache in node_modules/.cache/knip (the pre-push run, 4 to 8 s
- *                                           warm against 25 to 45 s cold on the box, 23 Nov); CI runs without it. A new
- *                                           finding is judged again on a fresh cache before it fails: knip's cache keeps a
- *                                           file's resolved imports while the file is unchanged, so an import whose target
- *                                           came back after a checkout reads as unresolved and its exports as dead
- *                                           (LoanDetail.tsx's two, checking out 55f82e29a after 5660af1ae, 23 Nov)
- * Its test, dead-code.test.mjs, plants each fault.
- */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const BASELINE = 'tooling/ci/dead-code-baseline.json';
 export const CONFIG = 'knip.jsonc';
 
-/**
- * KEEPERS: each imports a live source and asserts against it. The agent money-tool deny lists they once guarded are held
- * in Rust now (`crates/svc-agents/tests/money_deny.rs`). A sweep by filename pattern (`*-honesty.ts`) would take them.
- * To retire one, delete its line here in the same PR and say why in the body.
- */
 export const KEEPERS = [
   'packages/config/src/fiat-currency-honesty.ts',
   'packages/config/src/module-id-honesty.ts',
@@ -44,7 +16,6 @@ export const KEEPERS = [
   'services/svc-notify/src/channels/refusal-code-honesty.ts',
 ];
 
-/** knip's JSON report as findings: `file` for a dead file, `file#name` for a dead export, sorted. */
 export function findingsOf(report) {
   const out = new Set();
   for (const issue of report.issues ?? []) {
@@ -54,14 +25,12 @@ export function findingsOf(report) {
   return [...out].sort();
 }
 
-/** What changed against the baseline: `added` fails, `gone` is printed for deletion. */
 export function compare(found, baseline) {
   const known = new Set(baseline);
   const now = new Set(found);
   return { added: found.filter((f) => !known.has(f)), gone: baseline.filter((b) => !now.has(b)) };
 }
 
-/** One line per new finding, with its fix. */
 export function explain(finding) {
   const [file, name] = finding.split('#');
   if (!name)
@@ -69,20 +38,121 @@ export function explain(finding) {
   return `${file}: export ${name} is imported by no other file. Drop \`export\` if this file uses it, else delete it.`;
 }
 
-function runKnip(root, cache = false) {
+export function runKnip(root, workspaces = []) {
   const bin = join(root, 'node_modules', 'knip', 'bin', 'knip.js');
   if (!existsSync(bin)) throw new Error(`knip is not installed at ${bin}: run pnpm install.`);
-  const args = [bin, '--include', 'files,exports', '--reporter', 'json', '--no-progress', '--no-exit-code', ...(cache ? ['--cache'] : [])];
+  const args = [bin, '--include', 'files,exports', '--reporter', 'json', '--no-progress', '--no-exit-code'];
+  for (const w of workspaces) args.push('--workspace', w);
   const run = spawnSync(process.execPath, args, {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   });
-  // A plugin that cannot load its config drops that workspace's entries, so every file behind them would read as dead.
   if (run.status !== 0 || /\bERROR\b/.test(run.stderr)) {
     throw new Error(`knip did not finish cleanly (exit ${run.status}):\n${run.stderr.trim()}`);
   }
   return JSON.parse(run.stdout);
+}
+
+export const WHOLE_REPO = ['knip.jsonc', 'package.json', 'pnpm-workspace.yaml'];
+
+function workspaceManifests(root) {
+  const out = new Map();
+  for (const top of ['apps', 'services', 'packages', 'tooling', 'sites']) {
+    if (!existsSync(join(root, top))) continue;
+    for (const d of readdirSync(join(root, top)))
+      if (existsSync(join(root, top, d, 'package.json')))
+        out.set(`${top}/${d}`, JSON.parse(readFileSync(join(root, top, d, 'package.json'), 'utf8')));
+  }
+  return out;
+}
+
+export function readBy(chosen, manifests) {
+  const dirOf = new Map([...manifests].map(([dir, m]) => [m.name, dir]));
+  const kinds = ['peerDependencies', 'devDependencies', 'optionalDependencies', 'dependencies'];
+  const deps = (dir) =>
+    kinds.flatMap((k) => Object.keys(manifests.get(dir)?.[k] ?? {})).flatMap((n) => (dirOf.has(n) ? [dirOf.get(n)] : []));
+  const first = new Set([...chosen, '.']);
+  const read = [...first];
+  for (let i = 0; i < read.length; i++) for (const d of deps(read[i])) if (!read.includes(d)) read.push(d);
+  for (const dir of manifests.keys()) if (deps(dir).some((d) => first.has(d))) read.push(dir);
+  return new Set(read);
+}
+
+export function workspaceOf(path, dirs) {
+  const m = /^([^/]+\/[^/]+)\//.exec(path);
+  return m && dirs.has(m[1]) ? m[1] : '.';
+}
+
+export function moduleName(file) {
+  const own = basename(file).replace(/\.[cm]?[jt]sx?$/, '');
+  return own === 'index' ? basename(dirname(file)) : own;
+}
+
+const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$|(?:^|\/)package\.json$/;
+
+const bare = (path) => path.replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, '');
+
+export function refersTo(file, text, target) {
+  const want = bare(target);
+  for (const rel of text.match(/(?<![\w.$@/-])\.\.?\/[^\s'"`)\],;]+/g) ?? [])
+    if (bare(posix.join(posix.dirname(file), rel)) === want) return true;
+  return false;
+}
+
+const WHOLE_MODULE = /\bimport\s*\(|\bimport\s*\*\s*as\b|\bexport\s*\*\s*from\b/;
+const STARTS = /(?:^|\/)package\.json$|\.config\.[cm]?[jt]s$/;
+
+export function keptOutside(findings, read, { grep, readFile, dirs }) {
+  const out = new Map();
+  for (const f of findings) {
+    const [file, name] = f.split('#');
+    for (const hit of grep(moduleName(file))) {
+      if (read.has(workspaceOf(hit, dirs)) || hit === file || !CODE.test(hit)) continue;
+      const text = readFile(hit);
+      if (!refersTo(hit, text, file)) continue;
+      const named = new RegExp(`(?<![\\w$])${name?.replace(/\$/g, '\\$')}(?![\\w$])`);
+      if (name && !STARTS.test(hit) && !WHOLE_MODULE.test(text) && !named.test(text)) continue;
+      out.set(f, hit);
+      break;
+    }
+  }
+  return out;
+}
+
+function changedFindings(root, base, baseline, log) {
+  const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const changed = git('diff', '--name-only', '--no-renames', base, 'HEAD').stdout.split('\n').filter(Boolean);
+  if (changed.some((f) => WHOLE_REPO.includes(f))) {
+    log(`  dead code: the change touches ${changed.filter((f) => WHOLE_REPO.includes(f)).join(', ')}: the whole repo is read`);
+    return compare(findingsOf(runKnip(root)), baseline).added;
+  }
+  const manifests = workspaceManifests(root);
+  const dirs = new Set(manifests.keys());
+  const mine = [...new Set(changed.filter((f) => CODE.test(f)).map((f) => workspaceOf(f, dirs)))].sort();
+  if (!mine.length) return [];
+  const inMine = (f) => mine.includes(workspaceOf(f.split('#')[0], dirs));
+  log(`  dead code: reading the changed workspaces: ${mine.join(', ')}`);
+  const added = compare(findingsOf(runKnip(root, mine)), baseline).added.filter(inMine);
+  const grep = (text) => git('grep', '-l', '-F', '-e', text, '--', '.').stdout.split('\n').filter(Boolean);
+  const read = readBy(mine, manifests);
+  const kept = keptOutside(added, read, { grep, readFile: (f) => readFileSync(join(root, f), 'utf8'), dirs });
+  for (const [f, by] of kept) log(`  dead code: ${f} left to CI: ${by}, in a workspace not read, may import it`);
+  return added.filter((f) => !kept.has(f));
+}
+
+function refuse(added) {
+  console.error(`\n  x DEAD CODE - ${added.length} new finding(s) knip lists that ${BASELINE} does not:\n`);
+  for (const a of added) console.error(`      ${explain(a)}`);
+  console.error(
+    [
+      '',
+      '  The baseline may only shrink. A file or export moved or renamed keeps its finding under the new name: fix it',
+      '  rather than adding a row. If a runner starts the file by a path knip cannot read, name it as an entry in knip.jsonc.',
+      '',
+    ].join('\n'),
+  );
+  process.exit(1);
 }
 
 function main() {
@@ -100,14 +170,23 @@ function main() {
     process.exit(1);
   }
 
-  const cache = process.argv.includes('--cache');
   const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
-  let found = findingsOf(runKnip(root, cache));
-  if (cache && compare(found, baseline).added.length) {
-    console.log('  dead code: a new finding on the cache; judged again on a fresh one');
-    rmSync(join(root, 'node_modules', '.cache', 'knip'), { recursive: true, force: true });
-    found = findingsOf(runKnip(root, true));
+  if (process.argv.includes('--changed')) {
+    const at = process.argv.indexOf('--base');
+    const base =
+      at >= 0
+        ? process.argv[at + 1]
+        : spawnSync('git', ['merge-base', 'origin/main', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    if (!base) {
+      console.error('\n  x DEAD CODE FAILED - no base to compare with (git merge-base origin/main HEAD). NOTHING WAS SCANNED.\n');
+      process.exit(1);
+    }
+    const added = changedFindings(root, base, baseline, (l) => console.log(l));
+    if (added.length) refuse(added);
+    console.log('  dead code: no new finding in the changed workspaces');
+    return;
   }
+  const found = findingsOf(runKnip(root));
   const { added, gone } = compare(found, baseline);
 
   if (gone.length) {
@@ -127,19 +206,7 @@ function main() {
       console.log(`  wrote ${BASELINE}: ${baseline.length - gone.length} rows`);
     }
   }
-  if (added.length) {
-    console.error(`\n  x DEAD CODE - ${added.length} new finding(s) knip lists that ${BASELINE} does not:\n`);
-    for (const a of added) console.error(`      ${explain(a)}`);
-    console.error(
-      [
-        '',
-        '  The baseline may only shrink. A file or export moved or renamed keeps its finding under the new name: fix it',
-        '  rather than adding a row. If a runner starts the file by a path knip cannot read, name it as an entry in knip.jsonc.',
-        '',
-      ].join('\n'),
-    );
-    process.exit(1);
-  }
+  if (added.length) refuse(added);
   console.log(`  dead code: ${found.length} known finding(s), none new (baseline ${baseline.length})`);
 }
 

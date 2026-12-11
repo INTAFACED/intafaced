@@ -1,9 +1,3 @@
-/**
- * KYC cases against Postgres (I-kyc-compliance-01, J-identity-08 #6). A submission opens one case with its record; a
- * reject names a listed reason and moves the case with the record in one transaction; a retry with the same reason is
- * the same decision and another reason is refused; a resubmission opens a new case linked to the rejected one; an
- * approval moves the case too; and the relay publishes kycSubmitted and kycRejected once each, at least once.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -95,7 +89,6 @@ if (!available) {
   };
 
   beforeEach(async () => {
-    // Every earlier test's rows are out already, so each test counts only its own.
     await db.sql`UPDATE kyc_case_events SET published_at = now() WHERE published_at IS NULL`;
     bus.reset();
   });
@@ -104,7 +97,6 @@ if (!available) {
     it('a submission opens one case with one history row, published once as kycSubmitted', async () => {
       const userId = await person();
       const record = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
-      // The same request again is the same record and the same case.
       await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
       expect(await counts(userId)).toEqual({ cases: 1, events: 1 });
       const [open] = await history(userId);
@@ -168,7 +160,6 @@ if (!available) {
       expect(again.reviewedBy).toBe(operator);
       expect(again.reviewedAt?.getTime()).toBe(first.reviewedAt?.getTime());
       await expect(reject(record.id, operator, 'name_mismatch')).rejects.toMatchObject({ code: 'kyc.case_state' });
-      // The same code with a note the customer would now read is not the same decision: refused, never reported sent.
       await expect(
         reject(record.id, operator, 'document_unreadable', { customerNote: 'TEST: try again', noteVisible: true }),
       ).rejects.toMatchObject({ code: 'kyc.case_state' });
@@ -242,8 +233,7 @@ if (!available) {
       expect(bus.emitted('kycRejected')).toHaveLength(1);
 
       const [old] = await db.sql<Array<{ id: string }>>`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'full', 'DE', 'rejected', now()) RETURNING id`;
-      // Rejected before reasons existed: a reason cannot be added afterwards.
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'full', 'DE', 'rejected', now(), ${await person()}) RETURNING id`;
       await expect(reject(old!.id, await person())).rejects.toMatchObject({ code: 'kyc.case_state' });
     });
 
@@ -276,7 +266,6 @@ if (!available) {
       const byRecord = new Map((await history(userId)).map((c) => [c.recordId, c]));
       expect(byRecord.get(full.id)!.followsCaseId).toBeNull();
       expect(byRecord.get(again.id)!.followsCaseId).toBe(byRecord.get(basic.id)!.id);
-      // A rejected case is followed once: a later reject and resubmit follows the newer case, not the first again.
       await reject(again.id, operator);
       const third = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
       const latest = new Map((await history(userId)).map((c) => [c.recordId, c]));
@@ -348,7 +337,6 @@ if (!available) {
       release();
       expect(decided).toBe('decided');
       expect(await running).toBe(1);
-      // The reject appended while the relay ran goes out on the next run, after the submission.
       expect(await relay()).toBe(1);
       expect(bus.emitted('kycRejected')).toHaveLength(1);
     });

@@ -1,19 +1,3 @@
-//! `recovery.*` (`recovery/`: recovery.router.ts, recovery-claims.ts, identity-recovery.ts): the heir's claim room.
-//!
-//! The heir an owner named moves the owner's balances into their own main account, once two staff confirmed the
-//! owner's death and enough of the owner's own recovery keys signed the claim. Identity decides who may claim and
-//! whether the signatures count ([`identity`]); the bank keeps only the claim and its sweep plan
-//! (`bank.recovery_claims`, `bank.recovery_sweeps`), never a balance ([`ledger`]).
-//!
-//! Each door acts for the signed-in person only: an API key or a sub-account refuses `bank.recovery_delegated`, staff
-//! (`admin:*` and every founder desk scope) refuse `bank.recovery_staff_forbidden`.
-//!
-//! A round plans one row per funded free account of the owner before anything posts, then posts each row as a
-//! `bankTransfer` in the `recovery` key space, keyed by the claim, the account and the round; a crash after the plan
-//! resumes the same rows with the same keys. A negative balance (a debt) refuses the round with `bank.recovery_blocked`.
-//! The post goes through [`ledger::Ledger::bank_transfer`]; while no svc-ledger post door is wired for the Rust bank,
-//! `claims.execute` answers "not ported" before it reads or writes anything.
-
 pub mod identity;
 pub mod ledger;
 
@@ -26,7 +10,6 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::{CallSigner, s2s_from_env};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use sha2::{Digest, Sha256};
 
 use self::identity::{IdentityRecovery, Verdict};
@@ -36,23 +19,17 @@ use crate::db::{Store, StoreError, with_client};
 use crate::door::{Ctx, Slice, not_ported};
 use crate::errors::Refusal;
 
-/// What this part holds, built once from the environment (`index.ts`: `createIdentityRecovery` or
-/// `unconfiguredIdentityRecovery`, `createLedgerClient`).
 pub struct Wiring {
     pub identity: Box<dyn IdentityRecovery>,
     pub ledger: Box<dyn Ledger>,
 }
 
-/// A raw environment value, blank read as unset.
 pub fn env_value<'a>(env: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
     env.get(key)
         .map(|v| service_kit::money::js_trim(v))
         .filter(|v| !v.is_empty())
 }
 
-/// `serviceCallSigner({ service: 'svc-bank', audience, legacySecret: INTERNAL_SERVICE_SECRET, s2s })` from the
-/// environment; `None` for a door built without the service's environment (no `INTERNAL_SERVICE_SECRET`, which env.ts
-/// requires), whose clients are then not wired at all.
 pub fn call_signer(
     env: &BTreeMap<String, String>,
     audience: &str,
@@ -112,7 +89,6 @@ impl Wiring {
     }
 }
 
-/// `FOUNDER_DESK_SCOPES`.
 const STAFF_SCOPES: [&str; 7] = [
     "admin:read",
     "admin:write",
@@ -123,7 +99,6 @@ const STAFF_SCOPES: [&str; 7] = [
     "campaigns:ops",
 ];
 
-/// `recoveryHeir`: the heir at their own keyboard, never a delegate and never staff.
 pub fn recovery_heir(principal: &Principal) -> Result<String, Refusal> {
     if principal.kid.as_deref().is_some_and(|k| !k.is_empty())
         || principal
@@ -149,7 +124,6 @@ pub fn recovery_heir(principal: &Principal) -> Result<String, Refusal> {
     Ok(principal.user_id.clone())
 }
 
-/// `recoveryClaimId`: a business key, so opening again answers the same claim and every sweep key is the same.
 pub fn recovery_claim_id(owner_user_id: &str, notice_id: &str) -> String {
     let digest = Sha256::digest(format!(
         "bank.recovery_claim:{}:{}",
@@ -168,7 +142,6 @@ pub fn recovery_claim_id(owner_user_id: &str, notice_id: &str) -> String {
     )
 }
 
-/// `recoveryClaimMessage`: the text every recovery key signs for one claim.
 pub fn recovery_claim_message(user_id: &str, heir_user_id: &str, claim_id: &str) -> String {
     [
         "INTAFACED recovery claim v1".to_owned(),
@@ -179,7 +152,6 @@ pub fn recovery_claim_message(user_id: &str, heir_user_id: &str, claim_id: &str)
     .join("\n")
 }
 
-/// One funded account of the owner (`RecoveryAccount`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holding {
     pub account: AccountRef,
@@ -188,7 +160,6 @@ pub struct Holding {
     pub amount: Amount,
 }
 
-/// `splitHoldings`: what a sweep moves, what stays until released, and what stops it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Holdings {
     pub sweepable: Vec<Holding>,
@@ -200,7 +171,6 @@ fn is_free(a: &AccountRef) -> bool {
     a.kind == "available" && a.purpose().is_empty()
 }
 
-/// `splitHoldings`.
 pub fn split_holdings(all: &[Holding]) -> Holdings {
     let mut sorted = all.to_vec();
     sorted.sort_by_key(|h| h.account.key());
@@ -222,13 +192,11 @@ pub(crate) fn db<T>(
         .map_err(|e| Refusal::Other(e.message))
 }
 
-/// A named space of the owner (`SpaceService.allNamedSpaces`'s id and name).
 struct Space {
     id: String,
     name: String,
 }
 
-/// `SpaceService.allNamedSpaces(userId)`.
 fn all_named_spaces(store: &Store, user_id: &str) -> Result<Vec<Space>, Refusal> {
     db(store, |c| {
         let rows = c.query(
@@ -247,7 +215,6 @@ fn all_named_spaces(store: &Store, user_id: &str) -> Result<Vec<Space>, Refusal>
     })
 }
 
-/// `SpaceService.ensurePrimary(userId, assetId)`: the heir's main space in the asset, made when missing.
 fn ensure_primary(store: &Store, user_id: &str, asset_id: &str) -> Result<(), Refusal> {
     let found = db(store, |c| {
         let inserted = c.query(
@@ -274,7 +241,6 @@ fn ensure_primary(store: &Store, user_id: &str, asset_id: &str) -> Result<(), Re
     }
 }
 
-/// Every funded account of the owner, read from the ledger now: their own accounts and their named spaces'.
 fn holdings(d: &Deps<'_>, owner: &str) -> Result<Holdings, Refusal> {
     let ledger = d.wiring.recovery.ledger.as_ref();
     let own = ledger.balances("user", owner).map_err(Refusal::Other)?;
@@ -300,12 +266,10 @@ fn holdings(d: &Deps<'_>, owner: &str) -> Result<Holdings, Refusal> {
     Ok(split_holdings(&all))
 }
 
-/// The ISO instant of a timestamp column, as `Date.toISOString` writes it.
 pub(crate) fn iso(column: &str) -> String {
     format!("to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
 }
 
-/// One claim (`RecoveryClaimRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Claim {
     id: String,
@@ -340,7 +304,6 @@ fn to_claim(r: &Row) -> Result<Claim, StoreError> {
     })
 }
 
-/// One planned sweep (`RecoverySweepRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Sweep {
     round: i32,
@@ -477,8 +440,6 @@ fn open(d: &Deps<'_>, heir: &str, owner: &str) -> Result<Json, Refusal> {
         ));
     };
     let id = recovery_claim_id(&estate.user_id, &estate.notice_id);
-    // No conflict target: the id is a hash of the owner (and notice), so a clash on either unique key is with this
-    // owner's one claim; the read-back decides.
     db(d.store, |c| {
         c.execute(
             "INSERT INTO bank.recovery_claims (id, owner_user_id, heir_user_id, notice_id) \
@@ -513,24 +474,44 @@ fn open(d: &Deps<'_>, heir: &str, owner: &str) -> Result<Json, Refusal> {
     Ok(Json::Object(fields))
 }
 
-/// `recoveryClaimSignatureSchema`'s output, field for field, in its order.
 fn signatures_of(input: &Value) -> Json {
     let rows = input.get("signatures").as_array().unwrap_or_default();
+    let text = |v: &Value| Json::str(v.as_str().unwrap_or_default());
+    let jwk = |k: &Value| {
+        Json::obj([
+            ("kty", text(k.get("kty"))),
+            ("crv", text(k.get("crv"))),
+            ("x", text(k.get("x"))),
+            ("y", text(k.get("y"))),
+        ])
+    };
     Json::Array(
         rows.iter()
             .map(|s| {
                 let k = s.get("publicKey");
-                let text = |v: &Value| Json::str(v.as_str().unwrap_or_default());
+                if k.get("alg").as_str().is_some() {
+                    let sig = s.get("signature");
+                    return Json::obj([
+                        (
+                            "publicKey",
+                            Json::obj([
+                                ("alg", text(k.get("alg"))),
+                                ("mldsa", text(k.get("mldsa"))),
+                                ("p256", jwk(k.get("p256"))),
+                            ]),
+                        ),
+                        (
+                            "signature",
+                            Json::obj([
+                                ("alg", text(sig.get("alg"))),
+                                ("mldsa", text(sig.get("mldsa"))),
+                                ("p256", text(sig.get("p256"))),
+                            ]),
+                        ),
+                    ]);
+                }
                 Json::obj([
-                    (
-                        "publicKey",
-                        Json::obj([
-                            ("kty", text(k.get("kty"))),
-                            ("crv", text(k.get("crv"))),
-                            ("x", text(k.get("x"))),
-                            ("y", text(k.get("y"))),
-                        ]),
-                    ),
+                    ("publicKey", jwk(k)),
                     ("signature", text(s.get("signature"))),
                 ])
             })
@@ -538,13 +519,11 @@ fn signatures_of(input: &Value) -> Json {
     )
 }
 
-/// A planned round: the round, or none when there was nothing to sweep, and its rows.
 struct Plan {
     round: Option<i32>,
     rows: Vec<Sweep>,
 }
 
-/// One read-committed transaction whose work may refuse: committed only when it neither fails nor refuses.
 pub(crate) fn refusing_tx<T>(
     store: &Store,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<Result<T, Refusal>, StoreError>,
@@ -591,7 +570,6 @@ fn plan(d: &Deps<'_>, opened: &Claim, h: &Holdings) -> Result<Plan, Refusal> {
                 rows,
             }));
         }
-        // A round whose rows have all settled is done, even when the call that posted it has not moved the claim on.
         let mut round = claim.round;
         let planned: i32 = tx
             .query_one(
@@ -706,11 +684,9 @@ fn execute(d: &Deps<'_>, heir: &str, input: &Value) -> Result<Json, Refusal> {
         Verdict::Ok { .. } => {}
     }
 
-    // Plan: the ledger is read outside the claim's lock; value that arrives after the read goes to the next round.
     let h = holdings(d, &opened.owner_user_id)?;
     let planned = plan(d, &opened, &h)?;
 
-    // Post: each row once, with the key it was planned under. The heir's main account in each asset exists first.
     let mut assets: Vec<&str> = Vec::new();
     for r in &planned.rows {
         if !assets.contains(&r.asset_id.as_str()) {
@@ -758,7 +734,6 @@ fn execute(d: &Deps<'_>, heir: &str, input: &Value) -> Result<Json, Refusal> {
         }
     }
 
-    // Settle: a round with nothing pending is done, and the next call plans the next one.
     let claim = refusing_tx(d.store, |tx| {
         let row = tx.query_one(
             &format!(
@@ -782,7 +757,6 @@ fn execute(d: &Deps<'_>, heir: &str, input: &Value) -> Result<Json, Refusal> {
         } else {
             current.round
         };
-        // Executed means value moved: a claim whose rounds swept nothing stays open.
         let done = tx.query_one(
             &format!(
                 "UPDATE bank.recovery_claims c \
@@ -829,7 +803,6 @@ fn execute(d: &Deps<'_>, heir: &str, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let path = ctx.call.path;
     if !matches!(
@@ -851,8 +824,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 ctx.input.get("ownerUserId").as_str().unwrap_or_default(),
             ),
             _ => {
-                // Nothing is read or written while no svc-ledger post door is wired (a door built without the
-                // service's environment).
                 if !d.wiring.recovery.ledger.posts() {
                     return Err(Refusal::Trpc(not_ported(Slice::PartnerAccount)));
                 }
@@ -860,11 +831,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             }
         }
     })())
-}
-
-/// This part has no job door.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]
@@ -907,6 +873,25 @@ mod tests {
                 "bank.recovery_staff_forbidden"
             );
         }
+    }
+
+    #[test]
+    fn a_hybrid_keys_signature_reaches_identity_whole_beside_a_p256_keys() {
+        let mldsa_key = "K".repeat(2603);
+        let mldsa_sig = "S".repeat(4412);
+        let p256_sig = "P".repeat(86);
+        let x = "X".repeat(43);
+        let y = "Y".repeat(43);
+        let signatures = format!(
+            r#"[{{"publicKey":{{"alg":"mldsa65+p256.v1","mldsa":"{mldsa_key}","p256":{{"kty":"EC","crv":"P-256","x":"{x}","y":"{y}"}}}},"signature":{{"alg":"mldsa65+p256.v1","mldsa":"{mldsa_sig}","p256":"{p256_sig}"}}}},{{"publicKey":{{"kty":"EC","crv":"P-256","x":"{x}","y":"{y}"}},"signature":"{p256_sig}"}}]"#
+        );
+        let input = Value::from_json(
+            &service_kit::json::parse(&format!(r#"{{"signatures":{signatures}}}"#)).unwrap(),
+        );
+        assert_eq!(
+            signatures_of(&input),
+            service_kit::json::parse(&signatures).unwrap()
+        );
     }
 
     #[test]

@@ -16,16 +16,6 @@ import { createFounderOpsRouter, createMerchantOpsRouter, type MerchantOpsDeps }
 import { recordMerchantNotification, requireMerchantPermission, rolesWithPermission } from './index.js';
 import { ExportService, csvText } from './exports.js';
 
-/**
- * W15 merchant operations, against a real Postgres.
- *
- * Isolation rules exercised here (named in the SCREENS-SPEC):
- *   M1  another merchant's id is refused with the SAME answer as an id that does not exist
- *   M2  lists return only the caller's rows
- *   M6  exports contain only the caller's rows
- *   G1-G3  operator notes refuse every principal that is not a live founder
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -68,7 +58,6 @@ const ctxOf = (principal: Principal | null, service: string | null = null): Cont
 type Fn = (input?: unknown) => Promise<unknown>;
 const at = (caller: unknown, path: string): Fn => path.split('.').reduce((n, k) => (n as Record<string, unknown>)[k], caller) as Fn;
 
-/** The shape of a refusal: enough to prove two refusals are indistinguishable. */
 async function refusal(fn: () => Promise<unknown>) {
   try {
     await fn();
@@ -101,11 +90,9 @@ describe('W15 merchant operations (Postgres)', () => {
   const settlementsA: string[] = [];
   const settlementsB: string[] = [];
 
-  /** Builds callers; founder fetcher answers per the founder's entitlement. */
   const founderFetcher = vi.fn<typeof fetch>(async () => entitlementFor(founderUser));
   const founderAuthority = createFounderAuthority({ ...identity, fetcher: founderFetcher });
   const noKick = () => undefined;
-  /** The same composition the live mount uses: merchantOps.* merged beside founderAdmin.* with ops mounted inside it. */
   const compose = (deps: MerchantOpsDeps) =>
     mergeRouters(createMerchantOpsRouter(deps), createFounderAdminRouter(deps.founderAuthority, { ops: createFounderOpsRouter(deps) }));
   const build = (over: { rowCeiling?: number } = {}) =>
@@ -148,21 +135,18 @@ describe('W15 merchant operations (Postgres)', () => {
     paymentsA.push(await seedPayment(merchantA, '=HYPERLINK("x")', '1'));
     paymentsB.push(await seedPayment(merchantB, 'cust-b1', '100'));
     paymentsB.push(await seedPayment(merchantB, 'shared', '987654.321'));
-    // A refund on A's first payment: totals must net by asset, not by guess.
     await sql`INSERT INTO pay.payment_events (payment_id, event, payload) VALUES (${paymentsA[0]!}, 'refunded', ${sql.json({ amount: '1.25' } as never)})`;
 
     settlementsA.push(await seedSettlement(merchantA, '2026-10-01', '100', '2', '98', true));
     settlementsA.push(await seedSettlement(merchantA, '2026-10-02', '50', '1', '49'));
     settlementsB.push(await seedSettlement(merchantB, '2026-10-01', '7777.5', '77.5', '7700', true));
 
-    // KYB: A has a merchant submission and an operator decision with an internal-sounding reason.
     await sql`
       INSERT INTO pay.merchant_kyb_events (merchant_id, from_status, to_status, kyb_ref, reason, actor_id, actor_scope)
       VALUES (${merchantA}, 'none', 'pending', 'dossier-a', 'submitted by us', ${userA}, 'pay:write'),
              (${merchantA}, 'pending', 'approved', 'dossier-a', 'INTERNAL: sanctions near-miss reviewed by Dana', ${founderUser}, 'admin:compliance'),
              (${merchantB}, 'none', 'pending', 'dossier-b', 'b submitted', ${userB}, 'pay:write')`;
 
-    // Disputes: two for A, one for B.
     disputes.open({
       disputeId: 'dp-a1',
       paymentId: paymentsA[0]!,
@@ -194,10 +178,8 @@ describe('W15 merchant operations (Postgres)', () => {
     await adminStop();
   }, 30_000);
 
-  // ── M1 ────────────────────────────────────────────────────────────────────
   describe('M1: another merchant is indistinguishable from nothing', () => {
     it('disputes, customers, exports, notifications and team members answer a foreign id exactly like a missing one', async () => {
-      // B owns: a dispute (dp-b1), a customer ref, an export job, a notification, a team member.
       const b = as(userB);
       const bExport = (await b.merchantOps.exports.create({ requestId: id(), kind: 'payments', filters: {} })) as { jobId: string };
       const bNote = (
@@ -271,7 +253,6 @@ describe('W15 merchant operations (Postgres)', () => {
         expect(f.code, path).toBe('NOT_FOUND');
         expect(f.message, path).not.toContain(foreign);
       }
-      // And B's rows were not touched by A's attempts.
       expect(disputes.get('dp-b1')?.status).toBe('open');
       const stillThere = await b.merchantOps.team.list({ limit: 10 });
       expect((stillThere as { items: Array<{ userId: string }> }).items.some((m) => m.userId === member)).toBe(true);
@@ -299,7 +280,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── M2 ────────────────────────────────────────────────────────────────────
   describe("M2: lists return only the caller's rows", () => {
     it('disputes', async () => {
       const a = (await as(userA).merchantOps.disputes.list({ limit: 10 })) as { items: Array<{ disputeId: string }> };
@@ -330,7 +310,6 @@ describe('W15 merchant operations (Postgres)', () => {
       const a1 = a.items.find((c) => c.customerRef === 'cust-a1')!;
       expect(a1.paymentCount).toBe(2);
       expect(a1.totals).toEqual([{ assetId: 'USDT', capturedAmount: '15.5', refundedAmount: '1.25', paymentCount: 2 }]);
-      // Money is a string on the wire, never a JS number.
       expect(typeof a1.totals[0]!.capturedAmount).toBe('string');
       const b = (await as(userB).merchantOps.customers.list({ limit: 50 })) as { items: Array<{ customerRef: string }> };
       expect(b.items.map((c) => c.customerRef).sort()).toEqual(['cust-b1', 'shared']);
@@ -364,8 +343,8 @@ describe('W15 merchant operations (Postgres)', () => {
         customerCount: number;
         repeatCustomerCount: number;
       };
-      expect(summary.customerCount).toBe(4); // cust-a1, shared, the formula-looking ref, cust-sub
-      expect(summary.repeatCustomerCount).toBe(1); // cust-a1 has two payments
+      expect(summary.customerCount).toBe(4);
+      expect(summary.repeatCustomerCount).toBe(1);
     });
 
     it('team, exports, notifications and kyb history', async () => {
@@ -382,7 +361,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── KYB ───────────────────────────────────────────────────────────────────
   describe('merchant-scoped KYB view', () => {
     it("shows the transitions, hides the operator and their written reason, keeps the merchant's own reason", async () => {
       const a = as(userA);
@@ -400,7 +378,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── M6 ────────────────────────────────────────────────────────────────────
   describe("M6: exports contain only the caller's rows", () => {
     const runner = () => new ExportService(sql, {});
 
@@ -433,7 +410,6 @@ describe('W15 merchant operations (Postgres)', () => {
       );
       expect(lines).toHaveLength(paymentsA.length + 1);
       expect(file.content).not.toMatch(/risk|profile/i);
-      // The cell that begins with "=" is quoted-and-prefixed, not left to run as a formula.
       expect(file.content).toContain(`"'=HYPERLINK(""x"")"`);
       const refunded = lines.find((l) => l.startsWith(paymentsA[0]!))!;
       expect(refunded).toContain(',10,10,1.25,');
@@ -455,7 +431,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
 
     it('excludes ledger-only settlements from payout CSVs', async () => {
-      // Posting writes payout_method = 'ledger' (settlement-status.ts); that is not a payout.
       const unpaid = settlementsA[1]!;
       await sql`UPDATE pay.settlements SET payout_method = 'ledger' WHERE id = ${unpaid}`;
       try {
@@ -547,9 +522,7 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── pagination ────────────────────────────────────────────────────────────
   describe('cursor pagination is stable and complete', () => {
-    /** Walk a list with a small page size; the walk must equal the one-page answer, in the same order. */
     async function walk(
       call: (input: { limit: number; cursor?: string }) => Promise<unknown>,
       key: (item: any) => string,
@@ -627,7 +600,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── disputes ──────────────────────────────────────────────────────────────
   describe('disputes over the existing case mechanism', () => {
     it('detail shows the case, the linked payment, and no response deadline invented', async () => {
       const d = (await as(userA).merchantOps.disputes.get({ disputeId: 'dp-a1' })) as {
@@ -713,9 +685,7 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── team and roles ────────────────────────────────────────────────────────
   describe('team roles', () => {
-    // Fresh merchant so these tests do not depend on the ones above.
     const owner = id();
     let merchant = '';
     const people = { admin: id(), finance: id(), developer: id(), viewer: id() };
@@ -738,7 +708,6 @@ describe('W15 merchant operations (Postgres)', () => {
       expect(before.cause).toBe('pay.merchant_ops_not_merchant');
       const pending = (await as(people.admin).merchantOps.team.myInvitations({})) as Array<{ memberId: string; merchantId: string }>;
       expect(pending).toEqual([expect.objectContaining({ memberId: inv.memberId, merchantId: merchant })]);
-      // Somebody else cannot accept it, and the refusal is the same as for an id that is not an invitation.
       const other = await refusal(() => as(id()).merchantOps.team.acceptInvite({ memberId: inv.memberId }));
       const none = await refusal(() => as(id()).merchantOps.team.acceptInvite({ memberId: id() }));
       expect(other).toEqual(none);
@@ -775,7 +744,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
 
     it("an invite reveals nothing about an outside account; a merchant owner or another team's member cannot accept", async () => {
-      // Inviting the owner of merchant B, or a member of another team, looks exactly like inviting anyone else.
       const otherOwner = (await ownerCaller().merchantOps.team.invite({ userId: userB, role: 'viewer' })) as {
         memberId: string;
         status: string;
@@ -791,12 +759,10 @@ describe('W15 merchant operations (Postgres)', () => {
         status: string;
       };
       expect(busy.status).toBe('invited');
-      // The one-team rule holds where it matters: on accept. One answer for both.
       const a = await refusal(() => as(userB).merchantOps.team.acceptInvite({ memberId: otherOwner.memberId }));
       const b = await refusal(() => as(elsewhere).merchantOps.team.acceptInvite({ memberId: busy.memberId }));
       expect(a).toEqual(b);
       expect(a.cause).toBe('pay.team_member_unavailable');
-      // Someone already on THIS team is this merchant's own business.
       const same = await refusal(() => ownerCaller().merchantOps.team.invite({ userId: people.viewer, role: 'viewer' }));
       expect(same.cause).toBe('pay.team_member_unavailable');
       await as(userB).merchantOps.team.declineInvite({ memberId: otherOwner.memberId });
@@ -833,7 +799,6 @@ describe('W15 merchant operations (Postgres)', () => {
       expect(invite.cause).toBe('pay.team_interactive_only');
       const remove = await refusal(() => key.merchantOps.team.remove({ memberId: memberIds.developer! }));
       expect(remove.cause).toBe('pay.team_interactive_only');
-      // A password-only session or a sub-account cannot hand out roles either (finance carries payout.approve).
       for (const over of [{ mfa: false }, { sub_account: id() }] as Array<Partial<Principal>>) {
         const r = await refusal(() => as(owner, over).merchantOps.team.invite({ userId: id(), role: 'finance' }));
         expect(r.cause).toBe('pay.team_interactive_only');
@@ -861,14 +826,12 @@ describe('W15 merchant operations (Postgres)', () => {
       const dev = as(people.developer);
       const fin = as(people.finance);
 
-      // reads are open to every role
       for (const c of [viewer, dev, fin]) {
         expect(((await c.merchantOps.disputes.list({ limit: 10 })) as { items: unknown[] }).items).toHaveLength(1);
         await c.merchantOps.customers.list({ limit: 5 });
         await c.merchantOps.kyb.current({});
         await c.merchantOps.notifications.list({ limit: 5 });
       }
-      // viewer cannot write anything
       expect((await refusal(() => viewer.merchantOps.disputes.addEvidence(evidence))).cause).toBe('pay.team_role_forbidden');
       expect(
         (
@@ -893,7 +856,6 @@ describe('W15 merchant operations (Postgres)', () => {
         'pay.team_role_forbidden',
       );
       expect((await refusal(() => viewer.merchantOps.team.invite({ userId: id(), role: 'viewer' }))).cause).toBe('pay.team_role_forbidden');
-      // developer: exports yes, disputes no
       expect((await refusal(() => dev.merchantOps.disputes.addEvidence(evidence))).cause).toBe('pay.team_role_forbidden');
       expect((await refusal(() => dev.merchantOps.invoices.create({ requestId: id(), assetId: 'USDT', amount: '1' }))).cause).toBe(
         'pay.team_role_forbidden',
@@ -919,11 +881,9 @@ describe('W15 merchant operations (Postgres)', () => {
         ).cause,
       ).toBe('pay.dispute_evidence_upload_off');
       const job = (await dev.merchantOps.exports.create({ requestId: id(), kind: 'payments', filters: {} })) as { jobId: string };
-      // ...and sees only their own exports, while the owner sees all
       expect(((await viewer.merchantOps.exports.list({ limit: 10 })) as { items: unknown[] }).items).toHaveLength(0);
       expect((await refusal(() => viewer.merchantOps.exports.get({ jobId: job.jobId }))).code).toBe('NOT_FOUND');
       expect(((await ownerCaller().merchantOps.exports.list({ limit: 10 })) as { items: unknown[] }).items).toHaveLength(1);
-      // finance answers disputes
       await fin.merchantOps.disputes.addEvidence(evidence);
       await fin.merchantOps.disputes.respond({ requestId: id(), disputeId: 'dp-team', action: 'contest' });
       expect(disputes.get('dp-team')?.status).toBe('contested');
@@ -945,7 +905,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── notifications ─────────────────────────────────────────────────────────
   describe('notifications (in-app only)', () => {
     const owner = id();
     let merchant = '';
@@ -960,7 +919,6 @@ describe('W15 merchant operations (Postgres)', () => {
       expect(first).not.toBeNull();
       expect(await recordMerchantNotification(sql, n)).toBeNull();
       await c.merchantOps.notifications.preferences.set({ kind: 'payout_failed', inApp: false });
-      // The notice is the business's record; the owner, who turned the kind off, doesn't see it.
       const muted = await recordMerchantNotification(sql, { merchantId: merchant, kind: 'payout_failed', title: 'muted for the owner' });
       expect(muted).not.toBeNull();
       const feed = (await c.merchantOps.notifications.list({ limit: 50 })) as { items: Array<{ notificationId: string }> };
@@ -1007,14 +965,11 @@ describe('W15 merchant operations (Postgres)', () => {
       expect(second.items.map((e) => [e.kind, e.inApp])).toEqual([['export_ready', false]]);
       const all = (await c.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes;
       expect(all.items).toHaveLength(before.items.length + 3);
-      // The current row names who changed it last.
       const prefs = (await c.merchantOps.notifications.preferences.list({})) as Array<{ kind: string; updatedBy: string | null }>;
       expect(prefs.find((p) => p.kind === 'export_ready')?.updatedBy).toBe(owner);
       expect(prefs.find((p) => p.kind === 'operator_pause')?.updatedBy).toBeNull();
-      // A refused change records nothing.
       await refusal(() => c.merchantOps.notifications.preferences.set({ kind: 'dispute_due', inApp: true, threshold: '5' }));
       expect(((await c.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes).items).toHaveLength(all.items.length);
-      // Nobody else's business shows up, and blank limits and forged cursors are refused by name.
       const stranger = id();
       await sql`INSERT INTO pay.merchants (user_id) VALUES (${stranger})`;
       expect(((await as(stranger).merchantOps.notifications.preferences.history({ limit: 200 })) as Changes).items).toEqual([]);
@@ -1046,11 +1001,9 @@ describe('W15 merchant operations (Postgres)', () => {
       };
       expect(history.items).toEqual([expect.objectContaining({ kind: 'export_ready', inApp: false, actorId: fresh })]);
 
-      // The money writes keep their KYB gate: the same session still may not send an invoice.
       expect((await refusal(() => onboarding.merchantOps.invoices.create({ requestId: id(), assetId: 'USDT', amount: '1' }))).code).toBe(
         'FORBIDDEN',
       );
-      // A Viewer of that business, on pay:onboard, lacks notifications.manage.
       const viewer = id();
       await sql`INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by)
                 VALUES (${business.id}, ${viewer}, 'viewer', 'active', ${fresh})`;
@@ -1061,7 +1014,6 @@ describe('W15 merchant operations (Postgres)', () => {
           )
         ).cause,
       ).toBe('pay.team_role_forbidden');
-      // Without pay:onboard or pay:write, or without the second factor, nothing is saved.
       expect(
         (
           await refusal(() =>
@@ -1086,7 +1038,6 @@ describe('W15 merchant operations (Postgres)', () => {
       const theirs = as(teammate);
       const ownerBefore = (await mine.merchantOps.notifications.preferences.list({})) as Pref[];
       const ownerHistoryBefore = (await mine.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes;
-      // The teammate starts from the defaults, not from the owner's choices (the owner turned payout_failed off above).
       expect(ownerBefore.find((p) => p.kind === 'payout_failed')?.inApp).toBe(false);
       const fresh = (await theirs.merchantOps.notifications.preferences.list({})) as Pref[];
       expect(fresh.every((p) => p.inApp && p.updatedBy === null)).toBe(true);
@@ -1102,7 +1053,6 @@ describe('W15 merchant operations (Postgres)', () => {
       ]);
       expect((await mine.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes).toEqual(ownerHistoryBefore);
 
-      // One notice on the business's feed: each person sees it by their own choice.
       const dispute = await recordMerchantNotification(sql, { merchantId: merchant, kind: 'dispute_opened', title: 'Dispute opened' });
       const payout = await recordMerchantNotification(sql, { merchantId: merchant, kind: 'payout_failed', title: 'Payout failed' });
       const seen = async (c: ReturnType<typeof as>) =>
@@ -1161,7 +1111,6 @@ describe('W15 merchant operations (Postgres)', () => {
     });
   });
 
-  // ── operator notes ────────────────────────────────────────────────────────
   describe('operator notes (founder only, never visible to merchants)', () => {
     const noteInput = () => ({ merchantId: merchantA, body: 'SECRET-OPERATOR-OPINION', tags: ['watch'], flagged: true });
     const NOTE_PATHS: Array<[string, () => unknown]> = [
@@ -1203,7 +1152,6 @@ describe('W15 merchant operations (Postgres)', () => {
         vi.fn<typeof fetch>(async () => entitlementFor(userA, 'revoked')),
         ['FORBIDDEN'],
       );
-      // A merchant OWNER's "admin" role is a team role, not founder authority.
       await refusedEverywhere(
         principalOf(userB),
         vi.fn<typeof fetch>(async () => new Response('{}', { status: 403 })),
@@ -1253,7 +1201,7 @@ describe('W15 merchant operations (Postgres)', () => {
       );
     });
 
-    it('no merchant-facing answer ever contains an operator note (behaviour), and no merchantOps source reads the table (static)', async () => {
+    it('no merchant-facing answer ever contains an operator note (behaviour), and no merchantOps procedure is a notes door', async () => {
       const f = as(founderUser, {}, build());
       await f.founderAdmin.ops.notes.add({
         merchantId: merchantA,
@@ -1275,22 +1223,125 @@ describe('W15 merchant operations (Postgres)', () => {
       const text = JSON.stringify(answers);
       expect(text).not.toContain('SECRET-OPERATOR');
       expect(text).not.toContain('internal-tag');
-      const offenders = readdirSync(here)
-        .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== 'notes.ts' && file !== 'router.ts')
-        .filter((file) => readFileSync(join(here, file), 'utf8').includes('operator_merchant_notes'));
-      expect(offenders).toEqual([]);
-      // In the router the table is reached only through OperatorNotes, which is wired under founderAdmin.ops.
-      const routerSrc = readFileSync(join(here, 'router.ts'), 'utf8');
-      expect(routerSrc).not.toContain('operator_merchant_notes');
-      const merchantOpsBlock = routerSrc.slice(
-        routerSrc.indexOf('merchantOps: router({'),
-        routerSrc.indexOf('export type MerchantOpsRouter'),
-      );
-      expect(merchantOpsBlock).not.toMatch(/\.notes\b/);
+      const merchantRouter = createMerchantOpsRouter({ sql, founderAuthority, disputes, exportKick: noKick, exports: {} });
+      const merchantPaths = Object.keys(merchantRouter._def.procedures);
+      expect(merchantPaths.length).toBeGreaterThan(0);
+      expect(merchantPaths.filter((path) => /notes/i.test(path))).toEqual([]);
+    });
+
+    it('no merchant-facing procedure, in any merchant-ops module, sends a query that names the notes table', async () => {
+      const queries: Array<{ path: string; text: string }> = [];
+      let current = '';
+      const watch = <T extends object>(target: T): T =>
+        new Proxy(target, {
+          apply(fn, self, args: unknown[]) {
+            const [first] = args;
+            if (Array.isArray(first) && 'raw' in first) queries.push({ path: current, text: first.join('?') });
+            return Reflect.apply(fn as (...a: unknown[]) => unknown, self, args);
+          },
+          get(obj, prop) {
+            const value: unknown = Reflect.get(obj, prop);
+            if (typeof value !== 'function') return value;
+            if (prop === 'unsafe') {
+              return (text: string, ...rest: unknown[]) => {
+                queries.push({ path: current, text });
+                return Reflect.apply(value, obj, [text, ...rest]);
+              };
+            }
+            if (prop === 'begin' || prop === 'savepoint') {
+              return (...args: unknown[]) =>
+                Reflect.apply(
+                  value,
+                  obj,
+                  args.map((arg) => (typeof arg === 'function' ? (tx: object) => (arg as (t: object) => unknown)(watch(tx)) : arg)),
+                );
+            }
+            return value.bind(obj);
+          },
+        });
+      const watched = watch(sql);
+      const founderSide = compose({ sql: watched, founderAuthority, disputes, exportKick: noKick, exports: {} });
+      current = 'founderAdmin.ops.notes.add';
+      await founderSide.createCaller(ctxOf(principalOf(founderUser))).founderAdmin.ops.notes.add({
+        merchantId: merchantA,
+        body: 'TEST note for the watcher',
+        tags: [],
+        flagged: false,
+      });
+      expect(queries.some((q) => q.text.includes('operator_merchant_notes'))).toBe(true);
+      queries.length = 0;
+
+      const merchantRouter = createMerchantOpsRouter({ sql: watched, founderAuthority, disputes, exportKick: noKick, exports: {} });
+      const caller: unknown = merchantRouter.createCaller(ctxOf(principalOf(userA)));
+      const input = { limit: 50, merchantId: merchantA, requestId: id(), kind: 'succeeded', id: id(), email: 'test@example.invalid' };
+      const sample = (schema: unknown): unknown => {
+        const def = (schema as { _zod?: { def?: Record<string, unknown> } })?._zod?.def;
+        if (!def) return undefined;
+        switch (def.type) {
+          case 'object':
+            return Object.fromEntries(Object.entries(def.shape as Record<string, unknown>).map(([k, v]) => [k, sample(v)]));
+          case 'string': {
+            const format = String(def.format ?? '');
+            if (/uid/.test(format)) return format === 'guid' || format === 'uuid' ? merchantA : id();
+            if (format === 'email') return 'test@example.invalid';
+            if (format === 'url') return 'https://example.invalid/TEST';
+            return 'TEST';
+          }
+          case 'number':
+          case 'int':
+            return 50;
+          case 'boolean':
+            return false;
+          case 'enum':
+            return Object.values(def.entries as Record<string, unknown>)[0];
+          case 'literal':
+            return (def.values as unknown[])[0];
+          case 'array':
+            return [];
+          case 'optional':
+          case 'nullable':
+          case 'default':
+          case 'prefault':
+          case 'readonly':
+            return sample(def.innerType);
+          case 'union':
+            return sample((def.options as unknown[])[0]);
+          case 'pipe':
+            return sample(def.in);
+          default:
+            return undefined;
+        }
+      };
+      const inputOf = (path: string): unknown => {
+        const proc = Reflect.get(merchantRouter._def.procedures, path) as { _def?: { inputs?: unknown[] } } | undefined;
+        return sample(proc?._def?.inputs?.[0]);
+      };
+      const reached = new Set<string>();
+      for (const path of Object.keys(merchantRouter._def.procedures)) {
+        const call = path
+          .split('.')
+          .reduce<unknown>((at, key) => (at === null || at === undefined ? at : Reflect.get(Object(at), key)), caller);
+        expect(typeof call, path).toBe('function');
+        current = path;
+        for (const tried of [inputOf(path), input, { limit: 50 }, {}, undefined]) {
+          const before = queries.length;
+          await Promise.resolve()
+            .then(() => (call as (i: unknown) => Promise<unknown>)(tried))
+            .catch(() => undefined);
+          if (queries.length > before) {
+            reached.add(path);
+            break;
+          }
+        }
+      }
+      expect(reached.size).toBeGreaterThanOrEqual(64);
+      for (const path of ['merchantOps.team.list', 'merchantOps.kyb.history', 'merchantOps.disputes.list', 'merchantOps.customers.list']) {
+        expect(reached.has(path), path).toBe(true);
+      }
+      expect(queries.filter((q) => q.text.includes('operator_merchant_notes'))).toEqual([]);
     });
   });
 
-  // ── mount ─────────────────────────────────────────────────────────────────
   describe('mounted in the pay namespaces', () => {
     const procs = (r: unknown) => Object.keys((r as { _def: { procedures: Record<string, unknown> } })._def.procedures);
 
@@ -1298,7 +1349,7 @@ describe('W15 merchant operations (Postgres)', () => {
       const ns = createPayNamespaces({ founderAuthority, sql });
       const paths = procs(ns);
       expect(paths).toContain('founderAdmin.ops.notes.add');
-      expect(paths).toContain('founderAdmin.merchants.list'); // W0 stub still there: the two routers merged, not replaced
+      expect(paths).toContain('founderAdmin.merchants.list');
       expect(paths).toContain('merchantOps.disputes.list');
       expect(findUnguardedFounderProcedures(ns, FOUNDER_ONLY_PREFIXES)).toEqual([]);
     });

@@ -1,0 +1,137 @@
+import { z } from 'zod';
+import { formatAmount, parseAmount } from '../../../shared/money';
+
+const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDT', 'USD', 'TESTUSD'];
+export const PAY_ASSET = 'USDC';
+
+export interface SourceFigure {
+  readonly id: 'partner' | 'venue' | 'wallet';
+  readonly state: 'read' | 'reading' | 'unread' | 'none';
+  readonly amount: string | null;
+  readonly asOf: string | null;
+}
+
+export interface Spendable {
+  readonly parts: readonly SourceFigure[];
+  readonly total: string | null;
+  readonly notCounted: readonly SourceFigure['id'][];
+}
+
+const sumOf = (rows: readonly { asset: string; amount: string }[]): string =>
+  formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
+
+export function sourceFigure(
+  id: SourceFigure['id'],
+  read: { state: 'read'; asOf: string; rows: readonly { asset: string; amount: string }[] } | { state: 'reading' | 'unread' | 'none' },
+): SourceFigure {
+  if (read.state !== 'read') return { id, state: read.state, amount: null, asOf: null };
+  return { id, state: 'read', amount: sumOf(read.rows), asOf: read.asOf };
+}
+
+export function spendableNow(parts: readonly SourceFigure[]): Spendable {
+  const shown = parts.filter((p) => p.state !== 'none');
+  const read = shown.filter((p) => p.state === 'read');
+  const total =
+    read.length > 0 && !shown.some((p) => p.state === 'reading')
+      ? formatAmount(read.reduce((sum, p) => sum + parseAmount(p.amount ?? '0'), 0n))
+      : null;
+  return { parts: shown, total, notCounted: shown.filter((p) => p.state === 'unread').map((p) => p.id) };
+}
+
+export function venueFigures(rows: readonly { asset: string; free: string; locked: string }[]): { withdrawable: string; locked: string } {
+  const row = rows.find((r) => r.asset === PAY_ASSET);
+  return { withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
+}
+
+export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {
+  return formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.locked), 0n));
+}
+
+export function payRefusal(amount: string, withdrawable: string, fee: string | null): 'amount' | 'above_withdrawable' | null {
+  let asked: bigint;
+  try {
+    asked = parseAmount(amount.trim());
+  } catch {
+    return 'amount';
+  }
+  if (asked <= 0n) return 'amount';
+  const needed = asked + (fee ? parseAmount(fee) : 0n);
+  return needed > parseAmount(withdrawable) ? 'above_withdrawable' : null;
+}
+
+export function manualMoveKey(owner: string, askedAt: number): string {
+  return `pay-yourself:manual:${owner.toLowerCase()}:${askedAt}`;
+}
+
+const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
+const payYourselfSummarySchema = z.object({
+  payIn: z.union([
+    z.object({
+      label: z.literal('TEST'),
+      chainId: z.number().int(),
+      token: z.string(),
+      tokenDecimals: z.number().int(),
+      address: z.string(),
+      asset: z.string(),
+      confirmations: z.number().int(),
+    }),
+    z.object({ unset: z.string() }),
+  ]),
+  partnerFee: decimal.nullable(),
+  realised: z.union([
+    z.object({ since: z.string(), asOf: z.string(), amount: decimal, owner: z.string().nullable() }),
+    z.object({ unread: z.string() }),
+  ]),
+  moves: z.array(
+    z.object({
+      id: z.string(),
+      moveKey: z.string(),
+      source: z.enum(['manual', 'rule']),
+      assetId: z.string(),
+      amount: decimal,
+      status: z.enum(['prepared', 'sent']),
+      owner: z.string().nullable(),
+      venueNonce: z.string().nullable(),
+      windowFrom: z.string().nullable(),
+      windowTo: z.string().nullable(),
+      preparedAt: z.string(),
+      sentAt: z.string().nullable(),
+    }),
+  ),
+  credits: z.array(
+    z.object({
+      key: z.string(),
+      txHash: z.string(),
+      amount: decimal,
+      from: z.string(),
+      status: z.enum(['pending', 'available']),
+      held: z.boolean(),
+      confirmations: z.number().int(),
+      required: z.number().int(),
+      seenAt: z.string(),
+      availableAt: z.string().nullable(),
+    }),
+  ),
+  rule: z
+    .object({
+      id: z.string(),
+      weekday: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']),
+      assetId: z.string(),
+      cap: decimal,
+      lastRunAt: z.string().nullable(),
+      nextRunAt: z.string(),
+    })
+    .nullable(),
+});
+export type PayYourselfSummary = z.infer<typeof payYourselfSummarySchema>;
+export type PayInCredit = PayYourselfSummary['credits'][number];
+export type PayMove = PayYourselfSummary['moves'][number];
+
+export function onItsWay(credits: readonly PayInCredit[]): PayInCredit[] {
+  return credits.filter((c) => c.status === 'pending');
+}
+
+export function creditFor(credits: readonly PayInCredit[], txHash: string | undefined): PayInCredit | null {
+  if (!txHash) return null;
+  return credits.find((c) => c.txHash === txHash.toLowerCase()) ?? null;
+}

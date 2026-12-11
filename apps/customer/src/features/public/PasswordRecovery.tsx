@@ -1,6 +1,12 @@
 // volt-room: /findPwd
 // volt-room: /completePasswordReset
-import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
+import { useId, useReducer, useRef, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { useFocusStep } from '../../shared/focus-step';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { Button, Field } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -27,53 +33,31 @@ import {
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const TITLE = { request: 'step1', reset: 'step2', done: 'step3' } as const;
 const BODY = { request: 'step1Body', reset: 'step2Body', done: 'step3Body' } as const;
 
-/**
- * /findPwd. Ask for a code, enter it with a new password, then sign in. The page asks the identity service
- * (`auth.requestPasswordReset`, `auth.completePasswordReset`) and shows exactly what it answers: when reset is
- * switched off on the server the page says so and sends nothing further. Passwords and codes are read from the
- * form when it is sent and cleared; they are never kept in state, storage or logs.
- *
- * /completePasswordReset?code=… is the mailed link (J-identity-03 #2): the page opens on the code step with the code in
- * its field and asks only for the new password; the service finds the reset from the code alone.
- * The owner's request cap (`auth.passwordResetLimits`) is named on the page before it is reached, and a request past it
- * is refused with the cap named. With mail switched off the page names it (`vendor.email`) and opens no code step.
- */
 export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
   const copy = recoveryCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
   const { api } = useSession();
   const [state, dispatch] = useReducer(recoveryReducer, linkCode ? linkRecovery : initialRecovery);
-  const [limits, setLimits] = useState<ResetLimits>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.call(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, undefined, { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted && result.ok) setLimits(result.data);
-    });
-    return () => controller.abort();
-  }, [api]);
+  const limitsRead = useResource(
+    (signal) => api.call(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, undefined, { signal }),
+    `password-reset-limits:${keyOf(api)}`,
+  ).resource;
+  const limits: ResetLimits = useKept(limitsRead.status === 'ready' ? limitsRead.data : null);
   const limitLine = limits ? copy.t('limitLine', { n: limits.requestMax, window: windowWords(limits.windowSeconds) }) : null;
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
   const states = stepStates(state.step);
   const problemId = useId();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-    };
-  }, []);
-  // Move focus to the first field of whichever step just opened.
-  useEffect(() => {
-    form.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [state.step]);
+  useLeave(() => abort.current?.abort());
+  useFocusStep([state.step], () => form.current?.querySelector<HTMLInputElement>('input'));
 
   function wipe(...names: string[]) {
     for (const name of names) {
@@ -101,7 +85,6 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
 
   async function finish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Read once, here. These strings are never put in state.
     const data = new FormData(event.currentTarget);
     const code = String(data.get('code') ?? '').trim();
     const password = String(data.get('new-password') ?? '');
@@ -182,7 +165,7 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
               {problem === 'mailOff' ? (
                 <>
                   {' '}
-                  <small lang="zxx">vendor.email</small>
+                  <RefusalReference code="vendor.email" />
                 </>
               ) : null}
             </p>
@@ -222,9 +205,7 @@ function StepBody({
   busy: boolean;
   email: string;
   codeAsked: boolean;
-  /** The code the mailed link carried, put in its field. */
   linkCode: string | undefined;
-  /** The owner's request cap in words, or null when none is published. */
   limitLine: string | null;
   onAsk: (event: FormEvent<HTMLFormElement>) => void;
   onFinish: (event: FormEvent<HTMLFormElement>) => void;

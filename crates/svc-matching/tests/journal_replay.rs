@@ -74,8 +74,6 @@ fn kinds(records: &[JournalRecord]) -> Vec<&str> {
     records.iter().map(|r| r.kind().unwrap()).collect()
 }
 
-// ── journal-gaps — named holes, never a healed tape ──────────────────────────────────────────────────────────────
-
 #[test]
 fn a_contiguous_journal_with_matching_gateway_stamps_has_no_gaps_and_no_extra_transitions() {
     let mut journal = MemoryJournal::new();
@@ -85,7 +83,7 @@ fn a_contiguous_journal_with_matching_gateway_stamps_has_no_gaps_and_no_extra_tr
     journal
         .append(&JournalCommand(ask_submit(None, T1, LATER, "101")))
         .unwrap();
-    let records = journal.read();
+    let records = &journal.read().unwrap()[..];
     let stamps = [
         stamp(T0, records[0].seq(), None),
         stamp(T1, records[1].seq(), None),
@@ -146,7 +144,6 @@ fn a_gateway_stamp_with_a_seq_or_time_not_on_the_journal_is_a_named_gap_not_a_ma
             .message
             .contains("after seq none before seq none")
     );
-    // A stamp with no seq matches by time.
     assert!(
         reconstruct_transitions(&records, &[stamp(T0, None, None)])
             .gaps
@@ -189,9 +186,6 @@ fn in_flight_stays_in_flight_on_reconstruct_and_is_not_turned_into_a_cancel() {
     assert!(books.log.is_empty());
 }
 
-// ── replay's rules ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A book that writes down each input replay hands it.
 #[derive(Default)]
 struct Recording {
     markets: BTreeSet<String>,
@@ -264,7 +258,6 @@ fn engine_control_records_are_passed_over_and_never_read_as_a_cancel() {
     let mut books = Recording::default();
     replay_journal(&tape(&lines), &mut books).unwrap();
     assert_eq!(books.log, ["submit M 1"]);
-    // From a snapshot, an unknown kind on a live market is a caller cancel; a control kind is still passed over.
     let mut books = Recording::default();
     books.markets.insert("M".to_owned());
     replay_from(0, &[], &tape(&lines[1..]), &mut books).unwrap();

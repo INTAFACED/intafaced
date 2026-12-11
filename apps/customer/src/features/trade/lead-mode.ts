@@ -2,24 +2,25 @@ import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { TRADE_COPY_MY_LEAD } from '@intafaced/contracts/trade-copy-records';
 
-/**
- * Whether the signed-in person is a listed lead, and so whether an order ticket shows the Lead trade switch
- * (J-copy-bots-otc-04 #4 to #7). Read from `copy.myLead`; anyone else, or a failed read, sees no switch.
- */
-export function useLeadMode(): { readonly isLead: boolean; readonly instruments: readonly string[] } {
+export function useLeadMode(): {
+  readonly isLead: boolean;
+  readonly instruments: readonly string[];
+  readonly regionBlocked: boolean;
+  readonly regionReason: string | null;
+} {
   const { api, userId } = useSession();
   const { resource } = useResource(
     (signal) => (userId ? api.call(TRADE_COPY_MY_LEAD, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `lead-mode:${userId ?? 'out'}`,
   );
+  const regionBlocked = resource.status === 'failed' && resource.failure.code === 'denied.region_blocked';
+  const regionReason = regionBlocked ? resource.failure.message || null : null;
   const lead = resource.status === 'ready' ? resource.data : null;
-  return lead && lead.state === 'listed' ? { isLead: true, instruments: lead.instruments } : { isLead: false, instruments: [] };
+  return lead && lead.state === 'listed'
+    ? { isLead: true, instruments: lead.instruments, regionBlocked, regionReason }
+    : { isLead: false, instruments: [], regionBlocked, regionReason };
 }
 
-/**
- * The words for a lead trade's refusal codes (J-copy-bots-otc-04 #5 to #7; svc-trade copy/lead-trading.ts), shown on the
- * order ticket and in the Copy room, each with the code as its reference.
- */
 export const LEAD_ORDER_REFUSALS: Readonly<Record<string, { readonly title: string; readonly body: string }>> = {
   'trade.copy_lead_not_listed': {
     title: 'You are not a listed lead',

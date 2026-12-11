@@ -1,10 +1,3 @@
-// Copy-Intel's parity cases (`record-factories.mjs`): the policy, the pure stats build and the directory over every
-// branch they read, and the metered run's refusals before any session. A case's `port` is svc-trade's copy leaders
-// answer (`{ status, body }`, `{ status, bodyText }` for a body that is not JSON, or `{ throws: true }`), served to the
-// real HTTP port by a fake fetch. Each port also holds what the real TypeScript port made of that answer (`sample`)
-// and the request it sent (`sent`), so the Rust port is held to both; the run itself refuses `no_live_leaders` before
-// any session while the owner's live plane stays closed, as it is in the recording's environment.
-
 const PORT_SOURCE = new URL('../../../../services/svc-agents/src/copy-intel/copy-leader-fixtures-http-port.ts', import.meta.url).href;
 const { createHttpCopyLeaderFixturesPort } = await import(PORT_SOURCE);
 
@@ -131,7 +124,6 @@ const dirCases = [
 
 const run = (name, input, extra = {}) => ({ name: `runSession: ${name}`, path: 'copyIntel.runSession', input, ...extra });
 
-/** What the real TypeScript port makes of one svc-trade answer, and the request it sent. */
 async function portOf(reply) {
   let sent = null;
   const fetchImpl = async (url, init) => {

@@ -12,22 +12,15 @@ use ports::{Directory, Ledger, Lookups, NoDirectory, NoLedger};
 use shared::Terms;
 use space::Rules;
 
-/// The owner's published tables, each as `index.ts` reads it from the environment; blank is `None`.
 #[derive(Debug, Clone, Default)]
 pub struct Tables {
-    /// `BANK_ACCOUNT_TERMS_JSON`.
     pub account_terms: Option<String>,
-    /// `BANK_ACCOUNT_CURRENCIES`.
     pub currencies: Option<String>,
-    /// `BANK_PLANS_JSON`.
     pub plans: Option<String>,
-    /// `BANK_FEE_SCHEDULE_JSON`.
     pub fees: Option<String>,
-    /// `BANK_DORMANCY_RULES_JSON`.
     pub dormancy: Option<String>,
 }
 
-/// What the door holds for the slice, built once at start-up.
 pub struct Wiring {
     pub ledger: Box<dyn Ledger>,
     pub directory: Box<dyn Directory>,
@@ -38,7 +31,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// No ledger, no directory and every owner value blank: what a door built without the environment holds.
     pub fn none() -> Wiring {
         Wiring {
             ledger: Box::new(NoLedger),

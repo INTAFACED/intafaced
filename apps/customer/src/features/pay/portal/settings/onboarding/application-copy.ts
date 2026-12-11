@@ -1,10 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/**
- * Words only the business application uses (setup step 2: the legal entity, company details, people, documents and
- * questions). Plain English: what happened, why, what to do next. The names of documents, roles and questions are the
- * ones INTAFACED publishes for each type, so they are not written here.
- */
 const en = {
   appTitle: 'Business application',
   appBody:
@@ -128,7 +123,6 @@ const en = {
   otherApproved: 'Your business is verified with its verification reference, so no application is needed.',
   otherPending: 'Your verification reference is being reviewed, so no application is needed while it is.',
 
-  // ---- plain words for refusals
   rTypeUnset: 'That business type isn’t open for verification. Pick another.',
   rCountry: 'That business type can’t verify in this country. Pick another country.',
   rExists: 'An application is already open for another type. Change its type instead.',
@@ -149,10 +143,8 @@ const en = {
 } as const;
 
 export const applicationCopy = defineCopy('pay.portal.settings.application', en);
-/** The wording as written, for the copy lint. */
 export const applicationMessages: Record<string, string> = en;
 
-/** Names INTAFACED publishes as short keys (`certificate_of_incorporation`), shown as words ("Certificate of incorporation"). */
 export function keyWords(key: string): string {
   const words = key.replace(/_/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);

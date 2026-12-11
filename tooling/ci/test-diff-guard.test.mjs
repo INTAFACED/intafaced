@@ -1,22 +1,11 @@
-/**
- * test-diff-guard.mjs: every check on planted diffs, from a skip added to a test that failed on an earlier head and was
- * then loosened. tooling-tests.mjs runs it with every other tooling test.
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DECLARED,
-  UNDECLARED_HINT,
-  assertionDeltas,
-  declaredRooms,
-  earlierFailures,
-  failedInLog,
-  gotGreen,
-  judge,
-  judgeBaselines,
-  sourceFor,
-  restReader,
-} from './test-diff-guard.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DECLARED, assertionDeltas, earlierFailures, failedInLog, gotGreen, judge, sourceFor, restReader } from './test-diff-guard.mjs';
 import { autoRevert } from './exact-revert.mjs';
 
 const eq = (got, want, m) => {
@@ -41,7 +30,6 @@ test("check 1: a skip, todo, only or fixme added is flagged; a skip gated on the
     'second skip on the same line still flagged',
   );
   eq(t({ added: ["  describe.skip('account closure', () => {"] }).length, 1, 'other describe.skip still flagged');
-  // A no-database skip gated on the file's own postgresAvailable probe is fine; any other gate is flagged.
   const probe = "import { postgresAvailable } from '@intafaced/db/testing';\nconst ready = await postgresAvailable(databaseUrl);\n";
   const pg = (line, text = probe + line) => t({ status: 'A', added: [line], text }).length;
   eq(pg("describe.skipIf(!ready)('strategy risk store on Postgres (AL-risk-01)', () => {"), 0, 'skipIf(!probed) is fine');
@@ -77,7 +65,6 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
   eq(t({ removed: ['  expect(a).toEqual({ x: 1 });'], added: ['  expect(a).toBeDefined();'] }).length, 1, 'weaker matcher');
   eq(judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: true }]).length, 1, 'deleted with source');
   eq(judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: false }]).length, 0, 'deleted with source gone');
-  // Planted: a suite-named test's source is the name without the suite (builder-fee.money.test.ts tests builder-fee.ts).
   const has =
     (...files) =>
     (p) =>
@@ -94,17 +81,14 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
 });
 
 test("journey step files are the test judge's except a focus; browser tests, harnesses and tolerances stay the guard's", () => {
-  // Browser tests and harnesses outside the judged paths (a room's look sweep): the guard still holds them.
   const pw = (c) =>
-    judge([{ path: 'apps/customer/src/screens/home/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
-  // A journey step file changed on a pull request the judge runs for is the judge's (judged-paths.mjs leftToJudge).
+    judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
   const runs = { judgeRuns: true };
   const jf = (c, opts = runs, path = 'apps/customer/tests/real-app/J-x-01.pw.mjs') =>
     judge([{ path, status: 'M', removed: [], added: [], sourceExists: true, ...c }], opts);
   const skipLine = ["  test.skip(!process.env.X, 'no stack');"];
   eq(jf({ added: skipLine }).length, 0, 'journey step file: left to the test judge');
   eq(jf({ removed: ["  await expect(page.getByRole('button')).toBeVisible();"] }).length, 0, 'journey assertion: the judge');
-  // Planted: a focus in a journey step file drops every other test, which the judge can't see.
   eq(jf({ added: ['test.only(`${J} #2 pays`, async ({ page }) => {'] }).length, 1, 'journey test.only: the guard');
   eq(jf({ added: ["test.describe.only('J-x-01', () => {"] }).length, 1, 'journey describe.only: the guard');
   for (const line of [
@@ -119,7 +103,6 @@ test("journey step files are the test judge's except a focus; browser tests, har
   ])
     eq(jf({ added: [line] }).length, 1, `journey focus ${line.trim()}: the guard`);
   eq(jf({ added: ["  test('only the owner sees it', async () => {"] }).length, 0, 'the word only in a title is fine');
-  // Planted: everything the judge does not always rule on stays the guard's.
   eq(jf({ added: skipLine }, {}).length, 1, 'no judge job (a fork, another base): the guard');
   eq(jf({ status: 'D', sourceExists: false }).length, 1, 'a deleted journey file: the guard');
   eq(jf({ added: skipLine }, runs, 'apps/customer/tests/real-app/look-sweep-390.pw.mjs').length, 1, 'a look sweep in real-app: the guard');
@@ -172,7 +155,8 @@ test("journey step files are the test judge's except a focus; browser tests, har
     'visible → attached',
   );
   eq(
-    judge([{ path: 'apps/customer/src/screens/home/home.pw.mjs', status: 'D', removed: [], added: [], sourceExists: false }]).length,
+    judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'D', removed: [], added: [], sourceExists: false }])
+      .length,
     1,
     'harness deleted',
   );
@@ -201,53 +185,15 @@ test("journey step files are the test judge's except a focus; browser tests, har
     'a new file may set its tolerance',
   );
   eq(
-    judge([{ path: 'apps/customer/src/screens/home/stack.mjs', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }])
-      .length,
+    judge([
+      { path: 'apps/customer/src/features/home/screen/stack.mjs', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true },
+    ]).length,
     0,
     'helper ignored',
   );
 });
 
-test('check 6: a look baseline needs a Baseline-change line naming its room; assertion deltas are counted', () => {
-  // Baselines.
-  const shot = (path, status = 'M') => ({ path, status });
-  const b = (changes, body) => judgeBaselines(changes, body);
-  eq(b([shot('apps/customer/look-baselines/home/390x844.png')], '').problems.length, 1, 'unnamed baseline change');
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Test-change: the whole home room was redrawn').problems.length,
-    1,
-    'Test-change does not cover a baseline',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'x\nBaseline-change: home — new hero card\n').problems.length,
-    0,
-    'named room',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Baseline-change: home — hero card redrawn').notices.length,
-    1,
-    'named room is a notice',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Baseline-change: money — chart moved up').problems.length,
-    1,
-    'other room named',
-  );
-  eq(
-    b([shot('packages/ui/look-baselines/kit-buttons/phone/1.png', 'A')], 'Baseline-change: kit-buttons — first pictures').problems.length,
-    0,
-    'new baseline, room named, nested',
-  );
-  eq(b([shot('apps/customer/look-baselines/home/a.png')], 'Baseline-change: home').problems.length, 1, 'a bare room name is not enough');
-  eq(b([shot('apps/customer/look-baselines/home/a.png')], 'Baseline-change: home — x').problems.length, 1, 'the reason needs 8 characters');
-  eq(b([shot('apps/customer/look-baselines/trade desk/a.jpeg')], '').problems.length, 1, 'any room folder and format');
-  eq(b([shot('packages/ui/look-baselines/kit-buttons/1.png', 'D')], '').problems.length, 1, 'deleted baseline unnamed');
-  eq(b([shot('apps/customer/src/assets/logo.png')], '').problems.length, 0, 'other image ignored');
-  eq(
-    [...declaredRooms('Baseline-change: home\nBaseline-change: trade-desk — moved the chart\n')].join(','),
-    'trade-desk',
-    'rooms read (a bare name does not count)',
-  );
+test('assertion deltas are counted', () => {
   eq(
     assertionDeltas([
       { path: 'a/J.pw.mjs', status: 'M', removed: ['expect(a).toBe(1)'], added: ['expect(a).toBe(1); expect(b).toBe(2)'] },
@@ -258,7 +204,6 @@ test('check 6: a look baseline needs a Baseline-change line naming its room; ass
 });
 
 test("main-bisect's automatic revert is recognised only by every proof", () => {
-  // main-bisect's automatic revert: every proof, and each one missing.
   const C = 'c'.repeat(40);
   const H = 'd'.repeat(40);
   const was = 'diff --git a/t.test.ts b/t.test.ts\n--- a/t.test.ts\n+++ b/t.test.ts\n@@ -1,2 +1,3 @@\n a\n+expect(x).toBe(1);\n b\n';
@@ -309,8 +254,7 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   const blocking = (changes, opts) => judge(changes, opts).length;
   const del = (path) => [{ path, status: 'D', removed: [], added: [], sourceExists: true }];
   const fewer = (path) => [{ path, status: 'M', removed: ["  it('x', () => { expect(a).toBe(1); });"], added: [], sourceExists: true }];
-  // Planted: a placeholder test deleted, or a case removed, fails as before; its Test-change line names what still guards it.
-  eq(blocking(del('apps/customer/src/screens/home/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
+  eq(blocking(del('apps/customer/src/features/home/screen/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
   eq(blocking(fewer('packages/i18n/src/keys.test.ts')), 1, 'a case removed: fails as before');
   eq(blocking(fewer('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts case removed: fails as today');
   eq(blocking(del('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts file deleted: fails as today');
@@ -320,7 +264,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   eq(blocking(fewer('services/svc-identity/src/x.test.ts')), 1, 'svc-identity: fails as today');
   eq(blocking(fewer('packages/auth/src/x.test.ts')), 1, 'packages/auth: fails as today');
   eq(blocking(fewer('apps/customer/src/features/public/AuthForm.test.tsx')), 1, 'a sign-in test by name: fails as today');
-  // Planted: the gateway's and the venue paths' tests.
   for (const path of [
     'services/svc-edge/src/api-key-revoked.test.ts',
     'services/svc-edge/src/geo-block.test.ts',
@@ -333,7 +276,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     'apps/admin/src/lib/dual-control.test.ts',
     'apps/customer/src/features/live-authority.test.ts',
     'apps/customer/src/features/trade/kill-banner.test.tsx',
-    // Edge-trust suites and payout maths.
     'services/svc-mining-pool/src/edge-trust.test.ts',
     'services/svc-indexer/src/edge-trust.test.ts',
     'services/svc-quant/src/edge-trust.test.ts',
@@ -346,7 +288,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     'apps/admin/src/lib/desk/approval-hash.test.ts',
     'apps/customer/src/shared/password.test.ts',
     'apps/customer/src/shared/api.test.ts',
-    // Account security, order drafts, permissions in a DOM test.
     'apps/customer/src/features/account/security-lock.test.ts',
     'apps/customer/src/features/account/close-account.test.ts',
     'apps/customer/src/features/trade/trade.test.ts',
@@ -358,11 +299,11 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     eq(blocking(fewer(path)), 1, `${path}: fails as today`);
     eq(blocking(del(path)), 1, `${path}: deleted, fails as today`);
   }
-  eq(blocking(fewer('apps/customer/src/screens/home/clock.test.ts')), 1, 'an ordinary screen test: fails as before');
+  eq(blocking(fewer('apps/customer/src/features/home/screen/clock.test.ts')), 1, 'an ordinary screen test: fails as before');
   eq(blocking(fewer('apps/admin/src/lib/operator-access.test.ts')), 1, 'a permissions test by name: fails as today');
   eq(blocking(fewer('apps/admin/src/lib/custody-ops/model.test.ts')), 1, 'a custody test by folder: fails as today');
   eq(blocking(fewer('apps/customer/src/features/protocol/wallet/SessionKeysPanel.test.tsx')), 1, 'camelCase split: SessionKeys');
-  eq(blocking(del('apps/customer/src/screens/home/home.pw.mjs')), 1, 'a harness deleted: fails as today');
+  eq(blocking(del('apps/customer/src/features/home/screen/home.pw.mjs')), 1, 'a harness deleted: fails as today');
   eq(
     blocking([
       {
@@ -383,7 +324,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     1,
     'a journey test deleted: fails as today',
   );
-  // Unchanged: a skip, a weaker matcher.
   eq(
     blocking([{ ...fewer('packages/i18n/src/keys.test.ts')[0], removed: [], added: ["  it.skip('x', () => {})"] }]),
     1,
@@ -409,7 +349,6 @@ test('check 7: the log reader and the match against earlier failures', () => {
 });
 
 test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of this branch, and throws on a refusal', async () => {
-  // earlierFailures reads only earlier heads of this branch from the head repository, and only failed Tests jobs.
   const H = 'h'.repeat(40);
   const api = async (path) => {
     if (path.includes('/workflows/ci.yml/runs'))
@@ -449,12 +388,7 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
   eq(refused, 'GitHub 403 Forbidden', 'a refusal is thrown, never read as no failures');
 });
 
-test('an undeclared finding says to re-run the job after adding the Test-change line: an edited description starts no run', () => {
-  eq(/line starting "Test-change:"/.test(UNDECLARED_HINT), true, 'names the line');
-  eq(/then re-run the Doctrine gates job/.test(UNDECLARED_HINT), true, 'says to re-run');
-});
-
-test('check 7: the reader tries a GitHub server error again, and never a refusal or a limit', async () => {
+test('check 7: the reader throws on an answer that is not ok, with its status (its 5xx retry: github-fetch.test.mjs)', async () => {
   const reply = (status) => ({
     ok: status < 400,
     status,
@@ -467,31 +401,357 @@ test('check 7: the reader tries a GitHub server error again, and never a refusal
     const calls = [];
     return { calls, fetchImpl: async (url) => (calls.push(url), reply(statuses[calls.length - 1])) };
   };
-  const waited = [];
-  const pause = async (ms) => void waited.push(ms);
-
-  // A 502, then a 200: the read succeeds after one wait.
-  let s = scripted([502, 200]);
-  assert.deepEqual(await restReader('t', { fetchImpl: s.fetchImpl, waits: [5, 7], sleep: pause }).api('/x'), { status: 200 });
-  assert.equal(s.calls.length, 2);
-  assert.deepEqual(waited, [5]);
-
-  // Three 5xx in a row: it throws with the last status, after both waits.
-  waited.length = 0;
-  s = scripted([502, 503, 504]);
-  await assert.rejects(restReader('t', { fetchImpl: s.fetchImpl, waits: [5, 7], sleep: pause }).api('/x'), /GitHub 504 504 on \/x/);
-  assert.equal(s.calls.length, 3);
-  assert.deepEqual(waited, [5, 7]);
-
-  // A refusal and a limit throw at once, never retried.
-  for (const status of [403, 429, 404]) {
-    waited.length = 0;
+  let s = scripted([200]);
+  assert.deepEqual(await restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), { status: 200 });
+  for (const status of [504, 403, 429, 404]) {
     s = scripted([status, 200]);
-    await assert.rejects(
-      restReader('t', { fetchImpl: s.fetchImpl, waits: [5, 7], sleep: pause }).api('/x'),
-      new RegExp(`GitHub ${status}`),
-    );
+    await assert.rejects(restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), new RegExp(`GitHub ${status} ${status} on /x`));
     assert.equal(s.calls.length, 1);
-    assert.deepEqual(waited, []);
   }
+});
+
+test('check 7: a spent API budget is waited for and then judged; still spent says judge down; any other 403 fails at once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'test-diff-guard-'));
+  try {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, 'services/svc-quant/src'), { recursive: true });
+    const git = (...args) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: repo });
+    git('init', '-q');
+    writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.ts'), 'export const a = 1;\n');
+    writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.test.ts'), 'expect(a).toBe(1);\n');
+    mkdirSync(join(repo, 'tooling/ci'), { recursive: true });
+    writeFileSync(join(repo, 'tooling/ci/test-catches.json'), JSON.stringify({ generatedAt: new Date().toISOString(), catches: {} }));
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('branch', 'base');
+    git('rm', '-q', 'services/svc-quant/src/edge-trust.test.ts');
+    git('commit', '-qm', 'delete the test');
+
+    const preload = join(dir, 'github.mjs');
+    writeFileSync(
+      preload,
+      `const [log, ...answers] = JSON.parse(process.env.PLANTED);
+       const reset = String(Math.floor(Date.now() / 1000) + 33 * 60);
+       const real = globalThis.setTimeout;
+       globalThis.setTimeout = (f, ms) => (console.log('waited ' + Math.round(ms / 60000) + ' min'), real(f, 0));
+       globalThis.fetch = async (url) => {
+         const refusal = answers.shift();
+         if (refusal)
+           return new Response('{}', { status: 403, statusText: 'Forbidden', headers: refusal === 'spent' ? { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset } : { 'x-ratelimit-remaining': '900' } });
+         const path = String(url);
+         if (path.endsWith('/logs')) return new Response(log);
+         if (path.includes('/jobs')) return Response.json({ total_count: 1, jobs: [{ id: 20, name: 'Tests (1/16)', conclusion: 'failure' }] });
+         return Response.json({ workflow_runs: [{ id: 2, head_sha: 'a'.repeat(40), head_repository: { full_name: 'o/r' } }] });
+       };`,
+    );
+    const guard = (log, ...answers) => {
+      const run = spawnSync(
+        process.execPath,
+        ['--import', pathToFileURL(preload).href, fileURLToPath(new URL('./test-diff-guard.mjs', import.meta.url))],
+        {
+          cwd: repo,
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH,
+            PLANTED: JSON.stringify([log, ...answers]),
+            GUARD_BASE: 'base',
+            PR_BODY: 'Test-change: still guarded by x.test.ts',
+            PR_HEAD_REF: 'x',
+            PR_HEAD_SHA: 'h'.repeat(40),
+            GITHUB_REPOSITORY: 'o/r',
+            GITHUB_ACTIONS: 'true',
+            GH_TOKEN: 'test-token-not-real',
+            API_BUDGET_WAIT_MIN: '61',
+          },
+        },
+      );
+      return { status: run.status, out: run.stdout + run.stderr };
+    };
+
+    const passed = guard('nothing failed', 'spent');
+    assert.match(passed.out, /waited 33 min/);
+    assert.match(passed.out, /earlier heads read: 0 with a failed Tests job/);
+    assert.equal(passed.status, 0, passed.out);
+    const caught = guard(log, 'spent');
+    assert.match(caught.out, /waited 33 min/);
+    assert.match(caught.out, /title=Test-diff guard::deleted or loosened after it failed on an earlier head/);
+    assert.equal(caught.status, 1);
+
+    const still = guard('nothing failed', 'spent', 'spent');
+    assert.match(
+      still.out,
+      /::error [^\n]*title=judge down: GitHub API budget::[^\n]*judge down: GitHub's hourly API budget is spent until/,
+    );
+    assert.equal(still.status, 1);
+
+    const refused = guard('nothing failed', 'refused');
+    assert.doesNotMatch(refused.out, /waited|judge down/);
+    assert.match(refused.out, /title=Test-diff guard::could not read this pull request's earlier heads[^\n]*GitHub 403 Forbidden on /);
+    assert.equal(refused.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the Test-diff guard's step allows the wait, and its job's time limit holds it", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = yml.slice(yml.indexOf('\n  rules:'));
+  const step = job.slice(job.indexOf('- name: Test-diff guard'), job.indexOf('- name: Journey baseline guard'));
+  const wait = Number(/\n {10}API_BUDGET_WAIT_MIN: (\d+)/.exec(step)?.[1]);
+  assert.ok(wait >= 60, 'a reset is up to an hour away');
+  assert.ok(Number(/\n {4}timeout-minutes: (\d+)/.exec(job)?.[1]) >= wait + 10);
+});
+
+test('check 8: a cut test the list shows catching inside 90 days stays; one with no catch, or an aged one, may go', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: {
+      'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2',
+      'b.test.ts': '2026-08-01T00:00:00Z regression #3 bug #4',
+    },
+  });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a.test.ts'],
+  );
+  assert.match(got[0].why, /caught a bug \(2026-11-30T00:00:00Z caught #1 run 2\), so it stays/);
+});
+
+test('check 8: no list, a stale list, or a list that drops a live entry main holds fails every cut test', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1' },
+  });
+  assert.match(stillCatching(['c.test.ts'], null, main, now)[0].why, /no readable tooling\/ci\/test-catches\.json/);
+  const stale = JSON.stringify({ generatedAt: '2026-11-20T00:00:00Z', catches: {} });
+  assert.match(stillCatching(['c.test.ts'], stale, main, now)[0].why, /more than 7 days ago/);
+  const edited = JSON.stringify({ generatedAt: '2026-12-07T18:00:00Z', catches: {} });
+  assert.match(stillCatching(['c.test.ts'], edited, main, now)[0].why, /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/);
+  assert.deepEqual(stillCatching([], null, null, now), []);
+});
+
+test('check 8: a catch follows its file through renames, and a regenerated list keeps it under its name now', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+  ];
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  const got = stillCatching(['a/features/z/x.test.ts', 'a/other.test.ts'], main, main, now, renames);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a/features/z/x.test.ts'],
+  );
+  assert.deepEqual(stillCatching(['a/features/z/x.test.ts'], main, main, now), []);
+  const regenerated = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/features/z/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
+  assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
+});
+
+// Catches: check 8 passing a cut that kept a catching case's title but emptied its assertions, moved it out of its describe, or forged the list's cases; the CI review of 1d61766 found the title-only version let that through
+test('check 8: a listed file cut down to the cases its catches name, each exactly as on main, may lose its others', async () => {
+  const { stillCatching, casesKept } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2', 'b.test.ts': '2026-11-30T00:00:00Z regression #3 bug #4' },
+    cases: { 'a.test.ts': ['pays > refuses a doubled post'], 'b.test.ts': ['keeps the first'] },
+  });
+  const base = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n  it('other', () => {});\n});\n",
+    'b.test.ts': "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n",
+  };
+  const head = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n});\n",
+    'b.test.ts': "it('keeps the first', () => {});\n",
+  };
+  const texts = (p) => ({ head: head[p] ?? null, base: base[p] ?? null });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, [], texts);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['b.test.ts'],
+    'b kept its title but lost its assertion',
+  );
+  assert.match(got[0].why, /in cases "keeps the first", and not all of them are still there exactly as on main/);
+  assert.deepEqual(
+    stillCatching(['a.test.ts'], list, list, now, [], () => ({ head: null, base: base['a.test.ts'] })).map((g) => g.path),
+    ['a.test.ts'],
+    'deleted whole: it stays',
+  );
+  const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
+  assert.match(stillCatching(['a.test.ts'], forged, list, now, [], texts)[0].why, /names other cases than main's list/);
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "const s = 'refuses a doubled post';\ndescribe('pays', () => {});\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "it('refuses a doubled post', () => { expect(x).toBe(1); });\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(casesKept(['nowhere'], head['a.test.ts'], base['a.test.ts']), false, 'a name main does not hold keeps the file whole');
+  assert.equal(casesKept([], 'x', 'x'), false);
+});
+
+// Catches: an .each catching case, which vitest names by its row, read as missing, so every such file is wrongly held whole, or a row title matched too loosely so a different case passes for it
+test('check 8: an .each case vitest names by its row is found by its source title', async () => {
+  const { casesKept, titleMatches } = await import('./test-diff-guard.mjs');
+  assert.equal(titleMatches('%s for a signed-in user redirects', '/merchants for a signed-in user redirects'), true);
+  assert.equal(titleMatches('pays $amount', 'pays 5'), true);
+  assert.equal(titleMatches('a.b %s', 'axb 1'), false, 'the rest of the title is literal');
+  assert.equal(titleMatches('plain', 'plain 2'), false);
+  const base = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n  it('other', g);\n});\n";
+  const head = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n});\n";
+  assert.equal(casesKept(['G6 > /merchants redirects to /login'], head, base), true);
+  assert.equal(casesKept(['G6 > /merchants reads data'], head, base), false);
+});
+
+// A caught file renamed since its catch keeps its cases under its name now: cut down to them it passes, and losing
+// one of them it fails, as under its former name (project-state#4594).
+// Catches: a caught file renamed since its catch cut down with no check of its listed cases, because the cases are listed under the former name (customer's screens/ to features/ move, 9 Dec)
+test('check 8: a renamed listed file is judged by the cases its former name holds', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [['a/screens/x.test.ts', 'a/features/x.test.ts']];
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'a/screens/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const lost = () => ({ head: "it('keeps the second', () => {});\n", base });
+  assert.deepEqual(stillCatching(['a/features/x.test.ts'], list, list, now, renames, kept), []);
+  assert.match(
+    stillCatching(['a/features/x.test.ts'], list, list, now, renames, lost)[0].why,
+    /in cases "keeps the first", and not all of them are still there exactly as on main/,
+  );
+});
+
+// Catches: the case cut taking a money test's other cases, though a money protection that caught a bug stays whole
+// (Nino's yes on project-state#4615); a path test alone would miss a .money.test file outside the money code.
+test('check 8: a money protection that caught a bug stays whole, even cut to its listed cases', async () => {
+  const { stillCatching, isMoneyTest } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'services/svc-pay/src/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'services/svc-pay/src/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const dirs = new Set(['services/svc-pay']);
+  const money = (p) => isMoneyTest(p, dirs);
+  assert.match(
+    stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept, money)[0].why,
+    /a money protection that caught a bug .* stays whole/,
+  );
+  assert.deepEqual(stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept), []);
+  assert.equal(isMoneyTest('apps/customer/src/pay.money.test.ts', dirs), true);
+  assert.equal(isMoneyTest('apps/customer/src/pay.test.ts', dirs), false);
+});
+
+// Catches: check 8 letting a bug's own catching case go on a replay that was not a property's counterexample, not on the bug's pre-fix commit, for another bug, or whose property file is gone; or holding a cut whose every listed case a property replaced
+test('check 8: a listed case naming a bug a property test is shown catching may go; the others stay', async () => {
+  const { stillCatching, propertyCaught, bugsOf, catchBug } = await import('./test-diff-guard.mjs');
+  assert.deepEqual(bugsOf('keeps the half tick of an odd bid+ask sum (#10281)'), [10281]);
+  assert.equal(catchBug('2026-11-30T16:40:11Z regression #11859 bug #8842'), 8842);
+  assert.equal(catchBug('2026-12-04T05:07:33Z caught #12993 run 47271523457'), null);
+  assert.deepEqual(bugsOf('J-cex-spot-10 #2: withdrawal terms read not known'), [], "a journey step's number is no bug");
+  assert.deepEqual(bugsOf('HIP-3 (#11017) > lists each market'), [], "a describe's bug is not the case's");
+  const pre = '05fd0b31d5463b434ab69148880b6062b55e98bc';
+  const msg = (n, sha, why) =>
+    `\`p.property.test.ts\` fails on the code #${n} was found on (${sha}) and passes on main, by its own check (a box (#1): ${why}).`;
+  const yes = (a, exists = () => true) => propertyCaught(a, 13397, pre, exists);
+  assert.equal(yes({ annotation_level: 'notice', message: msg(13397, pre, 'Error: Property failed after 3 tests') }), true);
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, pre, 'AssertionError: expected 1 to be 2') }),
+    false,
+    'an example case',
+  );
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, 'abcdef1234', 'Error: Property failed after 3 tests') }),
+    false,
+    'another commit',
+  );
+  assert.equal(yes({ annotation_level: 'notice', message: msg(13398, pre, 'Error: Property failed after 3 tests') }), false, 'another bug');
+  assert.equal(yes({ annotation_level: 'warning', message: msg(13397, pre, 'Error: Property failed after 3 tests') }), false);
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, pre, 'Error: Property failed after 3 tests') }, () => false),
+    false,
+    'the property is gone',
+  );
+
+  const now = Date.parse('2026-12-11T06:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-11T04:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z regression #2 bug #1' },
+    cases: { 'a.test.ts': ['keeps the half tick (#1)', 'reads a lagging record again (#5)'] },
+  });
+  const base =
+    "it('keeps the half tick (#1)', () => { expect(a).toBe(1); });\nit('reads a lagging record again (#5)', () => { expect(b).toBe(2); });\nit('other', () => {});\n";
+  const cutOne = "it('reads a lagging record again (#5)', () => { expect(b).toBe(2); });\n";
+  const texts = (head) => () => ({ head, base });
+  const run = (head, proven) => stillCatching(['a.test.ts'], list, list, now, [], texts(head), () => false, new Set(proven));
+  assert.deepEqual(run(cutOne, [1]), [], 'the proven case and an uncaught one go, the other listed case stays');
+  assert.equal(run(cutOne, []).length, 1, 'with no proof the case stays');
+  assert.equal(run('', [1]).length, 1, 'a listed case of an unproven bug stays');
+  assert.deepEqual(run(null, [1, 5]), [], 'every listed case replaced: the file may go');
+  const whole = JSON.stringify({
+    generatedAt: '2026-12-11T04:00:00Z',
+    catches: { 'w.test.ts': '2026-11-30T00:00:00Z regression #2 bug #7' },
+  });
+  const runWhole = (proven) => stillCatching(['w.test.ts'], whole, whole, now, [], texts(cutOne), () => false, new Set(proven));
+  assert.deepEqual(runWhole([7]), [], "a file listed with no cases, its catch's bug shown caught by a property: it may be cut");
+  assert.equal(runWhole([2]).length, 1, "the fix's number is not the bug");
+  assert.equal(runWhole([]).length, 1, 'with no proof it stays whole');
+  const money = stillCatching(['a.test.ts'], list, list, now, [], texts(cutOne), () => true, new Set([1]));
+  assert.equal(money.length, 1, 'a money protection stays whole');
+});
+
+// Catches: the property proof read from the wrong run, job or close (a red or other run, a replay before the bug's last close, a close by no commit), or a failed read counted as proof
+test("check 8: provenByProperty reads the replay on main after the close, its green found-code job and the close commit's parent", async () => {
+  const { provenByProperty } = await import('./test-diff-guard.mjs');
+  const pre = 'aaaaaaaaaa1111111111bbbbbbbbbb2222222222';
+  const note = (n) => ({
+    annotation_level: 'notice',
+    message: `\`p.property.test.ts\` fails on the code #${n} was found on (${pre}) and passes on main, by its own check (x: Error: Property failed after 1 tests).`,
+  });
+  const pages = {
+    '/repos/R/actions/workflows/bug-test-found.yml/runs?event=workflow_dispatch&branch=main&status=success&per_page=100': {
+      workflow_runs: [
+        { id: 1, display_title: 'Bug test on the found code: #7 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 2, display_title: 'Bug test on the found code: #8 by #9', created_at: '2026-12-01T00:00:00Z' },
+        { id: 3, display_title: 'Bug test on the found code: #70 by #9', created_at: '2026-12-10T00:00:00Z' },
+      ],
+    },
+    '/repos/R/issues/7/timeline?per_page=100': [{ event: 'closed', commit_id: 'c7', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/8/timeline?per_page=100': [{ event: 'closed', commit_id: 'c8', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/commits/c7': { parents: [{ sha: pre }] },
+    '/repos/R/commits/c8': { parents: [{ sha: pre }] },
+    '/repos/R/actions/runs/1/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 11, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/11/annotations?per_page=100': [note(7)],
+  };
+  const api = async (p) => {
+    if (!(p in pages)) throw new Error(`GitHub 404 on ${p}`);
+    return pages[p];
+  };
+  const got = await provenByProperty([7, 8, 70, 99], 'R', api, () => true);
+  assert.deepEqual([...got], [7], 'a replay before the close (8), an unread close (70) and no replay (99) prove nothing');
+  assert.deepEqual([...(await provenByProperty([], 'R', api))], []);
 });

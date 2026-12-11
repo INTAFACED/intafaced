@@ -1,29 +1,22 @@
 import { useState } from 'react';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { displayAmount, parseAmount, formatAmount } from '../../../shared/money';
 import { usePolled } from '../../protocol';
 import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeRead, type VenueBalance } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
-
-/**
- * The venue account's mode (J-derivatives-29): the venue's own setting on the person's account, read from the venue and
- * changed only by the person's signed venue action, never by us. Standard keeps spot and perps apart, and USDC moves
- * between them by one signed transfer, sent once under its own key; unified and portfolio margin hold one balance for
- * each asset and the venue caps their actions a day. A mode the venue doesn't report reads "not known", and every action
- * that depends on it is refused before anything is signed. The ledger posts nothing for any of it.
- */
+import { useBalance, useDeskView } from '../screen/futures/desk-view';
+import { accountSheetHref } from '../screen/perps/account-sheet-address';
+import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof accountModeCopy.useCopy>['t'];
 type Direction = 'perps_to_spot' | 'spot_to_perps';
 const MODES: readonly VenueAccountMode[] = ['standard', 'unified', 'portfolio_margin'];
 const USDC = 'USDC';
-/** The share of the venue's daily action limit at which the order ticket warns: 90% (our choice; the venue sets the limit). */
 const NEAR_LIMIT_SHARE = 0.9;
 
-/** The account's mode as the venue reports it: `unknown` where it reports none, or the read is refused (not offered). */
 export type AccountModeState =
   | { state: 'loading' }
   | { state: 'unknown'; asOf: string | null }
@@ -54,7 +47,7 @@ const units = (value: string) => parseAmount(value);
 
 function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleTimeString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
 }
 
 function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {
@@ -87,7 +80,6 @@ function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; tit
   );
 }
 
-/** What a signed venue action came to, in this panel's words. */
 function resultLine(t: T, result: ActionResult, venue: string): string {
   switch (result.kind) {
     case 'rejected':
@@ -96,15 +88,42 @@ function resultLine(t: T, result: ActionResult, venue: string): string {
       return t('refused', { detail: result.message });
     case 'outcome':
       return result.outcome.accepted ? '' : t('refused', { detail: result.outcome.refusal.detail });
-    default:
-      return t('pending', { venue });
+    case 'wallet_failed':
+      return result.message ? t('walletFailed', { detail: result.message }) : t('walletFailedBare');
+    case 'waiting':
+      return t('walletWaiting');
+    case 'unknown':
+      return t('unknown', { venue });
   }
 }
 
-/**
- * The mode panel in the trading account (J-derivatives-29 #1, #3, #4, #6, #7, #8, #11): the mode and what it means, the
- * balances as the venue reports them, the day's action count, the move between spot and perps and the mode switch.
- */
+const FOLLOW_MS = 10_000;
+
+function useFollowMove(
+  move: { key: string; amount: string; direction: Direction; venueId?: string } | null,
+  resend: ReturnType<typeof useVenueActions>['resend'],
+  onAnswer: (result: Extract<ActionResult, { kind: 'outcome' }>) => void,
+) {
+  usePolled(
+    async () => {
+      if (!move) return null;
+      const result = await resend(moveIntent(move), move.venueId ? { venueId: move.venueId } : {});
+      if (result.kind === 'outcome') onAnswer(result);
+      return { ok: true as const, data: result.kind };
+    },
+    `move-follow:${move?.key ?? ''}`,
+    FOLLOW_MS,
+  );
+}
+
+const moveIntent = (move: { key: string; amount: string; direction: Direction }) => ({
+  kind: 'spot_perps_transfer' as const,
+  direction: move.direction,
+  asset: USDC,
+  amount: move.amount,
+  moveKey: move.key,
+});
+
 export function AccountModePanel({
   owner,
   venue,
@@ -113,7 +132,6 @@ export function AccountModePanel({
 }: {
   owner: string;
   venue: { id: string | undefined; name: string };
-  /** The venue account's balances as the trading group read them: in a one-balance mode, the one balance per asset. */
   balances: readonly VenueBalance[] | null;
   onChanged: () => void;
 }) {
@@ -148,6 +166,7 @@ export function AccountModePanel({
             <OneBalance balances={balances} t={t} />
           )}
           <Actions read={known} venue={venue.name} t={t} />
+          <PortfolioOffer read={known} venue={venue.name} />
         </>
       ) : (
         <>
@@ -185,10 +204,10 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   return (
     <p className="lt-hint" data-testid="mode-actions" data-used={a.usedToday} data-limit={a.dailyLimit ?? ''}>
       {a.dailyLimit === null
-        ? t('actionsFree', { used: a.usedToday.toLocaleString('en-US'), venue })
+        ? t('actionsFree', { used: localeNumber(a.usedToday, undefined, 'en-US'), venue })
         : t('actionsLimited', {
-            used: a.usedToday.toLocaleString('en-US'),
-            limit: a.dailyLimit.toLocaleString('en-US'),
+            used: localeNumber(a.usedToday, undefined, 'en-US'),
+            limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
             venue,
             mode: modeWord(t, read.mode),
           })}
@@ -196,7 +215,49 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   );
 }
 
-/** Refused before anything is signed, by the account's mode as the venue reports it; null where the action may go. */
+export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
+  const { t } = accountModeCopy.useCopy();
+  const pm = read.portfolioMargin ?? null;
+  if (read.mode === 'portfolio_margin')
+    return (
+      <section className="lt-stack" data-testid="portfolio-margin" data-state="current" aria-label={t('pmTitle')}>
+        <h4>{t('pmTitle')}</h4>
+        <p>{t('pmCurrent', { venue })}</p>
+      </section>
+    );
+  if (!pm)
+    return (
+      <section className="lt-stack" data-testid="portfolio-margin" data-state="unreported" aria-label={t('pmTitle')}>
+        <h4>{t('pmTitle')}</h4>
+        <p className="lt-hint">{t('pmUnreported', { venue })}</p>
+      </section>
+    );
+  const figure = (v: string | null) => (v === null ? t('pmValueUnknown') : `${v} ${pm.asset}`);
+  return (
+    <section
+      className="lt-stack"
+      data-testid="portfolio-margin"
+      data-state={pm.eligible ? 'offered' : 'not-available'}
+      aria-label={t('pmTitle')}
+    >
+      <h4>{t('pmTitle')}</h4>
+      <p data-testid="pm-rule">{t('pmRule', { venue, rule: pm.rule })}</p>
+      <p data-testid="pm-figures" data-account-value={pm.accountValue ?? ''} data-min={pm.minAccountValue ?? ''}>
+        {t('pmFigures', { venue, value: figure(pm.accountValue), min: figure(pm.minAccountValue) })}
+      </p>
+      {pm.eligible ? (
+        <p role="status" data-testid="pm-verdict">
+          {t('pmOffered', { venue })}
+        </p>
+      ) : (
+        <p role="alert" className="lt-refusal" data-testid="pm-verdict">
+          {t('pmNotAvailable', { venue, blocking: pm.blocking.join('; ') })}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function modeRefusal(t: T, mode: AccountModeState, venue: string, kind: 'move' | 'switch'): string | null {
   if (mode.state === 'loading') return null;
   if (mode.state === 'unknown') return kind === 'move' ? t('moveModeUnknown', { venue }) : t('switchModeUnknown', { venue });
@@ -219,7 +280,6 @@ type MoveStage =
       again: boolean;
     };
 
-/** The venue's own spot and perps USDC, read now (the figures a move is shown with, before and after). */
 function useFigures(owner: string, venueId: string | undefined) {
   const api = useVenueApi();
   return async (): Promise<{ spot: string; perps: string } | null> => {
@@ -242,7 +302,7 @@ function MoveForm({
   onMoved: () => void;
 }) {
   const { t } = accountModeCopy.useCopy();
-  const { run } = useVenueActions(owner);
+  const { run, resend } = useVenueActions(owner);
   const figures = useFigures(owner, venue.id);
   const [direction, setDirection] = useState<Direction>('perps_to_spot');
   const [amount, setAmount] = useState('');
@@ -263,26 +323,42 @@ function MoveForm({
       return setProblem(t('refused', { detail: amount }));
     }
     if (value <= 0n) return setProblem(t('refused', { detail: amount }));
-    // The venue's own figure for the source balance, as it last reported it: a move above it is refused, nothing signed.
     const free = freeOf(direction === 'perps_to_spot' ? mode.read.perps : mode.read.spot, USDC);
     if (value > units(free))
       return setProblem(t('moveTooMuch', { venue: venue.name, free, from: from(direction), amount: formatAmount(value) }));
     setStage({ at: 'review', direction, amount: formatAmount(value), key: keys.spotPerpsMove(owner, direction, draftId()) });
   };
 
-  const send = async (s: { direction: Direction; amount: string; key: string }, again: boolean) => {
+  const send = async (move: { direction: Direction; amount: string; key: string }, again: boolean) => {
+    const s = { direction: move.direction, amount: move.amount, key: move.key };
     setStage({ at: 'sending', ...s });
     const before = again && stage.at === 'done' ? stage.before : await figures();
-    const result = await run(
-      { kind: 'spot_perps_transfer', direction: s.direction, asset: USDC, amount: s.amount, moveKey: s.key },
+    const result = await (again && stage.at === 'done' && stage.result.kind !== 'outcome' ? resend : run)(
+      moveIntent(s),
       venue.id ? { venueId: venue.id } : {},
     );
-    const after = again && stage.at === 'done' ? stage.after : await figures();
+    const after = again && stage.at === 'done' && stage.result.kind === 'outcome' ? stage.after : await figures();
     setStage({ at: 'done', ...s, result, before, after, again });
     onMoved();
   };
 
   const accepted = stage.at === 'done' && stage.result.kind === 'outcome' && stage.result.outcome.accepted;
+  const unknown = stage.at === 'done' && stage.result.kind === 'unknown';
+  const sameAgain = stage.at === 'done' && (unknown || stage.result.kind === 'wallet_failed' || stage.result.kind === 'waiting');
+  const following = unknown ? stage : null;
+  useFollowMove(
+    following
+      ? { key: following.key, amount: following.amount, direction: following.direction, ...(venue.id ? { venueId: venue.id } : {}) }
+      : null,
+    resend,
+    (result) =>
+      void figures().then((after) => {
+        setStage((now) =>
+          now.at === 'done' && now.key === following?.key && now.result.kind === 'unknown' ? { ...now, result, after } : now,
+        );
+        onMoved();
+      }),
+  );
   return (
     <section className="lt-stack" data-testid="mode-move" aria-label={t('moveTitle')}>
       <h4>{t('moveTitle')}</h4>
@@ -294,6 +370,7 @@ function MoveForm({
           { value: 'perps_to_spot', label: t('perpsToSpot') },
           { value: 'spot_to_perps', label: t('spotToPerps') },
         ]}
+        disabled={unknown}
         onChange={(value) => {
           setDirection(value as Direction);
           setStage({ at: 'idle' });
@@ -304,12 +381,13 @@ function MoveForm({
         inputMode="decimal"
         data-testid="mode-move-amount"
         value={amount}
+        disabled={unknown}
         onChange={(e) => {
           setAmount(e.target.value);
           setStage({ at: 'idle' });
         }}
       />
-      <Button tone="primary" data-testid="mode-move-review" onClick={review}>
+      <Button tone="primary" data-testid="mode-move-review" disabled={unknown} onClick={review}>
         {t('moveReview')}
       </Button>
       {problem ? (
@@ -355,9 +433,9 @@ function MoveForm({
           {stage.again && stage.result.kind === 'outcome' && stage.result.reused ? (
             <p data-testid="mode-move-again-same">{t('moveAgainSame')}</p>
           ) : null}
-          {accepted ? (
+          {accepted || sameAgain ? (
             <Button tone="primary" data-testid="mode-move-again" onClick={() => void send(stage, true)}>
-              {t('moveAgain')}
+              {unknown ? t('moveFollow', { venue: venue.name }) : accepted ? t('moveAgain') : t('moveSign')}
             </Button>
           ) : null}
         </div>
@@ -400,7 +478,6 @@ function SwitchForm({
   const sign = async (s: { mode: VenueAccountMode; key: string }) => {
     setStage({ at: 'sending', ...s });
     const result = await run({ kind: 'set_account_mode', mode: s.mode, changeKey: s.key }, venue.id ? { venueId: venue.id } : {});
-    // The mode after, as the venue reports it: never our own idea of it.
     const read = await api.accountMode(owner, undefined, venue.id);
     setStage({ at: 'done', mode: s.mode, result, after: read.ok ? read.data.value.mode : null });
     onSwitched();
@@ -462,13 +539,9 @@ function SwitchForm({
   );
 }
 
-/**
- * The order ticket's warning (J-derivatives-29 #9): in a mode the venue caps, once the day's actions reach 90% of the
- * venue's limit, the limit, what the venue reports used today, and that standard mode has no such limit.
- */
 export function ActionLimitWarning({ venueName, venueId }: { venueName: string; venueId?: string }) {
   const { t } = accountModeCopy.useCopy();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const mode = useAccountMode(owner, 0, venueId);
   if (mode.state !== 'known') return null;
   const a = mode.read.actions;
@@ -477,21 +550,14 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
     <p role="alert" className="lt-refusal" data-testid="action-limit-warning" data-used={a.usedToday} data-limit={a.dailyLimit}>
       {t('limitNear', {
         venue: venueName,
-        limit: a.dailyLimit.toLocaleString('en-US'),
-        used: a.usedToday.toLocaleString('en-US'),
+        limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
+        used: localeNumber(a.usedToday, undefined, 'en-US'),
         mode: modeWord(t, mode.read.mode),
       })}
     </p>
   );
 }
 
-/**
- * A spot buy in standard mode that spot can't pay for (J-derivatives-29 #2 #3 #4 #11): spot's figure and what the buy
- * locks, as the venue reports them, and one signed move of the amount needed from perps; nothing is bought until it
- * lands. Once it lands, the venue's spot and perps figures before and after, and the same move may be sent again, which
- * moves nothing and shows the first result. With the mode not known, it is refused naming the unknown mode, and nothing
- * is signed.
- */
 export function SpotShortOffer({
   owner,
   venueName,
@@ -502,18 +568,21 @@ export function SpotShortOffer({
   owner: string;
   venueName: string;
   mode: AccountModeState;
-  /** What the buy locks in USDC, as the venue's preview says, while spot is short of it; null while it is not. */
   lock: string | null;
   onLanded: () => void;
 }) {
   const { t } = accountModeCopy.useCopy();
-  const { run } = useVenueActions(owner);
-  const [key] = useState(() => keys.spotPerpsMove(owner, 'perps_to_spot', draftId()));
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
+  const { run, resend } = useVenueActions(owner);
+  const newKey = () => keys.spotPerpsMove(owner, 'perps_to_spot', draftId());
+  const [nextKey, setNextKey] = useState(newKey);
   const [sent, setSent] = useState<{
+    key: string;
     amount: string;
     result: ActionResult;
     before: { spot: string; perps: string };
-    after: { spot: string; perps: string } | null;
+    after: { spot: string; perps: string; asOf: string } | null;
     again: ActionResult | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -521,28 +590,44 @@ export function SpotShortOffer({
   const figures = async () => {
     const read = await api.accountMode(owner);
     if (!read.ok || read.data.value.mode !== 'standard') return null;
-    return { spot: freeOf(read.data.value.spot, USDC), perps: freeOf(read.data.value.perps, USDC) };
+    return { spot: freeOf(read.data.value.spot, USDC), perps: freeOf(read.data.value.perps, USDC), asOf: read.data.asOf };
   };
-  const landed = sent !== null && sent.result.kind === 'outcome' && sent.result.outcome.accepted;
-  if (sent && landed) {
+  const landed = sent?.result.kind === 'outcome' && sent.result.outcome.accepted ? sent.result.outcome : null;
+  const unknownMove = sent?.result.kind === 'unknown' ? sent : null;
+  useFollowMove(
+    unknownMove ? { key: unknownMove.key, amount: unknownMove.amount, direction: 'perps_to_spot' } : null,
+    resend,
+    (result) =>
+      void (result.outcome.accepted ? figures() : Promise.resolve(null)).then((after) => {
+        setSent((now) => (now && now.key === unknownMove?.key && now.result.kind === 'unknown' ? { ...now, result, after } : now));
+        if (!keepsDraft(result)) setNextKey(newKey());
+        onLanded();
+      }),
+  );
+  const readSinceLanded =
+    landed !== null &&
+    mode.state !== 'loading' &&
+    mode.asOf !== null &&
+    Date.parse(mode.asOf) >= Date.parse(sent?.after?.asOf ?? landed.asOf);
+  if (sent && landed && !(lock !== null && readSinceLanded)) {
     const send = async () => {
       setBusy(true);
-      const again = await run({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: USDC, amount: sent.amount, moveKey: key });
+      const again = await run(moveIntent({ key: sent.key, amount: sent.amount, direction: 'perps_to_spot' }));
       setBusy(false);
       setSent({ ...sent, again });
       onLanded();
     };
     return (
-      <div role="status" data-testid="spot-short" data-state="landed" data-needed={sent.amount}>
+      <div role="status" data-testid="spot-short" data-state="landed" data-needed={hideBalances ? undefined : sent.amount}>
         <p data-testid="spot-short-landed">
           {sent.after
             ? t('moveDone', {
                 from: t('perpsTitle').toLowerCase(),
                 to: t('spotTitle').toLowerCase(),
-                fromBefore: sent.before.perps,
-                fromAfter: sent.after.perps,
-                toBefore: sent.before.spot,
-                toAfter: sent.after.spot,
+                fromBefore: balance(sent.before.perps),
+                fromAfter: balance(sent.after.perps),
+                toBefore: balance(sent.before.spot),
+                toAfter: balance(sent.after.spot),
                 venue: venueName,
               })
             : null}
@@ -573,26 +658,33 @@ export function SpotShortOffer({
   const needed = formatAmount(neededUnits);
   if (neededUnits > units(perpsFree))
     return (
-      <p role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
-        {t('spotShortNoPerps', { free: spotFree, lock, perps: perpsFree })}
-      </p>
+      <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
+        <p>{t('spotShortNoPerps', { free: balance(spotFree), lock, perps: balance(perpsFree) })}</p>
+        <ButtonLink tone="primary" href={accountSheetHref('/trade/futures', true)} data-testid="spot-short-fund">
+          {t('spotShortFund')}
+        </ButtonLink>
+      </div>
     );
+  const same = sent && !landed && keepsDraft(sent.result) ? sent : null;
   const move = async () => {
     setBusy(true);
-    const before = { spot: spotFree, perps: perpsFree };
-    const result = await run({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: USDC, amount: needed, moveKey: key });
+    const before = same ? same.before : { spot: spotFree, perps: perpsFree };
+    const amount = same ? same.amount : needed;
+    const key = same ? same.key : nextKey;
+    const result = await (same ? resend : run)(moveIntent({ key, amount, direction: 'perps_to_spot' }));
     const after = result.kind === 'outcome' && result.outcome.accepted ? await figures() : null;
     setBusy(false);
-    setSent({ amount: needed, result, before, after, again: null });
+    if (!keepsDraft(result)) setNextKey(newKey());
+    setSent({ key, amount, result, before, after, again: null });
     onLanded();
   };
   return (
-    <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={needed}>
-      <p>{t('spotShort', { free: spotFree, lock, needed })}</p>
+    <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={hideBalances ? undefined : needed}>
+      <p>{t('spotShort', { free: balance(spotFree), lock, needed: balance(needed) })}</p>
       <Button tone="primary" data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
-        {t('spotShortSign', { needed })}
+        {unknownMove ? t('moveFollow', { venue: venueName }) : t('spotShortSign', { needed: balance(same ? same.amount : needed) })}
       </Button>
-      {sent ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
+      {sent && !landed ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
     </div>
   );
 }

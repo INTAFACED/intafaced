@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, postgresAvailable } from '@intafaced/db';
@@ -82,10 +82,8 @@ describe('console announcement banner', () => {
     const c = await caller();
     const first = await c.announcements.save(draft());
     await expect(c.announcements.save(draft({ startsAt: at(T0 + H / 2), endsAt: at(T0 + 3 * H) }))).rejects.toThrow(/ops\.banner_conflict/);
-    // A draft may overlap: it shows nothing until it is published, and publishing it is refused the same way.
     const second = await c.announcements.save(draft({ publish: false, startsAt: at(T0 + H / 2), endsAt: at(T0 + 3 * H) }));
     await expect(c.announcements.change({ id: second.announcement.id, op: 'publish' })).rejects.toThrow(/ops\.banner_conflict/);
-    // Back to back is not an overlap.
     await c.announcements.save(draft({ startsAt: at(T0 + H), endsAt: at(T0 + 2 * H) }));
     await c.announcements.change({ id: first.announcement.id, op: 'withdraw' });
     const list = await c.announcements.list();
@@ -101,7 +99,6 @@ describe('console announcement banner', () => {
     const input = draft({ startsAt: at(T0 + H / 2), endsAt: at(T0 + 4 * H) });
     const next = await c.announcements.save(input);
     expect(next).toMatchObject({ outcome: 'created', announcement: { startsAt: at(T0 + 2 * H), endsAt: at(T0 + 4 * H) } });
-    // A lost reply sent again still finds it: the replay compares the start the founder typed.
     expect(await c.announcements.save(input)).toMatchObject({ outcome: 'replayed', announcement: { id: next.announcement.id } });
     expect((await c.announcements.active()).active?.id).toBe(next.announcement.id);
   });
@@ -171,6 +168,32 @@ describe('console announcement banner', () => {
     await expect(none.announcements.active()).rejects.toThrow(/ops\.announcement_storage_unconfigured/);
     await expect(none.announcements.save(draft())).rejects.toThrow(/ops\.announcement_storage_unconfigured/);
   });
+
+  it('with no storage every call sends the refusal its record declares (#11564)', async () => {
+    vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
+    try {
+      const none = await build(null).caller();
+      const calls = {
+        list: () => none.announcements.list(),
+        active: () => none.announcements.active(),
+        save: () => none.announcements.save(draft()),
+        change: () => none.announcements.change({ id: USER, op: 'publish' }),
+      };
+      for (const [name, call] of Object.entries(calls)) {
+        const err = await call().then(
+          () => new Error(`${name} answered with no storage`),
+          (e: unknown) => e,
+        );
+        expect({ name, code: (err as { code?: unknown }).code, message: String((err as Error).message) }).toEqual({
+          name,
+          code: 'PRECONDITION_FAILED',
+          message: expect.stringMatching(/^ops\.announcement_storage_unconfigured/),
+        });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 const announcementsPg = await postgresAvailable();
@@ -193,7 +216,6 @@ if (!announcementsPg) {
         expect(await c.announcements.save(input)).toMatchObject({ outcome: 'replayed', announcement: { id: first.announcement.id } });
         await c.announcements.save(draft({ publish: false }));
         expect((await new SqlAnnouncementStore(sql).activeAt(at(T0)))?.id).toBe(first.announcement.id);
-        // The table refuses two overlapping published windows even past the desk's own check.
         await expect(
           sql`UPDATE ops.console_announcements SET status = 'published', published_at = now() WHERE id <> ${first.announcement.id}`,
         ).rejects.toThrow();

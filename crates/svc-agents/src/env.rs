@@ -1,16 +1,3 @@
-//! svc-agents' environment (`services/svc-agents/src/env.ts`): `serviceEnvSchema` (base, postgres, redis, nats, otel,
-//! http), `edgeEnvSchema`, `internalServiceEnvSchema` and `s2sEnvSchema` from `@intafaced/config` (the kit's slices,
-//! `service_kit::env`), merged with svc-agents' own fields, loaded by `loadEnv` (which first refuses development
-//! material in production posture). Same defaults, same blank-as-absent owner values, same refusals; every problem is
-//! listed at once, in the schema's order.
-//!
-//! The loaded values are kept as the TypeScript's `env` object (`AgentsEnv::json`, in its key order), which
-//! `tests/env_parity.rs` holds to the TypeScript's own answers; the typed accessors read from it.
-//!
-//! One wording is not the TypeScript's: a JSON syntax error in `AGENTS_UPSTREAM_HEADERS` or `AGENTS_UPSTREAM_MODELS`
-//! other than an empty value is refused with the kit's parser's words, not V8's (`service_kit::trpc` keeps the same
-//! gap). The boot still refuses; only the message differs.
-
 use std::collections::BTreeMap;
 
 use service_kit::env::{EnvError, Fields, REQUIRED_STRING, ServiceName, js_number, one_of};
@@ -19,15 +6,11 @@ use service_kit::jsregex::Regex;
 use service_kit::s2s::js_length;
 use service_kit::schema::js_trim;
 
-/// The service's default port (`HTTP_PORT`).
 pub const DEFAULT_PORT: i64 = 4008;
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentsEnv {
-    /// The TypeScript's `env`, key for key.
     pub json: Json,
-    /// The whole process environment, for the jurisdiction guard's switches and lists.
     pub raw: BTreeMap<String, String>,
 }
 
@@ -36,7 +19,6 @@ impl AgentsEnv {
         self.json.get(key)
     }
 
-    /// A string value (`None` when unset).
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.get(key) {
             Some(Json::String(s)) => Some(s),
@@ -44,7 +26,6 @@ impl AgentsEnv {
         }
     }
 
-    /// An integer value (`None` when unset: an owner value not yet published).
     pub fn int(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Json::Number(n)) => format!("{n}").parse().ok(),
@@ -52,7 +33,6 @@ impl AgentsEnv {
         }
     }
 
-    /// A boolean value.
     pub fn flag(&self, key: &str) -> Option<bool> {
         match self.get(key) {
             Some(Json::Bool(b)) => Some(*b),
@@ -64,8 +44,6 @@ impl AgentsEnv {
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 const MIN_SAFE: f64 = -9_007_199_254_740_991.0;
 
-/// `z.coerce.number().int().min(min).max(max)` on one string: the number when it is an integer (even out of range),
-/// and every issue zod raises, in its order. The flag says whether an issue aborted the parse (no number to refine).
 fn int_issues(raw: &str, min: i64, max: i64) -> (Option<i64>, Vec<String>, bool) {
     let Some(n) = js_number(raw) else {
         return (
@@ -110,7 +88,6 @@ fn int_issues(raw: &str, min: i64, max: i64) -> (Option<i64>, Vec<String>, bool)
     (Some(n as i64), issues, false)
 }
 
-/// `z.string().url()`: the value is trimmed and loses its tabs and newlines, as zod's check writes it back.
 fn url_value(raw: &str) -> Result<String, String> {
     let t = js_trim(raw);
     match url::Url::parse(t) {
@@ -119,7 +96,6 @@ fn url_value(raw: &str) -> Result<String, String> {
     }
 }
 
-/// `jsonRecord(label)`: a JSON object of string values, in JavaScript's key order.
 fn json_record(label: &str, raw: &str) -> Result<Json, String> {
     let fail = |why: &str| format!("{label} must be a JSON object of string values: {why}");
     if js_trim(raw).is_empty() {
@@ -168,20 +144,17 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.string().default(default)`.
     fn string(&mut self, key: &str, default: &str) {
         let v = self.f.get(key).unwrap_or(default).to_owned();
         self.set(key, Json::String(v));
     }
 
-    /// `z.string().optional()`.
     fn opt_string(&mut self, key: &str) {
         if let Some(v) = self.f.get(key) {
             self.set(key, Json::str(v));
         }
     }
 
-    /// `z.string().min(1).optional()`, trimmed first when `trim`.
     fn opt_nonempty(&mut self, key: &str, trim: bool) {
         let Some(raw) = self.f.get(key) else {
             return;
@@ -194,7 +167,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.string().url()`: required.
     fn url(&mut self, key: &str) {
         match self.f.get(key) {
             None => self.issue(key, REQUIRED_STRING),
@@ -205,7 +177,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.string().url().optional()`.
     fn opt_url(&mut self, key: &str) {
         if let Some(raw) = self.f.get(key) {
             let v = url_value(raw).map(Json::String);
@@ -213,7 +184,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `blankAsAbsent(z.string().url().optional())`.
     fn blank_url(&mut self, key: &str) {
         if let Some(raw) = self.f.blank(key) {
             let v = url_value(raw).map(Json::String);
@@ -221,7 +191,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `blankAsAbsent(z.string().max(max).optional())`, trimmed first (then at least one character) when `trim`.
     fn blank_string(&mut self, key: &str, trim: bool, max: Option<usize>) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -239,7 +208,6 @@ impl Out<'_, '_> {
         self.set(key, Json::str(v));
     }
 
-    /// `blankAsAbsent(z.string().trim().regex(pattern, message).optional())`.
     fn blank_pattern(&mut self, key: &str, pattern: &str, message: &str) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -252,7 +220,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.coerce.number().int().min().max()`, with `default` when unset (`None`: optional): blank reads as 0.
     fn int(&mut self, key: &str, min: i64, max: i64, default: Option<i64>) {
         match self.f.get(key) {
             None => {
@@ -267,7 +234,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `blankAsAbsent(z.coerce.number().int().min().max().optional())`.
     fn blank_int(&mut self, key: &str, min: i64, max: i64) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -278,18 +244,16 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `jsonRecord(key)`: default `{}`.
     fn record(&mut self, key: &str) {
         let v = json_record(key, self.f.get(key).unwrap_or("{}"));
         self.checked(key, v);
     }
 }
 
-/// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
+    service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
-    // svc-agents' own SERVICE_NAME replaces the base one in its place: any string, default svc-agents.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-agents"));
     let pg = service_kit::env::postgres(&mut f);
     let redis = service_kit::env::redis(&mut f);
@@ -315,7 +279,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
         ("OTEL_ENABLED".into(), Json::Bool(otel.enabled)),
         ("HTTP_HOST".into(), Json::str(host)),
     ];
-    // svc-agents' own HTTP_PORT, in httpEnvSchema's place: any integer, default 4008.
     let mut out = Out {
         f: &mut f,
         json: Vec::new(),
@@ -381,7 +344,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
         "/^\\d{1,20}(\\.\\d{1,18})?$/",
         "a decimal amount, such as 0.5",
     );
-    // `.refine((minutes) => 1440 % minutes === 0)` runs on any integer, after the range issues.
     let window = o.f.get("AGENTS_USAGE_WINDOW_MINUTES").unwrap_or("NaN");
     match int_issues(window, 1, 1440) {
         (Some(n), mut issues, _) => {
@@ -453,6 +415,11 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
     o.blank_string("AGENTS_LOG_READ_REASONS", false, None);
     o.blank_int("AGENTS_OPS_ACTIONS_LIMIT", 1, 500);
     o.blank_int("AGENTS_REGISTRY_LIST_LIMIT", 1, 500);
+    o.blank_pattern(
+        "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS",
+        "/^\\d{1,12}(\\.\\d{1,6})?$/",
+        "a non-negative number of seconds, such as 300",
+    );
     o.blank_int("AGENTS_BACKGROUND_TEST_STEPS", 1, 10_000);
     o.blank_int("AGENTS_BACKGROUND_STEP_MS", 200, 600_000);
     o.blank_int("AGENTS_SCHEDULE_MIN_INTERVAL_MINUTES", 1, 525_600);
@@ -476,4 +443,101 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
         json,
         raw: source.clone(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use super::*;
+    use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
+
+    fn base_env() -> BTreeMap<String, String> {
+        [
+            ("APP_ENV", "test"),
+            ("NODE_ENV", "test"),
+            ("SERVICE_NAME", "svc-agents"),
+            (
+                "DATABASE_URL",
+                "postgres://svc_agents:pw@localhost:5432/intafaced",
+            ),
+            ("DATABASE_POOL_MAX", "10"),
+            ("REDIS_URL", "redis://localhost:6379"),
+            ("NATS_URL", "nats://localhost:4222"),
+            ("LEDGER_URL", "http://svc-ledger:4001"),
+            (
+                "EDGE_PRINCIPAL_SECRET",
+                "edge-secret-at-least-32-characters-long",
+            ),
+            (
+                "INTERNAL_SERVICE_SECRET",
+                "internal-secret-at-least-32-characters",
+            ),
+            ("AGENTS_FEE_ASSET_ID", "IFC"),
+            ("AGENTS_USAGE_WINDOW_MINUTES", "60"),
+            ("AGENTS_METERING_ENABLED", "false"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+    }
+
+    #[test]
+    fn spend_hold_max_age_is_blank_as_absent_and_validates_non_negative_seconds() {
+        let env = load(&base_env()).unwrap();
+        assert_eq!(env.str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"), None);
+
+        let mut blank = base_env();
+        blank.insert(
+            "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
+            "   ".to_owned(),
+        );
+        assert_eq!(
+            load(&blank)
+                .unwrap()
+                .str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
+            None
+        );
+
+        for good in ["0", "300", "3600", "0.5", " 60 "] {
+            let mut m = base_env();
+            m.insert(
+                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
+                good.to_owned(),
+            );
+            assert_eq!(
+                load(&m).unwrap().str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
+                Some(good.trim())
+            );
+        }
+
+        for bad in ["-1", "nope", "1.2.3", ".5", "5."] {
+            let mut m = base_env();
+            m.insert(
+                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
+                bad.to_owned(),
+            );
+            assert!(
+                load(&m).is_err(),
+                "expected AGENTS_SPEND_HOLD_MAX_AGE_SECONDS={bad:?} to refuse"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+            }
+        }
+    }
 }

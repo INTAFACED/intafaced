@@ -12,23 +12,18 @@ import { useSession } from '../../session';
 import { instantSavingsCopy } from '../instant-savings-copy';
 import { BANK_EARN_POOLS, BANK_EARN_POSITIONS, BANK_EARN_INTEREST_HISTORY } from '@intafaced/contracts/bank-earn-procedures';
 import { BANK_EARN_DEPOSIT, BANK_EARN_WITHDRAW } from '@intafaced/contracts/bank-earn-2-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Pool = z.infer<typeof poolSchema>;
 type Position = z.infer<typeof positionSchema>;
 const LIMIT = 50;
 const DAYS_SHOWN = 31;
 
-/**
- * Instant-access savings on the Spaces page (BK-pots-03, J-bank-07 #5): the bank's flexible earn pools with their rate,
- * a door to open one from the account, and each of the person's savings with the interest the bank has paid, day by day.
- * A blank rate says so; every figure is the bank's answer.
- */
 export function InstantSavings({ open }: { open: (spec: ActionSpec) => void }) {
   const { t } = instantSavingsCopy.useCopy();
   const { api } = useSession();
   const pools = useBankRecord(BANK_EARN_POOLS, { limit: LIMIT });
   const positions = useBankRecord(BANK_EARN_POSITIONS, { limit: LIMIT });
-  /** Inside the write lock, before anything is sent: the pool still reads as it did when the review opened. */
   const checkPool = async (pool: Pool): Promise<ApiResult<null>> => {
     const fresh = await api.call(BANK_EARN_POOLS, { limit: LIMIT });
     if (!fresh.ok) return readFailed(earnCopy.t('subjectPool'));
@@ -69,7 +64,6 @@ export function InstantSavings({ open }: { open: (spec: ActionSpec) => void }) {
         <Failure result={pools.resource.failure} retry={pools.reload} />
       );
     }
-    // Instant access only: a staking-style pool waits through unbonding, so it lives on its own pool page (BK-earn-04).
     const flexible = pools.resource.data.filter((pool) => pool.kind === 'flexible' && pool.unbondingDays === null);
     if (!flexible.length) return <NoRows title={t('noPools')} />;
     const held = positions.resource.status === 'ready' ? positions.resource.data : null;
@@ -119,22 +113,20 @@ const readFailed = (subject: string): ApiResult<null> => ({
 });
 const changed = (): ApiResult<null> => ({ ok: false, reason: 'error', code: 'money.review_changed', message: earnCopy.t('changed') });
 
-/** An accrual day is a calendar day, not an instant: shown as itself in any zone, in the app's one date look. */
 function calendarDay(day: string) {
   const at = Date.parse(`${day}T00:00:00Z`);
   if (!Number.isFinite(at)) return day;
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(at);
+  return dateTimeFormatter(
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    },
+    'en-GB',
+  ).format(at);
 }
 
-/**
- * The person's savings in one pool: what is saved, the interest the bank has paid on it and each paid day. Interest
- * already paid stays listed after the savings go back to the account; a pool the person never saved in shows nothing.
- */
 function Savings({ pool, positions, open }: { pool: Pool; positions: Position[]; open: (spec: ActionSpec) => void }) {
   const { t } = instantSavingsCopy.useCopy();
   const { api } = useSession();
@@ -216,7 +208,6 @@ function Savings({ pool, positions, open }: { pool: Pool; positions: Position[];
 
 type Day = { date: string; rateBps: number; amount: string };
 
-/** One page of paid days, and the door to the page before it once this one is full. */
 function Days({ pool, days }: { pool: Pool; days: Day[] }) {
   const { t } = instantSavingsCopy.useCopy();
   const [earlier, setEarlier] = useState(false);

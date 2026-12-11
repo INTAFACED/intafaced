@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Chip } from '@/components/chip';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
+import { useHydrated } from '@/lib/use-hydrated';
 import { fetchGradingQueue, postGradingChange } from '@/lib/academy/grading-browser';
 import type {
   AcademyBulkGradeResult,
@@ -15,19 +16,6 @@ import type {
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 import { ACADEMY_BULK_GRADE_FILE_MAX_CHARS } from '@intafaced/contracts/academy-courses';
 
-/**
- * GRADING QUEUE (AC-assignments-02).
- *
- * Each learner's newest hand-in under an alias ("Learner 2"), never their name, with the peer reviews it received and its
- * grade. Grade takes this founder's hold on the hand-in for the owner's hold time; another founder's live hold shows
- * here and refuses by name. Save grade writes the next grade event; changing a saved grade is an override and keeps a
- * reason. Every answer re-reads the queue, and nothing is retried on its own.
- *
- * Bulk grade takes a CSV file by alias (learner,score,comment,reason): the good rows are graded, every bad row is listed
- * with its line and why, and the same file again changes nothing.
- */
-
-/** The route takes a JSON body to 1,000,000 bytes; the file's escaped text must fit in it with the rest of the request. */
 const BULK_MAX_BODY_BYTES = 990_000;
 
 function BulkGrade({ busy, onUpload }: { busy: boolean; onUpload: (fileName: string, csv: string) => void }) {
@@ -42,7 +30,6 @@ function BulkGrade({ busy, onUpload }: { busy: boolean; onUpload: (fileName: str
         e.preventDefault();
         if (!file) return setWhy('Choose a grade file first.');
         if (reading || busy) return;
-        // Held from the click until the upload is sent, so a double click sends the file once.
         setReading(true);
         void file
           .text()
@@ -217,6 +204,7 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [bulk, setBulk] = useState<AcademyBulkGradeResult | null>(null);
+  const hydrated = useHydrated();
 
   const reload = useCallback(async () => {
     const next = await fetchGradingQueue(itemId);
@@ -228,8 +216,6 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
     const answer = await postGradingChange({ itemId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the queue shows the hand-ins as svc-academy holds them now.
-    // A bulk upload's table shows that file's rows; any other answer clears it, so an old file's rows never read as new.
     setBulk(answer.ok && answer.bulk ? answer.bulk : null);
     if (answer.ok) setView({ queue: { kind: 'ok', data: answer.queue }, asOf: new Date().toISOString() });
     else await reload();
@@ -247,7 +233,7 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
       {!part && <p className="dk-why">The console could not reach its own server for this queue. Nothing is shown rather than a guess.</p>}
       {part?.kind === 'failed' && <Failed title="Could not read the grading queue" message={part.message} code={part.code} />}
       {queue && (
-        <>
+        <fieldset className="dk-stack dk-fieldset" disabled={!hydrated} data-testid="grading-controls">
           <dl className="dk-kv">
             <dt>Points</dt>
             <dd>{queue.points}</dd>
@@ -298,7 +284,7 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
           )}
           {queue.rows.length > 0 && <BulkGrade busy={busy} onUpload={(fileName, csv) => void send({ op: 'bulk', fileName, csv })} />}
           {bulk && <BulkResult result={bulk} />}
-        </>
+        </fieldset>
       )}
     </section>
   );

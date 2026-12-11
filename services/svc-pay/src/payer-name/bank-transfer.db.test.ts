@@ -16,13 +16,7 @@ import { BankTransferSandboxAdapter, bankTransferReference } from '../rails/bank
 import { signPayload } from '../rails/webhook-signature.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import type { PayerNameMatchRule } from './match.js';
-
-/**
- * A bank transfer at hosted checkout, end to end against Postgres (J-merchant-04 step 6, RC-merchant-09): the payer
- * gives the name on their bank account, the TEST bank reports the transfer and the name it came from, and the core
- * captures it only when the names pass the owner's rule. Otherwise the payment is held for review: still `created`,
- * nothing authorized or captured, nothing posted. All amounts are TEST.
- */
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -68,7 +62,7 @@ describe(
     const rails = new RailRegistry([crypto, new BankPayoutAbsentAdapter(), bank]);
 
     const service = (rule: PayerNameMatchRule | null) =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
           { railId: 'bank-transfer-sandbox', method: 'bank_transfer' },
@@ -82,7 +76,6 @@ describe(
         payerNameMatchRule: rule,
       });
 
-    /** A fresh business and a TEST 30 EUR link. */
     async function eurLink(pay: PayService, amount = '30') {
       const m = await pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
       return {
@@ -91,7 +84,6 @@ describe(
       };
     }
 
-    /** The TEST bank reports a transfer, as its webhook does: booked at the bank, then applied by the core. */
     async function transfer(pay: PayService, body: { id: string; ref: string; amount: string; payerName?: string }) {
       const delivery = bank.signWebhook({ type: 'captured', assetId: 'EUR', ...body });
       bank.receive(bank.verifyWebhook(delivery));
@@ -188,16 +180,13 @@ describe(
       });
       expect(JSON.stringify(events)).not.toMatch(/lovelace/i);
 
-      // The payer reads that it arrived and is being checked; nothing asks them to send more.
       expect(await pay.getCheckoutSession(opened.sessionToken)).toMatchObject({ status: 'open', heldForReview: true, progress: null });
 
-      // The same delivery again changes nothing, and no other door takes the money in while the hold is open.
       expect(await transfer(pay, { id: 'tr-mismatch-1', ref, amount: '30', payerName: 'A LOVELACE' })).toMatchObject({ duplicate: true });
       expect(await refusal(() => pay.authorize(paymentId))).toMatchObject({
         code: 'pay.payer_name_held',
         detail: { reason: 'pay.payer_name_mismatch' },
       });
-      // A later transfer from the right name to the same reference does not lift the hold: the review decides.
       expect(await transfer(pay, { id: 'tr-mismatch-2', ref, amount: '30', payerName: 'Ada Lovelace' })).toMatchObject({ applied: true });
       expect(await paymentOf(paymentId)).toMatchObject({ status: 'created' });
       expect(await clearing(merchantId)).toBe(formatAmount(0n));
@@ -237,7 +226,6 @@ describe(
       const openedB = await pay.openCheckoutSession({ linkToken: b.link.token, geoCountry: 'DE', payerName: 'Ada Lovelace' });
       await transfer(pay, { id: 'tr-noname-1', ref: openedB.session.instruction!.reference, amount: '30' });
       const paymentB = await sessionPayment(openedB.sessionToken);
-      // Stored as SQL NULL, not as a name (the driver reads a NULL array element back as the text "NULL").
       expect(
         (
           await sql`SELECT reason, cardinality(received_names) AS n, received_names[1] IS NULL AS no_name
@@ -252,13 +240,10 @@ describe(
       const { merchantId, link } = await eurLink(pay);
       const opened = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', payerName: 'Ada Lovelace' });
       const ref = opened.session.instruction!.reference;
-      // The first part is from the right name: still pending, nothing taken.
       expect(await transfer(pay, { id: 'tr-part-1', ref, amount: '10', payerName: 'Ada Lovelace' })).toMatchObject({ applied: false });
-      // The second part is from someone else: held, nothing taken, though together they cover it.
       await transfer(pay, { id: 'tr-part-2', ref, amount: '20', payerName: 'Charles Babbage' });
       const paymentId = await sessionPayment(opened.sessionToken);
       expect(await paymentOf(paymentId)).toMatchObject({ status: 'created' });
-      // The hold records everything that arrived and whose accounts it came from.
       expect((await sql`SELECT reason, amount::text, received_names FROM pay.payer_name_holds WHERE payment_id = ${paymentId}`)[0]).toEqual(
         {
           reason: 'pay.payer_name_mismatch',
@@ -274,13 +259,11 @@ describe(
       const { merchantId, link } = await eurLink(pay);
       const opened = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', payerName: 'Ada Lovelace' });
       const ref = opened.session.instruction!.reference;
-      // The bank books 20 from Mallory, but its delivery never reaches the core (it failed, or is still in flight).
       bank.receive(
         bank.verifyWebhook(
           bank.signWebhook({ type: 'captured', assetId: 'EUR', id: 'tr-race-1', ref, amount: '20', payerName: 'Mallory' }),
         ),
       );
-      // Then 10 from the given name arrives and is delivered. Together they cover the payment: it is held, not taken in.
       expect(await transfer(pay, { id: 'tr-race-2', ref, amount: '10', payerName: 'Ada Lovelace' })).toMatchObject({ applied: true });
       const paymentId = await sessionPayment(opened.sessionToken);
       expect(await paymentOf(paymentId)).toMatchObject({ status: 'created' });
@@ -288,7 +271,6 @@ describe(
       expect((await sql`SELECT reason FROM pay.payer_name_holds WHERE payment_id = ${paymentId}`)[0]).toEqual({
         reason: 'pay.payer_name_mismatch',
       });
-      // Mallory's delivery arriving late is handled as held, and still takes nothing in.
       expect(await transfer(pay, { id: 'tr-race-1', ref, amount: '20', payerName: 'Mallory' })).toMatchObject({ applied: true });
       expect(await paymentOf(paymentId)).toMatchObject({ status: 'created' });
     });
@@ -339,10 +321,6 @@ describe(
       );
     });
 
-    /**
-     * A TEST category in the owner's table, chosen by this business, as the founders' two-person edit and the business's
-     * choice write them (J-merchant-02 #7 adds a restricted one on the stack). A restricted one has its reserve set.
-     */
     const chooseTestCategory = async (merchantId: string, cls: 'standard' | 'permissionless' | 'restricted') => {
       const key = `test-${cls}-${randomUUID().slice(0, 8)}`;
       const reserve = cls === 'restricted' ? { percent: '5', holdDays: 90 } : null;
@@ -368,15 +346,12 @@ describe(
     it('a business whose category takes crypto only and that never saved its methods opens a USDT link on crypto and refuses a EUR one', async () => {
       const pay = service('exact_normalised');
       const m = await pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
-      // A permissionless category takes crypto-native only.
       await chooseTestCategory(m.id, 'permissionless');
       const usdt = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST USDT', amount: amt('7'), currency: 'USDT' });
       const opened = await pay.openCheckoutSession({ linkToken: usdt.token, geoCountry: 'DE' });
       expect(opened.session.method).toBe('crypto');
       expect((await paymentOf(await sessionPayment(opened.sessionToken))).method).toBe('crypto');
 
-      // A EUR link has no method the category leaves for euros, so it refuses by name rather than open a crypto payment;
-      // a bank transfer the payer names refuses by the category's name. Neither writes anything.
       const eur = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST EUR', amount: amt('7'), currency: 'EUR' });
       const before = (await sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM pay.payments`)[0]!.n;
       expect(
@@ -407,7 +382,6 @@ describe(
       await chooseTestCategory(m.id, 'restricted');
       const usdt = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST USDT', amount: amt('7'), currency: 'USDT' });
       expect((await pay.openCheckoutSession({ linkToken: usdt.token, geoCountry: 'DE' })).session.method).toBe('crypto');
-      // J-merchant-04 #6: the EUR link asks for the bank account's name, so the payment is a bank transfer.
       const eur = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST EUR', amount: amt('7'), currency: 'EUR' });
       expect(await refusal(() => pay.openCheckoutSession({ linkToken: eur.token, geoCountry: 'DE' }))).toMatchObject({
         code: 'pay.payer_name_required',

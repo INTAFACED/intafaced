@@ -8,12 +8,12 @@ import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { SettingsTemplate, Sheet as KitSheet } from '@intafaced/ui/lit/templates';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
 import { Failure, Loading } from './kit-parts';
-import { changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
+import { capRefusal, changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** What to do with a key, said once on the list and once on the create form. */
 export function KeySafety() {
   const { t } = copy.useCopy();
   return (
@@ -27,11 +27,20 @@ export function KeySafety() {
         <li>{t('safetyAgents')}</li>
         <li>{t('safetyWithdraw')}</li>
       </ul>
+      <p>
+        <a className="lt-link lt-link-alone" href="/developers/permissions">
+          {t('permissionsTableLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+        </a>
+      </p>
+      <p>
+        <a className="lt-link lt-link-alone" href="/developers/idempotency">
+          {t('idempotencyGuideLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+        </a>
+      </p>
     </section>
   );
 }
 
-/** Outside apps given access to the account (I-signin-sessions-29): none can be authorised yet, and the section says so. */
 function ConnectedApps() {
   const { t } = copy.useCopy();
   return (
@@ -48,12 +57,10 @@ export function stateOf(key: ApiKeyRecord, now: number): 'stateRevoked' | 'state
   return 'stateActive';
 }
 
-/** Who or what revoked a key, as the service recorded it; a key revoked before causes were kept says so. */
-export function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
+function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
   return key.revokedBy ? `revokedBy_${key.revokedBy}` : 'revokedBy_unknown';
 }
 
-/** A revoked key's reason: who or what revoked it, and the person's own words when they gave some. */
 export function RevokedReason({ apiKey }: { apiKey: ApiKeyRecord }) {
   const { t } = copy.useCopy();
   return (
@@ -76,10 +83,6 @@ export type Sheet = {
   failure: Extract<ApiResult<unknown>, { ok: false }> | null;
 };
 
-/**
- * The revoke sheet: what happens, an optional reason, and one Revoke. No second factor, so a key can always be
- * switched off; the service records the person and their reason, and the list then shows it on the row.
- */
 export function RevokeSheet({ sheet, onClose, onSubmit }: { sheet: Sheet; onClose: () => void; onSubmit: (reason: string) => void }) {
   const { t } = copy.useCopy();
   return (
@@ -111,17 +114,10 @@ export function RevokeSheet({ sheet, onClose, onSubmit }: { sheet: Sheet; onClos
   );
 }
 
-/**
- * The developer room's key list (`/uc/safe/api-keys`, DV-keys-01 and DV-keys-03, J-developer-03 #1): the safety
- * guidance even with no keys, the owner's key cap and how much of it is used, and every key with each column the
- * service returns. A revoked key says why. Each live key can be revoked here, and its name opens its detail page.
- * It never holds or shows a secret.
- */
 export function ApiKeys() {
   const { t, languageFor, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKeys(api, signal), `developer-keys:${userId}`);
-  // The names of the sub-accounts keys are bound to; a key whose sub-account is not listed shows its id instead.
   const { resource: subaccounts } = useResource((signal) => readKeySubaccounts(api, signal), `developer-key-subaccounts:${userId}`);
   const labels = useMemo(
     () => new Map(subaccounts.status === 'ready' ? subaccounts.data.map((row) => [row.id, row.nickname ?? row.label]) : []),
@@ -130,11 +126,9 @@ export function ApiKeys() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState<ApiKeysPlainKey | null>(null);
   const sending = useRef(false);
-  // The Account column (J-developer-15 #1) shows once the person has a sub-account or a key bound to one; with a single
-  // account every row would only say "This account".
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => (
@@ -143,6 +137,7 @@ export function ApiKeys() {
     </time>
   );
   const now = Date.now();
+  const capped = resource.status === 'ready' ? capRefusal(resource.data.cap) : null;
 
   async function revoke(reason: string) {
     if (!sheet || sending.current) return;
@@ -159,7 +154,6 @@ export function ApiKeys() {
       }
       const named = changeRefusal(answer);
       if (answer.reason === 'uncertain') {
-        // The revoke may have landed: say so, and read the list again rather than guess.
         setSheet(null);
         setNotice('revokeUncertain');
         reload();
@@ -183,12 +177,10 @@ export function ApiKeys() {
             <>
               <section data-testid="security__card" aria-labelledby="api-keys-cap" role="status">
                 <h2 id="api-keys-cap">{t('capTitle')}</h2>
-                <p>
-                  {resource.data.cap.limit === null
-                    ? t('capUnset')
-                    : resource.data.cap.live >= resource.data.cap.limit
-                      ? `${t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })} ${t('capFull')}`
-                      : t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                <p id="api-keys-cap-reason">
+                  {resource.data.cap.limit !== null && t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                  {capped === 'capFull' && ' '}
+                  {capped && t(capped)}
                 </p>
               </section>
               <RevokeAllKeys
@@ -296,9 +288,15 @@ export function ApiKeys() {
         description={t('intro')}
         state={{ kind: 'ready' }}
         roomAction={
-          <a className="lt-button lt-button-primary" href="/uc/safe/api-keys/new">
-            {t('create')}
-          </a>
+          capped ? (
+            <Button tone="primary" disabled aria-describedby="api-keys-cap-reason">
+              {t('create')}
+            </Button>
+          ) : (
+            <a className="lt-button lt-button-primary" href="/uc/safe/api-keys/new">
+              {t('create')}
+            </a>
+          )
         }
         sections={sections}
         explain={<p>{t('explain')}</p>}

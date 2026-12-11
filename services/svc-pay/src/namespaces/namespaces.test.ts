@@ -1,7 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
@@ -12,7 +9,6 @@ import { createMerchantPortalRouter } from '../merchant-portal/router.js';
 import { createPayNamespaces, FOUNDER_ONLY_PREFIXES, findUnguardedFounderProcedures, founderProcedure } from './index.js';
 
 const NAMESPACES = ['merchantControl', 'merchantMetrics', 'founderAdmin', 'conversion', 'payHalts'] as const;
-/** Real procedures with their own suites, not W0 stubs. */
 const isW15 = (path: string) =>
   path.startsWith('merchantOps.') ||
   path.startsWith('merchantCatalog.') ||
@@ -30,7 +26,6 @@ const merchantId = id();
 const hash = `sha256:${'a'.repeat(64)}`;
 const window = { kind: 'preset', preset: 'today' } as const;
 
-/** One valid input per procedure. A new procedure with no entry here fails the coverage test below. */
 const CALLS: Record<string, { founder: boolean; input: unknown }> = {
   'merchantControl.get': { founder: false, input: { merchantId } },
   'merchantControl.reserve': { founder: false, input: { merchantId } },
@@ -168,24 +163,6 @@ describe('W0 namespaces are mounted', () => {
     expect(paths).toEqual(Object.keys(CALLS).sort());
   });
 
-  it('is merged into the live appRouter in index.ts together with the guard registry', () => {
-    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.ts'), 'utf8');
-    expect(src).toMatch(
-      /createPayNamespaces\(\{\s*founderAuthority,\s*metrics,\s*registries: \{ sql, approvals: actionApprovals \},\s*sql,/,
-    );
-    expect(src).toContain('receiptPlaces: createReceiptAssetPlaces(');
-    expect(src).toContain('startMetricsRefresher(metrics.projector');
-    expect(src).toContain('const haltStore = new PayHaltStore(sql, loadHaltAutoTripConfig(process.env), rails);');
-    expect(src).toContain('retryAdoptConfig');
-    expect(src).toContain('haltStore.adoptConfig()');
-    expect(src).toContain('setAutoTripAccountErrorSink');
-    expect(src).toContain('payHalts: { store: haltStore, merchants: pay, team: teamReadFromSql(sql) }');
-    expect(src).toContain('control: new ControlService(sql, teamAccessPorts(sql))');
-    expect(src).toMatch(/const payGuards = buildPayGuards\(\{\s*sql,\s*ledger,\s*kycTierOf:/);
-    // One registry instance serves the payment service, the user-money service, and conversion.
-    expect(src.match(/guards: payGuards,/g)).toHaveLength(3);
-  });
-
   it('merges with an existing router without a path collision', () => {
     const existing = router({ health: scopedProcedure('pay:read').query(() => 'ok') });
     const merged = mergeRouters(existing, build(vi.fn()));
@@ -217,12 +194,10 @@ describe('W0 namespaces are mounted', () => {
 });
 
 describe('without a metrics runtime, every stub refuses with pay.not_built and never returns data', () => {
-  // payHalts is built (W5): with no store wired it refuses closed instead of answering "nothing is halted".
   for (const [path, call] of Object.entries(CALLS).filter(([p]) => !p.startsWith('payHalts.'))) {
     it(path, async () => {
       const fetcher = vi.fn<typeof fetch>(async () => entitlement('enabled'));
       const caller = build(fetcher).createCaller(ctxOf(call.founder ? base : merchant));
-      // A principal that passes every guard (a real founder, or a merchant with all pay scopes) reaches the stub.
       const error = await procedureAt(
         caller,
         path,

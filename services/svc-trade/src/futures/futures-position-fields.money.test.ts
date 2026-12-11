@@ -1,9 +1,4 @@
-import './position-mode.js';
-import { PositionService } from '../controls/test-admission.js';
-/**
- * Items 16–21. Position fields the service computes, replay-safe close,
- * rolled-back mark refusals, and the liquidation rung on add-margin.
- */
+import { PositionService, layeredPositionService } from '../controls/test-admission.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,7 +13,7 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { memoryMarkBook } from './mark-source.js';
@@ -30,6 +25,10 @@ import { unrealizedPnl } from './liquidation-planner.js';
 import { DEFAULT_FUTURES_LADDER_POLICY } from './ladder-policy.test-harness.js';
 import { positionPercentage } from './position-service.js';
 import { resolveOpenPositionMode } from './account-mode.js';
+import { withPositionModeOpen } from './position-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -60,16 +59,10 @@ const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NOW = new Date('2026-08-06T12:00:00.000Z');
 const DEPTH = amt('1000000');
 
-/** A trader who is not asserted on anywhere: the loser whose realised loss fills the clearing pot. */
 const POT_LOSER = '99999999-9999-4999-8999-999999999999';
 
-/**
- * Fund the clearing pot (`futuresLossSink`, the account losers pay into and
- * winners are paid from) the way it fills in production: a loser's deposit,
- * margin lock and realised loss.
- */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -133,7 +126,7 @@ describe('futures position fields', () => {
     `;
     ledger = new MemoryLedger();
     marks = memoryMarkBook();
-    positions = new PositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -223,7 +216,6 @@ describe('futures position fields', () => {
     expect(longRow.percentage).toBe('20');
     expect(longRow.maintenanceMargin).toBe(formatAmount(longMaint.maintenanceRequired));
     expect(longRow.maintenanceMargin).toBe('510');
-    // The liquidation price comes from the same ladder and depth, shown and never stored.
     const longLiq = liquidationPriceFor({
       side: 'long',
       size: amt('1'),
@@ -314,7 +306,6 @@ describe('futures position fields', () => {
     expect(summary.missing.map((m) => m.field)).not.toContain('maintenanceMargin');
     expect(summary.missing.map((m) => m.field)).not.toContain('unrealizedPnl');
 
-    // No mark: the figures that need it are null and named, never zero.
     marks.clear(MARKET);
     const dark = await positions.marginSummary(ALICE);
     expect(dark.totalMaintenanceMargin).toBeNull();

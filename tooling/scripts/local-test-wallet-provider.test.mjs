@@ -1,7 +1,3 @@
-// Proves the LOCAL TEST embedded-wallet provider (J-wallet-22): it refuses outside the local test stack; it makes one
-// wallet per person, bound to their passkey, and answers no key on the server side; and nothing is signed, exported or
-// added without a fresh WebAuthn assertion from a passkey bound to that wallet, for that action and payload, from a
-// listed origin, with the person present and verified. Each refusal below is a planted fault.
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -9,6 +5,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import {
   createTestWalletProvider,
+  walletNodeUrls,
   loadViemAccounts,
   refuseTestProviderOutsideTest,
   serveTestWalletProvider,
@@ -30,7 +27,6 @@ function passkey(id = 'cred-a') {
   };
 }
 
-/** A WebAuthn assertion as an authenticator makes one: rpIdHash, flags, counter; signed over authData || sha256(clientData). */
 function assertion(pk, challenge, { origin = ORIGIN, rpId = new URL(origin).hostname, flags = 0x05, type = 'webauthn.get', signer } = {}) {
   const clientDataJSON = Buffer.from(JSON.stringify({ type, challenge, origin }));
   const authData = Buffer.concat([sha256(rpId), Buffer.from([flags]), Buffer.from([0, 0, 0, 1])]);
@@ -74,7 +70,6 @@ test('one wallet per person, bound to their passkey; the server side never answe
   const { provider, wallet } = setup();
   assert.match(wallet.address, /^0x[0-9a-fA-F]{40}$/);
   assert.deepEqual(Object.keys(wallet).sort(), ['address', 'label', 'ownerRef', 'walletId']);
-  // A replay, even with another passkey, gives the same wallet, never a second.
   const again = provider.createWallet({
     ownerRef: 'person-1',
     idempotencyKey: 'wallet:embedded:person-1',
@@ -83,7 +78,6 @@ test('one wallet per person, bound to their passkey; the server side never answe
   assert.deepEqual(again.body, wallet);
   assert.equal(provider.wallets.size, 1);
   assert.deepEqual(provider.getWallet(wallet.walletId).body, wallet);
-  // A key that is not the person's business key, or a malformed passkey, makes nothing.
   assert.equal(provider.createWallet({ ownerRef: 'p2', idempotencyKey: 'wallet:embedded:p1', passkey: passkey().wire }).status, 400);
   assert.equal(
     provider.createWallet({ ownerRef: 'p2', idempotencyKey: 'wallet:embedded:p2', passkey: { ...passkey().wire, publicKey: 'AAAA' } })
@@ -104,7 +98,7 @@ test('signs only after a passkey assertion bound to the wallet, and the signatur
 
 test('planted faults: every bad assertion signs nothing', async () => {
   const { provider, pk, wallet } = setup();
-  const other = passkey('cred-a'); // same credential id, a different key: the signature is not the bound passkey's
+  const other = passkey('cred-a');
   const cases = [
     ['another passkey’s key', { signer: other.privateKey }, 'assertion_invalid'],
     ['an unlisted origin', { origin: 'http://evil.localhost:3210' }, 'assertion_invalid'],
@@ -119,10 +113,8 @@ test('planted faults: every bad assertion signs nothing', async () => {
     assert.equal(r.body.error, error, name);
     assert.equal(r.body.signature, undefined, name);
   }
-  // A passkey never bound to the wallet.
   const stranger = passkey('cred-z');
   assert.equal((await signWithPasskey(provider, wallet, stranger, 'hello')).body.error, 'passkey_unknown');
-  // A challenge answers once; a challenge for export never signs.
   const ch = provider.challenge({ walletId: wallet.walletId, action: 'sign', payload: { message: 'm' } });
   const body = {
     walletId: wallet.walletId,
@@ -140,7 +132,6 @@ test('planted faults: every bad assertion signs nothing', async () => {
     assertion: assertion(pk, ex.body.challenge),
   });
   assert.equal(viaExport.body.error, 'challenge_invalid');
-  // No assertion at all.
   const bare = provider.challenge({ walletId: wallet.walletId, action: 'sign', payload: { message: 'm' } });
   assert.equal(
     (await provider.act('sign', { walletId: wallet.walletId, payload: { message: 'm' }, challenge: bare.body.challenge })).status,
@@ -161,7 +152,6 @@ test('export goes to the person after their passkey; a recovery passkey added wi
   assert.equal(exported.body.label, 'TEST');
 
   const second = passkey('cred-recovery');
-  // Adding it with its own assertion (not one already bound) is refused.
   const self = provider.challenge({ walletId: wallet.walletId, action: 'recovery', payload: { passkey: second.wire } });
   const selfAdd = await provider.act('recovery', {
     walletId: wallet.walletId,
@@ -221,26 +211,22 @@ test('export answers the key once (J-dex-protocol-08 #9): a later request, or a 
   const { provider, pk, wallet } = setup();
   const exportWith = (ch) =>
     provider.act('export', { walletId: wallet.walletId, challenge: ch.body.challenge, assertion: assertion(pk, ch.body.challenge) });
-  // Two challenges issued before any export: the race a second tab makes.
   const first = provider.challenge({ walletId: wallet.walletId, action: 'export' });
   const raced = provider.challenge({ walletId: wallet.walletId, action: 'export' });
   assert.equal(raced.status, 200);
   const shown = await exportWith(first);
   assert.equal(shown.status, 200);
   assert.equal(accounts.privateKeyToAccount(shown.body.privateKey).address, wallet.address);
-  // The raced challenge, answered by a valid passkey assertion, is refused with no key.
   const late = await exportWith(raced);
   assert.equal(late.status, 410);
   assert.equal(late.body.error, 'export_spent');
   assert.equal(late.body.privateKey, undefined);
   assert.match(late.body.exportedAt, /^\d{4}-\d{2}-\d{2}T/);
-  // A new request is refused at the challenge: no passkey prompt, no key.
   const again = provider.challenge({ walletId: wallet.walletId, action: 'export' });
   assert.equal(again.status, 410);
   assert.equal(again.body.error, 'export_spent');
   assert.equal(again.body.challenge, undefined);
   assert.equal(JSON.stringify(again.body).includes(shown.body.privateKey.slice(2)), false);
-  // The wallet still signs: only the export is spent.
   assert.equal((await signWithPasskey(provider, wallet, pk, 'still mine')).status, 200);
 });
 
@@ -280,11 +266,9 @@ test('its state survives a restart through its own file, and unanswered challeng
     const again = await serveTestWalletProvider({ host: '127.0.0.1', port: 0, appEnv: 'test', origins: [ORIGIN], accounts, stateFile });
     try {
       assert.deepEqual(again.provider.getWallet(made.walletId).body, made);
-      // The same passkey still signs for it after the restart.
       assert.equal((await signWithPasskey(again.provider, made, pk, 'after restart')).status, 200);
       for (let i = 0; i < 50; i++) again.provider.challenge({ walletId: made.walletId, action: 'export' });
       assert.ok(again.provider.challenges.size <= 8);
-      // An export given out before a restart stays given out after it.
       const ch = again.provider.challenge({ walletId: made.walletId, action: 'export' });
       const shown = await again.provider.act('export', {
         walletId: made.walletId,
@@ -335,7 +319,6 @@ test('signs a venue action’s EIP-712 typed data only after a passkey assertion
     wallet.address.toLowerCase(),
   );
 
-  // Planted faults: an assertion for one payload never signs another, and a message challenge never signs typed data.
   const other = {
     ...typedData,
     message: { ...typedData.message, payload: '{"agentAddress":"0x00000000000000000000000000000000000000b2"}' },
@@ -356,7 +339,6 @@ test('signs a venue action’s EIP-712 typed data only after a passkey assertion
     assertion: assertion(pk, ch3.body.challenge),
   });
   assert.equal(crossed.body.error, 'challenge_invalid');
-  // Without the passkey's own check (user verified), nothing is signed.
   const ch4 = provider.challenge({ walletId: wallet.walletId, action: 'signtyped', payload: { typedData } });
   const unverified = await provider.act('signtyped', {
     walletId: wallet.walletId,
@@ -371,12 +353,34 @@ test('J-wallet-24: the page reads the chain through the provider, read-only meth
   const calls = [];
   const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: async (method) => (calls.push(method), '0x1') });
   assert.deepEqual((await provider.read({ method: 'eth_getBalance', params: ['0x0', 'latest'] })).body, { result: '0x1' });
-  // Anything that signs or sends, or is not a listed read, never reaches the chain.
   for (const method of ['eth_sendRawTransaction', 'eth_sendTransaction', 'eth_sign', 'evm_mine', 'anvil_setBalance'])
     assert.equal((await provider.read({ method, params: [] })).status, 400);
   assert.deepEqual(calls, ['eth_getBalance']);
   const none = createTestWalletProvider({ origins: [ORIGIN], accounts });
   assert.equal((await none.read({ method: 'eth_blockNumber', params: [] })).status, 503);
+});
+
+test('#11353: a read names its chain and goes to that chain’s own node; a chain with no node of its own is not answered', async () => {
+  const calls = [];
+  const node = (id) => async (method) => (calls.push([id, method]), id);
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34'), nodes: { 421614: node('0x66eee') } });
+  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [], chainId: 421614 })).body, { result: '0x66eee' });
+  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [], chainId: 84532 })).body, { result: '0x14a34' });
+  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [] })).body, { result: '0x14a34' });
+  assert.deepEqual(calls, [
+    ['0x66eee', 'eth_chainId'],
+    ['0x14a34', 'eth_chainId'],
+    ['0x14a34', 'eth_chainId'],
+  ]);
+  assert.equal((await provider.read({ method: 'eth_chainId', params: [], chainId: 'x' })).status, 400);
+});
+
+test('#11353: TEST_WALLET_PROVIDER_RPC_URLS is each chain’s http(s) node by chain id, or nothing; anything else refuses', () => {
+  assert.deepEqual(walletNodeUrls(''), {});
+  assert.deepEqual(walletNodeUrls(undefined), {});
+  assert.deepEqual(walletNodeUrls('{"421614":"https://node.example"}'), { 421614: 'https://node.example' });
+  for (const bad of ['nope', '[]', '{"x":"https://a"}', '{"421614":"ftp://a"}', '{"421614":7}'])
+    assert.throws(() => walletNodeUrls(bad), /TEST_WALLET_PROVIDER_RPC_URLS/);
 });
 
 test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
@@ -402,7 +406,6 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
       assertion: assertion(opts.pk ?? pk, ch.body.challenge),
     });
   };
-  // Planted faults: another passkey, or a payload other than the one the challenge committed to, sends nothing.
   assert.equal((await send({ transaction }, { pk: passkey('cred-x') })).status, 403);
   assert.equal((await send({ transaction }, { sentPayload: { transaction: { ...transaction, to: `0x${'ee'.repeat(20)}` } } })).status, 403);
   assert.equal(sentRaw.length, 0);
@@ -410,17 +413,14 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   assert.equal(first.status, 200);
   assert.equal(first.body.again, false);
   assert.equal(sentRaw.length, 1);
-  // The raw transaction is signed by the wallet's own key, for the chain and nonce asked.
   const req = createRequire(new URL('../../services/svc-protocol/package.json', import.meta.url));
   const viem = await import(pathToFileURL(req.resolve('viem')).href);
   const parsed = viem.parseTransaction(sentRaw[0]);
   assert.equal(parsed.chainId, 84532);
   assert.equal(parsed.nonce, 0);
   assert.equal((await viem.recoverTransactionAddress({ serializedTransaction: sentRaw[0] })).toLowerCase(), wallet.address.toLowerCase());
-  // Asked again for the same nonce: the same hash, never a second transfer.
   const again = await send({ transaction });
   assert.deepEqual([again.status, again.body.hash, again.body.again, sentRaw.length], [200, first.body.hash, true, 1]);
-  // Another chain is refused before anything is signed.
   assert.equal((await send({ transaction: { ...transaction, chainId: 1, nonce: 1 } })).body.error, 'wrong_chain');
   assert.equal(sentRaw.length, 1);
 });

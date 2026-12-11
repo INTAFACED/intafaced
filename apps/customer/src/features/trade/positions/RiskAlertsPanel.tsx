@@ -15,6 +15,7 @@ import { useApi } from '../../session';
 import { usePolled } from '../../protocol';
 import { Waiting } from '../../more';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
@@ -24,16 +25,9 @@ type List = z.output<typeof riskAlertListSchema>;
 type Alert = z.output<typeof riskAlertSchema>;
 type T = ReturnType<typeof positionsCopy.useCopy>['t'];
 
-/** The alert's time in the person's own time zone, to the second, with the exact instant on the element. */
 function When({ iso }: { iso: string }) {
   const { timeZone } = usePreferences();
-  let text: string;
-  try {
-    text = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso));
-  } catch {
-    text = iso;
-  }
-  return <time dateTime={iso}>{text}</time>;
+  return <time dateTime={iso}>{stamp(iso, timeZone, undefined, true)}</time>;
 }
 
 const kindWords = (t: T, a: Alert) =>
@@ -46,7 +40,6 @@ const kindWords = (t: T, a: Alert) =>
 const askedWords = (t: T, a: Alert) =>
   a.asked === null ? t('raAskedNone') : t('raAsked', { asked: a.asked, asset: a.asset, level: a.level });
 
-/** One table of alerts: a position's in its panel, or the account's margin calls in the Margin calls tab. */
 function AlertTable({ alerts, testId }: { alerts: readonly Alert[]; testId: string }) {
   const { t } = positionsCopy.useCopy();
   return (
@@ -83,12 +76,6 @@ function AlertTable({ alerts, testId }: { alerts: readonly Alert[]; testId: stri
   );
 }
 
-/**
- * Margin and liquidation-risk alerts on one isolated position (J-derivatives-06 #6; svc-trade src/venue/risk-alerts.ts):
- * the person turns them on and may set a margin level and a margin-ratio level; with neither set the toggle says to set
- * them, and the liquidation alert still goes out at 100%. Our engine sends one alert per crossing to their inbox; this
- * panel lists what went out. Every figure is the service's and the venue's own.
- */
 export function RiskAlertsPanel({ owner, symbol, venueName }: { owner: string; symbol: string; venueName: string }) {
   const { t } = positionsCopy.useCopy();
   const api = useApi();
@@ -106,7 +93,6 @@ export function RiskAlertsPanel({ owner, symbol, venueName }: { owner: string; s
   const asset = view?.asset ?? '';
   const setting = view?.setting ?? null;
   const on = setting?.on ?? false;
-  // The form starts from the saved levels; what the person types replaces them.
   const marginValue = margin ?? setting?.marginLevel ?? '';
   const ratioValue = ratio ?? setting?.ratioLevel ?? '';
 
@@ -207,7 +193,6 @@ export function RiskAlertsPanel({ owner, symbol, venueName }: { owner: string; s
   );
 }
 
-/** The Margin calls tab (J-derivatives-06 #7): every margin call and liquidation alert on one venue account, newest first. */
 export function MarginCalls({ owner, venue }: { owner: string; venue: { id: string; name: string } }) {
   const { t } = positionsCopy.useCopy();
   const api = useApi();

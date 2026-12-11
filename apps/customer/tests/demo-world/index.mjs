@@ -1,0 +1,155 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
+import { headlinesAnswer } from './headlines.mjs';
+import { optionsAnswer } from './options.mjs';
+import { seededAccount } from './seed.mjs';
+
+function load() {
+  const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
+  const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
+  const calls = { signedOut: { ...beta.calls.signedOut }, signedIn: { ...beta.calls.signedIn } };
+  for (const name of readdirSync(dir)
+    .filter((f) => f.startsWith('feed-') && f.endsWith('.json'))
+    .sort()) {
+    const feed = JSON.parse(readFileSync(new URL(name, dir), 'utf8'));
+    if (feed.label !== 'TEST') throw new Error(`demo world: ${name} is not labelled TEST`);
+    Object.assign(calls.signedOut, feed.calls);
+    Object.assign(calls.signedIn, feed.calls);
+  }
+  return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
+}
+
+export const RECORDING = load();
+
+export const DEMO_NOW = Date.parse(RECORDING.at);
+
+export function callKey(method, href) {
+  const u = new URL(href, 'http://x');
+  const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
+  return `${method} ${u.pathname}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
+}
+
+export function recordedAnswer(href, method, { signedIn }) {
+  if (method !== 'GET') return null;
+  const calls = signedIn ? { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn } : RECORDING.calls.signedOut;
+  const key = callKey(method, href);
+  if (Object.hasOwn(calls, key)) return calls[key];
+  const u = new URL(href, 'http://x');
+  const rest = (x) =>
+    [...x.searchParams.entries()]
+      .filter(([k, v]) => k !== 'depth' && k !== 'limit' && !(k === 'venueId' && v === VENUE_ID))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .join('&');
+  const near = Object.keys(calls).find((k) => {
+    const r = new URL(k.slice(k.indexOf(' ') + 1), 'http://x');
+    return r.pathname === u.pathname && rest(r) === rest(u);
+  });
+  return near ? calls[near] : null;
+}
+
+const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
+const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
+
+const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
+const PREFERENCES_SET = '/api/identity/trpc/preferences.set';
+
+const VERSION_CONFLICT = {
+  status: 409,
+  json: { error: { message: 'preferences.version_conflict', code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } },
+};
+
+export function demoPreferences() {
+  const records = new Map();
+  const receipts = new Map();
+  const held = (namespace) => {
+    if (records.has(namespace)) return records.get(namespace);
+    const recorded = RECORDING.trpc[callKey('GET', `${PREFERENCES_GET}?${new URLSearchParams({ input: JSON.stringify({ namespace }) })}`)];
+    const data = recorded?.status === 200 ? recorded.json?.result?.data : null;
+    return data?.namespace === namespace ? { version: data.version, value: data.value } : { version: 0, value: null };
+  };
+  const ok = (data) => ({ status: 200, json: { result: { data } } });
+  return {
+    read(namespace) {
+      return ok({ namespace, ...held(namespace) });
+    },
+    write({ namespace, value = null, ifVersion, clientRequestId }) {
+      const receipt = clientRequestId && receipts.get(clientRequestId);
+      if (receipt)
+        return receipt.outcome === 'stored' ? ok({ namespace, version: receipt.version, value, outcome: 'stored' }) : VERSION_CONFLICT;
+      const now = held(namespace);
+      if (now.version !== ifVersion) {
+        if (clientRequestId) receipts.set(clientRequestId, { outcome: 'conflict' });
+        return VERSION_CONFLICT;
+      }
+      if (now.version > 0 && JSON.stringify(now.value) === JSON.stringify(value)) return ok({ namespace, ...now, outcome: 'stored' });
+      const next = { version: now.version + 1, value };
+      records.set(namespace, next);
+      if (clientRequestId) receipts.set(clientRequestId, { outcome: 'stored', version: next.version });
+      return ok({ namespace, ...next, outcome: 'stored' });
+    },
+  };
+}
+
+function preferencesAnswer(url, method, body, store) {
+  try {
+    if (url.pathname === PREFERENCES_GET && method === 'GET') {
+      const { namespace } = JSON.parse(url.searchParams.get('input') ?? '{}');
+      return typeof namespace === 'string' && namespace ? (store ?? demoPreferences()).read(namespace) : null;
+    }
+    if (url.pathname === PREFERENCES_SET && method === 'POST' && store) {
+      const input = JSON.parse(body ?? '{}');
+      if (typeof input.namespace !== 'string' || !input.namespace || typeof input.ifVersion !== 'number') return null;
+      return store.write(input);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+  const url = new URL(href, 'http://x');
+  if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
+    return preferencesAnswer(url, method, body, preferences);
+  const options = optionsAnswer(url, method, { signedIn, recorded: () => recordedAnswer(href, method, { signedIn }) });
+  if (options) return options;
+  const headlines = headlinesAnswer(url, method, { now });
+  if (headlines) return headlines;
+  if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
+    const seeded = SEEDED[url.pathname];
+    return typeof seeded === 'function' ? seeded(url) : seeded;
+  }
+  if (signedIn && url.pathname.startsWith('/api/identity/trpc/kyc.')) {
+    const told = recordedTrpc(href, method);
+    if (told) return told;
+  }
+  const chart = chartCandlesAnswer(url, method, { signedIn });
+  if (chart) return chart;
+  return (
+    recordedAnswer(href, method, { signedIn }) ??
+    fixtureAnswer(href, method, body, { signedIn, now }) ??
+    (signedIn ? recordedTrpc(href, method) : null)
+  );
+}
+
+const CHART_CANDLE_DEPTH = 720;
+
+function chartCandlesAnswer(url, method, { signedIn }) {
+  if (method !== 'GET' || url.pathname !== '/api/v1/venue/chart-candles') return null;
+  const read = new URL(url);
+  read.pathname = '/api/v1/venue/candles';
+  const recorded = recordedAnswer(`${read.pathname}${read.search}`, method, { signedIn });
+  if (!recorded?.json || !Array.isArray(recorded.json.value)) return null;
+  const limit = Number(url.searchParams.get('limit') ?? 240);
+  const value = Number.isInteger(limit) && limit > 0 ? recorded.json.value.slice(-limit) : recorded.json.value;
+  return { ...recorded, json: { ...recorded.json, value, depth: CHART_CANDLE_DEPTH } };
+}
+
+function recordedTrpc(href, method) {
+  if (method !== 'GET') return null;
+  const key = callKey(method, href);
+  if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
+  const path = new URL(href, 'http://x').pathname;
+  const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
+  return near ? RECORDING.trpc[near] : null;
+}

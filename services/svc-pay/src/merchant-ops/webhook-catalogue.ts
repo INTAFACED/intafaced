@@ -1,17 +1,9 @@
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { MERCHANT_WEBHOOK_EVENT_TYPES, buildSignedHeaders, type MerchantWebhookEventType } from '../merchant-webhooks.js';
 
-/**
- * The public webhook event catalogue and the receiver guide (J-developer-10 #4, #6).
- *
- * Only what a merchant's receiver sees: the public type names, the body's shape, and how to check a delivery. No
- * internal subject, queue or service name appears here; the catalogue is written for the receiver, not copied from the
- * event bus. The body is the payment's STATE at the time of the event (merchant-webhooks.ts `paymentStateBody`).
- */
+const DECIMAL = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]+)?$', description: 'An exact decimal amount, as a string.' };
+const TIME = { type: 'string', format: 'date-time' };
 
-const DECIMAL = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]+)?$', description: 'An exact decimal amount, as a string.' } as const;
-const TIME = { type: 'string', format: 'date-time' } as const;
-
-/** JSON Schema (draft 2020-12) for `data.payment`, the same for every payment event. */
 const PAYMENT_SCHEMA = {
   type: 'object',
   required: [
@@ -44,9 +36,9 @@ const PAYMENT_SCHEMA = {
     refundedAmount: DECIMAL,
     createdAt: TIME,
   },
-} as const;
+};
 
-const envelope = (type: MerchantWebhookEventType) => ({
+const envelope = (type: MerchantWebhookEventType): { [key: string]: JsonValue } => ({
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   type: 'object',
   required: ['id', 'type', 'createdAt', 'data'],
@@ -68,7 +60,7 @@ const SUMMARY: Record<MerchantWebhookEventType, string> = {
 export interface CatalogueEntry {
   readonly type: MerchantWebhookEventType;
   readonly summary: string;
-  readonly payloadSchema: unknown;
+  readonly payloadSchema: { [key: string]: JsonValue };
 }
 
 export const webhookCatalogue = (): { events: CatalogueEntry[]; ordering: string; duplicates: string } => ({
@@ -79,10 +71,6 @@ export const webhookCatalogue = (): { events: CatalogueEntry[]; ordering: string
     'The same event can arrive more than once. Each delivery of one event has the same id and the same body: keep the ids you have handled and answer 2xx to a repeat without acting on it again.',
 });
 
-/**
- * The published test vector. Its key is the word `example`, in plain sight: a published value, never one of yours
- * (the secret scan's placeholder rule, tooling/ci/secret-scan.mjs). Its signature is made by the delivery code itself.
- */
 const VECTOR_SECRET = 'example';
 const VECTOR_TIMESTAMP = '1767225600';
 const VECTOR_BODY =
@@ -91,9 +79,7 @@ const VECTOR_BODY =
 export interface ReceiverGuide {
   readonly headers: { readonly timestamp: string; readonly signature: string; readonly eventId: string };
   readonly algorithm: string;
-  /** Seconds a receiver should accept between our timestamp and its clock. Null: the owner has not set it. */
   readonly toleranceSeconds: number | null;
-  /** Where deliveries come from. Null: not published yet. */
   readonly senderIps: string[] | null;
   readonly vector: { readonly secret: string; readonly timestamp: string; readonly body: string; readonly signature: string };
 }

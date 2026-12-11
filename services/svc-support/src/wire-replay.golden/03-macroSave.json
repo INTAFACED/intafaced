@@ -4251,8 +4251,8 @@
       "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAppoint\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "staffAppoint extra-key ops": {
-      "status": 409,
-      "body": "{\"error\":{\"message\":\"support.idempotency_conflict\",\"code\":-32009,\"data\":{\"code\":\"CONFLICT\",\"httpStatus\":409,\"path\":\"staffAppoint\",\"requestId\":\"<request>\"}}}"
+      "status": 412,
+      "body": "{\"error\":{\"message\":\"support.staff_bootstrap\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"staffAppoint\",\"requestId\":\"<request>\"}}}"
     },
     "staffAppoint extra-key none": {
       "status": 403,

@@ -142,7 +142,6 @@ describe('Account & Info customer copy (#6177)', () => {
     expect(host.querySelector('[data-testid="breaking-changes"]')).toBeNull();
     expect(host.textContent).not.toContain('Retired endpoints');
 
-    // When a breaking change IS published (J-developer-16 #4), it still renders in full.
     fetcher.mockImplementation(async (url: string) => {
       const target = String(url);
       if (target.includes('upcomingChanges')) {
@@ -204,6 +203,39 @@ describe('Account & Info customer copy (#6177)', () => {
     expect(host.textContent).toContain('Upcoming breaking changes');
     expect(host.textContent).toContain('Retired endpoints');
     expect(host.textContent).toContain('GET /api/v1/old-list');
+  });
+
+  it('/notice keeps the breaking-changes section with its refusal and Try again when the read fails, never hides it', async () => {
+    let failing = true;
+    fetcher.mockImplementation(async (url: string) => {
+      const target = String(url);
+      if (target.includes('upcomingChanges')) {
+        return failing
+          ? new Response(JSON.stringify({ error: { message: 'Unavailable' } }), { status: 503 })
+          : jsonResponse({ upcoming: [], retired: [] });
+      }
+      return new Response(JSON.stringify({ error: { message: 'Unavailable' } }), { status: 401 });
+    });
+    await mount(
+      <SessionProvider>
+        <BreakingChangesNotice />
+      </SessionProvider>,
+    );
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="breaking-changes"] [role="alert"]')).not.toBeNull());
+    });
+    const section = host.querySelector('[data-testid="breaking-changes"]')!;
+    expect(section.textContent).toContain('Upcoming breaking changes');
+    expect(section.textContent).toContain('Could not load this page.');
+    const retry = [...section.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+    expect(retry).toBeDefined();
+    expect(section.querySelector('a[href="/developers/changelog"]')).not.toBeNull();
+
+    failing = false;
+    await act(async () => retry!.click());
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="breaking-changes"]')).toBeNull());
+    });
   });
 
   it('/fees/my-tier avoids "the owner has published nothing" in its VIP benefits explanation', () => {

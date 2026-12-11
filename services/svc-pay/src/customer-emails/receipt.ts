@@ -3,14 +3,6 @@ import type { Sql } from 'postgres';
 import { MerchantOpsError } from '../merchant-ops/errors.js';
 import { roleHasPermission, type MerchantCaller } from '../merchant-ops/roles.js';
 
-/**
- * Customer receipts (M-plat-org-10).
- *
- * Email delivery is not connected. A send that would otherwise be allowed
- * refuses `vendor.email` and writes nothing: no queue row, no address.
- * Amounts come from the payment row and the capture/refund event log.
- */
-
 export const RECEIPT_KINDS = ['payment', 'refund'] as const;
 export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
 
@@ -39,8 +31,7 @@ export type ReceiptGate =
       readonly code: 'pay.receipt_not_offered' | 'pay.receipt_not_paid' | 'pay.receipt_refund_absent';
     };
 
-/** Whether a receipt of this kind may be sent. A pending payment is never treated as paid. */
-export function gateReceipt(kind: ReceiptKind, facts: ReceiptFacts): ReceiptGate {
+function gateReceipt(kind: ReceiptKind, facts: ReceiptFacts): ReceiptGate {
   const hasCapture = facts.captured > 0n && PAID_STATUSES.has(facts.status);
   if (kind === 'refund') {
     if (facts.refunded > 0n) return { ok: true, hasCapture };
@@ -51,18 +42,13 @@ export function gateReceipt(kind: ReceiptKind, facts: ReceiptFacts): ReceiptGate
   return { ok: true, hasCapture: true };
 }
 
-/**
- * Automatic payment receipts. Unset or off stops them. On does not queue:
- * there is no email provider, so the answer is not connected.
- */
 export function automaticReceipts(receipts: boolean | null): 'stopped' | 'not_connected' {
   return receipts === true ? 'not_connected' : 'stopped';
 }
 
 const ADDRESS = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
-/** Refuse a blank or unusable address. The address is not returned and not stored. */
-export function assertReceiptAddress(raw: string): void {
+function assertReceiptAddress(raw: string): void {
   const address = raw.trim().toLowerCase();
   if (address.length < 3 || address.length > 320 || address.includes(' ') || !ADDRESS.test(address)) {
     throw new MerchantOpsError('pay.receipt_address_invalid', 'bad_request');
@@ -123,10 +109,6 @@ export class ReceiptService {
     };
   }
 
-  /**
-   * Manual send. The receipts switch does not block it. Nothing is written:
-   * delivery is not connected, so there is no queued receipt.
-   */
   async send(caller: MerchantCaller, input: { paymentId: string; kind: ReceiptKind; address: string }): Promise<never> {
     if (caller.role === 'viewer' || !roleHasPermission(caller.role, 'payments.read')) {
       throw new MerchantOpsError('pay.team_role_forbidden', 'forbidden');

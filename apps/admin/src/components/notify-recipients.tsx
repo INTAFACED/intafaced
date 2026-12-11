@@ -19,15 +19,6 @@ import {
   type ReleaseReply,
 } from '@/lib/notify/recipients-model';
 
-/**
- * NOTIFY RECIPIENT HEALTH.
- *
- * Addresses by state: quarantined (svc-notify stopped sending after repeated terminal failures), unconfirmed (never passed
- * verification) and active. A quarantined address can be released with a written reason; the service audits it and replays the
- * same release as a no-op. A channel with no sender is named by the vendor it needs, never shown as healthy. A blank owner
- * threshold means svc-notify never quarantines, and the panel says so.
- */
-
 const TAB_LABEL: Record<RecipientState, string> = { quarantined: 'Quarantined', unconfirmed: 'Unconfirmed', active: 'Active' };
 const TAB_EMPTY: Record<RecipientState, string> = {
   quarantined: 'No quarantined addresses. svc-notify is sending to every confirmed address it has.',
@@ -65,7 +56,6 @@ function ReleaseForm({ row, onDone }: { row: RecipientRow; onDone: (reply: Relea
     const result = await postRelease(row, check.reason);
     setBusy(false);
     setReply(result);
-    // A definite success, or an outcome nobody can be sure of, both change what the list should say: read it again.
     if (result.ok || result.changed === 'unknown') onDone(result);
   };
   const id = `release-${row.userId}-${row.channel}`;
@@ -103,7 +93,7 @@ function ReleaseForm({ row, onDone }: { row: RecipientRow; onDone: (reply: Relea
   );
 }
 
-export function RecipientTable({
+function RecipientTable({
   read,
   notConnected,
   onChanged,
@@ -199,8 +189,7 @@ export function RecipientTable({
   );
 }
 
-/** What happened to the last release, kept on screen after the list reloads (the row that was released leaves the list). */
-export function ReleaseNotice({ reply }: { reply: ReleaseReply }) {
+function ReleaseNotice({ reply }: { reply: ReleaseReply }) {
   if (reply.ok)
     return (
       <p className="dk-why" role="status" data-testid="release-done">
@@ -235,7 +224,6 @@ export function RecipientsPanel({ initial, notConnected }: { initial: Recipients
   }, []);
   const changed = (reply: ReleaseReply) => {
     setNotice(reply);
-    // A release moves an address to another tab: drop every cached tab but this one so none shows a stale list.
     setViews((v) => ({ [tab]: v[tab] }));
     void load(tab);
   };
@@ -252,20 +240,22 @@ export function RecipientsPanel({ initial, notConnected }: { initial: Recipients
         Addresses svc-notify sends to, by state. Quarantine counts only terminal failures. Releasing lets the next notification try the
         address again; it does not resend anything.
       </p>
-      <div className="dk-row" role="tablist" aria-label="Recipient state">
-        {RECIPIENT_STATES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={tab === s}
-            className="adm-btn"
-            data-active={tab === s}
-            onClick={() => choose(s)}
-          >
-            {TAB_LABEL[s]}
-          </button>
-        ))}
+      <div className="dk-row">
+        <div className="dk-row" role="tablist" aria-label="Recipient state">
+          {RECIPIENT_STATES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={tab === s}
+              className="adm-btn"
+              data-active={tab === s}
+              onClick={() => choose(s)}
+            >
+              {TAB_LABEL[s]}
+            </button>
+          ))}
+        </div>
         <button type="button" className="adm-btn" onClick={() => void load(tab)} disabled={loading}>
           {loading ? 'Reading…' : 'Refresh'}
         </button>

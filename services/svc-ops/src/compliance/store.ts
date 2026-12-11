@@ -18,7 +18,6 @@ export interface CaseCursor {
 export interface CaseQuery {
   readonly inboxId: string;
   readonly filter: ComplianceInboxFilter;
-  /** Read once by the caller, outside any transaction: snooze compares against it. */
   readonly now: string;
   readonly limit: number;
   readonly after?: CaseCursor;
@@ -38,22 +37,17 @@ export interface CaseList {
 }
 
 export interface ComplianceStore {
-  /** Stores a definition under its business key. The same key and definition returns the stored inbox; the same name and version with a different definition refuses `compliance.queue_name_taken`. */
   defineInbox(inbox: ComplianceInbox, actor: string): Promise<ComplianceInbox>;
   getInbox(id: string): Promise<ComplianceInbox | null>;
-  /** Inboxes the operator is a member of, or owns, in name order, with the favourite flag. */
   inboxesFor(operator: string): Promise<readonly { inbox: ComplianceInbox; favourite: boolean }[]>;
   setFavourite(operator: string, inboxId: string, favourite: boolean, at: string): Promise<void>;
-  /** The case id is the business key: a repeat returns the stored case and writes nothing. */
   openCase(c: ComplianceCase, actor: string): Promise<{ case: ComplianceCase; created: boolean }>;
   getCase(id: string): Promise<ComplianceCase | null>;
   list(q: CaseQuery): Promise<CaseList>;
-  /** The oldest open, unassigned, awake case of the inbox; null when none. */
   nextUnassigned(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<ComplianceCase | null>;
-  openCount(inboxId: string, now: string): Promise<number>;
+  openCount(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<number>;
 }
 
-/** The inbox's own filter and the request's filter both apply. The request's single values win; tags must all be present. */
 export function mergeFilter(base: ComplianceInboxFilter, req: ComplianceInboxFilter): ComplianceInboxFilter {
   const tags = [...new Set([...(base.tags ?? []), ...(req.tags ?? [])])];
   return {
@@ -65,7 +59,7 @@ export function mergeFilter(base: ComplianceInboxFilter, req: ComplianceInboxFil
 
 const CLOSED = new Set(['cleared', 'rejected', 'partner_cleared']);
 
-export function matchesCase(c: ComplianceCase, inboxId: string, f: ComplianceInboxFilter, now: string): boolean {
+function matchesCase(c: ComplianceCase, inboxId: string, f: ComplianceInboxFilter, now: string): boolean {
   if (c.inboxId !== inboxId) return false;
   if (f.closedOnly ? !CLOSED.has(c.status) : c.status !== 'pending') return false;
   if (f.assignee !== undefined && c.assignee !== f.assignee) return false;
@@ -102,7 +96,6 @@ function groupsOf(rows: readonly ComplianceCase[]): CaseGroups {
   return g;
 }
 
-/** For tests that need a store without PostgreSQL. A running service uses the durable store. */
 export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntry): void }): ComplianceStore {
   const inboxes = new Map<string, ComplianceInbox>();
   const favourites = new Set<string>();
@@ -155,8 +148,8 @@ export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntr
       const f = { ...filter, unassignedOnly: true };
       return [...cases.values()].filter((c) => matchesCase(c, inboxId, f, now)).sort(oldestFirst)[0] ?? null;
     },
-    async openCount(inboxId, now) {
-      return [...cases.values()].filter((c) => matchesCase(c, inboxId, {}, now)).length;
+    async openCount(inboxId, filter, now) {
+      return [...cases.values()].filter((c) => matchesCase(c, inboxId, filter, now)).length;
     },
   };
 }
@@ -164,7 +157,6 @@ export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntr
 function inboxEvent(inbox: ComplianceInbox, change: 'defined' | 'favourited' | 'unfavourited', actor: string, at: string): OutboxEntry {
   return {
     event: 'coreOpsComplianceInboxUpdated',
-    // A favourite toggles back and forth, so its key carries the time; a definition is keyed by its name and version.
     idempotencyKey:
       change === 'defined' ? `compliance:queue:${inbox.name}:${inbox.version}` : `compliance:inbox:${inbox.id}:${change}:${actor}:${at}`,
     payload: { inboxId: inbox.id, version: inbox.version, change, actor, changedAt: at },
@@ -243,7 +235,6 @@ const toCase = (r: CaseRow): ComplianceCase => ({
 });
 
 export function createPgComplianceStore(sql: Sql): ComplianceStore {
-  /** The same rules as `matchesCase`, as SQL over the cases of one inbox. */
   const where = (inboxId: string, f: ComplianceInboxFilter, now: string) => sql`
     inbox_id = ${inboxId}
     AND (${f.closedOnly === true}::boolean AND status <> 'pending' OR NOT ${f.closedOnly === true}::boolean AND status = 'pending')
@@ -277,10 +268,10 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
         await tx`INSERT INTO ops.compliance_inboxes (id,name,version,entity_type,workflow,filter,owner,members,created_at)
           VALUES (${inbox.id},${inbox.name},${inbox.version},${inbox.entityType},${inbox.workflow},${tx.json(inbox.filter as never)},
           ${inbox.owner},${inbox.members as string[]},${inbox.createdAt})
-          ON CONFLICT (name, version) DO NOTHING`;
-        // A racing define of the same key committed between the read and the insert: answer with the stored row.
+          ON CONFLICT DO NOTHING`;
         const [row] = await tx<InboxRow[]>`SELECT * FROM ops.compliance_inboxes WHERE name=${inbox.name} AND version=${inbox.version}`;
-        const stored = toInbox(row as InboxRow);
+        if (!row) throw nameTaken();
+        const stored = toInbox(row);
         if (!sameDefinition(stored, inbox)) throw nameTaken();
         await enqueue(tx, inboxEvent(stored, 'defined', actor, stored.createdAt));
         return stored;
@@ -348,8 +339,8 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
       const [row] = await sql<CaseRow[]>`SELECT * FROM ops.compliance_cases WHERE ${w} ORDER BY created_at ASC, id ASC LIMIT 1`;
       return row ? toCase(row) : null;
     },
-    async openCount(inboxId, now) {
-      const [row] = await sql<{ n: string }[]>`SELECT count(*) AS n FROM ops.compliance_cases WHERE ${where(inboxId, {}, now)}`;
+    async openCount(inboxId, filter, now) {
+      const [row] = await sql<{ n: string }[]>`SELECT count(*) AS n FROM ops.compliance_cases WHERE ${where(inboxId, filter, now)}`;
       return Number(row?.n ?? 0);
     },
   };

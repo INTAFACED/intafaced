@@ -1,16 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useHydrated, useInterval } from '@/lib/hooks/use-outside';
 import { useRouter } from 'next/navigation';
 export function LiveRefresh({ readAt }: { readAt: string }) {
   const router = useRouter();
   const [paused, setPaused] = useState(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    setReady(true);
-    if (paused) return;
-    const timer = setInterval(() => router.refresh(), 15000);
-    return () => clearInterval(timer);
-  }, [paused, router]);
+  const ready = useHydrated();
+  useInterval(() => router.refresh(), paused ? null : 15000);
   return (
     <div className="mp-asof" role="status">
       <span>

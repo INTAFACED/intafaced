@@ -1,13 +1,8 @@
-/**
- * ops.kb-workflow product policy — spine catalog honesty (i18n keys only).
- *
- * No SLA timings, no vendor names in keys, no invented refund amounts.
- */
 import { listPlatformKb, PLATFORM_KB_SPINE, type KbCatalogErrorCode } from './kb-catalog.js';
 
-export const KB_KEY_PREFIX = 'support.kb.' as const;
+const KB_KEY_PREFIX = 'support.kb.' as const;
 
-export const KB_CATALOG_REFUSE_CODES = [
+const KB_CATALOG_REFUSE_CODES = [
   'support.kb_invalid',
   'support.kb_vendor_name',
   'support.kb_version_unknown',
@@ -15,7 +10,6 @@ export const KB_CATALOG_REFUSE_CODES = [
 
 export type KbPolicySummary = ReturnType<typeof describeKbPolicy>;
 
-/** Public honesty board for ops.kb-workflow — catalog shape only, not article bodies. */
 export function describeKbPolicy() {
   const published = listPlatformKb();
   return {

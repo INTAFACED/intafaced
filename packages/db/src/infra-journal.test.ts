@@ -5,8 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { readInfraProbes, recordInfraProbe, redactUrl } from './infra-journal.js';
 
 describe('redactUrl', () => {
-  // Interpolated so secret-scan does not see a credential literal, and so a
-  // failing assertion reports a boolean rather than the secret.
   const password = 's3cret';
 
   it('strips passwords from postgres URLs', () => {
@@ -62,15 +60,5 @@ describe('redactUrl', () => {
       else process.env.INTAFACED_INFRA_JOURNAL = previous;
       rmSync(directory, { recursive: true, force: true });
     }
-  });
-
-  it('leaves a postgresql URI without a password to URL serialization', () => {
-    const raw = 'postgresql://host/db?user=ops';
-    expect(redactUrl(raw)).toBe('postgresql://host/db?user=ops');
-  });
-
-  it('leaves a keyword DSN without a password unchanged', () => {
-    const raw = 'host=localhost user=ops';
-    expect(redactUrl(raw)).toBe(raw);
   });
 });

@@ -10,6 +10,7 @@ import { MemoryLedger } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 const drizzle = new URL('../drizzle/', import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, drizzle), 'utf8');
@@ -27,12 +28,6 @@ const run = promisify(execFile);
 const runner = fileURLToPath(new URL('../scripts/migrate.ts', import.meta.url));
 const compiledRunner = join(dirname(runner), '.migration-down-runner.mjs');
 
-/**
- * Strip the runner once. Three `--import tsx` boots each recompile this CLI
- * (cold `node --import tsx` was 173–234ms before any query, 2026-10-18). The
- * compiled file sits next to `migrate.ts` so `import.meta.url` still resolves
- * `../drizzle`.
- */
 function compileRunner(): void {
   const tsxPackage = createRequire(fileURLToPath(import.meta.url)).resolve('tsx/package.json');
   const { transformSync } = createRequire(tsxPackage)('esbuild') as {
@@ -70,7 +65,7 @@ describe('native transactional P2P counter down', () => {
         })
         .catch((error) => error as Error);
       await guarded;
-      const service = new P2pService(db.sql, new MemoryLedger(), new MemoryEventBus('svc-p2p'), {
+      const service = new P2pService(db.sql, p2pLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-p2p'), {
         instruments: new InstrumentService(db.sql),
         feeBps: 100,
       });
@@ -81,8 +76,6 @@ describe('native transactional P2P counter down', () => {
         () => (claimSettled = true),
       );
       try {
-        // Wait for the condition, not a fixed 1s: under CI load the claim can take longer than that just to reach the
-        // database. A claim that finished without ever blocking is the real failure, so it ends the wait at once.
         let blocked = false;
         for (let i = 0; i < 2000 && !blocked && !claimSettled; i++) {
           const [row] = await db.sql<

@@ -1,12 +1,3 @@
-//! `LoanService` (`loans/loan-service.ts`): opening a loan (lock, then draw), collateral in and out, daily interest,
-//! repayment, the reserve, and the recovery of every money path whose ledger outcome was lost. The risk sweep and the
-//! liquidation ladder are `sweep`'s.
-//!
-//! If the process dies exactly here, whose funds are stranded? Answered per path in the TypeScript's header, and the
-//! same here: the row is claimed before its post, the post is idempotent on a business key, and only a definite
-//! ledger refusal marks a row rejected. Anything else leaves it pending, counted against new claims, for a same-id
-//! retry or the recovery job to re-drive on its original key.
-
 use postgres::{GenericClient, Transaction};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -14,7 +5,8 @@ use service_kit::time::Instant;
 
 use super::apply::{liquidation_price, minimum_collateral, origination_fee, quote_value};
 use super::model::{
-    self, Debt, LOAN_COL_COUNT, Loan, Product, loan, loan_cols, outstanding, product,
+    self, Debt, LOAN_COL_COUNT, Loan, Product, debt_sql, loan, loan_cols, open_loans, outstanding,
+    product,
 };
 use super::ports::Deps;
 use super::prices::{QuotedMark, acceptable_for_marking};
@@ -24,17 +16,10 @@ use crate::partner::refuse;
 use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `LOAN_ATTEMPT_IN_FLIGHT_BOUND_SECONDS`: how long after its last post attempt a pending loan's ledger call can still
-/// commit (25 s retry deadline + 300 s signature skew + 15 s statement timeout + 60 s idle limit, rounded up to 7
-/// minutes). Strong evidence, not proof: check svc-ledger's health before every abandon (runbook 2.2).
 pub const IN_FLIGHT_BOUND_SECONDS: i64 = 7 * 60;
 
-/// The marks of the slice's assets, by asset id.
 pub use super::prices::Marks;
 
-// ── Accounts and keys ────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `loanCollateralAccount`: `userCollateral(userId, assetId, 'loan:<loanId>')`.
 pub fn collateral_account(user_id: &str, asset_id: &str, loan_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "user",
@@ -45,7 +30,6 @@ pub fn collateral_account(user_id: &str, asset_id: &str, loan_id: &str) -> Ledge
     }
 }
 
-/// `loanReserve`: `moduleAccount('bank', 'loan-reserve', assetId)`.
 pub fn reserve_account(asset_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "module",
@@ -56,7 +40,6 @@ pub fn reserve_account(asset_id: &str) -> LedgerAccount {
     }
 }
 
-/// `insuranceFund`.
 pub fn insurance_fund(asset_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "house",
@@ -67,7 +50,6 @@ pub fn insurance_fund(asset_id: &str) -> LedgerAccount {
     }
 }
 
-/// `houseFees('bank', assetId)`.
 pub fn house_fees(asset_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "house",
@@ -102,9 +84,6 @@ pub fn bad_debt_key(loan_id: &str) -> String {
     format!("bank.loan.baddebt:{loan_id}")
 }
 
-// ── Posting ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// Why a post did not book: refused before svc-ledger was asked (the custody switch), or svc-ledger's answer.
 #[derive(Debug)]
 pub enum PostErr {
     Refused(Refusal),
@@ -112,7 +91,6 @@ pub enum PostErr {
 }
 
 impl PostErr {
-    /// `isDefiniteLedgerRefusal`: svc-ledger refused by a code it decides before it commits anything.
     pub fn definite(&self) -> bool {
         match self {
             PostErr::Ledger(f) => crate::earn::definite_refusal(f),
@@ -120,13 +98,10 @@ impl PostErr {
         }
     }
 
-    /// `isInsufficientFunds`.
     pub fn insufficient(&self) -> bool {
         matches!(self, PostErr::Ledger(f) if f.code() == Some("ledger.insufficient_funds"))
     }
 
-    /// What the router's guard answers for it. `LoanService` rethrows the ledger's own error, so a failure other than
-    /// too little money keeps the ledger's message as it is (a sweep reports it unwrapped).
     pub fn refusal(self) -> Refusal {
         match self {
             PostErr::Refused(r) => r,
@@ -136,8 +111,6 @@ impl PostErr {
     }
 }
 
-/// Why a driven post failed: the claim or the record refused, the post failed, or a re-drive found its row no longer
-/// pending (`NoLongerPending`).
 #[derive(Debug)]
 pub enum Fail {
     Refused(Refusal),
@@ -165,8 +138,6 @@ impl From<Refusal> for Fail {
     }
 }
 
-/// `custodyGuardedLedger`: with the custodial layer off a recipe that moves a customer balance refuses
-/// `bank.no_partner_bank` before svc-ledger is asked; the bank's own accounts still post.
 pub fn post(
     d: &Deps<'_>,
     recipe: &str,
@@ -185,7 +156,6 @@ pub fn post(
         .map_err(PostErr::Ledger)
 }
 
-/// A claim's answer: this runner claimed the row, or the row was there with the tx it names, if any.
 pub enum Claim {
     Claimed {
         id: String,
@@ -200,10 +170,6 @@ fn tx_retryable(r: &Refusal) -> bool {
     matches!(r, Refusal::Other(m) if m.contains("40001") || m.contains("40P01") || m.contains("could not serialize") || m.contains("deadlock detected"))
 }
 
-/// `drivenPost`: claim row, ledger post, record the tx id. The claim is inserted first so a second runner loses the
-/// unique index; the post is idempotent on its key. Only a definite refusal marks the row rejected: anything else may
-/// be a commit whose answer was lost, and the row stays pending with its terms. `before_settle` runs after the post and
-/// before the row is settled (a sale writes its shortfall and bad-debt tx there).
 pub fn driven_post(
     d: &Deps<'_>,
     table: &str,
@@ -224,8 +190,6 @@ pub fn driven_post(
             id,
             ledger_tx: Some(tx),
         } => {
-            // A row that already names its tx: settled is done; pending is the crash after the tx was stored and
-            // before the shortfall was written. That sale is the one that posted; never post it again.
             let status = with(d.store, |c| row_status(c, table, &id))?;
             if status.as_deref() == Some("settled") {
                 return Ok(tx);
@@ -319,9 +283,6 @@ fn count(c: &mut impl GenericClient, sql: &str, loan_id: &str) -> Result<i64, Re
     row.try_get(0).map_err(|e| pg(&e))
 }
 
-// ── Marks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `acceptedMarks`: the source's marks that pass the marking guards; a missing or unusable asset is omitted.
 pub fn accepted_marks(
     d: &Deps<'_>,
     asset_ids: &[String],
@@ -335,7 +296,6 @@ pub fn accepted_marks(
         .collect())
 }
 
-/// `marksFor`: a loan's two assets, or `bank.mark_missing`; never a zero.
 pub fn marks_for(
     d: &Deps<'_>,
     collateral: &str,
@@ -361,7 +321,6 @@ fn mark<'m>(marks: &'m Marks, asset: &str) -> Result<&'m QuotedMark, Refusal> {
         .ok_or_else(|| Refusal::Other(format!("no mark for {asset}")))
 }
 
-/// `collateralOf`: collateral held for the loan, read from the ledger. The only source.
 pub fn collateral_of(d: &Deps<'_>, l: &Loan) -> Result<Amount, Refusal> {
     d.ledger
         .balance(&collateral_account(
@@ -387,7 +346,6 @@ pub fn assert_enabled(d: &Deps<'_>) -> Result<(), Refusal> {
     }
 }
 
-/// `originationFeeRefusal`: not set, or published above zero with no ledger leg to collect it; none when it opens.
 pub fn origination_fee_refusal(d: &Deps<'_>) -> Option<&'static str> {
     match origination_fee(d.settings.origination_fee_bps.as_deref()) {
         super::apply::OriginationFee::NotSet => Some("bank.loan_fee_unset"),
@@ -396,9 +354,6 @@ pub fn origination_fee_refusal(d: &Deps<'_>) -> Option<&'static str> {
     }
 }
 
-// ── The application ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// What opening a principal needs now (`quote`).
 pub struct Quote {
     pub product: Product,
     pub principal: Amount,
@@ -428,7 +383,6 @@ fn product_closed(p: &Product) -> Refusal {
     )
 }
 
-/// `quote`: the smallest pledge that opens `principal` now, its starting LTV and its liquidation price. A read.
 pub fn quote(d: &Deps<'_>, product_id: &str, principal: Amount) -> Result<Quote, Refusal> {
     assert_enabled(d)?;
     let p = with(d.store, |c| product(c, product_id))?;
@@ -467,7 +421,6 @@ pub fn quote(d: &Deps<'_>, product_id: &str, principal: Amount) -> Result<Quote,
     })
 }
 
-/// `terms`: the loan and the two thresholds written on its row at open (null on rows from before they were).
 pub fn terms(d: &Deps<'_>, loan_id: &str) -> Result<(Loan, Option<i64>, Option<i64>), Refusal> {
     with(d.store, |c| {
         let rows = c
@@ -490,7 +443,6 @@ pub fn terms(d: &Deps<'_>, loan_id: &str) -> Result<(Loan, Option<i64>, Option<i
     })
 }
 
-/// What `open` answers.
 pub struct Opened {
     pub loan: Loan,
     pub ltv_bps: i64,
@@ -498,19 +450,15 @@ pub struct Opened {
     pub draw_ledger_tx_id: String,
 }
 
-/// What a borrower asks to open.
 pub struct OpenAsk<'a> {
     pub loan_id: &'a str,
     pub product_id: &'a str,
     pub user_id: &'a str,
     pub collateral_amount: Amount,
     pub principal: Amount,
-    /// The rate the borrower was shown.
     pub expected_apr_bps: Option<i64>,
 }
 
-/// `open`: lock collateral, then release principal, in that order and as two transactions. The caller names the loan
-/// id, so a retried request is the same loan and never a second leveraged position.
 pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
     assert_enabled(d)?;
     let now = d.now;
@@ -527,10 +475,7 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             "A loan needs positive collateral and positive principal",
         ));
     }
-    let opening_ltv = check_opening_ltv(d, &p, ask.collateral_amount, ask.principal, now)?;
     let loan_id = ask.loan_id;
-    // A blank or unwired origination fee refuses a new loan before any row; a retry of a loan whose row exists replays
-    // or finishes on the terms it opened under. The rate the borrower was shown is the one a new loan opens at.
     let known = with(d.store, |c| {
         Ok(!c
             .query(
@@ -540,6 +485,11 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             .map_err(|e| pg(&e))?
             .is_empty())
     })?;
+    let opening_ltv = if known {
+        current_opening_ltv(d, &p, ask.collateral_amount, ask.principal, now)?
+    } else {
+        check_opening_ltv(d, &p, ask.collateral_amount, ask.principal, now)?
+    };
     if !known {
         match origination_fee_refusal(d) {
             Some("bank.loan_fee_unset") => {
@@ -612,7 +562,6 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
         }
     })?;
     let l = inserted;
-    // The retry must be the same loan: who is asking first, then principal, then the opening collateral.
     if l.user_id != ask.user_id || l.product_id != p.id {
         return Err(refuse(
             "bank.loan_borrower_mismatch",
@@ -666,10 +615,9 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             draw_ledger_tx_id: draw_tx,
         });
     }
-    complete_pending(d, &l, ask.collateral_amount, opening_ltv, now, false)
+    complete_pending(d, &l, ask.collateral_amount, opening_ltv, now, known)
 }
 
-/// Epoch milliseconds as the float `to_timestamp` reads.
 pub fn instant_f64(t: Instant) -> f64 {
     #[allow(
         clippy::cast_precision_loss,
@@ -679,8 +627,29 @@ pub fn instant_f64(t: Instant) -> f64 {
     v
 }
 
-/// `checkOpeningLtv`: on marks that pass the marking guards, debt valued up and collateral down, under the product's cap.
 fn check_opening_ltv(
+    d: &Deps<'_>,
+    p: &Product,
+    collateral: Amount,
+    principal: Amount,
+    now: Instant,
+) -> Result<i64, Refusal> {
+    let ltv = current_opening_ltv(d, p, collateral, principal, now)?;
+    if ltv > p.max_ltv_bps {
+        return Err(refuse(
+            "bank.ltv_exceeded",
+            format!(
+                "Opening LTV {} exceeds the {} limit for \"{}\" — post more collateral or borrow less",
+                describe_ltv(ltv),
+                describe_ltv(p.max_ltv_bps),
+                p.name
+            ),
+        ));
+    }
+    Ok(ltv)
+}
+
+fn current_opening_ltv(
     d: &Deps<'_>,
     p: &Product,
     collateral: Amount,
@@ -704,22 +673,9 @@ fn check_opening_ltv(
         mark(&marks, &p.collateral_asset_id)?.mark.price,
         Round::Floor,
     );
-    let ltv = ltv_bps(debt_value, collateral_value)?;
-    if ltv > p.max_ltv_bps {
-        return Err(refuse(
-            "bank.ltv_exceeded",
-            format!(
-                "Opening LTV {} exceeds the {} limit for \"{}\" — post more collateral or borrow less",
-                describe_ltv(ltv),
-                describe_ltv(p.max_ltv_bps),
-                p.name
-            ),
-        ));
-    }
-    Ok(ltv)
+    ltv_bps(debt_value, collateral_value)
 }
 
-/// `withOpenLock`: one open or abandon at a time per loan, across replicas.
 fn with_open_lock<T>(
     d: &Deps<'_>,
     loan_id: &str,
@@ -728,7 +684,6 @@ fn with_open_lock<T>(
     super::locks::with_lock(d.store, "bank.loan.open", loan_id, body)
 }
 
-/// `touchAttempt`: "a post attempt starts now", on the database clock.
 fn touch_attempt(d: &Deps<'_>, loan_id: &str) -> Result<(), Refusal> {
     with(d.store, |c| {
         c.execute(
@@ -762,8 +717,6 @@ fn activate(d: &Deps<'_>, loan_id: &str, draw_tx: &str, now: Instant) -> Result<
     })
 }
 
-/// `adoptBookedDraw`: the draw is booked, so record it and go active; never posts. A lock row that did not record its
-/// tx is settled from the ledger's own record.
 fn adopt_booked_draw(
     d: &Deps<'_>,
     l: &Loan,
@@ -798,8 +751,6 @@ fn adopt_booked_draw(
     Ok((activate(d, &l.id, draw_tx, now)?, collateral_tx))
 }
 
-/// `completePending`: drive a pending loan to active, lock (once) then draw (once), under the open lock. Recovery looks
-/// the draw key up first and adopts a booked draw; otherwise it re-checks the opening LTV on a fresh mark.
 fn complete_pending(
     d: &Deps<'_>,
     l: &Loan,
@@ -837,7 +788,6 @@ fn complete_pending(
             let p = with(d.store, |c| product(c, &current.product_id))?;
             ltv = check_opening_ltv(d, &p, collateral, current.principal, now)?;
         }
-        // Step 1: collateral. A crash after this leaves the collateral in the borrower's own purposed account.
         touch_attempt(d, &current.id)?;
         let collateral_tx = match lock_collateral(d, &current, collateral, &current.id, Some(0)) {
             Ok((tx, _)) => tx,
@@ -855,7 +805,6 @@ fn complete_pending(
             }
             Err(e) => return Err(e.refusal()),
         };
-        // Step 2: principal.
         touch_attempt(d, &current.id)?;
         let draw = post(
             d,
@@ -884,7 +833,6 @@ fn complete_pending(
             }
             Err(e) => return Err(e.refusal()),
         };
-        // Status and tx id commit together: no window where the principal moved and the row does not know.
         let active = activate(d, &current.id, &draw_tx, now)?;
         Ok(Opened {
             loan: active,
@@ -895,7 +843,6 @@ fn complete_pending(
     })
 }
 
-/// One pass of `resumePending`.
 pub struct Resumed {
     pub loan_id: String,
     pub outcome: &'static str,
@@ -915,7 +862,6 @@ impl Resumed {
     }
 }
 
-/// The message a refusal carries, as `err.message` reads it.
 pub fn message_of(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.message.clone(),
@@ -924,7 +870,6 @@ pub fn message_of(r: &Refusal) -> String {
     }
 }
 
-/// `assertLoanResumePendingLimit`.
 pub fn resume_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     crate::earn::service::job_batch_limit(
         limit,
@@ -935,8 +880,6 @@ pub fn resume_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `resumePending`: re-drive every pending loan, oldest first. A rejected lock is final; a booked draw is adopted;
-/// otherwise the opening LTV is re-checked before the draw is re-posted.
 pub fn resume_pending(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, Refusal> {
     let batch = resume_limit(limit)?;
     let loans = with(d.store, |c| {
@@ -988,7 +931,6 @@ pub fn resume_pending(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, 
     Ok(out)
 }
 
-/// What `abandonPending` did.
 pub struct Abandoned {
     pub released: Amount,
     pub ledger_tx_id: Option<String>,
@@ -996,8 +938,6 @@ pub struct Abandoned {
     pub draw_ledger_tx_id: Option<String>,
 }
 
-/// `abandonPending`: look first. A booked draw is adopted (the collateral now secures real debt); an unbooked one whose
-/// last attempt is past the in-flight bound releases the collateral and closes the loan; a recent one refuses.
 pub fn abandon_pending(d: &Deps<'_>, loan_id: &str) -> Result<Abandoned, Refusal> {
     with_open_lock(d, loan_id, || {
         let l = with(d.store, |c| loan(c, loan_id))?;
@@ -1064,7 +1004,7 @@ pub fn abandon_pending(d: &Deps<'_>, loan_id: &str) -> Result<Abandoned, Refusal
                 draw_ledger_tx_id: None,
             });
         }
-        let tx = release_collateral(d, &l, held, None).map_err(Fail::refusal)?;
+        let tx = release_collateral(d, &l, held).map_err(Fail::refusal)?;
         close()?;
         Ok(Abandoned {
             released: held,
@@ -1075,9 +1015,6 @@ pub fn abandon_pending(d: &Deps<'_>, loan_id: &str) -> Result<Abandoned, Refusal
     })
 }
 
-// ── Collateral ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A collateral event row.
 #[derive(Debug, Clone)]
 pub struct CollateralEvent {
     pub id: String,
@@ -1104,7 +1041,6 @@ fn event_of(r: &postgres::Row) -> Result<CollateralEvent, Refusal> {
     })
 }
 
-/// `collateralEvent`: the loan's event at `sequence`.
 pub fn collateral_event(
     c: &mut impl GenericClient,
     loan_id: &str,
@@ -1124,7 +1060,6 @@ pub fn collateral_event(
     .transpose()
 }
 
-/// `collateralEventById`.
 pub fn collateral_event_by_id(
     c: &mut impl GenericClient,
     id: &str,
@@ -1139,7 +1074,6 @@ pub fn collateral_event_by_id(
     .transpose()
 }
 
-/// `assertCollateralRetryMatches`: the same event id is the same loan, direction and amount.
 fn assert_retry_matches(
     l: &Loan,
     event_id: &str,
@@ -1201,8 +1135,6 @@ fn collateral_input(l: &Loan, amount: Amount, sequence: i64) -> Json {
     ])
 }
 
-/// `addCollateral`: a top-up of a drawn loan under the caller's event id (required: omitting it used to post twice).
-/// Curing a call is the next mark's job.
 pub fn add_collateral(
     d: &Deps<'_>,
     loan_id: &str,
@@ -1244,9 +1176,6 @@ pub fn add_collateral(
     lock_collateral(d, &l, amount, event_id, None).map_err(Fail::refusal)
 }
 
-/// `lockCollateral`: claim the event under the loan row lock (MAX+1 for a new top-up, sequence 0 at open), then post
-/// `loanCollateralLock` keyed on the claimed sequence. A clash on `(loan_id, sequence)` with a closing release takes the
-/// next sequence.
 fn lock_collateral(
     d: &Deps<'_>,
     l: &Loan,
@@ -1313,61 +1242,72 @@ fn lock_collateral(
     Ok((tx, seq.get()))
 }
 
-/// A closing release of everything held (`releaseCollateral(loan, held)`).
 pub fn release_collateral_closing(d: &Deps<'_>, l: &Loan, held: Amount) -> Result<String, Refusal> {
-    release_collateral(d, l, held, None).map_err(Fail::refusal)
+    release_collateral(d, l, held).map_err(Fail::refusal)
 }
 
-/// `releaseCollateral` with no event id: a closing release at `sequence` (MAX+1 when none is named).
-fn release_collateral(
-    d: &Deps<'_>,
-    l: &Loan,
-    amount: Amount,
-    sequence: Option<i64>,
-) -> Result<String, Fail> {
-    let seq = match sequence {
-        Some(s) => s,
-        None => with(d.store, |c| {
-            next_sequence(c, "loan_collateral_events", &l.id, "sequence")
-        })?,
-    };
-    #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-    let s32 = seq as i32;
+fn release_collateral(d: &Deps<'_>, l: &Loan, amount: Amount) -> Result<String, Fail> {
+    let seq = std::cell::Cell::new(0_i64);
     driven_post(
         d,
         "loan_collateral_events",
         |tx| {
-            let rows = tx
-                .query(
-                    "INSERT INTO bank.loan_collateral_events (loan_id, sequence, direction, amount)
-                     VALUES ($1::text::uuid, $2, 'release', $3::text::numeric)
-                     ON CONFLICT (loan_id, sequence) DO NOTHING
-                     RETURNING id::text, ledger_tx_id",
-                    &[&l.id, &s32, &format_amount(amount)],
-                )
-                .map_err(|e| pg(&e))?;
-            if let Some(r) = rows.first() {
-                return Ok(Claim::Claimed {
-                    id: r.try_get(0).map_err(|e| pg(&e))?,
-                });
+            tx.execute(
+                "SELECT id FROM bank.loans WHERE id = $1::text::uuid FOR UPDATE",
+                &[&l.id],
+            )
+            .map_err(|e| pg(&e))?;
+            let reserved = pending_releases(tx, &l.id, None)?;
+            let ledger_held = collateral_of(d, l)?;
+            let free = if ledger_held > reserved {
+                ledger_held - reserved
+            } else {
+                Amount::ZERO
+            };
+            if amount > free {
+                return Err(refuse(
+                    "bank.loan_collateral_short",
+                    format!(
+                        "Loan {} holds {} {} free to release, not {}: another release claimed it first",
+                        l.id,
+                        format_amount(free),
+                        l.collateral_asset_id,
+                        format_amount(amount)
+                    ),
+                ));
             }
-            let r = tx
-                .query_one(
-                    "SELECT id::text, ledger_tx_id FROM bank.loan_collateral_events WHERE loan_id = $1::text::uuid AND sequence = $2",
-                    &[&l.id, &s32],
-                )
-                .map_err(|e| pg(&e))?;
-            Ok(Claim::Existing {
-                id: r.try_get(0).map_err(|e| pg(&e))?,
-                ledger_tx: r.try_get(1).map_err(|e| pg(&e))?,
-            })
+            for _ in 0..5 {
+                let next = next_sequence(tx, "loan_collateral_events", &l.id, "sequence")?;
+                #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
+                let s32 = next as i32;
+                let rows = tx
+                    .query(
+                        "INSERT INTO bank.loan_collateral_events (loan_id, sequence, direction, amount)
+                         VALUES ($1::text::uuid, $2, 'release', $3::text::numeric)
+                         ON CONFLICT DO NOTHING
+                         RETURNING id::text",
+                        &[&l.id, &s32, &format_amount(amount)],
+                    )
+                    .map_err(|e| pg(&e))?;
+                if let Some(r) = rows.first() {
+                    seq.set(next);
+                    return Ok(Claim::Claimed {
+                        id: r.try_get(0).map_err(|e| pg(&e))?,
+                    });
+                }
+            }
+            Err(Refusal::Other(format!(
+                "Closing release on loan {} found no free sequence after 5 tries",
+                l.id
+            )))
         },
         || {
+            let s = seq.get();
             post(
                 d,
                 "loanCollateralRelease",
-                &collateral_input(l, amount, seq),
-                &release_key(&l.id, seq),
+                &collateral_input(l, amount, s),
+                &release_key(&l.id, s),
                 true,
             )
         },
@@ -1375,7 +1315,6 @@ fn release_collateral(
     )
 }
 
-/// What `releasable` reads.
 pub struct Releasable {
     pub held: Amount,
     pub releasable: Amount,
@@ -1399,8 +1338,6 @@ fn pending_releases(
     amount_text(&r.try_get::<_, String>(0).map_err(|e| pg(&e))?)
 }
 
-/// `releasable` (BK-loan-05): the most collateral `releaseExcess` would let go of now, at the product's max LTV, with
-/// pending releases reserved. A read.
 pub fn releasable(d: &Deps<'_>, loan_id: &str) -> Result<Releasable, Refusal> {
     let l = with(d.store, |c| loan(c, loan_id))?;
     if l.closed() {
@@ -1457,7 +1394,6 @@ pub fn releasable(d: &Deps<'_>, loan_id: &str) -> Result<Releasable, Refusal> {
     })
 }
 
-/// `releaseExcess`: a named release under the caller's event id, capped at the product's max LTV at today's marks.
 pub fn release_excess(
     d: &Deps<'_>,
     loan_id: &str,
@@ -1504,8 +1440,6 @@ pub fn release_excess(
     Ok((tx, stored.sequence))
 }
 
-/// `releaseNamedCollateral`: the loan row lock held across the cap check and the claim, then dropped before the post.
-/// A retried row with no tx is looked up on the ledger: booked is safe to re-drive, unbooked meets the cap again.
 fn release_named(
     d: &Deps<'_>,
     l: &Loan,
@@ -1632,7 +1566,6 @@ fn release_named(
     )
 }
 
-/// `nextSequence`: MAX + 1 of an int4 sequence column, from 0.
 pub fn next_sequence(
     c: &mut impl GenericClient,
     table: &str,
@@ -1650,7 +1583,6 @@ pub fn next_sequence(
     r.try_get(0).map_err(|e| pg(&e))
 }
 
-/// `drawRecord`: the opening lock's tx and the draw's tx, `""` for either not recorded.
 fn draw_record(d: &Deps<'_>, loan_id: &str) -> Result<(String, String), Refusal> {
     with(d.store, |c| {
         let l = loan(c, loan_id)?;
@@ -1662,35 +1594,25 @@ fn draw_record(d: &Deps<'_>, loan_id: &str) -> Result<(String, String), Refusal>
     })
 }
 
-// ── Interest ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One accrued day.
 pub struct AccruedDay {
     pub date: String,
-    pub interest: Amount,
-    pub basis: Amount,
     pub already: bool,
 }
 
-/// What `accrue` did for one loan.
 pub struct Accrued {
     pub loan_id: String,
     pub days: Vec<AccruedDay>,
     pub charged: Amount,
 }
 
-/// A `RiskError` as the service throws it: a bank code is a refusal, anything else (a `RangeError`) an error.
 pub fn backlog(e: RiskError) -> Refusal {
     refuse(&e.code, e.message)
 }
 
-/// `ltvBps`, its errors as refusals.
 pub fn ltv_bps(debt_value: Amount, collateral_value: Amount) -> Result<i64, Refusal> {
     super::risk::ltv_bps(debt_value, collateral_value).map_err(backlog)
 }
 
-/// `accrue`: every day the loan owes and no day twice (`unique(loan_id, accrual_date)`), each on the debt at the end
-/// of the day before, so a catch-up charges exactly what nightly runs would have. A zero day is still written.
 pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Refusal> {
     let l = with(d.store, |c| loan(c, loan_id))?;
     let none = |l: &Loan| Accrued {
@@ -1727,7 +1649,6 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
                 .is_empty())
         })?;
         if !written {
-            // The guard firing: the day was charged once already. The running debt follows the row, not our sum.
             let actual = with(d.store, |c| {
                 let r = c
                     .query_one(
@@ -1741,8 +1662,6 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
             debt += actual;
             out.push(AccruedDay {
                 date: day,
-                interest: actual,
-                basis: debt - actual,
                 already: true,
             });
             continue;
@@ -1751,8 +1670,6 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
         charged += interest;
         out.push(AccruedDay {
             date: day,
-            interest,
-            basis: debt - interest,
             already: false,
         });
     }
@@ -1763,7 +1680,6 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
     })
 }
 
-/// The last day accrued, `YYYY-MM-DD`.
 pub fn last_accrued(c: &mut impl GenericClient, loan_id: &str) -> Result<Option<String>, Refusal> {
     let r = c
         .query_one(
@@ -1774,27 +1690,23 @@ pub fn last_accrued(c: &mut impl GenericClient, loan_id: &str) -> Result<Option<
     r.try_get(0).map_err(|e| pg(&e))
 }
 
-/// One loan's line in `accrueAll`.
 pub struct AccrueLine {
     pub loan_id: String,
     pub charged: Amount,
     pub days: usize,
 }
 
-/// One loan `accrueAll` could not accrue.
 pub struct AccrueFailure {
     pub loan_id: String,
     pub reason: String,
     pub code: Option<String>,
 }
 
-/// `accrueAll`'s report.
 pub struct AccrueReport {
     pub results: Vec<AccrueLine>,
     pub failures: Vec<AccrueFailure>,
 }
 
-/// `accrueAll`: every open loan, oldest first, one bad loan never stopping the rest; failures returned, not swallowed.
 pub fn accrue_all(
     d: &Deps<'_>,
     until: Instant,
@@ -1807,16 +1719,10 @@ pub fn accrue_all(
         10_000,
         "loans.accrueAll",
     )?;
-    let ids: Vec<String> = with(d.store, |c| {
-        c.query(
-            "SELECT id::text FROM bank.loans WHERE status IN ('active', 'margin_call', 'liquidating') ORDER BY opened_at ASC LIMIT $1",
-            &[&batch],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(|r| r.try_get(0).map_err(|e| pg(&e)))
-        .collect()
-    })?;
+    let ids: Vec<String> = with(d.store, |c| open_loans(c, batch))?
+        .into_iter()
+        .map(|l| l.id)
+        .collect();
     let mut report = AccrueReport {
         results: Vec::new(),
         failures: Vec::new(),
@@ -1841,9 +1747,6 @@ pub fn accrue_all(
     Ok(report)
 }
 
-// ── Repayment ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// What `repay` answers.
 pub struct Repaid {
     pub ledger_tx_id: String,
     pub sequence: i64,
@@ -1906,7 +1809,6 @@ fn outcome_unknown(message: String) -> Refusal {
     refuse("bank.ledger_outcome_unknown", message)
 }
 
-/// `withLoanMoneyLock`: one repayment and one liquidation at a time per loan, both historical keys, sorted.
 pub fn with_money_lock<T>(
     d: &Deps<'_>,
     loan_id: &str,
@@ -1931,9 +1833,6 @@ fn repay_input(l: &Loan, principal: Amount, interest: Amount, sequence: i64) -> 
     ])
 }
 
-/// `repay`: interest first, never more than is owed, under the caller's event id. The split is decided after the debt
-/// is read again with claimed-but-unsettled repayments counted, and the claim, post and settle share one session lock.
-/// A debt cleared closes the loan and returns the collateral.
 pub fn repay(
     d: &Deps<'_>,
     loan_id: &str,
@@ -1955,7 +1854,6 @@ pub fn repay(
         }
         if let Some(tx) = &p.ledger_tx_id {
             let remaining = with(d.store, |c| outstanding(c, &l.id))?;
-            // Settled already: never post again. The crash after the settle leaves the collateral locked; finish it.
             if remaining.total <= Amount::ZERO && !l.closed() {
                 close_repaid(d, &l, now)?;
                 return Ok(Repaid {
@@ -2143,7 +2041,6 @@ pub fn repay(
         ),
     );
     let remaining = with(d.store, |c| outstanding(c, &l.id))?;
-    // Settlement: the debt is clear, so the collateral goes back. Checked here, from a figure derived after the post.
     let mut closed = false;
     if remaining.total <= Amount::ZERO {
         close_repaid(d, &l, now)?;
@@ -2159,7 +2056,6 @@ pub fn repay(
     })
 }
 
-/// `releaseSettled`: release the collateral of a loan that owes nothing; refused while anything is owed.
 pub fn release_settled(d: &Deps<'_>, loan_id: &str) -> Result<(Amount, Option<String>), Refusal> {
     let l = with(d.store, |c| loan(c, loan_id))?;
     let debt = with(d.store, |c| outstanding(c, &l.id))?;
@@ -2179,7 +2075,7 @@ pub fn release_settled(d: &Deps<'_>, loan_id: &str) -> Result<(Amount, Option<St
     if held <= Amount::ZERO {
         return Ok((Amount::ZERO, None));
     }
-    let tx = release_collateral(d, &l, held, None).map_err(Fail::refusal)?;
+    let tx = release_collateral(d, &l, held).map_err(Fail::refusal)?;
     with(d.store, |c| {
         c.execute(
             "UPDATE bank.loans SET status = 'repaid', closed_at = COALESCE(closed_at, now()), updated_at = now()
@@ -2225,7 +2121,6 @@ pub fn has_settled_repayment(c: &mut impl GenericClient, loan_id: &str) -> Resul
     )? > 0)
 }
 
-/// `clearMarginCalls`.
 pub fn clear_margin_calls(d: &Deps<'_>, loan_id: &str, now: Instant) -> Result<(), Refusal> {
     with(d.store, |c| {
         c.execute(
@@ -2238,8 +2133,6 @@ pub fn clear_margin_calls(d: &Deps<'_>, loan_id: &str, now: Instant) -> Result<(
     })
 }
 
-/// `closeRepaid`: the debt is clear, so settle pending releases, release what is still held and mark the loan repaid.
-/// Refused while a sale is pending: closing over it would leave that sale unbooked.
 pub fn close_repaid(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<(), Refusal> {
     if with(d.store, |c| has_pending_liquidation(c, &l.id))? {
         return Err(outcome_unknown(format!(
@@ -2250,7 +2143,7 @@ pub fn close_repaid(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<(), Refusal>
     redrive_pending_releases(d, l)?;
     let held = collateral_of(d, l)?;
     if held > Amount::ZERO {
-        release_collateral(d, l, held, None).map_err(Fail::refusal)?;
+        release_collateral(d, l, held).map_err(Fail::refusal)?;
     }
     with(d.store, |c| {
         c.execute(
@@ -2265,7 +2158,6 @@ pub fn close_repaid(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<(), Refusal>
     clear_margin_calls(d, &l.id, now)
 }
 
-/// `reclaimPending`: a re-drive's claim; the row locked and still pending, else skipped.
 fn reclaim_pending(tx: &mut Transaction<'_>, table: &str, id: &str) -> Result<Claim, Fail> {
     let rows = tx
         .query(
@@ -2286,7 +2178,6 @@ fn reclaim_pending(tx: &mut Transaction<'_>, table: &str, id: &str) -> Result<Cl
     })
 }
 
-/// `drivenPost` whose claim may say "no longer pending": the claim's answer is carried out of the transaction.
 fn redrive(
     d: &Deps<'_>,
     table: &str,
@@ -2315,8 +2206,6 @@ fn redrive(
     }
 }
 
-/// `redrivePendingRepayments`: each pending repayment re-posted on its original key and terms, under the money lock.
-/// A definite refusal is recorded and the next goes on; an unknown outcome stops, so the caller acts on nothing.
 pub fn redrive_pending_repayments(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -2353,7 +2242,6 @@ pub fn redrive_pending_repayments(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal>
     Ok(())
 }
 
-/// `redrivePendingReleases`: each pending release re-posted on its original key; only once the debt is clear.
 fn redrive_pending_releases(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -2387,8 +2275,6 @@ fn redrive_pending_releases(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `recoverRepayments`: loans with a pending repayment or release, re-driven on their original keys; a cleared debt
-/// with a settled repayment closes. A loan that still owes keeps its pending releases untouched.
 pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, Refusal> {
     let batch = resume_limit(limit)?;
     let loans = with(d.store, |c| {
@@ -2398,9 +2284,12 @@ pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resume
                   WHERE l.status IN ('active', 'margin_call')
                     AND (EXISTS (SELECT 1 FROM bank.loan_repayments r WHERE r.loan_id = l.id AND r.status = 'pending')
                       OR EXISTS (SELECT 1 FROM bank.loan_collateral_events e
-                                  WHERE e.loan_id = l.id AND e.direction = 'release' AND e.status = 'pending'))
+                                  WHERE e.loan_id = l.id AND e.direction = 'release' AND e.status = 'pending')
+                      OR (EXISTS (SELECT 1 FROM bank.loan_repayments r WHERE r.loan_id = l.id AND r.status = 'settled')
+                          AND (SELECT d.principal + d.interest FROM ({}) d) <= 0))
                   ORDER BY l.opened_at ASC LIMIT $1",
-                loan_cols("l.")
+                loan_cols("l."),
+                debt_sql("l.id")
             ),
             &[&batch],
         )
@@ -2436,10 +2325,6 @@ pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resume
     Ok(out)
 }
 
-// ── The reserve ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `fundReserve`: claim a funding row, post `loanReserveFund` from the bank's fees, settle. The same funding id
-/// re-posts idempotently and answers the original tx.
 pub fn fund_reserve(
     d: &Deps<'_>,
     debt_asset_id: &str,
@@ -2502,7 +2387,6 @@ pub fn fund_reserve(
     if let Some(f) = from {
         input.push(("from".to_owned(), f.json()));
     }
-    // Only a customer's own account as the source is a custodial move.
     let customer = from.is_some_and(|f| f.owner_type == "user");
     let posted = post(
         d,
@@ -2524,7 +2408,6 @@ pub fn fund_reserve(
     Ok(posted.id)
 }
 
-/// `reconcileReserve`'s figures.
 pub struct Reconciled {
     pub reserve_balance: Amount,
     pub outstanding_principal: Amount,
@@ -2534,8 +2417,6 @@ pub struct Reconciled {
     pub independent: bool,
 }
 
-/// `reconcileReserve`: `funded − badDebt ≈ reserve + outstanding principal`, `funded` from the funding rows (not a
-/// tautology with the reserve), the residual as `drift`. Only drawn loans count.
 pub fn reconcile_reserve(d: &Deps<'_>, debt_asset_id: &str) -> Result<Reconciled, Refusal> {
     let reserve = d
         .ledger
@@ -2576,19 +2457,17 @@ pub fn reconcile_reserve(d: &Deps<'_>, debt_asset_id: &str) -> Result<Reconciled
         outstanding_principal,
         bad_debt,
         funded,
-        drift: funded - bad_debt - reserve - outstanding_principal,
+        drift: funded - reserve - outstanding_principal,
         independent: true,
     })
 }
 
-/// `insuranceCapacity`: the insurance fund's balance in the debt asset.
 pub fn insurance_capacity(d: &Deps<'_>, debt_asset_id: &str) -> Result<Amount, Refusal> {
     d.ledger
         .balance(&insurance_fund(debt_asset_id))
         .map_err(Refusal::Other)
 }
 
-/// `loansOf`: the borrower's loans, newest first.
 pub fn loans_of(d: &Deps<'_>, user_id: &str, limit: Option<f64>) -> Result<Vec<Loan>, Refusal> {
     let page =
         crate::spaces::space::owner_list_limit(limit, "bank.loans_list_limit_unset", "loans.list")?;

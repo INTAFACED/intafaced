@@ -1,13 +1,9 @@
-/**
- * Stop with close-only, the skip log and the close of one copied position (CB-copy-09/10/11), on the copy service
- * with its in-memory store: what the copy driver copies after each control, the one skip row per leader fill and its
- * reason, and each refusal of a close by its typed code with nothing placed.
- */
 import type { Principal } from '@intafaced/auth';
 import { MemoryLedger, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
 import { TradeError } from '../spot/types.js';
+import { UserVenueDoorError } from '../venue/user-venue-door.js';
 import type { CopiedPosition } from './copied-positions.js';
 import type { CopyClosePlaceInput, CopyClosePort, CopyCloseRecord } from './copy-close.js';
 import { CopyService, type LeaderFill } from './copy-service.js';
@@ -133,7 +129,7 @@ function setup(fills: LeaderFill[], opts: { positions?: CopiedPosition[] | null;
       maxAggregateExposure: '500',
       ...(fixed === null ? {} : { fixedOrderSize: fixed }),
       ...(over.maxLoss ? { maxLoss: over.maxLoss } : {}),
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await svc.grantSessionKey(principal, { followId: made.followId });
     return made.followId;
@@ -159,7 +155,6 @@ describe('stop with close-only (CB-copy-09)', () => {
     });
 
     expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 1, failed: 0 });
-    // The buy is not copied. The sell is, at 0.0003 (what is open), not the 0.00044 the fixed size would sell.
     expect(ctx.placed).toEqual([{ side: 'sell', qty: parseAmount('0.0003'), clientOrderId: expect.any(String) }]);
     const skips = await ctx.svc.skipLog(principal, { followId });
     expect(skips.items).toEqual([{ leaderFillId: BUY, reason: 'stopped', at: expect.any(String) }]);
@@ -174,8 +169,6 @@ describe('stop with close-only (CB-copy-09)', () => {
   });
 
   it('a leader close is not held back by the per-order or loss limits, which bound only new opens', async () => {
-    // 45 USDT is above the 10 USDT per-order limit, and the loss on this follow cannot be read: an active follow
-    // refuses this copy; a close-only one still closes what is copied and open.
     const fills = [fill(SELL, { side: 'sell' })];
     const active = setup(fills);
     const a = await active.follow({ maxNotionalPerOrder: '10', maxLoss: '5', fixedOrderSize: null });
@@ -237,7 +230,6 @@ describe('the skip log (CB-copy-11)', () => {
       [BUY, 'paused'],
       [SELL2, 'paused'],
     ]);
-    // Resuming never copies a fill made while paused.
     await ctx.svc.resume(principal, { followId });
     expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
     expect(ctx.placed).toEqual([]);
@@ -271,7 +263,6 @@ describe('the skip log (CB-copy-11)', () => {
         inspectMarket: async () => ({ paper: false, lotSize: parseAmount('0.00001') }),
         placeFollowerOrder: async () => ({ orderId: 'order-1' }),
         lookupLeaderFill: async () => null,
-        // Mirrors svc-trade/src/index.ts: a venue follow reads venue fills only when followId is passed.
         listLeaderFillsSince: async (_leaderId, after, _limit, followId) => {
           seenFollowIds.push(followId);
           if (!followId) return [];
@@ -287,7 +278,7 @@ describe('the skip log (CB-copy-11)', () => {
         maxNotionalPerOrder: '100',
         maxAggregateExposure: '500',
         fixedOrderSize: '20',
-        expiresAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2099-12-01T00:00:00.000Z',
       });
       await svc.grantSessionKey(principal, { followId: made.followId });
       return made.followId;
@@ -312,7 +303,6 @@ describe('the skip log (CB-copy-11)', () => {
   });
 
   it('names the reason of a refused copy, never the raw code', async () => {
-    // At 3,000,000 a unit, 20 USDT buys less than one lot: the copy is refused.
     const ctx = setup([fill(BUY, { qty: parseAmount('0.00001'), notional: parseAmount('30'), price: parseAmount('3000000') })]);
     const followId = await ctx.follow();
     expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
@@ -324,6 +314,8 @@ describe('the skip log (CB-copy-11)', () => {
   it('maps each documented refusal to its reason id', () => {
     expect(copySkipReasonFor(new TradeError('x', 'trade.copy_slippage_exceeded' as never))).toBe('copy_slippage_exceeded');
     expect(copySkipReasonFor(new Error('x'))).toBe('refused');
+    expect(copySkipReasonFor(new UserVenueDoorError('x', 'trade.daily_loss_unreadable', 422))).toBe('risk_control');
+    expect(copySkipReasonFor(new UserVenueDoorError('x', 'trade.daily_loss_limit_reached', 422))).toBe('risk_control');
   });
 
   it('shows the log only to the follower', async () => {
@@ -359,7 +351,6 @@ describe('closing one copied position (CB-copy-10)', () => {
     const key = `copy.close:${followId}:leader-fill-1`;
 
     await ctx.svc.closePosition(principal, { followId, positionId: 'buy-order-1' });
-    // The sell was cancelled unfilled: the position is open again and the key's close is settled.
     port.settled.add(key);
     const second = await ctx.svc.closePosition(principal, { followId, positionId: 'buy-order-1' });
     expect(second).toMatchObject({ orderId: 'close-2', duplicate: false });

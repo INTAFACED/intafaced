@@ -19,42 +19,9 @@ import { tokenReadyHonesty } from './ready-honesty.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
 
-/**
- * The wire replay for svc-token: every served call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden/` holds what svc-token answered (main 2026-11-19, as it is, bugs included) to a matrix of
- * requests: every tRPC call `createTokenRouter` serves (launch calls included), and every route `index.ts` registers
- * itself (`/health`, `/ready`, and the four `/internal/*` doors), sent to a Fastify app built as `index.ts` builds it
- * (raw body kept once, the internal doors, then tRPC under `/trpc`). A later move of these calls must answer each one
- * byte for byte the same; a changed scope, refusal code, status, widened input or reshaped body shows as a difference.
- *
- * Two settings: blank (every owner value unset, every job off, as on a stack nobody configured) and set (emissions,
- * yield and buyback jobs on, governance quorum, threshold, vote rule, proposer rule, proposal limit, staking asset
- * and launch eligibility set). Callers: nobody, `token:read`, `token:read` with `token:stake`, a founder with
- * `admin:read`, `admin:write` and `admin:treasury` and a second factor, and svc-token and svc-edge each signed with the
- * shared secret. The `valid` tRPC input is made from each call's own input schema, so a call added or changed gets
- * its row without a hand-kept list.
- *
- * No database, event bus or ledger: each is a stub that refuses any call with its own name (`replay stub: sql`), under
- * the real `TokenService` and `LaunchService`; the approvals are the unwired consumer and the launch participants the
- * unwired source `index.ts` uses without `IDENTITY_URL`; the yield and buyback windows are stubs too. So the recording
- * pins the boundary (who may call, what input is accepted, how each refusal is shaped) and which dependency each
- * accepted call reaches first.
- *
- * Not in this recording: the emissions auto-tick timer and the boot checks in `index.ts` (schema present, bus up).
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the golden files. Only for a change that is meant to change the wire, named in its PR.
- */
-
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded file, by name (`doors`, `set-trpc`). */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One golden file stays under the CI review's 400 KB diff part, so a change to it can be read. */
 const FILE_CAP = 350_000;
 const EDGE_SECRET = 'a-token-wire-replay-edge-secret-long-enough';
 const SHARED = 'a-token-wire-replay-internal-secret-long-enough';
@@ -62,10 +29,8 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '33333333-3333-4333-8333-333333333333';
 const NOW = '2026-11-19T00:00:00.000Z';
 
-/** The process env the token code reads outside its options; each setting pins every one of them. */
 const ENV_KEYS = ['TOKEN_ASSET_ID', 'TOKEN_VOTE_RULE', 'TOKEN_PROPOSER_RULE', 'TOKEN_PROPOSAL_LIMIT'] as const;
 
-/** A dependency nobody wired: any property is another stub, any call refuses with the path it was reached by. */
 function stub(name: string): never {
   const target = function () {};
   return new Proxy(target, {
@@ -109,7 +74,6 @@ interface Caller {
   readonly mfa: boolean;
 }
 
-/** The callers: a principal signed by the edge, or a service signing the exact body with the shared secret. */
 const CALLERS: Array<[string, Caller | string | null]> = [
   ['anon', null],
   ['read', { scopes: ['token:read'], mfa: false }],
@@ -162,9 +126,7 @@ function build(s: Settings) {
 
 type Route = { method: string; url: string };
 
-/** One app as `index.ts` builds it: raw body kept once, health and ready, the four internal doors, then tRPC. */
 async function serve(s: Settings, routes: Route[]) {
-  // A fixed request id keeps an added call from shifting every later answer.
   const app = Fastify({ maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) if (method !== 'HEAD') routes.push({ method, url: route.url });
@@ -182,7 +144,7 @@ async function serve(s: Settings, routes: Route[]) {
     }),
   );
   const internal = { internalSecret: SHARED, installRawBody: false } as const;
-  registerInternalStake(app, { ...internal, accessOf: (userId) => token.accessOf(userId), bodyBind: 'accept-both' });
+  registerInternalStake(app, { ...internal, accessOf: (userId) => token.stakeAccessOf(userId), bodyBind: 'accept-both' });
   registerInternalEmissions(app, { ...internal, emissionsEnabled: s.on, mintNextEpoch: () => token.mintNextEpoch(), bodyBind: 'require' });
   registerInternalYield(app, { ...internal, yieldJobEnabled: s.on, runWindow: stub('runYieldWindow'), bodyBind: 'require' });
   registerInternalBuyback(app, { ...internal, buybackJobEnabled: s.on, runWindow: stub('runBuybackWindow'), bodyBind: 'require' });
@@ -202,7 +164,6 @@ async function serve(s: Settings, routes: Route[]) {
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Schema = Record<string, unknown>;
 
-/** The smallest input a JSON Schema accepts by its shape: required fields only, the first member of each choice. */
 function sample(schema: Schema | undefined, defs: Record<string, Schema>, depth = 0): Json {
   if (!schema || depth > 12) return null;
   if (typeof schema.$ref === 'string') return sample(defs[schema.$ref.split('/').pop() ?? ''], defs, depth + 1);
@@ -255,7 +216,6 @@ function sample(schema: Schema | undefined, defs: Record<string, Schema>, depth 
   }
 }
 
-/** The `valid` input of a procedure, made from its own input parsers; `undefined` when it takes none. */
 function validInput(inputs: readonly unknown[]): Json | undefined {
   if (inputs.length === 0) return undefined;
   const merged = inputs.map((parser) => {
@@ -278,7 +238,6 @@ const TRPC_INPUTS = (valid: Json | undefined): Array<[string, unknown]> => [
   ['extra-key', valid !== null && typeof valid === 'object' && !Array.isArray(valid) ? { ...valid, extra: 1 } : { extra: 1 }],
 ];
 
-/** The bodies each internal POST door gets: its own fields and the refusals it names by hand. */
 const REST_BODIES: Readonly<Record<string, Array<[string, string]>>> = {
   'POST /internal/emissions/mint-next': [
     ['absent', ''],
@@ -307,7 +266,6 @@ const REST_BODIES: Readonly<Record<string, Array<[string, string]>>> = {
 type Answer = { status: number; body: string };
 
 function clean(body: string): string {
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit.
   return body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"');
 }
 
@@ -315,7 +273,6 @@ interface Golden {
   readonly routes: readonly string[];
   readonly callers: ReadonlyArray<{ path: string }>;
   readonly inputs: Record<string, unknown>;
-  /** `<settings> <door> <input> <caller>`: the answer. */
   readonly answers: Record<string, Answer>;
 }
 
@@ -352,7 +309,6 @@ async function replay(): Promise<Golden> {
       }
       const r: AnyRouter = router;
       const procedures: Record<string, AnyProcedure> = r._def.procedures;
-      // Subscriptions are streams, not calls: none is served today, and the matrix would not record one.
       const calls = Object.entries(procedures)
         .filter(([, p]) => p._def.type !== 'subscription')
         .sort(([a], [b]) => a.localeCompare(b));
@@ -380,13 +336,11 @@ async function replay(): Promise<Golden> {
   return { routes: names, callers, inputs, answers };
 }
 
-/** The file an answer goes in: its settings and door kind (`set-trpc`, `blank-http`). */
 function fileOf(key: string): string {
   const [settings, kind] = key.split(' ') as [string, string];
   return `${settings}-${kind === 'trpc' ? 'trpc' : 'http'}`;
 }
 
-/** One file: each distinct body once, then one line per answer, so a diff names the answer that moved. */
 function fileText(keys: string[], g: Golden): string {
   const list: string[] = [];
   const index = new Map<string, number>();
@@ -464,5 +418,4 @@ describe('the wire replay: svc-token answers every served call as recorded', () 
   }, 300_000);
 });
 
-/** How many answers the recording holds: a matrix that shrinks fails here before it can pass on less. */
 const ANSWERS = 3_528;

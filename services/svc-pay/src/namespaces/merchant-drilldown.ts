@@ -4,15 +4,6 @@ import type { ControlService } from '../control/service.js';
 import type { PayHaltStore } from '../halts/store.js';
 import { merchantNotFound, type MetricsRuntime } from '../metrics/index.js';
 
-/**
- * Founder one-merchant view. Every section is an existing read: the merchant row,
- * the control profile, the metrics snapshot (payment and settlement summary for
- * the window), halt switches for this merchant, pending payout approvals, the
- * open limit-increase ask, and recent `pay.control_audit` rows. Nothing here
- * posts money or changes caps.
- *
- * 200 is the existing founder list ceiling, not a business magnitude.
- */
 const RECENT_LIMIT = 200;
 
 export async function readMerchantDrilldown(deps: {
@@ -23,7 +14,7 @@ export async function readMerchantDrilldown(deps: {
   window: PayMetricWindow;
 }): Promise<FounderMerchantDrilldown> {
   const { control, metrics, halts, window } = deps;
-  // Postgres returns uuid text in lowercase. Compare and answer in that form so an
+  // External: Postgres returns uuid text in lowercase. Compare and answer in that form so an
   // uppercase id still finds the merchant it names.
   const merchantId = deps.merchantId.toLowerCase();
   const [listed, record, metricsSnapshot, controlProfile, haltsView, pendingApprovals, openLimit, audit] = await Promise.all([

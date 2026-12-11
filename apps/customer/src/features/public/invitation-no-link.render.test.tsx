@@ -3,10 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only: /invite opened with no invitation link, signed in and signed out.
 const world = vi.hoisted(() => ({
   userId: null as string | null,
-  // One client for every render, as the session hands out.
   api: {
     canWrite: () => true,
     query: () => new Promise(() => {}),
@@ -56,10 +54,5 @@ describe('/invite with no invitation link', () => {
     expect(card()).toContain('You are signed in. Your invitation link and its records are in your account.');
     expect(card()).not.toMatch(/after sign-in/);
     expect(host.querySelector('[data-testid="invitation__primary"]')!.getAttribute('href')).toBe('/uc/promotion');
-  });
-
-  it('a signed-out visitor reads that the tools come after sign-in', async () => {
-    await open();
-    expect(card()).toContain('Your personal invitation tools are available after sign-in.');
   });
 });

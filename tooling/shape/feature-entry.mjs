@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * FEATURE ENTRY. Rewrites each import that reaches inside another feature (`garden/no-cross-feature-import`) to that
- * feature's entry, its folder's `index.ts`, and adds to the entry each name it does not export yet.
- *
- *   node tooling/shape/feature-entry.mjs          rewrite every site the rule finds, then print what is left by hand
- *   node tooling/shape/feature-entry.mjs --dry    print what it would do and change nothing
- *
- * It finds the sites with the rule itself (oxlint over apps/admin/src and apps/customer/src), so it judges exactly what the
- * ratchet judges, and a second run finds nothing to do. A site is rewritten only when that is safe; every other site is
- * printed, with why, to be fixed by hand, and the run exits 1:
- *   - a default or namespace import, or a dynamic `import()`: the entry would need a shape it has no rule for;
- *   - a value from an entry that imports `server-only`, into a file that is neither server-only nor a test: the browser
- *     would load the server's entry (a type-only import is erased, so it is safe);
- *   - a name the entry already exports from another file: the import would change what it reads.
- * `typeof import('<inside>')` beside `vi.mock('<inside>', …)` moves both to the entry, so the test mocks the module its
- * subject imports. A missing entry is written with the header the others carry, server-only when what it exports is.
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
@@ -29,8 +12,6 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$|\.test-util\.[jt]sx?$/u;
 const SERVER_ONLY = /^\s*import\s+['"]server-only['"];?\s*$/mu;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'];
 
-/** The rule's findings under `root` (the checkout, or a scratch copy holding its own config): [{ file, start, end, spec, key }],
- * file absolute, start and end the specifier's quoted string in UTF-8 bytes, key the feature it reaches into. */
 export function findings(root = ROOT, paths = PATHS) {
   const run = spawnSync(join(ROOT, 'node_modules', '.bin', 'oxlint'), ['-c', '.oxlintrc.json', '--format', 'json', ...paths], {
     cwd: root,
@@ -52,7 +33,6 @@ export function findings(root = ROOT, paths = PATHS) {
     });
 }
 
-/** The file a specifier names from `file`, with its extension, or undefined. */
 function resolveSpec(file, spec, src) {
   const base = spec.startsWith('@/') ? join(src, spec.slice(2)) : join(dirname(file), spec);
   for (const p of [base, ...EXT.map((e) => base + e), ...EXT.map((e) => join(base, `index${e}`))]) {
@@ -61,14 +41,12 @@ function resolveSpec(file, spec, src) {
   return undefined;
 }
 
-/** The specifier of a feature's entry, written the way the site wrote its own (the `@/` alias or a relative path). */
 function entrySpec(file, spec, src, key) {
   if (spec.startsWith('@/')) return `@/${key}`;
   const rel = posix.relative(dirname(file), join(src, key)).split('\\').join('/');
   return rel.startsWith('.') ? rel : `./${rel}`;
 }
 
-/** The names an entry exports, each with the module it exports it from (resolved), or null for its own declarations. */
 function entryExports(entryFile, text) {
   const out = new Map();
   const code = withoutComments(text);
@@ -84,12 +62,10 @@ function entryExports(entryFile, text) {
   return out;
 }
 
-/** The text with its comments blanked out, the same length, so positions still hold. */
 function withoutComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, (c) => c.replace(/[^\n]/gu, ' '));
 }
 
-/** The elements of `{ … }`: [{ name (the imported one), exported (the local or exported one), type }]. */
 function namesIn(inner) {
   return inner
     .split(',')
@@ -112,19 +88,16 @@ const NEW_ENTRY = (name, serverOnly) =>
     '',
   ].join('\n');
 
-/** The import site whose specifier is text[start, end): { names: [{ name, type }], mock? } or { hand: why }. */
 export function siteOf(text, start, end) {
   const code = withoutComments(text);
   const before = code.slice(0, start);
   const quoted = text.slice(start, end);
   if (/typeof\s+import\(\s*$/u.test(before)) {
-    // typeof import('<inside>') in a vi.mock factory: the mock moves with it.
     const esc = quoted.slice(1, -1).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     const calls = [...before.matchAll(new RegExp(`vi\\.(?:mock|doMock)\\(\\s*(['"])${esc}\\1`, 'gu'))];
     const call = calls.at(-1);
     if (!call) return { hand: '`typeof import()` outside a vi.mock of the same module' };
-    const at = call.index + call[0].length - quoted.length;
-    return { names: [], mock: { start: at, end: at + quoted.length } };
+    return { names: [] };
   }
   if (/import\(\s*$/u.test(before)) return { hand: 'a dynamic `import()`' };
   const heads = [...before.matchAll(/(?:^|[;\n])\s*(import|export)\b/gu)];
@@ -140,7 +113,6 @@ export function siteOf(text, start, end) {
   return { names: els.map((e) => ({ name: e.name, type: Boolean(m[2]) || e.type })) };
 }
 
-/** Plans the rewrite: { edits: Map<file, [{start, end, text}]>, entries: Map<entryFile, {text, add: Map<from, Set<'type '|''+name>>}>, hand: [] }. */
 export function plan(list, root = ROOT) {
   const edits = new Map();
   const entries = new Map();
@@ -155,8 +127,12 @@ export function plan(list, root = ROOT) {
       hand.push(`${where}: cannot resolve the import`);
       continue;
     }
+    if (/\.[cm]js$/u.test(f.file) || /\.[cm]js$/u.test(target)) {
+      hand.push(`${where}: a plain-JavaScript module cannot read the TypeScript entry: move what both use into shared/`);
+      continue;
+    }
     const text = textOf(f.file);
-    // oxlint's span counts UTF-8 bytes; the source text counts UTF-16 units.
+    // External: oxlint's span counts UTF-8 bytes; the source text counts UTF-16 units.
     const bytes = Buffer.from(text);
     const start = bytes.subarray(0, f.start).toString('utf8').length;
     const end = bytes.subarray(0, f.end).toString('utf8').length;
@@ -195,7 +171,6 @@ export function plan(list, root = ROOT) {
     for (const n of site.names) {
       if (exported.has(n.name)) continue;
       const set = entry.add.get(target) ?? new Set();
-      // A name wanted as a value anywhere is exported as a value.
       if (n.type && !set.has(n.name)) set.add(`type ${n.name}`);
       else {
         set.delete(`type ${n.name}`);
@@ -208,13 +183,11 @@ export function plan(list, root = ROOT) {
     const quote = text[start];
     const fileEdits = edits.get(f.file) ?? [];
     fileEdits.push({ start, end, text: `${quote}${spec}${quote}` });
-    if (site.mock && !fileEdits.some((e) => e.start === site.mock.start)) fileEdits.push({ ...site.mock, text: `${quote}${spec}${quote}` });
     edits.set(f.file, fileEdits);
   }
   return { edits, entries, hand };
 }
 
-/** The entry's text with each new name added after the names of its `export { … } from` line for that file, or on a new line. */
 function entryText(entryFile, entry) {
   let text = entry.exists ? entry.text : NEW_ENTRY(dirname(entryFile).split('/').pop(), entry.serverOnly);
   const bare = (n) => n.replace(/^type /u, '');
@@ -253,7 +226,6 @@ async function pretty(file, text) {
   return format(text, { ...options, filepath: file });
 }
 
-/** Writes the plan; returns the files it changed. */
 export async function apply({ edits, entries }) {
   const changed = [];
   for (const [file, list] of edits) {

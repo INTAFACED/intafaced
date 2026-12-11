@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The developer limits page and the sandbox's refusals by plan limit (J-algo-dev-12, AL-limits-02). Values, names and
-// the plan enter through parameters.
 const en = {
   title: 'Limits',
   description: 'Every limit your runs meet, with its value as the sandbox applies it.',

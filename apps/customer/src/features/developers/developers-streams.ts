@@ -1,21 +1,18 @@
-// hand-declared-ok: svc-trade's stream-hosts answer and svc-ws's GET /streams and GET /policy have no browser-safe schema in
-// packages/contracts; these mirror services/svc-trade/src/developer-portal-rest.ts and services/svc-ws/src/routes.ts
-/**
- * The WebSocket page's live reads (J-developer-09): the stream endpoint hosts the owner publishes on svc-trade
- * (`/api/trade/developer-portal/stream-hosts`), and from svc-ws itself, through the Customer server's `/ws` upstream, its
- * keepalive timing (`GET /ws/streams`) and its per-IP connection policy (`GET /ws/policy`). Nothing here holds a host, an
- * interval or a limit: a blank owner value reads "not set", and a read that fails is shown as failed, never as a value.
- */
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Read } from './use-read';
+import {
+  STREAM_ENDPOINTS,
+  STREAM_HOST_ROLES,
+  streamHostsSchema,
+  streamsSchema,
+  policySchema,
+} from '@intafaced/contracts/customer-developers-developers-streams';
+export { STREAM_ENDPOINTS, STREAM_HOST_ROLES } from '@intafaced/contracts/customer-developers-developers-streams';
 
-export const STREAM_ENDPOINTS = ['public', 'private', 'business'] as const;
-export const STREAM_HOST_ROLES = ['primary', 'failover'] as const;
 export type StreamEndpoint = (typeof STREAM_ENDPOINTS)[number];
 export type StreamHostRole = (typeof STREAM_HOST_ROLES)[number];
 
-/** The svc-ws door each endpoint upgrades on (services/svc-ws: ws/gateway.ts, private/gateway.ts, drop-copy/gateway.ts). */
 export const STREAM_ENDPOINT_PATH: Readonly<Record<StreamEndpoint, string>> = {
   public: '/stream',
   private: '/private/stream',
@@ -24,30 +21,11 @@ export const STREAM_ENDPOINT_PATH: Readonly<Record<StreamEndpoint, string>> = {
 
 const DEVELOPER_STREAM_HOSTS_UNSET = 'trade.developer_stream_hosts_unset';
 
-const streamHostsSchema = z.object({
-  endpoints: z.array(z.object({ endpoint: z.enum(STREAM_ENDPOINTS), role: z.enum(STREAM_HOST_ROLES), host: z.string().min(1).nullable() })),
-});
-const count = z.number().int().positive().nullable();
-const streamsSchema = z
-  .object({
-    timing: z
-      .object({ heartbeatMs: z.number().int().positive().nullable(), muxIdleMs: z.number().int().positive().nullable() })
-      .nullable()
-      .optional(),
-  })
-  .passthrough();
-const policySchema = z
-  .object({
-    perIp: z.object({ maxConnections: count, stormsBeforeBan: count, banSeconds: count, ban: z.enum(['set', 'unset']) }).optional(),
-  })
-  .passthrough();
-
 export type PerIpPolicy = NonNullable<z.infer<typeof policySchema>['perIp']>;
 
 export const readStreamHosts = (api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof streamHostsSchema>>> =>
   api.plain('trade', '/developer-portal/stream-hosts', streamHostsSchema, { signal });
 
-/** One GET to svc-ws through the Customer server's `/ws` upstream (apps/customer/nginx.conf strips the prefix). */
 async function readStreamService<T>(path: string, schema: z.ZodType<T>, signal: AbortSignal): Promise<ApiResult<T>> {
   try {
     const response = await fetch(`/ws${path}`, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
@@ -69,10 +47,6 @@ export const readStreamPolicy = (signal: AbortSignal) => readStreamService('/pol
 
 export type StreamHostCell = { state: 'unset' } | { state: 'set'; url: string };
 
-/**
- * What the hosts read lets the page draw: every endpoint with its primary and failover host, `wss://` before each set
- * host, or every host unset with the code that says why. Any other failure is not "not set": the page shows the failure.
- */
 export function streamHostsView(
   read: Read<z.infer<typeof streamHostsSchema>>,
 ):
@@ -96,7 +70,6 @@ export function streamHostsView(
   };
 }
 
-/** The ping interval in whole seconds, `unset` while svc-ws does not publish it, or `failed` when it could not be read. */
 export function pingView(
   read: Read<z.infer<typeof streamsSchema>>,
 ): { kind: 'loading' } | { kind: 'failed' } | { kind: 'unset' } | { kind: 'set'; seconds: number } {
@@ -107,7 +80,6 @@ export function pingView(
   return { kind: 'set', seconds: Math.max(1, Math.round(ms / 1000)) };
 }
 
-/** The per-IP policy as published, `unpublished` when svc-ws names none, or `failed` when it could not be read. */
 export function policyView(
   read: Read<z.infer<typeof policySchema>>,
 ): { kind: 'loading' } | { kind: 'failed' } | { kind: 'unpublished' } | { kind: 'published'; perIp: PerIpPolicy } {
@@ -116,9 +88,7 @@ export function policyView(
   return read.data.perIp ? { kind: 'published', perIp: read.data.perIp } : { kind: 'unpublished' };
 }
 
-/** The protocol choice guide: one row per protocol, each naming the module that owns it. */
 export const PROTOCOL_GUIDE = [
   { protocol: 'rest', module: 'svc-trade' },
   { protocol: 'websocket', module: 'svc-ws' },
-  { protocol: 'fix', module: 'svc-fix' },
 ] as const;

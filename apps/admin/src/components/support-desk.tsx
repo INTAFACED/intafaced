@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Chip } from '@/components/chip';
 import { shortId } from '@/lib/desk/desk-model';
 import { orderIdsIn, venueOrderIdsIn } from '@/lib/trade-ops/order-read';
@@ -27,15 +29,7 @@ import { historyRows, type HistoryRow } from '@/lib/support/history';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 
-/**
- * SUPPORT DESK — list, then ticket, then claim, reply, set status, escalate; with the ticket's case file and rating, and the help articles.
- *
- * Counts and ages are of the tickets svc-support returned for this page, and the desk says how many that is. The
- * score orders the queue; svc-support marks it "not a promise", and so does this page. A claim assigns the ticket to
- * the founder who pressed it; there is no release from here, so it takes a second click.
- */
-
-export function QueueMetricsView({ read }: { read: QueueRead }) {
+function QueueMetricsView({ read }: { read: QueueRead }) {
   const m = queueMetrics(read);
   return (
     <div className="dk-stack" data-testid="queue-metrics">
@@ -76,22 +70,17 @@ export interface DeskViewProps {
   readonly reply: ClaimReply | null;
   readonly extras: TicketExtrasView | null;
   readonly loadingExtras: boolean;
-  /** A reply, status change or escalation was sent (whatever the answer): read the ticket and its extras again. */
   readonly onActionDone: () => void;
   readonly children?: ReactNode;
-  /** The filter, search and saved views over the queue. Absent when the page offers none. */
   readonly filters?: ReactNode;
   readonly onRefresh: () => void;
   readonly onOpen: (id: string) => void;
   readonly onClose: () => void;
   readonly onArm: (v: boolean) => void;
   readonly onClaim: () => void;
-  /** Claim whichever request the queue ranks first, and open it at its own address. */
   readonly onClaimNext: () => void;
   readonly claimingNext: boolean;
-  /** svc-support's answer to the last "claim the next request"; null before one. */
   readonly nextReply: ClaimReply | null;
-  /** The ticked requests for a bulk change. Absent when the page offers no bulk bar. */
   readonly bulk?: {
     readonly selected: ReadonlySet<string>;
     readonly onToggle: (id: string) => void;
@@ -154,13 +143,11 @@ function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) 
       </div>
       {orderIdsIn(t.subject, t.body).length + venueOrderIdsIn(t.subject, t.body).length > 0 ? (
         <nav aria-label="Orders the customer named" className="dk-row">
-          {/* J-cex-spot-18 #1: each order id the customer wrote opens that order in Trade ops, read and audited there. */}
           {orderIdsIn(t.subject, t.body).map((orderId) => (
             <a key={orderId} className="adm-btn" href={`/trade-ops/orders/${orderId}`}>
               Open order {orderId}
             </a>
           ))}
-          {/* A routed order is read from the venue by this customer's own address, so the link names the customer. */}
           {venueOrderIdsIn(t.subject, t.body).map((orderId) => (
             <a key={orderId} className="adm-btn" href={`/trade-ops/orders/${orderId}?account=${encodeURIComponent(t.userId)}`}>
               Open order {orderId}
@@ -279,7 +266,6 @@ function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) 
 }
 
 function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFailed: boolean }) {
-  // "No events recorded" only when every part was read; a failed part already says so above.
   if (rows.length === 0) return anyFailed ? null : <p className="dk-muted">No events recorded.</p>;
   return (
     <div className="dk-table-wrap" role="region" aria-label="Ticket history" tabIndex={0}>
@@ -313,7 +299,6 @@ function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFa
 
 export function SupportDeskView(p: DeskViewProps) {
   const q = p.queue;
-  // A due time shows only once a response target is active and a request on this page started a clock under it.
   const showsDue = q?.queue.kind === 'ok' && q.queue.data.entries.some((e) => e.responseDue !== null);
   return (
     <div className="dk" data-testid="support-desk">
@@ -432,13 +417,11 @@ export function SupportDeskView(p: DeskViewProps) {
   );
 }
 
-/** The request id an address names (`/support/<id>`), or null for the desk itself. */
 export function addressTicketId(pathname: string): string | null {
   const match = /\/support\/([0-9a-fA-F-]{36})$/.exec(pathname);
   return match ? match[1]! : null;
 }
 
-/** The desk's address with one request open, or with none: `/support/<id>` beside `/support`, keeping the queue's query. */
 function deskAddress(ticketId: string | null): string {
   const base = window.location.pathname.replace(/\/support(\/[^/]*)?$/, '/support');
   return `${base}${ticketId ? `/${ticketId}` : ''}${window.location.search}`;
@@ -452,7 +435,6 @@ export function SupportDesk({
 }: {
   initial: SupportQueueView | null;
   userId: string;
-  /** The request named by the address, opened on arrival. */
   openTicketId?: string;
   children?: ReactNode;
 }) {
@@ -481,7 +463,6 @@ export function SupportDesk({
     if (mine === queueSeq.current) {
       setQueue(next);
       setLoadingQueue(false);
-      // A request that left the queue (changed, closed, taken) is no longer ticked.
       if (next && next.queue.kind === 'ok') {
         const here = new Set(next.queue.data.entries.map((e) => e.ticketId));
         setTicked((t) => new Set([...t].filter((id) => here.has(id))));
@@ -532,20 +513,18 @@ export function SupportDesk({
     setArming(false);
   }, []);
 
-  useEffect(() => {
-    if (openTicketId) open(openTicketId);
-  }, [openTicketId, open]);
+  useResource(
+    async () => {
+      if (openTicketId) open(openTicketId);
+    },
+    `support-open:${openTicketId ?? ''}`,
+  );
 
-  // Back and Forward move between requests: the open request is always the one the address names.
-  useEffect(() => {
-    const follow = () => {
-      const id = addressTicketId(window.location.pathname);
-      if (id) open(id);
-      else close();
-    };
-    window.addEventListener('popstate', follow);
-    return () => window.removeEventListener('popstate', follow);
-  }, [open, close]);
+  useEventListener(typeof window === 'undefined' ? null : window, 'popstate', () => {
+    const id = addressTicketId(window.location.pathname);
+    if (id) open(id);
+    else close();
+  });
 
   async function claimNext() {
     if (lock.current) return;

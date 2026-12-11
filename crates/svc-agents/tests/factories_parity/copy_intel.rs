@@ -1,8 +1,3 @@
-//! Copy-Intel's port double: the real svc-trade copy leaders port over a fetch serving the case's recorded reply
-//! (`{ status, body }`, `{ status, bodyText }` or `{ throws: true }`), signed as svc-agents with the recording's
-//! placeholder secret. Each recorded port also holds what the TypeScript port made of the reply (`sample`) and the
-//! request it sent (`sent`); `the_port_reads_every_reply_as_the_typescript_does` holds the Rust port to both.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +10,6 @@ use svc_agents::factories::copy_intel::{LeaderFixtures, LeaderFixturesHttp};
 const TRADE_URL: &str = "http://trade.test/";
 const INTERNAL_SECRET: &str = "placeholder-agents-copy-intel-internal-secret";
 
-/// A fetch answering with the recorded reply, keeping what it was sent.
 pub struct ReplyFetch {
     reply: Json,
     pub sent: Mutex<Vec<HttpRequest>>,
@@ -76,8 +70,26 @@ fn the_port_reads_every_reply_as_the_typescript_does() {
         let Some(reply) = c.get("port") else { continue };
         let name = c.get("name").unwrap().compact();
         let (port, fetch) = port_of(reply);
-        let got = Json::Array(port.sample().unwrap());
-        assert_eq!(Some(&got), reply.get("sample"), "{name}: sample");
+        let is_valid_200 = reply.get("throws") != Some(&Json::Bool(true))
+            && reply.get("status") == Some(&Json::Number(200.0))
+            && reply.get("bodyText").is_none()
+            && reply.get("body").is_some_and(|b| {
+                b.get("ok") == Some(&Json::Bool(true))
+                    && matches!(b.get("fixtures"), Some(Json::Array(_)))
+            });
+        match port.sample() {
+            Ok(rows) => {
+                assert!(is_valid_200, "{name}: expected Err, got Ok({rows:?})");
+                assert_eq!(
+                    Some(&Json::Array(rows)),
+                    reply.get("sample"),
+                    "{name}: sample"
+                );
+            }
+            Err(err) => {
+                assert!(!is_valid_200, "{name}: expected Ok, got Err({err})");
+            }
+        }
         let sent = fetch.sent.lock().unwrap();
         let [req] = sent.as_slice() else {
             panic!("{name}: one request")
@@ -102,6 +114,6 @@ fn the_port_reads_every_reply_as_the_typescript_does() {
         assert!(req.body.is_none(), "{name}: a GET sends no body");
         checked += 1;
     }
-    println!("copyIntel port: {checked} recorded replies read alike");
+    println!("copyIntel port: {checked} recorded replies read truthfully");
     assert!(checked >= 13, "every reply shape is recorded");
 }

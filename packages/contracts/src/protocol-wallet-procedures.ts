@@ -43,6 +43,10 @@ import {
 } from './protocol-address-risk.js';
 import {
   protocolEmbeddedWalletCreateInputSchema,
+  protocolEmbeddedWalletOutcomeInputSchema,
+  protocolEmbeddedWalletOutcomeOutputSchema,
+  protocolEmbeddedWalletSpendInputSchema,
+  protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
   protocolEmbeddedWalletStatusOutputSchema,
 } from './protocol-embedded-wallet.js';
@@ -52,27 +56,22 @@ import {
   protocolVenueWalletAuthorizeInputSchema,
   protocolVenueWalletChallengeInputSchema,
   protocolVenueWalletChallengeOutputSchema,
+  protocolVenueWalletCheckInputSchema,
+  protocolVenueWalletCheckOutputSchema,
   protocolVenueWalletConnectionSchema,
   protocolVenueWalletDisconnectedOutputSchema,
   protocolVenueWalletOpenInputSchema,
+  protocolVenueWalletScreenInputSchema,
+  protocolVenueWalletScreenOutputSchema,
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
-/**
- * svc-protocol's wallet and trust calls, one record per call: the wallet session and address book
- * (`walletSession.*`, `addressBook.*`), the address risk card and its reports (`addressRisk.read`,
- * `addressReports.submit`), the operator trust desk (`compliance.*`), the venue wallet connection (`venueWallet.*`) and
- * the embedded wallet (`embeddedWallet.*`). The service mounts each from here, so its path, guard, input, output and
- * named refusals are this file. Each refusal is sent with its code leading the message and the code in `cause.code`.
- */
-
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
+const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
+const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
-/** Public on the Protocol plane: no sign-in, but a region the module is not served in is refused first. */
 const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
-/** A signed-in caller holding `protocol:read`. */
 const SIGNED_IN = { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol' } as const;
-/** A signed-in person (never a service) holding `protocol:read`. */
 const PERSON = { ...SIGNED_IN, person: true } as const;
 const OPERATOR_READ = { caller: 'scope', scope: 'admin:read', module: 'protocol', plane: 'protocol' } as const;
 const OPERATOR_WRITE = { caller: 'scope', scope: 'admin:write', module: 'protocol', plane: 'protocol' } as const;
@@ -81,14 +80,16 @@ const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.f
 const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
+
+const PAID_SIGNATURES = join(
+  refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'),
+  refuse('PRECONDITION_FAILED', 'wallet.paid_signature_ceiling_unset'),
+);
 const ID = '00000000-0000-4000-8000-000000000001';
 const SIGNATURE = `0x${'ab'.repeat(65)}`;
 const SESSION = 'TEST-session';
 
-// ── walletSession / addressBook (`addressBookTrpcError`) ─────────────────────────────────────────────────────────
-
 const SESSION_UNSET = refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset');
-/** Every `addressBook.*` call turns its token into the owning address first. */
 const BOOK_SESSION = join(SESSION_UNSET, refuse('UNAUTHORIZED', 'protocol.wallet_session_invalid'));
 
 export const PROTOCOL_WALLET_SESSION_CHALLENGE = defineProcedure({
@@ -159,7 +160,6 @@ export const PROTOCOL_ADDRESS_BOOK_ADD_CONTACT = defineProcedure({
   output: protocolContactSchema,
   samples: [
     { verdict: 'accept', input: { session: SESSION, label: 'TEST', address: ADDRESS } },
-    // Loose on the wire: the service answers a wrong address with its own code, never as a malformed input.
     { verdict: 'accept', input: { session: SESSION, label: 'TEST', address: 'not-an-address' } },
     { verdict: 'refuse', input: { session: SESSION, label: 7, address: ADDRESS } },
     { verdict: 'refuse', input: { label: 'TEST', address: ADDRESS } },
@@ -238,8 +238,6 @@ export const PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP = defineProcedure({
   ],
 });
 
-// ── addressRisk / addressReports ─────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_ADDRESS_RISK_READ = defineProcedure({
   ...base,
   name: 'protocol.addressRisk.read',
@@ -274,8 +272,6 @@ export const PROTOCOL_ADDRESS_REPORTS_SUBMIT = defineProcedure({
     { verdict: 'refuse', input: { kind: 'scam' } },
   ],
 });
-
-// ── compliance (`complianceTrpc`: an unknown item is NOT_FOUND, every other refusal CONFLICT) ─────────────────────────
 
 export const PROTOCOL_COMPLIANCE_REPORTS_LIST = defineProcedure({
   ...base,
@@ -506,8 +502,6 @@ export const PROTOCOL_COMPLIANCE_NAME_TAGS_APPROVE = defineProcedure({
   ],
 });
 
-// ── venueWallet (`venueWalletTrpcError`) ─────────────────────────────────────────────────────────────────────────
-
 const VENUE_SANCTIONS = join(
   refuse('PRECONDITION_FAILED', 'protocol.wallet_sanctions_unset'),
   refuse('FORBIDDEN', 'protocol.wallet_sanctioned'),
@@ -523,6 +517,7 @@ export const PROTOCOL_VENUE_WALLET_CHALLENGE = defineProcedure({
     VENUE_SANCTIONS,
     refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset', 'protocol.venue_connection_ttl_unset'),
     refuse('BAD_REQUEST', 'protocol.wallet_session_origin_unlisted'),
+    PAID_SIGNATURES,
   ),
   input: protocolVenueWalletChallengeInputSchema,
   output: protocolVenueWalletChallengeOutputSchema,
@@ -595,7 +590,36 @@ export const PROTOCOL_VENUE_WALLET_AUTHORIZE = defineProcedure({
   ],
 });
 
-// ── embeddedWallet (`embeddedWalletTrpcError`) ───────────────────────────────────────────────────────────────────
+export const PROTOCOL_VENUE_WALLET_CHECK = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.check',
+  kind: 'mutation',
+  path: 'venueWallet.check',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: join(VENUE_SANCTIONS, refuse('PRECONDITION_FAILED', 'protocol.venue_connection_none', 'protocol.venue_connection_expired')),
+  input: protocolVenueWalletCheckInputSchema,
+  output: protocolVenueWalletCheckOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS } },
+    { verdict: 'refuse', input: { userId: ID, address: '0x12' } },
+  ],
+});
+
+export const PROTOCOL_VENUE_WALLET_SCREEN = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.screen',
+  kind: 'mutation',
+  path: 'venueWallet.screen',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: VENUE_SANCTIONS,
+  input: protocolVenueWalletScreenInputSchema,
+  output: protocolVenueWalletScreenOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { address: ADDRESS } },
+    { verdict: 'refuse', input: { address: '0x12' } },
+  ],
+});
 
 export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
   ...base,
@@ -626,6 +650,41 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
     { verdict: 'accept', input: { passkey: { credentialId: 'TEST-credential', publicKey: 'TEST-key', algorithm: -7 } } },
     { verdict: 'refuse', input: { passkey: { credentialId: 'TEST-credential', publicKey: 'TEST-key', algorithm: -8 } } },
     { verdict: 'refuse', input: {} },
+  ],
+});
+
+export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.embeddedWallet.outcome',
+  kind: 'mutation',
+  path: 'embeddedWallet.outcome',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: join(),
+  input: protocolEmbeddedWalletOutcomeInputSchema,
+  output: protocolEmbeddedWalletOutcomeOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: ID, outcome: 'quota', status: 429 } },
+    { verdict: 'accept', input: { userId: ID, outcome: 'down', status: null } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', outcome: 'quota', status: 429 } },
+    { verdict: 'refuse', input: { userId: ID, outcome: 'busy', status: 429 } },
+    { verdict: 'refuse', input: { userId: ID, outcome: 'signed', status: 42 } },
+  ],
+});
+
+export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.embeddedWallet.spend',
+  kind: 'mutation',
+  path: 'embeddedWallet.spend',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: PAID_SIGNATURES,
+  input: protocolEmbeddedWalletSpendInputSchema,
+  output: protocolEmbeddedWalletSpendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: ID, address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: ID, address: ADDRESS, actionKey: '' } },
   ],
 });
 
@@ -660,6 +719,10 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 ] as const;

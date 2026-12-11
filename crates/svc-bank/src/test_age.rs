@@ -1,12 +1,3 @@
-//! `POST /internal/test/age` (`registerTestAgeDoor` from the service kit, with svc-bank's subjects in
-//! `src/test-age-door.ts`): a TEST stack's door that moves one record's clock back, so a journey can see what a person
-//! sees once time has passed. Closed unless `TEST_AGE_DOOR=on`, which refuses to start outside dev or test.
-//!
-//! A signed service call only (svc-edge's signature is not one), its body bound; then the door's switch (403), the
-//! body (400, zod's issues as `<path>: <message>`), the subject (400), and the record (404 when none it may age).
-//! Subjects: an open shared pot invite, an open business invite, a pay-yourself rule's next run, and an active
-//! scheduled transfer's start, end and next run.
-
 use service_kit::json::{self, Json};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::schema::{Outcome, Schema};
@@ -18,17 +9,14 @@ use crate::refines::BankRefines;
 
 pub const PATH: &str = "/internal/test/age";
 pub const ENV: &str = "TEST_AGE_DOOR";
-/// The longest a record is aged at once (`TEST_AGE_MAX_MS`): a day.
-pub const MAX_MS: i64 = 86_400_000;
-/// The subjects, in the order `index.ts` names them.
-pub const SUBJECTS: [&str; 4] = [
+pub const SUBJECTS: [&str; 5] = [
     "shared-pot-invite",
     "business-invite",
     "pay-yourself-rule",
     "scheduled-transfer",
+    "personal-request",
 ];
 
-/// `testAgeDoorOpen`: unset or `off` is closed; `on` only in an explicit dev or test process.
 pub fn open(
     raw: Option<&str>,
     app_env: Option<&str>,
@@ -56,7 +44,6 @@ pub fn open(
     Ok(true)
 }
 
-/// The body's schema: `{ subject: string, id: string.trim().min(1).max(200), ms: int 1..=MAX_MS }`, strict.
 const BODY: &str = r#"{"nodes":[
   {"t":"object","shape":[["subject",1],["id",2],["ms",3]],"catchall":"strict"},
   {"t":"string"},
@@ -87,7 +74,6 @@ fn is_uuid(id: &str) -> bool {
         })
 }
 
-/// Ages one record by `ms`; `None` when there is none this door may age.
 fn age(
     store: &Store,
     subject: &str,
@@ -97,7 +83,6 @@ fn age(
     if !is_uuid(id) {
         return Ok(None);
     }
-    // `ms / 1000` as the TypeScript sends it, written exactly.
     let secs = format!("{}.{:03}", ms.div_euclid(1000), ms.rem_euclid(1000));
     let pool = store.pool()?;
     with_client(pool, |c| {
@@ -126,6 +111,14 @@ fn age(
                             to_char(next_run_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')",
                 &["startsAt", "nextRunAt"],
             ),
+            "personal-request" => (
+                "UPDATE bank.personal_requests \
+                    SET created_at = created_at - make_interval(secs => $2::text::double precision), expires_at = expires_at - make_interval(secs => $2::text::double precision) \
+                  WHERE id = $1::text::uuid AND status = 'open' AND claim_transfer_id IS NULL \
+                  RETURNING to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
+                            to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')",
+                &["createdAt", "expiresAt"],
+            ),
             _ => (
                 "UPDATE bank.pay_yourself_rules SET next_run_at = next_run_at - make_interval(secs => $2::text::double precision) \
                   WHERE id = $1::text::uuid \
@@ -149,7 +142,6 @@ fn age(
     })
 }
 
-/// The door, when the request is for it.
 pub fn answer(door: &BankDoor, req: &Request<'_>, open: bool) -> Option<Response> {
     let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
     if req.method != "POST" || path != PATH {
@@ -234,7 +226,6 @@ pub fn answer(door: &BankDoor, req: &Request<'_>, open: bool) -> Option<Response
             );
             reply(200, Json::Object(out))
         }
-        // Fastify's answer to a handler that threw.
         Err(_) => reply(
             500,
             Json::obj([

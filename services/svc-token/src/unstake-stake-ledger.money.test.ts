@@ -14,16 +14,7 @@ import {
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
-
-/**
- * L1283. Unstake must refuse when the stake pot and the table amount disagree.
- *
- * unstakeInner posted recipes.unstake for the table amount and then closed the
- * row. A larger pot left a residual in tokenStakeAccount after close, and the
- * next unstake was token.stake_closed. The pot has to equal the table amount
- * before the row becomes unstaking. A mismatch posts nothing and leaves the
- * row active. No partial unstake and no invented residual sweep.
- */
+import { tokenLedgerOver } from './ledger-client.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const STAKE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -117,7 +108,7 @@ async function scene(tableAmount: string, potAmount: string) {
     status: 'active',
   };
   const { sql, statusWrites } = unstakeSql(row);
-  const token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  const token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

@@ -18,17 +18,8 @@ import { PERIOD_PRESETS, periodRange, type PeriodPreset } from '../periods';
 import { statementCentreCopy } from '../statement-centre-copy';
 import { transferDepthCopy } from '../transfer-depth-copy';
 import { AnalyticsBudgets, AnalyticsCompare } from './AnalyticsBudgets';
+import { LinkLine } from '../link-line';
 
-/**
- * `/bank/analytics` (J-bank-16, J-portfolio-11): the Bank's Analytics room on the monitor template: the way to the
- * statement centre, budgets and the month comparison, and the movement of one asset over a chosen window, with its
- * outflow by category and money in, from the bank's own ledger fold.
- */
-
-/**
- * Inflow against outflow over the chosen window, drawn from the two totals the bank returned. The bank does not return a
- * point per day, so there is no line and no invented step. The kit's bars carry their own table for screen readers.
- */
 function MovementChart({ inflow, outflow, assetId }: { inflow: string; outflow: string; assetId: string }) {
   const { t } = goalChartCopy.useCopy();
   if (!movementShares(inflow, outflow) || currentPreferences().hideBalances) return null;
@@ -44,19 +35,10 @@ function MovementChart({ inflow, outflow, assetId }: { inflow: string; outflow: 
   );
 }
 
-/** The way into the statement and export centre from Analytics. */
 function StatementsLink() {
   const { t } = statementCentreCopy.useCopy();
-  return (
-    <p className="lt-hint">
-      <a className="lt-link" href="/bank/statements">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine className="lt-hint" href="/bank/statements" label={t('open')} hint={t('openHint')} />;
 }
-/** A range is sent only while the read is on; this stands in for it while the read is off, and is never sent. */
 const NO_RANGE = { assetId: '', from: '', to: '' };
 export function AnalyticsRoom() {
   const depth = transferDepthCopy.useCopy();
@@ -90,7 +72,6 @@ export function AnalyticsRoom() {
       panels={
         <div className="lt-stack">
           {assets.length === 0 && held.resource.status === 'ready' ? (
-            // A new account holds nothing yet: the room says what it will show and the one step that fills it.
             <FirstState
               icon={<ChartPie size={24} />}
               title={depth.t('analyticsFirstTitle')}

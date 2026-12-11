@@ -1,9 +1,3 @@
-/**
- * Personal Pay's shared parts for a room on its Volt template, drawn only from the kit (`@intafaced/ui/lit`, its
- * templates and their `lt-` classes). Each keeps the words, roles, names and test ids of the part it stands in for in
- * `../components.tsx` and `../ui-kit.tsx`, so a room moves onto the kit without a test or a journey noticing; what a
- * reviewed action does is `../reviewed-action.ts`, shared with the old look, so both behave exactly alike.
- */
 import { useId, useRef, type ReactNode } from 'react';
 import { useOverflows } from '../../../shared/use-overflows';
 import { Button } from '@intafaced/ui/lit';
@@ -18,11 +12,10 @@ import type { MoneyKind } from '../portal/access/money-step';
 import { StepUpNote } from '../portal/access/step-up';
 import { useReviewedAction } from '../reviewed-action';
 
-export { PayTime } from '../pay-time';
+export { PayTime, payTimeText } from '../pay-time';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A refusal in plain words, with signing in or trying again where either can help (`PayFailure` in `../components`). */
 export function PayFailure({ result, retry }: { result: Failed; retry?: () => void }) {
   const { requestedLocale } = payCopy.useCopy();
   const { t, languageFor, requestedLocale: uiLocale } = uiCopy.useCopy();
@@ -56,8 +49,7 @@ export function PayFailure({ result, retry }: { result: Failed; retry?: () => vo
   );
 }
 
-/** Nothing here yet, said honestly, with a caller-owned action (`EmptyState` in `../ui-kit`). */
-function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div data-slot="empty-state" className="lt-empty">
       <h3 className="lt-empty-title">{title}</h3>
@@ -67,16 +59,14 @@ function EmptyState({ title, children, action }: { title: ReactNode; children?: 
   );
 }
 
-/** The shape of what is coming, announced once to assistive tech. */
 function PayLoading({ rows = 3 }: { rows?: number }) {
   return (
-    <div role="status" aria-busy="true" aria-label={uiCopy.t('loading')}>
+    <div data-slot="state-block" data-kind="loading" role="status" aria-busy="true" aria-label={uiCopy.t('loading')}>
       <Skeleton shape="rows" count={rows} />
     </div>
   );
 }
 
-/** Loading, refused and empty for one read (`PayState` in `../components`). */
 export function PayState<T>({
   resource,
   retry,
@@ -99,7 +89,6 @@ export function PayState<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** Something the person should know before going on, named by its title. */
 export function PayNotice({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <section className="lt-held" aria-label={title}>
@@ -110,7 +99,6 @@ export function PayNotice({ title, children, action }: { title: string; children
   );
 }
 
-/** One part of a room: its heading, a line on what it is for, its one action and its rows. */
 export function PaySection({
   title,
   titleLanguage,
@@ -134,7 +122,6 @@ export function PaySection({
   );
 }
 
-/** Label and value rows; a label in its own language when it has one. */
 export function PayDetails({ values }: { values: [string, ReactNode, string?][] }) {
   return (
     <dl className="lt-kv" data-testid="pay-details">
@@ -148,10 +135,6 @@ export function PayDetails({ values }: { values: [string, ReactNode, string?][] 
   );
 }
 
-/**
- * An exact amount and its unit. A figure wider than its place scrolls in its own named region, by arrow keys too, and
- * copying the whole shown figure copies the exact decimal (`PayAmount` in `../components`).
- */
 export function PayAmount({ value, unit, label }: { value: string; unit: string; label: string }) {
   const viewport = useRef<HTMLSpanElement>(null);
   const digits = useRef<HTMLSpanElement>(null);
@@ -218,7 +201,6 @@ const STATUS_LOOK = (value: string) =>
         ? 'pending'
         : 'unknown';
 
-/** A service status in its own words, with the kit's shape mark (`Status` in `../components`). */
 export function Status({ value }: { value: string }) {
   return (
     <span lang="zxx">
@@ -227,7 +209,6 @@ export function Status({ value }: { value: string }) {
   );
 }
 
-/** `refreshed`: the page already shows the new state itself, so it does not tell the person to refresh. */
 export function MutationResult({
   result,
   title,
@@ -249,16 +230,13 @@ export function MutationResult({
 
 const TONE = { primary: 'primary', secondary: 'secondary', sell: 'primary' } as const;
 
-/**
- * A step reviewed before it is sent (`ReviewedAction` in `../components`): the button opens the review in the kit's
- * dialog, which sends once and closes on a yes or an unknown answer. Money out asks "Confirm it's you" first.
- */
 export function ReviewedAction<T>({
   title,
   description,
   review,
   perform,
   onConfirmed,
+  onOpen,
   disabled = false,
   disabledReason,
   variant = 'secondary',
@@ -271,6 +249,7 @@ export function ReviewedAction<T>({
   review?: ReactNode;
   perform: (currentReview: () => boolean) => Promise<ApiResult<T>>;
   onConfirmed?: (data: T) => void;
+  onOpen?: () => void;
   disabled?: boolean;
   disabledReason?: string;
   variant?: 'primary' | 'secondary' | 'sell';
@@ -281,7 +260,14 @@ export function ReviewedAction<T>({
   const { opened, busy, result, unknown, open, close, confirm } = useReviewedAction({ perform, onConfirmed, disabled, stepUp, ready });
   return (
     <div className="lt-actions" title={disabled ? disabledReason : undefined}>
-      <Button tone={TONE[variant]} disabled={disabled || busy || unknown} onClick={open}>
+      <Button
+        tone={TONE[variant]}
+        disabled={disabled || busy || unknown}
+        onClick={() => {
+          onOpen?.();
+          open();
+        }}
+      >
         {title}
       </Button>
       <MutationResult result={result} title={title} refreshed={Boolean(onConfirmed)} />
@@ -303,5 +289,4 @@ export function ReviewedAction<T>({
   );
 }
 
-/** A labelled native input, its hint or error tied to it: the kit's own Field (`Field` in `../ui-kit`). */
 export { Field } from '@intafaced/ui/lit';

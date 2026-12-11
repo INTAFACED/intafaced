@@ -7,11 +7,9 @@ const en = {
   refresh: 'Refresh',
   search: 'Search these records',
   status: 'Status',
-  all: 'All statuses',
   sort: 'Sort these records',
   newest: 'Newest first',
   oldest: 'Oldest first',
-  nameSort: 'Name / reference',
   active: 'Active',
   revoked: 'Revoked',
   disabled: 'Disabled',
@@ -35,8 +33,6 @@ const en = {
   history: 'Recorded history',
   created: 'Created',
   draftWarning: 'Leave this page and discard the unsaved draft?',
-  accountId: 'Merchant ID',
-  accountStatus: 'Account status',
   invited: 'Invited',
   removed: 'Removed',
   unavailable: 'Not available here',
@@ -87,5 +83,4 @@ const en = {
   copyFailed: 'Copy failed. Select the reference and copy it manually.',
 } as const;
 export const extensionCopy = defineCopy('pay.portal.w3c2', en);
-/** The wording as written, for the copy lint. */
 export const extensionMessages: Record<string, string> = en;

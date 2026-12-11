@@ -1,27 +1,27 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
+import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
+import { kycTradingChecksRunInputSchema } from './identity-kyc-trading-checks.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
   ACCOUNT_TYPES,
   loginCodeAccepted,
   SELF_FREEZE_REASONS,
   sessionOutput,
-  signUpAccepted,
+  signUpTradingSchema,
+  signUpOpened,
   socialProviderName,
   authenticationOptions,
+  walletChallengeInput,
+  walletChallengeOutput,
+  walletAnswerFields,
+  withOwnerProof,
 } from './identity-call-schemas.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `auth.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/**
- * A signed sign-in challenge (I-signin-sessions-30): the browser solves it and sends it as `challenge` on the next
- * `auth.login` once that answered `auth.challenge_required`. Says nothing about any account. Blank owner settings
- * refuse `identity.challenge_unconfigured`.
- */
 export const IDENTITY_AUTH_CHALLENGE = defineProcedure({
   ...base,
   name: 'identity.auth.challenge',
@@ -34,11 +34,6 @@ export const IDENTITY_AUTH_CHALLENGE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * New-device sign-in (I-signin-sessions-07), from the waiting browser: the code mailed to the account approves this
- * device and signs in at once. The flow's secret, which only that browser holds, proves it is the one asking. A
- * wrong code counts toward the owner's lockout.
- */
 export const IDENTITY_AUTH_DEVICE_APPROVE = defineProcedure({
   ...base,
   name: 'identity.auth.deviceApprove',
@@ -61,10 +56,6 @@ export const IDENTITY_AUTH_DEVICE_APPROVE = defineProcedure({
   ],
 });
 
-/**
- * New-device sign-in, after a trusted session approved it: the waiting browser completes once with its secret.
- * Not approved yet answers `auth.device_authorisation_pending`; a second completion `auth.device_authorisation_used`.
- */
 export const IDENTITY_AUTH_DEVICE_COMPLETE = defineProcedure({
   ...base,
   name: 'identity.auth.deviceComplete',
@@ -82,12 +73,6 @@ export const IDENTITY_AUTH_DEVICE_COMPLETE = defineProcedure({
   ],
 });
 
-/**
- * Change the signed-in user's password. User sessions only (an API key or
- * sub-account is refused), the current password is required, and an account
- * with any second factor also needs an `mfa` session. Revokes every OTHER
- * session; the caller's stays. Rules: auth-service `changePassword`.
- */
 export const IDENTITY_AUTH_CHANGE_PASSWORD = defineProcedure({
   ...base,
   name: 'identity.auth.changePassword',
@@ -115,10 +100,6 @@ export const IDENTITY_AUTH_SELF_FREEZE_STATUS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Self-service freeze (I-account-lifecycle-08). Needs the current password; revokes every session and key.
- * Not the staff freeze and not the ledger freeze.
- */
 export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   ...base,
   name: 'identity.auth.selfFreeze',
@@ -126,7 +107,7 @@ export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   path: 'auth.selfFreeze',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: z.object({ reason: z.enum(SELF_FREEZE_REASONS), password: z.string().min(1).max(200) }),
+  input: withOwnerProof({ reason: z.enum(SELF_FREEZE_REASONS) }),
   output: z.object({ frozen: z.literal(true), reason: z.enum(SELF_FREEZE_REASONS), since: z.string(), changed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { reason: 'compromise', password: 'placeholder' } },
@@ -134,11 +115,6 @@ export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   ],
 });
 
-/**
- * Signed-in email confirmation, step 1. The link goes to this account's
- * own address. The response does not say whether a message was sent.
- * An API key is not a session.
- */
 export const IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION = defineProcedure({
   ...base,
   name: 'identity.auth.requestEmailConfirmation',
@@ -151,10 +127,6 @@ export const IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Sign-in by a mailed code, step 1 (I-signin-sessions-19, -20). Takes an email or handle and answers the same
- * for every name, with no session: only an active account is mailed a six-digit code.
- */
 export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
   ...base,
   name: 'identity.auth.loginCodeRequest',
@@ -170,11 +142,6 @@ export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
   ],
 });
 
-/**
- * Sign-in by a mailed code, step 2: the right code opens one session. A wrong code counts toward the owner's
- * lockout, a used one is refused, and an account with an authenticator still answers `auth.mfa_required` until
- * its code comes too (the mailed code stays unspent meanwhile).
- */
 export const IDENTITY_AUTH_LOGIN_WITH_CODE = defineProcedure({
   ...base,
   name: 'identity.auth.loginWithCode',
@@ -188,14 +155,13 @@ export const IDENTITY_AUTH_LOGIN_WITH_CODE = defineProcedure({
     totpCode: z.string().trim().min(1).max(64).optional(),
     deviceKey: z.string().min(16).max(128).optional(),
   }),
-  output: sessionOutput,
+  output: z.union([sessionOutput, signUpOpened]),
   samples: [
     { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', code: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
 });
 
-/** Sign-in by a mailed code, step 1b: a new code once the resend interval has passed; the old one stops working. */
 export const IDENTITY_AUTH_LOGIN_CODE_RESEND = defineProcedure({
   ...base,
   name: 'identity.auth.loginCodeResend',
@@ -211,10 +177,6 @@ export const IDENTITY_AUTH_LOGIN_CODE_RESEND = defineProcedure({
   ],
 });
 
-/**
- * Email confirmation, step 2. The token is the proof. A link that ran out or was already used is refused by name
- * (the 256-bit token names no account); a wrong or rebound token is one refusal.
- */
 export const IDENTITY_AUTH_CONFIRM_EMAIL = defineProcedure({
   ...base,
   name: 'identity.auth.confirmEmail',
@@ -230,10 +192,6 @@ export const IDENTITY_AUTH_CONFIRM_EMAIL = defineProcedure({
   ],
 });
 
-/**
- * Username recovery. Same shape and same answer as `requestPasswordReset`: the username is mailed to a
- * known address, and nothing in the answer says whether the address has an account.
- */
 export const IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY = defineProcedure({
   ...base,
   name: 'identity.auth.requestHandleRecovery',
@@ -249,10 +207,6 @@ export const IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY = defineProcedure({
   ],
 });
 
-/**
- * The owner's reset request cap: how many codes one address may ask for inside the window (J-identity-03 #2).
- * Null while the reset is unwired, so the page names no number it doesn't have. The same for every visitor.
- */
 export const IDENTITY_AUTH_PASSWORD_RESET_LIMITS = defineProcedure({
   ...base,
   name: 'identity.auth.passwordResetLimits',
@@ -265,11 +219,6 @@ export const IDENTITY_AUTH_PASSWORD_RESET_LIMITS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Signed-out password reset, step 1 (D-38). Same answer whether or not
- * the email is registered. The one-time code is mailed, never returned.
- * The password hash does not change here.
- */
 export const IDENTITY_AUTH_REQUEST_PASSWORD_RESET = defineProcedure({
   ...base,
   name: 'identity.auth.requestPasswordReset',
@@ -285,10 +234,6 @@ export const IDENTITY_AUTH_REQUEST_PASSWORD_RESET = defineProcedure({
   ],
 });
 
-/**
- * Signed-out password reset, step 2. A correct proof replaces the hash
- * and ends the old sessions. This does not sign the caller in.
- */
 export const IDENTITY_AUTH_COMPLETE_PASSWORD_RESET = defineProcedure({
   ...base,
   name: 'identity.auth.completePasswordReset',
@@ -297,7 +242,6 @@ export const IDENTITY_AUTH_COMPLETE_PASSWORD_RESET = defineProcedure({
   access: { caller: 'public' },
   refusals: {},
   input: z.object({
-    // Absent from the mailed link (J-identity-03 #2): the code alone names its flow.
     email: z.string().trim().email().max(320).optional(),
     code: z.string().trim().min(1).max(200),
     newPassword: z.string().max(200),
@@ -328,49 +272,40 @@ export const IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Sign-up, step 1 (I-signin-sessions-18, I-kyc-compliance-06). Eligibility first (age, country,
- * nationality), then the password, then a six-digit code by email. Answers the same for a new address
- * and one that already has an account, and opens no session. Phone sign-up needs an SMS provider and
- * answers `vendor.sms` in this build; email sign-up works without it.
- */
-export const IDENTITY_AUTH_SIGN_UP_START = defineProcedure({
+export const IDENTITY_AUTH_SIGN_UP_FINISH = defineProcedure({
   ...base,
-  name: 'identity.auth.signUpStart',
+  name: 'identity.auth.signUpFinish',
   kind: 'mutation',
-  path: 'auth.signUpStart',
+  path: 'auth.signUpFinish',
   access: { caller: 'public' },
   refusals: {},
   input: z.object({
-    channel: z.enum(['email', 'phone']),
-    handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
-    email: z.string().trim().email().max(320).optional(),
-    phone: z.string().trim().max(20).optional(),
+    flowId: z.string().guid(),
+    ticket: z.string().min(16).max(128),
+    email: z.string().trim().email().max(320),
+    legalName: kycTradingChecksRunInputSchema.shape.legalName,
+    handle: z
+      .string()
+      .regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores')
+      .optional(),
     password: z.string().max(200),
     country: z.string().trim().length(2),
-    /** ISO 3166-2 subdivision of residence (`CA-QC`); asked for where a subdivision is blocked on its own. */
     subdivision: z.string().trim().min(4).max(6).optional(),
-    /** Country of citizenship (ISO 3166-1 alpha-2) or an ISO 3166-2 subdivision. */
     nationality: z.string().trim().min(2).max(6).optional(),
-    /** A US citizen, green-card holder or US resident, wherever they live. Left out is refused by the service, never read as no. */
     usPerson: z.boolean().optional(),
     dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date of birth must be YYYY-MM-DD'),
     accountType: z.enum(ACCOUNT_TYPES),
-    referrerId: z.string().guid().optional(),
-    /**
-     * The invitation link the person signed up from (CM-referral-01, ENGINE RF-1): its referrer is attached when
-     * the account is made, outside the late-attach window. An unknown or revoked link names no one; it never
-     * blocks the sign-up.
-     */
     inviteToken: z.string().guid().optional(),
   }),
-  output: signUpAccepted,
+  output: sessionOutput.extend({ accountType: z.enum(ACCOUNT_TYPES), trading: signUpTradingSchema }),
   samples: [
     {
       verdict: 'accept',
       input: {
-        channel: 'email',
-        handle: 'USDC',
+        flowId: '11111111-1111-4111-8111-111111111111',
+        ticket: 'placeholder-ticket',
+        email: 'new@example.com',
+        legalName: 'TEST Person',
         password: 'placeholder',
         country: 'en',
         dateOfBirth: '2026-01-01',
@@ -381,26 +316,6 @@ export const IDENTITY_AUTH_SIGN_UP_START = defineProcedure({
   ],
 });
 
-/** Sign-up, step 1b: another code once the resend interval has passed. Same answer for either kind of address. */
-export const IDENTITY_AUTH_SIGN_UP_RESEND = defineProcedure({
-  ...base,
-  name: 'identity.auth.signUpResend',
-  kind: 'mutation',
-  path: 'auth.signUpResend',
-  access: { caller: 'public' },
-  refusals: {},
-  input: z.object({ flowId: z.string().guid() }),
-  output: signUpAccepted,
-  samples: [
-    { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-/**
- * Social sign-in, step 1. With no provider registered this answers the allowlisted `idp.social`.
- * The same answer for every provider name, so a name tells a caller nothing.
- */
 export const IDENTITY_AUTH_OAUTH_START = defineProcedure({
   ...base,
   name: 'identity.auth.oauthStart',
@@ -416,12 +331,6 @@ export const IDENTITY_AUTH_OAUTH_START = defineProcedure({
   ],
 });
 
-/**
- * Act as one of your own sub-accounts (I-account-lifecycle-04): an access token on this session that names the
- * sub-account. Only a person signed in on the main account: an API key, or a token already acting as a
- * sub-account, is refused. No refresh token: a refresh returns to the main account. Rules: auth-service
- * `subAccountSession`.
- */
 export const IDENTITY_AUTH_SUB_ACCOUNT_SESSION = defineProcedure({
   ...base,
   name: 'identity.auth.subAccountSession',
@@ -444,10 +353,18 @@ export const IDENTITY_AUTH_SUB_ACCOUNT_SESSION = defineProcedure({
   ],
 });
 
-/**
- * WebAuthn options for step-up (passkey withdraw). Challenge kind is
- * `step-up` so a passwordless-login assertion cannot be reused here.
- */
+export const IDENTITY_AUTH_OWNER_PROOF_OPTIONS = defineProcedure({
+  ...base,
+  name: 'identity.auth.ownerProofOptions',
+  kind: 'mutation',
+  path: 'auth.ownerProofOptions',
+  access: { caller: 'person' },
+  refusals: {},
+  input: NO_INPUT,
+  output: authenticationOptions,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const IDENTITY_AUTH_STEP_UP_OPTIONS = defineProcedure({
   ...base,
   name: 'identity.auth.stepUpOptions',
@@ -484,7 +401,6 @@ export const IDENTITY_AUTH_LOGIN = defineProcedure({
     password: z.string().min(1),
     totpCode: z.string().optional(),
     deviceKey: z.string().min(16).max(128).optional(),
-    /** A solved `auth.challenge`, needed once this address reached the owner's count of failed sign-ins. */
     challenge: signInChallengeProofSchema.optional(),
   }),
   output: sessionOutput,
@@ -506,14 +422,7 @@ export const IDENTITY_AUTH_REGISTER = defineProcedure({
     email: z.string().email(),
     password: z.string().min(12).max(200),
     region: z.string().length(2).optional(),
-    /** A native or API client's own device key, trusted with the new account (a browser's comes in `ifc_dk`). */
     deviceKey: z.string().min(16).max(128).optional(),
-    /**
-     * Optional referrer at signup. Same law as `affiliates.attribute`
-     * (self/cycle/depth/unknown refuse loud). Blank = no edge.
-     * Account is created first; a failed attribute still leaves the user
-     * (they can fix referrer via attribute later if product allows once).
-     */
     referrerId: z.string().guid().optional(),
   }),
   output: sessionOutput,
@@ -523,11 +432,6 @@ export const IDENTITY_AUTH_REGISTER = defineProcedure({
   ],
 });
 
-/**
- * Is the founder enrolment door open? True only while the founder pair is not
- * pinned, invites are configured, the expiry has not passed and one is unspent.
- * Public and input-free; reveals nothing else.
- */
 export const IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS = defineProcedure({
   ...base,
   name: 'identity.auth.founderEnrolmentStatus',
@@ -550,13 +454,212 @@ export const IDENTITY_AUTH_REFRESH = defineProcedure({
   input: z
     .object({
       refreshToken: z.string().min(1).optional(),
-      /** The app saw no use since its last refresh (an unused tab's timer): the idle sign-out keeps counting. */
       idle: z.boolean().optional(),
     })
     .optional(),
   output: sessionOutput,
   samples: [
     { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_LOGOUT = defineProcedure({
+  ...base,
+  name: 'identity.auth.logout',
+  kind: 'mutation',
+  path: 'auth.logout',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({ refreshToken: z.string().min(1).optional() }).optional(),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_WALLET_CHALLENGE = defineProcedure({
+  ...base,
+  name: 'identity.auth.walletChallenge',
+  kind: 'mutation',
+  path: 'auth.walletChallenge',
+  access: { caller: 'public' },
+  refusals: {},
+  input: walletChallengeInput,
+  output: walletChallengeOutput,
+  samples: [
+    { verdict: 'accept', input: { address: 'USDC', chainId: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_WALLET_SIGN_IN = defineProcedure({
+  ...base,
+  name: 'identity.auth.walletSignIn',
+  kind: 'mutation',
+  path: 'auth.walletSignIn',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z
+    .object({
+      ...walletAnswerFields,
+      totpCode: z.string().trim().min(1).max(64).optional(),
+      deviceKey: z.string().min(16).max(128).optional(),
+    })
+    .strict(),
+  output: sessionOutput,
+  samples: [
+    { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', message: 'USDC', signature: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_CONFIRM_EMAIL_CODE = defineProcedure({
+  ...base,
+  name: 'identity.auth.confirmEmailCode',
+  kind: 'mutation',
+  path: 'auth.confirmEmailCode',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/),
+  }),
+  output: z.object({ confirmed: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { code: '000000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_STEP_UP = defineProcedure({
+  ...base,
+  name: 'identity.auth.stepUp',
+  kind: 'mutation',
+  path: 'auth.stepUp',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z
+    .object({
+      totpCode: z
+        .string()
+        .regex(/^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/)
+        .optional(),
+      webauthn: z
+        .object({
+          id: z.string().min(1),
+          rawId: z.string().min(1),
+          type: z.literal('public-key'),
+          response: z.object({
+            clientDataJSON: z.string().min(1),
+            authenticatorData: z.string().min(1),
+            signature: z.string().min(1),
+            userHandle: z.string().nullish(),
+          }),
+          clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+        })
+        .optional(),
+      deviceApproval: withdrawTokenApprovalSchema.optional(),
+    })
+    .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
+      message: 'Provide exactly one of totpCode or webauthn',
+    }),
+  checks: { answer_holds: { at: 'input', says: 'Provide exactly one of totpCode or webauthn' } },
+  output: z.object({ accessToken: z.string(), expiresAt: z.string(), scopes: z.array(z.string()) }),
+  samples: [
+    { verdict: 'accept', input: { totpCode: '000000' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'answer_holds', input: {} },
+  ],
+});
+
+export const IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY = defineProcedure({
+  ...base,
+  name: 'identity.auth.loginSecondStepPasskey',
+  kind: 'mutation',
+  path: 'auth.loginSecondStepPasskey',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({
+    credential: z.object({
+      id: z.string().min(1),
+      rawId: z.string().min(1),
+      type: z.literal('public-key'),
+      response: z.object({
+        clientDataJSON: z.string().min(1),
+        authenticatorData: z.string().min(1),
+        signature: z.string().min(1),
+        userHandle: z.string().nullish(),
+      }),
+      clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+    }),
+    deviceKey: z.string().min(16).max(128).optional(),
+  }),
+  output: sessionOutput,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        credential: {
+          id: 'USDC',
+          rawId: 'USDC',
+          type: 'public-key',
+          response: { clientDataJSON: 'USDC', authenticatorData: 'USDC', signature: 'USDC' },
+        },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_STEP_UP_PAY = defineProcedure({
+  ...base,
+  name: 'identity.auth.stepUpPay',
+  kind: 'mutation',
+  path: 'auth.stepUpPay',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    merchantId: z.string().guid(),
+    scopes: z
+      .array(z.enum(['pay:refund', 'pay:payout']))
+      .min(1)
+      .max(2),
+    factorProof: z.union([
+      z.object({ totpCode: z.string().regex(/^\d{6}$/) }).strict(),
+      z
+        .object({
+          webauthn: z.object({
+            id: z.string().min(1),
+            rawId: z.string().min(1),
+            type: z.literal('public-key'),
+            response: z.object({
+              clientDataJSON: z.string().min(1),
+              authenticatorData: z.string().min(1),
+              signature: z.string().min(1),
+              userHandle: z.string().nullish(),
+            }),
+            clientExtensionResults: z.record(z.string(), jsonValueSchema.optional().nonoptional()).optional(),
+          }),
+        })
+        .strict(),
+      z.object({ proofId: z.string().guid() }).strict(),
+    ]),
+  }),
+  output: z.object({
+    accessToken: z.string(),
+    expiresAt: z.string(),
+    scopes: z.array(z.string()),
+    refreshable: z.literal(false),
+  }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: { merchantId: '11111111-1111-4111-8111-111111111111', scopes: ['pay:refund'], factorProof: { totpCode: '000000' } },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

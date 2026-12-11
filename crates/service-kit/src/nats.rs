@@ -1,24 +1,3 @@
-//! A publish-only JetStream client over the NATS text protocol, synchronous, with no async runtime: what a service's
-//! `JetStreamEventBus` (`packages/events/src/jetstream-bus.ts`) does when it only publishes. It connects (`CONNECT`
-//! with headers on, `PING`/`PONG`), makes or reconciles its own streams (`ensureStream`: `$JS.API.STREAM.CREATE`, then
-//! `$JS.API.STREAM.UPDATE` when the name is taken), and publishes each event with `HPUB` carrying `Nats-Msg-Id` (the
-//! envelope's idempotency key, deduplicated by the server inside the stream's window), waiting for the stream's
-//! `PubAck` on its own reply inbox.
-//!
-//! A connection the server dropped is dialled again on the next request, and a request that failed on it is sent once
-//! more on the new one. The server drops a client that leaves its `PING`s unanswered (`Stale Connection`, about four
-//! minutes idle by default), and this client reads only while a request waits, so an idle service meets that on its
-//! first publish after a quiet spell. Sending a publish again is safe: the server deduplicates it by its
-//! `Nats-Msg-Id`. nats.js, which the TypeScript services use, reconnects the same way.
-//!
-//! It also consumes, as `subscribe` does: a durable pull consumer on the event's own stream, filtered to its subject
-//! (`ensure_consumer`: explicit acks, every message from the start, `max_deliver` and `ack_wait` reconciled on each
-//! boot), pulled one message at a time (`$JS.API.CONSUMER.MSG.NEXT`). `consume` hands each message to its work, acks
-//! it only once the work has returned, and naks a failure with the TypeScript's backoff so JetStream delivers it again;
-//! the work must be idempotent, since a lost ack delivers a message twice.
-//!
-//! Not served: TLS (`tls://`) and several servers with fail-over (the first URL is used).
-
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::Mutex;
@@ -27,7 +6,6 @@ use std::time::Duration;
 
 use crate::json::{self, Json};
 
-/// Why the bus refused or failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NatsError(pub String);
 
@@ -41,17 +19,14 @@ fn err(message: impl Into<String>) -> NatsError {
     NatsError(message.into())
 }
 
-/// `streamName(service, prefix)`: `INTAFACED_LEDGER` for `ledger`.
 pub fn stream_name(service: &str, prefix: &str) -> String {
     format!("{prefix}_{}", service.replace('-', "_").to_uppercase())
 }
 
-/// `wildcard(service)`: every subject of the service's events.
 pub fn wildcard(service: &str) -> String {
     format!("intafaced.{service}.>")
 }
 
-/// `ensureStream`'s config: limits retention, 90 days, a two-minute dedupe window.
 pub fn stream_config(service: &str, prefix: &str) -> Json {
     Json::obj([
         ("name", Json::str(stream_name(service, prefix))),
@@ -62,16 +37,13 @@ pub fn stream_config(service: &str, prefix: &str) -> Json {
     ])
 }
 
-/// The stream's acknowledgement of one publish.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PubAck {
     pub stream: String,
     pub seq: u64,
-    /// The server already held a message with this `Nats-Msg-Id`.
     pub duplicate: bool,
 }
 
-/// Where and how to connect, from a `nats://[user:pass@ | token@]host[:port]` URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
     pub host: String,
@@ -81,7 +53,6 @@ pub struct Server {
     pub token: Option<String>,
 }
 
-/// The first server of a `NATS_URL` (comma-separated, as nats.js takes it).
 pub fn parse_server(urls: &str) -> Result<Server, NatsError> {
     let first = urls
         .split(',')
@@ -124,14 +95,11 @@ pub fn parse_server(urls: &str) -> Result<Server, NatsError> {
 struct Conn {
     writer: TcpStream,
     reader: BufReader<TcpStream>,
-    /// This connection's reply inbox (`_INBOX.<token>`), subscribed as `<inbox>.*`.
     inbox: String,
     next: u64,
     broken: Option<String>,
 }
 
-/// One message delivered to the inbox: its status (from `NATS/1.0 <status>`, when it came with headers), the subject
-/// to answer it on (a JetStream message's ack subject) and payload.
 struct Delivered {
     subject: String,
     status: Option<u16>,
@@ -170,7 +138,6 @@ impl Conn {
             .map_err(|e| err(format!("nats: write: {e}")))
     }
 
-    /// Reads until `PONG`, answering the server's `PING`s; `-ERR` refuses.
     fn until_pong(&mut self) -> Result<(), NatsError> {
         loop {
             let line = self.line()?;
@@ -183,7 +150,6 @@ impl Conn {
         }
     }
 
-    /// The next message, answering `PING`s; `-ERR` refuses.
     fn next_message(&mut self) -> Result<Delivered, NatsError> {
         loop {
             let line = self.line()?;
@@ -238,7 +204,6 @@ impl Conn {
     }
 }
 
-/// A connection to one NATS server, publishing to JetStream. Shared between threads; one request at a time.
 pub struct JetStream {
     conn: Mutex<Conn>,
     server: Server,
@@ -252,14 +217,28 @@ fn random_token() -> Result<String, NatsError> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
-/// Dials the server, says `CONNECT` as `name` and subscribes a fresh reply inbox.
+pub fn connect_any(
+    host: &str,
+    addrs: impl IntoIterator<Item = std::net::SocketAddr>,
+    timeout: Duration,
+) -> Result<TcpStream, NatsError> {
+    let mut last = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(match last {
+        Some(e) => err(format!("nats: connect: {e}")),
+        None => err(format!("nats: {host} does not resolve")),
+    })
+}
+
 fn dial(server: &Server, name: &str, timeout: Duration) -> Result<Conn, NatsError> {
-    let addr = std::net::ToSocketAddrs::to_socket_addrs(&(server.host.as_str(), server.port))
-        .map_err(|e| err(format!("nats: {}:{}: {e}", server.host, server.port)))?
-        .next()
-        .ok_or_else(|| err(format!("nats: {} does not resolve", server.host)))?;
-    let stream = TcpStream::connect_timeout(&addr, timeout)
-        .map_err(|e| err(format!("nats: connect: {e}")))?;
+    let addrs = std::net::ToSocketAddrs::to_socket_addrs(&(server.host.as_str(), server.port))
+        .map_err(|e| err(format!("nats: {}:{}: {e}", server.host, server.port)))?;
+    let stream = connect_any(&server.host, addrs, timeout)?;
     stream
         .set_read_timeout(Some(timeout))
         .map_err(|e| err(e.to_string()))?;
@@ -305,7 +284,6 @@ fn dial(server: &Server, name: &str, timeout: Duration) -> Result<Conn, NatsErro
     Ok(conn)
 }
 
-/// Sends one request on `conn` and waits for its reply on the connection's inbox.
 fn exchange(
     conn: &mut Conn,
     subject: &str,
@@ -333,7 +311,6 @@ fn exchange(
     let out = conn.send(&frame).and_then(|()| {
         loop {
             let m = conn.next_message()?;
-            // A late reply to an earlier request that timed out is not this one's.
             if m.subject == reply {
                 break Ok((m.status, m.payload));
             }
@@ -346,7 +323,6 @@ fn exchange(
 }
 
 impl JetStream {
-    /// Connects as `name`, every read and write bounded by `timeout`.
     pub fn connect(urls: &str, name: &str, timeout: Duration) -> Result<JetStream, NatsError> {
         let server = parse_server(urls)?;
         let conn = dial(&server, name, timeout)?;
@@ -358,9 +334,6 @@ impl JetStream {
         })
     }
 
-    /// Sends one request and waits for its reply: the reply's status (a header-only `503` is no responders) and body.
-    /// A connection already broken is dialled again first; a request that fails on a connection that was working is
-    /// sent once more on a new one, since the server may have dropped it while it sat idle.
     fn request(
         &self,
         subject: &str,
@@ -390,7 +363,6 @@ impl JetStream {
         }
     }
 
-    /// A JetStream API call: its JSON answer, or the API's error as a refusal.
     fn api(&self, subject: &str, body: &Json) -> Result<Json, NatsError> {
         let (status, payload) = self.request(subject, None, body.compact().as_bytes())?;
         if status == Some(503) {
@@ -411,7 +383,6 @@ impl JetStream {
         Ok(answer)
     }
 
-    /// `ensureStream`: creates the stream, or reconciles it when its name is already in use.
     pub fn ensure_stream(&self, config: &Json) -> Result<(), NatsError> {
         let Some(Json::String(name)) = config.get("name") else {
             return Err(err("nats: a stream config names no stream"));
@@ -425,7 +396,6 @@ impl JetStream {
         }
     }
 
-    /// `js.publish(subject, payload, { msgID })`: the stream's acknowledgement, or why it failed.
     pub fn publish(
         &self,
         subject: &str,
@@ -462,7 +432,6 @@ impl JetStream {
         })
     }
 
-    /// Closes the connection.
     pub fn close(&self) {
         let conn = self
             .conn
@@ -472,34 +441,26 @@ impl JetStream {
     }
 }
 
-/// `DEFAULT_MAX_DELIVER` (`jetstream-bus.ts`): a durable consumer's redelivery budget.
 pub const DEFAULT_MAX_DELIVER: i64 = 5;
 
-/// `ACK_WAIT_NS` (`jetstream-bus.ts`): 30 seconds, in nanoseconds.
 pub const ACK_WAIT_NS: i64 = 30_000_000_000;
 
-/// `nakBackoffMs`: the wait before a nak'd message comes back, doubling from one second, capped at eight.
-/// `delivered` is 1 on the first delivery.
 pub fn nak_backoff_ms(delivered: u64) -> u64 {
     let attempt = delivered.clamp(1, 4);
     (1_000u64 << (attempt - 1)).min(8_000)
 }
 
-/// One durable consumer, as `subscribe(name, handler, { durable })` makes it: on the stream of the event's service,
-/// filtered to the event's catalog subject, refusing an envelope of another subject or version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsumerSpec {
     pub stream: String,
     pub durable: String,
     pub filter_subject: String,
-    /// The catalog entry's `version`.
     pub version: i64,
     pub max_deliver: i64,
     pub ack_wait_ns: i64,
 }
 
 impl ConsumerSpec {
-    /// The consumer of `subject` (a catalog subject of `service`'s events) under `durable`, with the bus's defaults.
     pub fn new(service: &str, prefix: &str, subject: &str, version: i64, durable: &str) -> Self {
         ConsumerSpec {
             stream: stream_name(service, prefix),
@@ -511,7 +472,6 @@ impl ConsumerSpec {
         }
     }
 
-    /// `ensureConsumer`'s config.
     pub fn config(&self) -> Json {
         Json::obj([
             ("durable_name", Json::str(self.durable.clone())),
@@ -524,40 +484,31 @@ impl ConsumerSpec {
     }
 }
 
-/// One message a pull delivered, before it is acked or nak'd.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delivery {
-    /// The subject it was published on.
     pub subject: String,
     pub data: Vec<u8>,
-    /// How many times it has been delivered, this time included (1 the first time).
     pub delivered: u64,
-    /// The subject its ack or nak goes to (`$JS.ACK.<stream>.<consumer>.<delivered>.…`).
     pub ack_subject: String,
 }
 
-/// The delivery count of a `$JS.ACK` subject: `$JS.ACK.<stream>.<consumer>.<delivered>.<sseq>.<cseq>.<ts>.<pending>`, or
-/// the form with a domain and an account hash, which puts two tokens before the stream (and may add one at the end).
 fn delivered_of(ack_subject: &str) -> u64 {
     let tokens: Vec<&str> = ack_subject.split('.').collect();
     let at = if tokens.len() == 9 { 4 } else { 6 };
     tokens.get(at).and_then(|t| t.parse().ok()).unwrap_or(1)
 }
 
-/// A delivered envelope (`decodeEnvelope`), accepted as `acceptEnvelope` does: its subject and version are the
-/// consumer's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Envelope {
     pub id: String,
     pub subject: String,
     pub version: i64,
+    pub occurred_at: String,
     pub producer: String,
     pub idempotency_key: String,
     pub payload: Json,
 }
 
-/// `decodeEnvelope` then `acceptEnvelope`'s subject and version checks: an envelope of another subject or version is
-/// refused, never read under the wrong catalog entry. The payload's fields are the work's to check.
 pub fn accept_envelope(data: &[u8], subject: &str, version: i64) -> Result<Envelope, String> {
     let text = std::str::from_utf8(data).map_err(|_| "envelope: not UTF-8".to_owned())?;
     let v = json::parse(text).map_err(|e| format!("envelope: {}", e.message))?;
@@ -571,6 +522,14 @@ pub fn accept_envelope(data: &[u8], subject: &str, version: i64) -> Result<Envel
         version: match v.get("version") {
             Some(Json::Number(n)) => format!("{n}").parse().unwrap_or(-1),
             _ => return Err("envelope: no version".to_owned()),
+        },
+        occurred_at: match s("occurredAt")? {
+            at if crate::time::zod_datetime(&at, true).is_some() => at,
+            _ => {
+                return Err(
+                    "envelope: occurredAt is not an ISO date-time with an offset".to_owned(),
+                );
+            }
         },
         producer: s("producer")?,
         idempotency_key: s("idempotencyKey")?,
@@ -591,25 +550,20 @@ pub fn accept_envelope(data: &[u8], subject: &str, version: i64) -> Result<Envel
     Ok(env)
 }
 
-/// What `consume` reports, for the service's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Consumed<'a> {
-    /// `announceDelivered`: a message was handed to the work (`bus.delivered`).
-    Delivered { attempt: u64 },
-    /// The work failed and the message was nak'd; `abandoned` when it was the last attempt `max_deliver` allows
-    /// (`announceAbandoned`: JetStream will not deliver it again).
+    Delivered {
+        attempt: u64,
+    },
     Failed {
         attempt: u64,
         reason: &'a str,
         abandoned: bool,
     },
-    /// The bus itself failed (a pull, an ack or a nak); the loop goes on after a pause.
     Bus(&'a str),
 }
 
 impl JetStream {
-    /// `ensureConsumer`: creates the durable consumer, or, when it already exists, reconciles its `max_deliver` and
-    /// `ack_wait` (the filter subject is the durable's own and never changes).
     pub fn ensure_consumer(&self, spec: &ConsumerSpec) -> Result<(), NatsError> {
         let create = format!("$JS.API.CONSUMER.CREATE.{}.{}", spec.stream, spec.durable);
         let body = Json::obj([
@@ -657,7 +611,6 @@ impl JetStream {
         self.api(&create, &update).map(|_| ())
     }
 
-    /// The consumer's info (`$JS.API.CONSUMER.INFO`): its config and counts.
     pub fn consumer_info(&self, stream: &str, durable: &str) -> Result<Json, NatsError> {
         self.api(
             &format!("$JS.API.CONSUMER.INFO.{stream}.{durable}"),
@@ -665,8 +618,6 @@ impl JetStream {
         )
     }
 
-    /// Pulls one message, waiting up to `wait` (held under half the connection's timeout, so the server's end of
-    /// the pull comes before the read gives up): the message, or none when the wait ran out.
     pub fn next(&self, spec: &ConsumerSpec, wait: Duration) -> Result<Option<Delivery>, NatsError> {
         let wait = wait.min(self.timeout / 2).max(Duration::from_millis(10));
         let mut conn = self.live_conn()?;
@@ -699,11 +650,9 @@ impl JetStream {
                     }));
                 }
                 if m.subject != reply {
-                    // A late answer to an earlier request.
                     continue;
                 }
                 match m.status {
-                    // No message waiting, or the wait ran out.
                     Some(404 | 408) => break Ok(None),
                     Some(status) => {
                         break Err(err(format!(
@@ -721,12 +670,10 @@ impl JetStream {
         out
     }
 
-    /// `msg.ack()`, confirmed by a `PING` the server answers after it.
     pub fn ack(&self, d: &Delivery) -> Result<(), NatsError> {
         self.answer(d, "+ACK")
     }
 
-    /// `msg.nak(delay)`: JetStream delivers the message again after `delay`.
     pub fn nak(&self, d: &Delivery, delay: Duration) -> Result<(), NatsError> {
         let ns = i64::try_from(delay.as_nanos()).unwrap_or(i64::MAX);
         self.answer(d, &format!("-NAK {{\"delay\":{ns}}}"))
@@ -745,7 +692,6 @@ impl JetStream {
         out
     }
 
-    /// The connection, dialled again first when it broke.
     fn live_conn(&self) -> Result<std::sync::MutexGuard<'_, Conn>, NatsError> {
         let mut conn = self
             .conn
@@ -763,11 +709,6 @@ impl JetStream {
     }
 }
 
-/// `subscribe`'s pump, on its own connection, until `stop`: each message pulled is accepted (`accept_envelope`)
-/// and handed to `work`; it is acked only once `work` returned `Ok`, and nak'd with `nak_backoff_ms` when the
-/// envelope is refused or `work` fails, so JetStream delivers it again until `max_deliver`. A bus failure is reported
-/// and the loop goes on after a second; the connection is dialled again on the next pull. `ensure_consumer` comes
-/// first, at start-up.
 pub fn consume(
     js: &JetStream,
     spec: &ConsumerSpec,
@@ -844,7 +785,7 @@ mod tests {
             delivered_of("$JS.ACK.dom.hash.S.D.4.10.7.1700000000.0.tok"),
             4
         );
-        let env = br#"{"id":"e","subject":"a.b","version":2,"producer":"p","idempotencyKey":"k","payload":{}}"#;
+        let env = br#"{"id":"e","subject":"a.b","version":2,"occurredAt":"2026-11-22T00:00:00.000Z","producer":"p","idempotencyKey":"k","payload":{}}"#;
         assert!(accept_envelope(env, "a.b", 1).is_err_and(|e| e.contains("Version mismatch")));
         assert!(accept_envelope(env, "a.b", 2).is_ok());
         assert!(accept_envelope(b"nope", "a.b", 2).is_err());
@@ -859,10 +800,8 @@ mod tests {
         assert_eq!(stream_name("mining-pool", "X"), "X_MINING_POOL");
     }
 
-    /// What the stand-in server does on one connection after its handshake.
     type Serve = Box<dyn FnOnce(&mut BufReader<TcpStream>, &mut TcpStream) + Send>;
 
-    /// A stand-in server: each connection gets `INFO`, its `CONNECT`/`SUB` pings answered, then `serve` runs on it.
     fn fake_server(serves: Vec<Serve>) -> (u16, std::thread::JoinHandle<usize>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
         let port = listener
@@ -893,7 +832,6 @@ mod tests {
         (port, handle)
     }
 
-    /// Reads one `HPUB <subject> <reply> <head> <total>` and its bytes; answers a `PubAck` on the reply subject.
     fn ack_one(input: &mut BufReader<TcpStream>, out: &mut TcpStream) {
         let mut line = String::new();
         input.read_line(&mut line).unwrap_or_else(|e| panic!("{e}"));
@@ -915,7 +853,6 @@ mod tests {
 
     #[test]
     fn a_connection_the_server_dropped_while_idle_is_dialled_again_and_the_publish_goes_through() {
-        // The first connection is dropped the way a server drops a client that left its pings unanswered.
         let (port, server) = fake_server(vec![
             Box::new(|_input, out| {
                 let _ = out.write_all(b"-ERR 'Stale Connection'\r\n");
@@ -949,7 +886,6 @@ mod tests {
         )
         .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(server.join().unwrap_or_else(|_| panic!("server")), 1);
-        // The listener is gone: the redial is refused, and the publish says so.
         let first = js.publish("intafaced.academy.x", "cert:1", b"{}");
         assert!(
             first

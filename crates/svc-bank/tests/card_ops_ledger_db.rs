@@ -31,8 +31,8 @@
 )]
 
 use crate::card_ops_kit::{
-    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, fund_pot, issue, kit,
-    resume, reverse, row, set_status, text,
+    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, fund_pot, in_space,
+    issue, kit, resume, reverse, round_up_into_space, row, set_status, text,
 };
 
 use service_kit::json::Json;
@@ -62,7 +62,6 @@ fn id(a: &Json) -> String {
     text(a, "authorizationId")
 }
 
-/// The authorisation row: decision, status, hold tx, amount.
 fn auth_row(k: &Kit, card: &str, reference: &str) -> Vec<Option<String>> {
     row(
         k,
@@ -105,8 +104,6 @@ fn cashback_row(k: &Kit, auth: &str) -> Vec<Option<String>> {
         ),
     )
 }
-
-// ── Authorise ────────────────────────────────────────────────────────────
 
 #[test]
 fn approves_against_a_real_ledger_balance_and_holds_the_funds_in_this_authorisations_own_account() {
@@ -215,7 +212,6 @@ fn does_not_manufacture_a_decline_when_the_ledger_itself_is_unavailable() {
         (Some("approved"), Some("pending"), None)
     );
     k.ledger.heal();
-    // Re-driven at the stored amount, not the number this delivery arrived with.
     let redriven = authorize(&k, &c, "auth-1", "80").ok();
     assert_eq!(text(&redriven, "decision"), "approved");
     assert_eq!(text(&redriven, "amount"), "10");
@@ -232,7 +228,6 @@ fn re_drives_an_approved_pending_hold_at_the_stored_amount_and_a_second_post_doe
     let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
     let c = card(&k);
-    // The post lands; the row update does not (the reply is lost).
     k.ledger.fail_on("withdraw.hold:", Fail::LoseReplyOnce);
     assert_eq!(authorize(&k, &c, "auth-1", "10").0, 500);
     let r = auth_row(&k, &c, "auth-1");
@@ -284,7 +279,6 @@ fn declines_a_re_driven_hold_when_the_ledger_answers_insufficient_funds() {
     k.ledger.fail_on("withdraw.hold:", Fail::Unknown);
     assert_eq!(authorize(&k, &c, "auth-1", "10").0, 500);
     k.ledger.heal();
-    // The balance is gone before the re-drive. The ledger's answer is the decline.
     authorize(&k, &c, "auth-other", "500").ok();
     let redriven = authorize(&k, &c, "auth-1", "10").ok();
     assert_eq!(text(&redriven, "decision"), "declined");
@@ -316,8 +310,6 @@ fn leaves_the_pending_hold_and_throws_when_a_re_drive_cannot_reach_the_ledger() 
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
     assert_eq!(k.ledger.booked("withdraw.hold:"), 0);
 }
-
-// ── Capture, reversal, and the hold that must end at zero ────────────────
 
 #[test]
 fn captures_the_full_amount_value_leaves_the_book_at_the_rail_boundary_and_the_hold_reads_zero() {
@@ -476,7 +468,6 @@ fn does_not_reuse_a_rejected_full_capture_row_or_report_its_ledger_transaction_a
     assert_eq!(capture_row[2].as_deref(), Some("rejected"));
     assert_eq!(capture_row[4], None);
     assert_eq!(amount_text(capture_row[3].clone()), "120");
-    // The reject left the capture's ledger transaction id on the row.
     k.db.client()
         .execute(
             "UPDATE bank.card_settlements SET ledger_tx_id = 'tx-capture-left-behind' \
@@ -541,6 +532,87 @@ fn recovers_the_remainder_of_a_partial_capture_whose_reversal_post_failed() {
 }
 
 #[test]
+fn resumes_a_partial_capture_that_lost_its_reply_and_returns_the_remainder() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    let auth = id(&authorize(&k, &c, "auth-1", "120").ok());
+
+    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
+    assert_eq!(capture(&k, &c, "auth-1", "50").0, 500);
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "70");
+
+    let recovered = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&recovered, "held"), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "450");
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
+    assert_eq!(
+        kinds(&settlements(&k, &auth)),
+        vec![pair("capture", "settled"), pair("reversal", "settled")]
+    );
+    let again = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&again, "held"), "0");
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
+    assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+#[test]
+fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once_and_closes_a_used_up_card() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = issue(
+        &k,
+        CardAsk {
+            uses: Some(1),
+            ..CardAsk::default()
+        },
+    );
+    let space = round_up_into_space(&k, HOLDER, "1");
+    let auth = id(&authorize(&k, &c, "auth-1", "4.30").ok());
+
+    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
+    assert_eq!(capture(&k, &c, "auth-1", "4.30").0, 500);
+    assert_eq!(in_space(&k, &space), "0");
+
+    let recovered = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&recovered, "held"), "0");
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(in_space(&k, &space), "0.7");
+    assert_eq!(k.ledger.booked("bank.transfer."), 1);
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "495");
+    assert_eq!(
+        row(
+            &k,
+            &format!("SELECT status::text FROM bank.cards WHERE id = '{c}'")
+        ),
+        vec![Some("closed".to_owned())]
+    );
+
+    let again = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&again, "held"), "0");
+    assert_eq!(k.ledger.booked("bank.transfer."), 1);
+    assert_eq!(in_space(&k, &space), "0.7");
+    assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+#[test]
+fn resuming_a_finished_capture_rounds_nothing_up_under_a_rule_made_since() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    authorize(&k, &c, "auth-1", "4.30").ok();
+    capture(&k, &c, "auth-1", "4.30").ok();
+    let space = round_up_into_space(&k, HOLDER, "1");
+
+    let resumed = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&resumed, "held"), "0");
+    assert_eq!(k.ledger.booked("bank.transfer."), 0);
+    assert_eq!(in_space(&k, &space), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "495.7");
+}
+
+#[test]
 fn refuses_a_settlement_that_disagrees_with_the_amount_its_row_was_claimed_for() {
     let Some(k) = paying() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
@@ -580,7 +652,6 @@ fn refuses_a_reverse_while_a_full_capture_claim_is_still_pending_and_does_not_re
     k.ledger.fund(HOLDER, "USDT", "500");
     let c = card(&k);
     let auth = id(&authorize(&k, &c, "auth-1", "120").ok());
-    // The ledger has the capture; the row is still pending with its transaction id (the TypeScript pauses the post).
     k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
     assert_eq!(capture(&k, &c, "auth-1", "120").0, 500);
     let capture_tx = k.ledger.tx_id(&format!("withdraw.settle:{auth}")).unwrap();
@@ -599,7 +670,6 @@ fn refuses_a_reverse_while_a_full_capture_claim_is_still_pending_and_does_not_re
             Some(capture_tx.clone())
         )]
     );
-    // While the capture claim is pending, a reverse is the wrong kind, and posts nothing.
     assert_eq!(
         reverse(&k, &c, "auth-1").code(),
         "bank.card_settlement_kind_conflict"
@@ -613,11 +683,9 @@ fn refuses_a_reverse_while_a_full_capture_claim_is_still_pending_and_does_not_re
         )]
     );
     assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 0);
-    // Same kind, same amount: the existing transaction, and no second movement.
     let redriven = capture(&k, &c, "auth-1", "120").ok();
     assert_eq!(text(&redriven, "captureLedgerTxId"), capture_tx);
     assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
-    // The claim is still the in-flight caller's to settle; a reverse is still the wrong kind.
     assert_eq!(
         settlements(&k, &auth),
         vec![(
@@ -631,13 +699,10 @@ fn refuses_a_reverse_while_a_full_capture_claim_is_still_pending_and_does_not_re
         "bank.card_settlement_kind_conflict"
     );
     assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 0);
-    // A recovery also answers with the claim's transaction and posts nothing. (The TypeScript then releases its paused
-    // post, which settles the row; here the caller that made the post is gone, so the row is left as it would be.)
     resume(&k, &c, "auth-1").ok();
     assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
     assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
 
-    // The other direction: a pending reversal is not an open door for a capture.
     let voided = id(&authorize(&k, &c, "auth-2", "80").ok());
     k.ledger.fail_on("withdraw.reverse", Fail::LoseReplyOnce);
     assert_eq!(reverse(&k, &c, "auth-2").0, 500);
@@ -696,8 +761,6 @@ fn refuses_an_authorisation_reference_this_card_has_never_seen() {
         "bank.card_authorization_not_found"
     );
 }
-
-// ── Cashback ─────────────────────────────────────────────────────────────
 
 fn cashback_card(k: &Kit, bps: i64) -> String {
     issue(
@@ -779,7 +842,6 @@ fn refuses_cashback_by_name_when_the_pot_is_unfunded_and_leaves_the_capture_stan
         (rec[0].as_deref(), rec[1].as_deref()),
         (Some("rejected"), Some("bank.cashback_pot_unfunded"))
     );
-    // A rejected empty pot is not a retry.
     let posts = k.ledger.journal_len();
     let resumed = resume(&k, &c, "auth-1").ok();
     assert_eq!(resumed.get("resumed"), Some(&Json::Array(Vec::new())));
@@ -920,8 +982,6 @@ fn snapshots_the_rate_so_re_rating_the_card_later_cannot_rewrite_what_was_promis
     assert_eq!(cashback_row(&k, &auth)[4].as_deref(), Some("100"));
 }
 
-// ── Conservation, over everything at once ────────────────────────────────
-
 #[test]
 fn conserves_value_across_issue_authorise_decline_partial_capture_reversal_and_cashback() {
     let Some(k) = paying() else { return };
@@ -958,8 +1018,6 @@ fn leaves_no_value_in_any_hold_account_once_every_authorisation_is_settled() {
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "850");
     assert_eq!(k.ledger.total("USDT"), "1000");
 }
-
-// ── JIT conversion (§18): a card charged in USDT and funded in BTC ───────
 
 fn converting(k: &Kit, limit: &'static str) -> String {
     issue(
@@ -1180,10 +1238,6 @@ fn moves_value_only_through_the_ledger_and_holds_no_conversion_balance_anywhere(
     assert!(!names.contains(&"updated_at".to_owned()));
 }
 
-// ── The approval ─────────────────────────────────────────────────────────
-
-/// `ops.router.ts`: every card move consumes the second founder's approval bound to its fields before it moves
-/// anything; none, or one for other fields, refuses with nothing held.
 #[test]
 fn a_card_move_without_its_founders_approval_moves_nothing() {
     let Some(k) = plain() else { return };
@@ -1201,7 +1255,6 @@ fn a_card_move_without_its_founders_approval_moves_nothing() {
         ]),
     );
     assert_eq!(bare.code(), "action_approval.missing");
-    // An approval for 10 does not authorise 11.
     let wrong = k.desk.issue(
         "bank.card_authorize",
         &[

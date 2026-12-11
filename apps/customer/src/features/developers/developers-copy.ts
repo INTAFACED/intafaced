@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The portal says what is published and what is not; no host, price or access tier is written here. The keys added for
-// the access statements, the docs search and the sections that wait for a slice are also written in Spanish and French.
 export const developersCopy = defineCopy(
   'developers',
   {
@@ -15,6 +13,8 @@ export const developersCopy = defineCopy(
     sectionsTitle: 'Sections',
     published: 'Published',
     unpublished: 'No page is published for this section.',
+    notInBeta: 'Not in this beta',
+    notInBetaBody: 'The page for this section is not part of this beta.',
     audience_exchange: 'Exchange API',
     audience_exchange_note: 'Trade and read market data from your own program.',
     audience_institutional: 'Institutional',
@@ -78,6 +78,9 @@ export const developersCopy = defineCopy(
     merchantTitle: 'Taking payments?',
     merchantBody: 'Merchant developer tools (keys, webhooks, sandbox) are inside the merchant portal.',
     merchantOpen: 'Open merchant developer tools',
+    downloadsTitle: 'Market data files',
+    downloadsBody: 'Historical tick, book and trade files with their checksums, to download.',
+    downloadsOpen: 'Open data downloads',
     section_connectivity: 'Connectivity',
     section_data_terms: 'Market data terms',
     section_order_types: 'Order types',
@@ -111,6 +114,8 @@ export const developersCopy = defineCopy(
       accessBody: 'El acceso sigue tu cuenta y los permisos de tu clave de API. No hay niveles de acceso publicados.',
       hostsPageLead: 'Direcciones base por protocolo y entorno. Cualquier dirección no publicada aparece como host no definido.',
       unpublished: 'No hay ninguna página publicada para esta sección.',
+      notInBeta: 'No está en esta beta',
+      notInBetaBody: 'La página de esta sección no forma parte de esta beta.',
       section_connectivity: 'Conectividad',
       section_data_terms: 'Condiciones de los datos de mercado',
       section_order_types: 'Tipos de orden',
@@ -144,6 +149,8 @@ export const developersCopy = defineCopy(
       accessBody: 'L’accès suit votre compte et les autorisations de votre clé d’API. Aucun niveau d’accès distinct n’est publié.',
       hostsPageLead: 'Adresses de base par protocole et environnement. Toute adresse non publiée apparaît comme hôte non défini.',
       unpublished: 'Aucune page n’est publiée pour cette section.',
+      notInBeta: 'Absent de cette bêta',
+      notInBetaBody: 'La page de cette section ne fait pas partie de cette bêta.',
       section_connectivity: 'Connectivité',
       section_data_terms: 'Conditions des données de marché',
       section_order_types: 'Types d’ordre',

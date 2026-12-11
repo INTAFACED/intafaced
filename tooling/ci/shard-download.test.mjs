@@ -1,20 +1,14 @@
-/**
- * shard-download.mjs: the journeys run's shard reports are downloaded with a spent API budget waited out, never swallowed.
- * The planted case is run 4084 (43127556856, 12 Nov 2026): its merge got "HTTP 403: API rate limit exceeded for
- * installation", carried on with 0 of 32 shard reports, and saved no report.json. Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { MAX_WAITS, downloadShards, primaryLimit, refused, shardArtifacts, waitFor } from './shard-download.mjs';
+import { MAX_WAITS, downloadShards, primaryLimit, refused, waitFor } from './shard-download.mjs';
 
-// Run 4084's own line, shortened (scoreboard job 130899706856, 01:09:40 UTC).
 const LIMIT =
   'error fetching artifacts: HTTP 403: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID 7C40:7B849:26ECC19:7B49EEE:6AF511D4';
 const SECONDARY = 'HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.';
 const NOT_FOUND = 'no valid artifacts found to download';
 const fail = (stderr) => Object.assign(new Error(`Command failed: gh run download\n${stderr}`), { stderr });
 
-/** A fake GitHub: `answers` the outcome of each download in turn (null is a success). */
 function fake(answers, { reset = 1_794_451_200, now = 1_794_449_400_000 } = {}) {
   const calls = { downloads: 0, waits: [], logs: [] };
   let clock = now;
@@ -37,7 +31,6 @@ function fake(answers, { reset = 1_794_451_200, now = 1_794_449_400_000 } = {}) 
 }
 
 test('run 4084 replayed: a spent budget is waited out until its reset, then the shards download', () => {
-  // 01:09:40 UTC; the budget resets at 01:40:00 UTC.
   const { io, calls } = fake([LIMIT, null], { now: Date.parse('2026-11-12T01:09:40Z'), reset: Date.parse('2026-11-12T01:40:00Z') / 1000 });
   assert.deepEqual(downloadShards(io), { ok: true });
   assert.equal(calls.downloads, 2);
@@ -96,22 +89,15 @@ test('which answers are which', () => {
   assert.equal(waitFor(10_000, 0), null, 'a reset past the cap is not waited for');
 });
 
-// The downloads go out at once (INTAFACED/project-state#3240: one after another, 64 shard artifacts took 103 s of main's
-// run 44464621638), from one list of the run's artifacts: only shard reports, each once, the newest of a re-run's two.
-test('the shard artifacts of a run are every shard report once, the newest of two, and nothing else', () => {
-  const list = [
-    '901 real-app-journeys-build',
-    '910 real-app-journeys-shard-10',
-    '902 real-app-journeys-shard-2',
-    '903 real-app-journeys-shard-1',
-    '950 real-app-journeys-shard-2',
-    '904 real-app-journeys',
-    '905 real-app-journeys-shard-3-extra',
-    '',
-  ].join('\n');
-  assert.deepEqual(
-    shardArtifacts(list).map((a) => `${a.id} ${a.name}`),
-    ['903 real-app-journeys-shard-1', '950 real-app-journeys-shard-2', '910 real-app-journeys-shard-10'],
-  );
-  assert.deepEqual(shardArtifacts(''), []);
+test('the scoreboard downloads its shards through the artifact service, never the API budget', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const at = yml.indexOf('- name: Download the shards');
+  assert.ok(at > 0, 'real-app-journeys.yml has a "Download the shards" step');
+  const step = yml.slice(at, yml.indexOf('\n      - ', at + 1));
+  assert.match(step, /uses: actions\/download-artifact@[0-9a-f]{40} /);
+  assert.match(step, /^ +pattern: real-app-journeys-shard-\*$/m);
+  assert.match(step, /^ +path: \$\{\{ runner\.temp \}\}\/shards$/m);
+  assert.doesNotMatch(step, /github-token|run-id|merge-multiple|continue-on-error/);
+  const merge = yml.slice(yml.indexOf('- name: Merge the shards'), yml.indexOf('- name: Scoreboard'));
+  assert.doesNotMatch(merge, /shard-download\.mjs|GH_TOKEN/, 'the merge itself calls no GitHub API');
 });

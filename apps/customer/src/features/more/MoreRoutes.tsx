@@ -16,6 +16,7 @@ import { AcademyAssignmentRoom } from './academy-assignment/AcademyAssignmentRoo
 import { AcademyVerifyRoom } from './academy-verify/AcademyVerifyRoom';
 import { AcademyReaderRoom } from './academy-reader/AcademyReaderRoom';
 import { AcademyProgressRoom } from './academy-progress/AcademyProgressRoom';
+import { LearnRoom } from './learn/LearnRoom';
 import { AgentsRoom } from './agents-room/AgentsRoom';
 import { OwnAgentRoom } from './agent-room/OwnAgentRoom';
 import { NewAgent, ownAgentId } from './AgentBuilder';
@@ -23,11 +24,11 @@ import { AgentsTeam } from './AgentsTeam';
 import { AgentApprovalsRoom } from './agent-approvals/AgentApprovalsRoom';
 import { AgentConnect } from './AgentConnect';
 import { AgentRunPage, agentRunId } from './AgentRun';
-import { agentRunCopy } from './agent-run-copy';
 import { Blueprint } from './Blueprint';
 import { BlueprintSharedRoom } from './BlueprintSharedCard';
 import { BlueprintRoom } from './blueprint-room/BlueprintRoom';
-import { Campaigns, CampaignsRoom } from './Campaigns';
+import { BlueprintCrewRoom } from './blueprint-room/BlueprintCrewRoom';
+import { CampaignsMineRoom, CampaignsRoom } from './Campaigns';
 import { CampaignDetail } from './campaign-detail/CampaignDetailRoom';
 import { campaignCatalogueCopy } from './campaign-catalogue-copy';
 import { DropRoom } from './DropRoom';
@@ -36,10 +37,13 @@ import type { LaunchTab } from './LaunchAvailability';
 import type { MiningTab } from './MiningAvailability';
 import { Market } from './Market';
 import { MarketRoom } from './market-room/MarketRoom';
+import { MarketMineRoom } from './market-mine/MarketMineRoom';
+import { MarketPurchasesRoom } from './market-purchases/MarketPurchasesRoom';
 import { MarketStrategyRoom } from './market-strategy/MarketStrategyRoom';
 import { MarketListingPage } from './MarketListingPage';
 import { Prediction } from './Prediction';
 import { PredictRoom } from './predict-room/PredictRoom';
+import { PredictPositionsRoom } from './predict-positions/PredictPositionsRoom';
 import { PredictSettingsRoom } from './predict-settings/PredictSettingsRoom';
 import { quantRoute } from '../quant';
 import { quantModeRoute } from './quant-mode-route';
@@ -47,9 +51,12 @@ import { Support } from './Support';
 import { SupportChatRoom } from './SupportChat';
 import { Token, selectedFor, type TokenTab } from './Token';
 import { TokenRoom } from './token-room/TokenRoom';
+import { TokenBurnRoom } from './token-burn/TokenBurnRoom';
+import { TokenGovernanceRoom } from './token-governance/TokenGovernanceRoom';
 import { launchCopy } from './launch-copy';
 import { LaunchDetail } from './LaunchCatalogue';
 import { LaunchRoom } from './launch-room/LaunchRoom';
+import { LaunchMineRoom } from './launch-mine/LaunchMineRoom';
 import { miningCopy } from './mining-copy';
 import { MiningRoom } from './mining-room/MiningRoom';
 import { predictionCatalogueCopy } from './prediction-catalogue-copy';
@@ -63,13 +70,19 @@ import { LaunchCheckRoom } from './launch-flow/LaunchCheckRoom';
 import { LaunchNewRoom } from './launch-flow/LaunchNewRoom';
 import { LaunchRequirementsRoom } from './launch-requirements/LaunchRequirementsRoom';
 import { TokenEconomyRoom } from './token-economy/TokenEconomyRoom';
+import { MiningRewardsRoom } from './mining-section/MiningRewardsRoom';
+import { MiningSharesRoom } from './mining-section/MiningSharesRoom';
 import { MiningStatusRoom } from './mining-section/MiningStatusRoom';
 import { MiningWorkerRoom } from './mining-section/MiningWorkerRoom';
+import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
 import './more.css';
+import './more-density.css';
+import './agent-flow-room.css';
+import './support-room.css';
 export function MoreRoutes({ path }: { path: string }) {
   const { languageFor } = copy.useCopy();
   return (
-    <div lang={languageFor('moreroutes.more')} style={{ display: 'contents' }}>
+    <div lang={languageFor('moreroutes.more')} className="more-density">
       <MoreRooms path={path} />
     </div>
   );
@@ -93,12 +106,12 @@ function MoreRooms({ path }: { path: string }) {
         </a>
       </Panel>
     );
-  // Set when the path is one of the six rooms of the set, so `?simulated=true` labels it and refuses its actions.
   let room: MoreRoomId | undefined;
-  // A room drawn on its Volt template: it carries its own title, so it opens without the old page frame.
   let volt: ReactNode = undefined;
   const academy = p === '/academy' || p.startsWith('/academy/') ? academyRoute(p) : null;
-  if (userId && academy?.kind === 'discussion' && academy.postId) {
+  if (p === '/learn') {
+    volt = <LearnRoom key={userId ?? 'visitor'} signedIn={Boolean(userId)} />;
+  } else if (userId && academy?.kind === 'discussion' && academy.postId) {
     volt = <AcademyDiscussionThreadRoom key={academy.postId} courseSlug={academy.courseSlug} postId={academy.postId} />;
   } else if (userId && academy?.kind === 'discussion') {
     volt = <AcademyDiscussionListRoom key={academy.courseSlug} courseSlug={academy.courseSlug} />;
@@ -133,7 +146,6 @@ function MoreRooms({ path }: { path: string }) {
     !academySectionRedirect(p, url.search) &&
     ((academy.kind === 'tab' && academy.tab === 'Learning') || academy.kind === 'reader')
   ) {
-    // The hub and Learning are on the catalogue template (issue 9566); an old `?slug=` address opens that lesson in place.
     volt = (
       <AcademyLearningRoom
         key={`${p}:${url.search}`}
@@ -157,14 +169,21 @@ function MoreRooms({ path }: { path: string }) {
     title = copyText('moreroutes.academy');
     description = copyText('moreroutes.learn.practise.and.join.hosted.sessions');
     content = <AcademyRoom key={`${p}:${url.search}`} pathname={p} search={url.search} route={academy} />;
-    // The signed-in course-team inbox is on its Volt template; a signed-out visitor gets the public Academy.
     if (academy.kind === 'messages' && !academy.conversationId && userId) volt = content;
   } else if (p === '/agents') {
     volt = <AgentsRoom paper={paper} />;
   } else if (p === '/agents/connect') {
-    volt = <AgentConnect />;
+    volt = (
+      <div className="agent-flow-room">
+        <AgentConnect />
+      </div>
+    );
   } else if (p === '/agents/new') {
-    volt = <NewAgent />;
+    volt = (
+      <div className="agent-flow-room">
+        <NewAgent />
+      </div>
+    );
   } else if (agentRunId(p)) {
     const runId = agentRunId(p)!;
     volt = <AgentRunPage key={runId} runId={runId} />;
@@ -179,9 +198,7 @@ function MoreRooms({ path }: { path: string }) {
   } else if (p === '/campaigns') {
     volt = <CampaignsRoom title={copyText('moreroutes.campaigns')} description={copyText('moreroutes.your.campaign.participation')} />;
   } else if (p === '/campaigns/mine') {
-    title = <campaignCatalogueCopy.Copy k="myCampaigns" />;
-    description = <campaignCatalogueCopy.Copy k="mineTitle" />;
-    content = <Campaigns initial="Mine" />;
+    volt = <CampaignsMineRoom title={campaignCatalogueCopy.t('myCampaigns')} description={campaignCatalogueCopy.t('mineTitle')} />;
   } else if (/^\/campaigns\/cmp_[A-Za-z0-9-]+$/.test(p)) {
     volt = <CampaignDetail key={p} campaignId={decodeURIComponent(p.slice('/campaigns/'.length))} />;
   } else if (p === '/campaigns/drops') {
@@ -191,9 +208,7 @@ function MoreRooms({ path }: { path: string }) {
     volt = <LaunchRoom paper={paper} />;
   } else if (p === '/uc/innovation/myorders') {
     room = 'launch';
-    title = copyText('moreroutes.my.launch.orders');
-    description = <launchCopy.Copy k="scope" />;
-    content = <Launch orders />;
+    volt = <LaunchMineRoom paper={paper} orders />;
   } else if (p === '/market') {
     room = 'market';
     volt = <MarketRoom />;
@@ -202,9 +217,7 @@ function MoreRooms({ path }: { path: string }) {
     volt = <MarketStrategyRoom />;
   } else if (p === '/market/mine') {
     room = 'market';
-    title = copyText('moreroutes.my.listings');
-    description = copyText('moreroutes.published.catalogue.terms.and.your.seller.workspace');
-    content = <Market key={p} mine strategy={false} />;
+    volt = <MarketMineRoom />;
   } else if (p === '/predict') {
     room = 'predict';
     volt = <PredictRoom />;
@@ -215,7 +228,6 @@ function MoreRooms({ path }: { path: string }) {
     room = 'token';
     title = copyText('moreroutes.token');
     description = copyText('moreroutes.exact.stake.records.access.and.governance');
-    // With a proposal saved for this account, /token opens on governance, which is not this room: the old room draws it.
     if (selectedFor(userId ?? null)) content = <Token />;
     else volt = <TokenRoom paper={paper} />;
   } else if (quant && 'bare' in quant && quant.bare) {
@@ -223,26 +235,41 @@ function MoreRooms({ path }: { path: string }) {
   } else if (quant) {
     ({ title, description, content } = quant);
   } else if (p === '/support/chat') {
-    volt = <SupportChatRoom />;
+    volt = (
+      <div className="support-room">
+        <SupportChatRoom />
+      </div>
+    );
   } else if (p === '/support' || p.startsWith('/support/')) {
-    // The support desk is drawn on its reading template, with its own title for each of its addresses.
-    volt = <Support path={p + url.search} />;
+    volt = (
+      <div className="support-room">
+        <Support path={p + url.search} />
+      </div>
+    );
   } else {
-    // A section or a record of one of the six rooms: /mining/workers, /market/:listingId and so on.
     const hit = matchMoreRoute(p);
     if (hit) {
       room = hit.route.room;
       const page = ROOM_PAGES[room];
       title = moreRoomRoutesCopy.t(hit.route.title);
       description = page.description();
-      if (hit.route.pattern === '/predict/settings') volt = <PredictSettingsRoom />;
+      if (hit.route.pattern === '/predict/positions') volt = <PredictPositionsRoom />;
+      else if (hit.route.pattern === '/predict/settings') volt = <PredictSettingsRoom />;
+      else if (hit.route.pattern === '/market/purchases') volt = <MarketPurchasesRoom />;
       else if (hit.route.pattern === '/launch/new') volt = <LaunchNewRoom paper={paper} />;
       else if (hit.route.pattern === '/launch/check') volt = <LaunchCheckRoom paper={paper} />;
       else if (hit.route.pattern === '/launch/requirements') volt = <LaunchRequirementsRoom paper={paper} />;
+      else if (hit.route.pattern === '/launch/mine') volt = <LaunchMineRoom paper={paper} />;
+      else if (hit.route.pattern === '/token/governance') volt = <TokenGovernanceRoom paper={paper} />;
       else if (hit.route.pattern === '/token/economy') volt = <TokenEconomyRoom paper={paper} />;
+      else if (hit.route.pattern === '/token/burn') volt = <TokenBurnRoom paper={paper} />;
+      else if (hit.route.pattern === '/mining/workers') volt = <MiningWorkersRoom paper={paper} />;
+      else if (hit.route.pattern === '/mining/shares') volt = <MiningSharesRoom paper={paper} />;
+      else if (hit.route.pattern === '/mining/rewards') volt = <MiningRewardsRoom paper={paper} />;
       else if (hit.route.pattern === '/mining/status') volt = <MiningStatusRoom paper={paper} />;
       else if (hit.route.pattern === '/mining/workers/:workerId')
         volt = <MiningWorkerRoom key={hit.id ?? 'invalid'} invalid={Boolean(hit.invalid)} paper={paper} />;
+      else if (hit.route.pattern === '/blueprint/crew') volt = <BlueprintCrewRoom path={path} />;
       else if (hit.route.pattern === '/blueprint/shared/:cardId') volt = <BlueprintSharedRoom path={path} paper={paper} />;
       else if (hit.route.kind === 'detail' && room === 'token')
         volt = <TokenProposalRoom key={hit.id ?? 'invalid'} proposalId={hit.invalid ? null : (hit.id ?? null)} paper={paper} />;
@@ -280,7 +307,6 @@ function MoreRooms({ path }: { path: string }) {
     content = wrap(content);
     if (volt) volt = wrap(volt);
   }
-  // The Team room is on its settings template: it draws its own title, so it is not put inside the old page.
   if (p === '/agents/team') return <AgentsTeam key={userId ?? 'anonymous'} />;
   if (volt) return <Fragment key={userId ?? 'anonymous'}>{volt}</Fragment>;
   return (
@@ -297,16 +323,13 @@ function MoreRooms({ path }: { path: string }) {
   );
 }
 
-/** The second segment of a room address: "workers" for /mining/workers. */
 const section = (path: string) => (path.split(/[?#]/)[0] ?? '').split('/')[2] ?? '';
-/** The tab each section's own address opens its room on, so /mining/workers is not the same page as /mining (Phantom 24 Oct). */
 export const SECTION_TABS: { launch: Record<string, LaunchTab>; token: Record<string, TokenTab>; mining: Record<string, MiningTab> } = {
   launch: { new: 'Journey', check: 'Check', requirements: 'Requirements', mine: 'Participation' },
   token: { governance: 'Governance', economy: 'Economy', burn: 'Burn' },
   mining: { workers: 'Workers', shares: 'Shares', rewards: 'Rewards', status: 'Status' },
 };
 
-/** The room each section opens inside, and the line under its title; a section shows its room until the slice that owns it fills it. */
 const ROOM_PAGES: Record<MoreRoomId, { href: string; description: () => ReactNode; content: (path: string, paper: boolean) => ReactNode }> =
   {
     predict: { href: '/predict', description: () => <predictionCatalogueCopy.Copy k="scope" />, content: () => <Prediction /> },

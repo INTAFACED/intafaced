@@ -1,21 +1,53 @@
-import { lazy, Suspense } from 'react';
-import { Loading } from '../shared/ui';
+import { Suspense } from 'react';
+import { lazyRoom } from '../shared/lazy-room';
+import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
+import { findRoom } from './navigation';
 
-const TradeRoutes = lazy(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
-const PayRoutes = lazy(() => import('../features/pay').then((module) => ({ default: module.PayRoutes })));
-const MoneyRoutes = lazy(() => import('../features/money/MoneyRoutes').then((module) => ({ default: module.MoneyRoutes })));
+const TradeRoutes = lazyRoom(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
+const PayRoutes = lazyRoom(() => import('../features/pay/PayRoutes').then((module) => ({ default: module.PayRoutes })));
+const MoneyRoutes = lazyRoom(() => import('../features/money/MoneyRoutes').then((module) => ({ default: module.MoneyRoutes })));
 export const preloadAccountRoutes = () => import('../features/account/AccountRoutes').then((module) => ({ default: module.AccountRoutes }));
-const AccountRoutes = lazy(preloadAccountRoutes);
-const MoreRoutes = lazy(() => import('../features/more/MoreRoutes').then((module) => ({ default: module.MoreRoutes })));
+const AccountRoutes = lazyRoom(preloadAccountRoutes);
+const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((module) => ({ default: module.MoreRoutes })));
+
+const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
-/**
- * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
- * are scoped to `.legacy-room` in `shared/styles.css`, so they cannot reach new screens.
- * `path` is the OLD route path plus query (for example `/exchange/BTC-USDT`), because the old views read it.
- */
+export function isBankRoom(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  if (pathname !== '/bank' && !pathname.startsWith('/bank/')) return false;
+  return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);
+}
+
+function isPayRoom(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  return pathname.startsWith('/pay/');
+}
+
+const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
+  '/bank/ramps',
+  '/bank/ramps/accounts',
+  '/bank/ramps/cash-out',
+  '/bank/ramps/new',
+  '/uc/recharge',
+  '/uc/withdraw',
+  '/uc/withdraw/address',
+  '/uc/withdraw/allowlist',
+  '/uc/withdraw/approvals',
+]);
+
+function roomFrame(area: LegacyArea, path: string): string {
+  const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
+  if (MONEY_DESK_PATHS.has(route)) return 'money-room';
+  if (isAlgoRoom(path)) return 'desk-room algo-room';
+  if (findRoom(route)?.kit === true) return 'desk-room';
+  if (area === 'money' && isBankRoom(path)) return 'bank-room';
+  if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';
+  return 'desk-room';
+}
+
 export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const { t } = appCopy.useCopy();
   const view =
@@ -31,16 +63,8 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
       <AccountRoutes path={path} />
     );
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
-      <Suspense
-        fallback={
-          <div data-testid="page" className="page">
-            <Loading room label={t('Opening room')} />
-          </div>
-        }
-      >
-        {view}
-      </Suspense>
+    <div className={roomFrame(area, path)}>
+      <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );
 }

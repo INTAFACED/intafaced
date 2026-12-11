@@ -1,9 +1,7 @@
-/** The rooms of the trade operator desk, in sub-nav order. One place so the nav, overview and tests agree. */
 export interface DeskRoom {
   readonly id: string;
   readonly href: string;
   readonly label: string;
-  /** What an operator does here, in one line. */
   readonly job: string;
 }
 
@@ -120,8 +118,8 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
   {
     id: 'adapters',
     href: '/trade-ops/adapters',
-    label: 'FIX and SBE',
-    job: 'FIX sessions, the CompID to account mapping and SBE consumers, from each adapter’s own status.',
+    label: 'SBE',
+    job: 'SBE consumers, from the adapter’s own status.',
   },
   { id: 'orders', href: '/trade-ops/orders', label: 'Orders', job: 'Open orders across accounts; open one; seeded or customer.' },
   { id: 'positions', href: '/trade-ops/positions', label: 'Positions', job: 'Look up positions and their margin state.' },

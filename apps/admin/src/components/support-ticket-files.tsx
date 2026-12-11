@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import type { RefusalView } from '@/lib/refusal-copy';
 import { SCAN_LABEL, SCAN_NOTE, addedByLabel, canOpen, sizeLabel } from '@/lib/support/files';
@@ -9,17 +10,7 @@ import type { TicketFilesView } from '@/lib/support/files-server';
 import { shortId } from '@/lib/desk/desk-model';
 import { Failed } from './support-action-parts';
 
-/**
- * FILES ON THE TICKET — what the customer attached, each with its scan state.
- *
- * Only a clean file has a download button; a file still being scanned or blocked shows why it has none. The download is
- * a real file (never opened in the console), and svc-support serves it only on a ticket assigned to the operator. The
- * assigned operator can also add a file: it belongs to the customer's request and they see it like a comment, so the panel
- * says so beside the control and marks each row with who added it. Size, type and count are the owner's settings, enforced by
- * svc-support; a refusal says which.
- */
-
-export interface TicketFilesViewProps {
+interface TicketFilesViewProps {
   readonly view: TicketFilesView | null;
   readonly loading: boolean;
   readonly busyId: string | null;
@@ -30,7 +21,7 @@ export interface TicketFilesViewProps {
   readonly onRefresh: () => void;
 }
 
-export function TicketFilesPanelView(p: TicketFilesViewProps) {
+function TicketFilesPanelView(p: TicketFilesViewProps) {
   return (
     <section className="dk-stack" aria-label="Files on this ticket" data-testid="ticket-files">
       <h3>Files</h3>
@@ -144,12 +135,10 @@ export function TicketFiles({ ticketId }: { ticketId: string }) {
     }
   }, [ticketId]);
 
-  useEffect(() => {
-    void load();
-    return () => {
-      seq.current += 1;
-    };
-  }, [load]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (seq.current += 1));
+    return load();
+  }, `support-files:${ticketId}`);
 
   async function download(fileId: string) {
     if (busyId !== null) return;
@@ -160,7 +149,6 @@ export function TicketFiles({ ticketId }: { ticketId: string }) {
       if (got.ok) saveBlob(got.blob, fileId);
       else {
         setRefusal(got.refusal);
-        // A file that was still being scanned may have changed state; show what is true.
         await load();
       }
     } finally {
@@ -175,7 +163,6 @@ export function TicketFiles({ ticketId }: { ticketId: string }) {
     try {
       const got = await uploadFile(ticketId, file);
       if (!got.ok) setRefusal(got.refusal);
-      // Either way show what svc-support holds now, never a guess at the new row.
       await load();
     } finally {
       setUploading(false);

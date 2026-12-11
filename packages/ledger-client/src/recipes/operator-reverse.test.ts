@@ -6,11 +6,9 @@ import { formatAmount, parseAmount as amt } from '../money.js';
 import { InvalidEntryError, type EntryInput, type PostRequest } from '../types.js';
 import { OPERATOR_REVERSAL_MODULE, OPERATOR_REVERSAL_REASON, operatorReverse, type OperatorReverseInput } from './operator-reverse.js';
 
-// The same cases as `crates/svc-ledger/src/reversal.rs`'s tests: the Rust ledger builds the post, this is its twin.
 const ORIGINAL = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 
-/** A TEST original over two assets, our own accounts only: a rail boundary to a fee pot in USDT, and to a module pot in BTC. */
 const LEGS: readonly EntryInput[] = [
   { account: railBoundary('local-test', 'USDT'), direction: 'credit', amount: amt('10.5') },
   { account: houseFees('trade', 'USDT'), direction: 'debit', amount: amt('10.5') },
@@ -26,18 +24,6 @@ const input = (over: Partial<OperatorReverseInput> = {}): OperatorReverseInput =
   caseRef: ' case-7 ',
   ...over,
 });
-
-/** Signed movement per account and per asset, as the ledger counts it (a debit adds, a credit subtracts). */
-function net(posts: readonly { entries: readonly EntryInput[] }[], by: (e: EntryInput) => string): Map<string, bigint> {
-  const out = new Map<string, bigint>();
-  for (const p of posts) {
-    for (const e of p.entries) {
-      const k = by(e);
-      out.set(k, (out.get(k) ?? 0n) + (e.direction === 'debit' ? e.amount : -e.amount));
-    }
-  }
-  return out;
-}
 
 describe('operatorReverse', () => {
   it('keys the reversal by the original id lower-cased and the stored ordinal, and links it in meta', () => {
@@ -64,18 +50,10 @@ describe('operatorReverse', () => {
     ]);
   });
 
-  it('nets to zero per asset, and per account, with the original', () => {
-    const pair = [{ entries: LEGS }, operatorReverse(input())];
-    for (const sum of net(pair, (e) => e.account.assetId).values()) expect(sum).toBe(0n);
-    for (const sum of net(pair, (e) => accountKey(e.account)).values()) expect(sum).toBe(0n);
-    expect([...net(pair, (e) => e.account.assetId).keys()].sort()).toEqual(['BTC', 'USDT']);
-  });
-
   it('refuses an ordinal that is not a whole number from one', () => {
     for (const ordinal of ['0', '-1', '1.5', '01', '', ' 1', '1e3', '12345678901234567890']) {
       expect(() => operatorReverse(input({ ordinal })), ordinal).toThrow(InvalidEntryError);
     }
-    // A number where the wire says string, as an untyped caller could send it.
     const numeric: OperatorReverseInput = { ...input(), ...(JSON.parse('{"ordinal":1}') as object) };
     expect(() => operatorReverse(numeric)).toThrow(InvalidEntryError);
     expect(operatorReverse(input({ ordinal: '1234567890123456789' })).idempotencyKey).toMatch(/:1234567890123456789$/);

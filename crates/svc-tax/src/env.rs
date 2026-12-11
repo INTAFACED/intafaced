@@ -1,16 +1,10 @@
-//! svc-tax's environment (`env.ts`): `baseEnvSchema`, `otelEnvSchema`, `httpEnvSchema`,
-//! `edgeEnvSchema`, `internalServiceEnvSchema` and `s2sEnvSchema` from `@intafaced/config` (the kit's slices,
-//! `service_kit::env`), merged with svc-tax's own fields, loaded by `loadEnv` (which first refuses development material
-//! in production posture). Same defaults, same blank-as-absent fields, same refusals; every problem is listed at once.
-
 use std::collections::BTreeMap;
 
-pub use service_kit::env::{EnvError, js_number};
+pub use service_kit::env::EnvError;
 use service_kit::env::{Fields, ServiceName, coerce_int, one_of, url_field};
 
 pub const TAX_DATABASE_POOL_MAX_UNSET: &str = "tax.database_pool_max_unset";
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaxEnv {
     pub node_env: String,
@@ -42,15 +36,13 @@ pub struct TaxEnv {
     pub tax_deposit_basis: Option<String>,
     pub database_url: Option<String>,
     pub database_pool_max: Option<i64>,
-    /// The whole process environment, for the jurisdiction guard's switches and lists.
     pub raw: BTreeMap<String, String>,
 }
 
-/// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<TaxEnv, EnvError> {
     crate::posture::assert_production_posture(source)?;
+    crate::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
-    // svc-tax's own SERVICE_NAME replaces the base one in its place: any string, default svc-tax.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-tax"));
     let otel = service_kit::env::otel(&mut f);
     let http = service_kit::env::http(&mut f, 4020);
@@ -154,7 +146,6 @@ mod tests {
 
     const URL: &str = "postgres://svc_tax:svc_tax@127.0.0.1:55432/intafaced_test";
 
-    // pool-max.test.ts
     #[test]
     fn a_blank_size_with_a_database_refuses_and_does_not_invent_one() {
         for pool in [Some(""), Some("   "), None] {
@@ -239,5 +230,26 @@ mod tests {
             load(&env(&[("HTTP_PORT", "")])).is_err(),
             "Number('') is 0, not positive"
         );
+    }
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(
+                    err.message
+                        .contains(crate::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE)
+                );
+            }
+        }
     }
 }

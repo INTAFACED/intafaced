@@ -10,29 +10,21 @@ import { positionPath } from '../liquidity/Positions';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
 import { useWallet } from './WalletProvider';
 
-/** The rooms each kind of position links to. */
-export const LEND_ROOM = '/dex/lend';
-export const VENUE_ROOM = '/dex/venue';
+const LEND_ROOM = '/dex/lend';
+const VENUE_ROOM = '/dex/venue';
 
 type Item = { key: string; kind: 'pool' | 'lending' | 'venue'; line: string; href: string | null };
 
 const nonZero = (decimal: string) => /[1-9]/.test(decimal);
-/** A share of the pool in basis points, from the share counts (bigint), rounded down. */
 const shareBps = (shares: string, totalSupply: string) =>
   BigInt(totalSupply) === 0n ? 0 : Number((BigInt(shares) * 10_000n) / BigInt(totalSupply));
 
-/** A source still loading, refused, or read; refused sources are named, never shown as "no position". */
 function settle<T>(resource: Resource<T>): { state: 'loading' } | { state: 'failed'; reason: string } | { state: 'ready'; data: T } {
   if (resource.status === 'loading') return { state: 'loading' };
   if (resource.status === 'failed') return { state: 'failed', reason: resource.failure.message };
   return { state: 'ready', data: resource.data };
 }
 
-/**
- * The wallet's positions dashboard (D-portfolio-wallet-04, J-dex-protocol-06 #4): its pool shares, its lending collateral
- * and debt, and its trading venue balances, in one list, each linking to its own room. Each is read from its own contract
- * through svc-protocol at the latest block; nothing here is held by INTAFACED, and nothing here signs.
- */
 export function WalletPositions() {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);

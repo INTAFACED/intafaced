@@ -15,11 +15,8 @@ import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 import { MemoryConvertQuoteStore, VenueConverts, convertKey, presentConvertQuote } from './venue-convert.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
-/**
- * J-cex-spot-11 on the launch money model: a conversion is one venue order the person's wallet signs. Against the TEST
- * venue simulator over loopback HTTP, the door's in-memory action store and the in-memory ledger. TEST amounts only.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111e1';
 const principal = {
@@ -74,6 +71,7 @@ function desk(opts: { now?: () => Date; windowMs?: number | null; enabled?: bool
     stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
     builder: BUILDER,
     slippageCapBps: 50,
+    closeSlippageBps: 1000,
     spreadLimitBps: 100,
     now,
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
@@ -107,7 +105,6 @@ describe('venue Convert: a quote holds nothing', () => {
     const best = (await sim.bestPrices('BTC-USDC')).value.ask!;
     expect(q).toMatchObject({ side: 'buy', market: 'BTC-USDC', from: 'USDC', to: 'BTC', builderFee: { kind: 'none', reason: 'buy' } });
     expect(q.bestPrice.price).toBe(best);
-    // 50 bps over the best ask, rounded up to the tick: the worst price the IOC order fills at.
     expect(q.limitPrice).toBeGreaterThan(best);
     expect(q.limitPrice).toBeLessThanOrEqual(
       (best * 10_050n) / 10_000n + (await sim.markets(null)).value.find((m) => m.symbol === 'BTC-USDC')!.tickSize,
@@ -168,10 +165,8 @@ describe('venue Convert: accepting signs one swap', () => {
     expect((await ordersWithId(cloid))?.status).toBe('filled');
     const fills = await fillsOf(cloid);
     expect(fills.length).toBeGreaterThan(0);
-    // At the limit price or better, and never more than the spend.
     for (const f of fills) expect(f.price).toBeLessThanOrEqual(q.limitPrice);
     expect(fills.reduce((s, f) => s + mul(f.price, f.amount), 0n)).toBeLessThanOrEqual(a('100'));
-    // Accepting again after it filled is still the one action, never a second order.
     const later = await converts.accept(door, principal, { owner, quoteId: q.quoteId });
     expect(later).toMatchObject({ reused: true, signed: true });
     expect(await fillsOf(cloid)).toHaveLength(fills.length);
@@ -214,7 +209,6 @@ describe('venue Convert: accepting signs one swap', () => {
     } finally {
       await switches({ loseAnswers: 0 });
     }
-    // Check again: the same quote accepted again is the signed action; reading by its key finds the one venue order.
     const check = await converts.accept(door, principal, { owner, quoteId: q.quoteId });
     expect(check).toMatchObject({ reused: true, signed: true });
     const read = await door.orderByKey(principal, prepared.actionKey);
@@ -261,6 +255,47 @@ describe('venue Convert: accepting signs one swap', () => {
     const history = await converts.history(door, principal, owner);
     expect(history.conversions.find((c) => c.actionKey === first.actionKey)).toMatchObject({ kind: 'limit', state: 'resting' });
   });
+
+  it("on a venue whose trades a session key signs, a quote's swap and a limit convert are prepared for the person's session key, which signs them", async () => {
+    const { door, converts } = desk();
+    const session = privateKeyToAccount(keccak256(toHex(`intafaced TEST convert session ${nextKey()}`)));
+    const agent = session.address.toLowerCase();
+    const approve = await door.prepare(principal, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null },
+      actionKey: `agent-approve:${USER}:${nextKey()}`,
+    });
+    expect((await door.submit(principal, approve.actionKey, await sign(approve.prepared))).outcome).toMatchObject({ accepted: true });
+    const bySession = async (prepared: PreparedVenueAction) => {
+      const t = prepared.typedData as TestVenueTypedData;
+      const signature = await session.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      return { digest: prepared.digest, signature, signedBy: agent };
+    };
+    const signer = { role: 'agent', address: agent } as const;
+
+    const q = await converts.quote(door, principal, { owner, from: 'USDC', to: 'BTC', amount: a('100'), quoteKey: nextKey() });
+    const swap = await converts.accept(door, principal, { owner, quoteId: q.quoteId, signer });
+    expect(swap.prepared.signer).toEqual(signer);
+    const swapped = await converts.submit(door, principal, { actionKey: swap.actionKey, signature: await bySession(swap.prepared) });
+    expect(swapped.outcome).toMatchObject({ definite: true, accepted: true });
+
+    const ask = { owner, from: 'USDC', to: 'BTC', amount: a('100'), price: a('30000'), limitKey: `limit-${nextKey()}`, signer };
+    const limit = await converts.limit(door, principal, ask);
+    expect(limit.prepared.signer).toEqual(signer);
+    const rested = await converts.submit(door, principal, { actionKey: limit.actionKey, signature: await bySession(limit.prepared) });
+    expect(rested.outcome).toMatchObject({ definite: true, accepted: true });
+
+    const q2 = await converts.quote(door, principal, { owner, from: 'USDC', to: 'BTC', amount: a('100'), quoteKey: nextKey() });
+    expect((await converts.accept(door, principal, { owner, quoteId: q2.quoteId })).prepared.signer).toEqual({
+      role: 'owner',
+      address: owner,
+    });
+    const q3 = await converts.quote(door, principal, { owner, from: 'USDC', to: 'BTC', amount: a('100'), quoteKey: nextKey() });
+    await expect(
+      converts.accept(door, principal, { owner, quoteId: q3.quoteId, signer: { role: 'builder', address: agent } as never }),
+    ).rejects.toMatchObject({ code: 'trade.venue_request_invalid', status: 400 });
+  });
 });
 
 describe('venue Convert: the money invariant', () => {
@@ -273,7 +308,7 @@ describe('venue Convert: the money invariant', () => {
       actionKey: `approve-builder:${USER}:convert`,
     });
     await door.submit(principal, approve.actionKey, await sign(approve.prepared));
-    const ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+    const ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
     const feeStore = new InMemoryBuilderFeeStore(() => [{ userId: USER, account, since: start }]);
     const poster = () =>
       postBuilderFees({
@@ -307,7 +342,6 @@ describe('venue Convert: the money invariant', () => {
     expect(ledger.journal()).toHaveLength(fills.length);
     expect((await ledger.balance(houseFees('builder', 'USDC'))).amount).toBe(fills.reduce((s, f) => s + f.builderFee, 0n));
 
-    // Recent conversions: the two accepted conversions with the venue's paid and received amounts, newest first.
     const { conversions } = await converts.history(door, principal, owner);
     const sale = conversions.find((c) => c.venueClientOrderId === sold)!;
     expect(sale).toMatchObject({ kind: 'instant', state: 'filled', from: 'BTC', to: 'USDC' });

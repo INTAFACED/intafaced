@@ -1,7 +1,3 @@
-/**
- * Saved strategies are per account. On main, studio.list() is one shared book,
- * so user B receives user A's source. These assertions fail there.
- */
 import { strategyMetadata } from '@intafaced/contracts/quant-call-schemas';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -155,13 +151,10 @@ describe('saved strategies are per account', () => {
 
   it('requires an allow-listed service and an explicit account; no unscoped list', async () => {
     expect(STUDIO_SERVICE_ALLOWLIST).toEqual([]);
-    const index = readFileSync(join(HERE, '../index.ts'), 'utf8');
-    expect(index).not.toContain('studioServiceAllowlist');
     const routerSrc = ['../router.ts', ...readdirSync(join(HERE, '../routes')).map((name) => join('../routes', name))]
       .map((rel) => readFileSync(join(HERE, rel), 'utf8'))
       .join('\n');
     expect(routerSrc).not.toMatch(/studio\.list\(\)/);
-    // The list's metadata (now its record's schema in contracts) carries neither the source nor the blocks.
     expect(Object.keys(strategyMetadata.shape)).not.toContain('source');
     expect(Object.keys(strategyMetadata.shape)).not.toContain('blocks');
     expect(Object.keys(strategyMetadata.shape)).toContain('id');

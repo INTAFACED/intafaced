@@ -5,8 +5,7 @@ import { assertVotingType, type VotingType } from './ballot-tally.js';
 import { sealFromRow, sealSnapshot } from './governance-vote.js';
 import { TokenError, type ProposalKind, type ProposalRecord, type ProposalStatus } from './token-service.js';
 
-/** The only governance space. Further spaces are not this slice. */
-export const GOVERNANCE_SPACE_ID = 'ifc';
+const GOVERNANCE_SPACE_ID = 'ifc';
 
 const HANDLE_MAX = 200;
 
@@ -135,8 +134,7 @@ function gateFromParts(input: {
   };
 }
 
-/** Env is used only when the stored row has not been published. Blank is unset. */
-export function proposerGateFromEnv(env: {
+function proposerGateFromEnv(env: {
   TOKEN_PROPOSER_RULE?: string;
   TOKEN_PROPOSAL_LIMIT?: string;
 }): { ok: true; gate: ProposerGate } | { ok: false; code: 'token.proposer_rule_unset' | 'token.proposal_limit_unset' } {
@@ -213,10 +211,7 @@ async function loadGate(
   return proposerGateFromEnv(process.env);
 }
 
-export function decideProposer(
-  gate: ProposerGate,
-  input: { userId: string; staked: Amount; asAdmin: boolean; existing: number },
-): ProposalAccess {
+function decideProposer(gate: ProposerGate, input: { userId: string; staked: Amount; asAdmin: boolean; existing: number }): ProposalAccess {
   const minStake = gate.kind === 'stake' && gate.minStake != null ? formatAmount(gate.minStake) : null;
   if (!input.asAdmin) {
     if (gate.kind === 'stake') {
@@ -319,14 +314,14 @@ const COUNTS_JOIN = `
   ) c ON c.proposal_id = p.id
 `;
 
-export function proposalSearchPattern(q: string | undefined): string | null {
+function proposalSearchPattern(q: string | undefined): string | null {
   if (q === undefined) return null;
   const trimmed = q.trim();
   if (trimmed === '') return null;
   return `%${trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-export function normalizeProposalTitle(title: string | undefined): string | null {
+function normalizeProposalTitle(title: string | undefined): string | null {
   if (title === undefined) return null;
   const trimmed = title.trim();
   if (trimmed === '') throw new TokenError('Proposal title is empty', 'token.proposal_title_invalid');
@@ -456,6 +451,7 @@ export async function editGovernanceDraft(
   input: {
     proposalId: string;
     authorId: string;
+    asAdmin?: boolean;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;
@@ -479,7 +475,8 @@ export async function editGovernanceDraft(
       `;
       const row = rows[0];
       if (!row) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
-      if (row.author_id !== input.authorId) throw new TokenError('You do not have access to this', 'token.proposal_not_allowed');
+      if (row.author_id !== input.authorId && input.asAdmin !== true)
+        throw new TokenError('You do not have access to this', 'token.proposal_not_allowed');
       if (row.status !== 'draft') throw new TokenError('That proposal can no longer be edited', 'token.proposal_not_editable');
 
       const nextTitle = title === undefined ? (row.title ?? null) : title;
@@ -520,6 +517,10 @@ export async function editGovernanceDraft(
       if (!saved) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
       const loaded = await loadProposalRow(tx, saved.id);
       if (!loaded) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
+      await tx`
+        INSERT INTO token.proposal_edits (proposal_id, revision, editor_id)
+        VALUES (${loaded.id}, ${loaded.revision}, ${input.authorId})
+      `;
       return loaded;
     },
     { isolation: 'read committed', maxAttempts: 5 },
@@ -533,27 +534,15 @@ export async function insertGovernanceProposal(
     body: Record<string, unknown>;
     authorId: string;
     asAdmin: boolean;
-    /** The voting window, decided after the proposer rule passes (a blank setting refuses only an allowed author). */
     window: (tx: Queryable) => Promise<{ opensAt: Date; closesAt: Date }>;
     now: Date;
     handle?: string;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;
-    /**
-     * Author's active stake, read on this transaction after the author lock.
-     * `unstake` locks the same `token.stakes` rows. A total from before the
-     * lock is not this figure.
-     */
     lockedStake: (tx: Queryable) => Promise<Amount>;
-    /** `basic` unless the author picks another type (MC-token-03). */
     votingType: VotingType;
-    /** Normalised choice list; null on `basic`. */
     choices: string[] | null;
-    /**
-     * Every account's active stake, locked and checked against its ledger pot
-     * on this transaction. Stored as the proposal's voting power.
-     */
     snapshot: (tx: Queryable) => Promise<ReadonlyMap<string, Amount>>;
   },
 ): Promise<ProposalRecord> {
@@ -620,8 +609,6 @@ export async function insertGovernanceProposal(
       `;
       const saved = inserted[0];
       if (!saved) throw new TokenError('Proposal could not be stored', 'token.proposal_not_found');
-      // Voting power is fixed here, in the same transaction as the proposal:
-      // a crash leaves neither, and stake moved later cannot change it.
       await sealSnapshot(tx, { proposalId: saved.id, takenAt: saved.created_at, byUser: await input.snapshot(tx) });
       const card = await loadProposalRow(tx, saved.id);
       if (!card) throw new TokenError('Proposal could not be reloaded', 'token.proposal_not_found');

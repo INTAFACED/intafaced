@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -21,13 +22,6 @@ import { DistributionService, READ_GRACE_MS, distributionKeyOf, splitPool } from
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { ageDistributionRun } from './test-age-door.js';
 import type { EquitySource } from './venue-equity.js';
-
-/**
- * Airdrop distributions (J-campaigns-13 #1 to #3, CM-airdrop-campaigns-01) against real Postgres and the in-memory
- * reference ledger with the custodial layer off. Every run test ends with the invariant: the shares sum exactly to the
- * pool (or to nothing when no equity counted), each share is one reward intent under its business key, owed once in the
- * ledger for exactly its amount, and no account excluded or held out is owed anything.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -56,7 +50,6 @@ const EVE = '00000000-0000-4000-8000-0000000000e5';
 const FUNDER = '00000000-0000-4000-8000-0000000000f6';
 const MIN = 60_000;
 const HOUR = 3_600_000;
-/** USDC on the TEST chain: 6 decimals. */
 const PAY_DECIMALS = 6;
 
 const participants = {
@@ -87,10 +80,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
 let book: MemoryLedger;
 let saga: PayoutSaga;
 let campaigns: CampaignService;
-/** Each account's equity as the venue would answer, or `unread`, or `throw` (the process dies mid-read). */
 let equities: Map<string, string | 'unread' | 'throw'>;
 let reads: string[];
-/** Null: real time. */
 let clock: number | null;
 let distributions: DistributionService;
 
@@ -109,7 +100,7 @@ beforeEach(async () => {
   await db.sql`TRUNCATE campaigns.campaigns, campaigns.participations, campaigns.reward_intents, campaigns.redemption_attempts,
     campaigns.distribution_runs, campaigns.distribution_standings, campaigns.audit_log CASCADE`;
   book = new MemoryLedger();
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       return book.post(request);
@@ -126,7 +117,7 @@ beforeEach(async () => {
   await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
   saga = new PayoutSaga({
     sql: db.sql,
-    ledger,
+    ledger: campaignsLedgerOver(ledger),
     reconcileAfterSeconds: 0,
     rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
   });
@@ -151,7 +142,6 @@ async function live(over: Partial<CampaignDefinitionInput> = {}) {
   return c;
 }
 
-/** Joins each account, then moves the clock past the snapshot. */
 async function joinedThenSnapshot(campaignId: string, accounts: readonly string[]) {
   for (const accountId of accounts) await campaigns.join({ campaignId, accountId });
   clock = Date.now() + 6 * MIN;
@@ -162,7 +152,6 @@ const intents = async (campaignId: string) =>
     SELECT reward_key, account_id, amount::text AS amount, state, period FROM campaigns.reward_intents
     WHERE campaign_id = ${campaignId} ORDER BY reward_key`;
 
-/** The invariant (see the file's comment). */
 async function reconciles(campaignId: string) {
   const [run] = await db!.sql<{ pool: string; shares_total: string; total_equity: string; state: string }[]>`
     SELECT pool::text AS pool, shares_total::text AS shares_total, total_equity::text AS total_equity, state
@@ -288,7 +277,6 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
       sharesTotal: '0.05',
     });
     const owed = await intents(c.id);
-    // 0.05 in three equal parts, to the cent's ten-thousandth the TEST chain pays in; the extra unit to the lowest id.
     expect(owed.map((r) => [r.account_id, r.amount])).toEqual([
       [ANN, '0.016667000000000000'],
       [BEN, '0.016667000000000000'],
@@ -306,6 +294,16 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     });
     expect(await mine(DAN)).toMatchObject({ standing: 'excluded_negative', equity: '-25.5', share: null, rewardKey: null });
     expect(await mine(EVE)).toMatchObject({ standing: 'counted', equity: '0', share: '0', rewardKey: null, state: null });
+  });
+
+  it('the tick runs an airdrop activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    equities.set(ANN, '100');
+    await joinedThenSnapshot(c.id, [ANN]);
+    await distributions.tick();
+    expect((await intents(c.id)).map((r) => [r.account_id, r.amount])).toEqual([[ANN, '0.050000000000000000']]);
+    await reconciles(c.id);
   });
 
   it('leaves out an account that joined after the snapshot', async () => {
@@ -329,12 +327,10 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     await joinedThenSnapshot(c.id, [ANN, BEN, CAT]);
     expect(await distributions.run(c.id)).toMatchObject({ state: 'reading', heldOut: 1, counted: 2, sharesTotal: null });
     expect(await intents(c.id)).toEqual([]);
-    // Within the wait it is read again; still unread.
     await distributions.tick();
     expect(reads.filter((r) => r === BEN)).toHaveLength(2);
     expect(reads.filter((r) => r === ANN)).toHaveLength(1);
     expect((await distributions.mine({ accountId: BEN, kind: 'airdrop' })).records[0]).toMatchObject({ standing: 'waiting' });
-    // Past the wait: held out, named, out of the total; the others share the whole pool.
     clock = Date.now() + 6 * MIN + READ_GRACE_MS + 1_000;
     expect(await distributions.run(c.id)).toMatchObject({ state: 'owed', heldOut: 1, counted: 2, totalEquity: '40', sharesTotal: '0.05' });
     expect((await intents(c.id)).map((r) => [r.account_id, r.amount])).toEqual([
@@ -360,7 +356,6 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     const reading = await distributions.plan(c.id);
     expect(reading.state).toBe('reading');
     expect(reading.accounts.find((a) => a.accountId === BEN)).toMatchObject({ standing: 'waiting', reason: 'trade.venue.venue_down' });
-    // Within the wait it stays waiting; the run, aged past the wait through the TEST age door, holds it out on the next run.
     expect(await distributions.run(c.id)).toMatchObject({ state: 'reading' });
     expect(await ageDistributionRun(db!.sql)(c.id, READ_GRACE_MS + 1_000)).toMatchObject({ state: 'reading' });
     expect(await distributions.run(c.id)).toMatchObject({ state: 'owed', heldOut: 1, excludedNegative: 1, sharesTotal: '0.05' });
@@ -371,7 +366,6 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     expect(by(CAT)).toMatchObject({ standing: 'counted', equity: '10', share: '0.0125' });
     expect(by(DAN)).toMatchObject({ standing: 'excluded_negative', equity: '-4', share: null, rewardKey: null });
     expect(by(BEN)).toMatchObject({ standing: 'held_out', equity: null, reason: 'trade.venue.venue_down', share: null, rewardKey: null });
-    // An owed run is decided: the age door no longer moves it.
     expect(await ageDistributionRun(db!.sql)(c.id, 1_000)).toBeNull();
     await reconciles(c.id);
   });
@@ -397,7 +391,6 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     await expect(distributions.run(c.id)).rejects.toThrow('TEST: the process stopped here');
     expect(await intents(c.id)).toEqual([]);
     equities.set(BEN, '1');
-    // The next pass resumes: ANN is not read again.
     await distributions.tick();
     expect(reads.filter((r) => r === ANN)).toHaveLength(1);
     const first = await intents(c.id);
@@ -406,7 +399,6 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
       [BEN, '0.010000000000000000'],
       [CAT, '0.030000000000000000'],
     ]);
-    // Run again, by the tick and by an operator, and at the same time: nothing more is written or owed.
     await Promise.all([distributions.tick(), distributions.run(c.id, { actor: A, reason: 'TEST re-run' }), distributions.run(c.id)]);
     expect(await intents(c.id)).toEqual(first);
     expect(reads).toHaveLength(4);
@@ -420,7 +412,6 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     const c = await live();
     equities.set(ANN, '1');
     await joinedThenSnapshot(c.id, [ANN]);
-    // The run with no saga: the share is written and the run owed, but nothing reached the ledger.
     const stopped = new DistributionService({ sql: db!.sql, saga: null, equity, payDecimals: PAY_DECIMALS, now: () => new Date(clock!) });
     expect(await stopped.run(c.id)).toMatchObject({ state: 'owed' });
     expect((await intents(c.id)).map((r) => r.state)).toEqual(['qualified']);

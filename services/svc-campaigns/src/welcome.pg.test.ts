@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,12 +12,6 @@ import { CampaignsError } from './codes.js';
 import { PayoutSaga } from './payouts.js';
 import { TaskService, firstCountingDeposit, rewardKeyOf, welcomePeriodOf } from './tasks.js';
 import type { VenueDepositRead, VenueDepositSource } from './venue-deposits.js';
-
-/**
- * The welcome checklist against real Postgres and the in-memory reference ledger (CM-rewards-hub-03, J-campaigns-04).
- * Every money test ends with the invariant: what the posted welcome intents say was paid is exactly what the customers
- * hold, the pot paid exactly that, and every ledger key is a reward intent's own.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -100,7 +95,6 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDT', limit: '100' },
-  // TEST limits: wide enough that only a test about limits meets them.
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
   tasks: WELCOME,
   ...over,
@@ -136,7 +130,6 @@ const signUp = (userId: string, at = ago(60_000)) => tasks.onSignUp({ userId, ev
 const happen = (userId: string, event: 'identity.verified' | 'pay.deposit' | 'trade.fill', at = now().toISOString(), eventId?: string) =>
   tasks.onWelcomeEvent({ userId, event, eventId: eventId ?? `${event}-${(events += 1)}`, at });
 
-/** The reward pot, funded from earned trade fees as svc-campaigns funds it. */
 async function fundPot(amount: string) {
   await book.post(
     recipes.deposit({ userId: FUNDER, assetId: 'USDT', amount: parseAmount(amount), rail: 'test', railRef: `fees-${amount}` }),
@@ -185,7 +178,7 @@ if (!db) {
       ]);
       book = new MemoryLedger();
       clock = null;
-      const saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      const saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -202,7 +195,6 @@ if (!db) {
       const blank = await s.create({ definition: definition({ tasks: { ...WELCOME, welcomeWindowSeconds: null } }), actor: A });
       expect((await s.validate({ id: blank.id })).missing.map((m) => m.code)).toEqual(['campaigns.window_unset']);
       expect(await code(s.transition({ id: blank.id, action: 'submit', revision: 1, actor: A }))).toBe('campaigns.window_unset');
-      // A welcome campaign has no campaign-wide reward: each task carries its own, and a blank one does not stop it.
       const steps = WELCOME.steps.map((step, i) => (i === 1 ? { ...step, reward: null } : step));
       const c = await live({ tasks: { ...WELCOME, steps } });
       expect(c.state).toBe('active');
@@ -228,7 +220,6 @@ if (!db) {
       expect(await code(s.create({ definition: definition({ tasks: market }), actor: A }))).toBe('campaigns.tasks_invalid');
       const task = definition({ type: 'task', reward: { asset: 'USDT', amount: '1' }, tasks: { ...WELCOME, claimWindowSeconds: 60 } });
       expect(await code(s.create({ definition: task, actor: A }))).toBe('campaigns.tasks_invalid');
-      // A welcome campaign is listed in the catalogue, and is not joined: it applies from sign-up.
       const c = await live();
       expect((await s.catalogue(ME)).campaigns.map((x) => x.id)).toContain(c.id);
       expect(await code(s.join({ campaignId: c.id, accountId: ME }))).toBe('campaign.type_locked');
@@ -265,7 +256,6 @@ if (!db) {
       expect(await db.sql`SELECT event_id FROM campaigns.welcome_events WHERE account_id = ${ME}`).toEqual([
         { event_id: 'kyc.approved:me:basic' },
       ]);
-      // A fill is no deposit: only a crypto deposit credited ticks the deposit task.
       await happen(ME, 'trade.fill');
       expect((await tasks.welcomeChecklist({ accountId: ME })).tasks.map((t) => t.state)).toEqual(['done', 'open', 'done']);
       expect(await code(tasks.welcomeClaim({ accountId: ME, event: 'pay.deposit' }))).toBe('campaigns.tasks_incomplete');
@@ -290,10 +280,8 @@ if (!db) {
       for (const e of ['identity.verified', 'pay.deposit'] as const) await happen(YOU, e);
       expect((await tasks.welcomeClaim({ accountId: ME, event: 'identity.verified' })).created).toBe(true);
       expect((await tasks.welcomeClaim({ accountId: ME, event: 'pay.deposit' })).created).toBe(true);
-      // My third reward in the period passes my limit; nothing is written for it.
       expect(await code(tasks.welcomeClaim({ accountId: ME, event: 'trade.fill' }))).toBe('campaigns.customer_limit_reached');
       expect((await tasks.welcomeClaim({ accountId: YOU, event: 'identity.verified' })).created).toBe(true);
-      // Three rewards given in all: the campaign's total.
       expect(await code(tasks.welcomeClaim({ accountId: YOU, event: 'pay.deposit' }))).toBe('campaigns.redemption_limit_reached');
       const [{ n }] = (await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.reward_intents`) as unknown as [
         { n: number },
@@ -309,7 +297,6 @@ if (!db) {
       for (const e of ['identity.verified', 'pay.deposit'] as const) await happen(ME, e);
       people.set(ME, person(ME, { status: 'frozen' }));
       expect((await tasks.welcomeClaim({ accountId: ME, event: 'identity.verified' })).reward.state).toBe('withheld');
-      // Withheld two days ago; active again now, it qualifies and fills today's one reward.
       await db.sql`UPDATE campaigns.reward_intents SET created_at = now() - interval '2 days'`;
       people.set(ME, person(ME));
       expect((await tasks.welcomeClaim({ accountId: ME, event: 'identity.verified' })).reward.state).toBe('posted');
@@ -332,7 +319,6 @@ if (!db) {
         const again = await tasks.welcomeClaim({ accountId: ME, event: e });
         expect(again).toMatchObject({ created: false, reward: { rewardKey: first.reward.rewardKey, ledgerTxId: first.reward.ledgerTxId } });
       }
-      // Two claims at once: one intent and one posting.
       const both = await Promise.all([
         tasks.welcomeClaim({ accountId: YOU, event: 'trade.fill' }),
         tasks.welcomeClaim({ accountId: YOU, event: 'trade.fill' }),
@@ -373,7 +359,6 @@ if (!db) {
       const held = await tasks.welcomeClaim({ accountId: ME, event: 'trade.fill' });
       expect(held.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
       expect(await free(ME)).toBe(0n);
-      // Active again inside the window: the same key is paid once.
       people.set(ME, person(ME));
       const paid = await tasks.welcomeClaim({ accountId: ME, event: 'trade.fill' });
       expect(paid.reward.state).toBe('posted');
@@ -389,7 +374,7 @@ if (!db) {
       expect(first.reward.state).toBe('pending_funding');
       await fundPot('10');
       await db.sql`UPDATE campaigns.reward_intents SET last_attempt_at = now() - interval '1 minute'`;
-      const saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      const saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       await saga.reconcile();
       await saga.reconcile();
       const key = rewardKeyOf(c.id, ME, welcomePeriodOf('identity.verified'));
@@ -405,7 +390,6 @@ if (!db) {
       await signUp(ME, at);
       const list = await tasks.welcomeChecklist({ accountId: ME });
       expect(list.campaign).toMatchObject({ id: c.id, state: 'ended' });
-      // The campaign no longer runs: claims refuse by name, and nothing is written.
       await happen(ME, 'trade.fill');
       expect(await code(tasks.welcomeClaim({ accountId: ME, event: 'trade.fill' }))).toBe('campaign.not_active');
       expect(await db.sql`SELECT 1 FROM campaigns.reward_intents`).toHaveLength(0);
@@ -418,13 +402,11 @@ if (!db) {
       await happen(ME, 'trade.fill', ago(30_000));
       const held = await tasks.welcomeClaim({ accountId: ME, event: 'trade.fill' });
       expect(held.reward.state).toBe('held');
-      // The hold ends while the account is frozen: withheld, nothing posted.
       people.set(ME, person(ME, { status: 'frozen' }));
       clock = new Date(Date.now() + 120_000);
       await tasks.releaseHolds();
       const key = rewardKeyOf(c.id, ME, welcomePeriodOf('trade.fill'));
       expect((await db.sql`SELECT state FROM campaigns.reward_intents WHERE reward_key = ${key}`)[0]).toEqual({ state: 'withheld' });
-      // Active again after the welcome window closed: the claim pays the served reward at once, under the same key.
       people.set(ME, person(ME));
       clock = new Date(Date.now() + 3_600_000);
       expect((await tasks.welcomeChecklist({ accountId: ME })).window?.state).toBe('expired');
@@ -441,7 +423,6 @@ if (!db) {
     });
   });
 
-  // J-campaigns-04 #2 #3: the deposit task is read from the venue, from the wallets the person connected.
   describe('welcome deposit read from the venue (Postgres)', () => {
     const WALLET = '0x00000000000000000000000000000000000000a1';
     let wallets: Map<string, string[] | null>;
@@ -482,7 +463,7 @@ if (!db) {
       tasks = new TaskService({
         sql: db.sql,
         participants,
-        saga: new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 }),
+        saga: new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 }),
         markets: null,
         timeZone: () => 'UTC',
         rollbackWindowSeconds: 86_400,
@@ -504,11 +485,9 @@ if (!db) {
       const [row] = await db.sql<{ event_id: string }[]>`
         SELECT event_id FROM campaigns.welcome_events WHERE account_id = ${ME} AND event = 'pay.deposit'`;
       expect(row!.event_id).toBe('venue-deposit:test-venue:84532:0xbb:0');
-      // The venue reports the same deposit again, and a later one: the task stays ticked once, at the same moment.
       venueSays(deposit('84532:0xbb:0', '25', at), deposit('84532:0xcc:0', '5', ago(1_000)));
       expect((await depositTask()).task).toEqual(first.task);
       expect(await db.sql`SELECT 1 FROM campaigns.welcome_events WHERE account_id = ${ME} AND event = 'pay.deposit'`).toHaveLength(1);
-      // Every look reads the venue again (the same fact delivered again): the tick stays the first one.
       const before = reads;
       const again = await depositTask();
       expect(reads).toBe(before + 1);
@@ -521,7 +500,6 @@ if (!db) {
       venueSays(deposit('84532:0x01:0', '6', ago(30_000)));
       expect((await depositTask()).task.state).toBe('open');
       expect(await code(tasks.welcomeClaim({ accountId: ME, event: 'pay.deposit' }))).toBe('campaigns.tasks_incomplete');
-      // Money of their own on top: the deposit that takes the sum past what we paid is the one that counts.
       const at = ago(10_000);
       venueSays(deposit('84532:0x01:0', '6', ago(30_000)), deposit('84532:0x02:0', '0.000001', at));
       expect((await depositTask()).task).toMatchObject({ state: 'done', doneAt: at });

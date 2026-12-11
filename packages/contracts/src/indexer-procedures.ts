@@ -1,27 +1,14 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT, type ProcedureOutput, type RefusalStatus, type Refusals } from './procedure.js';
 
-/**
- * svc-indexer's whole call surface, one record per call: the explorer's reads, the projection's status, the finalized
- * book and an address's positions. svc-indexer mounts each from here (`mountRecords`), so its path, guard, input, output
- * and named refusals are this file, not its router. Every schema is the one the router used before, so the wire did not
- * move (`services/svc-indexer/src/wire-replay.test.ts`). The customer app, the admin desk, svc-dex, svc-ledger's portfolio
- * read and svc-protocol's blockers take their path and reply parser from the same record.
- */
-
 const base = { service: 'svc-indexer', module: 'indexer', transport: 'trpc' } as const;
 
-/** No login, no tier: the indexer mirrors public chain state. A region the module is not served in is still refused. */
 const PUBLIC_CHAIN = { caller: 'jurisdiction', module: 'indexer', plane: 'protocol' } as const;
 
 const refuse = (status: RefusalStatus, ...codes: readonly string[]): Refusals =>
   Object.fromEntries(codes.map((code) => [code, status] as const));
 const refusals = (...parts: readonly Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
 
-/**
- * Every data read first asks whether the projection may serve: a halt, a typed chain-door failure on the last sync, a
- * boot with no chain, or the fixture venue claimed as live (svc-indexer `serving.ts`, `assertServing`).
- */
 const SERVING = refusals(
   refuse(
     'SERVICE_UNAVAILABLE',
@@ -37,25 +24,19 @@ const SERVING = refusals(
   ),
   refuse('PRECONDITION_FAILED', 'indexer.clob_fixture_not_live'),
 );
-/** The explorer's stores are not wired in this process. */
 const UNWIRED = refuse('SERVICE_UNAVAILABLE', 'indexer.explorer_unwired');
-/** The owner's explorer list size is blank. */
 const LIST_LIMIT = refuse('BAD_REQUEST', 'indexer.explorer_list_limit_unset');
 const NOT_FOUND = refuse('NOT_FOUND', 'protocol.not_found');
-/** The node no longer holds the state at that block (a non-archive node). */
 const STATE_GONE = refuse('PRECONDITION_FAILED', 'indexer.state_unavailable');
 const POOL_FACTORY = refuse('PRECONDITION_FAILED', 'indexer.pool_factory_unset');
 const NOT_A_POOL = refuse('NOT_FOUND', 'indexer.not_a_pool');
 
 export const INDEXER_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
-/** A token symbol is stored and searched counted in characters, at most this many (svc-indexer `token-meta.ts`). */
 export const INDEXER_SYMBOL_MAX_CHARS = 32;
-/** The candle widths a pool's day is read at, and the default. */
 export const INDEXER_CANDLE_INTERVALS = ['5m', '1h'] as const;
 export type IndexerCandleInterval = (typeof INDEXER_CANDLE_INTERVALS)[number];
 
-/** The end of a `YYYY-MM-DD` UTC day (the next midnight), or null when it is not a real calendar day. */
 export function endOfUtcDay(date: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return null;
@@ -69,20 +50,17 @@ const chainIdSchema = z.number().int();
 const marketSchema = z.string().min(1).max(64);
 const addressSchema = z.string().regex(INDEXER_ADDRESS, 'must be a 20-byte hex address');
 
-/** What svc-indexer says of the order-book venue it reads: never audited, never INTACHAIN, never reserves. */
 export const clobHonestySchema = z.object({
   live: z.boolean(),
   kind: z.enum(['unset', 'fixture', 'sovereign-venue', 'unpublished']),
   reserves: z.literal(false),
 });
 
-/** `['30000.5', '2.25']`: price, quantity. */
 const wireLevelSchema = z.tuple([z.string(), z.string()]);
 
 const positionSchema = z.object({
   market: z.string(),
   account: z.string(),
-  /** Signed decimal string; negative is short. */
   size: z.string(),
   entryPrice: z.string(),
   blockHeight: z.number().int(),
@@ -117,7 +95,6 @@ const explorerTxSchema = z.object({
   chainId: z.number().int(),
   hash: z.string(),
   status: z.enum(['success', 'failed', 'pending', 'dropped', 'replaced']),
-  /** The hash that replaced this one (same sender and nonce), when the status is `replaced`. */
   replacingHash: z.string().nullable(),
   transaction: z
     .object({
@@ -147,7 +124,6 @@ const explorerTxSchema = z.object({
       data: z.string(),
     }),
   ),
-  /** Set when the block that held this transaction was reorged away. */
   orphaned: z.object({ reason: z.string() }).nullable(),
 });
 
@@ -174,7 +150,6 @@ const explorerTxListRowSchema = z.object({
   index: z.number().int(),
   from: z.string(),
   to: z.string().nullable(),
-  /** Wei, decimal string. */
   value: z.string(),
   status: z.enum(['success', 'failed']),
   timestamp: z.number().int(),
@@ -190,7 +165,6 @@ const txNextCursorSchema = z.object({ height: z.number().int(), index: z.number(
 
 const tokenSchema = z.object({
   address: z.string(),
-  /** Null when the contract did not answer `symbol()` / `name()` / `decimals()`. */
   symbol: z.string().nullable(),
   name: z.string().nullable(),
   decimals: z.number().int().nullable(),
@@ -210,7 +184,8 @@ const addressTxRowSchema = z.object({
   transfers: z.array(
     z.object({
       token: tokenSchema.omit({ name: true }),
-      /** Raw base units, decimal string. */
+      from: z.string(),
+      to: z.string(),
       amount: z.string(),
       direction: z.enum(['in', 'out', 'self']),
     }),
@@ -219,7 +194,6 @@ const addressTxRowSchema = z.object({
 
 const addressInput = z.object({ chainId: chainIdSchema, address: addressSchema });
 
-// Bounded so an out-of-range cursor is a typed BAD_REQUEST, never a database cast error.
 const poolCursorSchema = z.object({
   height: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   index: z.number().int().min(0).max(2_147_483_647),
@@ -235,7 +209,6 @@ const poolSchema = z.object({
   feeBps: z.number().int(),
   createdHeight: z.number().int(),
   createdTx: z.string(),
-  /** Raw base units after the pool's latest Sync in a canonical block; null before its first. */
   reserves: z.object({ reserve0: z.string(), reserve1: z.string(), height: z.number().int() }).nullable(),
 });
 
@@ -244,7 +217,6 @@ const poolWindowSchema = z.object({ since: z.string(), seconds: z.number().int()
 const A = '0x' + 'a'.repeat(40);
 const H = '0x' + 'd'.repeat(64);
 
-/** Descending from the head; owner-bounded window (a larger asked limit is clamped); orphans kept with their reason. */
 export const INDEXER_EXPLORER_BLOCKS_LIST = defineProcedure({
   ...base,
   name: 'indexer.explorer.blocks.list',
@@ -260,7 +232,6 @@ export const INDEXER_EXPLORER_BLOCKS_LIST = defineProcedure({
   output: z.object({
     rows: z.array(explorerBlockRowSchema),
     nextCursor: z.number().int().nullable(),
-    /** Head minus the finality depth; null before the first block or on another network. */
     finalizedHeight: z.number().int().nullable(),
     asOf: z.string(),
   }),
@@ -271,7 +242,6 @@ export const INDEXER_EXPLORER_BLOCKS_LIST = defineProcedure({
   ],
 });
 
-/** One block by height (canonical first) or hash. Unknown is NOT_FOUND, never null. */
 export const INDEXER_EXPLORER_BLOCKS_GET = defineProcedure({
   ...base,
   name: 'indexer.explorer.blocks.get',
@@ -291,7 +261,6 @@ export const INDEXER_EXPLORER_BLOCKS_GET = defineProcedure({
   ],
 });
 
-/** Newest transactions first, optionally of one block; owner-bounded window; orphans kept with their reason. */
 export const INDEXER_EXPLORER_TXS_LIST = defineProcedure({
   ...base,
   name: 'indexer.explorer.txs.list',
@@ -319,10 +288,6 @@ export const INDEXER_EXPLORER_TXS_LIST = defineProcedure({
   ],
 });
 
-/**
- * Transactions the address sent, received, or is a party to through an ERC-20 Transfer, newest first, from canonical
- * blocks, each with the transfers to or from the address. Owner-bounded window.
- */
 export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
   ...base,
   name: 'indexer.explorer.address.txs',
@@ -340,7 +305,6 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
     rows: z.array(addressTxRowSchema),
     nextCursor: txNextCursorSchema,
     asOf: z.string(),
-    /** The newest canonical block indexed when this answer was read; null before the first block or on another network. */
     asOfHeight: z.number().int().nullable(),
   }),
   samples: [
@@ -350,7 +314,6 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
   ],
 });
 
-/** The address's kind and native balance (wei) at the newest canonical block indexed; nulls on another network or before the first block. */
 export const INDEXER_EXPLORER_ADDRESS_SUMMARY = defineProcedure({
   ...base,
   name: 'indexer.explorer.address.summary',
@@ -361,7 +324,6 @@ export const INDEXER_EXPLORER_ADDRESS_SUMMARY = defineProcedure({
   input: addressInput,
   output: z.object({
     kind: z.enum(['account', 'contract']).nullable(),
-    /** Wei, decimal string. */
     balance: z.string().nullable(),
     asOfHeight: z.number().int().nullable(),
     asOf: z.string(),
@@ -372,11 +334,6 @@ export const INDEXER_EXPLORER_ADDRESS_SUMMARY = defineProcedure({
   ],
 });
 
-/**
- * Tokens the address sent or received, each with its own `balanceOf` at the newest canonical block indexed. A zero
- * balance is not a holding; `balance` is null where the contract did not answer as a token. The indexer has no price
- * source, so `price` is always null and every holding counts in `unpriced`.
- */
 export const INDEXER_EXPLORER_ADDRESS_HOLDINGS = defineProcedure({
   ...base,
   name: 'indexer.explorer.address.holdings',
@@ -389,7 +346,6 @@ export const INDEXER_EXPLORER_ADDRESS_HOLDINGS = defineProcedure({
     rows: z.array(
       z.object({
         token: tokenSchema.omit({ name: true }),
-        /** Raw base units, decimal string; null when the contract did not answer `balanceOf`. */
         balance: z.string().nullable(),
         price: z.null(),
       }),
@@ -405,10 +361,6 @@ export const INDEXER_EXPLORER_ADDRESS_HOLDINGS = defineProcedure({
   ],
 });
 
-/**
- * Transactions with internal value moves to or from the address, newest first, each with those moves. `gaps` names the
- * indexed blocks whose trace was not read, where a move could exist that this list cannot show.
- */
 export const INDEXER_EXPLORER_ADDRESS_INTERNAL = defineProcedure({
   ...base,
   name: 'indexer.explorer.address.internal',
@@ -431,7 +383,6 @@ export const INDEXER_EXPLORER_ADDRESS_INTERNAL = defineProcedure({
             kind: z.enum(['call', 'create', 'selfdestruct']),
             from: z.string(),
             to: z.string(),
-            /** Wei, decimal string. */
             value: z.string(),
           }),
         ),
@@ -454,10 +405,6 @@ export const INDEXER_EXPLORER_ADDRESS_INTERNAL = defineProcedure({
   ],
 });
 
-/**
- * The address's native balance at a past block, or at the end of a UTC day (the last canonical block before the
- * midnight after it). A point outside the indexed blocks answers `indexed: false` with the indexed range.
- */
 export const INDEXER_EXPLORER_ADDRESS_BALANCE_AT = defineProcedure({
   ...base,
   name: 'indexer.explorer.address.balanceAt',
@@ -477,12 +424,10 @@ export const INDEXER_EXPLORER_ADDRESS_BALANCE_AT = defineProcedure({
       indexed: z.literal(true),
       height: z.number().int(),
       timestamp: z.number().int(),
-      /** Wei, decimal string. */
       balance: z.string(),
     }),
     z.object({
       indexed: z.literal(false),
-      /** True when the point lies past the newest indexed block (a later block, or a day not yet over in the index). */
       after: z.boolean(),
       earliestHeight: z.number().int().nullable(),
       latestHeight: z.number().int().nullable(),
@@ -496,10 +441,6 @@ export const INDEXER_EXPLORER_ADDRESS_BALANCE_AT = defineProcedure({
   ],
 });
 
-/**
- * Every token contract whose own `symbol()` is this one, ignoring case: one row per contract, never merged, so two
- * tokens sharing a symbol are both listed. `more` is true when the owner window cut the list.
- */
 export const INDEXER_EXPLORER_TOKENS_BY_SYMBOL = defineProcedure({
   ...base,
   name: 'indexer.explorer.tokens.bySymbol',
@@ -509,14 +450,12 @@ export const INDEXER_EXPLORER_TOKENS_BY_SYMBOL = defineProcedure({
   refusals: refusals(SERVING, UNWIRED, LIST_LIMIT),
   input: z.object({
     chainId: chainIdSchema,
-    // Counted in characters, as token-meta stores them, so a stored symbol can always be searched.
     symbol: z
       .string()
       .trim()
       .min(1)
       .refine((symbol) => Array.from(symbol).length <= INDEXER_SYMBOL_MAX_CHARS),
   }),
-  // `.trim()` runs before `.min(1)` and the length check; JSON Schema cannot say so, so the check's words carry it.
   checks: {
     symbolChars: {
       at: 'input.symbol',
@@ -531,7 +470,6 @@ export const INDEXER_EXPLORER_TOKENS_BY_SYMBOL = defineProcedure({
   ],
 });
 
-/** Pools the owner's factory created, newest first, with their tokens, latest reserves and last day's volume. Owner-bounded pages. */
 export const INDEXER_EXPLORER_POOLS_LIST = defineProcedure({
   ...base,
   name: 'indexer.explorer.pools.list',
@@ -553,10 +491,6 @@ export const INDEXER_EXPLORER_POOLS_LIST = defineProcedure({
   ],
 });
 
-/**
- * One pool: its facts, the last day's swap count and token1 volume, and that day's price candles at the asked width. An
- * address the factory did not create is `indexer.not_a_pool`. Without both tokens' decimals `candles` is null.
- */
 export const INDEXER_EXPLORER_POOLS_GET = defineProcedure({
   ...base,
   name: 'indexer.explorer.pools.get',
@@ -592,7 +526,6 @@ export const INDEXER_EXPLORER_POOLS_GET = defineProcedure({
   ],
 });
 
-/** A pool's swaps, newest first, each labelled from token0's side: buy (token0 out), sell (token0 in) or both. */
 export const INDEXER_EXPLORER_POOLS_SWAPS = defineProcedure({
   ...base,
   name: 'indexer.explorer.pools.swaps',
@@ -627,7 +560,6 @@ export const INDEXER_EXPLORER_POOLS_SWAPS = defineProcedure({
   ],
 });
 
-/** One transaction by hash on the chain the indexer reads. Unknown is NOT_FOUND; a blank drop window refuses rather than guess dropped. */
 export const INDEXER_EXPLORER_TX_GET = defineProcedure({
   ...base,
   name: 'indexer.explorer.tx.get',
@@ -643,10 +575,6 @@ export const INDEXER_EXPLORER_TX_GET = defineProcedure({
   ],
 });
 
-/**
- * The same hash on the other networks this indexer is told to search, asked live of each one's node. A node that did not
- * answer, or answered as another chain, is `not_checked` with its code, never `not_found`. No listed network is an empty list.
- */
 export const INDEXER_EXPLORER_TX_NETWORKS = defineProcedure({
   ...base,
   name: 'indexer.explorer.tx.networks',
@@ -662,11 +590,6 @@ export const INDEXER_EXPLORER_TX_NETWORKS = defineProcedure({
   ],
 });
 
-/**
- * How far behind the chain the projection is, and whether it trusts itself: `halted`, `behindBy` (null when either the
- * chain tip or the cursor is unknown, never zero) and `lastError`. Always answers, halted included: that is how a caller
- * learns why the data reads refuse.
- */
 export const INDEXER_STATUS = defineProcedure({
   ...base,
   name: 'indexer.status',
@@ -682,13 +605,10 @@ export const INDEXER_STATUS = defineProcedure({
     indexedHash: z.string().nullable(),
     earliestHeight: z.number().int().nullable(),
     finalityDepth: z.number().int(),
-    /** Below this, blocks are treated as final and version history is pruned. */
     finalizedHeight: z.number().int().nullable(),
     ingestEnabled: z.boolean(),
     halted: z.object({ reason: z.string(), at: z.string() }).nullable(),
-    /** Live, per request. `null` when no probe is wired, never a guess. */
     chain: chainProbeSchema.nullable(),
-    /** Chain tip minus our cursor. `null` when either is unknown. */
     behindBy: z.number().int().nullable(),
     lastError: z.object({ code: z.string().nullable(), message: z.string(), at: z.string() }).nullable(),
     clob: clobHonestySchema,
@@ -696,11 +616,6 @@ export const INDEXER_STATUS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * The book as of the FINALIZED block, not the head, so a reorg above it cannot change the answer. An empty index, or one
- * holding no block at the finalized height yet, answers the empty book with a null as-of. `depth` is a published 1..200
- * window: omitted, 0 or over the cap refuses `indexer.book_depth_unset`.
- */
 export const INDEXER_BOOK = defineProcedure({
   ...base,
   name: 'indexer.book',
@@ -725,7 +640,6 @@ export const INDEXER_BOOK = defineProcedure({
   ],
 });
 
-/** An address's positions across markets. `limit` is a published 1..200 window: omitted, 0 or over the cap refuses by name. */
 export const INDEXER_POSITIONS = defineProcedure({
   ...base,
   name: 'indexer.positions',
@@ -742,7 +656,6 @@ export const INDEXER_POSITIONS = defineProcedure({
   ],
 });
 
-/** Every svc-indexer call, in the order its router mounts them. */
 export const INDEXER_PROCEDURES = [
   INDEXER_EXPLORER_BLOCKS_LIST,
   INDEXER_EXPLORER_BLOCKS_GET,
@@ -763,7 +676,6 @@ export const INDEXER_PROCEDURES = [
   INDEXER_POSITIONS,
 ] as const;
 
-/** Every refusal code a record lists, so svc-indexer can read one back from the message it sent. */
 export const INDEXER_REFUSAL_CODES: readonly string[] = [...new Set(INDEXER_PROCEDURES.flatMap((r) => Object.keys(r.refusals)))];
 
 export type IndexerStatus = ProcedureOutput<typeof INDEXER_STATUS>;

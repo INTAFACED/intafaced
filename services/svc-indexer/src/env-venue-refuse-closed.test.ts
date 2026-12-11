@@ -1,24 +1,5 @@
-/**
- * Unit card — INDEXER_VENUE_ADDRESS unset/blank must not invent fixture CLOB
- *
- * 1. Promise: blank/unset INDEXER_VENUE_ADDRESS refuses boot (typed error).
- *    An operator-set address (including the Anvil fixture 0x0116…) is that
- *    venue, not an invented default. This mill does not invent a CLOB.
- * 2. Break: optional transform to DEV_VENUE_ADDRESS when APP_ENV≠prod stamps
- *    the disposable fixture when the operator never named a venue — fixture
- *    CLOB dressed as live. Prod empty → 0x0 is the same lie with a different
- *    costume.
- * 3. Done bar: production env.ts loadEnv (not a forked slice) refuses unset
- *    and blank; source has no DEV_VENUE_ADDRESS / ZERO_VENUE_ADDRESS fallback;
- *    compose passes INDEXER_VENUE_ADDRESS with empty default.
- * 4. Class M
- * 5. Paths: env.ts via loadEnv at import (same as boot); docker-compose.apps.yml
- *    svc-indexer block
- * 6. RED: default fixture/zero returns, unset/blank parse as 0x0116… or 0x0,
- *    or compose interpolates a venue address
- */
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
@@ -47,6 +28,7 @@ async function loadWith(overrides: Record<string, string | undefined> = {}) {
   vi.unstubAllEnvs();
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', undefined);
+  vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', undefined);
   vi.stubEnv('INDEXER_CHAIN_ID', undefined);
   vi.stubEnv('INDEXER_RPC_URL', undefined);
   vi.stubEnv('INDEXER_VENUE_ADDRESS', undefined);
@@ -65,12 +47,12 @@ afterEach(() => {
 });
 
 describe('svc-indexer INDEXER_VENUE_ADDRESS refuse-closed', () => {
-  it('env.ts has no fixture CLOB or zero-address fallback', () => {
-    const envTs = readFileSync(join(HERE, 'env.ts'), 'utf8');
-    expect(envTs).not.toMatch(/INDEXER_VENUE_ADDRESS:[\s\S]*?DEV_VENUE_ADDRESS/);
-    expect(envTs).not.toMatch(/INDEXER_VENUE_ADDRESS:[\s\S]*?ZERO_VENUE_ADDRESS/);
-    expect(envTs).toMatch(
-      /INDEXER_VENUE_ADDRESS is unset — will not publish fixture CLOB 0x0116686E2291dbd5e317F47faDBFb43B599786Ef as venue/,
+  it('env.ts has no fixture CLOB or zero-address fallback', async () => {
+    await expect(loadWith({ INDEXER_VENUE_ADDRESS: undefined })).rejects.toThrow(
+      'INDEXER_VENUE_ADDRESS is unset — will not publish fixture CLOB 0x0116686E2291dbd5e317F47faDBFb43B599786Ef as venue',
+    );
+    await expect(loadWith({ INDEXER_VENUE_ADDRESS: '' })).rejects.toThrow(
+      'INDEXER_VENUE_ADDRESS is unset — will not publish fixture CLOB 0x0116686E2291dbd5e317F47faDBFb43B599786Ef as venue',
     );
   });
 

@@ -1,14 +1,12 @@
+// volt-room: /pay/links/new
+// volt-room: portal:link-new
 import { useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../../session';
-import { Button } from '@intafaced/ui/lit';
-import { Field } from '../../ui-kit';
-import { PayDetails, PaySection } from '../../components';
-import { PortalReview } from '../ui/PortalReview';
+import { Button, Field } from '@intafaced/ui/lit';
 import { validatedRecordMutation } from '../../BusinessPay';
 import { createBusinessPayApi, type BusinessPayApi, type PayBusinessAuthority } from '../../pay-api';
 import * as s from '../../schemas';
-import { BackLink, Facts, SelectField } from '../components';
 import { useUnsavedForm } from '../useUnsavedForm';
 import { w3cCopy } from './copy';
 import type { PortalApi } from '../api';
@@ -17,6 +15,9 @@ import type { PricedProduct } from '@intafaced/contracts/merchant-catalog';
 import { LinkPricePicker } from '../catalog/LinkPrice';
 import { catalogCopy } from '../catalog/copy';
 import { priceWords } from '../catalog/Prices';
+import { FlowRoom } from '../volt/FlowRoom';
+import { BackLink, Details, Facts, Section, SelectField } from '../volt/parts';
+import { Review } from '../volt/Review';
 import { useAssetChoices } from './asset-choices';
 import { addressOf } from './checkout-address';
 import { LinkAddress } from './LinkAddress';
@@ -25,14 +26,10 @@ import { afterWords } from './link-model';
 import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
 export { addressOf };
-export { fullSnippet, linkState, settleDeactivate } from './link-model';
+export { settleDeactivate } from './link-model';
 export { LinksView } from './LinkList';
 
-/**
- * An after-payment page the service will take: it parses as an address, is https, and names a host (the same test as
- * svc-pay's `parseLinkConfirmation`).
- */
-export function isHttpsPage(value: string): boolean {
+function isHttpsPage(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === 'https:' && parsed.hostname.length > 0 && parsed.href.startsWith('https://');
@@ -41,17 +38,12 @@ export function isHttpsPage(value: string): boolean {
   }
 }
 
-/**
- * A `datetime-local` value ("2026-10-17T18:30") is the merchant's own clock. Convert it to the exact moment (an ISO time in
- * UTC) the service stores. An unreadable value is returned as typed, so the form's own check refuses it.
- */
 export function expiryIso(local: string): string {
   const at = new Date(local);
   return Number.isFinite(at.getTime()) ? at.toISOString() : local;
 }
 
-/** Matches the mounted createLink input, with a stricter UI requirement to pair a fixed amount and its asset. */
-export const createLinkInputSchema = z
+const createLinkInputSchema = z
   .object({
     merchantId: s.id,
     label: z.string().trim().min(1).max(120),
@@ -61,7 +53,6 @@ export const createLinkInputSchema = z
     priceId: s.id.optional(),
     expiresAt: z.string().datetime({ offset: true }).optional(),
     maxUses: z.number().int().min(1).max(1_000_000).optional(),
-    /** After payment: a message, or the business's own https page. The service checks both again. */
     confirmation: z
       .union([
         z.object({ kind: z.literal('message'), message: z.string().trim().min(1).max(500) }).strict(),
@@ -78,16 +69,11 @@ export const createLinkInputSchema = z
     if (value.amount && !value.currency) context.addIssue({ code: 'custom', path: ['currency'], message: 'asset' });
   });
 
-/** `/pay/links/new`: the way back to the links and the new link's form. The list and one link's page are `./LinkList`. */
-export function Links({
-  portal,
-  merchantId,
-  authority,
-}: {
-  portal: PortalApi;
-  merchantId: string;
-  authority: PayBusinessAuthority | null;
-}) {
+export function LinkNewRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
+  return <FlowRoom need="owner">{({ merchantId }) => <Links portal={portal} merchantId={merchantId} authority={authority} />}</FlowRoom>;
+}
+
+function Links({ portal, merchantId, authority }: { portal: PortalApi; merchantId: string; authority: PayBusinessAuthority | null }) {
   const { api, userId } = useSession();
   const pay = useMemo(() => createBusinessPayApi(api, userId, authority), [api, userId, authority]);
   const { t } = w3cCopy.useCopy();
@@ -99,10 +85,6 @@ export function Links({
   );
 }
 
-/**
- * Shown when a create request was sent but its answer was lost. One button sends the very same request again: the service
- * recognises it, so it returns the link it already made instead of a second one.
- */
 function LinkRecovery({
   pay,
   original,
@@ -119,7 +101,7 @@ function LinkRecovery({
   const [message, setMessage] = useState('');
   return (
     <div className="lt-stack">
-      <p className="pp-callout" role="status">
+      <p className="lt-callout" role="status">
         {t('lk_unresolved')}
       </p>
       <Button
@@ -150,7 +132,8 @@ function LinkRecovery({
     </div>
   );
 }
-export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
+
+function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
   const { t } = w3cCopy.useCopy();
   const [form, setForm] = useState({
     label: '',
@@ -164,13 +147,10 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
     afterMessage: '',
     afterUrl: '',
   });
-  // The catalogue price picked, as the picker read it: its product's name and price words for the review.
   const [priced, setPriced] = useState<PricedProduct | null>(null);
   const [created, setCreated] = useState<z.infer<typeof s.newLinkSchema> | null>(null);
   const [sent, setSent] = useState(false);
-  // Bumped when a lost reply is recovered, so the stale "outcome not confirmed" notice goes with it.
   const [recovered, setRecovered] = useState(0);
-  // The details of the request in flight, so "check and finish" can send exactly the same one again.
   const original = useRef<z.infer<typeof createLinkInputSchema> | null>(null);
   const [, refreshLock] = useState(0);
   const lockId = `${pay.authority?.userId}:link-create`;
@@ -216,14 +196,14 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
     />
   );
   return (
-    <PaySection title={t('linkNew')}>
+    <Section title={t('linkNew')}>
       {noWrite && (
-        <p className="muted pp-note" role="note">
+        <p className="lt-hint" role="note">
           {t('linkOwnerOnly')}
         </p>
       )}
       <div data-testid="form-stack" className="lt-stack">
-        <fieldset className="pp-group">
+        <fieldset className="lt-group lt-stack">
           <legend>{t('groupCheckout')}</legend>
           {portal && (
             <LinkPricePicker
@@ -231,7 +211,6 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
               value={form.priceId}
               disabled={sent}
               onChange={(choice) => {
-                // The label follows the product while it is the one a price filled in; a label the owner typed stays.
                 const filled = !form.label || form.label === priced?.product.name;
                 setPriced(choice);
                 setForm(
@@ -249,7 +228,7 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
             />
           )}
           {field('label', t('linkLabel'), t('linkLabelHint'), true)}
-          <div className="form-row">
+          <div className="lt-field-row">
             {field('amount', t('fixedAmount'), fromPrice ? catalogCopy.t('linkPriceSets') : t('fixedAmountHint'), false, 'text', fromPrice)}
             <SelectField
               label={t('lk_asset')}
@@ -260,21 +239,20 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
               options={[['', t('lk_noAsset')], ...assets.map((a) => [a, a] as const)]}
             />
           </div>
-          {form.amount && !form.currency && <p className="error-text">{t('invalidAmountAsset')}</p>}
+          {form.amount && !form.currency && <p className="lt-error">{t('invalidAmountAsset')}</p>}
           {field('profileId', t('lk_profile'), t('profileHint'))}
         </fieldset>
-        <fieldset className="pp-group">
+        <fieldset className="lt-group lt-stack">
           <legend>{t('groupAvailability')}</legend>
           {field('expiry', t('expiry'), t('expiryHint'), false, 'datetime-local')}
           {field('maxUses', t('maxUses'), t('maxUsesHint'))}
         </fieldset>
-        <fieldset className="pp-group">
+        <fieldset className="lt-group lt-stack">
           <legend>{t('lk_groupAfter')}</legend>
           <SelectField
             label={t('lk_afterKind')}
             hint={t('lk_afterKindHint')}
             value={form.afterKind}
-            // A new choice starts empty: text written for another choice is not kept to come back later.
             onChange={(value) => setForm({ ...form, afterKind: value, afterMessage: '', afterUrl: '' })}
             options={[
               ['', t('lk_afterNone')],
@@ -307,14 +285,14 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
         </fieldset>
         {!parsed.success && <p className="lt-muted">{t('invalidForm')}</p>}
         <div title={noWrite ? t('linkOwnerOnly') : !parsed.success ? t('invalidForm') : undefined}>
-          <PortalReview
+          <Review
             key={recovered}
             title={t('reviewLink')}
             description={t('reviewLinkBody')}
             variant="primary"
             disabled={noWrite || !parsed.success || sent || locked}
             review={
-              <PayDetails
+              <Details
                 values={[
                   ...(priced
                     ? [
@@ -367,13 +345,13 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
           />
         )}
         {created && (
-          <PaySection title={t('publishedOnce')} description={t('publishedOnceBody')}>
+          <Section title={t('publishedOnce')} description={t('publishedOnceBody')}>
             <LinkAddress url={addressOf(created) ?? ''} />
             <Facts
               items={[
                 [
                   t('linkId'),
-                  <span data-testid="pp-mono" className="pp-copy pp-mono">
+                  <span data-testid="pp-mono" className="lt-mono">
                     {created.id}
                   </span>,
                 ],
@@ -384,9 +362,9 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
             <Button tone="secondary" onClick={() => setCreated(null)}>
               {t('hideUrl')}
             </Button>
-          </PaySection>
+          </Section>
         )}
       </div>
-    </PaySection>
+    </Section>
   );
 }

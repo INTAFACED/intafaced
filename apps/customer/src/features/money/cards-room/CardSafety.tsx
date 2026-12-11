@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { BANK_CARDS_THREE_DS_ANSWER } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_FRAUD_REPORT } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_FRAUD_LIST } from '@intafaced/contracts/bank-cards-procedures';
@@ -15,24 +15,16 @@ import { Refusal } from './CardJourney';
 import { DeclineReason } from './CardBlocks';
 import { cardSafetyCopy } from '../card-safety-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
-
-/**
- * A card's 3D Secure checks and its fraud report (J-bank-14 #5 #7; BK-cpay-01). A check is the card partner asking the
- * person to confirm an online purchase with the code it sent them: a wrong code counts, the owner's count locks it, and
- * the right code makes the purchase go through once (svc-bank `card-safety.ts`). The TEST partner's code is shown with
- * TEST, on the TEST stack only. A fraud report locks the card and opens one case for the payment; the safety messages
- * stay on the screen.
- */
+import { localeTime } from '@intafaced/i18n/display';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit' });
 
 export function CardThreeDSPanel({ card }: { card: CardRecord }) {
   const { t } = cardSafetyCopy.useCopy();
   const read = useBankRecord(BANK_CARDS_THREE_DS_LIST, { cardId: card.id });
-  // A wrong code's count lives here, outside the list: the reload after an answer remounts each challenge.
   const [wrong, setWrong] = useState<Record<string, number>>({});
   return (
     <Panel level={3} title={t('threeDSTitle')} lead={t('threeDSLead')}>
@@ -89,7 +81,6 @@ function ThreeDSChallenge({
     merchant: challenge.merchant ?? t('threeDSAnyMerchant'),
   });
 
-  /** With a code, the answer; with none, finishing an approved check whose purchase did not go through. */
   async function send(typed: string | null) {
     setBusy(true);
     setFailure(null);
@@ -167,8 +158,11 @@ export function CardFraudPanel({ card }: { card: CardRecord }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
   const [locked, setLocked] = useState(false);
-  // A report locks the card here at once; once the card's own status is read again, that status speaks instead.
-  useEffect(() => setLocked(false), [card.status]);
+  const [statusSeen, setStatusSeen] = useState(card.status);
+  if (card.status !== statusSeen) {
+    setStatusSeen(card.status);
+    setLocked(false);
+  }
 
   async function report(authorizationId: string) {
     setBusy(true);

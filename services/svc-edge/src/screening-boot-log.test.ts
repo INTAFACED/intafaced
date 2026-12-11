@@ -4,19 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { assertScreeningConfigured, parseScreeningList, ScreeningListError, SCREENING_REVIEWED_EMPTY } from '@intafaced/config';
 import { logScreeningAtBoot } from './screening-boot-log.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
-/**
- * Edge's screening boot line must carry key names, presence and counts only.
- *
- * The list and its source are the `INTAFACED_SANCTIONS_REGIONS` and
- * `INTAFACED_SANCTIONS_LIST_SOURCE` secrets, and Edge's log reaches public CI
- * job logs. These stand-ins are fake: QZ and XQ are ISO user-assigned codes,
- * and the other strings say TEST. Each case boots the real logging path (the
- * boot guard, then Fastify's logger) and asserts no stand-in appears anywhere.
- */
 const REGION_A = 'QZ';
 const REGION_B = 'XQ';
 const REASON = 'TEST-REASON-7c1e-stand-in';
@@ -65,7 +54,9 @@ describe('Edge screening boot log carries no secret value', () => {
 
   it('a listed list with no source says so, still without values', () => {
     const { lines, raw } = bootLog({ APP_ENV: 'test', INTAFACED_SANCTIONS_REGIONS: `${REGION_A},${REGION_B}` });
-    expect(lines[0]).toMatchObject({ declaration: 'listed', blocked: 2, sourceSet: false });
+    expect(lines[0]).toMatchObject({ declaration: 'listed', blocked: 12, sourceSet: false });
+    expect(String(lines[0]!.msg)).toContain('2 region(s) blocked from INTAFACED_SANCTIONS_REGIONS');
+    expect(String(lines[0]!.msg)).toContain('Plus 10 from the config rows');
     expect(String(lines[0]!.msg)).toContain('no source set');
     expectNoStandIn(raw);
   });
@@ -77,7 +68,8 @@ describe('Edge screening boot log carries no secret value', () => {
       INTAFACED_SANCTIONS_REGIONS: `${REGION_A}:${REASON}`,
       INTAFACED_SANCTIONS_LIST_SOURCE: fixtureSource,
     });
-    expect(lines[0]).toMatchObject({ moneyGrade: 'fixture', blocked: 1, sourceSet: true });
+    expect(lines[0]).toMatchObject({ moneyGrade: 'fixture', blocked: 11, sourceSet: true });
+    expect(String(lines[0]!.msg)).toContain('1 region(s) on the list from INTAFACED_SANCTIONS_REGIONS');
     expect(String(lines[0]!.msg)).toContain('FIXTURE / TEST LIST');
     expect(raw).not.toContain(fixtureSource);
     expectNoStandIn(raw);

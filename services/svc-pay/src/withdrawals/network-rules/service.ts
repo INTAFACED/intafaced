@@ -28,7 +28,7 @@ import { assetCodeSchema, reasonSchema } from '../../registries/schemas.js';
  * or dropping a required tag (a second founder's identity-bound approval bound to the exact change).
  */
 
-export const WITHDRAWAL_NETWORK_RULE_ACTION = 'pay.withdrawal_network_rule_change';
+const WITHDRAWAL_NETWORK_RULE_ACTION = 'pay.withdrawal_network_rule_change';
 
 export type WithdrawalNetworkRuleErrorCode =
   | 'withdrawal_network_rules.unset'
@@ -70,9 +70,9 @@ export function withdrawalNetworkRuleToTrpcError(error: unknown): unknown {
 
 const networkIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const versionSchema = z.number().int().min(1).max(2_147_483_647);
-export const tagRuleSchema = z.enum(['none', 'required']);
+const tagRuleSchema = z.enum(['none', 'required']);
 
-export const withdrawalNetworkRuleSaveInputSchema = z
+const withdrawalNetworkRuleSaveInputSchema = z
   .object({
     assetId: assetCodeSchema,
     networkId: networkIdSchema,
@@ -96,16 +96,16 @@ const withdrawalNetworkRulesSchema = z
   .strict();
 export type WithdrawalNetworkRules = z.infer<typeof withdrawalNetworkRulesSchema>;
 
-export const withdrawalNetworkRuleViewSchema = withdrawalNetworkRulesSchema
+const withdrawalNetworkRuleViewSchema = withdrawalNetworkRulesSchema
   .extend({ version: z.number().int(), setBy: z.string(), setAt: z.string() })
   .strict();
 export type WithdrawalNetworkRuleView = z.infer<typeof withdrawalNetworkRuleViewSchema>;
 
-export const withdrawalNetworkRulePreviewSchema = z
+const withdrawalNetworkRulePreviewSchema = z
   .object({ needsDualControl: z.boolean(), reasons: z.array(z.string()), actionType: z.string(), payloadHash: z.string() })
   .strict();
 
-export const withdrawalNetworkRuleEventViewSchema = z
+const withdrawalNetworkRuleEventViewSchema = z
   .object({
     seq: z.string(),
     assetId: z.string(),
@@ -226,7 +226,7 @@ export async function readWithdrawalNetworkRules(sql: Sql, assetId: string, netw
   return rulesOf(row);
 }
 
-export class WithdrawalNetworkRuleService {
+class WithdrawalNetworkRuleService {
   constructor(private readonly deps: WithdrawalNetworkRuleServiceDeps) {}
 
   async list(): Promise<WithdrawalNetworkRuleView[]> {

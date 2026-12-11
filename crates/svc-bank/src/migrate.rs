@@ -1,15 +1,8 @@
-//! `svc-bank migrate [--down]` (`services/svc-bank/scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-bank/migrations` (the TypeScript service's `drizzle` files, byte for byte, by the same names) in name
-//! order, tracked in `bank.__migrations`, each file once; `--down` reverses the applied ones, latest first. The `bank`
-//! schema comes from the database bootstrap. The files are built into the binary. The runner is the kit's
-//! (`service_kit::migrate`): the TypeScript runner's lines, and each file committed with its record under one lock.
-
 use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-/// Every migration file, by name, as built into the binary.
-pub const FILES: [(&str, &str); 256] = [
+pub const FILES: [(&str, &str); 260] = [
     (
         "0000_bank_init.down.sql",
         include_str!("../migrations/0000_bank_init.down.sql"),
@@ -1034,19 +1027,32 @@ pub const FILES: [(&str, &str); 256] = [
         "20261123222718_personal_transfer_fees.sql",
         include_str!("../migrations/20261123222718_personal_transfer_fees.sql"),
     ),
+    (
+        "20261202101220_personal_pay_submit_attempt.down.sql",
+        include_str!("../migrations/20261202101220_personal_pay_submit_attempt.down.sql"),
+    ),
+    (
+        "20261202101220_personal_pay_submit_attempt.sql",
+        include_str!("../migrations/20261202101220_personal_pay_submit_attempt.sql"),
+    ),
+    (
+        "20261206010000_schedule_post_attempt.down.sql",
+        include_str!("../migrations/20261206010000_schedule_post_attempt.down.sql"),
+    ),
+    (
+        "20261206010000_schedule_post_attempt.sql",
+        include_str!("../migrations/20261206010000_schedule_post_attempt.sql"),
+    ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_bank:svc_bank@localhost:5433/intafaced";
 
-/// svc-bank's migrations, for the kit's runner.
 pub const MIGRATIONS: Migrations = Migrations {
     schema: "bank",
     files: &FILES,
     default_url: DEFAULT_URL,
 };
 
-/// Runs the migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     MIGRATIONS.run(url, down, out)
 }
@@ -1062,7 +1068,7 @@ mod tests {
             let down = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
             assert!(MIGRATIONS.file(&down).is_ok(), "{up} has no {down}");
         }
-        assert_eq!(MIGRATIONS.ups().len(), 128);
+        assert_eq!(MIGRATIONS.ups().len(), 130);
         assert_eq!(MIGRATIONS.ups().len() * 2, FILES.len());
     }
 

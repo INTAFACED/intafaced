@@ -1,13 +1,12 @@
 import type { ScreeningStatus } from '@intafaced/config';
 
-/** The two logger levels the boot line uses; Fastify's `app.log` satisfies it. */
 export interface ScreeningBootLogger {
   info(obj: object, msg: string): void;
   warn(obj: object, msg: string): void;
 }
 
 /**
- * The screening control's boot line: whether it is configured, in which state,
+ * External: The screening control's boot line: whether it is configured, in which state,
  * with how many regions, and whether a source was supplied.
  *
  * KEY NAMES, PRESENCE AND COUNTS ONLY. The region list and the source are the

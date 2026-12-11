@@ -2,7 +2,7 @@
  * The edge decides on a path only when the path is in normal form, so every decision it makes reads the path the
  * service behind it will serve.
  *
- * ── Why ─────────────────────────────────────────────────────────────────────
+ * ── Why
  *
  * The edge compares paths as strings: `/internal/` is not a public door, `/api/bank/` is held for agent keys, a kill
  * refuses `/api/trade/...` but lets a cancel out. The service behind it does not route on that string. Its router
@@ -35,7 +35,6 @@ const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
 const ESCAPE = /%([0-9A-Fa-f]{2})/g;
 const HEX_PAIR = /^[0-9A-Fa-f]{2}/;
 
-/** Why `pathname` is not in normal form, or null when it is. `pathname` is the URL parser's output, query removed. */
 export function notNormalReason(pathname: string): NotNormal | null {
   if (pathname.includes('//')) return 'empty-segment';
   for (const match of pathname.matchAll(ESCAPE)) {

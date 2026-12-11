@@ -1,18 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { VOUCHER_LIST_LIMIT, type Campaign, type CampaignVoucher } from '@intafaced/contracts/campaigns-catalogue';
 import { formatWhen } from '@/lib/as-of';
 import { fetchVouchers, postRuleAction } from '@/lib/campaigns-ops/builder-browser';
 import { REVISABLE_STATES } from '@/lib/campaigns-ops/builder-model';
-
-/**
- * VOUCHERS OF A VOUCHER CAMPAIGN (CM-vouchers-coupons-01, CM-campaign-types-01 T-3; J-campaigns-16 #9).
- *
- * A founder issues (publishes) a voucher under the campaign's live revision; it keeps that revision and its reward as its
- * face value, so an approved change of the campaign never changes a voucher already issued. The code is the voucher's
- * key with the campaign: the same code again returns the stored voucher. Claiming and using vouchers is J-campaigns-08.
- */
 
 type Notice = { kind: 'done'; text: string } | { kind: 'refused'; title: string; body: string; code: string | null };
 
@@ -23,7 +16,6 @@ export function CampaignVouchers({ campaign }: { campaign: Campaign }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Only the newest read lands: an older answer arriving late never replaces a newer list.
   const latest = useRef(0);
   const read = useCallback(async () => {
     const ticket = ++latest.current;
@@ -34,13 +26,11 @@ export function CampaignVouchers({ campaign }: { campaign: Campaign }) {
       setFailed(null);
     } else setFailed(`${answer.title}. ${answer.body}${answer.code ? ` (${answer.code})` : ''}`);
   }, [campaign.id]);
-  // Read again whenever the campaign's live revision changes, so the list sits beside the revision shown above it.
-  useEffect(() => void read(), [read, campaign.revision]);
+  useResource(() => read(), `campaign-vouchers:${campaign.id}:${campaign.revision}`);
 
   const issue = async () => {
     setBusy(true);
     setNotice(null);
-    // A code already listed is that voucher again (the code is its key), never a new one at today's terms.
     const had = new Set((vouchers ?? []).map((v) => v.code));
     const answer = await postRuleAction<CampaignVoucher>({ op: 'voucher-issue', campaignId: campaign.id, code: code.trim() });
     if (answer.ok) {

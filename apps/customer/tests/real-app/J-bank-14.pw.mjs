@@ -161,8 +161,6 @@ async function cards() {
   return res.data;
 }
 const cardOf = async (id) => (await cards()).find((card) => card.id === id);
-/** The card's own panel on /bank/cards, by its four-digit tail. */
-const panel = (page, card) => page.getByTestId(`card-${card.id}`);
 
 /** A purchase the issuer reports on the card, as its message names it. */
 function buy(cardId, amount, at = {}) {

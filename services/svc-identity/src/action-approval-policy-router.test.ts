@@ -1,8 +1,3 @@
-/**
- * OPS-change-control-01 CR-1 at the doors: a governed type's audience comes from its owner policy row; a caller outside
- * it is `action_approval.audience_mismatch`; a blank row refuses `action_approval.policy_unset` before anything is
- * written; the policy read is for founders and operators only.
- */
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -117,7 +112,6 @@ describe('governed action types at the router', () => {
   });
 
   it('a caller outside the policy audience is audience_mismatch at propose, approve and reject', async () => {
-    // Founder audience: an operator who is not a founder may not propose or approve.
     const founderOnly = rig({ value: policy({ approverAudience: 'founder', requiredApprovals: '1' }) });
     await expect(founderOnly.r.createCaller(await ctx(OPERATOR_C, OPERATOR)).actionApproval.propose(reverse)).rejects.toMatchObject({
       code: 'FORBIDDEN',
@@ -133,7 +127,6 @@ describe('governed action types at the router', () => {
       message: expect.stringContaining('[action_approval.audience_mismatch]'),
     });
 
-    // Trade-ops audience: a support operator does not hold the trade-ops permission.
     const tradeOps = rig({ value: policy({ approverAudience: 'trade_ops' }) });
     const q = await tradeOps.r.createCaller(await ctx(OPERATOR_C, OPERATOR)).actionApproval.propose(reverse);
     await expect(
@@ -142,7 +135,6 @@ describe('governed action types at the router', () => {
         .actionApproval.approve({ approvalId: q.approvalId, expectedPayloadHash: q.payloadHash }),
     ).rejects.toMatchObject({ message: expect.stringContaining('[action_approval.audience_mismatch]') });
 
-    // Operator audience: an ordinary signed-in user is not an operator.
     const ops = rig({ value: policy() });
     await expect(ops.r.createCaller(await ctx(USER_E, PLAIN)).actionApproval.propose(reverse)).rejects.toMatchObject({
       message: expect.stringContaining('[action_approval.audience_mismatch]'),
@@ -158,7 +150,6 @@ describe('governed action types at the router', () => {
     await expect(checker.actionApproval.approve({ approvalId: p.approvalId, expectedPayloadHash: p.payloadHash })).rejects.toMatchObject({
       message: expect.stringContaining('[action_approval.policy_unset]'),
     });
-    // Blank falls back to the fixed audience for reject: svc-ops is founder-level, and A is a founder.
     expect((await checker.actionApproval.reject({ approvalId: p.approvalId })).status).toBe('REJECTED');
   });
 });
@@ -168,7 +159,6 @@ describe('actionApproval.policies', () => {
     const { r } = rig({ value: policy() });
     for (const scopes of [OPERATOR, SUPPORT]) {
       const read = await r.createCaller(await ctx(OPERATOR_C, scopes)).actionApproval.policies();
-      // The two ledger correction types, then the six privileged staff changes (J-ops-console-09), each read on its own.
       expect(read.policies.map((p) => p.actionType)).toEqual([
         'ops.ledger.reverse',
         'ops.ledger.adjust',
@@ -184,10 +174,8 @@ describe('actionApproval.policies', () => {
         policy: { requiredApprovals: 2, approverAudience: 'operator', applier: 'svc-ops', maxAgeSeconds: 600 },
       });
       expect(read.policies[1]).toEqual({ state: 'unset', actionType: 'ops.ledger.adjust', code: 'action_approval.policy_unset' });
-      // No row was set for any staff change here: each is unset with the typed code, never a default.
       for (const entry of read.policies.slice(2)) expect(entry).toMatchObject({ state: 'unset', code: 'action_approval.policy_unset' });
     }
-    // A live founder whose session carries no operator scope.
     const founderRead = await r.createCaller(await ctx(FOUNDER_B, PLAIN)).actionApproval.policies();
     expect(founderRead.policies).toHaveLength(8);
   });

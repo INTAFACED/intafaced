@@ -1,24 +1,7 @@
-//! The bank API's webhook SSRF guard (`developer-api/webhook-url-guard.ts`; J-bank-24 #5), the same guard svc-pay keeps
-//! for merchant webhooks and svc-agents for its runs: a service never imports another's code, so svc-bank holds this
-//! copy, and a change to one is a change to all. Its refusal is `bank.webhook_url_invalid`.
-//!
-//! Three layers, because each one alone is bypassable:
-//!
-//! 1. [`assert_public_webhook_url`]: syntax, at register time and again at delivery time. It refuses private literal
-//!    IPs in every spelling the WHATWG URL parser folds (the `url` crate is that parser, as `new URL` is),
-//!    internal-looking hostnames, credentials and infrastructure ports.
-//! 2. [`resolve_public_addresses`]: DNS. A public-looking name can resolve to a private address; if ANY answer is not
-//!    public the target is refused.
-//! 3. The caller connects only to the addresses returned here and never resolves the name again (DNS rebinding);
-//!    redirects are never followed (`pinned_post`).
-//!
-//! Deploy must still apply deny-by-default egress: this guard is a second wall, not the first. Nothing here moves value.
-
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use url::Url;
 
-/// Why an address was refused: not https, private or internal, unresolvable, or otherwise not usable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     Https,
@@ -27,14 +10,12 @@ pub enum Reason {
     Invalid,
 }
 
-/// `WebhookUrlRefusal`: `bank.webhook_url_invalid`, with its reason and words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UrlRefusal {
     pub message: String,
     pub reason: Reason,
 }
 
-/// The refusal's code.
 pub const URL_INVALID: &str = "bank.webhook_url_invalid";
 
 fn invalid<T>(message: &str, reason: Reason) -> Result<T, UrlRefusal> {
@@ -50,7 +31,6 @@ fn strip_brackets(host: &str) -> &str {
         .unwrap_or(host)
 }
 
-/// `net.isIP`: a strict dotted quad, or an IPv6 literal with an optional zone.
 fn parse_ip(text: &str) -> Option<IpAddr> {
     if let Ok(v4) = text.parse::<Ipv4Addr>() {
         return Some(IpAddr::V4(v4));
@@ -66,15 +46,15 @@ fn is_public_v4(b: [u8; 4], allow_loopback: bool) -> bool {
     match (a, c, d) {
         (127, _, _) => allow_loopback,
         (0 | 10, _, _) => false,
-        (100, 64..=127, _) => false,             // CGNAT 100.64.0.0/10
-        (169, 254, _) => false,                  // link-local incl. cloud metadata
-        (172, 16..=31, _) => false,              // 172.16.0.0/12
-        (192, 0, 0 | 2) => false,                // IETF protocol assignments, TEST-NET-1
-        (192, 88, 99) => false,                  // 6to4 relay anycast
-        (192, 168, _) => false,                  // 192.168.0.0/16
-        (198, 18 | 19, _) => false,              // benchmarking
-        (198, 51, 100) | (203, 0, 113) => false, // TEST-NET-2, TEST-NET-3
-        (224..=255, _, _) => false,              // multicast, reserved, broadcast
+        (100, 64..=127, _) => false,
+        (169, 254, _) => false,
+        (172, 16..=31, _) => false,
+        (192, 0, 0 | 2) => false,
+        (192, 88, 99) => false,
+        (192, 168, _) => false,
+        (198, 18 | 19, _) => false,
+        (198, 51, 100) | (203, 0, 113) => false,
+        (224..=255, _, _) => false,
         _ => true,
     }
 }
@@ -89,42 +69,33 @@ fn embedded(b: &[u8; 16], at: usize, allow_loopback: bool) -> bool {
 
 fn is_public_v6(b: &[u8; 16], allow_loopback: bool) -> bool {
     let zero_prefix = |n: usize| b.iter().take(n).all(|x| *x == 0);
-    // ::1 loopback.
     if zero_prefix(15) && b[15] == 1 {
         return allow_loopback;
     }
-    // ::ffff:a.b.c.d IPv4-mapped.
     if zero_prefix(10) && b[10] == 0xff && b[11] == 0xff {
         return embedded(b, 12, allow_loopback);
     }
-    // 64:ff9b::/96 NAT64: a gateway connects to the embedded v4.
     if b[..4] == [0x00, 0x64, 0xff, 0x9b] && b[4..12].iter().all(|x| *x == 0) {
         return embedded(b, 12, allow_loopback);
     }
-    // ::/96: unspecified and deprecated IPv4-compatible.
     if zero_prefix(12) {
         return false;
     }
-    // Only global unicast 2000::/3 can be public.
     if b[0] & 0xe0 != 0x20 {
         return false;
     }
-    // 2002::/16 6to4: the gateway connects to the v4 in bytes 2..5.
     if b[0] == 0x20 && b[1] == 0x02 {
         return embedded(b, 2, allow_loopback);
     }
-    // 2001::/23 IETF assignments and 2001:db8::/32 documentation.
     if b[0] == 0x20 && b[1] == 0x01 && (b[2] & 0xfe == 0x00 || (b[2] == 0x0d && b[3] == 0xb8)) {
         return false;
     }
-    // 3fff::/20 documentation.
     if b[0] == 0x3f && b[1] == 0xff && b[2] & 0xf0 == 0x00 {
         return false;
     }
     true
 }
 
-/// `isPublicIpAddress` on a parsed address.
 pub fn is_public_ip(ip: IpAddr, allow_loopback: bool) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_v4(v4.octets(), allow_loopback),
@@ -132,8 +103,6 @@ pub fn is_public_ip(ip: IpAddr, allow_loopback: bool) -> bool {
     }
 }
 
-/// `isPublicIpAddress`: true when `ip` (a v4 or v6 literal, no brackets) is globally routable; anything unparseable is
-/// not. `allow_loopback` is the dev/test hatch and admits 127.0.0.0/8 and ::1 only.
 pub fn is_public_ip_address(ip: &str, allow_loopback: bool) -> bool {
     parse_ip(ip).is_some_and(|a| is_public_ip(a, allow_loopback))
 }
@@ -144,10 +113,8 @@ fn is_local_host(host: &str) -> bool {
         || matches!(host.parse::<Ipv4Addr>(), Ok(v4) if v4.octets()[0] == 127)
 }
 
-/// Ports of our own infrastructure (Postgres, Redis, NATS client and monitoring, Prometheus, Loki).
 const INFRA_PORTS: [u16; 6] = [5432, 6379, 4222, 8222, 9090, 3100];
 
-/// Internal-only DNS suffixes; `.svc` is a Kubernetes service name.
 const INTERNAL_SUFFIXES: [&str; 10] = [
     ".local",
     ".internal",
@@ -161,19 +128,14 @@ const INTERNAL_SUFFIXES: [&str; 10] = [
     ".svc",
 ];
 
-/// Names that mean "us".
 const INTERNAL_NAMES: [&str; 4] = ["localhost", "postgres", "nats", "redis"];
 
-/// The host as the guard reads it: lowercased, unbracketed, without a trailing dot.
 fn host_of(hostname: &str) -> String {
     let lower = hostname.to_lowercase();
     let bare = strip_brackets(&lower);
     bare.strip_suffix('.').unwrap_or(bare).to_owned()
 }
 
-/// `assertPublicWebhookUrl`: refuses unless `url` could plausibly be a public receiver, and returns it parsed. Syntax
-/// only: what a name resolves to is [`resolve_public_addresses`]'s. Ports: 443 and any from 1024 up, except the
-/// infrastructure ports; loopback in dev/test skips the port rule.
 pub fn assert_public_webhook_url(url: &str, allow_local_http: bool) -> Result<Url, UrlRefusal> {
     let Ok(parsed) = Url::parse(url) else {
         return invalid("Webhook URL is not a valid absolute URL.", Reason::Invalid);
@@ -238,13 +200,8 @@ pub fn assert_public_webhook_url(url: &str, allow_local_http: bool) -> Result<Ur
     )
 }
 
-/// `WebhookResolver`: every answer for a name, never just the first; an `Err` is a resolver failure.
 pub type Resolver = dyn Fn(&str) -> Result<Vec<IpAddr>, String> + Send + Sync;
 
-/// `resolvePublicAddresses`: every vetted address for `hostname`, in connect order. Every answer must be public, or
-/// the whole set is refused; a resolver error or no answer refuses too (fail closed). An IP literal is vetted without
-/// asking DNS. Order: the resolver's, with families alternating from the first answer's, so an IPv6-first answer on an
-/// IPv4-only host falls back to IPv4 on the next candidate.
 pub fn resolve_public_addresses(
     hostname: &str,
     resolver: &Resolver,
@@ -289,8 +246,6 @@ pub fn resolve_public_addresses(
     Ok(ordered)
 }
 
-/// The production resolver: the system's (`getaddrinfo`), bounded at four seconds (the TypeScript's c-ares resolver
-/// takes two tries of two seconds), every A answer and then every AAAA answer, as `publicDnsResolver` returns them.
 pub fn system_resolver(host: &str) -> Result<Vec<IpAddr>, String> {
     use std::net::ToSocketAddrs;
     let (tx, rx) = std::sync::mpsc::channel();
@@ -317,7 +272,6 @@ pub fn system_resolver(host: &str) -> Result<Vec<IpAddr>, String> {
 
 #[cfg(test)]
 mod tests {
-    //! `webhook-url-guard.test.ts`, case for case, for the guard (its `pinnedPost` cases are `pinned_post.rs`'s).
     #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     use super::*;
 

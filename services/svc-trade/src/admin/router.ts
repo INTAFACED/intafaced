@@ -1,8 +1,3 @@
-/**
- * tRPC surface the trade operator desk calls. Reads are `admin:read`.
- * Writes are `admin:write`. Procedures exist even when the service is
- * unwired: they refuse `trade_ops_admin_unconfigured`.
- */
 import { FEED_GAP_WINDOW_MAX_MINUTES } from './feed-health.js';
 import { z } from 'zod';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
@@ -23,7 +18,6 @@ const agreementKind = z.enum(['derivatives_risk', 'margin_terms']);
 const versionText = z.string().regex(/^(?:0|[1-9]\d*)$/);
 const tenorRow = z.object({ tenor: z.enum(['weekly', 'monthly', 'quarterly']), enabled: z.boolean() }).strict();
 
-/** Charts owner values (C-ops-04). A count is a whole number from 1 to its bound, or null (blank: not set). */
 const chartCountSet = <K extends string>(key: K, max: number) =>
   z
     .object({
@@ -57,7 +51,6 @@ const chartOwnerValueSet = z.discriminatedUnion('key', [
     .strict(),
 ]);
 
-/** One chart feed change (J-charts-desk-19): the action as a tagged union; a source name only on a switch. */
 const chartFeedChange = z
   .object({
     symbol: z.string().trim().min(1).max(64),
@@ -79,7 +72,7 @@ const limits = z
     slippageCap: z.string().nullable(),
     throttle: z.string().nullable(),
     circuitBreaker: z.string().nullable(),
-    // Optional: a write that leaves them out keeps the market's current open-interest limits.
+    minNotional: z.string().nullable().optional(),
     oiLimit: z.string().nullable().optional(),
     oiShareBps: z.string().nullable().optional(),
     priceRangeMax: z.string().nullable().optional(),
@@ -116,7 +109,6 @@ const indexSourcesConfig = z
   .strict();
 
 const expectedVersion = z.string().regex(/^(?:0|[1-9]\d*)$/);
-/** One venue market write (J-cex-spot-16): blank values pass through so the service refuses them by name. */
 const venueWrite = z.object({
   symbol: z.string().trim().min(1).max(64),
   expectedVersion: z.string().trim().min(1).max(16),
@@ -124,9 +116,7 @@ const venueWrite = z.object({
   approvalId,
   operationId: z.string().trim().min(1).max(128),
 });
-/** A seed configuration value as typed: a string, or null when left blank (refused `mm.seed_unset` by name). */
 const seedValue = z.string().max(64).nullable();
-/** A programme term or plan value as typed: a string, or null when blank (refused by name, never filled in). */
 const typed = z.string().max(64).nullable();
 
 function fail(error: unknown): never {
@@ -135,7 +125,6 @@ function fail(error: unknown): never {
     throw new TRPCError({ code: error.code === 'mfa.required' ? 'UNAUTHORIZED' : 'FORBIDDEN', message: error.message, cause: error });
   }
   if (error instanceof TradeOpsError) {
-    // A malformed venue symbol (trade.venue_symbol_invalid) is BAD_REQUEST; only a well-formed unknown one is NOT_FOUND.
     const code =
       error.code === 'order_not_found' ||
       error.code === 'venue_order_not_found' ||
@@ -166,7 +155,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
     }
     return admin;
   };
-  // The venue markets desk (J-cex-spot-16); unwired, every door refuses like the rest of the desk.
   const venueDesk = () => {
     const desk = ready().venueMarkets;
     if (!desk) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'trade_ops_admin_unconfigured' });
@@ -188,7 +176,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       get: operator
         .input(z.object({ orderId: id }).strict())
         .query(({ ctx, input }) => ready().getOrder(ctx.principal, input.orderId).catch(fail)),
-      /** J-cex-spot-18 #1: one customer's routed order, read from the venue by the customer's own address; audited. */
       venueGet: operator
         .input(z.object({ accountId: z.string().trim().min(1).max(128), venueClientOrderId: z.string().trim().min(1).max(66) }).strict())
         .query(({ ctx, input }) => ready().getVenueOrder(ctx.principal, input).catch(fail)),
@@ -234,7 +221,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
             expectedVersion: z.string().regex(/^(?:0|[1-9]\d*)$/),
             reason,
             approvalId: z.string().trim().min(1).max(128),
-            // The approval's own operation id (identity mints it at propose); its consume refuses any other.
             operationId: z.string().trim().min(1).max(128),
           }),
         )
@@ -254,20 +240,16 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
           }),
         )
         .mutation(({ ctx, input }) => ready().feeScheduleSet(ctx.principal, input).catch(fail)),
-      /** The venue's own builder-fee cap per market, read from the venue through the user-venue door (J-cex-spot-17 #3). */
       builderCaps: operator.query(({ ctx }) => ready().builderFeeCaps(ctx.principal).catch(fail)),
-      /** Finished fee tier snapshot runs, newest first, with the figures each used (J-cex-spot-17 #4). */
       snapshots: operator
         .input(z.object({ limit: z.number().int().min(1).max(100) }).strict())
         .query(({ ctx, input }) => ready().feesConvert.snapshotRuns(ctx.principal, input.limit).catch(fail)),
     }),
-    /** Convert's state and owner values, and the quotes customers were given (J-cex-spot-17 #7, #8). Read only. */
     convertDesk: router({
       settings: operator.query(({ ctx }) => ready().feesConvert.convertSettings(ctx.principal).catch(fail)),
       quotes: operator
         .input(z.object({ side: z.enum(['buy', 'sell']), limit: z.number().int().min(1).max(100) }).strict())
         .query(({ ctx, input }) => ready().feesConvert.convertQuotes(ctx.principal, input).catch(fail)),
-      /** The venue's sell prices on customers' own venue accounts, exactly as the venue gave them (J-cex-spot-17 #8). */
       venueSellQuotes: operator
         .input(z.object({ limit: z.number().int().min(1).max(100) }).strict())
         .query(({ ctx, input }) => ready().feesConvert.venueSellQuotes(ctx.principal, input.limit).catch(fail)),
@@ -327,7 +309,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       setSeed: operatorWrite
         .input(z.object({ market: id, enabled: z.boolean(), approvalId: z.string().min(1).max(128), clientRequestId }))
         .mutation(({ ctx, input }) => ready().setSeed(ctx.principal, input).catch(fail)),
-      // J-cex-spot-20 #5: the operator-written seeding configuration, one version per market under two-person approval.
       seedConfigs: operator.query(({ ctx }) => ready().seedConfig.list(ctx.principal).catch(fail)),
       seedConfigHistory: operator
         .input(z.object({ market: id }).strict())
@@ -356,8 +337,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         )
         .mutation(({ ctx, input }) => ready().seedConfig.set(ctx.principal, input).catch(fail)),
     }),
-    // J-cex-spot-20 #8 (RC-cex-spot-06): the maker incentive programme. Terms and members are two-person writes;
-    // clawback records are read only.
     makerProgramme: router({
       terms: operator.query(({ ctx }) => ready().makerProgramme.terms(ctx.principal).catch(fail)),
       members: operator.query(({ ctx }) => ready().makerProgramme.members(ctx.principal).catch(fail)),
@@ -416,7 +395,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         )
         .mutation(({ ctx, input }) => ready().makerProgramme.setMember(ctx.principal, input).catch(fail)),
     }),
-    // J-cex-spot-20 #8 (RC-cex-spot-09): the launch-liquidity plan per market, a two-person write naming programme makers.
     launchLiquidity: router({
       plans: operator.query(({ ctx }) => ready().makerProgramme.plans(ctx.principal).catch(fail)),
       planHistory: operator
@@ -556,7 +534,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .input(chartOwnerValueSet)
         .mutation(({ ctx, input }) => ready().chartOwnerValues.set(ctx.principal, input).catch(fail)),
     }),
-    // J-charts-desk-19 #2 #3 #4: a market's chart feed source and state, each change by two operators; its journal and export.
     chartFeedControls: router({
       list: operator.query(({ ctx }) => ready().chartFeedControls.list(ctx.principal).catch(fail)),
       prepare: operatorWrite.input(chartFeedChange).query(({ ctx, input }) =>
@@ -588,7 +565,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .input(venueWrite.extend({ delistsAt: z.string().max(64).nullable() }).strict())
         .mutation(({ ctx, input }) => venueDesk().delistingSchedule(ctx.principal, input).catch(fail)),
     }),
-    // J-derivatives-28 #6: our users' routed volume and builder fees by venue; house exposure "none: routed".
     venueRouting: router({
       report: operator
         .input(z.object({ from: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(64) }).strict())
@@ -715,7 +691,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
             .strict(),
         )
         .query(({ ctx, input }) => ready().vipApplications.list(ctx.principal, input).catch(fail)),
-      // A mutation: each opening is written to the operator audit.
       proof: compliance
         .input(z.object({ applicationId: id, reason }).strict())
         .mutation(({ ctx, input }) => ready().vipApplications.proof(ctx.principal, input).catch(fail)),
@@ -738,14 +713,11 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
     }),
     copyBotsOtc: router({
       metrics: operator.query(({ ctx }) => ready().copyBotsOtc.metrics(ctx.principal).catch(fail)),
-      // The desk read scope at the door; the lookup scope (COPY_LOOKUP_SCOPE) is checked in the service, before any read.
       lookup: operator
         .input(z.object({ userId: z.string().trim().min(1).max(128) }).strict())
         .query(({ ctx, input }) => ready().copyBotsOtc.lookup(ctx.principal, input).catch(fail)),
       quoteDesk: operator.query(({ ctx }) => ready().copyBotsOtc.quoteDesk(ctx.principal).catch(fail)),
     }),
-    // One customer's orders for the customer record's trade tab (J-ops-console-02 #3). The desk read scope at the door; the
-    // lookup scope (support:lookup) is checked in the service, before any read. Audited; the page size is never defaulted.
     customerOrders: operator
       .input(z.object({ userId: id, limit }).strict())
       .query(({ ctx, input }) => ready().customerOrders.read(ctx.principal, input).catch(fail)),

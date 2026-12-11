@@ -13,12 +13,6 @@ import { TEST_ADL_RULES, TEST_INSURANCE_FUND_START, TestVenueSimulator } from '.
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-07 at the venue: the TEST venue liquidates a position its mark reaches, in two parts, charges its fee
- * into its TEST insurance fund, publishes its auto-deleveraging rules, deleverages an account it is told to, and keeps
- * public alerts with no account in them. Every figure is TEST.
- */
-
 const a = parseAmount;
 const XLIQ = TEST_VENUE_MARKETS.find((m) => m.symbol === 'XLIQ-PERP')!;
 const BTC = TEST_VENUE_MARKETS.find((m) => m.symbol === 'BTC-PERP')!;
@@ -91,7 +85,6 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
       definite: true,
       accepted: true,
     });
-    // A resting order of the person's on the market, which the liquidation cancels.
     expect(await w.run(w.person, w.main, w.order('buy', '1', '80', 'order:jd07:rest'))).toMatchObject({ definite: true, accepted: true });
     const p = (await w.position())!;
     expect(p.liquidationPrice.known).toBe(true);
@@ -102,11 +95,9 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
     const [resting] = (await w.sim.openOrders(w.main)).value;
     expect(resting).toMatchObject({ venueClientOrderId: expect.any(String), status: 'open' });
 
-    // Above the liquidation price: nothing happens.
     w.sim.setMark('XLIQ-PERP', a('92.1'));
     expect((await w.sim.liquidationStatus(w.main, 'XLIQ-PERP')).value.state).toBe('none');
 
-    // The mark reaches it: half the long closes at the mark, the fee is 1% of its value, and it is in progress.
     w.tick();
     w.sim.setMark('XLIQ-PERP', a('92'));
     const status = (await w.sim.liquidationStatus(w.main, 'XLIQ-PERP')).value;
@@ -121,10 +112,8 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
     expect(formatAmount(first!.parts[0]!.size)).toBe('0.5');
     expect(formatAmount(first!.parts[0]!.price)).toBe('92');
     expect(formatAmount(first!.parts[0]!.fee)).toBe('0.46');
-    // Margin released 5.005, result -4.05, fee 0.46: 0.495 back to free, and the cancelled order's lock with it.
     expect((await w.usdc()).free).toBe(add(add(freeBefore, resting!.locked), a('0.495')));
 
-    // Meanwhile the venue takes no change to the position, in words, at prepare.
     const margin: VenueIntent = {
       kind: 'update_isolated_margin',
       symbol: 'XLIQ-PERP',
@@ -134,12 +123,10 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
     };
     await expect(w.sim.prepare(w.main, w.person.signer, margin)).rejects.toThrow(VenueRefusalError);
     await expect(w.sim.prepare(w.main, w.person.signer, margin)).rejects.toThrow(/XLIQ-PERP is being liquidated \(liq-1\)/);
-    // Another market is not held.
     await expect(
       w.sim.prepare(w.main, w.person.signer, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' }),
     ).resolves.toBeTruthy();
 
-    // The next mark closes the rest; its fee is capped at what the part leaves.
     w.tick();
     w.sim.setMark('XLIQ-PERP', a('91'));
     expect((await w.sim.liquidationStatus(w.main, 'XLIQ-PERP')).value.state).toBe('done');
@@ -150,7 +137,6 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
       ['liq-1-1', '0.5', '92', '0.46'],
       ['liq-1-2', '0.5', '91', '0.455'],
     ]);
-    // Each liquidation part is also recorded as a filled liquidation order in orderHistory and readable by client id (J-derivatives-04 #2).
     const liqOrders = (await w.sim.orderHistory(w.main)).value.filter((r) => r.order.origin === 'liquidation');
     expect(
       liqOrders.map((r) => [
@@ -170,15 +156,12 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
       expect(r.order.venueClientOrderId).toMatch(/^0x[0-9a-f]{32}$/);
       expect((await w.sim.orderByClientId(w.main, r.order.venueClientOrderId!)).value).toEqual(r.order);
     }
-    // Done, a change is taken again.
     await expect(w.sim.prepare(w.main, w.person.signer, margin)).rejects.toThrow(/venue_rejected: no po/);
 
-    // The fund rose by exactly the two fees.
     const fund = (await w.sim.insuranceFund()).value;
     expect(fund.known).toBe(true);
     if (fund.known) expect(formatAmount(fund.value.balance)).toBe(formatAmount(add(a(TEST_INSURANCE_FUND_START), a('0.915'))));
 
-    // The public alerts name the market, side, size and price, newest first, and no account.
     const alerts = (await w.sim.liquidationAlerts('XLIQ-PERP', 10)).value;
     expect(alerts.map((x) => [x.kind, x.side, formatAmount(x.size), formatAmount(x.price)])).toEqual([
       ['liquidation', 'long', '0.5', '91'],
@@ -221,7 +204,6 @@ describe('TEST venue liquidation (J-derivatives-07)', () => {
     expect(formatAmount(d.realisedPnl)).toBe('4.9');
     expect(d.notice).toContain('auto-deleveraging closed your short of 1 XLIQ-PERP at 95');
     expect(await w.position()).toBeNull();
-    // Margin and result back to free; nothing charged.
     expect((await w.usdc()).free).toBe(add(add(before.free, p.margin), a('4.9')));
     expect((await w.sim.deleverages(w.main, new Date(0))).value).toEqual([d]);
     const [alert] = (await w.sim.liquidationAlerts(null, 5)).value;

@@ -1,11 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * trade.copy product mount — tRPC surface (wave 10 L02 Done bar).
- *
- * Promise: follow / kill / unfollow reachable; blank §8 rates refuse-closed.
- * Context is built the same way index.ts builds it (edge-signed principal),
- * not a hand-written literal.
- */
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -16,6 +9,7 @@ import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './cop
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 const SECRET = 'a-trade-copy-mount-test-edge-secret-long';
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
@@ -37,7 +31,7 @@ const publishedJur: CopyJurisdictionLaw = {
   allowedRegions: ['SG'],
 };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function principal(overrides: Partial<Principal> = {}): Principal {
   return {
@@ -144,8 +138,10 @@ function makeCopy(opts?: {
   lookupFollowerFillFee?: LookupFollowerFillFeePort;
   lookupLeaderFill?: LookupLeaderFillPort;
 }) {
-  return new CopyService(opts?.ledger ?? new GateOpenLedger(), {
+  const ledger = opts?.ledger ?? new GateOpenLedger();
+  return new CopyService(ledger, {
     ...OPEN_FOLLOW_GATE,
+    feeSharePoster: tradeLedgerOver(ledger),
     store: new MemoryCopyFollowStore(),
     feeShareLaw: opts?.fee ?? { published: false },
     jurisdictionLaw: opts?.jur ?? { published: false },
@@ -368,7 +364,6 @@ describe('trade.copy product mount', () => {
   });
 
   it('settleFeeShare refuses blank §8 rates — never invents leader_share_bps', async () => {
-    // Jurisdiction published so follow could exist; fee-share still blank.
     const copy = makeCopy({ fee: { published: false }, jur: publishedJur });
     const follow = await copy.follow(principal(), {
       leaderId: LEADER,

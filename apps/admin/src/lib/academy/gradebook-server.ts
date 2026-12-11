@@ -12,7 +12,6 @@ import {
   type AcademyGradeReportFile,
 } from '@intafaced/contracts/academy-grade-reports';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -27,13 +26,9 @@ import {
   ACADEMY_ADMIN_GRADE_REPORT_FILE,
   ACADEMY_ADMIN_MAKE_GRADE_REPORT,
   ACADEMY_ADMIN_COURSE_GRADEBOOK,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
 } from '@intafaced/contracts/academy-admin-records';
-
-/**
- * A course's grading policy and gradebook as the signed-in founder (AC-assignments-04). svc-academy records the founder
- * from their own token with the reason on every save, refuses weights that do not add up to exactly 1, and works every
- * figure out from stored grades. No money moves.
- */
 
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
@@ -55,7 +50,6 @@ export async function loadGradebook(ctx: FounderCallContext, courseId: string): 
   return { gradebook: partFrom(book, (d) => d, ACADEMY), reports: partFrom(stored, (d) => d, ACADEMY), asOf: new Date().toISOString() };
 }
 
-/** One stored report with its CSV, exactly as svc-academy made it, or the typed refusal when it cannot be read. */
 export async function loadGradeReportFile(
   ctx: FounderCallContext,
   courseId: string,
@@ -65,7 +59,6 @@ export async function loadGradeReportFile(
   return result.kind === 'ok' && result.data ? { file: result.data } : refusal(result);
 }
 
-/** Why a call gave no answer, as the desk shows it. */
 function refusal(result: FounderCallResult<unknown>): { status: number; reply: GradebookDeskReply } {
   const refused = (code: string | null, status: number, uncertain = false) => ({
     status: status >= 400 && status < 600 ? status : 502,
@@ -106,16 +99,14 @@ export async function changeGradebook(
     if (!asked.success) return { why: 'Which course, and which report number?' };
     const made = await founderRecordRead(ctx, ACADEMY_ADMIN_MAKE_GRADE_REPORT, asked.data, readReport);
     if (made.kind !== 'ok' || !made.data) return refusal(made);
-    // A retried or stale request for a number already made answers that stored report: the time says when it was made.
     return { status: 200, reply: { ok: true, what: `grade report ${made.data.n} made at ${made.data.madeAt}`, report: made.data } };
   }
   if (op === 'saveLatePolicy') {
     const late = academySaveLatePolicyInputSchema.safeParse(input);
     if (!late.success)
       return { why: input.policy === null ? 'Say why you are clearing the late policy, in up to 500 characters.' : LATE_WHY };
-    const saved = await founderCall(ctx, 'academy', 'admin.saveLatePolicy', 'POST', late.data, readGradebook);
+    const saved = await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_LATE_POLICY, late.data, readGradebook);
     if (saved.kind !== 'ok' || !saved.data) return refusal(saved);
-    // svc-academy writes nothing when the course already holds what was sent: the revision read is still the one stored.
     const what =
       (saved.data.latePolicy?.revision ?? 0) === late.data.revision
         ? 'late policy unchanged: the course already holds it, so nothing was recorded'
@@ -126,7 +117,7 @@ export async function changeGradebook(
   }
   const parsed = academySaveGradingPolicyInputSchema.safeParse(input);
   if (!parsed.success) return { why: WHY };
-  const saved = await founderCall(ctx, 'academy', 'admin.saveGradingPolicy', 'POST', parsed.data, readGradebook);
+  const saved = await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_GRADING_POLICY, parsed.data, readGradebook);
   if (saved.kind !== 'ok' || !saved.data) return refusal(saved);
   return { status: 200, reply: { ok: true, what: 'grading policy saved', gradebook: saved.data } };
 }

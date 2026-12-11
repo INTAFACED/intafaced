@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import type { ApiResult } from '../../../shared/api';
+import { held, useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
 import { createExplorerApi } from '../explorer/explorer-api';
 import { WALLET_GROUP_ID, WALLET_SECTIONS } from '../routes';
@@ -11,37 +12,31 @@ import { walletCopy } from './copy';
 import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { groupActivityRows, type GroupMemberRead } from './group-activity';
 import { usePolled } from './use-polled';
-import { bookMessage, useAddressBook, type BookFailure } from './useAddressBook';
+import { bookMessage, useAddressBook, type BookFailure, type BookOutcome } from './useAddressBook';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Read = { kind: 'opening' } | { kind: 'ready'; group: WalletGroup } | { kind: 'closed'; failure: BookFailure | null };
 
-/**
- * One wallet group (D-portfolio-wallet-03): its wallets and their combined activity, read from our indexer for each
- * wallet of the group and merged newest first. A wallet whose activity could not be read is named, never left out
- * silently.
- */
 export function WalletGroupPanel({ groupId }: { groupId: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = walletCopy.forLocale(language);
   const { run, address } = useAddressBook();
   const valid = WALLET_GROUP_ID.test(groupId);
-  const [read, setRead] = useState<Read>({ kind: 'opening' });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    // No wallet shows no group: what a disconnected wallet's group held never stays on screen.
-    if (!address) return setRead({ kind: 'opening' });
-    if (!valid) return setRead({ kind: 'closed', failure: null });
-    let live = true;
-    setRead({ kind: 'opening' });
-    void run((api, session) => api.group(session, groupId)).then((result) => {
-      if (!live) return;
-      setRead(result.ok ? { kind: 'ready', group: result.data } : { kind: 'closed', failure: result });
-    });
-    return () => {
-      live = false;
-    };
-  }, [address, groupId, valid, run, attempt]);
+  const answer = useResource(
+    async (): Promise<ApiResult<BookOutcome<WalletGroup>>> =>
+      address && valid ? { ok: true, data: await run((api, session) => api.group(session, groupId)) } : held(),
+    `wallet:group:${address ?? ''}:${groupId}:${valid}`,
+  );
+  const result = answer.resource.status === 'ready' ? answer.resource.data : null;
+  const read: Read = !address
+    ? { kind: 'opening' }
+    : !valid
+      ? { kind: 'closed', failure: null }
+      : !result
+        ? { kind: 'opening' }
+        : result.ok
+          ? { kind: 'ready', group: result.data }
+          : { kind: 'closed', failure: result };
 
   const group = read.kind === 'ready' ? read.group : null;
   const transport = useApi();
@@ -71,9 +66,10 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
         sent: (wallet) => t('groupActivitySent', { wallet }),
         received: (wallet) => t('groupActivityReceived', { wallet }),
         call: t('groupActivityCall'),
+        rawUnits: (amount) => t('groupActivityRawUnits', { amount }),
       })
     : [];
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   return (
     <>
       <Panel title={group ? group.name : t('groupTitle')}>
@@ -86,7 +82,7 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
           <>
             <p role="alert">{read.failure ? bookMessage(t, read.failure) : t('groupMissing')}</p>
             {valid && (
-              <Button tone="secondary" onClick={() => setAttempt((n) => n + 1)}>
+              <Button tone="secondary" onClick={answer.reload}>
                 {t('bookSignIn')}
               </Button>
             )}

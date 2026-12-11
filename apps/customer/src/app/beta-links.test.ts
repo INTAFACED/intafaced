@@ -1,5 +1,3 @@
-// The beta's links: the beta's build draws no `<a>` to a room the beta hides, wherever it is written, because its
-// JSX runtime is swapped for beta-links.ts; every other build keeps React's. The rooms drawn whole: render-record/beta-links.compare.tsx.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cloneElement, type ReactElement } from 'react';
@@ -11,12 +9,16 @@ import { betaHides, betaRoomList, setBetaAccess, type BetaRooms } from './beta-v
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { rooms } from './navigation';
-import { voltCount } from './volt-count';
+import betaScreens from './beta-screens.json';
 import { betaJsxSource, betaVolt } from '../../vite.config';
 
-const list: BetaRooms = betaRoomList(voltCount().rooms, rooms);
-const hidden = list.find(([route, volt]) => !volt && !route.includes(':'))![0];
-const shown = list.find(([route, volt]) => volt && !route.includes(':'))![0];
+const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
+const hidden = list.find(([route, on]) => !on && !route.includes(':'))![0];
+const shown = list.find(([route, on]) => on && !route.includes(':'))![0];
+const everyRoom: BetaRooms = betaRoomList(
+  rooms.map((room) => room.path),
+  rooms,
+);
 const runtime = betaRuntime<JsxRuntime>(react);
 const jsx = runtime.jsx! as typeof react.jsx;
 
@@ -60,10 +62,6 @@ describe("the beta's JSX runtime", () => {
   });
 });
 
-/**
- * Rooms whose main area only says it is switched off, needs the venue door, or waits for an owner value. Many are
- * in Volt, so only their feature row hides them; the beta's menus, its drawn links and its moves in code all pass them over.
- */
 const PARKED = [
   '/uc/trading-permissions',
   '/trade/positions',
@@ -93,34 +91,36 @@ const PARKED = [
   '/pay/bills',
   '/market/mine',
   '/uc/innovation/myorders',
-  '/status',
   '/partner',
-  '/developers/status',
   '/lab',
   '/fees',
   '/rulebook',
   '/support/chat',
   '/market/strategy',
   '/uc/recharge',
-  // Rooms whose every action has a standing blocker, and pages whose owner text is unpublished.
   '/chain',
   '/chain/blocks',
   '/protocol',
   '/protocol/rails',
-  '/help/official-channels',
-  '/help/mule-policy',
 ];
-const VENUE = ['/uc/trading-permissions', '/trade/positions', '/trade/account', '/trade/staking', '/trade/vaults', '/fees'];
+const VENUE = [
+  '/uc/trading-permissions',
+  '/trade/positions',
+  '/trade/account',
+  '/trade/futures?open=account',
+  '/trade/staking',
+  '/trade/vaults',
+  '/fees',
+];
 
 describe("the beta's parked rooms", () => {
   it('are left out of the menus, every drawn link and every move in code, for a personal account without the venue door', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
     let at = '';
     vi.stubGlobal('history', { pushState: (_s: unknown, _t: string, to: string) => void (at = to) });
     vi.stubGlobal('window', { dispatchEvent: () => true, scrollTo: () => undefined });
     vi.stubGlobal('PopStateEvent', class {});
-    // Most of them are in Volt: their feature row, not the count, keeps them out.
-    expect(PARKED.filter((path) => !betaHides(path, list)).length).toBeGreaterThan(20);
+    expect(PARKED.filter((path) => betaHides(path, everyRoom))).toEqual([]);
     expect(PARKED.filter((path) => !isHiddenPath(path))).toEqual([]);
     expect(PARKED.filter((path) => !betaDropsLink(`${path}?from=room`))).toEqual([]);
     expect(PARKED.filter((path) => jsx('a', { href: path }).type !== BetaDroppedLink)).toEqual([]);
@@ -131,11 +131,48 @@ describe("the beta's parked rooms", () => {
     expect(landed).toEqual([]);
   });
 
+  it('keeps Official channels (/help/official-channels) in menus, drawn links and navigation (J-identity-13 #1)', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
+    let at = '';
+    vi.stubGlobal('history', { pushState: (_s: unknown, _t: string, to: string) => void (at = to) });
+    vi.stubGlobal('window', { dispatchEvent: () => true, scrollTo: () => undefined });
+    vi.stubGlobal('PopStateEvent', class {});
+    expect(isHiddenPath('/help/official-channels')).toBe(false);
+    expect(betaDropsLink('/help/official-channels')).toBe(false);
+    expect(jsx('a', { href: '/help/official-channels', children: 'Official channels' }).type).toBe('a');
+    navigate('/help/official-channels');
+    expect(at).toBe('/help/official-channels');
+  });
+
+  it("leave out the desk's account sheet (/trade/futures?open=account) without the venue door, and keep the desk (#13203)", () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
+    let at = '';
+    vi.stubGlobal('history', { pushState: (_s: unknown, _t: string, to: string) => void (at = to) });
+    vi.stubGlobal('window', { dispatchEvent: () => true, scrollTo: () => undefined });
+    vi.stubGlobal('PopStateEvent', class {});
+    const sheet = '/trade/futures?open=account';
+    expect([sheet, `${sheet}#funds`, '/trade/futures?from=more&open=account'].filter((href) => !isHiddenPath(href))).toEqual([]);
+    expect([sheet, '/trade/futures?from=more&open=account'].filter((href) => !betaDropsLink(href))).toEqual([]);
+    expect(jsx('a', { href: sheet }).type).toBe(BetaDroppedLink);
+    expect(
+      ['/trade/futures', '/trade/futures?open=alerts', '/trade/futures?symbol=ETH-PERP'].filter(
+        (href) => isHiddenPath(href) || betaDropsLink(href),
+      ),
+    ).toEqual([]);
+    navigate(`${sheet}#funds`);
+    expect(at).toBe('/trade/futures');
+    navigate('/trade/futures?symbol=ETH-PERP&open=account');
+    expect(at).toBe('/trade/futures?symbol=ETH-PERP');
+    setBetaAccess({ business: false, venue: true });
+    expect(isHiddenPath(sheet)).toBe(false);
+    navigate(sheet);
+    expect(at).toBe(sheet);
+  });
+
   it('come back in links once the account has the venue door, and stay in every other build', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
     setBetaAccess({ business: false, venue: true, staking: true, vaults: true });
     expect(VENUE.filter((path) => betaDropsLink(path))).toEqual([]);
-    // The door on, but a venue that answers neither staking nor vaults (Hyperliquid's test network): those two stay out.
     setBetaAccess({ business: false, venue: true });
     expect(VENUE.filter((path) => betaDropsLink(path))).toEqual(['/trade/staking', '/trade/vaults']);
     vi.unstubAllGlobals();
@@ -153,7 +190,6 @@ describe("the beta's build", () => {
     for (const source of ['react/jsx-runtime', 'react/jsx-dev-runtime']) {
       const swapped = resolve(true, source);
       expect(swapped).toMatch(/^\0intafaced-beta:/);
-      // The beta's runtime itself reaches React's.
       expect(resolve(true, source, swapped!)).toBeNull();
       expect(resolve(false, source)).toBeNull();
     }
@@ -162,10 +198,6 @@ describe("the beta's build", () => {
   });
 });
 
-/**
- * Every link reaches the runtime only as JSX. These forms would make one past it: React's createElement('a'), an HTML
- * string holding an app link, or a DOM anchor given the path of a room the beta can hide.
- */
 describe('every link is drawn as JSX', () => {
   const roots = [join(__dirname, '..'), join(__dirname, '../../../../packages/ui/src')];
   const files = roots.flatMap((root) =>

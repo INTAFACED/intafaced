@@ -1,8 +1,3 @@
-/**
- * Pure rules for the OAuth app screens: reading the authorise request from the address, reading the form's lists, and the
- * only redirect the page will follow. The server checks every one of these again; these refuse the same things before a
- * request is sent, and never invent a value the person did not enter.
- */
 import { oauthAuthorizeRequestSchema, oauthRedirectUrlProblem, type OAuthAuthorizeRequest } from '@intafaced/contracts/oauth';
 
 export type AuthorizeProblem =
@@ -17,8 +12,7 @@ export type AuthorizeProblem =
 
 export type AuthorizeParse = { ok: true; request: OAuthAuthorizeRequest } | { ok: false; problem: AuthorizeProblem };
 
-/** Words and commas separate scopes; repeats collapse; order is kept. */
-export function parseList(text: string, separator: RegExp): string[] {
+function parseList(text: string, separator: RegExp): string[] {
   return [
     ...new Set(
       text
@@ -31,7 +25,6 @@ export function parseList(text: string, separator: RegExp): string[] {
 export const parseScopeInput = (text: string) => parseList(text, /[\s,]+/);
 export const parseRedirectInput = (text: string) => parseList(text, /\s+/);
 
-/** The first thing wrong with the request the third party sent, in the order a developer would fix it. */
 export function parseAuthorizeSearch(search: string): AuthorizeParse {
   const params = new URLSearchParams(search);
   const get = (name: string) => params.get(name) ?? '';
@@ -55,12 +48,10 @@ export function parseAuthorizeSearch(search: string): AuthorizeParse {
   return parsed.success ? { ok: true, request: parsed.data } : { ok: false, problem: 'malformed' };
 }
 
-/** The address a registered redirect URL fails on, or null when every line is acceptable. */
 export function firstBadRedirect(urls: readonly string[]): string | null {
   return urls.find((url) => oauthRedirectUrlProblem(url) !== null) ?? null;
 }
 
-/** The page only follows an HTTPS address the service handed back. */
 export function followableRedirect(target: string): string | null {
   try {
     const url = new URL(target);

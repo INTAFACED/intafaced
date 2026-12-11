@@ -88,7 +88,6 @@ test('leaves executable unset when headless_shell is present', () => {
   assert.equal(path, undefined);
 });
 
-// A Linux home (the build box): no ~/Library, Playwright's downloads in ~/.cache/ms-playwright, linux builds only.
 const LINUX_HOME = '/home/builder';
 const LINUX_CACHE = join(LINUX_HOME, '.cache', 'ms-playwright');
 const LINUX_SHELL = join(LINUX_CACHE, 'chromium_headless_shell-1254', 'chrome-headless-shell-linux64', 'chrome-headless-shell');
@@ -138,10 +137,10 @@ test('no harness finds a browser on its own: a Mac cache path or build name live
         '*.ts',
         '*.tsx',
       ],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] },
     );
   } catch (error) {
-    if (error.status !== 1) throw error; // 1: no match
+    if (error.status !== 1) throw error;
   }
   const own = new Set([
     'tooling/uiproof/playwright-browsers.mjs',

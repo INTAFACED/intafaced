@@ -1,33 +1,10 @@
-/**
- * CLASS B EVENT-WIRING MATRIX — the growth pin.
- *
- * `subscribeNotificationEvents` attaches durable consumers one by one. A casual
- * add is how a dark subject (no publisher, no user id, no product meaning)
- * enters production and either parks forever or fans noise into every inbox.
- *
- * This list is the deliberate surface. Adding a consumer requires changing this
- * matrix AND the attach block in `events.ts`. The pin test fails if they drift.
- *
- * Skipped subjects (documented, not attached) live in SKIPPED_NOTIFY_SUBJECTS.
- * No invented publishers.
- */
-
 export type NotifyConsumerRow = {
-  /** Catalog event name on `@intafaced/events`. */
   readonly event: string;
-  /** JetStream durable consumer name. */
   readonly durable: string;
-  /** Bus subject string (must match the catalog). */
   readonly subject: string;
-  /** One-line product effect for the README matrix. */
   readonly effect: string;
 };
 
-/**
- * Every durable consumer svc-notify attaches today.
- *
- * Order matches `subscribeNotificationEvents` for greppability.
- */
 export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   {
     event: 'fillSettled',
@@ -259,6 +236,19 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'One inbox row for the person per margin alert, margin call or liquidation alert on a venue position, once per alert key, sent out of app',
   },
   {
+    event: 'venueMarginUseWarned',
+    durable: 'notify-venue-margin-use',
+    subject: 'intafaced.trade.venue_margin_use.crossed',
+    effect:
+      'One inbox row for the person per crossing of a margin-use level on a linked venue account, on by default, once per alert key, sent out of app',
+  },
+  {
+    event: 'venueProfitLockReady',
+    durable: 'notify-venue-profit-lock',
+    subject: 'intafaced.trade.venue_profit_lock.crossed',
+    effect: 'One inbox row for the person when their weekly Profit lock reaches its target, once per offer key (one per week)',
+  },
+  {
     event: 'coreOpsReconciliationAlertOpened',
     durable: 'notify-recon-alert-opened',
     subject: 'intafaced.core-ops.reconciliation_alert.opened',
@@ -285,7 +275,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   },
 ] as const;
 
-/** Catalog subjects we deliberately do not fan out (and why). */
 export const SKIPPED_NOTIFY_SUBJECTS: readonly { readonly event: string; readonly why: string }[] = [
   { event: 'p2pDisputeResolved', why: 'no user ids on payload' },
   { event: 'p2pTradeExpired', why: 'no user ids on payload' },

@@ -851,7 +851,8 @@
       "kind": "mutation",
       "path": "createProposal",
       "access": {
-        "caller": "signedIn"
+        "caller": "signedIn",
+        "module": "token"
       },
       "refusals": {
         "token.proposer_rule_unset": "PRECONDITION_FAILED",
@@ -1431,10 +1432,12 @@
       "kind": "mutation",
       "path": "editProposal",
       "access": {
-        "caller": "signedIn"
+        "caller": "signedIn",
+        "module": "token"
       },
       "refusals": {
         "token.proposal_not_found": "NOT_FOUND",
+        "token.proposal_not_allowed": "FORBIDDEN",
         "token.proposal_not_editable": "PRECONDITION_FAILED",
         "token.proposal_title_invalid": "BAD_REQUEST",
         "token.proposal_window": "BAD_REQUEST",

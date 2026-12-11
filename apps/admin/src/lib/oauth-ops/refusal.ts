@@ -1,13 +1,6 @@
 import type { FounderCallFailure } from '@/lib/desk';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
-/**
- * Plain-English answers for what svc-identity says back to an operator reading or deciding on an OAuth app.
- *
- * svc-identity sends the typed code as the whole message (`oauth.operator_denied`). A refusal this file does not know
- * falls through to the general answers in `explainRefusal`, never to a raw code.
- */
-
 export const OAUTH_OPS_FORBIDDEN = 'Your console session cannot decide on OAuth apps';
 
 interface Entry {
@@ -36,13 +29,12 @@ const BY_OAUTH_CODE: Readonly<Record<string, Entry>> = {
 
 const OAUTH_CODE = /^oauth\.[a-z_]+$/;
 
-export function oauthCodeOf(message: string, code: string | null): string | null {
+function oauthCodeOf(message: string, code: string | null): string | null {
   const text = message.trim();
   if (OAUTH_CODE.test(text)) return text;
   return code && OAUTH_CODE.test(code) ? code : null;
 }
 
-/** Every non-ok answer to a queue read or a decision, as one view the page and the BFF share. Never a success, never a raw code. */
 export function explainOAuthFailure(result: FounderCallFailure<unknown>): RefusalView {
   switch (result.kind) {
     case 'forbidden': {

@@ -24,19 +24,15 @@ import { identityOperationDecisionSchema, identityOperationIntentSchema } from '
 import { writeRestrictionAudit } from '../admin/common.js';
 import { currentTradingRestrictApprovals, tradingRestrictGate, tradingRestrictRequiresApproval } from '../admin/trading-restrict.js';
 
-/** Identity's refusal of every svc-trade operation while the owner's own freeze is on (J-wallet-13 #2). */
 const SELF_FROZEN_MESSAGE =
   'you froze this account, so INTAFACED places no order for you, whoever asks (you, a bot, a copy, an agent or a schedule). Your funds stay in your own wallet and venue account.';
 
-/**
- * A refusal from trading controls. A restriction is named by its owner: `trade.desk_restricted` is this service's
- * own (`accountControls`, target trading), `trade.account_restricted` is identity's, which account status lists.
- */
 export class TradingControlError extends Error {
   constructor(
     readonly code:
       | 'authority.unavailable'
       | 'trade.account_restricted'
+      | 'trade.capability_inactive'
       | 'trade.desk_restricted'
       | 'operation.conflict'
       | 'auth.credential_denied'
@@ -50,12 +46,10 @@ export class TradingControlError extends Error {
   }
 }
 
-/** Query-time interactive founder validation, not a cache or operation grant. */
 export interface LiveTradingOperatorPort {
   check(context: Context & { principal: Principal }): Promise<'enabled' | 'denied' | 'unavailable'>;
 }
 export type TradingOperationKind = Extract<IdentityOperationIntent['operation'], { service: 'svc-trade' }>['kind'];
-/** Who vouches for a standing instruction: svc-bank's schedules, or svc-trade's own armed conditional orders. */
 export type StandingInstructionOwner = 'svc-bank' | 'svc-trade';
 
 export interface TradingAdmissionPort {
@@ -67,11 +61,6 @@ export interface TradingAdmissionPort {
     delegation?: { parentBusinessId: string; parentGrantId: string },
     subAccountId?: string,
   ): Promise<CommittedOperationAdmission>;
-  /**
-   * An unattended instruction has no session or key: an svc-bank schedule (auto-invest), or a futures stop or
-   * take-profit armed here (`ownerService` svc-trade) placing its one reduce-only order. The caller proves its own
-   * instruction is live; identity still checks the user. Only ever an `order.place`.
-   */
   admitStanding(
     userId: string,
     instructionId: string,
@@ -89,7 +78,6 @@ export interface TradingAdmissionPort {
   ): Promise<{ payload: unknown; admission: CommittedOperationAdmission; grantId: string } | null>;
 }
 
-/** Canonical wire payload; scaled money must have been formatted by its owner. */
 export function canonicalPayload(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
@@ -119,7 +107,6 @@ type IntentRow = {
   admission: CommittedOperationAdmission | null;
 };
 
-/** One local guard covers preparation, grant/finalization, and restriction/drain. */
 async function guard(tx: Queryable, userId: string): Promise<void> {
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.account-controls:${userId}`}, 0))`;
 }
@@ -201,7 +188,6 @@ export class TradingControls implements TradingAdmissionPort {
         this.sql,
         async (tx) => {
           await guard(tx, userId);
-          // Reauthenticate every retry after acquiring the owner guard.
           const authority = await this.operator(context);
           const base = {
             auditId: randomUUID(),
@@ -227,7 +213,6 @@ export class TradingControls implements TradingAdmissionPort {
               current: null,
             };
           } else {
-            // Globally serialize the request key as well as its target.
             await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.account-controls.request:${input.requestId}`}, 0))`;
             const [prior] = await tx<Array<{ fingerprint: string; result: unknown }>>`
             SELECT fingerprint, result FROM trade.account_control_requests WHERE request_id = ${input.requestId}`;
@@ -263,7 +248,6 @@ export class TradingControls implements TradingAdmissionPort {
                   : { ...base, outcome: 'noop', before, after };
               }
             }
-            // A dependency refusal can be retried with the same request after recovery.
             if (!prior && !(result.outcome === 'refused' && result.code === 'authority.unavailable')) {
               await tx`INSERT INTO trade.account_control_requests(request_id, fingerprint, result)
               VALUES (${input.requestId}, ${fingerprint}, ${tx.json(result)}::jsonb)`;
@@ -358,7 +342,6 @@ export class TradingControls implements TradingAdmissionPort {
     const payloadHash = hash(payload);
     const operation = { service: 'svc-trade' as const, kind, userId };
     try {
-      // Phase one commits immutable intent AND request marker before any grant.
       const prepared = await transaction(
         this.sql,
         async (tx) => {
@@ -381,7 +364,6 @@ export class TradingControls implements TradingAdmissionPort {
         { isolation: 'read committed' },
       );
       if (prepared.admission) return committedOperationAdmissionSchema.parse(prepared.admission);
-      // Reacquire the SAME guard. Restriction in the gap drains the marker first.
       const resolved = await transaction(
         this.sql,
         async (tx) => {
@@ -393,20 +375,18 @@ export class TradingControls implements TradingAdmissionPort {
           const restricted = (await this.loadState(tx, userId)).restricted;
           const decision = row.decision ?? (await this.decide(row.intent, restricted ? 'resolve_or_cancel' : 'grant'));
           const admission = await this.finalize(tx, row.intent, decision);
-          // A known cancellation is terminal owner evidence. Commit it before refusing
-          // the caller, so restart/retry cannot turn the same intent into a new grant.
-          // Each restriction is refused by its owner's code: identity's (shown on account status) or this service's own.
           let refusal:
             | 'auth.account_frozen'
             | 'identity.account_frozen_self'
             | 'trade.account_restricted'
+            | 'trade.capability_inactive'
             | 'trade.desk_restricted'
             | 'auth.credential_denied' = 'auth.credential_denied';
           if (decision.status === 'cancelled' && decision.code === 'auth.account_frozen') refusal = 'auth.account_frozen';
-          // The owner's own freeze (J-wallet-13 #2): refused by its own code, with the freeze reason.
           else if (decision.status === 'cancelled' && decision.code === 'identity.account_frozen_self')
             refusal = 'identity.account_frozen_self';
           else if (decision.status === 'cancelled' && decision.code === 'trade.account_restricted') refusal = 'trade.account_restricted';
+          else if (decision.status === 'cancelled' && decision.code === 'trade.capability_inactive') refusal = 'trade.capability_inactive';
           else if (restricted) refusal = 'trade.desk_restricted';
           return { admission, refusal };
         },
@@ -462,7 +442,6 @@ export class TradingControls implements TradingAdmissionPort {
       return false;
     }
   }
-  /** Internal recovery loads original owner evidence; it never accepts public receipts. */
   async resolve(
     userId: string,
     businessId: string,

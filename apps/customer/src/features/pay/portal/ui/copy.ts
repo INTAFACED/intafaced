@@ -1,13 +1,10 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** Words in the shared building blocks every portal page uses: lists, filters, status chips, freshness, copy buttons. */
 const en = {
   reference: 'Reference',
-  // The one statement about the fee on the account, used on Overview, Pricing and Onboarding. Percent, never basis points.
   feeStory: 'Fee {pct} — taken when a payment settles',
   feeStoryTest: 'Starter fee {pct} (TEST value) — taken when a payment settles',
   feeStoryNone: 'No rate is set on your account.',
-  // freshness
   updatedJustNow: 'Updated just now',
   updatedMinutes: 'Updated {n} min ago',
   updatedHours: 'Updated {n} h ago',
@@ -42,13 +39,11 @@ const en = {
   copied: 'Copied',
   copyFailed: 'Couldn’t copy. Select the text and copy it yourself.',
   copyLabel: 'Copy {what}',
-  // money
   rateHow: 'Fees taken divided by gross payments, worked out per asset for the period shown above. Assets are never added together.',
   rateLabel: 'Effective fee rate by asset',
   rateNone: 'no rate, nothing was paid in',
   testTag: 'TEST',
   testTip: 'Test money. Nothing here is real.',
-  // status chips for entities the older vocabulary did not cover
   chipRefund_pending: 'Pending',
   tipRefund_pending: 'The refund is being sent back to the customer.',
   chipRefund_succeeded: 'Refunded',
@@ -102,5 +97,4 @@ const en = {
   tipKey_revoked: 'This key no longer works.',
 } as const;
 export const uiCopy = defineCopy('pay.portal.ui', en);
-/** The wording as written, for the copy lint. */
 export const uiMessages: Record<string, string> = en;

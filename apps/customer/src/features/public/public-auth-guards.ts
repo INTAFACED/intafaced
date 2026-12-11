@@ -1,22 +1,8 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { isSignInDestination, rooms } from '../../app/navigation';
 import { sessionSchema, type Session } from '../session';
-
-export const authKinds = ['register', 'password', 'options', 'passkey', 'secondStep', 'wallet'] as const;
+import { authKinds, recordSchema } from './public-auth-guards-stored';
 export type AuthKind = (typeof authKinds)[number];
-const roomPatterns = new Set(rooms.filter(isSignInDestination).map((room) => room.path));
-const recordSchema = z
-  .object({
-    localRef: z.string().guid(),
-    kind: z.enum(authKinds),
-    createdAt: z
-      .string()
-      .datetime()
-      .refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value),
-    target: z.string().refine((value) => value === 'invite' || roomPatterns.has(value)),
-  })
-  .strict();
 const journalSchema = z.array(recordSchema).superRefine((records, ctx) => {
   if (new Set(records.map((record) => record.localRef)).size !== records.length)
     ctx.addIssue({ code: 'custom', message: 'Duplicate local reference' });
@@ -65,9 +51,6 @@ export function validAuthSession(value: Session): boolean {
   const time = Date.parse(value.expiresAt);
   return Number.isFinite(time) && time > Date.now() && value.accessToken.trim().length > 0;
 }
-/** Codes below occur before account/session issuance in these exact procedures.
- * A refused passkey verification can consume its challenge: no assertion is kept or reused.
- * Unclassified/generic4xx and post-effect failures remain original unknowns. */
 export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): boolean {
   if (answer.ok) return false;
   if (answer.reason === 'aborted' && ['beforeDispatch', 'accountChanged'].includes(answer.messageCopy?.key ?? '')) return true;
@@ -80,11 +63,8 @@ export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): bo
       'auth.mfa_required': 401,
       'auth.mfa_invalid': 401,
       'auth.not_found': 404,
-      // The per-account pause after too many wrong passwords (svc-identity attempt-lockout): nothing was signed in.
       'auth.too_many_attempts': 429,
-      // Every factor passed on a browser the account has not trusted yet: nothing was signed in; approval comes next.
       'auth.device_authorisation_required': 403,
-      // The self-hosted sign-in challenge (I-signin-sessions-30): asked for, failed, or not set by the owner.
       'auth.challenge_required': 403,
       'auth.challenge_invalid': 403,
       'auth.challenge_expired': 403,
@@ -92,7 +72,6 @@ export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): bo
       'identity.challenge_unconfigured': 412,
     },
     passkey: { 'auth.invalid_credentials': 401, 'auth.account_frozen': 403, 'auth.webauthn_not_enrolled': 403 },
-    // A wallet's signature (I-account-lifecycle-07): an unlinked wallet, a spent challenge or a refused signature signs nothing in.
     wallet: {
       'auth.invalid_credentials': 401,
       'auth.account_frozen': 403,
@@ -104,7 +83,6 @@ export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): bo
       'identity.wallet_signature_invalid': 400,
       'identity.wallet_kind_unsupported': 400,
     },
-    // The passkey after the password (I-signin-sessions-10): a refused or timed-out step signs nothing in.
     secondStep: {
       'auth.webauthn_invalid': 401,
       'auth.second_step_expired': 401,

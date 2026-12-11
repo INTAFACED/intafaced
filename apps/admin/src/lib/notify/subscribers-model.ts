@@ -1,14 +1,9 @@
-/**
- * The subscriber desk (SP-status-04): who is subscribed to status updates and in which state, how each channel leaves
- * this deployment, the delivery rows of one published notice (one per subscriber and channel), the two subscribe
- * safeguards (owner values on the status page) and founder imports. Pure and browser safe.
- */
 import type { Part } from '@/lib/part';
 import { isRecord } from '@intafaced/contracts/guards';
 
 export const SUBSCRIBER_STATES = ['unconfirmed', 'active', 'unsubscribed'] as const;
 export type SubscriberState = (typeof SUBSCRIBER_STATES)[number];
-export type DeliveryStatus = 'pending' | 'accepted' | 'failed' | 'refused';
+type DeliveryStatus = 'pending' | 'accepted' | 'failed' | 'refused';
 export const IMPORT_MAX = 500;
 export const IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -38,7 +33,6 @@ export interface DeliveryRow {
   readonly attempts: number;
 }
 
-/** One notice's rows, at most svc-notify's page of them; `more` when the notice has rows beyond those shown. */
 export interface EventDeliveries {
   readonly rows: readonly DeliveryRow[];
   readonly more: boolean;
@@ -71,7 +65,6 @@ export interface SubscriberDeskView {
   readonly subscribers: Part<readonly SubscriberRow[]>;
   readonly state: SubscriberState | null;
   readonly notices: Part<readonly PublishedNotice[]>;
-  /** The notice whose delivery rows are shown, or null. */
   readonly noticeId: string | null;
   readonly deliveries: Part<EventDeliveries> | null;
   readonly safeguards: Part<Safeguards>;
@@ -132,7 +125,7 @@ export function readSubscribers(raw: unknown): SubscriberRow[] | null {
   return out;
 }
 
-export function readDeliveryRows(raw: unknown): DeliveryRow[] | null {
+function readDeliveryRows(raw: unknown): DeliveryRow[] | null {
   if (!Array.isArray(raw)) return null;
   const out: DeliveryRow[] = [];
   for (const r of raw) {
@@ -190,7 +183,6 @@ export function readImportResult(raw: unknown): ImportResult | null {
   };
 }
 
-/** The addresses in pasted text: one per line or separated by commas, blanks dropped. */
 export function addressesIn(text: string): string[] {
   return text
     .split(/[\n,;]+/)
@@ -198,13 +190,11 @@ export function addressesIn(text: string): string[] {
     .filter((s) => s !== '');
 }
 
-/** What an import of this text would hold before it is sent: duplicates in any letter case count once. */
 export function importPreview(text: string): { lines: number; distinct: number } {
   const lines = addressesIn(text);
   return { lines: lines.length, distinct: new Set(lines.map((s) => s.toLowerCase())).size };
 }
 
-/** A safeguard value as typed: blank is null (and refuses subscribing), else a whole number in its bounds. */
 export function safeguardValue(text: string, min: number, max: number): { ok: true; value: number | null } | { ok: false } {
   const t = text.trim();
   if (t === '') return { ok: true, value: null };

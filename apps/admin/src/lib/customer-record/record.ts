@@ -16,41 +16,19 @@ import {
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_HISTORY,
   PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
-import { BANK_OPS_CUSTOMER_TRANSFERS } from '@intafaced/contracts/bank-ops-procedures';
+import { BANK_OPS_CUSTOMER_PARTNER_BALANCES, BANK_OPS_CUSTOMER_TRANSFERS } from '@intafaced/contracts/bank-ops-procedures';
 import { SUPPORT_LIST_ALL } from '@intafaced/contracts/support-list-queue-procedures';
-import { TRADE_ADMIN_CUSTOMER_ORDERS } from '@intafaced/contracts/trade-admin-procedures';
+import { TRADE_ADMIN_CUSTOMER_ORDERS, TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS } from '@intafaced/contracts/trade-admin-procedures';
 import { TRADE_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/trade-account-controls-procedures';
+import { BANK_OPS_CUSTOMER_CARDS } from '@intafaced/contracts/bank-ops-3-procedures';
 
-export {
-  CUSTOMER_TABS,
-  INDICATOR_STRIP,
-  RECORD_SOURCE_UNWIRED,
-  RISK_CARD,
-  TAB_LABELS,
-  customerId,
-  customerTab,
-  requestIdQuery,
-  type CustomerTab,
-} from './tabs';
-
-/**
- * One customer's record across money, trade, pay, cards, documents and tickets (OPS-founder-01, ops-console-founder-002), at
- * `/accounts/:userId`. Each tab reads the owning service's own operator read for this one account, as the signed-in founder,
- * and each read loads or refuses on its own: one service down refuses its own block, never the tab beside it.
- *
- * The spec puts the fan-out in svc-ops (`ops.customers.get`); svc-ops has no such read yet, so the console makes the same reads
- * itself, through contracts and svc-edge. A later svc-ops read can replace `tabReads` without changing the page.
- *
- * What no service can answer for one account is listed per tab with the reason, never left out or shown as empty.
- */
+export { CUSTOMER_TABS, INDICATOR_STRIP, RISK_CARD, customerId, customerTab, requestIdQuery, type CustomerTab } from './tabs';
 
 const col = (key: string, label: string, kind: Column['kind'], extra: Partial<Column> = {}): Column => ({ key, label, kind, ...extra });
 
 const CONTROL_HISTORY_LIMIT = 50;
 const DOCUMENT_LIMIT = 50;
-/** identity's own cap on one selfie list (`kyc.selfie.listFor`, max 50). */
 const SELFIE_LIMIT = 50;
-/** How many of a person's KYC cases are read: identity's own ceiling for one read. */
 const KYC_CASE_LIMIT = 200;
 const SELFIE_STATUS_WORDS: Record<KycSelfieForCompliance['status'], string> = {
   provided: 'Waiting for a person to compare it',
@@ -65,7 +43,6 @@ const SELFIE_CHECK_WORDS: Record<KycSelfieForCompliance['captureCheck'], string>
   not_checked: 'None ran: no automatic liveness or face-match check; a person compares the photo with the ID',
 };
 
-/** This account's trading-control history: every restrict or restore attempt, newest first, as svc-trade logged it. */
 function tradeControlHistory(userId: string): ReadSpec {
   return {
     id: 'trade.controls',
@@ -89,14 +66,8 @@ function tradeControlHistory(userId: string): ReadSpec {
   };
 }
 
-/** svc-trade's cap on one page of a customer's orders (`admin.customerOrders`, max 200). */
 const ORDER_LIMIT = 200;
 
-/**
- * This account's orders, newest first, as svc-trade holds them (`admin.customerOrders`, J-ops-console-02 #3): what the
- * customer's own order list shows, narrowed to market, side, type, status, quantity, filled and limit price. svc-trade
- * writes an audit row for every read before it answers.
- */
 function customerOrders(userId: string): ReadSpec {
   return {
     id: 'trade.orders',
@@ -128,10 +99,76 @@ function customerOrders(userId: string): ReadSpec {
   };
 }
 
-/** svc-bank's cap on one page of a customer's payments (`ops.customerTransfers`, max 200). */
+function customerVenueOrders(userId: string): ReadSpec {
+  return {
+    id: 'trade.venue-orders',
+    title: 'Orders on the venue',
+    note: 'Every order on the venue accounts this customer’s own wallet signed for through INTAFACED, newest first, as the venue keeps it now: market, side, type, status, how much was asked and how much filled, up to the newest 200. INTAFACED holds none of it. svc-trade records that you read this account’s venue orders before it asks the venue.',
+    plainName: 'svc-trade’s venue orders for this account',
+    ...readOf(TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS),
+    input: { userId, limit: ORDER_LIMIT },
+    shape: 'list',
+    rowsKey: 'orders',
+    anonymousRows: true,
+    page: ORDER_LIMIT,
+    columns: [
+      col('placedAt', 'Placed', 'time'),
+      col('symbol', 'Market', 'text'),
+      col('side', 'Side', 'text'),
+      col('type', 'Type', 'text'),
+      col('status', 'Status', 'text'),
+      col('amount', 'Amount', 'amount'),
+      col('filled', 'Filled', 'amount'),
+      col('price', 'Limit price', 'amount'),
+      col('owner', 'Venue account', 'text'),
+      col('venueClientOrderId', 'Venue client order id', 'text', { nullable: true, detail: true }),
+      col('venueOrderId', 'Venue order id', 'text', { nullable: true, detail: true }),
+      col('averagePrice', 'Average fill price', 'amount', { nullable: true, detail: true }),
+    ],
+    emptyText:
+      'The venue holds no order on this account’s venue accounts: it has placed none through INTAFACED, or signed for no venue account.',
+    forbiddenText:
+      'svc-trade did not accept your session for this read (one customer’s venue orders need the operator read permission admin:read).',
+    refusals: {
+      'trade.user_venue_off': 'svc-trade’s door to the venue is off on this deployment, so no venue order can be read for anyone.',
+      'trade.venue.not_offered': 'The venue publishes no order history, so svc-trade cannot list this account’s venue orders.',
+    },
+  };
+}
+
+function customerPartnerBalances(userId: string): ReadSpec {
+  return {
+    id: 'bank.customer-partner-balances',
+    title: 'Balances at the partner bank',
+    note: 'The customer’s spending balances as the partner bank holding their money reports them, each with the partner’s name and as-of time: the same figures the customer’s own spaces show. A figure the partner has not reported refuses by name; ledger figures are never mixed in.',
+    plainName: 'svc-bank’s partner balances for this account',
+    ...readOf(BANK_OPS_CUSTOMER_PARTNER_BALANCES),
+    input: { userId },
+    shape: 'list',
+    rowsKey: 'spaces',
+    idKey: 'spaceId',
+    columns: [
+      col('assetId', 'Coin', 'text'),
+      col('name', 'Space', 'text'),
+      col('kind', 'Kind', 'text'),
+      col('balance', 'Balance', 'amount'),
+      col('source', 'Reported by', 'text'),
+      col('state', 'Figure', 'text', { words: { known: 'Current', stale: 'Stale' } }),
+      col('asOf', 'As of', 'time', { detail: true }),
+      col('spaceId', 'Space id', 'text', { detail: true }),
+    ],
+    emptyText: 'No partner bank holds money for this customer: their bank money, if any, is on the ledger above.',
+    forbiddenText: FORBID_BANK_OPS,
+    refusals: {
+      'bank.ops_audit_unavailable':
+        'svc-bank could not record that you asked, so it read nothing. It writes that record before it reads any figure, and refuses when it cannot.',
+      'bank.partner_balance_not_known': 'The partner bank has not reported a figure for one of this customer’s spaces, so none is shown.',
+    },
+  };
+}
+
 const TRANSFER_LIMIT = 200;
 
-/** This account's payments to and from other people, newest first, as svc-bank holds them (`ops.customerTransfers`). */
 function customerTransfers(userId: string): ReadSpec {
   return {
     id: 'pay.payments',
@@ -163,13 +200,8 @@ function customerTransfers(userId: string): ReadSpec {
   };
 }
 
-/** svc-support's queue page asked for when finding one account's requests (`listAll`, max 500). */
 const TICKET_LIMIT = 200;
 
-/**
- * This account's support requests, newest first: svc-support's staff queue searched by the account id, keeping only the
- * requests this account itself opened (a request that merely mentions the id is left out).
- */
 function customerTickets(userId: string): ReadSpec {
   return {
     id: 'tickets.list',
@@ -214,7 +246,6 @@ function allowlistRead(id: string, title: string, procedure: string, note: strin
 
 const FREEZE_HISTORY_LIMIT = 50;
 
-/** The account's deposit addresses with any compliance freeze (W-compliance-notices-03). Open a row to freeze or lift it. */
 function depositAddresses(userId: string): ReadSpec {
   return {
     id: 'money.deposit-addresses',
@@ -244,7 +275,6 @@ function depositAddresses(userId: string): ReadSpec {
   };
 }
 
-/** Every freeze placed on the account's deposit addresses, open and lifted, newest first, with who froze, approved and lifted it. */
 function depositFreezeHistory(userId: string): ReadSpec {
   return {
     id: 'money.deposit-freezes',
@@ -275,7 +305,6 @@ function depositFreezeHistory(userId: string): ReadSpec {
 
 const TRAVEL_RULE_LIMIT = 50;
 
-/** Deposits held for the inbound travel rule (W-deposit-07). Open a row to wait on the sending platform or to release it. */
 function depositTravelRule(userId: string): ReadSpec {
   return {
     id: 'money.deposit-travel-rule',
@@ -310,7 +339,6 @@ function depositTravelRule(userId: string): ReadSpec {
   };
 }
 
-/** svc-bank's cap on one page of cards (`ops.customerCards`, max 200). */
 const CARD_LIMIT = 200;
 const CARD_STATUS_WORDS: Readonly<Record<string, string>> = {
   active: 'Active',
@@ -319,15 +347,13 @@ const CARD_STATUS_WORDS: Readonly<Record<string, string>> = {
   closed: 'Closed',
 };
 
-/** The account's cards, every status (a closed one included), newest first, up to svc-bank's 200 (J-ops-console-04 #7). */
 function customerCards(userId: string): ReadSpec {
   return {
     id: 'cards.list',
     title: 'Cards issued to this account',
     note: 'The cards svc-bank issued to this account, newest first, in every status, closed ones included, as svc-bank holds it now: up to the newest 200 in one read. When 200 are shown, older cards may exist and are not shown here. A simulated card is the test card simulator: no real card exists. No card number, security code, PIN or shipping address is read here; svc-bank logs that you read this account’s cards before it reads them.',
-    module: 'bank',
     plainName: 'svc-bank’s cards for this account',
-    procedure: 'ops.customerCards',
+    ...readOf(BANK_OPS_CUSTOMER_CARDS),
     input: { userId, limit: CARD_LIMIT },
     shape: 'list',
     rowsKey: 'cards',
@@ -368,11 +394,6 @@ function customerCards(userId: string): ReadSpec {
   };
 }
 
-/**
- * Identity's document list for one account (`kyc.listDocuments`), each row with the status of the verification it is
- * attached to, and the two-founder request that opens one in the KYC document viewer. With `recordId`, only the documents
- * attached to that verification: the KYC case detail lists its own documents from the same read, with the same viewer.
- */
 export function identityDocumentsRead(userId: string, recordId?: string): ReadSpec {
   return {
     id: 'identity.documents',
@@ -408,10 +429,6 @@ export function identityDocumentsRead(userId: string, recordId?: string): ReadSp
   };
 }
 
-/**
- * Identity's KYC cases of one person (`kyc.historyFor`), newest first: each request and what was decided on it. With `caseId`,
- * that one case, for its detail page.
- */
 export function kycCasesRead(userId: string, caseId?: string): ReadSpec {
   return {
     id: caseId === undefined ? 'identity.kyc-cases' : 'identity.kyc-case',
@@ -429,6 +446,7 @@ export function kycCasesRead(userId: string, caseId?: string): ReadSpec {
       col('submittedAt', 'Asked', 'time'),
       col('tier', 'Level', 'text'),
       col('state', 'State', 'text'),
+      col('screeningHeld', 'Held on screening match', 'bool'),
       col('decidedAt', 'Decided', 'time', { nullable: true }),
       col('jurisdiction', 'Jurisdiction', 'text', { detail: true }),
       col('recordId', 'Verification id', 'text', { detail: true }),
@@ -444,12 +462,6 @@ export function kycCasesRead(userId: string, caseId?: string): ReadSpec {
 const DEVELOPER_KEY_LIMIT = 50;
 const DEVELOPER_CALL_LIMIT = 50;
 
-/**
- * The Developer API tab (J-developer-17, DV-errors-02, DV-keys-06): this account's API keys, and its keys' calls, newest first.
- * A request id the customer gives narrows the calls to that one call; one no key of this account made (another account's
- * included) is refused not found. A call shows what was called, the status, the typed error code the reply carried and
- * whether it came from outside the key's IP list: never a body, a header value or a secret.
- */
 function developerReads(userId: string, requestId: string | undefined): ReadSpec[] {
   const keys: ReadSpec = {
     ...readOf(IDENTITY_DEVELOPER_SUPPORT_KEYS),
@@ -515,13 +527,11 @@ function developerReads(userId: string, requestId: string | undefined): ReadSpec
 
 export interface CustomerTabPlan {
   readonly reads: readonly ReadSpec[];
-  /** What this tab cannot show for one account, and why. */
   readonly unwired: readonly Unavailable[];
 }
 
 const un = (id: string, label: string, reason: string): Unavailable => ({ id, label, reason, need: null });
 
-/** What a tab reads for `userId`, and what it says it cannot read. */
 export function tabPlan(tab: CustomerTab, userId: string, query: { readonly requestId?: string } = {}): CustomerTabPlan {
   switch (tab) {
     case 'developer':
@@ -539,6 +549,7 @@ export function tabPlan(tab: CustomerTab, userId: string, query: { readonly requ
       return {
         reads: [
           { ...BANK_CUSTOMER_BALANCES, input: { userId } },
+          customerPartnerBalances(userId),
           depositAddresses(userId),
           depositFreezeHistory(userId),
           depositTravelRule(userId),
@@ -553,7 +564,7 @@ export function tabPlan(tab: CustomerTab, userId: string, query: { readonly requ
       };
     case 'trade':
       return {
-        reads: [customerOrders(userId), tradeControlHistory(userId)],
+        reads: [customerOrders(userId), customerVenueOrders(userId), tradeControlHistory(userId)],
         unwired: [
           un(
             'trade.fills',

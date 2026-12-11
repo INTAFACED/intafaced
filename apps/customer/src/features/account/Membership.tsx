@@ -8,17 +8,9 @@ import { Failure, Loading } from './kit-parts';
 import { membershipCopy as copy } from './membership-copy';
 import { IDENTITY_MEMBERSHIP_OFFER } from '@intafaced/contracts/identity-membership-procedures';
 
-/**
- * Membership tier on Account (W-balances-04, J-wallet-01 #6): identity's `membership.offer`, read-only. Tiers, prices and
- * perks are owner values; while none is published identity answers `identity.membership_not_offered` and this says so,
- * with no tier, price or join control in its place. There is no purchase door yet, so a published tier is listed with
- * its price and perks and nothing to press.
- */
+type MembershipOffer = z.infer<typeof membershipOfferSchema>;
 
-export { membershipOfferSchema };
-export type MembershipOffer = z.infer<typeof membershipOfferSchema>;
-
-export function MembershipView({ offer }: { offer: MembershipOffer }) {
+function MembershipView({ offer }: { offer: MembershipOffer }) {
   const { t } = copy.useCopy();
   if (!offer.offered) {
     return (
@@ -60,13 +52,12 @@ export function MembershipView({ offer }: { offer: MembershipOffer }) {
   );
 }
 
-export function MembershipBody({ resource, reload }: { resource: Resource<MembershipOffer>; reload: () => void }) {
+function MembershipBody({ resource, reload }: { resource: Resource<MembershipOffer>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <MembershipView offer={resource.data} />;
 }
 
-/** Asks identity only once someone is signed in, and again whenever the session's client changes. */
 function MembershipRead({ api, userId }: { api: ApiClient; userId: string }) {
   const { t } = copy.useCopy();
   const heading = useId();

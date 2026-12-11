@@ -1,15 +1,3 @@
-/**
- * Operator writes for futures contract families, expiry tenors and pre-market (D-instruments-03).
- *
- *   admin.futuresListing.create    lists a dated futures market through the existing listing path
- *   admin.futuresSchedule.get/set  the owner's expiry-tenor table (versioned, nothing auto-lists from it)
- *   admin.futuresPremarket.get/set the owner's flat funding rate and mark clamp band per market
- *   admin.futuresPremarket.convert moves a prelaunch futures market to active
- *
- * Every write is four-eyes: `approvalId` names a second operator's approval, bound to the action, the target
- * and the exact payload, and consumed once. Every write records an operator audit row and is idempotent on
- * `clientRequestId`. No ledger posting happens here, and no ledger write recipe is imported.
- */
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -39,13 +27,12 @@ export interface FuturesContractsDeps {
   readonly sql: Sql;
   readonly approvals: Parameters<typeof consumeApproval>[0];
   readonly ledger: { balance(ref: AccountRef): Promise<{ accountId: string; amount: bigint }> } | null;
-  /** The existing `TradeService.listMarket`. Absent: the create door answers `futures_listing_unconfigured`. */
   readonly listMarket?: (input: ListMarketInput) => Promise<Market>;
   readonly now: () => Date;
 }
 
-export const NO_SCHEDULE_PUBLISHED = 'no_schedule_published' as const;
-export const TENOR_LABELS = ['weekly', 'monthly', 'quarterly'] as const;
+const NO_SCHEDULE_PUBLISHED = 'no_schedule_published' as const;
+const TENOR_LABELS = ['weekly', 'monthly', 'quarterly'] as const;
 export type TenorLabel = (typeof TENOR_LABELS)[number];
 
 export interface TenorRow {
@@ -78,7 +65,6 @@ export interface FuturesMarketView {
 }
 
 export interface FuturesListingResult {
-  /** False when the symbol was already listed: the first listing is returned and nothing was changed. */
   readonly created: boolean;
   readonly market: FuturesMarketView;
 }
@@ -148,7 +134,6 @@ function requireApprovalId(value: string | undefined): string {
   return trimmed;
 }
 
-/** A refusal from the listing or trade path keeps its typed code on the operator wire. */
 function carryTradeError(error: unknown): never {
   if (error instanceof TradeError) throw new TradeOpsError(error.code, error.message);
   throw error;
@@ -182,9 +167,7 @@ export interface FuturesListingCreateInput {
   readonly minNotional: string;
   readonly makerBps: number;
   readonly takerBps: number;
-  /** ISO instant of last trade / expiry. */
   readonly expiryAt: string;
-  /** `pending` lists it as pre-market. Omitted means `active`, as `listMarket` does. */
   readonly status?: 'pending' | 'active';
   readonly family?: 'linear' | 'inverse' | null;
   readonly settleAsset?: string | null;
@@ -196,8 +179,6 @@ export interface FuturesListingCreateInput {
 
 export class FuturesContractsAdmin {
   constructor(private readonly deps: FuturesContractsDeps) {}
-
-  // ── Listing ────────────────────────────────────────────────────────────────
 
   async listingCreate(principal: Principal, input: FuturesListingCreateInput): Promise<FuturesListingResult> {
     requireOperatorWrite(principal);
@@ -240,8 +221,6 @@ export class FuturesContractsAdmin {
     const prior = await loadRequest(this.deps.sql, clientRequestId, 'futures_listing_create', fingerprint);
     if (prior) return prior as FuturesListingResult;
 
-    // Idempotent on the market: a symbol that is already listed as a dated future is returned as it stands.
-    // Nothing is written to it, so no open position can be touched.
     const existing = await loadMarketRow(this.deps.sql, { symbol });
     if (existing) {
       if (existing.kind !== 'futures' || existing.futures_contract_style !== 'dated') {
@@ -315,8 +294,6 @@ export class FuturesContractsAdmin {
     return result;
   }
 
-  // ── Expiry-tenor table ─────────────────────────────────────────────────────
-
   async scheduleGet(principal: Principal): Promise<FuturesSchedule> {
     requireOperator(principal);
     return readSchedule(this.deps.sql);
@@ -387,8 +364,6 @@ export class FuturesContractsAdmin {
     return readSchedule(this.deps.sql);
   }
 
-  // ── Pre-market ─────────────────────────────────────────────────────────────
-
   async premarketGet(principal: Principal, marketId: string): Promise<PremarketParamsView> {
     requireOperator(principal);
     const market = await loadMarketRow(this.deps.sql, { id: marketId });
@@ -400,9 +375,7 @@ export class FuturesContractsAdmin {
     principal: Principal,
     input: {
       readonly market: string;
-      /** Signed exact decimal per funding period. Null leaves it blank. */
       readonly flatFundingRate: string | null;
-      /** Positive whole basis points. Null leaves it blank. */
       readonly markClampBps: number | null;
       readonly expectedVersion: string;
       readonly reason: string;
@@ -481,11 +454,6 @@ export class FuturesContractsAdmin {
     return premarketView(input.market, await readPremarketParams(this.deps.sql, input.market));
   }
 
-  /**
-   * Prelaunch -> active, one transaction on the market row. Blank owner params refuse
-   * `trade.premarket_params_unset` before the approval is spent, and the row is left as it was. A crash
-   * anywhere inside the transaction rolls back to `pending`.
-   */
   async premarketConvert(
     principal: Principal,
     input: { readonly market: string; readonly reason: string; readonly approvalId: string; readonly clientRequestId: string },
@@ -586,7 +554,6 @@ export class FuturesContractsAdmin {
     }
   }
 
-  /** The same gates `setMarketStatus` applies before a market goes active. */
   private async assertMayGoActive(market: MarketLockRow): Promise<void> {
     try {
       assertProductionUnsettledAssetClassListing({ assetClass: market.asset_class, status: 'active', paper: market.paper });
@@ -677,7 +644,6 @@ function validateTenors(input: ReadonlyArray<{ tenor: string; enabled: boolean }
     seen.add(row.tenor);
     rows.push({ tenor: row.tenor as TenorLabel, enabled: row.enabled });
   }
-  // Canonical order, so the same table always hashes and reads the same.
   return rows.sort((a, b) => TENOR_LABELS.indexOf(a.tenor) - TENOR_LABELS.indexOf(b.tenor));
 }
 

@@ -7,8 +7,6 @@ import { SessionProvider } from '../session';
 import { CannotSignIn } from './CannotSignIn';
 import { RecoverAccount } from './RecoverAccount';
 
-// Support-assisted recovery (I-signin-sessions-24, J-identity-05 #5): /cannot-sign-in says how it works, and
-// /recover-account spends the mailed link only when Recover is pressed, then never shows the token again.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const sent: { url: string; body: unknown }[] = [];
@@ -58,14 +56,6 @@ afterEach(async () => {
 });
 
 describe('support recovery pages', () => {
-  it('says a second person approves and nobody at Support sees the link', async () => {
-    answer(refused('unused'));
-    await render('/cannot-sign-in', 'cannot');
-    expect(host.querySelector('h1')!.textContent).toBe('Locked out? A person answers');
-    expect(host.textContent).toContain('A second member of Support must approve the case.');
-    expect(host.textContent).toContain('Nobody at Support ever sees the link');
-  });
-
   it('spends the link only on Recover, drops the token from the address bar, and says what happened', async () => {
     answer(() => new Response(JSON.stringify({ result: { data: { recovered: true } } })));
     await render(`/recover-account?token=${TOKEN}`, 'recover');

@@ -13,7 +13,7 @@ const copy = defineCopy('public.official-channels', {
   title: 'Official channels',
   intro:
     'The only web addresses, email senders and support channels that are ours. A message from anywhere else is not from us, whatever it looks like.',
-  test: 'TEST list: this stack shows a test list, not the owner’s published channels.',
+  test: 'TEST list: sample channels for this test beta. Official channels will be published before launch.',
   unpublished: 'The owner has not published the official channel list.',
   domainsTitle: 'Our web addresses',
   sendersTitle: 'Who our email comes from',
@@ -40,11 +40,6 @@ const GUIDES = [
   ['kb-security-email-compromise', 'emailCompromise'],
 ] as const;
 
-/**
- * `/help/official-channels` (I-signin-sessions-26, J-identity-13 #1), on the reading template: the owner's published list
- * of our domains, senders and channels, a check that says whether a typed address is on it exactly (in the browser, no
- * call), and the scam guides. With no list published it says so and the check takes nothing; the guides stay.
- */
 export function OfficialChannelsRoom() {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();

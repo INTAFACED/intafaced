@@ -1,6 +1,6 @@
 // volt-room: /token
 import { useState } from 'react';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { displayAmount } from '../../../shared/money';
@@ -23,23 +23,16 @@ import {
 import { tokenHoldingsCopy } from '../token-holdings-copy';
 import { preservePaperHref } from '../trade-context';
 import { EmptyNote, KitRead, ScrollTable, Section } from '../volt-parts';
+import { Stamp } from '../../../shared/Stamp';
 
-/** A tier arrives as a short code ("m3"); people read "3 months". An unknown tier is shown as sent. */
 const tierLabel = (tier: string): string => (tier === 'flex' || tier === 'm3' || tier === 'm12' ? copyText(`token.tier.${tier}`) : tier);
 
-/** Each section's own address; /token itself is staking. */
 const SECTION_PATHS: Readonly<Record<Exclude<TokenTab, 'Staking'>, string>> = {
   Governance: '/token/governance',
   Economy: '/token/economy',
   Burn: '/token/burn',
 };
 
-/**
- * /token on the kit: my token access, my stakes, my holdings with the unlock calendar and export, and the stake ticket,
- * laid out in full and switched off with its reason. The same reads and words as the staking tab of the old room
- * (`../Token.tsx`), which the section addresses still draw; each other section's button opens its own address, keeping
- * the simulated view when this one is simulated.
- */
 export function TokenRoom({ paper }: { paper: boolean }) {
   const { hideBalances } = usePreferences();
   const [status, setStatus] = useState('all'),
@@ -119,7 +112,7 @@ export function TokenRoom({ paper }: { paper: boolean }) {
                           </td>
                           <td>{copyText(`token.tier.${row.tier}`)}</td>
                           <td>{copyText(`token.status.${row.status}`)}</td>
-                          <td>{row.unlocksAt ?? copyText('token.flexible')}</td>
+                          <td>{row.unlocksAt ? <Stamp at={row.unlocksAt} /> : copyText('token.flexible')}</td>
                           <td>
                             <span className="lt-hint">
                               <Text k="token.unstake.unavailable.asset.identity.missing" />
@@ -151,7 +144,6 @@ export function TokenRoom({ paper }: { paper: boolean }) {
   );
 }
 
-/** Holdings summary, unlock calendar, stake ticket and export. */
 function Holdings() {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenHoldingsCopy.useCopy();
@@ -186,9 +178,9 @@ function Holdings() {
               <p className="lt-hint">
                 <Copy k="loadedNote" />
               </p>
-              <h3>
+              <KitText as="h3" variant="label">
                 <Copy k="calendarTitle" />
-              </h3>
+              </KitText>
               {calendar.length ? (
                 <ScrollTable headers={[t('colAmount'), t('colTerm'), t('colUnlocks'), t('colLeft')]} label={t('calendarTitle')}>
                   {calendar.map((unlock) => (
@@ -221,9 +213,9 @@ function Holdings() {
           );
         }}
       </KitRead>
-      <h3>
+      <KitText as="h3" variant="label">
         <Copy k="ticketTitle" />
-      </h3>
+      </KitText>
       <div className="lt-toolbar">
         <Field
           label={t('ticketAmount')}
@@ -242,7 +234,6 @@ function Holdings() {
       <p className="lt-hint">
         {t('ticketLock')}: {STAKE_LOCK_DAYS[term] ? t('lockDays', { days: STAKE_LOCK_DAYS[term] }) : t('noLock')}
       </p>
-      {/* A control that cannot run: shown disabled, with the reason next to it. */}
       <div>
         <Button tone="primary" disabled aria-disabled="true">
           {t('ticketReview')}

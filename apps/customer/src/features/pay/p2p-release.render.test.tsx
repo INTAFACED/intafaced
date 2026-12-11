@@ -6,8 +6,6 @@ import { P2POrder } from './P2POrder';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade } from './schemas';
 
-/** J-p2p-01 #8: a released order says Completed, as the order list does, and what the buyer received after the fee. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -53,7 +51,6 @@ function payWith(order: Trade): PersonalPayApi {
   return {
     viewer: BUYER,
     trade: async () => ({ ok: true, data: order }),
-    // The other side by handle (J-p2p-02 #2): this order's counterparty has no public profile here.
     reputation: async () => ({ ok: true, data: { handle: null, profile: { status: 'absent' } } }),
     contacts: () => new Promise(() => undefined),
     guard: { status: () => null, restore: async () => undefined, knownProof: () => null },
@@ -75,7 +72,7 @@ async function open(order: Trade, userId: string) {
 describe('P2P released order (J-p2p-01 #8)', () => {
   it('says Completed and gives the buyer the amount after the fee frozen at take', async () => {
     const page = await open(released({ displayStatus: 'completed', feeBps: 100, fee: '0.5', netAmount: '49.5' }), BUYER);
-    expect(page.querySelector('.p2p-order-identity')!.textContent).toContain('Completed');
+    expect(page.querySelector('[data-testid="p2p-order-identity"]')!.textContent).toContain('Completed');
     const result = page.querySelector('[data-testid="order-result"]')!;
     expect(result.textContent).toContain('49.5 USDT, after the service fee');
     expect(result.textContent).toContain('0.5 USDT (1% of the released amount)');
@@ -94,7 +91,6 @@ describe('P2P released order (J-p2p-01 #8)', () => {
     const result = page.querySelector('[data-testid="order-result"]')!;
     expect(result.textContent).toContain('50 USDT released from your escrow');
     expect(result.textContent).not.toContain('49.5');
-    // J-p2p-02 #6: and the fee the release took, at the rate frozen at take.
     expect(result.textContent).toContain('0.5 USDT (1% of the released amount)');
   });
 });

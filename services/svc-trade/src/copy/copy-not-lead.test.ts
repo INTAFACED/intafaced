@@ -1,8 +1,3 @@
-/**
- * A lead order marked not a lead trade (J-copy-bots-otc-04 #6; CB-copy-14): an iceberg, or an order with the Lead trade
- * switch off. Its fill is never copied: the plan refuses with `trade.copy_not_lead_order` (the skip log's
- * `not_lead_order`), and the same fill as a lead trade plans a copy. TEST figures only.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
@@ -41,7 +36,7 @@ const follow = {
   maxNotionalPerOrder: '100',
   maxAggregateExposure: '1000',
   maxLoss: '50',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
 };
 const fill = (fillId: string) => ({ fillId, marketId: 'BTC-USDT', side: 'buy' as const, qty: '0.001', notional: '10', sessionLoss: '0' });
 

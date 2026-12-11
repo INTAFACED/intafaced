@@ -1,20 +1,12 @@
 #!/usr/bin/env node
-// Each record of a Rust door's calls against the door: the record's input, as the tree of zod parts the door's zod engine
-// runs (`src/door/schemas.json`, written from the TypeScript router's zod by the crate's record-door script), must be the
-// door's own tree for that call; and its kind and access must be its `calls.rs` row. Run after contracts is built.
-//
-//   node tooling/codemod/call-records/door-check.mjs --door crates/svc-academy --service svc-academy [record file.ts ...]
-//
-// Prints one line per record that differs and exits 1 when any does; a record the door does not serve is named too.
 import { readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { callsOf } from './door.mjs';
-import { doorRefines } from './door-refine.mjs';
+import { doorRefines, squash } from './door-refine.mjs';
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 
-/** The named refines the door knows (`record-door.mjs`'s REFINES), by the source of their function. */
 const REFINES = {
   'value=>(value.grantId?1:0)+(value.publicId?1:0)===1': 'grant_or_public_id',
   '(n) => !ACADEMY_BUILTIN_ROLES.includes(n)': 'not_builtin_role',
@@ -40,23 +32,13 @@ const REFINES = {
   "(rule) => rule.mode === 'delayed' || rule.delayMinutes === null": 'only_delayed_has_delay',
   'v=>!(v.course&&v.certificate)': 'course_or_certificate',
 };
-// A refine's source as tsc emits it may differ from tsx's only in spacing, a one-parameter arrow's parentheses
-// (`(v) => ...` from prettier, `v => ...` from esbuild), and the semicolon a block body's last statement ends with
-// (tsc writes `=== day;\n}`, esbuild `===day}`): compare without any of them.
-const squash = (s) =>
-  s
-    .replace(/\s+/g, '')
-    .replace(/^\(([A-Za-z_$][\w$]*)\)=>/, '$1=>')
-    .replace(/;}/g, '}');
 const REFINE_BY = new Map(Object.entries(REFINES).map(([src, id]) => [squash(src), id]));
-/** A door's own names for its refines (its recorder's table, door-refine.mjs), read beside the ones named above. */
 export const knowRefines = (names) => {
   for (const [src, id] of names) REFINE_BY.set(squash(src), id);
 };
 
 const LENGTH_WHEN = 'val.length !== undefined';
 
-/** One zod check as the door writes it, or a reason it has no door form. */
 function checkOf(c) {
   const d = c._zod.def;
   const msg = d.error ? (typeof d.error({}) === 'string' ? d.error({}) : d.error({})?.message) : undefined;
@@ -95,7 +77,10 @@ function checkOf(c) {
   }
 }
 
-/** A zod schema as the door's nested tree (a part met again on its own path is `{ again: depth }`). */
+const JSON_VALUE =
+  '{"in":{"options":[{"t":"string"},{"t":"number"},{"t":"boolean"},{"t":"?null"},{"el":{"again":3},"t":"array"},' +
+  '{"key":{"t":"string"},"t":"record","value":{"again":3}}],"t":"union"},"t":"lazy"}';
+
 export function treeOf(s, path = []) {
   const at = path.indexOf(s);
   if (at >= 0) return { again: path.length - at };
@@ -135,14 +120,29 @@ export function treeOf(s, path = []) {
         : node({ t: 'union', options: d.options.map(sub) });
     case 'record':
       return node({ t: 'record', key: sub(d.keyType), value: sub(d.valueType) });
-    case 'lazy':
-      return node({ t: 'lazy', in: sub(s._zod.innerType) });
+    case 'lazy': {
+      const tree = node({ t: 'lazy', in: sub(s._zod.innerType) });
+      return canon(tree) === JSON_VALUE ? { t: 'unknown' } : tree;
+    }
+    case 'pipe': {
+      const out = d.out._zod.def;
+      if (out.type !== 'transform') return node({ t: 'pipe', in: sub(d.in), out: sub(d.out) });
+      const from = d.in._zod.def;
+      if (
+        !checks.length &&
+        from.type === 'string' &&
+        !from.checks?.length &&
+        !from.coerce &&
+        squash(out.transform.toString()) === 's=>s.trim()'
+      )
+        return { t: 'string', checks: [{ k: 'trim' }] };
+      return { t: '?transform' };
+    }
     default:
       return { t: `?${d.type}` };
   }
 }
 
-/** The door's tree for node `id`, nested the same way. */
 export function doorTree(nodes, id, path = []) {
   const at = path.indexOf(id);
   if (at >= 0) return { again: path.length - at };
@@ -153,13 +153,13 @@ export function doorTree(nodes, id, path = []) {
   if (n.shape) out.shape = n.shape.map(([k, v]) => [k, sub(v)]);
   if (n.el !== undefined) out.el = sub(n.el);
   if (n.in !== undefined) out.in = sub(n.in);
+  if (n.t === 'pipe' && n.out !== undefined) out.out = sub(n.out);
   if (n.options) out.options = n.options.map(sub);
   if (n.key !== undefined) out.key = sub(n.key);
   if (n.value !== undefined && n.t === 'record') out.value = sub(n.value);
   return out;
 }
 
-/** Key order never matters, except an object's shape, which zod walks in order. */
 export const canon = (v) =>
   Array.isArray(v)
     ? `[${v.map(canon).join(',')}]`
@@ -170,10 +170,6 @@ export const canon = (v) =>
           .join(',')}}`
       : JSON.stringify(v);
 
-/**
- * The records to hold: with files given (run.mjs passes the ones it wrote), each record those files export, read from the
- * files themselves, so a record written this run is held before the registry is written again; else every registered one.
- */
 export function recordsToHold(registry, modules) {
   if (!modules.length) return Object.values(registry);
   const out = new Map();

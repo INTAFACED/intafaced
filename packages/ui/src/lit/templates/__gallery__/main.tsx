@@ -1,8 +1,3 @@
-/**
- * Templates gallery (lane B2): one TEST room per template in every state. Query: ?t=<template>&s=<state>
- * &mode=simple|pro &look=flat &dir=rtl &stretch=1 &surfaces=solid &theme=light
- * &market=uk|eu|unset. With no `t`, a matrix of links. Dev tool only, never built into the package.
- */
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 import { templates, type Mode, type TemplateId } from '../../contracts.js';

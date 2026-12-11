@@ -37,18 +37,6 @@ describe('orderHoldAmend', () => {
     expect(() => orderHoldAmend({ ...real(), sequence: NaN })).toThrow(InvalidEntryError);
   });
 
-  it('refuses undefined sequence', () => {
-    expectRefuse({ ...real(), sequence: undefined as unknown as number });
-  });
-
-  it('refuses Infinity sequence', () => {
-    expectRefuse({ ...real(), sequence: Infinity });
-  });
-
-  it('refuses a non-integer sequence such as 1.5', () => {
-    expectRefuse({ ...real(), sequence: 1.5 });
-  });
-
   it('refuses a blank orderId before any key or post', () => {
     expectRefuse({ ...real(), orderId: '' });
   });

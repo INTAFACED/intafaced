@@ -21,7 +21,6 @@ async function evidence(trees: SubMerchantService, tx: Queryable, userId: string
     throw error;
   }
 }
-/** Only authenticated owner code supplies the original subject; proof comes from live owned rows. */
 export function createPayfacAuthorityGuard(trees: SubMerchantService): OwnerIdentityAuthorityPort {
   const validate = async (tx: Queryable, authority: Authority) => {
     if (authority.kind !== 'payfac_credential') return;
@@ -36,7 +35,7 @@ export function createPayfacAuthorityGuard(trees: SubMerchantService): OwnerIden
         return authority;
       }
       if (authority.kind !== 'credential' || authority.subject.userId.toLowerCase() === operation.userId.toLowerCase()) return authority;
-      const area = operation.kind === 'payout' ? 'settlement.payout' : 'payment';
+      const area = operation.kind === 'payout' ? 'settlement.payout' : operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
       const current = await evidence(trees, tx, authority.subject.userId, operation.merchantId, area);
       return { kind: 'payfac_credential', subject: authority.subject, area, proof: proof(current) };
     },
@@ -55,7 +54,6 @@ export async function pendingPayfacPermissionIntentCount(tx: Queryable, current:
  )::int AS pending`;
   return Number(row?.pending ?? 0);
 }
-/** Caller owns subject FOR UPDATE; resolve/cancel every matching original request before revocation. */
 export async function drainPayfacPermissionIntents(
   tx: Queryable,
   current: PermissionEventRecord,

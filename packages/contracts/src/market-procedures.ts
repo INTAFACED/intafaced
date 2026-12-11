@@ -3,25 +3,12 @@ import { defineProcedure, NO_INPUT, type ReplyCheck, type Refusals, type Refusal
 import { assetIdSchema } from './asset-id.js';
 import { unsignedAmountSchema } from './wire-amount.js';
 
-/**
- * svc-market's calls that anyone outside svc-market makes, one record per call: the vendor's application and slots, the
- * public shopfront (listings, sellers, reviews), a buyer's purchases and refunds, the signal marketplace, and the four
- * operator calls the admin console makes. svc-market mounts each from here (`mountRecord`), so its path, guard, input,
- * output and named refusals are this file, not its router; the customer app and the admin console call each by its record.
- *
- * Failures that are not named refusals are not listed: a door svc-market's process has not wired (`market.commerce is
- * not wired`), an outside read that failed (`market.stake_unavailable`, sent as INTERNAL_SERVER_ERROR) and an unknown error.
- */
-
 const base = { service: 'svc-market', module: 'market', transport: 'trpc' } as const;
 const PUBLIC = { caller: 'public' } as const;
-/** A person's own market reads and writes: the scope, then the market's jurisdiction and tier check. */
 const READ = { caller: 'scope', scope: 'market:read', module: 'market' } as const;
 const WRITE = { caller: 'scope', scope: 'market:write', module: 'market' } as const;
-/** The operator desk. No jurisdiction check: an operator is not the subject of the market's rules. */
 const OPS = { caller: 'scope', scope: 'market:ops' } as const;
 
-/** Each refusal by its code, with the status svc-market sends it with (`router.ts` `mapError`). */
 const STATUS = {
   'market.vendor_not_found': 'NOT_FOUND',
   'market.vendor_already_applied': 'CONFLICT',
@@ -79,14 +66,12 @@ const STATUS = {
   'market.idempotency_conflict': 'CONFLICT',
   'market.refund_forbidden': 'FORBIDDEN',
   'market.refund_not_held': 'CONFLICT',
-  /** The refund window or the refund policy is blank (owner settings): no refund is asked for or paid. */
   'market.refund_window_unset': 'PRECONDITION_FAILED',
   'owner.decision': 'PRECONDITION_FAILED',
   'market.review_not_buyer': 'FORBIDDEN',
   'market.review_not_settled': 'PRECONDITION_FAILED',
   'market.review_exists': 'CONFLICT',
   'market.earnings_vendor_required': 'FORBIDDEN',
-  /** The provider criteria or a monthly signal's price are blank (owner settings). */
   'market.provider_criteria_not_set': 'PRECONDITION_FAILED',
   'market.price_not_set': 'PRECONDITION_FAILED',
   'market.provider_criteria_not_met': 'FORBIDDEN',
@@ -94,9 +79,7 @@ const STATUS = {
   'market.signal_key_conflict': 'CONFLICT',
   'market.signal_key_required': 'BAD_REQUEST',
   'market.signal_fee_model_invalid': 'BAD_REQUEST',
-  /** A second factor is needed for an operator write (`requireMfa`). */
   'mfa.required': 'UNAUTHORIZED',
-  /** The operator write has no identity-issued approval, or it does not match (`action-approval-consume.ts`). */
   'action_approval.identity_unwired': 'PRECONDITION_FAILED',
   'action_approval.missing': 'PRECONDITION_FAILED',
   'action_approval.consume_failed': 'PRECONDITION_FAILED',
@@ -106,12 +89,9 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
-// ── Shapes ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const MARKET_VENDOR_STATUSES = ['applied', 'approved', 'rejected', 'suspended'] as const;
 const vendorStatus = z.enum(MARKET_VENDOR_STATUSES);
 
-/** A vendor's own application, as the vendor and the operator desk see it. */
 export const marketVendorSchema = z.object({
   id: z.string().guid(),
   userId: z.string().guid(),
@@ -123,7 +103,6 @@ export const marketVendorSchema = z.object({
 });
 export type MarketVendor = z.output<typeof marketVendorSchema>;
 
-/** No amount, no capacity, no tier — a slot row records only that it was taken. */
 export const marketSlotSchema = z.object({
   id: z.string().guid(),
   vendorId: z.string().guid(),
@@ -132,10 +111,6 @@ export const marketSlotSchema = z.object({
   releasedAt: z.string().datetime().nullable(),
 });
 
-/**
- * The public shape. Four fields, and svc-market's `PublicVendorProfile` carries the full argument for each omission — no
- * userId, no status, no tier, no slot refs, and nothing whatsoever from the operator event log.
- */
 export const marketPublicVendorSchema = z.object({
   id: z.string().guid(),
   displayName: z.string(),
@@ -146,7 +121,6 @@ export type MarketPublicVendor = z.output<typeof marketPublicVendorSchema>;
 
 export const marketStatusEventSchema = z.object({
   id: z.string().guid(),
-  /** `bigserial` as a string — an ordering key, never arithmetic. */
   seq: z.string(),
   vendorId: z.string().guid(),
   fromStatus: vendorStatus,
@@ -157,10 +131,6 @@ export const marketStatusEventSchema = z.object({
   createdAt: z.string().datetime(),
 });
 
-/**
- * Where a listing stands in svc-market's review (`listingReviewState`), the same for every kind of listing: its seller's
- * operator review, or taken down by an operator. A catalogue row and a seller's own row always carry one.
- */
 export const LISTING_REVIEW_STATES = ['in_review', 'approved', 'rejected', 'suspended', 'taken_down'] as const;
 export type ListingReviewState = (typeof LISTING_REVIEW_STATES)[number];
 
@@ -179,17 +149,11 @@ export const marketListingSchema = z.object({
 });
 export type MarketListing = z.output<typeof marketListingSchema>;
 
-/** A catalogue or own-list row: the listing and its review state (`listingReviewState`), the same for every kind. */
 export const marketReviewedListingSchema = marketListingSchema.extend({ reviewState: z.enum(LISTING_REVIEW_STATES) });
 export type MarketReviewedListing = z.output<typeof marketReviewedListingSchema>;
 
-/**
- * How a listing's or a seller's mean score is rounded: the sum of the integer scores divided by the count, half-up at the
- * ledger scale (18 places). No reviews is null, never "0".
- */
 export const REVIEW_MEAN_ROUNDING = 'half-up-scale-18' as const;
 
-/** Public listing detail. Strict so a seller user id cannot ride along. */
 export const marketListingDetailSchema = z
   .object({
     listing: marketListingSchema.strict(),
@@ -210,10 +174,6 @@ export const marketListingDetailSchema = z
         periodSeconds: z.number().int().positive().nullable(),
       })
       .strict(),
-    /**
-     * The seller's track record from stored fills: how many fills of their own orders svc-trade settled, and when the
-     * first was. A count, never a return or a profit. `reported: false` when svc-market can't read it; never zero.
-     */
     performance: z.union([
       z.object({ reported: z.literal(false) }).strict(),
       z
@@ -275,7 +235,6 @@ export const marketReviewSchema = z.object({
   createdAt: z.string().datetime(),
 });
 
-/** Public review. No buyer id and no purchase id — those stay on `reviews.submit`. */
 export const marketPublicReviewSchema = z
   .object({
     id: z.string().guid(),
@@ -303,7 +262,6 @@ export const marketSignalSchema = z.object({
 });
 export type MarketSignal = z.output<typeof marketSignalSchema>;
 
-/** The provider's one vetting against the platform's criteria, and what it saw. */
 export const marketSignalVettingSchema = z.object({
   minTier: z.string(),
   minFills: z.number().int(),
@@ -314,9 +272,6 @@ export const marketSignalVettingSchema = z.object({
 });
 export type MarketSignalVetting = z.output<typeof marketSignalVettingSchema>;
 
-// ── The callers' checks over an answer ────────────────────────────────────────────────────────────────────────────
-
-/** A check over a reply its schema already parsed, read again by that schema here so the rule is typed without a cast. */
 const holdsOn =
   <S extends z.ZodType>(schema: S, rule: (reply: z.output<S>) => boolean) =>
   (reply: unknown): boolean => {
@@ -325,7 +280,6 @@ const holdsOn =
   };
 const isAmount = (value: string) => unsignedAmountSchema.safeParse(value).success;
 const AMOUNT_SAYS = 'every amount is an exact unsigned decimal string';
-/** A listing's price is an amount, its asset is named, and a subscription names its period. */
 const listingHolds = (row: Pick<MarketListing, 'price' | 'assetId' | 'offerType' | 'periodSeconds'>) =>
   isAmount(row.price) && row.assetId.length > 0 && (row.offerType !== 'subscription' || row.periodSeconds !== null);
 const LISTING_SAYS = 'the price is an exact unsigned decimal string, the asset is named, and a subscription names its period';
@@ -335,7 +289,6 @@ const listing: Record<string, ReplyCheck> = {
 const listings: Record<string, ReplyCheck> = {
   listingTerms: { says: LISTING_SAYS, holds: holdsOn(z.array(marketListingSchema), (rows) => rows.every(listingHolds)) },
 };
-/** A purchase's price is an amount, its asset is named, and its commission is a share of the price. */
 const purchaseHolds = (row: MarketPurchase) =>
   isAmount(row.price) && row.assetId.trim().length > 0 && row.commissionBps >= 0 && row.commissionBps <= 10_000;
 const PURCHASE_SAYS = 'the price is an exact unsigned decimal string, the asset is named, and the commission is 0 to 10000 basis points';
@@ -365,10 +318,8 @@ const PURCHASE_ID_SAMPLES = [
   { verdict: 'refuse', input: {} },
 ] as const;
 
-// ── A vendor's application and slots ──────────────────────────────────────────────────────────────────────────────
-
 /**
- * Apply to be a vendor. One application per account; status is not an input. Named `applyAsVendor` rather than `apply`
+ * External: Apply to be a vendor. One application per account; status is not an input. Named `applyAsVendor` rather than `apply`
  * because tRPC reserves `apply` as a router key.
  */
 export const MARKET_APPLY_AS_VENDOR = defineProcedure({
@@ -386,7 +337,6 @@ export const MARKET_APPLY_AS_VENDOR = defineProcedure({
   ],
 });
 
-/** The caller's own application. Null rather than a 404: "you have not applied" is an answer. */
 export const MARKET_MINE = defineProcedure({
   ...base,
   name: 'market.mine',
@@ -399,7 +349,6 @@ export const MARKET_MINE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Give a slot back. `released: false` when it was not held — not a 404. */
 export const MARKET_RELEASE_SLOT = defineProcedure({
   ...base,
   name: 'market.releaseSlot',
@@ -415,10 +364,6 @@ export const MARKET_RELEASE_SLOT = defineProcedure({
   ],
 });
 
-/**
- * The caller's slot position, with capacity re-read from svc-token. `usable` rather than `held` answers "may this vendor
- * present as listed": a vendor who has unstaked reads `usable: 0` at once.
- */
 export const MARKET_SLOTS = defineProcedure({
   ...base,
   name: 'market.slots',
@@ -439,12 +384,6 @@ export const MARKET_SLOTS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ── Sellers ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * One listed vendor's public profile. NOT_FOUND covers every "you cannot see this vendor" (unknown, never approved,
- * suspended, no slot, unstaked) with no code, so nobody can tell which; it is not a named refusal.
- */
 export const MARKET_PROFILE = defineProcedure({
   ...base,
   name: 'market.profile',
@@ -460,7 +399,6 @@ export const MARKET_PROFILE = defineProcedure({
   ],
 });
 
-/** The public directory of listed vendors, in registration order. Omit `limit` and the service refuses by name. */
 export const MARKET_LISTED = defineProcedure({
   ...base,
   name: 'market.listed',
@@ -473,12 +411,6 @@ export const MARKET_LISTED = defineProcedure({
   samples: LIMIT_SAMPLES,
 });
 
-// ── Listings ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * Whether this deployment has a house commission rate, and the held-purchase refund terms. Blank config is the
- * refuse-closed default: listings, the catalogue and purchases will not invent a rate.
- */
 export const MARKET_COMMERCE_PROGRAMME = defineProcedure({
   ...base,
   name: 'market.commerceProgramme',
@@ -506,7 +438,6 @@ export const MARKET_COMMERCE_PROGRAMME = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** A listing refused before it is written: a blank owner value, a field it lacks, or a slot the seller cannot take. */
 const LISTING_WRITE = [
   'market.commission_not_configured',
   'market.vendor_not_found',
@@ -532,11 +463,8 @@ export const MARKET_CREATE_LISTING = defineProcedure({
     description: z.string().min(1).max(4_000),
     offerType: z.enum(['one_time', 'subscription']),
     assetId: assetIdSchema.min(1).max(32),
-    /** Decimal string — never a number. */
     price: z.string().min(1).max(64),
-    /** Whole seconds. Required when offerType is subscription. No default month. */
     periodSeconds: z.number().int().positive().optional(),
-    /** Product category. Optional on one-time — omit stays uncategorised. Strategy listings stay uncategorised. */
     category: z.string().max(64).optional(),
   }),
   output: marketListingSchema,
@@ -547,7 +475,6 @@ export const MARKET_CREATE_LISTING = defineProcedure({
   ],
 });
 
-/** A strategy on the shopfront: always a subscription with its period. No profit-share input. */
 export const MARKET_CREATE_STRATEGY_LISTING = defineProcedure({
   ...base,
   name: 'market.createStrategyListing',
@@ -560,9 +487,7 @@ export const MARKET_CREATE_STRATEGY_LISTING = defineProcedure({
       title: z.string().min(1).max(120),
       description: z.string().min(1).max(4_000),
       assetId: assetIdSchema.min(1).max(32),
-      /** Decimal string — never a number. */
       price: z.string().min(1).max(64),
-      /** Whole seconds. Required. No default month. */
       periodSeconds: z.number().int().positive(),
     })
     .strict(),
@@ -587,7 +512,6 @@ export const MARKET_ARCHIVE_LISTING = defineProcedure({
   samples: LISTING_ID_SAMPLES,
 });
 
-/** The caller's own listings, each with its review state. Omit `limit` and the service refuses by name. */
 export const MARKET_MY_LISTINGS = defineProcedure({
   ...base,
   name: 'market.myListings',
@@ -601,11 +525,6 @@ export const MARKET_MY_LISTINGS = defineProcedure({
   samples: LIMIT_SAMPLES,
 });
 
-/**
- * One shopfront listing by id. Unknown and not-on-the-shopfront are both `market.listing_not_found`; a blank commission
- * is `market.commission_not_configured`, before the read. No seller user id. Performance is the seller's track record
- * from stored fills (svc-trade), or unreported when it can't be read.
- */
 export const MARKET_LISTING = defineProcedure({
   ...base,
   name: 'market.listing',
@@ -631,7 +550,6 @@ export const MARKET_LISTING = defineProcedure({
   samples: LISTING_ID_SAMPLES,
 });
 
-/** The public catalogue: empty while the commission is blank; else listed vendors only, oldest first. */
 export const MARKET_LISTINGS = defineProcedure({
   ...base,
   name: 'market.listings',
@@ -645,7 +563,6 @@ export const MARKET_LISTINGS = defineProcedure({
   samples: LIMIT_SAMPLES,
 });
 
-/** The product categories a one-time listing may be filed under. A product enum, not an owner list. */
 export const MARKET_LISTING_CATEGORIES_READ = defineProcedure({
   ...base,
   name: 'market.listingCategories',
@@ -658,10 +575,6 @@ export const MARKET_LISTING_CATEGORIES_READ = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * One-time listings in one product category. Omit or blank category is not the whole catalogue, and omit limit is not
- * 50: each refuses by name. Strategy rows are excluded.
- */
 export const MARKET_LISTINGS_BY_CATEGORY = defineProcedure({
   ...base,
   name: 'market.listingsByCategory',
@@ -679,12 +592,6 @@ export const MARKET_LISTINGS_BY_CATEGORY = defineProcedure({
   ],
 });
 
-// ── Purchases and refunds ─────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * One period or one-time purchase. `purchaseId` is the buyer's, so a retry is the same purchase. A blank commission
- * refuses before any post.
- */
 export const MARKET_PURCHASE = defineProcedure({
   ...base,
   name: 'market.purchase',
@@ -716,7 +623,6 @@ export const MARKET_PURCHASE = defineProcedure({
   ],
 });
 
-/** The buyer asks for a refund of a held purchase inside its window; the seller decides. Asking again returns the request. */
 export const MARKET_REQUEST_REFUND = defineProcedure({
   ...base,
   name: 'market.requestRefund',
@@ -730,7 +636,6 @@ export const MARKET_REQUEST_REFUND = defineProcedure({
   samples: PURCHASE_ID_SAMPLES,
 });
 
-/** The seller refunds a held purchase inside its window: the whole price returns to the buyer once. A retry returns it. */
 export const MARKET_REFUND = defineProcedure({
   ...base,
   name: 'market.refund',
@@ -744,7 +649,6 @@ export const MARKET_REFUND = defineProcedure({
   samples: PURCHASE_ID_SAMPLES,
 });
 
-/** The seller's held purchases with a refund request, oldest first. Omit `limit` and the service refuses by name. */
 export const MARKET_REFUND_REQUESTS = defineProcedure({
   ...base,
   name: 'market.refundRequests',
@@ -758,7 +662,6 @@ export const MARKET_REFUND_REQUESTS = defineProcedure({
   samples: LIMIT_SAMPLES,
 });
 
-/** The caller's own purchases. Omit `limit` and the service refuses by name. */
 export const MARKET_MY_PURCHASES = defineProcedure({
   ...base,
   name: 'market.myPurchases',
@@ -772,7 +675,6 @@ export const MARKET_MY_PURCHASES = defineProcedure({
   samples: LIMIT_SAMPLES,
 });
 
-/** The buyer stops a subscription's access. It is not a refund. */
 export const MARKET_CANCEL_SUBSCRIPTION = defineProcedure({
   ...base,
   name: 'market.cancelSubscription',
@@ -785,7 +687,6 @@ export const MARKET_CANCEL_SUBSCRIPTION = defineProcedure({
   samples: LISTING_ID_SAMPLES,
 });
 
-/** Whether the buyer holds a paid period of a subscription now, and until when; none is a named refusal. */
 export const MARKET_SUBSCRIPTION_ACCESS = defineProcedure({
   ...base,
   name: 'market.subscriptionAccess',
@@ -809,9 +710,6 @@ export const MARKET_SUBSCRIPTION_ACCESS = defineProcedure({
 });
 export type MarketSubscriptionAccess = z.output<typeof MARKET_SUBSCRIPTION_ACCESS.output>;
 
-// ── Reviews ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** A buyer reviews a settled purchase once. `clientRequestId` makes a retry the same review. */
 export const MARKET_REVIEWS_SUBMIT = defineProcedure({
   ...base,
   name: 'market.reviews.submit',
@@ -840,7 +738,6 @@ export const MARKET_REVIEWS_SUBMIT = defineProcedure({
   ],
 });
 
-/** One listing's public reviews, newest first. Omit `limit` and the service refuses by name. */
 export const MARKET_REVIEWS_LIST = defineProcedure({
   ...base,
   name: 'market.reviews.list',
@@ -860,9 +757,6 @@ export const MARKET_REVIEWS_LIST = defineProcedure({
   ],
 });
 
-// ── Signals ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The owner's provider criteria. `set: false` while they are blank, when every publish refuses. */
 export const MARKET_SIGNALS_CRITERIA = defineProcedure({
   ...base,
   name: 'market.signals.criteria',
@@ -875,12 +769,6 @@ export const MARKET_SIGNALS_CRITERIA = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * The keys a request may use to ask for a share of followers' profit or a ranking by return. Copy law forbids both, so
- * svc-market refuses any of them sent with a value (`market.strategy_profit_share_forbidden`,
- * `market.strategy_return_rank_forbidden`) rather than dropping it unseen. Any one value is enough to be refused, so each
- * key takes any JSON scalar.
- */
 const copyLawValue = z.union([z.string(), z.number(), z.boolean(), z.null()]).optional();
 const profitShareKeys = {
   profitShare: copyLawValue,
@@ -897,10 +785,6 @@ const copyLawKeys = { ...profitShareKeys, ...returnRankKeys };
 export const MARKET_PROFIT_SHARE_KEYS: readonly string[] = Object.keys(profitShareKeys);
 export const MARKET_RETURN_RANK_KEYS: readonly string[] = Object.keys(returnRankKeys);
 
-/**
- * Publish a signal. The provider is vetted once against the owner's criteria; a retried key answers the first signal.
- * Fee models are free and a monthly fee; a profit share and an automatic recurring subscription are refused by name.
- */
 export const MARKET_SIGNALS_PUBLISH = defineProcedure({
   ...base,
   name: 'market.signals.publish',
@@ -928,7 +812,6 @@ export const MARKET_SIGNALS_PUBLISH = defineProcedure({
     description: z.string().max(4_000),
     assetId: assetIdSchema.max(32),
     recommendedAmount: z.string().max(64).nullish(),
-    /** `free` or `monthly`; `profit_share` and `recurring` reach their named refusals. */
     feeModel: z.string().min(1).max(32),
     price: z.string().max(64).nullish(),
     periodSeconds: z.number().int().positive().nullish(),
@@ -966,7 +849,6 @@ const SIGNAL_PAGE_SAMPLES = [
   { verdict: 'refuse', input: {} },
 ] as const;
 
-/** The provider's own signals and their vetting. */
 export const MARKET_SIGNALS_MINE = defineProcedure({
   ...base,
   name: 'market.signals.mine',
@@ -985,7 +867,6 @@ export const MARKET_SIGNALS_MINE = defineProcedure({
   samples: SIGNAL_PAGE_SAMPLES,
 });
 
-/** The published signals anyone may browse. */
 export const MARKET_SIGNALS_LIST = defineProcedure({
   ...base,
   name: 'market.signals.list',
@@ -999,7 +880,6 @@ export const MARKET_SIGNALS_LIST = defineProcedure({
   samples: SIGNAL_PAGE_SAMPLES,
 });
 
-/** The provider's signal earnings per asset over a window, settled at each sale. There is no profit share. */
 export const MARKET_SIGNALS_EARNINGS = defineProcedure({
   ...base,
   name: 'market.signals.earnings',
@@ -1032,9 +912,6 @@ export const MARKET_SIGNALS_EARNINGS = defineProcedure({
   ],
 });
 
-// ── The operator desk ─────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The operator queue: undecided applications, oldest first, unless a status is named. Omit `limit` and it refuses. */
 export const MARKET_LIST_APPLICATIONS = defineProcedure({
   ...base,
   name: 'market.listApplications',
@@ -1051,10 +928,6 @@ export const MARKET_LIST_APPLICATIONS = defineProcedure({
   ],
 });
 
-/**
- * Record an operator's decision on a vendor and apply it: a second factor and an identity-issued approval bound to this
- * action. The actor is the verified principal, never the body; a typed-in `confirmOperatorId` is display only.
- */
 export const MARKET_VET = defineProcedure({
   ...base,
   name: 'market.vet',
@@ -1088,7 +961,6 @@ export const MARKET_VET = defineProcedure({
   ],
 });
 
-/** Settled volume, count and commission per vendor and asset over a window. A blank window or limit refuses. */
 export const MARKET_OPS_SALES = defineProcedure({
   ...base,
   name: 'market.ops.sales',
@@ -1123,10 +995,6 @@ export const MARKET_OPS_SALES = defineProcedure({
   ],
 });
 
-/**
- * An operator takes a listing down: a second factor and an identity-issued `market.takedown` approval for this listing
- * and reason. `clientRequestId` makes a retry the same takedown.
- */
 export const MARKET_OPS_TAKEDOWN_LISTING = defineProcedure({
   ...base,
   name: 'market.ops.takedownListing',

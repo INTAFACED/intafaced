@@ -1,10 +1,3 @@
-//! The slice's calls (`router/loans.router.ts`, `loans/loan-apply.router.ts`, `loans/loan-reads.router.ts`,
-//! `loans/loan-servicing-preview.ts`; the loan calls of `router/ops.router.ts`; `ops/loan-book.ts`,
-//! `ops/loan-products.ts`), each checked as the TypeScript checks it.
-//!
-//! An operator's money call consumes an identity-issued approval bound to its terms, and only after the terms pass
-//! the checks, so a wrong form never spends the second person.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 use service_kit::schema::Value;
@@ -60,7 +53,6 @@ fn preview(engine: &str, action: &str) -> Refusal {
     Refusal::Trpc(Preview::new(engine, action).refuse())
 }
 
-/// `assertBorrowOpen`: every asset a new loan touches open for borrowing.
 fn assert_borrow_open(d: &Deps<'_>, assets: &[&str]) -> Result<(), Refusal> {
     let mut unique: Vec<String> = Vec::new();
     for a in assets {
@@ -461,7 +453,6 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
     })
 }
 
-/// `loans.ledgerCheck` answers each mismatch's kind, ref and problem only.
 fn strip_mismatches(check: Json) -> Json {
     let Json::Object(fields) = check else {
         return check;
@@ -520,7 +511,6 @@ fn policy_of(input: &Value) -> LiquidationPolicy {
     }
 }
 
-/// `createLoanProductFields`.
 fn product_fields(input: &Value) -> Result<Vec<(String, String)>, Refusal> {
     let n = |k: &str| int_of(input, k).unwrap_or_default().to_string();
     Ok(vec![
@@ -821,7 +811,6 @@ fn accrue_report(r: &service::AccrueReport) -> Json {
     ])
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(
     d: &Deps<'_>,
     user: &str,
@@ -829,26 +818,4 @@ pub fn answer(
     input: &Value,
 ) -> Option<Result<Json, Refusal>> {
     customer(d, user, path, input).or_else(|| ops(d, path, input))
-}
-
-// ── Job doors ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `POST /internal/jobs/accrue-loan-interest`: every open loan through now.
-pub fn job_accrue(d: &Deps<'_>) -> Result<Json, Refusal> {
-    if !d.settings.accrual_enabled {
-        return Err(accrual_disabled());
-    }
-    Ok(accrue_report(&service::accrue_all(
-        d,
-        d.now,
-        Some(1_000.0),
-    )?))
-}
-
-/// `POST /internal/jobs/run-risk-sweep`: one sweep of `LOAN_SWEEP_BATCH_SIZE`.
-pub fn job_sweep(d: &Deps<'_>) -> Result<Json, Refusal> {
-    if !d.settings.risk_sweep_enabled {
-        return Err(sweep_disabled());
-    }
-    sweep::run_risk_sweep(d, d.now, d.settings.sweep_batch).map(|s| s.json())
 }

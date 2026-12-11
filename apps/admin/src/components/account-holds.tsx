@@ -1,11 +1,12 @@
 'use client';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import type { StaffHold, StaffHoldList } from '@intafaced/contracts/ops-staff-holds';
 import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN, STAFF_HOLD_REASON_MAX } from '@intafaced/contracts/ops-staff-holds';
 import { ControlDesk } from '@/components/control-desk';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { HOLD_STATE_LABEL, holdActionable, movementLine, placeKey } from '@/lib/accounts/holds';
 import type { RefusalView } from '@/lib/refusal-copy';
+import { useResource } from '@/lib/hooks/use-resource';
 
 type Loaded = { readonly list: StaffHoldList; readonly writes: RefusalView | null };
 type PlaceReply = { ok: true; detail: string } | { ok: false; refusal: RefusalView | null };
@@ -47,11 +48,6 @@ function HoldRow({ hold }: { hold: StaffHold }) {
   );
 }
 
-/**
- * Staff holds on one customer's funds (J-ops-console-04 #2-#5). A hold needs one founder and a reason; releasing or confirming
- * it needs a second founder. The value never sits in the console or in svc-ops: it is in the customer's own ledger pot for the
- * hold, and every post svc-ops made for it is listed with its ledger key.
- */
 export function AccountHolds({
   userId,
   founderId,
@@ -59,11 +55,6 @@ export function AccountHolds({
 }: {
   userId: string;
   founderId: string;
-  /**
-   * Why no new hold may be placed or confirmed (an archived record), or null. A confirm moves held money onward, so it is a
-   * new movement and is off too; only releasing a hold already placed stays open, so no money is stranded (lead's ruling,
-   * 2026-10-31, J-ops-console-04 #10).
-   */
   readOnly?: string | null;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -95,15 +86,12 @@ export function AccountHolds({
     setLoaded({ list: body.list, writes: body.writes });
   }, [id]);
 
-  useEffect(() => {
-    void load().catch(() => setError('svc-ops did not answer for this account’s holds.'));
-  }, [load]);
+  useResource(() => load().catch(() => setError('svc-ops did not answer for this account’s holds.')), `account-holds:${id}`);
 
   const holds = loaded?.list.holds ?? [];
   const settings = loaded?.list.settings;
   const chosen = useMemo(() => holds.find((h) => h.holdNo === holdNo && holdActionable(h)) ?? null, [holds, holdNo]);
   const open = holds.filter(holdActionable);
-  // Derived from the list, never random: asking again before the list shows the hold sends the same key (placeKey).
   const key = placeKey(id, holds);
 
   const expiry = hours.trim() === '' ? null : Number(hours);
@@ -149,8 +137,6 @@ export function AccountHolds({
 
   const hold = chosen;
   const releaseOk = hold !== null && STAFF_HOLD_AMOUNT_PATTERN.test(releaseAmount) && /[1-9]/.test(releaseAmount);
-  // Only the treasury credential's holder may ask (svc-ops spends the approval for the founder who proposed it). The approver's
-  // workbench stays open to everyone, so this goes on the request form, not on the whole desk.
   const askHold = loaded?.writes?.body ?? (!hold ? 'Choose a hold that still holds something.' : null);
   const consequence =
     'Two different people must agree: you make the request here, a different founder pastes the packet on their own console and approves it, and then you run it. svc-ops posts it in the ledger and spends the approval once.';

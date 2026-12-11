@@ -1,17 +1,8 @@
-// The answer schema of a record whose router writes no `.output()`: its callers' own, when every caller of the call parses
-// the answer with the one same schema and that schema is pure zod (no check or change beyond its shape). The record's
-// output is what `mountRecord` holds the handler's answer to (`.output(record.output)`), so the handler is held to the
-// schema its callers already parsed with: an answer that fits it reaches them as before, and one that doesn't is refused
-// at the service instead of at the caller. A caller with no schema (a reader function, or none) would lose every field the
-// schema does not name, so its call stays, named; so does a call two callers parse with different schemas.
-// A portal `list` caller parses one row (`list('x.y', item, input)`, a page of `item` on the wire): the record's answer is
-// that page, `{ items: item[], nextCursor }`, the very shape the tool parsed with (`page` in the portal's schemas).
 import { relative } from 'node:path';
 import { bindingOf, keyedEntry, load, resolveRelative } from './ast.mjs';
 
 const at = (repo, s) => `${relative(repo, s.file)}:${s.line}`;
 
-/** Through parentheses and `as`, and a local or imported const, to the declaration a schema expression stands for. */
 function declarationOf(p, node, depth = 0) {
   if (!node || depth > 8) return { p, node };
   if (node.type === 'TSAsExpression' || node.type === 'TSSatisfiesExpression' || node.type === 'ParenthesizedExpression')
@@ -22,11 +13,6 @@ function declarationOf(p, node, depth = 0) {
   return { p, node };
 }
 
-/**
- * A schema read through a namespace import (`p.teamMeSchema`, with `import * as p from './schemas'`), as the name its own
- * file declares or re-exports: the record writes that name and the closure follows it from there, as it does a named
- * import. Anything else is returned as it is.
- */
 function throughNamespace(p, node) {
   if (node?.type !== 'MemberExpression' || node.computed || node.object?.type !== 'Identifier' || node.property?.type !== 'Identifier')
     return { p, node };
@@ -39,7 +25,7 @@ function throughNamespace(p, node) {
     const decl = stmt.type === 'ExportNamedDeclaration' && stmt.declaration ? stmt.declaration : undefined;
     if (decl?.type === 'VariableDeclaration')
       for (const d of decl.declarations) if (d.id.type === 'Identifier' && d.id.name === name) return { p: q, node: d.id };
-    if (stmt.type === 'ExportNamedDeclaration' && !stmt.declaration && !stmt.source)
+    if (stmt.type === 'ExportNamedDeclaration' && !stmt.declaration && stmt.exportKind !== 'type')
       for (const sp of stmt.specifiers ?? [])
         if (
           (sp.exported.name ?? sp.exported.value) === name &&
@@ -51,11 +37,6 @@ function throughNamespace(p, node) {
   return { p, node };
 }
 
-/**
- * A schema read from a map by its call name (`bankReads['autoInvest.policy']`), as the map's entry: the same schema
- * `useBankRead('autoInvest.policy')` parses with, so two callers reading it the two ways parse with one schema.
- * Anything else is returned as it is.
- */
 function throughKeyedRead(p, node) {
   if (node?.type !== 'MemberExpression' || !node.computed || node.object?.type !== 'Identifier') return { p, node };
   const key = node.property?.type === 'Literal' && typeof node.property.value === 'string' ? node.property.value : undefined;
@@ -63,12 +44,6 @@ function throughKeyedRead(p, node) {
   return keyedEntry(p, bindingOf(p, node.object, node.object.name), node.object.name, key) ?? { p, node };
 }
 
-/**
- * The output a record takes from its callers, `{ output: { p, node } }`, or `{ why }` naming the caller that keeps the
- * call by name. `schemaOf(s)` is the caller's answer schema node in its own file (undefined when it parses with none);
- * `itemOf(s)` is a portal list caller's row schema, its answer a page of that row (`{ output: { p, node, page: true } }`);
- * `checksOf(p, node)` lists what that schema checks beyond its shape (answerChecks in index.mjs).
- */
 export function answerFromCallers(repo, sites, { schemaOf, checksOf, itemOf = () => undefined }) {
   let taken;
   let first;

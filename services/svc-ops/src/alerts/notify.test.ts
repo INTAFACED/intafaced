@@ -277,7 +277,7 @@ describe('alert desk idempotency (review fixes)', () => {
     expect(await store.getSilence('quiet')).toBeNull();
   });
 
-  it('replays a grouped send under its key after a silence starts', async () => {
+  it('replays a grouped send under its key after a silence starts, and refuses that key for another rule and labels', async () => {
     const store = createMemoryNotify();
     await store.saveContact({
       id: 'desk',
@@ -310,6 +310,17 @@ describe('alert desk idempotency (review fixes)', () => {
       ...who,
     });
     expect(await store.groupingSend(input)).toEqual(first);
+    const reused = await store.groupingSend({ ...input, ruleId: 'rule-2', labels: { team: 'payments' } }).then(
+      (receipt) => ({ receipt }),
+      (error: unknown) => ({ error }),
+    );
+    expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
+    expect(await store.groupingSend(input)).toEqual(first);
+    const reordered = await store.groupingSend({ ...input, labels: { env: 'test', team: 'ops' } }).then(
+      (receipt) => ({ receipt }),
+      (error: unknown) => ({ error }),
+    );
+    expect(reordered).toEqual({ receipt: first });
   });
 
   it('refuses a blank channel key with its own code, not as a failed delivery', async () => {
@@ -350,7 +361,6 @@ describe('alert channel secrets (security review)', () => {
         key: 'contact-key-10',
         ...who,
       });
-      // Same origin, blank secrets: kept.
       await store.saveContact({
         id: 'pager',
         name: 'Pager',
@@ -359,7 +369,6 @@ describe('alert channel secrets (security review)', () => {
         key: 'contact-key-11',
         ...who,
       });
-      // Another host, blank secrets: refused.
       await expect(
         store.saveContact({
           id: 'pager',

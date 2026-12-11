@@ -1,19 +1,3 @@
-//! The own-controls slice through the door, on a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose
-//! admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's own runner.
-//! Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported from the TypeScript's database tests of the slice's calls:
-//! - `own/policy.test.ts` (every database case), and `own.policy.check` / `forService` on a sub-account;
-//! - `own/usage-limits.test.ts`: the reads, writes and refusals, the alert recorded and published once on its business
-//!   key, a bus fault caught up on the next read, and the hard limit's room;
-//! - `own/payment-method.test.ts`: choosing, clearing and the refusals, and a run against the wallet (short, covered,
-//!   unbilled, a node that never answers, each unread reason, and no method);
-//! - `own/memory.test.ts`: `own.memory.*` and `own.privacy.*` (an item a run remembered is written here as the run writes it);
-//! - `own/usage-day.test.ts`: `own.usage` and `own.usageByDay` over sealed windows, an open one left out, another person's never shown;
-//! - the limits and consents the other suites set up, and `own.analytics`.
-//!
-//! A run of the agent (`own.run`, `own.session.*`) is the own-runs slice's: here it is the runtime's `think` on a session
-//! bound by `runtime::open_own_session` to `own_guardrail`, with the agent's instructions and the person's ask, as `own.run` calls it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,7 +21,7 @@ use service_kit::pg::Pool;
 use service_kit::s2s::CallSigner;
 use service_kit::server::Request;
 use support::TestDb;
-use svc_agents::db::Store;
+use svc_agents::db::{self, Store};
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
 use svc_agents::gateway::Gateway;
 use svc_agents::gateway::desk::GatewaySlice;
@@ -48,11 +32,12 @@ use svc_agents::metering::Metering;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, LedgerOnly, Recipe};
 use svc_agents::navigator::onchain::ports::{Linked, LinkedWallet, LinkedWallets};
 use svc_agents::own::Own;
+use svc_agents::own::controls::consents;
 use svc_agents::own::controls::memory::Retention;
 use svc_agents::own::store;
 use svc_agents::own::tool_try::own_guardrail;
 use svc_agents::runtime::chain_balance::{ChainBalance, WalletBalance};
-use svc_agents::runtime::funds::{Balances, Funds, PersonFunds, Reading, Unread};
+use svc_agents::runtime::funds::{Balances, Funds, PersonFunds, Reading, Rows, Unread};
 use svc_agents::runtime::{
     self, Rt, RunError, Runtime, ThinkInput, ThinkResult, USAGE_ALERT_CROSSED, open_own_session,
 };
@@ -69,7 +54,6 @@ const LINKED: &str = "0x00000000000000000000000000000000000a11ce";
 const OTHER_WALLET: &str = "0x00000000000000000000000000000000000b0b00";
 const AS_OF: &str = "2026-11-09T00:00:00.000Z";
 const SUB: &str = "sub:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-/// Below the cost of any one run, so the first run crosses the alert.
 const TINY: &str = "0.000000000000000001";
 const TABLE: &str = r#"{"routes":[{"task":"own.run","providerId":"primary","model":"reasoning-md","maxOutputTokens":2048,"price":{"inputPerMillion":"1","outputPerMillion":"5"}}]}"#;
 
@@ -84,15 +68,11 @@ fn msgs() -> Vec<ChatMessage> {
     }]
 }
 
-/// The worst case of one run: its instructions and the ask, at the route's output ceiling, priced 1 and 5 a million.
 fn worst() -> Amount {
     let input = runtime::estimate_input_tokens(Some(INSTRUCTIONS), &msgs());
     amt("0.000001") * i128::from(input) + amt("0.000005") * 2048
 }
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// `MemorySelfFreezeRead`, frozen while set.
 #[derive(Clone, Default)]
 struct Freeze(Arc<AtomicBool>);
 impl SelfFreezeRead for Freeze {
@@ -105,7 +85,6 @@ impl SelfFreezeRead for Freeze {
     }
 }
 
-/// `MemoryEventBus` with the TypeScript's `busDown`: while set, the alert event fails.
 #[derive(Default, Clone)]
 struct FakeBus {
     sent: Arc<Mutex<Vec<(String, String, Json)>>>,
@@ -135,7 +114,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// A ledger that books every charge once under its key.
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<BTreeMap<String, String>>>);
 impl Ledger for FakeLedger {
@@ -148,15 +126,20 @@ impl Ledger for FakeLedger {
     }
 }
 
-/// The funds of the runs that are not about the wallet: ample.
 struct Ample;
 impl Funds for Ample {
-    fn available(&self, _: &Pool, _: &str, _: &str, _: &str, _: &str) -> Result<Reading, Unread> {
+    fn available(
+        &self,
+        _: &mut dyn Rows,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Reading, Unread> {
         Ok(Reading::Ledger(amt("100")))
     }
 }
 
-/// Identity's answer, as the stand-in gives it; none is identity unreachable.
 #[derive(Clone)]
 struct Wallets {
     linked: Arc<Mutex<Option<Linked>>>,
@@ -183,7 +166,6 @@ impl LinkedWallets for Wallets {
     }
 }
 
-/// The chain's answer for a wallet: its figure, or the reason the read fails; or a node that never answers.
 #[derive(Clone)]
 struct Chain {
     answer: Arc<Mutex<Result<Amount, &'static str>>>,
@@ -207,7 +189,6 @@ impl ChainBalance for Chain {
     }
 }
 
-/// The platform balance a wallet run is billed to.
 #[derive(Clone)]
 struct Platform {
     balance: Arc<Mutex<Amount>>,
@@ -219,8 +200,6 @@ impl Balances for Platform {
         Ok(*self.balance.lock().unwrap())
     }
 }
-
-// ── The world ───────────────────────────────────────────────────────────────
 
 struct World {
     db: TestDb,
@@ -297,7 +276,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// A runtime with a spend gate, the freeze read and these funds.
     fn runtime(&self, funds: Box<dyn Funds>, spend: bool) -> Runtime {
         let mut r = Runtime::unwired();
         r.spend = spend;
@@ -307,7 +285,6 @@ impl World {
         r
     }
 
-    /// `paymentMethodFunds` over the stand-ins; `chain_set = false` wires no chain reader, as a blank token does.
     fn wallet_funds(&self, chain_set: bool) -> Box<dyn Funds> {
         Box::new(PersonFunds {
             payment: Box::new(LedgerOnly),
@@ -379,9 +356,6 @@ impl World {
     }
 }
 
-// ── The caller ──────────────────────────────────────────────────────────────
-
-/// `callerFor(userId, scopes, { kid })`: a signed principal.
 fn caller(user: &str, scopes: &[&str], kid: Option<&str>) -> Vec<(String, String)> {
     let mut fields = vec![
         ("sub", Json::str(user)),
@@ -413,7 +387,6 @@ fn person(user: &str) -> Vec<(String, String)> {
     caller(user, &PERSON, None)
 }
 
-/// The same person without identity:write: an agent's token or another app, not their own signed-in session.
 fn not_session(user: &str) -> Vec<(String, String)> {
     caller(user, &["agents:read", "agents:execute"], None)
 }
@@ -471,7 +444,6 @@ fn data(a: &Answer) -> Json {
     a.1.get("result").unwrap().get("data").unwrap().clone()
 }
 
-/// A refusal's tRPC code and message.
 fn refused(a: &Answer) -> (String, String) {
     assert_ne!(a.0, 200, "{}", a.1.compact());
     let e = a.1.get("error").unwrap();
@@ -498,7 +470,6 @@ fn id_of(id: &str) -> Json {
     obj(&[("id", Json::str(id))])
 }
 
-/// An own agent of the person's, with its instructions and its own cap per session.
 fn own_agent(door: &AgentsDoor, user: &str, cap: Option<&str>) -> String {
     let created = data(&mutate(
         door,
@@ -572,7 +543,6 @@ fn usage_limits(
     )
 }
 
-/// `own.session.open`: a session bound to the agent's guardrail.
 fn open(w: &World, rt: &Runtime, user: &str, id: &str) -> String {
     let agent = store::get(w.pool(), user, id).unwrap();
     open_own_session(&w.x(rt), user, &own_guardrail(&agent).unwrap())
@@ -580,7 +550,6 @@ fn open(w: &World, rt: &Runtime, user: &str, id: &str) -> String {
         .id
 }
 
-/// `own.run`: the agent's instructions and the person's ask, on the run task.
 fn run(w: &World, rt: &Runtime, session: &str, request: &str) -> Result<ThinkResult, RunError> {
     runtime::think(
         &w.x(rt),
@@ -603,7 +572,6 @@ fn refusal_code(r: &Result<ThinkResult, RunError>) -> String {
     }
 }
 
-/// Keys in one order: the stored parameters come back from jsonb, which orders keys its own way.
 fn canon(j: &Json) -> Json {
     match j {
         Json::Object(fields) => {
@@ -621,7 +589,6 @@ fn canon_str(s: &str) -> String {
     canon(&json::parse(s).unwrap()).compact()
 }
 
-/// The newest refused run's stored words' parameters, keys in one order.
 fn refused_params(w: &World) -> String {
     let row =
         w.db.client()
@@ -633,8 +600,6 @@ fn refused_params(w: &World) -> String {
             .unwrap();
     canon_str(&row.get::<_, String>(0))
 }
-
-// ── Limits ──────────────────────────────────────────────────────────────────
 
 #[test]
 fn limits_read_blank_store_all_three_and_refuse_what_could_never_apply() {
@@ -687,7 +652,6 @@ fn limits_read_blank_store_all_three_and_refuse_what_could_never_apply() {
         .1,
         "agents.own.not_found"
     );
-    // The stored caps stayed as they were.
     assert_eq!(
         data(&query(
             &door,
@@ -697,15 +661,12 @@ fn limits_read_blank_store_all_three_and_refuse_what_could_never_apply() {
         )),
         set
     );
-    // An agent with no cap of its own takes no limits until it has one.
     let uncapped = own_agent(&door, USER, None);
     assert_eq!(
         refused(&set_limits(&door, USER, &uncapped, "0.1", "0.5", "5")).1,
         "agents.spend.cap_unset"
     );
 }
-
-// ── Usage limits (own/usage-limits.test.ts) ─────────────────────────────────
 
 fn month() -> String {
     system_now().iso().chars().take(7).collect()
@@ -807,7 +768,6 @@ fn usage_limits_refuse_bad_amounts_and_an_alert_at_or_above_the_limit_keeping_wh
     );
 }
 
-/// The agent ready to run: its caps set and a session open.
 fn ready(w: &World, door: &AgentsDoor, rt: &Runtime) -> (String, String) {
     let id = own_agent(door, USER, Some("1"));
     data(&set_limits(door, USER, &id, "0.012", "0.1", "5"));
@@ -845,7 +805,6 @@ fn the_alert_is_recorded_once_and_a_bus_fault_is_caught_up_on_the_next_read() {
         vec![(key.clone(), false, format_amount(first.cost))]
     );
     assert!(w.bus.emitted(USAGE_ALERT_CROSSED).is_empty());
-    // Still down: the read answers and the alert waits.
     let view = data(&query(
         &door,
         "own.usageLimits.get",
@@ -872,7 +831,6 @@ fn the_alert_is_recorded_once_and_a_bus_fault_is_caught_up_on_the_next_read() {
     assert_eq!(emitted[0].0, key);
     assert_eq!(text(&emitted[0].1, "alertAt"), TINY);
     assert_eq!(text(&emitted[0].1, "spent"), format_amount(first.cost));
-    // The one record: written by the run that crossed, never rewritten by the later run.
     assert_eq!(
         view.get("alert").unwrap().compact(),
         format!(
@@ -931,8 +889,6 @@ fn the_hard_limit_room_counts_held_runs_and_a_run_that_does_not_fit_is_refused()
     ));
     assert!(amt(&text(&view, "spent")) <= amt(&exact));
 }
-
-// ── The payment method (own/payment-method.test.ts) ─────────────────────────
 
 fn pm_set(door: &AgentsDoor, user: &str, id: &str, address: Option<&str>) -> Answer {
     mutate(
@@ -1060,7 +1016,6 @@ fn a_wallet_not_linked_an_inactive_account_or_identity_down_is_refused_and_nothi
     );
 }
 
-/// An agent paying from the linked wallet, with a session open on a runtime reading it.
 fn with_wallet(w: &World, door: &AgentsDoor, rt: &Runtime) -> String {
     let id = own_agent(door, USER, Some("1"));
     data(&set_limits(door, USER, &id, "0.012", "0.02", "5"));
@@ -1087,7 +1042,6 @@ fn a_wallet_below_the_worst_case_refuses_naming_the_wallet_and_its_figure_with_n
         let err = run(&w, &rt, &session, "pm-poor-run");
         assert_eq!(refusal_code(&err), "agents.funds_insufficient");
         assert_eq!(*w.chain.reads.lock().unwrap(), vec![LINKED.to_owned()]);
-        // The platform balance the run would be billed to is read with the wallet; the wallet is the short one.
         assert_eq!(w.platform.reads.load(Ordering::SeqCst), 1);
         assert_eq!((holds(&w), usage_rows(&w)), (0, 0));
         assert_eq!(
@@ -1216,8 +1170,6 @@ fn with_no_method_chosen_the_platform_balance_is_read_as_before() {
         ))
     );
 }
-
-// ── Policy (own/policy.test.ts) ─────────────────────────────────────────────
 
 fn policy_add(
     door: &AgentsDoor,
@@ -1398,7 +1350,6 @@ fn adding_a_rule_again_is_the_stored_row_and_removing_it_ends_it() {
         text(&decision_of(&removed, "place_order"), "outcome"),
         "no_rule"
     );
-    // A repeated remove of the same rule answers the same.
     assert_eq!(data(&remove()), removed);
     let readded = data(&policy_add(
         &door,
@@ -1585,7 +1536,6 @@ fn a_sub_account_with_no_live_access_is_refused_before_the_rules_and_svc_trade_a
         text(&data(&check(&door, &id, "place_order", SUB)), "outcome"),
         "allowed"
     );
-    // svc-trade, signed as itself, for the person it names.
     let ask = |user: &str| {
         let input = obj(&[
             ("userId", Json::str(user)),
@@ -1607,8 +1557,6 @@ fn a_sub_account_with_no_live_access_is_refused_before_the_rules_and_svc_trade_a
     assert_eq!(text(&data(&ask(USER)), "outcome"), "no_rule");
     assert_eq!(refused(&ask(OTHER)).1, "agents.own.not_found");
 }
-
-// ── Consents ────────────────────────────────────────────────────────────────
 
 #[test]
 fn consents_are_granted_withdrawn_and_granted_again_and_a_grant_waits_for_the_freeze() {
@@ -1657,7 +1605,6 @@ fn consents_are_granted_withdrawn_and_granted_again_and_a_grant_waits_for_the_fr
         refused(&call("own.consents.grant", "own_data")).0,
         "FORBIDDEN"
     );
-    // Withdrawing only narrows: it never waits for the freeze.
     data(&call("own.consents.revoke", "market_data"));
     assert_eq!(
         refused(&query(
@@ -1671,9 +1618,45 @@ fn consents_are_granted_withdrawn_and_granted_again_and_a_grant_waits_for_the_fr
     );
 }
 
-// ── Memory and privacy (own/memory.test.ts) ─────────────────────────────────
+#[test]
+fn grants_pressed_at_once_all_return_the_one_granted_row() {
+    let w = world_or_skip!();
+    let door = w.door();
+    const AT_ONCE: usize = 8;
+    let pool = Pool::new(
+        &db::connection_url(&w.db.url, "svc-agents").unwrap(),
+        AT_ONCE,
+    );
+    let warm: Vec<_> = (0..AT_ONCE).map(|_| pool.get().unwrap()).collect();
+    drop(warm);
+    for _ in 0..25 {
+        let id = own_agent(&door, USER, Some("1"));
+        for class in ["own_data", "market_data", "draft_write", "live_write"] {
+            let gate = std::sync::Barrier::new(AT_ONCE);
+            let answers: Vec<_> = std::thread::scope(|s| {
+                let presses: Vec<_> = (0..AT_ONCE)
+                    .map(|_| {
+                        s.spawn(|| {
+                            gate.wait();
+                            consents::grant(&pool, USER, &id, class)
+                        })
+                    })
+                    .collect();
+                presses.into_iter().map(|p| p.join().unwrap()).collect()
+            });
+            let first = answers[0].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+            assert_eq!(text(first, "state"), "granted");
+            for a in &answers {
+                assert_eq!(a.as_ref().unwrap_or_else(|e| panic!("{e:?}")), first);
+            }
+            let rows = w.db.count(&format!(
+                "SELECT count(*) FROM agents.own_agent_consents WHERE agent_id = '{id}' AND data_class = '{class}'"
+            ));
+            assert_eq!(rows, 1);
+        }
+    }
+}
 
-/// What a run that was asked to remember writes (`OwnMemoryStore.write`).
 fn remembered(w: &World, id: &str, run: &str, text: &str) -> String {
     w.db.client()
         .query_one(
@@ -1831,7 +1814,6 @@ fn with_no_retention_stored_every_period_reads_null_and_keeping_transcripts_refu
         .get("keepTranscripts"),
         Some(&Json::Bool(false))
     );
-    // Tightening never needs a period.
     assert_eq!(
         data(&keep(false)).get("keepTranscripts"),
         Some(&Json::Bool(false))
@@ -1858,8 +1840,6 @@ fn with_the_transcript_period_set_keeping_transcripts_is_stored() {
     );
 }
 
-// ── Usage, usage by day and analytics (own/usage-day.test.ts) ───────────────
-
 fn windows(door: &AgentsDoor, user: &str, id: &str) -> Vec<Json> {
     match data(&query(
         door,
@@ -1879,7 +1859,6 @@ fn by_day(door: &AgentsDoor, user: &str) -> Vec<Json> {
     }
 }
 
-/// Opens a session of the agent, runs it `runs` times and, unless told not to, closes it so its window seals.
 fn session(w: &World, rt: &Runtime, user: &str, id: &str, runs: usize, close: bool) {
     let s = open(w, rt, user, id);
     for n in 0..runs {
@@ -2038,11 +2017,6 @@ fn analytics_counts_live_runs_by_outcome_and_test_runs_only_when_asked() {
     );
 }
 
-/// intafaced#10107, the hunt's own test: `own.usageLimits.get` published the person's pending alerts before
-/// `usage_limits::get` caught up a missing alert row, so the caught-up alert was answered as crossed and left
-/// unpublished. The read now publishes after it reads. The fault is staged as it happens: neither the alert's row nor
-/// its event was ever written (the outbox keeps an event's key once it is sent, so a staged fault that kept the event
-/// would find it already sent).
 #[test]
 fn hunt4_a_read_that_catches_up_a_missing_usage_alert_row_publishes_it_on_the_same_read() {
     let w = world_or_skip!();
@@ -2051,7 +2025,6 @@ fn hunt4_a_read_that_catches_up_a_missing_usage_alert_row_publishes_it_on_the_sa
     let (id, session) = ready(&w, &door, &rt);
     data(&usage_limits(&door, &id, Some(TINY), None, true));
     run(&w, &rt, &session, "usage-catchup-1").unwrap();
-    // The fault: the commit's alert write never happened, so neither its row nor its outbox event exists.
     w.db.client()
         .execute("DELETE FROM agents.own_agent_usage_alerts", &[])
         .unwrap();

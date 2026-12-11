@@ -1,7 +1,8 @@
 // volt-room: /pay/exports
 // volt-room: /pay/reports/exports
 // volt-room: portal:report-exports
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useInterval } from '../../../../../shared/outside';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import type { StatusTone } from '../../ui/StatusChip';
 import { DateTime, useDayText } from '../../ui/DateTime';
@@ -26,6 +27,7 @@ import {
   isBuilding,
   isKnownKind,
   rangeParts,
+  type JobFilters,
   statusesFor,
   statusWord,
   windowOf,
@@ -40,13 +42,12 @@ const tone: Record<ExportStatus, StatusTone> = {
   failed: 'failed',
   expired: 'progress',
 };
-export function JobChip({ status }: { status: ExportStatus }) {
+function JobChip({ status }: { status: ExportStatus }) {
   const { t } = c.useCopy();
   return <ToneChip tone={tone[status]} label={t(`job_${status}`)} tip={t(`jobTip_${status}`)} />;
 }
-export const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
+const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
 
-/** `/pay/reports/exports` (and `/pay/exports`) on the record-list template, for the account the access resolved. */
 export function ExportsRoom() {
   return <RecordListRoom>{({ role }) => ({ list: <LiveExports role={role} /> })}</RecordListRoom>;
 }
@@ -55,7 +56,6 @@ function LiveExports({ role }: { role: string }) {
   return <Exports api={useSettingsBApi()} role={role} />;
 }
 
-/** `/pay/reports/exports`: ask for a report, watch it build, download it, delete it. Only your own account's rows are in it. */
 function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: string | null; now?: number }) {
   const { t } = c.useCopy();
   const { userId } = useSession();
@@ -79,12 +79,7 @@ function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: str
   );
   const busy = list.state.status === 'ready' && list.state.items.some(isBuilding);
   const { reload } = list;
-  // A report that is still being built refreshes itself, quietly, until nothing is waiting.
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => reload(true), 4000);
-    return () => clearInterval(timer);
-  }, [busy, reload]);
+  useInterval(() => reload(true), busy ? 4000 : null);
   const filtered = Boolean(kind || status || date || q);
   const shown = list.state.status === 'ready' ? list.state.items.length : 0;
   return (
@@ -232,7 +227,7 @@ function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: str
   );
 }
 
-export function Covers({ job }: { job: Pick<ExportJob, 'filters' | 'kind'> }) {
+export function Covers({ job }: { job: { kind: ExportJob['kind']; filters: JobFilters } }) {
   const { t } = c.useCopy();
   const dayText = useDayText();
   const p = rangeParts(job);
@@ -245,7 +240,7 @@ export function Covers({ job }: { job: Pick<ExportJob, 'filters' | 'kind'> }) {
   return <>{[range, p.status ? statusWord(job.kind, p.status) : null, p.asset].filter(Boolean).join(' · ')}</>;
 }
 
-export function JobActions({
+function JobActions({
   api,
   job,
   onDone,
@@ -308,7 +303,7 @@ export function JobActions({
   );
 }
 
-export function RequestForm({
+function RequestForm({
   api,
   role,
   onRequested,
@@ -331,7 +326,6 @@ export function RequestForm({
   const available = columnsFor(kind, role);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const columns = chosen ? available.filter((col) => chosen.includes(col)) : [...available];
-  // One id per request: a double click, or sending it again after a lost reply, returns the same job instead of building two.
   const [requestId, setRequestId] = useState(newRequestId);
   const bad = hasDateRange(kind) && windowProblem(from, to) ? t('errRange') : undefined;
   const statuses = statusesFor(kind);

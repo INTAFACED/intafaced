@@ -22,60 +22,38 @@ import {
   IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
 } from '@intafaced/contracts/identity-compliance-procedures';
 import { PAY_ACCOUNT_CONTROLS_HISTORY, PAY_ACCOUNT_CONTROLS_CHANGE } from '@intafaced/contracts/pay-account-controls-procedures';
-/**
- * OPERATOR TOOLS ALREADY MOUNTED ON THE EDGE — inventory, not invention.
- *
- * ── Why this file exists ────────────────────────────────────────────────────
- *
- * `apps/admin` only reached kill-switches and ledger freeze. Roughly twenty
- * genuine operator procedures were already mounted behind `/api/*` with admin
- * scopes (`bank.ops.*`, `identity.kyc.*`, `compliance.freezeIdentity`,
- * `pay.merchantState.*`, `token.mintEpoch`, academy ambassador ops) and had no
- * console surface. An operator had to craft raw tRPC against the edge.
- *
- * This catalog is the list of those procedures the console will proxy. Nothing
- * here invents a backend. If a row is wrong, the edge returns a real error —
- * never a local green success for a money or compliance mutation.
- *
- * ── Authority mapping ───────────────────────────────────────────────────────
- *
- *   · `module`   → `ADMIN_OPERATOR_TOKEN`  (admin:write / admin:read / admin:compliance)
- *   · `treasury` → `ADMIN_TREASURY_TOKEN`  (admin:treasury — money plane)
- *
- * `admin:compliance` is NOT a separate console env var: the JWT on
- * `ADMIN_OPERATOR_TOKEN` must carry `admin:compliance` (+ MFA where the service
- * requires it). A missing scope is a real 403 from the service, not a fake
- * local refuse.
- *
- * Ledger reconciliation is deliberately ABSENT here: it has its own controls on
- * `/ledger` (`components/reconciliation-controls.tsx`).
- */
+import {
+  BANK_OPS_ACCRUE_INTEREST,
+  BANK_OPS_ABANDON_PENDING_LOAN,
+  BANK_OPS_RECONCILE_LOAN_RESERVE,
+} from '@intafaced/contracts/bank-ops-3-procedures';
+import {
+  BANK_OPS_RUN_RISK_SWEEP,
+  BANK_OPS_RUN_DUE_TRANSFERS,
+  BANK_OPS_RESUME_PENDING_LOANS,
+} from '@intafaced/contracts/bank-ops-procedures';
 
 export type ToolAuthority = 'module' | 'treasury';
 
-/** These legacy forms are replaced by versioned inspection in the account console. */
 export function usesAccountConsole(toolId: string): boolean {
   return ['identity.compliance.freezeIdentity', 'identity.compliance.unfreezeIdentity', 'pay.merchantState.set'].includes(toolId);
 }
 
-export type ToolKind = 'query' | 'mutation';
+type ToolKind = 'query' | 'mutation';
 
-/** Edge module prefix under `/api/<module>/trpc/...`. */
-export type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
+type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
 export type ToolGroup = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
-export type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
+type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 
-export interface ToolField {
+interface ToolField {
   readonly name: string;
   readonly type: FieldType;
-  /** Shown next to the control. */
   readonly label: string;
   readonly required?: boolean;
   readonly placeholder?: string;
   readonly enumValues?: readonly string[];
-  /** Help under the field. */
   readonly hint?: string;
 }
 
@@ -83,33 +61,23 @@ export interface OperatorTool {
   readonly id: string;
   readonly group: ToolGroup;
   readonly label: string;
-  /** One plain sentence an operator can act on. */
   readonly summary: string;
   readonly edgeModule: EdgeModule;
-  /** tRPC path as mounted, e.g. `kyc.pending` or `ops.runDueTransfers`. */
   readonly procedure: string;
   readonly kind: ToolKind;
   readonly authority: ToolAuthority;
-  /** Scope the service actually checks (for the badge, not enforcement). */
   readonly scope: string;
-  /**
-   * True when the procedure can move or create value, freeze identity, or
-   * change merchant ability to take money. The UI adds friction and never
-   * pretends local state is success.
-   */
   readonly consequential: boolean;
   readonly fields: readonly ToolField[];
 }
 
-/** A tool's edge module, path and kind, from the call's record in @intafaced/contracts. */
-export const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
+const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
   edgeModule: record.module,
   procedure: record.path,
   kind: record.kind,
 });
 
 export const OPERATOR_TOOLS: readonly OperatorTool[] = [
-  // ── Identity / compliance ─────────────────────────────────────────────────
   {
     id: 'identity.kyc.pending',
     group: 'identity',
@@ -268,15 +236,12 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     fields: [{ name: 'userId', type: 'uuid', label: 'User id', required: true }],
   },
 
-  // ── Bank ops (admin:treasury) ──────────────────────────────────────────────
   {
     id: 'bank.ops.runDueTransfers',
     group: 'bank',
     label: 'Run due standing transfers',
     summary: 'Sweep schedules that are due. Safe to re-run; stranded claims are counted.',
-    edgeModule: 'bank',
-    procedure: 'ops.runDueTransfers',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_RUN_DUE_TRANSFERS),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -287,9 +252,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Accrue earn interest',
     summary: 'Pay daily interest for one pool or every pool. Idempotent per pool/date.',
-    edgeModule: 'bank',
-    procedure: 'ops.accrueInterest',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_ACCRUE_INTEREST),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -303,9 +266,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Loan risk sweep',
     summary: 'Mark loans, call margin, liquidate where the ladder requires. Operator-only.',
-    edgeModule: 'bank',
-    procedure: 'ops.runRiskSweep',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_RUN_RISK_SWEEP),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -316,9 +277,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Resume pending loans',
     summary: 'Re-drive loans stuck between collateral lock and draw.',
-    edgeModule: 'bank',
-    procedure: 'ops.resumePendingLoans',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_RESUME_PENDING_LOANS),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -329,9 +288,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Abandon pending loan',
     summary: 'Give up on a pending loan and release collateral back to the borrower.',
-    edgeModule: 'bank',
-    procedure: 'ops.abandonPendingLoan',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_ABANDON_PENDING_LOAN),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -342,16 +299,13 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Reconcile loan reserve',
     summary: 'Read reserve vs outstanding principal for a debt asset — not ledger.reconcile.',
-    edgeModule: 'bank',
-    procedure: 'ops.reconcileLoanReserve',
-    kind: 'query',
+    ...toolOf(BANK_OPS_RECONCILE_LOAN_RESERVE),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: false,
     fields: [{ name: 'debtAssetId', type: 'string', label: 'Debt asset id', required: true, placeholder: 'USDT' }],
   },
 
-  // ── Pay ────────────────────────────────────────────────────────────────────
   {
     id: 'pay.merchantState.history',
     group: 'pay',
@@ -405,7 +359,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     ],
   },
 
-  // ── Token ──────────────────────────────────────────────────────────────────
   {
     id: 'token.mintEpoch',
     group: 'token',
@@ -439,7 +392,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     ],
   },
 
-  // ── Academy ────────────────────────────────────────────────────────────────
   {
     id: 'academy.ambassadors',
     group: 'academy',

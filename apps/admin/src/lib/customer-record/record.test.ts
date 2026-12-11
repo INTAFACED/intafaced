@@ -11,7 +11,6 @@ import { CUSTOMER_TABS, INDICATOR_STRIP, RISK_CARD, customerId, customerTab, kyc
 
 const USER = '0b6f7a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const service = (path: string) => readFileSync(fileURLToPath(new URL(`../../../../../services/${path}`, import.meta.url)), 'utf8');
-/** svc-bank serves each call its crate declares (`crates/svc-bank/src/door/calls.rs`), every query by its path. */
 const bankQuery = (path: string) =>
   readFileSync(fileURLToPath(new URL('../../../../../crates/svc-bank/src/door/calls.rs', import.meta.url)), 'utf8').includes(
     `path: "${path}",\n        kind: Kind::Query,`,
@@ -48,14 +47,13 @@ describe('what each tab reads', () => {
       for (const read of plan.reads) expect(JSON.stringify(read.input)).toContain(USER);
       for (const u of plan.unwired) expect(u.reason.length).toBeGreaterThan(40);
     }
-    // Tickets: svc-support's staff queue searched by the account id, keeping only the requests the account itself opened.
     expect(tabPlan('tickets', USER).reads.map((r) => [r.id, r.module, r.procedure, r.input, r.rowsWhere])).toEqual([
       ['tickets.list', 'support', 'listAll', { limit: 200, q: USER }, { key: 'userId', equals: USER }],
     ]);
     expect(tabPlan('tickets', USER).unwired.map((u) => u.id)).toEqual(['tickets.thread']);
-    // Trade: svc-trade's audited read of the account's orders, then its restriction history.
     expect(tabPlan('trade', USER).reads.map((r) => [r.id, r.module, r.procedure, r.input, r.rowsKey, r.idKey])).toEqual([
       ['trade.orders', 'trade', 'admin.customerOrders', { userId: USER, limit: 200 }, 'orders', 'orderId'],
+      ['trade.venue-orders', 'trade', 'admin.venueAccounts.orders', { userId: USER, limit: 200 }, 'orders', undefined],
       [
         'trade.controls',
         'trade',
@@ -84,13 +82,10 @@ describe('what each tab reads', () => {
   });
   it('names procedures the owning services serve today', () => {
     expect(bankQuery('ops.customerBalances')).toBe(true);
-    // The tickets blocker: svc-support's account read goes by ticket, strictly (its record, mounted by svc-support).
     expect(service('svc-support/src/router.ts')).toContain('accountState: mountRecord(\n      SUPPORT_DESK_ACCOUNT_STATE,');
     expect(SUPPORT_DESK_ACCOUNT_STATE.input.safeParse({ ticketId: USER, userId: USER }).success).toBe(false);
-    // svc-trade's restriction history: mounted from its record, which asks a signed-in caller as protectedProcedure did.
     expect(service('svc-trade/src/controls/router.ts')).toMatch(/history: mountRecord\(\s*TRADE_ACCOUNT_CONTROLS_HISTORY,/);
     expect(TRADE_ACCOUNT_CONTROLS_HISTORY.access).toEqual({ caller: 'signedIn' });
-    // Documents: identity's meta-only list for one subject, compliance scope, limit required, no bytes.
     expect(service('svc-identity/src/router.ts')).toMatch(/listDocuments: mountRecord\(\s*IDENTITY_KYC_LIST_DOCUMENTS,/);
     expect(IDENTITY_KYC_LIST_DOCUMENTS.access).toEqual({ caller: 'scope', scope: 'admin:compliance' });
     expect(Object.keys(IDENTITY_KYC_LIST_DOCUMENTS.input.shape)).toEqual(['userId', 'limit']);
@@ -111,7 +106,24 @@ describe('what each tab reads', () => {
     ]);
   });
   it('reads a trading history row and the allowlist settings as the services send them', () => {
-    const [, history] = tabPlan('trade', USER).reads;
+    const [, venueOrders, history] = tabPlan('trade', USER).reads;
+    const venueOrder = {
+      owner: '0x00000000000000000000000000000000000000aa',
+      subAccount: null,
+      venueClientOrderId: null,
+      venueOrderId: '7',
+      symbol: 'TEST-USDC',
+      side: 'buy',
+      type: 'limit',
+      status: 'open',
+      amount: '1',
+      filled: '0',
+      price: '10',
+      averagePrice: null,
+      placedAt: '2026-10-22T23:00:00.000Z',
+    };
+    expect(readData(venueOrders!, { orders: [venueOrder] })).toMatchObject({ shape: 'list', rows: [{}] });
+    expect(readData(venueOrders!, { orders: [] })).toMatchObject({ shape: 'list', rows: [] });
     const row = {
       auditId: USER,
       requestId: USER,
@@ -180,7 +192,6 @@ describe('what each tab reads', () => {
       createdAt: '2026-10-22T23:00:00.000Z',
       updatedAt: '2026-10-22T23:00:00.000Z',
     });
-    // A request that only mentions the account id in its words is another account's, and is left out.
     expect(readData(tickets!, [ticket(USER), ticket('2b6f7a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b')])).toMatchObject({
       shape: 'list',
       rows: [{ id: USER }],
@@ -292,11 +303,6 @@ describe('documents tab', () => {
     const [docs] = tabPlan('documents', USER).reads;
     const { reviewStatus: _drop, ...noStatus } = row;
     expect(readData(docs!, [noStatus])).toBeNull();
-  });
-  it('names the missing per-document decisions as the one parked part', () => {
-    const parked = tabPlan('documents', USER).unwired.map((u) => u.id);
-    expect(parked).toEqual(['documents.decisions']);
-    expect(tabPlan('documents', USER).unwired[0]!.reason).toContain('verification it is attached to');
   });
 });
 

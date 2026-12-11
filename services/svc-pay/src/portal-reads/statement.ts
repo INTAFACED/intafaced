@@ -23,8 +23,8 @@ type Reader = Pick<LedgerClient, 'balance' | 'getTxByKey'>;
  * a fee, or a tier. Documented on `listMerchantStatement` and in
  * `services/svc-pay/README.md`.
  */
-export const STATEMENT_MAX_SPAN_MS = 92 * 24 * 60 * 60 * 1000;
-export const STATEMENT_MAX_CANDIDATE_KEYS = 2000;
+const STATEMENT_MAX_SPAN_MS = 92 * 24 * 60 * 60 * 1000;
+const STATEMENT_MAX_CANDIDATE_KEYS = 2000;
 /** After this, a crashed scan's row can be replaced. Not a fee or a quota. */
 export const STATEMENT_LEASE_SECONDS = 60;
 /** Statement scans this process runs at once. Not a fee or a quota. */
@@ -394,8 +394,8 @@ const STATEMENT_DISPUTE_CLOCK_MARGIN_MS = 15 * 60_000;
  * positive) with `runningReason: no_opening`. Running balances stay null.
  * A negative window net is an outflow with no opening. It stays `clear`.
  *
- * TODO(svc-ledger): replace this candidate-key scan with a cursor endpoint
- * that pages entries by account. See services/svc-pay/README.md.
+ * svc-ledger has no cursor endpoint that pages entries by account, so this
+ * scans candidate keys. See services/svc-pay/README.md.
  *
  * Same-timestamp lines from different transactions follow the ledger sequence
  * when every line at that instant exposes one (`seq` / `sequence`), otherwise

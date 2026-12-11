@@ -1,5 +1,6 @@
 // volt-room: /uc/withdraw/approvals
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useMounted } from '../../shared/outside';
 import { ArrowUpRight } from 'lucide-react';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
@@ -11,6 +12,7 @@ import { amount, date } from './money-format';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { approvalCopy } from './withdrawal-approval-copy';
 import { createApprovalReads, requestedApproval, type ApprovalRequest } from './withdrawal-approval-reads';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type ApprovalReadContext = { current: () => boolean };
 const href = (id: string) => `/uc/withdraw/approvals?requestId=${encodeURIComponent(id)}`;
@@ -22,7 +24,6 @@ function useHandlerCurrent(current: () => boolean) {
   return () => rendered.current === rendering && current();
 }
 
-/** A titled block of the room, with its note and its actions beside the title (the money rooms' Section, drawn with the kit). */
 function Section({
   title,
   description,
@@ -242,12 +243,13 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
           {request.destination.kind} · {request.destination.ref}
         </span>,
       ],
+      [t('network'), request.networkId === null ? t('noNetwork') : <span lang="und">{request.networkId}</span>],
       [t('rail'), <span lang="und">{request.rail}</span>],
       [t('hold'), request.holdAtSubmit ? t('holdPlaced') : t('holdLater')],
       [t('expires'), <time dateTime={request.expiresAt}>{date(request.expiresAt)}</time>],
       [t('created'), <time dateTime={request.createdAt}>{date(request.createdAt)}</time>],
       [t('decided'), request.decidedAt === null ? t('none') : <time dateTime={request.decidedAt}>{date(request.decidedAt)}</time>],
-      [t('failureCode'), request.failureCode === null ? t('none') : <span lang="und">{request.failureCode}</span>],
+      [t('failureCode'), request.failureCode === null ? t('none') : <RefusalReference code={request.failureCode} />],
     ];
   }
   return (
@@ -306,16 +308,9 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
   );
 }
 
-/** `/uc/withdraw/approvals`: the caller's own approval requests, and one request when `?requestId=` names it. */
 export function WithdrawalApprovals({ context, search }: { context: ApprovalReadContext; search: string }) {
   const { t } = approvalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedApproval(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;

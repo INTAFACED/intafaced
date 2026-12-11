@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 import type { Context } from '@intafaced/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Sql } from 'postgres';
@@ -30,15 +30,9 @@ import { RailRegistry } from '../rails/registry.js';
 import { SubMerchantService } from '../submerchants.js';
 import { createSubMerchantRouter } from '../submerchant-router.js';
 import { createMerchantPortalRouter } from './router.js';
+import { payLedgerOver } from '../ledger-client.js';
 
-/** Who moves KYB in these tests; `merchant_kyb_events` records it. */
 const KYB_ACTOR = { id: 'kyb-test-actor', scope: 'pay:onboard' };
-
-/**
- * Portal procedures against Postgres: membership source, reviewed profile
- * changes, onboarding progress, per-asset analytics, customer series, and a
- * PayFac child summary. A foreign merchant id matches a missing id.
- */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -52,9 +46,6 @@ const ADDRESS = { line1: '1 Market', line2: null, city: 'Berlin', region: null, 
 const APPROVAL = { approvalId: 'appr-profile', operationId: 'op-profile' };
 const GRAND_DEST = '0x222222222222222222222222222222222222abcd';
 const WINDOW = { from: '2026-10-05T00:00:00.000Z', to: '2026-10-19T00:00:00.000Z' };
-// The PayFac child's summary reads a rolling 30 days back from the clock (summary.ts, rolling_30d from new Date()), so
-// its rows are dated from the test's own clock: one inside the window, one outside it that must not count. (Failure it
-// prevents: rows fixed at 2026-10-05 fell out of the window on 4 Nov 2026, and every full CI run went red.)
 const dayBefore = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 const CHILD_DAY_IN = dayBefore(7);
 const CHILD_DAY_OUT = dayBefore(40);
@@ -605,7 +596,6 @@ describe('merchant portal procedures', () => {
     const user = id();
     const merchantId = id();
     await seedMerchant(merchantId, user, 'none');
-    // J-merchant-02 #1: a new owner fills in the address before sending verification.
     const entered = await as(user, onboard).merchant.businessProfile.submit({
       merchantId,
       expectedVersion: '0',
@@ -630,7 +620,6 @@ describe('merchant portal procedures', () => {
       }),
     );
     expect(unverifiedAdmin.message).toBe('pay.owner_grant_withdrawn');
-    // `admin` owns no business here but works for verified Beta; a pay:write session it holds says nothing about this one.
     await sql`
       INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at)
       VALUES (${merchantId}, ${admin}, 'admin', 'active', ${user}, now())`;
@@ -658,7 +647,6 @@ describe('merchant portal procedures', () => {
     expect(withdrawn).toMatchObject({ code: 'FORBIDDEN', message: 'pay.owner_grant_withdrawn' });
     expect((await as(user).merchant.businessProfile.get({ merchantId })).website).toBeNull();
 
-    // The owner grant law never gives an admin pay:write, so an admin of a verified business writes on pay:onboard.
     const changed = await as(helper, onboard).merchant.businessProfile.submit({
       merchantId,
       expectedVersion: entered.version,
@@ -666,7 +654,6 @@ describe('merchant portal procedures', () => {
       supportEmail: 'help@shop.example',
     });
     expect(changed.outcome).toBe('applied');
-    // Second approval binds admins, so it is the owner's alone to switch.
     const adminRule = await refusal(() => as(helper, onboard).merchant.businessProfile.setSecondApproval({ merchantId, enabled: false }));
     expect(adminRule.message).toBe('pay.team_role_forbidden');
     await sql`UPDATE pay.merchants SET status = 'suspended' WHERE id = ${merchantId}`;
@@ -690,7 +677,6 @@ describe('merchant portal procedures', () => {
     const keyed = await refusal(() =>
       as(user, { ...onboard, kid: 'ifc_test' }).merchant.businessProfile.setSecondApproval({ merchantId, enabled: true }),
     );
-    // An API key never carries pay:onboard as a write.
     expect(keyed.code).toBe('FORBIDDEN');
     expect((await as(user).merchant.businessProfile.get({ merchantId })).secondApprovalEnabled).toBe(false);
   });
@@ -860,7 +846,7 @@ describe('merchant portal procedures', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(consumes).toBe(1);
-    const sandbox = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'allow-sandbox' });
+    const sandbox = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'allow-sandbox' });
     await expect(sandbox.submitKyb({ actor: KYB_ACTOR, merchantId, kybRef: 'dossier-2' })).rejects.toMatchObject({
       code: 'pay.kyb_invalid',
     });
@@ -870,7 +856,7 @@ describe('merchant portal procedures', () => {
     await expect(sandbox.decideKybStub({ actor: KYB_ACTOR, merchantId, decision: 'rejected' })).rejects.toMatchObject({
       code: 'pay.kyb_invalid',
     });
-    const liveOnly = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const liveOnly = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     await expect(liveOnly.decideKybStub({ actor: KYB_ACTOR, merchantId, decision: 'rejected' })).rejects.toMatchObject({
       code: 'pay.kyb_operator_required',
     });
@@ -1010,7 +996,7 @@ describe('merchant portal procedures', () => {
         return stubApprovalConsumer('approver-founder').consume(input);
       },
     };
-    const pay = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const pay = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     const decide = () =>
       createPayRouter(pay, new RailRegistry([]), {} as UserMoneyService, null, undefined, approvals, null, undefined, sql)
         .createCaller(ctxOf(principalOf(complianceUser, { scopes: ['admin:compliance'] })))
@@ -1140,7 +1126,7 @@ describe('merchant portal procedures', () => {
     });
     const reviewed = await loadKybDecisionBinding(sql, merchantId);
     const proposedHash = kybDecisionPayloadHash(PAY_MERCHANT_DECIDE_KYB, reviewed!.fields('approved'));
-    const pay = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const pay = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     await pay.submitKyb({ actor: KYB_ACTOR, merchantId, kybRef: 'dossier-contact' });
     const contact = await as(user).merchant.businessProfile.submit({
       merchantId,
@@ -1260,7 +1246,6 @@ describe('merchant portal procedures', () => {
     try {
       await sql`UPDATE pay.merchant_payout_destinations SET verified = false, verified_at = NULL WHERE merchant_id = ${merchantA}`;
       expect(await present()).toEqual({ present: false, missing: true });
-      // Held: stored fail closed (verified = false) with its hold end; verified all the same, so it counts.
       await sql`
         UPDATE pay.merchant_payout_destinations
            SET verified_at = now(), activates_at = now() + interval '1 hour'
@@ -1281,9 +1266,7 @@ describe('merchant portal procedures', () => {
     expect(progress.terms).toEqual({ state: 'not_configured' });
     expect(progress.business.done).toBe(true);
     expect(progress.destination.present).toBe(true);
-    // The business category table is empty here, so no business can go live (RC-merchant-08).
     expect(progress.blocking).toEqual(['documents_pending_vendor', 'terms_not_configured', 'category_policy_unset']);
-    // norm() blanks the random ids first, so a uuid that happens to hold '1111' or 'abcd' can neither pass nor fail these checks.
     const text = norm(JSON.stringify(progress));
     expect(text).not.toContain(destRef);
     expect(text).toContain('1111');
@@ -1339,17 +1322,14 @@ describe('merchant portal procedures', () => {
     const progress = await withTerms(user, onboard).merchant.onboarding.progress({ merchantId });
     expect(progress.terms).toEqual({ state: 'accepted', ...TERMS, acceptedAt: accepted.acceptedAt });
     expect(progress.blocking).not.toContain('terms_not_accepted');
-    // The acceptance keeps the address it was read at, even if the setting later points somewhere else for the same version.
     const moved = { version: TERMS.version, url: 'https://terms.example/elsewhere' };
     expect((await withTerms(user, onboard, moved).merchant.onboarding.progress({ merchantId })).terms).toMatchObject({ url: TERMS.url });
-    // A new published version needs a new acceptance.
     const next = { version: 'TEST-terms-2', url: 'https://terms.example/TEST-terms-2' };
     expect((await withTerms(user, onboard, next).merchant.onboarding.progress({ merchantId })).terms.state).toBe('not_accepted');
     await expect(sql`UPDATE pay.merchant_terms_acceptances SET version = 'x' WHERE merchant_id = ${merchantId}`).rejects.toThrow(
       /append-only/,
     );
 
-    // This test's own merchant, so leaving it suspended touches no other test.
     await sql`UPDATE pay.merchants SET status = 'suspended' WHERE id = ${merchantId}`;
     const shut = await refusal(() => withTerms(user, onboard, next).merchant.terms.accept({ merchantId, version: next.version }));
     expect(shut.message).toBe('pay.owner_grant_withdrawn');
@@ -1420,8 +1400,6 @@ describe('merchant portal procedures', () => {
   });
 
   it('works out declines on the server: finished payments in the window, the rate rounded down, reasons from the catalogue', async () => {
-    // Business B, made in WINDOW unless dated: 3 succeeded, 4 declined (2 card.declined, 1 with a code no catalogue lists,
-    // 1 with no failed event), 1 still open. A decline after the window and one of business A count for neither.
     const pay = async (merchantId: string, status: string, at: string, failureCode?: string | null) => {
       const payment = (
         await sql<Array<{ id: string }>>`
@@ -1464,12 +1442,10 @@ describe('merchant portal procedures', () => {
     });
     expect(JSON.stringify(read)).not.toContain('TEST issuer words');
     expect(JSON.stringify(read)).not.toContain('test_unlisted');
-    // One asset only: every payment here is USDT, so USDT reads the same and USDC has nothing finished.
     expect((await as(stranger).merchantAnalytics.declines({ merchantId: merchantB, ...WINDOW, assetId: 'USDT' })).rate).toBe('57.14');
     expect((await as(stranger).merchantAnalytics.declines({ merchantId: merchantB, ...WINDOW, assetId: 'USDC' })).rateStatus).toBe(
       'no_payments',
     );
-    // A window with nothing finished carries no rate, never 0.
     const empty = await as(stranger).merchantAnalytics.declines({
       merchantId: merchantB,
       from: '2026-09-01T00:00:00.000Z',

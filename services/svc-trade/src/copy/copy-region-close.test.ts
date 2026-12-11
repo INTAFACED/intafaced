@@ -1,7 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * R-copy: follow closed in every closed region; leader money ≠ follower money.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount, recipes, formatAmount, userAvailable } from '@intafaced/ledger-client';
 import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';
@@ -25,7 +22,7 @@ const publishedFee: CopyFeeShareLaw = {
 
 const sgOnly: CopyJurisdictionLaw = { published: true, allowedRegions: ['SG'] };
 const none: CopyJurisdictionLaw = { published: true, allowedRegions: [] };
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
   return async (fillId) => ({

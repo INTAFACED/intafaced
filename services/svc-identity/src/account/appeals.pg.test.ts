@@ -1,8 +1,3 @@
-/**
- * Appeals against a trading restriction (I-account-lifecycle-12, J-identity-14 #3 and #4), against Postgres: one open
- * appeal at a time, the owner's window, the decider who set the restriction refused, an uphold that changes only the
- * appeal, and a lift through the founder control's four-eyes that applies once, also when retried after a crash.
- */
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -79,7 +74,6 @@ if (!available) {
     return { principal: await verifyAccessToken(token, tokens), service: null, region: 'DE', requestId: randomUUID() };
   };
 
-  /** A bound `trading.restrict` approval: `by` proposes, `approver` approves. */
   const mint = async (by: Context, approver: Context, action: 'restrict' | 'restore', reason: string, expectedVersion: string) => {
     const payloadHash = tradingRestrictPayloadHash({ userId: target, action, reason, expectedVersion });
     const pending = await approvals.propose(by.principal!.userId, {
@@ -165,13 +159,11 @@ if (!available) {
 
     it('counts the window from the change that set the restriction, not from a later write to its row', async () => {
       await restrict();
-      // The audit row says it was set just now, so an old row write does not close the window.
       await db.sql`UPDATE trading_restrictions SET updated_at = now() - interval '8 days' WHERE user_id = ${target}`;
       expect((await submit(desk(7))).status).toBe('submitted');
     });
 
     it('refuses once the window has passed, counted from the change that set it', async () => {
-      // A restriction set eight days ago: its row and the control change that set it, written as that change would have.
       await db.sql`INSERT INTO trading_restrictions (user_id, restricted, version, updated_at) VALUES (${target}, true, 1, now() - interval '8 days')`;
       const result = {
         outcome: 'changed',
@@ -207,7 +199,6 @@ if (!available) {
       const appeal = await submit(desk());
       const uphold = { appealId: appeal.id, decision: 'uphold' as const, reasonCode: 'restriction_stands', expectedVersion: '1' };
       expect(await codeOf(desk().decide(restrictor, uphold))).toBe('identity.appeal_decider_restricted');
-      // The restriction's four-eyes approver set it too.
       expect(await codeOf(desk().decide(maker, uphold))).toBe('identity.appeal_decider_restricted');
       expect(await codeOf(desk().decide(customer, uphold))).toBe('identity.appeal_decider_restricted');
       expect(await codeOf(desk(30, new Map()).decide(decider, uphold))).toBe('identity.appeal_reasons_unset');
@@ -236,7 +227,6 @@ if (!available) {
         Array<{ status: string }>
       >`SELECT status FROM account_appeal_events WHERE appeal_id = ${appeal.id} ORDER BY id`;
       expect(events.map((e) => e.status)).toEqual(['submitted', 'upheld']);
-      // Decided, so the person may appeal the same restriction again.
       expect((await submit(desk())).status).toBe('submitted');
     });
 
@@ -253,7 +243,6 @@ if (!available) {
         restrictionVersion: '1',
       };
       expect(await codeOf(desk().decide(decider, { ...lift, restrictionVersion: '0' }))).toBe('identity.appeal_restriction_changed');
-      // The crash: the control ran with the appeal's own request key, and the appeal never moved.
       const ran = await controls.change(decider, {
         requestId: appealLiftRequestId(appeal.id, approved.approvalId),
         target: { area: 'trading', userId: target },
@@ -263,7 +252,6 @@ if (!available) {
         approvalId: approved.approvalId,
       });
       expect(ran.outcome).toBe('changed');
-      // An uphold now refuses: the restriction it names is gone.
       expect(
         await codeOf(
           desk().decide(decider, { appealId: appeal.id, decision: 'uphold', reasonCode: 'restriction_stands', expectedVersion: '1' }),
@@ -297,7 +285,6 @@ if (!available) {
       expect(await held()).toEqual({ restricted: true, version: '1' });
       expect((await desk().mine(target)).appeals[0]).toMatchObject({ status: 'submitted' });
       expect(await notices()).toHaveLength(0);
-      // The refusal does not block a later lift with a bound approval, and another compliance decider may make it.
       const other = await seed(['identity:read', 'identity:write', 'admin:write', 'admin:compliance']);
       const good = await mint(other, maker, 'restore', appealLiftReason(appeal.id), '1');
       const done = await desk().decide(other, {

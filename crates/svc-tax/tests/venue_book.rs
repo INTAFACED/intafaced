@@ -1,6 +1,3 @@
-//! `venue-book.test.ts`, case for case (J-cex-spot-01 #11, J-portfolio-04 #2, J-portfolio-02 #6).
-//! Every figure is TEST. The TypeScript's `lotBookSchema.parse(book)` checks have no Rust counterpart: the Rust crate
-//! does not hold the contracts' output schema (named in the port's report).
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -186,7 +183,6 @@ fn usd(price: &str, amount: &str) -> Amount {
     mul_div(u(price), u(amount), ONE, Rounding::Trunc)
 }
 
-/// The FIFO result worked out by hand from the venue's own fills, as the journey test does (realisedFifo).
 fn expected_realised(buys: &[VenueFill], sells: &[VenueFill]) -> String {
     let lots: Vec<(Amount, Amount)> = buys
         .iter()
@@ -256,8 +252,6 @@ fn ledger_fill(tx: &str, at: &str, received: (&str, &str), paid: (&str, &str)) -
     }
 }
 
-// venue fills as lot book fills
-
 #[test]
 fn a_buy_receives_the_coin_less_the_fee_and_pays_price_times_amount() {
     let x = venue_fill_to_fill(&account(), &buy_1()).unwrap();
@@ -316,8 +310,6 @@ fn the_account_key_names_the_venue_the_owner_and_a_sub_account() {
         format!("venue:v:{OWNER}:s1")
     );
 }
-
-// the venue account beside the ledger book (J-cex-spot-01 #11)
 
 #[test]
 fn after_the_buys_the_lots_are_open_at_cost_and_hold_what_the_venue_holds() {
@@ -530,7 +522,6 @@ fn the_venue_not_read_shows_no_venue_figure_and_no_total() {
 fn the_door_off_or_unwired_leaves_the_ledger_book_and_says_which() {
     let with = |venue_json: &str| {
         let mut m = empty_main().json();
-        // `{ ...main, venue }`: replaced where it is, added last where it is not.
         if let Json::Object(fields) = &mut m {
             let venue = svc_tax::json::parse(venue_json).unwrap();
             match fields.iter_mut().find(|(k, _)| k == "venue") {
@@ -560,8 +551,6 @@ fn the_door_off_or_unwired_leaves_the_ledger_book_and_says_which() {
         with(r#"{"status":"read","test":true,"accounts":[]}"#).compact()
     );
 }
-
-// a move into the person's own venue sub-account carries the lots (J-portfolio-04 #2)
 
 const SUB: &str = "0x00000000000000000000000000000000000000c5";
 const MOVED_AT: &str = "2026-11-11T01:00:00.000Z";
@@ -824,7 +813,7 @@ fn a_move_with_no_lot_behind_it_arrives_with_no_basis() {
 }
 
 #[test]
-fn a_move_back_out_of_a_sub_account_is_not_followed() {
+fn a_move_back_out_of_a_sub_account_carries_lots_and_reconciles() {
     let mut out = into("0.3", "n2", "2026-11-11T02:00:00.000Z");
     out.into_sub_account = false;
     let j = venue(
@@ -838,20 +827,225 @@ fn a_move_back_out_of_a_sub_account_is_not_followed() {
             sub("0.7", vec![]),
         ]),
     );
-    assert!(has(&j, "tax.lot_book_unreconciled"));
-    for key in [account(), sub_key()] {
-        let a = list(&j, "assets")
-            .iter()
-            .find(|a| {
-                text(a, "venueAccount").as_deref() == Some(key.as_str())
-                    && text(a, "assetId").as_deref() == Some("BTC")
-            })
-            .unwrap();
-        assert_eq!(text(a, "openCostUsd"), None, "{key}");
-    }
+    assert!(list(&j, "residuals").is_empty());
+    assert!(list(&j, "sales").is_empty());
+    let a = account();
+    let s = sub_key();
+    let assets: Vec<_> = list(&j, "assets")
+        .iter()
+        .filter(|x| text(x, "assetId").as_deref() == Some("BTC"))
+        .map(|x| {
+            [
+                text(x, "venueAccount"),
+                text(x, "openQty"),
+                text(x, "openCostUsd"),
+                text(x, "held"),
+            ]
+        })
+        .collect();
+    assert_eq!(
+        assets,
+        vec![
+            [some(&a), some("0.5"), some("30200"), some("0.5")],
+            [some(&s), some("0.7"), some("42400"), some("0.7")],
+        ]
+    );
+    let returned = lots_in(&j, &a)
+        .into_iter()
+        .find(|l| l.get("carriedFrom").is_some())
+        .unwrap();
+    assert_match(
+        returned,
+        &format!(
+            r#"{{"acquiredAt":"{}","source":"trade","qty":"0.3","remaining":"0.3","costUsd":"18000","remainingCostUsd":"18000"}}"#,
+            fill_a().filled_at
+        ),
+    );
+    assert_match(
+        returned.get("carriedFrom").unwrap(),
+        &format!(
+            r#"{{"lotId":"lot:{a}:a:BTC>{a}:move:n1","txId":"{a}:move:n2","movedAt":"2026-11-11T02:00:00.000Z"}}"#
+        ),
+    );
+    assert_eq!(returned.get("spaceId"), None);
 }
 
-// coins the venue credited from outside (J-portfolio-02 #6)
+#[test]
+fn interleaved_moves_and_sales_between_main_and_sub_keep_dates_and_cost() {
+    let sell_sub = fill(
+        "s1",
+        false,
+        "62000",
+        "0.2",
+        "0",
+        "USDC",
+        "2026-11-11T02:00:00.000Z",
+    );
+    let mut back = into("0.5", "n2", "2026-11-11T03:00:00.000Z");
+    back.into_sub_account = false;
+    let sell_main = fill(
+        "s2",
+        false,
+        "65000",
+        "0.5",
+        "0",
+        "USDC",
+        "2026-11-11T04:00:00.000Z",
+    );
+    let j = venue(
+        empty_main(),
+        &read(vec![
+            main_account(
+                vec![into("1", "n1", MOVED_AT), back],
+                "0.2",
+                vec![fill_a(), fill_b(), sell_main],
+            ),
+            sub("0.3", vec![sell_sub]),
+        ]),
+    );
+    assert!(list(&j, "residuals").is_empty());
+    let sub_sale = find(list(&j, "sales"), "venueAccount", &sub_key()).unwrap();
+    assert_eq!(
+        [
+            text(sub_sale, "costUsd"),
+            text(sub_sale, "proceedsUsd"),
+            text(sub_sale, "realizedUsd")
+        ],
+        [some("12000"), some("12400"), some("400")]
+    );
+    let main_sale = find(list(&j, "sales"), "venueAccount", &account()).unwrap();
+    assert_eq!(
+        [
+            text(main_sale, "costUsd"),
+            text(main_sale, "proceedsUsd"),
+            text(main_sale, "realizedUsd")
+        ],
+        [some("30100"), some("32500"), some("2400")]
+    );
+    assert_eq!(text(&j, "realizedUsd"), some("2800"));
+    let assets: Vec<_> = list(&j, "assets")
+        .iter()
+        .filter(|x| text(x, "assetId").as_deref() == Some("BTC"))
+        .map(|x| {
+            [
+                text(x, "venueAccount"),
+                text(x, "openQty"),
+                text(x, "openCostUsd"),
+                text(x, "held"),
+            ]
+        })
+        .collect();
+    assert_eq!(
+        assets,
+        vec![
+            [some(&account()), some("0.2"), some("12200"), some("0.2")],
+            [some(&sub_key()), some("0.3"), some("18300"), some("0.3")],
+        ]
+    );
+}
+
+#[test]
+fn a_move_out_of_a_sub_account_with_no_lot_behind_it_arrives_with_no_basis() {
+    let mut out = into("0.5", "n1", MOVED_AT);
+    out.into_sub_account = false;
+    let j = venue(
+        empty_main(),
+        &read(vec![
+            main_account(vec![out], "0.5", vec![]),
+            sub("0", vec![]),
+        ]),
+    );
+    let rows: Vec<_> = lots_in(&j, &account())
+        .iter()
+        .map(|l| [text(l, "source"), text(l, "qty"), text(l, "costUsd")])
+        .collect();
+    assert_eq!(rows, vec![[some("transfer_in"), some("0.5"), None]]);
+    assert!(has(&j, "tax.cost_basis_unavailable"));
+    assert!(!has(&j, "tax.lot_book_unreconciled"));
+}
+
+#[test]
+fn a_lot_bought_in_a_sub_account_carries_to_main_with_its_date_and_cost() {
+    let buy_sub = fill(
+        "sb",
+        true,
+        "60000",
+        "0.5",
+        "0",
+        "BTC",
+        "2026-11-10T01:00:00.000Z",
+    );
+    let mut out = into("0.3", "n1", MOVED_AT);
+    out.into_sub_account = false;
+    let sell_main = fill(
+        "ms",
+        false,
+        "62000",
+        "0.3",
+        "0",
+        "USDC",
+        "2026-11-11T02:00:00.000Z",
+    );
+    let j = venue(
+        empty_main(),
+        &read(vec![
+            sub("0.2", vec![buy_sub]),
+            main_account(vec![out], "0", vec![sell_main]),
+        ]),
+    );
+    assert!(list(&j, "residuals").is_empty());
+    let sale = find(list(&j, "sales"), "venueAccount", &account()).unwrap();
+    assert_eq!(
+        [
+            text(sale, "costUsd"),
+            text(sale, "proceedsUsd"),
+            text(sale, "realizedUsd")
+        ],
+        [some("18000"), some("18600"), some("600")]
+    );
+    let sub_asset = list(&j, "assets")
+        .iter()
+        .find(|x| {
+            text(x, "venueAccount").as_deref() == Some(sub_key().as_str())
+                && text(x, "assetId").as_deref() == Some("BTC")
+        })
+        .unwrap();
+    assert_match(
+        sub_asset,
+        r#"{"openQty":"0.2","openCostUsd":"12000","held":"0.2"}"#,
+    );
+}
+
+#[test]
+fn lifo_move_back_out_of_a_sub_account_carries_the_newest_lot_first() {
+    let mut out = into("0.3", "n2", "2026-11-11T02:00:00.000Z");
+    out.into_sub_account = false;
+    let j = venue_with(
+        empty_main(),
+        Some(&read(vec![
+            main_account(
+                vec![into("1", "n1", MOVED_AT), out],
+                "0.5",
+                vec![fill_a(), fill_b()],
+            ),
+            sub("0.7", vec![]),
+        ])),
+        EngineMethod::Lifo,
+        &VenueExtras::default(),
+    );
+    assert!(list(&j, "residuals").is_empty());
+    let returned = lots_in(&j, &account())
+        .into_iter()
+        .find(|l| l.get("carriedFrom").is_some())
+        .unwrap();
+    assert_match(
+        returned,
+        &format!(
+            r#"{{"acquiredAt":"{}","qty":"0.3","costUsd":"18300"}}"#,
+            fill_b().filled_at
+        ),
+    );
+}
 
 const ARRIVED: &str = "2026-11-10T01:00:00.000Z";
 
@@ -879,7 +1073,6 @@ fn credited() -> VenueAccountActivity {
     a
 }
 
-/// As svc-tax values them under a policy that leaves the cost to the customer: no cost, never zero.
 fn inflows_of(a: &VenueAccountActivity) -> HashMap<String, Vec<Inflow>> {
     let lines = venue_arrival_lines(a)
         .unwrap()

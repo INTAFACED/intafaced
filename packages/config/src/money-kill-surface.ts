@@ -1,48 +1,17 @@
-/**
- * MONEY KILL SURFACE (D26-P2-10) — one operator family for every money door.
- *
- * Done bar: every money route is killable from the same surface family, proven.
- *
- * ── Same surface family (do not invent a second console) ────────────────────
- *
- *   · Module kills  → `POST /admin/kill-switches` on svc-edge (`admin:write`+MFA)
- *                     enforced by the edge `onRequest` kill-switch guard.
- *   · Book freeze   → `POST /admin/ledger/freeze` on svc-edge (`admin:treasury`+MFA)
- *                     durable `posting_freeze` on svc-ledger — the only platform-wide
- *                     value freeze (see `freeze-authority.ts`).
- *
- * Module kills stop NEW COMMITMENTS at the public door. They do not replace the
- * ledger freeze, and they must not invent a fake "freeze pay" / "freeze trade"
- * book switch — those refuse via `assertFreezeAuthority`.
- *
- * ── What this file is / is not ──────────────────────────────────────────────
- *
- * Catalogue + invariants only. No I/O. Behaviour is proved by
- * `services/svc-edge/src/money-routes.kill-switch.test.ts` and the money matrix
- * in `control-plane.e2e.test.ts` (flip via `/admin/kill-switches`).
- *
- * Operator incident steps stay in `docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md` (P3-10).
- * This file is the mapping the gate enforces — not a second runbook.
- */
-
 import { MODULES, MODULE_IDS, isModuleId, type ModuleId } from './modules.js';
 
-/** How a money door is halted from the shared operator surface. */
 export type MoneyKillControl =
   | {
       readonly kind: 'edge-module';
-      /** Module id armed on `POST /admin/kill-switches`. */
       readonly module: ModuleId;
     }
   | {
       readonly kind: 'ledger-freeze';
-      /** Operator path — never a module flag. */
       readonly surface: '/admin/ledger/freeze';
     }
   | {
       readonly kind: 'via-sibling';
       readonly module: ModuleId;
-      /** Kill this instead — the sibling that owns the public door. */
       readonly haltVia: ModuleId;
       readonly note: string;
     }
@@ -52,31 +21,15 @@ export type MoneyKillControl =
       readonly note: string;
     };
 
-/**
- * One public money commitment the operator must be able to stop.
- *
- * Paths are edge-facing (`/api/...`). Internal S2S jobs keep their own env
- * kill-switches (defence in depth) and are not listed here — the public door
- * is what D26-P2-10 closes.
- */
 export interface MoneyPublicDoor {
   readonly id: string;
   readonly module: ModuleId;
   readonly method: 'POST' | 'DELETE' | 'PUT' | 'PATCH';
   readonly path: string;
-  /** One sentence an operator can act on at 3am. */
   readonly what: string;
   readonly control: MoneyKillControl;
 }
 
-/**
- * Residual families that #1683 left thin — must stay in `MONEY_PUBLIC_DOORS`.
- *
- * Prior land covered one sample door per live custodial module. D26-P2-10 deepen
- * closes the remaining commitment surfaces (convert/otc/algo/copy, pay settle +
- * withdraw, bank loans/spaces, p2p disputes, token unstake/buyback, agents
- * metering) so "every money route" is not a six-row sketch.
- */
 export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'trade.convert.execute',
   'trade.otc.accept',
@@ -104,13 +57,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'agents.run.complete',
 ] as const;
 
-/**
- * Canonical money commitment doors — every live public write that must refuse
- * when its kill control is armed.
- *
- * Extending this list is how a new money route stays in the prove suite: add a
- * row here, then the edge unit + e2e matrices fail closed until they cover it.
- */
 export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
   {
     id: 'trade.trpc.create',
@@ -408,11 +354,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     what: 'create a paid marketplace listing',
     control: { kind: 'edge-module', module: 'market' },
   },
-  /**
-   * Agents is non-custodial in MODULES, but metering bills via ledger recipes.
-   * Killing `agents` at the edge stops new billed sessions/runs from the same
-   * `/admin/kill-switches` surface — no second console.
-   */
   {
     id: 'agents.session.open',
     module: 'agents',
@@ -431,7 +372,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
   },
 ] as const;
 
-/** Modules the edge kill-switch must be able to arm for money doors. */
 export function edgeKillableMoneyModules(): readonly ModuleId[] {
   const out = new Set<ModuleId>();
   for (const door of MONEY_PUBLIC_DOORS) {
@@ -440,12 +380,6 @@ export function edgeKillableMoneyModules(): readonly ModuleId[] {
   return MODULE_IDS.filter((id) => out.has(id));
 }
 
-/**
- * Every custodial module must declare how money movement on it is halted.
- *
- * Deployed-with-door → edge-module. Ledger → freeze. Matching engine → kill
- * trade. Undeployed placeholders → not-deployed (honest residual, not pretend).
- */
 export function moneyKillControlFor(module: ModuleId): MoneyKillControl {
   if (module === 'ledger') {
     return { kind: 'ledger-freeze', surface: '/admin/ledger/freeze' };
@@ -468,7 +402,6 @@ export function moneyKillControlFor(module: ModuleId): MoneyKillControl {
   if (edgeKillableMoneyModules().includes(module)) {
     return { kind: 'edge-module', module };
   }
-  // Non-custodial modules are not money doors; callers should filter.
   return {
     kind: 'not-deployed',
     module,
@@ -476,10 +409,6 @@ export function moneyKillControlFor(module: ModuleId): MoneyKillControl {
   };
 }
 
-/**
- * Invariant: every custodial module has an honest kill control (edge, freeze,
- * sibling, or explicit not-deployed). Never silent.
- */
 export function assertCustodialMoneyKillsComplete(): readonly string[] {
   const failures: string[] = [];
   for (const id of MODULE_IDS) {
@@ -501,10 +430,6 @@ export function assertCustodialMoneyKillsComplete(): readonly string[] {
   return failures;
 }
 
-/**
- * Invariant: residual money families from the deepen pass stay catalogued.
- * A catalogue that drops convert/otc/algo/copy/withdraw/agents is not complete.
- */
 export function assertMoneyKillResidualsPresent(): readonly string[] {
   const ids = new Set(MONEY_PUBLIC_DOORS.map((d) => d.id));
   const failures: string[] = [];
@@ -517,21 +442,11 @@ export function assertMoneyKillResidualsPresent(): readonly string[] {
   return failures;
 }
 
-/**
- * Edge prefix as declared in `svc-edge` `UPSTREAMS`. Passed in so this package
- * never imports the edge (sibling X6 owns that tree).
- */
 export interface MoneyEdgeUpstream {
   readonly prefix: string;
   readonly module: string;
 }
 
-/**
- * Modules whose public edge prefixes must have a catalogue kill mapping.
- *
- * Custodial modules move value. `agents` is non-custodial in MODULES but
- * metering bills via ledger recipes, so it sits on the same surface.
- */
 export function moneyRouteKillModules(): readonly ModuleId[] {
   return MODULE_IDS.filter((id) => id === 'agents' || MODULES[id].custodial);
 }
@@ -544,15 +459,6 @@ function longestMatchingPrefix(path: string, upstreams: readonly MoneyEdgeUpstre
   return [...upstreams].filter((u) => pathUnderPrefix(path, u.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
 }
 
-/**
- * Fail closed: a new money edge prefix without a `MONEY_PUBLIC_DOORS` row is
- * an unmapped route — the operator cannot prove it is killable from the
- * shared surface. Empty upstream lists fail (vacuous green is how the last
- * hole survived).
- *
- * Callers pass the live `UPSTREAMS` table (CI gate parses `routes.ts`; unit
- * tests pass fixtures including a deliberate unmapped prefix).
- */
 export function assertMoneyRoutesHaveKillMapping(upstreams: readonly MoneyEdgeUpstream[]): readonly string[] {
   const failures: string[] = [];
   if (upstreams.length === 0) {
@@ -563,7 +469,6 @@ export function assertMoneyRoutesHaveKillMapping(upstreams: readonly MoneyEdgeUp
   const moneyModules = new Set<string>(moneyRouteKillModules());
 
   for (const upstream of upstreams) {
-    // Skip only a registered non-money module. An unregistered name fails closed below.
     const knownModule = isModuleId(upstream.module);
     if (knownModule && !moneyModules.has(upstream.module)) continue;
     const control = knownModule ? moneyKillControlFor(upstream.module) : undefined;

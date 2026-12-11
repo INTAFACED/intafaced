@@ -13,7 +13,7 @@ import { api, EDGE, json, ORIGIN, restartService, ROOT, signOutBrowser, staffFre
 // (own.* through Edge), not only from the page.
 // #5's blank token lifetime and #6's unset model choice are the stack's TEST owner values switched off for one restart
 // of svc-agents (restartService), then back on. #5's frozen owner is a staff freeze of this run's account, lifted in the
-// same step (staffFreeze, staffRestore), so #6 to #8 act as the same person.
+// same step (staffFreeze, staffRestore), so #6 to #8 act as the same person; the freeze revokes the agent's token.
 const J = 'J-agents-03';
 const agents = agentsRun(J);
 
@@ -336,27 +336,62 @@ test(`${J} #5 opens the identity page: owner, scopes and expiry of the agent's o
   expect(call.status, JSON.stringify(call.body).slice(0, 300)).toBe(200);
   expect(call.body.result.data).toEqual(caller);
 
-  // A frozen owner makes the token fail too; lifted, the same token answers again.
+  // A frozen owner makes the token fail too: a staff freeze revokes every agent permission stored for the owner
+  // (identity's staffAccountFrozen, J-ops-console-04 #1), the agent's own token among them, and it stays revoked once
+  // staff lift the freeze: the owner issues a new one.
   const frozen = await staffFreeze(agents.account());
   expect(frozen).toBe(ownerId);
   try {
-    call = await agentCall(secret);
-    expect(call.status).toBe(403);
-    expect(call.body.error.message).toBe('agents.identity.owner_frozen');
+    // At once, before identity's announcement need have landed: refused, by the owner's freeze or by the revoke.
+    const answer = async () => {
+      const r = await agentCall(secret);
+      return { status: r.status, code: r.body?.error?.message ?? null };
+    };
+    const refusals = [
+      { status: 403, code: 'agents.identity.owner_frozen' },
+      { status: 401, code: 'agents.identity.token_revoked' },
+    ];
+    const seen = [await answer()];
+    expect(refusals).toContainEqual(seen[0]);
+    // Then revoked by the freeze, every answer on the way a refusal.
+    await expect
+      .poll(
+        async () => {
+          seen.push(await answer());
+          return seen.at(-1);
+        },
+        { timeout: 30_000, message: "the frozen owner's token was not revoked" },
+      )
+      .toEqual(refusals[1]);
+    expect(seen.filter((a) => !refusals.some((r) => r.status === a.status && r.code === a.code))).toEqual([]);
   } finally {
     await staffRestore(frozen);
   }
   call = await agentCall(secret);
-  expect(call.status, JSON.stringify(call.body).slice(0, 300)).toBe(200);
-  expect(call.body.result.data).toEqual(caller);
+  expect(call.status).toBe(401);
+  expect(call.body.error.message).toBe('agents.identity.token_revoked');
+  expect((await identityOf()).token).toMatchObject({ ...caller, state: 'revoked' });
 
-  // A revoke makes the next call fail.
+  // A new token after the lift answers who it acts as; a revoke makes its next call fail.
   await openOwnAgent(page, agents, 'Identity');
+  await identity()
+    .getByRole('button', { name: /^Issue (a new )?token$/ })
+    .click();
+  const fresh = await identity().getByTestId('agent-token').innerText();
+  expect(fresh).toMatch(/^agt_/);
+  expect(fresh).not.toBe(secret);
+  const renewed = (await identityOf()).token;
+  expect(renewed).toMatchObject({ agentId: agent.id, ownerId, scopes: agent.tools, revokedAt: null, state: 'active' });
+  const freshCaller = { agentId: agent.id, ownerId, scopes: renewed.scopes, expiresAt: renewed.expiresAt };
+  call = await agentCall(fresh);
+  expect(call.status, JSON.stringify(call.body).slice(0, 300)).toBe(200);
+  expect(call.body.result.data).toEqual(freshCaller);
+
   await identity().getByRole('button', { name: 'Revoke token' }).click();
   await expect(identity().getByRole('status')).toContainText('Revoked. The agent’s next call will fail.');
   await expect(facts().getByTestId('token-state')).toHaveText('Revoked');
-  expect((await identityOf()).token).toMatchObject({ ...caller, state: 'revoked' });
-  call = await agentCall(secret);
+  expect((await identityOf()).token).toMatchObject({ ...freshCaller, state: 'revoked' });
+  call = await agentCall(fresh);
   expect(call.status).toBe(401);
   expect(call.body.error.message).toBe('agents.identity.token_revoked');
 });

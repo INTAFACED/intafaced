@@ -5,10 +5,9 @@ import {
   staffInvitationInputSchema,
   staffInvitationSchema,
   staffListSchema,
+  staffInviteResultSchema,
 } from './identity-staff.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `staff.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
@@ -52,4 +51,16 @@ export const IDENTITY_STAFF_LIST = defineProcedure({
   input: NO_INPUT,
   output: staffListSchema,
   samples: [{ verdict: 'accept' }],
+});
+
+export const IDENTITY_STAFF_INVITE = defineProcedure({
+  ...base,
+  name: 'identity.staff.invite',
+  kind: 'mutation',
+  path: 'staff.invite',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: jsonValueSchema,
+  output: staffInviteResultSchema,
+  samples: [{ verdict: 'accept', input: 'USDC' }, { verdict: 'refuse' }],
 });

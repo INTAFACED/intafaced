@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -51,9 +50,7 @@ describe('Protocol rooms speak plainly', () => {
     expect(render(failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }))).toContain(
       'The Protocol service is not connected here',
     );
-    // A 502 or 504 is a crash, a restart or a timeout: a second attempt can help, so Retry stays.
     expect(render(failed({ reason: 'unreachable', status: 502, code: 'edge.upstream_unavailable' }))).toMatch(/Try again|Retry/);
-    // ...and it says so honestly: the service did not answer, not "can't connect" and not "not connected".
     const crashed = render(failed({ reason: 'unreachable', status: 502, code: 'edge.upstream_unavailable' }));
     expect(crashed).toContain('The Protocol service didn’t answer.');
     expect(crashed).not.toMatch(/not connected|Can’t connect/);
@@ -121,7 +118,6 @@ describe('Protocol rooms speak plainly', () => {
     };
     const dexFound = blockersFor('addLiquidity', dexSnapshot as ProtocolSnapshot).find((entry) => entry.code === 'source_not_connected')!;
     expect(dexFound.params.service).toBe('DEX');
-    // A 502 that carries another code is a plain "did not answer", never "not connected".
     const crashed = {
       status: 'down' as const,
       reason: 'unreachable',

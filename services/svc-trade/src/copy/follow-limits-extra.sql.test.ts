@@ -1,8 +1,3 @@
-/**
- * COPYLIMITS durability. Peak and the open-order count live in Postgres.
- * The admin URL must name a *_test database (intafaced_test on the shared
- * host). This file does not start Docker.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,7 +86,7 @@ describe('copy follower limits are durable', () => {
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
       maxDrawdown: '30',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await first.planMirrorForFollow(principal, {
       followId: followed.followId,
@@ -135,7 +130,7 @@ describe('copy follower limits are durable', () => {
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
       maxDrawdown: '30',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const third = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,

@@ -5,11 +5,8 @@ import { authoredRefusal, type ApiResult } from '../shared/api';
 import { useResource } from '../shared/resource';
 import { Button, EmptyState, Page } from '../shared/ui';
 import { appCopy } from './app-copy';
+import './team-desk.css';
 
-/**
- * The address of the separate founder console for `path`, from the build's `VITE_TEAM_URL`, or undefined when it is not
- * set or is not a safe address (https, no sign-in details, no query or fragment; plain http only for a local dev server).
- */
 export function teamConsoleHref(path: string, configured: string | undefined, dev = false): string | undefined {
   if (!configured) return undefined;
   try {
@@ -23,26 +20,18 @@ export function teamConsoleHref(path: string, configured: string | undefined, de
   }
 }
 
-/** What this page knows about the signed-in person's founder entitlement. */
 export type FounderCheck =
   { kind: 'signed_out' } | { kind: 'checking' } | { kind: 'unread'; retry: () => void } | { kind: AccountOperatorEntitlement['status'] };
 
-/** Identity compares ids without regard to case, so this does too. */
 const sameUser = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** The answer must be about the signed-in account; one about anybody else is refused as unread, never trusted. */
 export function ownAnswer(result: ApiResult<AccountOperatorEntitlement>, userId: string): ApiResult<AccountOperatorEntitlement> {
   return result.ok && !sameUser(result.data.userId, userId) ? authoredRefusal('invalid_response', { key: 'loadFailed' }) : result;
 }
 
-/**
- * `/ops` and `/platform`: this app has no operator tools. A founder whose entitlement identity reports as enabled gets the
- * console link; everyone else gets a pointer to where their own tools live, and never a founder control.
- */
 export function TeamDesk({ href }: { href: string | undefined }) {
   const { userId, mode, restoreFailed, retryRestore } = useSession();
   if (userId) return <SignedInTeamDesk href={href} userId={userId} mode={mode} />;
-  // The app renders no room until the boot refresh answers; a refresh that failed is not a sign-out.
   const check: FounderCheck = restoreFailed ? { kind: 'unread', retry: retryRestore } : { kind: 'signed_out' };
   return <TeamDeskView href={href} check={check} mode={mode} />;
 }
@@ -50,7 +39,6 @@ export function TeamDesk({ href }: { href: string | undefined }) {
 function SignedInTeamDesk({ href, userId, mode }: { href: string | undefined; userId: string; mode: 'Personal' | 'Business' }) {
   const api = useApi();
   const read = useResource(
-    // Identity's own founder entitlement for the signed-in account. It decides only what this page offers, never access.
     (signal) => api.call(IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS, {}, { signal }).then((result) => ownAnswer(result, userId)),
     `team-desk-operator:${userId}`,
   );
@@ -67,7 +55,7 @@ function SignedInTeamDesk({ href, userId, mode }: { href: string | undefined; us
 export function TeamDeskView({ href, check, mode }: { href: string | undefined; check: FounderCheck; mode: 'Personal' | 'Business' }) {
   const { t } = appCopy.useCopy();
   return (
-    <div className="legacy-room">
+    <div className="team-desk">
       <Page title={t('Separate team desk')}>
         <p>
           <a className="text-link" href="/">

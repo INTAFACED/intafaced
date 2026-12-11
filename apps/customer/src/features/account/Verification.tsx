@@ -1,7 +1,7 @@
 // volt-room: /verification
-import { useEffect, useRef, useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Dialog, FlowTemplate, StatusChip } from '@intafaced/ui/lit/templates';
+import { useRef, useState } from 'react';
+import { Button, Field, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';
+import { Dialog, FlowTemplate, SelectField, StatusChip } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Empty, Failure, Loading } from './kit-parts';
 import { uiCopy } from '../../shared/ui-copy';
@@ -13,7 +13,7 @@ import { VerificationLadder } from './VerificationLadder';
 import { VerificationCases } from './VerificationCases';
 import { VerificationCapabilities } from './VerificationCapabilities';
 import { VerificationCapabilityRefused, VerificationRestrictions } from './VerificationRestrictions';
-import { VerificationAttempts } from './VerificationAttempts';
+import { VerificationAttempts, useVerificationLock } from './VerificationAttempts';
 import { VerificationGuided } from './VerificationGuided';
 import { VerificationProofOfAddress } from './VerificationProofOfAddress';
 import { VerificationSelfie } from './VerificationSelfie';
@@ -39,10 +39,12 @@ import {
   type VerificationRecord,
   type VerificationStatus,
 } from './verification-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_KYC_SUBMIT, IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+import { useMounted, useEventListener } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 
 type Original = { owner: string; client: ApiClient; token: string; tier: RequestedTier; country: string; mount: object; path: string };
 type Known = {
@@ -50,19 +52,12 @@ type Known = {
   local: VerificationOriginal;
   row?: VerificationRecord;
   refused: boolean;
-  /** Set when the refusal was the attempt limit: the seconds the service said were left. */
   retryAfterSeconds?: number;
-  /** Set when the level grants a capability compliance switched off (`kyc.capability_inactive`). */
   capabilityOff?: boolean;
   retained: boolean;
   finalized?: boolean;
 };
 type Problem = 'storage' | 'locks' | 'another' | 'changed' | 'invalidCountry';
-/**
- * Whether the ID and selfie steps show before the person asks for the bank's verification. They do not: trading asks for
- * no ID document or selfie (J-cex-spot-01 #3, OWNER 258 (4)), so /verification leads with the trading checks and the
- * bank's steps open on "Start verification for the bank".
- */
 const BANK_ROUTE_OPEN = false;
 const emptyJournal: VerificationJournal = { records: [], failed: false };
 
@@ -77,10 +72,8 @@ export function Verification() {
   const [review, setReview] = useState<Original | null>(null),
     [active, setActive] = useState<Original | null>(null),
     [known, setKnown] = useState<Known[]>([]);
-  // The ID and selfie steps are for the bank, never for trading (OWNER 258 (4)).
   const [bankRoute, setBankRoute] = useState(BANK_ROUTE_OPEN);
   const trading = verificationTradingCopy.useCopy();
-  // A guided draft the person left (J-identity-08 #2): its steps open on their own when they return.
   const guidedDraft = useResource(
     (signal) => (userId ? api.call(IDENTITY_KYC_PROFILE_READ, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `verification-bank-draft:${userId}`,
@@ -89,15 +82,13 @@ export function Verification() {
   const bankOpen = bankStepsOpen(bankRoute, openedSearch, guidedDraft.resource.status === 'ready' ? guidedDraft.resource.data : null);
   const [problem, setProblem] = useState<Problem | null>(null),
     [selected, setSelected] = useState<VerificationRecord | null>(null);
-  // At the owner's limit on rejected requests the form holds until the lockout ends (I-kyc-compliance-10).
-  const [locked, setLocked] = useState(false),
-    [lockRefusals, setLockRefusals] = useState(0);
+  const [lockRefusals, setLockRefusals] = useState(0);
   const [stored, setStored] = useState<{ owner: string | null; value: VerificationJournal }>(() => ({
     owner: userId,
     value: userId ? readVerification(userId) : emptyJournal,
   }));
-  const mounted = useRef(true),
-    mount = useRef({}),
+  const mounted = useMounted();
+  const mount = useRef({}),
     original = useRef<Original | null>(null),
     running = useRef<Original | null>(null);
   const abort = useRef<AbortController | null>(null),
@@ -115,30 +106,22 @@ export function Verification() {
         : Promise.resolve({ ok: true as const, data: { tier: 'none' as const, records: [] } }),
     `verification:${userId}:${clientVersion.current.value}:${limit}`,
   );
-  // Only levels above the current one are worth asking for; the first of them is the default.
   const heldLevel = resource.status === 'ready' ? resource.data.tier : 'none';
   const offeredTiers = KYC_LADDER_LEVELS.slice(KYC_LADDER_LEVELS.indexOf(heldLevel) + 1) as RequestedTier[];
   const chosenTier = offeredTiers.includes(tier) ? tier : (offeredTiers[0] ?? tier);
-  // Case history reads again when a request is sent or decided. It waits for the first status read, and the key holds
-  // while the status re-reads, so the history neither reads twice nor blinks back to loading.
   const lastCasesKey = useRef<string | null>(null);
   if (resource.status === 'ready') lastCasesKey.current = resource.data.records.map((row) => `${row.id}.${row.status}`).join(',');
-  // A status read that failed still lets the history read on its own.
   const casesKey = lastCasesKey.current ?? (resource.status === 'failed' ? 'status-unread' : null);
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === verificationKey(userId) || event.key === null))
-        setStored({ owner: userId, value: readVerification(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
+  const attempts = useVerificationLock(userId && casesKey !== null ? `${casesKey}:${lockRefusals}` : null);
+  const locked = attempts.locked;
+  useLifetime(() => abort.current?.abort(), userId);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === verificationKey(userId) || event.key === null))
+      setStored({ owner: userId, value: readVerification(userId) });
+  });
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     privateContext.current = { api, userId };
     original.current = null;
     abort.current?.abort();
@@ -152,7 +135,7 @@ export function Verification() {
     setBankRoute(BANK_ROUTE_OPEN);
     setLimit(50);
     setStored({ owner: userId, value: userId ? readVerification(userId) : emptyJournal });
-  }, [api, userId]);
+  }
   const sameActor = (intent: Original) =>
     mounted.current &&
     intent.mount === mount.current &&
@@ -231,8 +214,6 @@ export function Verification() {
           if (latest.failed) setProblem('storage');
           return;
         }
-        // Current-status reads are independent. The API accepts static reviewed terms;
-        // lock acquisition is the awaited boundary before this fresh actor check.
         if (!same(intent)) return;
         const local: VerificationOriginal = {
           owner: intent.owner,
@@ -270,12 +251,9 @@ export function Verification() {
               retained,
             },
           ]);
-          // The attempt limit refused it: read the standing again, so the countdown and the held form show.
           if (lockout) setLockRefusals((n) => n + 1);
-          // Read the records again, so "Your requests" and the case history list the request just sent.
           reload();
         }
-        // Every unqualified failure remains unknown. No current list match releases it.
         sync(intent.owner);
       });
     } catch {
@@ -326,7 +304,6 @@ export function Verification() {
         <h3>
           <Copy k={row.tier} /> · <span lang="zxx">{row.jurisdiction}</span>
         </h3>
-        {/* The record's id stays for screen readers and support, not on screen. */}
         <p className="lt-sr" lang="zxx">
           {row.id}
         </p>
@@ -487,251 +464,252 @@ export function Verification() {
   const ready = resource.status === 'ready' ? resource.data : null;
   return (
     <div data-testid="verification" lang={languageFor('title')}>
-      <FlowTemplate
-        title={t('title')}
-        description={t('description')}
-        state={{ kind: 'ready' }}
-        step={
-          <div className="lt-stack">
-            {/* Raw reference codes stay for screen readers and support, not on screen. */}
+      <PageGrid layout="split" data-template="verification">
+        <PageColumn span="all">
+          <header className="lt-stack">
+            <h1 className="lt-title">{t('title')}</h1>
+            <p className="lt-description">{t('description')}</p>
             <p className="lt-sr">
               <Copy k="owner" /> · <span lang="zxx">{userId}</span>
             </p>
-            <div className="lt-sections">
-              {originals}
-              {privateVisible && (problem || journal.failed) && (
-                <p className="lt-refusal" role="status">
-                  <Copy k={problem ?? 'storage'} />
-                </p>
-              )}
-              <VerificationTradingChecks
-                disabled={!userId || !api.canWrite()}
-                onDone={reload}
-                levelHeld={resource.status === 'loading' ? null : heldLevel !== 'none'}
-              />
-              <section data-testid="verification__list" className="lt-stack" aria-label={t('records')}>
-                {resource.status === 'loading' ? (
-                  <Loading />
-                ) : resource.status === 'failed' ? (
-                  <>
-                    <div lang="und">
-                      <Failure result={resource.failure} retry={reload} />
-                    </div>
-                    <p className="lt-muted">
-                      <Copy k="readBoundary" />
-                    </p>
-                  </>
-                ) : (
-                  <div data-testid="verification__tier" className="lt-stack">
-                    <span className="lt-muted">
-                      <Copy k="current" />
-                    </span>
-                    <h2
-                      className="lt-figure"
-                      data-testid="verification__level-tag"
-                      data-status={resource.data.tier === 'none' ? 'working' : 'filled'}
-                    >
-                      <Copy k={resource.data.tier} />
-                    </h2>
-                    <p className="lt-muted">
-                      <Copy k="currentBody" />
-                    </p>
-                  </div>
-                )}
-              </section>
-              <section data-testid="verification__request" className="lt-stack" aria-label={t('requestTitle')}>
-                <h2>
-                  <Copy k="requestTitle" />
-                </h2>
-                <p className="lt-muted">
-                  <Copy k="requestBody" />
-                </p>
-                {casesKey !== null && <VerificationAttempts recordsKey={`${casesKey}:${lockRefusals}`} onLocked={setLocked} />}
-                {offeredTiers.length > 0 ? (
-                  <form
-                    ref={form}
-                    className="lt-stack"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      open();
-                    }}
-                  >
-                    <label className="lt-field">
-                      <span>
-                        <Copy k="tier" />
-                      </span>
-                      <select
-                        value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
-                        disabled={blocked}
-                        onChange={(event) => {
-                          const parsed = requestedTier.safeParse(event.target.value);
-                          if (parsed.success) setTier(parsed.data);
-                        }}
-                      >
-                        {offeredTiers.map((level) => (
-                          <option key={level} value={level}>
-                            {t(level)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <Field
-                      label={t('country')}
-                      name="kyc-country"
-                      required
-                      minLength={2}
-                      maxLength={2}
-                      pattern="[a-zA-Z]{2}"
-                      value={privateVisible ? country : ''}
-                      disabled={blocked}
-                      onChange={(event) => setCountry(event.target.value)}
-                      hint={t('countryHint')}
-                    />
-                    <Button tone="primary" type="submit" disabled={blocked}>
-                      <Copy k="review" />
-                    </Button>
-                  </form>
-                ) : (
-                  <p>
-                    <Copy k="topLevel" />
-                  </p>
-                )}
-                <p className="lt-muted">
-                  <Copy k="documentBoundary" />
-                </p>
-                <a data-testid="text-link" className="lt-link" href="/support">
-                  <Copy k="help" /> <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-                </a>
-              </section>
-              {ready && (
-                <section data-testid="verification__records" className="lt-stack" aria-label={t('records')}>
-                  <div className="lt-title-row">
-                    <h2>
-                      <Copy k="records" />
-                    </h2>
-                    <Button tone="secondary" onClick={reload}>
-                      <Copy k="refresh" />
-                    </Button>
+          </header>
+        </PageColumn>
+        <PageColumn>
+          <Surface className="lt-stack">
+            <section data-testid="verification__list" className="lt-stack" aria-label={t('records')}>
+              {resource.status === 'loading' ? (
+                <Loading />
+              ) : resource.status === 'failed' ? (
+                <>
+                  <div lang="und">
+                    <Failure result={resource.failure} retry={reload} />
                   </div>
                   <p className="lt-muted">
-                    <Copy k="window" params={{ limit }} />
+                    <Copy k="readBoundary" />
                   </p>
-                  {ready.records.length ? (
-                    <ul className="lt-sections">
-                      {ready.records.map((row) => (
-                        <li key={row.id} className="lt-stack">
-                          <div className="lt-title-row">
-                            <strong>
-                              <Copy k={row.tier} /> · <span lang="zxx">{row.jurisdiction}</span>
-                            </strong>
-                            {row.status === 'approved' ? (
-                              <StatusChip status="done" label={t(row.status)} />
-                            ) : (
-                              <span className="lt-muted">
-                                <Copy k={row.status} />
-                              </span>
-                            )}
-                          </div>
-                          <p className="lt-muted">{time(row.createdAt)}</p>
-                          <p className="lt-sr" lang="zxx">
-                            {row.id}
-                          </p>
-                          <div className="lt-actions">
-                            <Button tone="quiet" aria-label={t('inspectId', { id: row.id })} onClick={() => setSelected({ ...row })}>
-                              <Copy k="inspect" /> <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-                            </Button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <Empty title={t('empty')}>
-                      <Copy k="emptyBody" />
-                    </Empty>
-                  )}
-                  {limit < 200 && ready.records.length === limit && (
-                    <Button tone="secondary" onClick={() => setLimit((value) => Math.min(200, value + 50))}>
-                      <Copy k="expand" params={{ limit: limit + 50 }} />
-                    </Button>
-                  )}
-                  {limit === 200 && (
-                    <p className="lt-muted">
-                      <Copy k="maximum" />
-                    </p>
-                  )}
-                  {privateVisible && selected && (
-                    <section className="lt-stack" aria-label={t('selected')}>
-                      <h2>
-                        <Copy k="selected" />
-                      </h2>
-                      {!ready.records.some((row) => row.id === selected.id) && (
-                        <p>
-                          <Copy k="selectionMissing" />
-                        </p>
-                      )}
-                      {record(selected)}
-                      <p className="lt-muted">
-                        <Copy k="recordBoundary" />
-                      </p>
-                    </section>
-                  )}
-                </section>
-              )}
-              <VerificationLadder
-                statusTier={ready ? ready.tier : null}
-                offered={offeredTiers}
-                verifyDisabled={blocked}
-                onVerify={(level) => {
-                  const parsed = requestedTier.safeParse(level);
-                  if (!parsed.success) return;
-                  setTier(parsed.data);
-                  jump();
-                }}
-              />
-              {casesKey === null ? (
-                <Loading />
-              ) : bankOpen ? (
-                <>
-                  {offeredTiers.length > 0 && <VerificationGuided tier={chosenTier} disabled={blocked} onSent={reload} />}
-                  {/* Not the request form's hold either: a selfie is part of the request, so a lockout does not stop it. */}
-                  <VerificationSelfie recordsKey={casesKey} disabled={!userId || !api.canWrite()} />
                 </>
               ) : (
-                <section className="lt-stack" aria-label={trading.t('bankTitle')} data-testid="verification__bank">
-                  <h2>
-                    <trading.Copy k="bankTitle" />
+                <div data-testid="verification__tier" className="lt-stack">
+                  <span className="lt-muted">
+                    <Copy k="current" />
+                  </span>
+                  <h2
+                    className="lt-figure"
+                    data-testid="verification__level-tag"
+                    data-status={resource.data.tier === 'none' ? 'working' : 'filled'}
+                  >
+                    <Copy k={resource.data.tier} />
                   </h2>
                   <p className="lt-muted">
-                    <trading.Copy k="bankBody" />
+                    <Copy k="currentBody" />
                   </p>
-                  <Button tone="secondary" onClick={() => setBankRoute(true)}>
-                    <trading.Copy k="bankOpen" />
-                  </Button>
-                </section>
+                </div>
               )}
-              {casesKey !== null && (
-                <>
-                  {/* Not the request form's hold: an attempts lockout or a pending request does not stop proof of address. */}
-                  <VerificationProofOfAddress recordsKey={casesKey} disabled={!userId || !api.canWrite()} />
-                  <VerificationCapabilities recordsKey={casesKey} />
-                  <VerificationRestrictions recordsKey={casesKey} />
-                  <VerificationCases
-                    recordsKey={casesKey}
-                    offered={offeredTiers}
-                    resubmitDisabled={blocked}
-                    onResubmit={(level) => {
-                      const parsed = requestedTier.safeParse(level);
-                      if (!parsed.success) return;
-                      setTier(parsed.data);
-                      jump();
+            </section>
+            <VerificationTradingChecks
+              disabled={!userId || !api.canWrite()}
+              onDone={() => reload()}
+              levelHeld={resource.status === 'loading' ? null : heldLevel !== 'none'}
+            />
+          </Surface>
+          <Surface className="lt-stack">
+            <section data-testid="verification__request" className="lt-stack" aria-label={t('requestTitle')}>
+              <h2>
+                <Copy k="requestTitle" />
+              </h2>
+              <p className="lt-muted">
+                <Copy k="requestBody" />
+              </p>
+              {casesKey !== null && <VerificationAttempts attempts={attempts} />}
+              {offeredTiers.length > 0 ? (
+                <form
+                  ref={form}
+                  className="lt-stack"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    open();
+                  }}
+                >
+                  <SelectField
+                    label={<Copy k="tier" />}
+                    value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
+                    disabled={blocked}
+                    onChange={(value) => {
+                      const parsed = requestedTier.safeParse(value);
+                      if (parsed.success) setTier(parsed.data);
                     }}
+                    options={offeredTiers.map((level) => ({ value: level, label: t(level) }))}
                   />
-                </>
+                  <Field
+                    label={t('country')}
+                    name="kyc-country"
+                    required
+                    minLength={2}
+                    maxLength={2}
+                    pattern="[a-zA-Z]{2}"
+                    value={privateVisible ? country : ''}
+                    disabled={blocked}
+                    onChange={(event) => setCountry(event.target.value)}
+                    hint={t('countryHint')}
+                  />
+                  <Button tone="primary" type="submit" disabled={blocked}>
+                    <Copy k="review" />
+                  </Button>
+                </form>
+              ) : (
+                <p>
+                  <Copy k="topLevel" />
+                </p>
               )}
-            </div>
+              <p className="lt-muted">
+                <Copy k="documentBoundary" />
+              </p>
+              <a data-testid="text-link" className="lt-link" href="/support">
+                <Copy k="help" /> <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+              </a>
+            </section>
+          </Surface>
+          <Surface className="lt-stack">
+            <VerificationLadder
+              statusTier={ready ? ready.tier : null}
+              offered={offeredTiers}
+              verifyDisabled={blocked}
+              onVerify={(level) => {
+                const parsed = requestedTier.safeParse(level);
+                if (!parsed.success) return;
+                setTier(parsed.data);
+                jump();
+              }}
+            />
+          </Surface>
+        </PageColumn>
+        <PageColumn>
+          <div className="lt-stack">
+            {originals}
+            {privateVisible && (problem || journal.failed) && (
+              <p className="lt-refusal" role="status">
+                <Copy k={problem ?? 'storage'} />
+              </p>
+            )}
           </div>
-        }
-      />
+          <Surface className="lt-stack">
+            {ready && (
+              <section data-testid="verification__records" className="lt-stack" aria-label={t('records')}>
+                <div className="lt-title-row">
+                  <h2>
+                    <Copy k="records" />
+                  </h2>
+                  <Button tone="secondary" onClick={reload}>
+                    <Copy k="refresh" />
+                  </Button>
+                </div>
+                <p className="lt-muted">
+                  <Copy k="window" params={{ limit }} />
+                </p>
+                {ready.records.length ? (
+                  <ul className="lt-sections">
+                    {ready.records.map((row) => (
+                      <li key={row.id} className="lt-stack">
+                        <div className="lt-title-row">
+                          <strong>
+                            <Copy k={row.tier} /> · <span lang="zxx">{row.jurisdiction}</span>
+                          </strong>
+                          {row.status === 'approved' ? (
+                            <StatusChip status="done" label={t(row.status)} />
+                          ) : (
+                            <span className="lt-muted">
+                              <Copy k={row.status} />
+                            </span>
+                          )}
+                        </div>
+                        <p className="lt-muted">{time(row.createdAt)}</p>
+                        <p className="lt-sr" lang="zxx">
+                          {row.id}
+                        </p>
+                        <div className="lt-actions">
+                          <Button tone="quiet" aria-label={t('inspectId', { id: row.id })} onClick={() => setSelected({ ...row })}>
+                            <Copy k="inspect" /> <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <Empty title={t('empty')}>
+                    <Copy k="emptyBody" />
+                  </Empty>
+                )}
+                {limit < 200 && ready.records.length === limit && (
+                  <Button tone="secondary" onClick={() => setLimit((value) => Math.min(200, value + 50))}>
+                    <Copy k="expand" params={{ limit: limit + 50 }} />
+                  </Button>
+                )}
+                {limit === 200 && (
+                  <p className="lt-muted">
+                    <Copy k="maximum" />
+                  </p>
+                )}
+                {privateVisible && selected && (
+                  <section className="lt-stack" aria-label={t('selected')}>
+                    <h2>
+                      <Copy k="selected" />
+                    </h2>
+                    {!ready.records.some((row) => row.id === selected.id) && (
+                      <p>
+                        <Copy k="selectionMissing" />
+                      </p>
+                    )}
+                    {record(selected)}
+                    <p className="lt-muted">
+                      <Copy k="recordBoundary" />
+                    </p>
+                  </section>
+                )}
+              </section>
+            )}
+            {casesKey === null ? (
+              <Loading />
+            ) : bankOpen ? (
+              <>
+                {offeredTiers.length > 0 && <VerificationGuided tier={chosenTier} disabled={blocked} onSent={reload} />}
+                <VerificationSelfie recordsKey={casesKey} disabled={!userId || !api.canWrite()} />
+              </>
+            ) : (
+              <section className="lt-stack" aria-label={trading.t('bankTitle')} data-testid="verification__bank">
+                <h2>
+                  <trading.Copy k="bankTitle" />
+                </h2>
+                <p className="lt-muted">
+                  <trading.Copy k="bankBody" />
+                </p>
+                <Button tone="secondary" onClick={() => setBankRoute(true)}>
+                  <trading.Copy k="bankOpen" />
+                </Button>
+              </section>
+            )}
+          </Surface>
+          <Surface className="lt-stack">
+            {casesKey !== null && (
+              <>
+                <VerificationProofOfAddress recordsKey={casesKey} disabled={!userId || !api.canWrite()} />
+                <VerificationCapabilities recordsKey={casesKey} />
+                <VerificationRestrictions recordsKey={casesKey} />
+                <VerificationCases
+                  recordsKey={casesKey}
+                  offered={offeredTiers}
+                  resubmitDisabled={blocked}
+                  onResubmit={(level) => {
+                    const parsed = requestedTier.safeParse(level);
+                    if (!parsed.success) return;
+                    setTier(parsed.data);
+                    jump();
+                  }}
+                />
+              </>
+            )}
+          </Surface>
+        </PageColumn>
+      </PageGrid>
       {privateVisible && review && same(review) && (
         <Dialog title={t('reviewTitle')} closeLabel={ui.t('closeDialog')} onClose={close}>
           <p>

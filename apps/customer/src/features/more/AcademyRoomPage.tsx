@@ -12,13 +12,12 @@ import { lessonHref } from './academy-learning-state';
 import type { ActionControls } from './common';
 import { ACADEMY_UNPIN_LESSON } from '@intafaced/contracts/academy-unpin-lesson-procedures';
 import { ACADEMY_PIN_LESSON } from '@intafaced/contracts/academy-pin-lesson-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A lesson as the room read hands it back: the catalogue's own summary, as the contract declares it. */
 const pinnedLessonSchema = academyCurriculumSummarySchema;
 type PinnedLesson = z.infer<typeof pinnedLessonSchema>;
 type CalendarSession = { id: string; title: string; status: 'scheduled' | 'live' | 'ended' | 'cancelled'; startsAt: string };
 
-/** RC-academy-06: the lessons the room's host pinned, in the order pinned; the host pins and unpins here. */
 export function RoomPinnedLessons({
   roomId,
   lessons,
@@ -136,20 +135,19 @@ function PinLessonForm({
 
 const dayOf = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'full' }).format(new Date(iso));
+    return dateTimeFormatter({ dateStyle: 'full' }, language).format(new Date(iso));
   } catch {
     return iso.slice(0, 10);
   }
 };
 const timeOf = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(iso));
+    return dateTimeFormatter({ timeStyle: 'short' }, language).format(new Date(iso));
   } catch {
     return iso;
   }
 };
 
-/** The room's calendar: what is live and what is scheduled, by day in the reader's own time, earliest first. */
 export function RoomCalendar({ sessions }: { sessions: readonly CalendarSession[] }) {
   const { Copy } = copy.useCopy();
   const { language } = usePreferences();
@@ -194,7 +192,6 @@ export function RoomCalendar({ sessions }: { sessions: readonly CalendarSession[
 
 export const ROOM_KINDS = ACADEMY_ROOM_KINDS;
 
-/** Narrow the room list to one specialist kind (futures, merchant clinic, ...); blank shows every kind. */
 export function RoomKindFilter({ value, onChange }: { value: string; onChange: (kind: string) => void }) {
   const { t } = copy.useCopy();
   return (

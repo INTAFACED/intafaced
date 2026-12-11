@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-02 durable routing desk. Actor, reason and audit commit together.
- * Ids are the caller's slug or ops:notify:<contact>:<n>. No random id is minted.
- */
 import type { Sql, TransactionSql } from 'postgres';
 import type { OpsAlertContact, OpsAlertPolicyInput, OpsAlertSilence } from '@intafaced/contracts';
 import {
@@ -183,6 +179,15 @@ function conflict(what: string): never {
   throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, `This idempotency key was already used for a different ${what}.`);
 }
 
+type GroupOf = Pick<GroupInput, 'ruleId' | 'labels'>;
+type SendOf = SendInput & { readonly group: GroupOf | null };
+
+function sendFingerprint(input: SendOf, action: 'channel.tested' | 'grouping.sent'): string {
+  const { group } = input;
+  const base = { op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId };
+  return fingerprintOf(group ? { ...base, ruleId: group.ruleId, labels: group.labels } : base);
+}
+
 function slug(value: unknown, blank: string): string {
   if (typeof value !== 'string' || !SLUG.test(value)) throw new OpsError(OPS_ALERT_ROUTE_INVALID, blank);
   return value;
@@ -221,10 +226,6 @@ interface Delivery {
   readonly headers: Record<string, string>;
 }
 
-/**
- * Everything a POST needs, read before it is sent. A blank target, an unreadable secret, a blank channel key or a
- * refused address is a typed refusal here, never stored as a failed delivery.
- */
 function deliveryFor(row: StoredIntegration, body: string): Delivery {
   if (!row.url) throw new OpsError(OPS_CHANNEL_TARGET_UNSET, 'The channel has no URL. Nothing was sent.');
   if (!row.secret) throw new OpsError(OPS_CHANNEL_SECRET_UNSET, 'The channel has no signing secret. Nothing was sent.');
@@ -240,7 +241,6 @@ function deliveryFor(row: StoredIntegration, body: string): Delivery {
   return { url: row.url, headers };
 }
 
-/** True when the receiver answered 2xx. A network error, timeout, refused address or other status is false. */
 async function post(delivery: Delivery, body: string): Promise<boolean> {
   try {
     return (await pinnedChannelPost(delivery.url, body, delivery.headers, 3_000)).ok;
@@ -261,7 +261,6 @@ export function createMemoryNotify(): AlertNotifyStore {
   const audits: { key: string; fingerprint: string; action: string; after?: unknown }[] = [];
   const claims = new Map<string, { fingerprint: string; promise: Promise<TestResult> }>();
 
-  /** One key names one change across every desk action. */
   const keyFree = (key: string): void => {
     const taken = audits.find((row) => row.key === key);
     if (taken) conflict(taken.action);
@@ -273,16 +272,15 @@ export function createMemoryNotify(): AlertNotifyStore {
     return found;
   };
 
-  async function send(input: SendInput, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
+  async function send(input: SendOf, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
     const actor = actorOf(input.actor);
     const reason = reasonOf(input.reason);
-    const fingerprint = fingerprintOf({ op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId });
+    const fingerprint = sendFingerprint(input, action);
     const rowsFor = (): AttemptRow[] => attempts.filter((row) => row.key === input.key);
     const rows = rowsFor();
     if (rows.some((row) => row.fingerprint !== fingerprint)) conflict('channel test');
     const done = finished(rows);
     if (done) return { notificationId: done.notificationId, code: done.code, stored: true };
-    // Recorded before deliver, so the other same-key caller waits and does not POST.
     const claimed = claims.get(input.key);
     if (claimed) {
       if (claimed.fingerprint !== fingerprint) conflict('channel test');
@@ -309,8 +307,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       assertAuthExclusive(integration);
       let id = again[0]?.notificationId;
       if (!id) {
-        const ordinal =
-          (notes.filter((row) => row.contactId === input.contactId && row.integrationId === input.integrationId).at(-1)?.ordinal ?? 0) + 1;
+        const ordinal = (notes.filter((row) => row.contactId === input.contactId).at(-1)?.ordinal ?? 0) + 1;
         id = notificationId(input.contactId, ordinal);
         notes.push({ id, contactId: input.contactId, integrationId: input.integrationId, ordinal });
       }
@@ -486,7 +483,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       return contact;
     },
     testChannel(input) {
-      return send(input, 'channel.tested');
+      return send({ ...input, group: null }, 'channel.tested');
     },
     async groupingSend(input) {
       const fingerprint = fingerprintOf({ op: 'group', key: input.key, ruleId: input.ruleId, labels: input.labels });
@@ -501,7 +498,6 @@ export function createMemoryNotify(): AlertNotifyStore {
         }
         return { sent: false, code: after?.code ?? OPS_GROUP_TIMING_UNSET, notificationId: null, suppressed: null };
       }
-      // A key that already reached the send path is not decided again; the send replays or finishes it.
       const sent = attempts.find((row) => row.key === input.key);
       if (sent) {
         const result = await send(
@@ -512,6 +508,7 @@ export function createMemoryNotify(): AlertNotifyStore {
             actor: input.actor,
             reason: input.reason,
             at: input.at,
+            group: input,
           },
           'grouping.sent',
         );
@@ -543,7 +540,15 @@ export function createMemoryNotify(): AlertNotifyStore {
       const integration = contact.integrations[0];
       if (!integration) throw new OpsError(OPS_CONTACT_POINT_NOT_FOUND, 'The contact has no integration. Nothing was sent.');
       const result = await send(
-        { contactId: contact.id, integrationId: integration.id, key: input.key, actor: input.actor, reason: input.reason, at: input.at },
+        {
+          contactId: contact.id,
+          integrationId: integration.id,
+          key: input.key,
+          actor: input.actor,
+          reason: input.reason,
+          at: input.at,
+          group: input,
+        },
         'grouping.sent',
       );
       return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
@@ -623,7 +628,6 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
     fingerprint: string,
     at: string,
   ): Promise<void> => {
-    // One key names one change across every desk action; a key another action used is a conflict, not a 23505.
     const [taken] = await tx<{ action: string }[]>`SELECT action FROM ops.alert_notify_audit WHERE idempotency_key = ${key}`;
     if (taken) conflict(taken.action);
     await tx`INSERT INTO ops.alert_notify_audit (action, subject, before, after, actor, reason, idempotency_key, fingerprint, at)
@@ -822,7 +826,7 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
       });
     },
     testChannel(input) {
-      return pgSend(sql, input, 'channel.tested');
+      return pgSend(sql, { ...input, group: null }, 'channel.tested');
     },
     async groupingSend(input) {
       const fingerprint = fingerprintOf({ op: 'group', key: input.key, ruleId: input.ruleId, labels: input.labels });
@@ -844,8 +848,6 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
             suppressed: null,
           };
         }
-        // A key that already reached the send path is not decided again: a later silence or route edit must not
-        // change what the same key did. The send replays its stored attempt or finishes a failed one.
         const [noted] = await tx<{ contact_id: string; integration_id: string }[]>`
           SELECT contact_id, integration_id FROM ops.alert_notifications WHERE idempotency_key = ${input.key}`;
         if (noted) return { kind: 'send' as const, contactId: noted.contact_id, integrationId: noted.integration_id as string | null };
@@ -894,7 +896,15 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
       if (!integration) throw new OpsError(OPS_CONTACT_POINT_NOT_FOUND, 'The contact has no integration. Nothing was sent.');
       const result = await pgSend(
         sql,
-        { contactId: contact.id, integrationId: integration.id, key: input.key, actor: input.actor, reason: input.reason, at: input.at },
+        {
+          contactId: contact.id,
+          integrationId: integration.id,
+          key: input.key,
+          actor: input.actor,
+          reason: input.reason,
+          at: input.at,
+          group: input,
+        },
         'grouping.sent',
       );
       return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
@@ -932,11 +942,10 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
   };
 }
 
-async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
+async function pgSend(sql: Sql, input: SendOf, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
   const actor = actorOf(input.actor);
   const reason = reasonOf(input.reason);
-  const fingerprint = fingerprintOf({ op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId });
-  // The claim commits under the transaction lock, before any POST. Attempts stay append-only, so the claim is its own row.
+  const fingerprint = sendFingerprint(input, action);
   const prepare = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('ops.alert.notify'))`;
     const rows = await tx<{ notification_id: string; attempt: number; fingerprint: string; code: string | null }[]>`
@@ -960,7 +969,7 @@ async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'gr
     let id = rows[0]?.notification_id ?? noted?.notification_id ?? null;
     if (!id) {
       const [max] = await tx<{ ordinal: number }[]>`
-        SELECT ordinal FROM ops.alert_notifications WHERE contact_id = ${input.contactId} AND integration_id = ${input.integrationId} ORDER BY ordinal DESC LIMIT 1`;
+        SELECT ordinal FROM ops.alert_notifications WHERE contact_id = ${input.contactId} ORDER BY ordinal DESC LIMIT 1`;
       const ordinal = (max?.ordinal ?? 0) + 1;
       id = notificationId(input.contactId, ordinal);
       await tx`INSERT INTO ops.alert_notifications (notification_id, contact_id, integration_id, ordinal, idempotency_key)
@@ -978,8 +987,6 @@ async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'gr
     return { kind: 'finish' as const, id, attempt, integration };
   });
   if (prepare.kind === 'done') return { notificationId: prepare.notificationId, code: prepare.code, stored: true };
-  // The row lock is held across the POST. The other same-key caller blocks here, then sees the attempt and does not POST.
-  // A crash drops the lock and leaves the claim, so the same key can finish it. This is not a session advisory lock.
   return sql.begin(async (tx) => {
     const [claim] = await tx<{ fingerprint: string }[]>`
       SELECT fingerprint FROM ops.alert_send_claims

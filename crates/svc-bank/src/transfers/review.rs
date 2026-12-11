@@ -1,7 +1,3 @@
-//! The owner's send review (`transfers/send-review.ts`, PP-send-request-10): a send to another person above its asset's
-//! line (`BANK_PERSONAL_SEND_REVIEW_JSON`) is held for a review before any money moves. No rule published, no send is
-//! held. The held row (`bank.personal_send_reviews`) is written and decided by `personal`.
-
 use std::collections::BTreeMap;
 
 use postgres::Row;
@@ -13,7 +9,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::pg;
 
-/// `SendReviewRule`: each asset's line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub lines: BTreeMap<String, Amount>,
@@ -30,7 +25,6 @@ fn decimal_ok(v: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `parseSendReviewRule`: blank is no rule; anything else is the rule or a start-up error naming what is wrong.
 pub fn parse_rule(raw: Option<&str>) -> Result<Option<Rule>, String> {
     let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
         return Ok(None);
@@ -82,29 +76,23 @@ pub fn parse_rule(raw: Option<&str>) -> Result<Option<Rule>, String> {
     Ok(Some(Rule { lines }))
 }
 
-/// The rule as published, read where it is used. A value `env.rs` let through always parses; one that does not is no
-/// rule, as it could not have started the TypeScript service.
 pub fn rule_of(raw: Option<&str>) -> Option<Rule> {
     parse_rule(raw).ok().flatten()
 }
 
-/// `reviewReason`: `amount_over_review_line` above the asset's line, else none.
 pub fn reason(rule: Option<&Rule>, asset_id: &str, amount: Amount) -> Option<&'static str> {
     let line = rule?.lines.get(&asset_id.to_uppercase())?;
     (amount > *line).then_some("amount_over_review_line")
 }
 
-/// `PersonalPayService.overReviewLine`.
 pub fn over_review_line(raw: Option<&str>, asset_id: &str, amount: Amount) -> bool {
     reason(rule_of(raw).as_ref(), asset_id, amount).is_some()
 }
 
-/// `SEND_REVIEW_COLS`, in [`ReviewRow::from_row`]'s order.
 pub const COLS: &str = "transfer_id, from_user_id, from_space_id::text, to_user_id, asset_id, amount::text, note, \
      reference, request_id::text, from_handle, to_handle, reason_class, status, decided_by, ledger_tx_id, \
      floor(extract(epoch from created_at) * 1000)::int8, floor(extract(epoch from decided_at) * 1000)::int8";
 
-/// `SendReviewRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewRow {
     pub transfer_id: String,
@@ -119,7 +107,6 @@ pub struct ReviewRow {
     pub from_handle: Option<String>,
     pub to_handle: Option<String>,
     pub reason_class: String,
-    /// `in_review`, `releasing`, `released` or `rejected`.
     pub status: String,
     pub decided_by: Option<String>,
     pub ledger_tx_id: Option<String>,
@@ -128,7 +115,6 @@ pub struct ReviewRow {
 }
 
 impl ReviewRow {
-    /// A row of [`COLS`].
     pub fn from_row(r: &Row) -> Result<ReviewRow, Refusal> {
         let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
         let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
@@ -157,11 +143,9 @@ impl ReviewRow {
     }
 }
 
-/// `HeldSendView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldView {
     pub transfer_id: String,
-    /// `in_review` (a release under way reads as still in review), `released` or `rejected`.
     pub status: String,
     pub reason_class: String,
     pub amount: Amount,
@@ -175,7 +159,6 @@ pub struct HeldView {
     pub decided_at: Option<Instant>,
 }
 
-/// `heldSendView`.
 pub fn held_view(row: &ReviewRow) -> HeldView {
     HeldView {
         transfer_id: row.transfer_id.clone(),
@@ -202,7 +185,6 @@ fn opt(s: Option<&String>) -> Json {
 }
 
 impl HeldView {
-    /// `heldSendOutput`, in its schema's key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             ("transferId".to_owned(), Json::str(self.transfer_id.clone())),
@@ -231,7 +213,6 @@ impl HeldView {
     }
 }
 
-/// What a send asks for, as `sameHeldSend` compares it.
 pub struct SendAsk<'a> {
     pub actor_user_id: &'a str,
     pub from_space_id: &'a str,
@@ -243,7 +224,6 @@ pub struct SendAsk<'a> {
     pub request_id: Option<&'a str>,
 }
 
-/// `sameHeldSend`.
 pub fn same_held_send(row: &ReviewRow, ask: &SendAsk<'_>) -> bool {
     row.from_user_id == ask.actor_user_id
         && row.from_space_id == ask.from_space_id
@@ -255,7 +235,6 @@ pub fn same_held_send(row: &ReviewRow, ask: &SendAsk<'_>) -> bool {
         && row.request_id.as_deref() == ask.request_id
 }
 
-/// `heldRefusal`.
 pub fn held_refusal(view: &HeldView) -> Refusal {
     if view.status == "rejected" {
         refuse(

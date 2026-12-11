@@ -1,11 +1,12 @@
 // volt-room: /copy/lead/apply
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { FlowTemplate, KeyValue, formatMoney } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { verifyFirstRefusal } from '../../../shared/verify-first';
 import { useResource } from '../../../shared/resource';
+import { useTimeout } from '../../../shared/outside';
 import { useSession } from '../../session';
 import { leadApplyCopy } from './lead-apply-copy';
 import {
@@ -14,6 +15,7 @@ import {
   TRADE_COPY_APPLY_TO_LEAD,
 } from '@intafaced/contracts/trade-copy-records';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Mine = ProcedureOutput<typeof TRADE_COPY_APPLY_TO_LEAD>;
 type Eligibility = ProcedureOutput<typeof TRADE_COPY_LEAD_ELIGIBILITY>;
@@ -21,12 +23,10 @@ type Eligibility = ProcedureOutput<typeof TRADE_COPY_LEAD_ELIGIBILITY>;
 type T = ReturnType<typeof leadApplyCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** svc-trade's code: the code that ends the message in square brackets, or the error cause. */
 function codeOf(failure: Failed): string | undefined {
   return /\[([a-z_.]+)\]\s*$/.exec(failure.message ?? '')?.[1] ?? failure.code;
 }
 
-/** A refused application, in the room's own words: the service's sentence is never shown. */
 function applyRefusal(failure: Failed, t: T, terms: Eligibility | null): Refusal {
   const code = codeOf(failure);
   const reference = code ?? failure.reason;
@@ -91,25 +91,15 @@ export function LeadApplyRoom() {
   const nameId = useId();
 
   const current = sent ?? (mine.resource.status === 'ready' ? mine.resource.data : null);
-  // After a rejection, applying again opens once the platform's wait has passed from the decision; with the wait unset
-  // it never opens, so only a first application is offered.
   const reapplyAfter = current?.state === 'disapproved' ? current.reapplyAfter : null;
-  // The page's clock, moved on when the wait ends (a long wait in steps a browser timer can hold). If this device's clock
-  // runs ahead, svc-trade still refuses an early application by the wait's code, and the room says so.
   const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    if (!reapplyAfter) return;
-    const left = Date.parse(reapplyAfter) - clock;
-    if (left <= 0) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.min(left + 250, 2_000_000_000));
-    return () => clearTimeout(timer);
-  }, [reapplyAfter, clock]);
+  const left = reapplyAfter ? Date.parse(reapplyAfter) - clock : 0;
+  useTimeout(() => setClock(Date.now()), left > 0 ? Math.min(left + 250, 2_000_000_000) : null, `${reapplyAfter}|${clock}`);
   const waitOver = reapplyAfter !== null && Date.parse(reapplyAfter) <= clock;
   const canApply = !current || waitOver;
 
   async function apply(e: FormEvent) {
     e.preventDefault();
-    // One request per submit, and never a second while the first has no answer.
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -121,7 +111,6 @@ export function LeadApplyRoom() {
       setSent(out.data);
       return;
     }
-    // The refusal names what svc-trade measured now (whom you follow, the threshold), so read the terms again first.
     const now = await api.call(TRADE_COPY_LEAD_ELIGIBILITY, undefined);
     sending.current = false;
     setBusy(false);
@@ -155,7 +144,6 @@ export function LeadApplyRoom() {
         },
       };
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
-    // After a rejection with the platform's waiting period unset, applying again is refused by name.
     if (current?.state === 'disapproved' && current.reapplyAfter === null)
       return {
         kind: 'ready',
@@ -190,7 +178,7 @@ export function LeadApplyRoom() {
             <p>
               {waitOver ? t('reapplyOpen') : t('reapplyAfter')}{' '}
               <time dateTime={reapplyAfter} data-testid="reapply-after">
-                {new Date(reapplyAfter).toLocaleString()}
+                {localeDateTime(new Date(reapplyAfter))}
               </time>
             </p>
           ) : null}
@@ -226,7 +214,6 @@ export function LeadApplyRoom() {
   );
 }
 
-/** What applying to lead is measured by, as svc-trade read it for this person: whom they follow, the threshold, their venue USDC. */
 function LeadTerms({ terms, failed, t }: { terms: Eligibility | null; failed: boolean; t: T }) {
   if (!terms) return failed ? <p>{t('termsFailed')}</p> : null;
   const venue = terms.venue;
@@ -249,7 +236,7 @@ function LeadTerms({ terms, failed, t }: { terms: Eligibility | null; failed: bo
             ? {
                 label: t('termsVenue'),
                 value: `${formatMoney({ value: venue.usdc, asset: 'USDC' })}${venue.test ? ' TEST' : ''}`,
-                note: t('termsVenueAsOf', { at: new Date(venue.asOf).toLocaleString() }),
+                note: t('termsVenueAsOf', { at: localeDateTime(new Date(venue.asOf)) }),
               }
             : {
                 label: t('termsVenue'),

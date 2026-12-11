@@ -2,14 +2,6 @@ import { z } from 'zod';
 import type { IdentityAccountControlInput, Context } from '@intafaced/contracts';
 import {
   accountOperatorEntitlementSchema,
-  accountLimitOverrideSetInputSchema,
-  accountLimitResultSchema,
-  customerDetailReviewSchema,
-  customerDetailReviewsInputSchema,
-  customerDetailsEditInputSchema,
-  customerDetailsLookupInputSchema,
-  customerDetailsResultSchema,
-  customerDetailsStateSchema,
   serviceOperatorEntitlementInputSchema,
   currentAuthorityInputSchema,
   currentAuthorityResultSchema,
@@ -45,6 +37,10 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
@@ -107,7 +103,7 @@ async function listRestrictedCall(
   }
 }
 
-export async function controlCall<T>(fn: () => Promise<T>): Promise<T> {
+async function controlCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
@@ -121,13 +117,11 @@ export async function controlCall<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Without a details desk (no wiring), the details doors refuse as unconfigured rather than answer with nothing. */
 function detailsDesk(details: CustomerDetailsPort | undefined): CustomerDetailsPort {
   if (details) return details;
   throw new FounderControlError('identity.details_unconfigured', 'identity.details_unconfigured');
 }
 
-/** Without a limits desk (no wiring), the limit doors refuse as unconfigured rather than answer with nothing. */
 function limitsDesk(limits: AccountLimitsPort | undefined): AccountLimitsPort {
   if (limits) return limits;
   throw new FounderControlError('identity.controls_unconfigured', 'identity.controls_unconfigured');
@@ -147,7 +141,6 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => controls.getState(ctx, input)),
         codedRefusal,
       ),
-      // Staff close and reopen (J-ops-console-04 #7): a live founder with a second person's approval, spent here.
       closure: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_CLOSURE,
         ({ ctx, input }) => controlCall(() => controls.closure(ctx, input)),
@@ -163,7 +156,6 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => controls.closureHistory(ctx, input)),
         codedRefusal,
       ),
-      // Archive of a closed customer record (J-ops-console-04 #10): four-eyes, irreversible, and the dormancy proposals.
       archive: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_ARCHIVE,
         ({ ctx, input }) => controlCall(() => controls.archive(ctx, input)),
@@ -184,7 +176,6 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx }) => controlCall(() => controls.archiveProposals(ctx)),
         codedRefusal,
       ),
-      // Account product tiers (J-ops-console-04 #11): the owner's tier list, and a move a second live founder approved.
       tiers: mountRecord(IDENTITY_ACCOUNT_CONTROLS_TIERS, ({ ctx }) => controlCall(() => controls.tiers(ctx)), codedRefusal),
       tierMove: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE,
@@ -201,25 +192,26 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => controls.tierHistory(ctx, input)),
         codedRefusal,
       ),
-      // Customer details (J-ops-console-04 #9): open details apply at once; name, date of birth and tax number go through a
-      // compliance review the other founder passes. Values are encrypted at rest; the history names fields, never values.
-      details: protectedProcedure
-        .input(customerDetailsLookupInputSchema)
-        .output(customerDetailsStateSchema.nullable())
-        .query(({ ctx, input }) => controlCall(() => detailsDesk(details).state(ctx, input))),
-      detailsEdit: protectedProcedure
-        .input(customerDetailsEditInputSchema)
-        .output(customerDetailsResultSchema)
-        .mutation(({ ctx, input }) => controlCall(() => detailsDesk(details).edit(ctx, input))),
+      details: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+        ({ ctx, input }) => controlCall(() => detailsDesk(details).state(ctx, input)),
+        codedRefusal,
+      ),
+      detailsEdit: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
+        ({ ctx, input }) => controlCall(() => detailsDesk(details).edit(ctx, input)),
+        codedRefusal,
+      ),
       detailsDecide: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE,
         ({ ctx, input }) => controlCall(() => detailsDesk(details).decide(ctx, input)),
         codedRefusal,
       ),
-      detailsReviews: protectedProcedure
-        .input(customerDetailReviewsInputSchema)
-        .output(z.array(customerDetailReviewSchema))
-        .query(({ ctx, input }) => controlCall(() => detailsDesk(details).reviews(ctx, input))),
+      detailsReviews: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+        ({ ctx, input }) => controlCall(() => detailsDesk(details).reviews(ctx, input)),
+        codedRefusal,
+      ),
       detailsHistory: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY,
         ({ ctx, input }) => controlCall(() => detailsDesk(details).history(ctx, input)),
@@ -232,10 +224,11 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => limitsDesk(limits).state(ctx, input)),
         codedRefusal,
       ),
-      limitsSet: protectedProcedure
-        .input(accountLimitOverrideSetInputSchema)
-        .output(accountLimitResultSchema)
-        .mutation(({ ctx, input }) => controlCall(() => limitsDesk(limits).set(ctx, input))),
+      limitsSet: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+        ({ ctx, input }) => controlCall(() => limitsDesk(limits).set(ctx, input)),
+        codedRefusal,
+      ),
       limitsClear: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR,
         ({ ctx, input }) => controlCall(() => limitsDesk(limits).clear(ctx, input)),
@@ -283,15 +276,10 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx }) => controlCall(() => controls.operatorStatus(ctx)),
         codedRefusal,
       ),
-      // POST reads retain exact body bytes for required service HMAC verification.
-      // Enabled is a query-time observation, never account-change or future
-      // admission authority. Consumers must not positive-cache.
       operatorEntitlement: serviceProcedure
         .input(z.object({ userId: z.string().guid() }).strict())
         .output(accountOperatorEntitlementSchema)
         .mutation(({ ctx, input }) => controlCall(() => controls.operatorEntitlement(ctx, input.userId))),
-      // Service-only: no principal is forwarded. The caller names the user and the session it authenticated
-      // at the edge; identity checks both live. Consumers must not positive-cache an enabled answer.
       serviceOperatorEntitlement: serviceProcedure
         .input(serviceOperatorEntitlementInputSchema)
         .output(accountOperatorEntitlementSchema)

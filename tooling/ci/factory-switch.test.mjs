@@ -1,5 +1,3 @@
-// The planted cases of the factory switch (factory-switch.mjs): only `run` passes; `pause`, blank, other text and any
-// unreadable answer fail closed. tooling-tests.mjs runs this file.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judgeSwitch, readSwitch, switchProblem, sweep, sweepHead, sweepWants } from './factory-switch.mjs';
@@ -116,8 +114,6 @@ test('sweep reports a head it could not sweep and fails', async () => {
   assert.match(errors[0], /Not swept::#1: HTTP 500/);
 });
 
-// What the seal and the sweep act on (factory-switch.mjs main, journey-seal.mjs): a refused or unreadable read must be
-// a problem, never a pass, or a broken read would let every pull request through while the factory is paused.
 test('switchProblem: only a readable `run` is no problem; a refused, unreadable or thrown read fails closed', async () => {
   const answer = (status, text) => async () => ({ ok: status === 200, status, text: async () => text });
   assert.equal(await switchProblem({ repo: 'o/r', token: 't', fetchImpl: answer(200, 'run\n') }), null);
@@ -149,8 +145,6 @@ test('switchProblem: only a readable `run` is no problem; a refused, unreadable 
   assert.equal(badBody?.title, 'Factory switch unreadable');
 });
 
-// INTAFACED/project-state#1574: a merge seal still waiting for its inputs has no verdict on the head; the sweep leaves it
-// (the re-check starts it, and it reads the switch then) instead of polling until its bound.
 test('sweepHead leaves a seal that still waits for its inputs, and re-runs nothing', async () => {
   const waiting = {
     id: 8,

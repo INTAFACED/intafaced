@@ -1,7 +1,3 @@
-//! The stored run (\`runs/store.ts\`, \`runs/machine.ts\`, \`runs/record.ts\`; AG-sessions-01, ENGINE RS-1 to RS-4): the run
-//! row and its first event written before anything runs, each change along RS-2 with one event, and \`runRecorded\`
-//! around one engine call. Reads are the caller's own runs; someone else's reads as not found.
-
 use postgres::IsolationLevel;
 
 use service_kit::json::{self, Json};
@@ -14,7 +10,6 @@ use crate::db::{self, StoreError};
 use crate::runtime::{RunError, ThinkResult, denied, ms};
 use crate::webhooks::{self, FinishedRun};
 
-/// \`RUN_STATES\`.
 pub const RUN_STATES: [&str; 6] = [
     "admitted",
     "running",
@@ -24,7 +19,6 @@ pub const RUN_STATES: [&str; 6] = [
     "failed",
 ];
 
-/// \`canMove\`: RS-2.
 pub fn can_move(from: &str, to: &str) -> bool {
     let allowed: &[&str] = match from {
         "admitted" => &["running", "refused", "failed"],
@@ -36,13 +30,10 @@ pub fn can_move(from: &str, to: &str) -> bool {
     allowed.contains(&to)
 }
 
-/// `ENDINGS`: the states a run ends in; each ending is delivered once to the person's run webhooks (J-agents-12 #5).
 const ENDINGS: [&str; 3] = ["completed", "refused", "failed"];
 
-/// \`RUN_LEASE_MS\`: how long a running run is left to its caller before a retry may take it over.
 pub const RUN_LEASE_MS: i64 = 300_000;
 
-/// \`RunTransitionError\` as the run routes answer it (\`typed\`): a conflict by its own code.
 pub fn transition_invalid() -> RunError {
     RunError::Trpc(TrpcError::caused(
         "CONFLICT",
@@ -51,7 +42,6 @@ pub fn transition_invalid() -> RunError {
     ))
 }
 
-/// \`StoredRun\`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredRun {
     pub id: String,
@@ -68,11 +58,11 @@ pub struct StoredRun {
     pub metered: Option<bool>,
     pub action_id: Option<String>,
     pub provenance: Option<Json>,
+    pub request_digest: Option<String>,
     pub created_at: Instant,
     pub updated_at: Instant,
 }
 
-/// \`runKeyOf\`.
 pub fn run_key_of(session_id: &str, request_id: &str) -> String {
     format!("agents:run:{session_id}:{request_id}")
 }
@@ -80,7 +70,7 @@ pub fn run_key_of(session_id: &str, request_id: &str) -> String {
 fn columns() -> String {
     format!(
         "id::text, run_key, user_id, session_id::text, request_id, agent_id, task, state, reply, cost::text, asset_id, \
-         metered, action_id::text, provenance::text, {}, {}",
+         metered, action_id::text, provenance::text, request_digest, {}, {}",
         ms("created_at"),
         ms("updated_at")
     )
@@ -112,12 +102,12 @@ fn run_of(r: &postgres::Row) -> Result<StoredRun, RunError> {
             .map(json::parse)
             .transpose()
             .map_err(|e| RunError::Other(e.message))?,
-        created_at: Instant(r.try_get(14)?),
-        updated_at: Instant(r.try_get(15)?),
+        request_digest: r.try_get(14)?,
+        created_at: Instant(r.try_get(15)?),
+        updated_at: Instant(r.try_get(16)?),
     })
 }
 
-/// \`admit\`: the run written before anything runs; a repeat of the request id on the session answers the stored run.
 pub fn admit(
     pool: &Pool,
     user_id: &str,
@@ -126,17 +116,37 @@ pub fn admit(
     agent_id: &str,
     task: Option<&str>,
 ) -> Result<(StoredRun, bool), RunError> {
+    admit_with_digest(pool, user_id, session_id, request_id, agent_id, task, None)
+}
+
+pub fn admit_with_digest(
+    pool: &Pool,
+    user_id: &str,
+    session_id: &str,
+    request_id: &str,
+    agent_id: &str,
+    task: Option<&str>,
+    request_digest: Option<&str>,
+) -> Result<(StoredRun, bool), RunError> {
     let key = run_key_of(session_id, request_id);
     db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 1, |tx| {
         let inserted = tx.query(
             &format!(
-                "INSERT INTO agents.agent_runs (run_key, user_id, session_id, request_id, agent_id, task, state)
-                 VALUES ($1::text, $2::text, $3::text::uuid, $4::text, $5::text, $6::text, 'admitted')
-                 ON CONFLICT (run_key) DO NOTHING
+                "INSERT INTO agents.agent_runs (run_key, user_id, session_id, request_id, agent_id, task, request_digest, state)
+                 VALUES ($1::text, $2::text, $3::text::uuid, $4::text, $5::text, $6::text, $7::text, 'admitted')
+                 ON CONFLICT DO NOTHING
                  RETURNING {}",
                 columns()
             ),
-            &[&key, &user_id, &session_id, &request_id, &agent_id, &task],
+            &[
+                &key,
+                &user_id,
+                &session_id,
+                &request_id,
+                &agent_id,
+                &task,
+                &request_digest,
+            ],
         )?;
         if let Some(row) = inserted.first() {
             let run = run_of(row)?;
@@ -162,7 +172,6 @@ pub fn admit(
     })
 }
 
-/// \`RunOutcome\`.
 #[derive(Debug, Clone, Default)]
 pub struct Outcome {
     pub reply: Option<String>,
@@ -171,11 +180,9 @@ pub struct Outcome {
     pub metered: Option<bool>,
     pub action_id: Option<String>,
     pub code: Option<String>,
-    /// A research answer's provenance, kept only by the write that completes the run.
     pub provenance: Option<Json>,
 }
 
-/// \`move\`: along RS-2 only, with its event, under the row's lock.
 pub fn move_run(
     pool: &Pool,
     run_id: &str,
@@ -235,7 +242,6 @@ pub fn move_run(
             rows.first()
                 .ok_or_else(|| RunError::Other(format!("agents run {run_id} is not stored")))?,
         )?;
-        // Each ending is delivered once to the person's run webhooks, in the transaction that ends the run.
         if ENDINGS.contains(&to) {
             let sequence = i64::from(event.try_get::<_, i32>(0)?);
             webhooks::enqueue_run_finished(
@@ -262,7 +268,6 @@ pub fn move_run(
     })
 }
 
-/// \`takeOver\`: a running run whose lease passed, renewed; none when it is live, moved on, or taken first.
 pub fn take_over(
     pool: &Pool,
     run_id: &str,
@@ -282,7 +287,6 @@ pub fn take_over(
     rows.first().map(run_of).transpose()
 }
 
-/// \`get\`: one of the caller's runs, with every refusal code it met in order.
 pub fn get(
     pool: &Pool,
     run_id: &str,
@@ -312,7 +316,6 @@ pub fn get(
     Ok(Some((run_of(row)?, codes)))
 }
 
-/// \`RunEvent\` as the call answers it, with its id.
 pub fn events(
     pool: &Pool,
     run_id: &str,
@@ -357,7 +360,6 @@ pub fn events(
         .map(Some)
 }
 
-/// \`forSession\`: one session's first \`limit\` runs, oldest first.
 pub fn for_session(pool: &Pool, session_id: &str, limit: i64) -> Result<Vec<StoredRun>, RunError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -372,7 +374,6 @@ pub fn for_session(pool: &Pool, session_id: &str, limit: i64) -> Result<Vec<Stor
     rows.iter().map(run_of).collect()
 }
 
-/// \`parseCursor\`: the last sequence read, as a decimal string; none reads from the start.
 pub fn parse_cursor(cursor: Option<&str>) -> Result<i64, RunError> {
     let Some(c) = cursor else {
         return Ok(0);
@@ -393,7 +394,6 @@ pub fn parse_cursor(cursor: Option<&str>) -> Result<i64, RunError> {
         .map_err(|e: std::num::ParseIntError| RunError::Other(e.to_string()))
 }
 
-/// What a run records (\`runRecorded\`'s input).
 pub struct RunInput<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
@@ -401,28 +401,36 @@ pub struct RunInput<'a> {
     pub request_id: &'a str,
     pub task: &'a str,
     pub asset_id: &'a str,
-    /// `provenanceOf`: a research answer's provenance from its reply, stored in the same write as the reply.
+    pub request_digest: Option<&'a str>,
     pub provenance_of: Option<&'a dyn Fn(&str) -> Json>,
 }
 
 const ENGINE_FAILURES: [&str; 2] = ["agents.provider_unavailable", "agents.provider_failed"];
 
-/// \`runRecorded\`: one engine call as a stored run (RS-1 to RS-4), in record.ts's order.
 pub fn run_recorded(
     pool: &Pool,
     input: &RunInput<'_>,
     now: Instant,
     call: impl FnOnce() -> Result<ThinkResult, RunError>,
 ) -> Result<(ThinkResult, StoredRun), RunError> {
-    let (run, admitted) = admit(
+    let (run, admitted) = admit_with_digest(
         pool,
         input.user_id,
         input.session_id,
         input.request_id,
         input.agent_id,
         Some(input.task),
+        input.request_digest,
     )?;
-    if !admitted && (run.agent_id != input.agent_id || run.task.as_deref() != Some(input.task)) {
+    let digest_conflict = match (run.request_digest.as_deref(), input.request_digest) {
+        (Some(stored), Some(incoming)) => stored != incoming,
+        _ => false,
+    };
+    if !admitted
+        && (run.agent_id != input.agent_id
+            || run.task.as_deref() != Some(input.task)
+            || digest_conflict)
+    {
         return Err(RunError::Agent(denied(
             "agents.request_id_replay",
             "agents.error.request_id_replay",
@@ -494,7 +502,6 @@ pub fn run_recorded(
     Ok((result, completed))
 }
 
-/// \`toRunOutput\`.
 pub fn run_output(run: &StoredRun, refusal_codes: &[String]) -> Json {
     let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
     Json::obj([
@@ -523,7 +530,6 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 
-    /// \`runs/machine.test.ts\`: RS-2, every pair.
     #[test]
     fn a_run_moves_only_along_rs2() {
         let allowed = [

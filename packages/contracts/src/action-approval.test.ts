@@ -6,7 +6,6 @@ import {
   samePersonTargetService,
   actionApprovalApproveInputSchema,
   actionApprovalConsumeInputSchema,
-  actionApprovalIdInputSchema,
   actionApprovalProposeInputSchema,
   actionApprovalSchema,
   approvalCannotExecute,
@@ -37,10 +36,6 @@ const approved: ActionApproval = {
 };
 
 describe('action-bound approval contract', () => {
-  it('parses a complete APPROVED row', () => {
-    expect(actionApprovalSchema.parse(approved).status).toBe('APPROVED');
-  });
-
   it('refuses a missing payloadHash — the action cannot change after approve', () => {
     const { payloadHash: _, ...rest } = approved;
     expect(() => actionApprovalSchema.parse(rest)).toThrow();
@@ -93,11 +88,6 @@ describe('action-bound approval contract', () => {
     expect(() => actionApprovalApproveInputSchema.parse({ approvalId: 'appr-1', expectedPayloadHash: '' })).toThrow();
   });
 
-  it('reject and revoke input is the approval id only', () => {
-    expect(actionApprovalIdInputSchema.parse({ approvalId: 'appr-1' })).toEqual({ approvalId: 'appr-1' });
-    expect(() => actionApprovalIdInputSchema.parse({ approvalId: 'appr-1', expectedPayloadHash: 'sha256:abc' })).toThrow();
-  });
-
   it('consume requires the same payload hash the approver saw', () => {
     const parsed = actionApprovalConsumeInputSchema.parse({
       approvalId: 'appr-1',
@@ -144,6 +134,7 @@ describe('same-person approvals', () => {
       'passkey_rename',
       'passkey_purposes',
       'passkey_second_step',
+      'totp_add',
       'totp_replace',
       'totp_disable',
       'recovery_codes_regenerate',
@@ -159,6 +150,7 @@ describe('same-person approvals', () => {
       'sub_account_edit',
       'anti_phishing_set',
       'security_lock_unlock',
+      'device_key_add',
     ]) {
       expect(isSamePersonActionType(`identity.step_up.${action}`)).toBe(true);
       expect(samePersonTargetService(`identity.step_up.${action}`)).toBe('svc-identity');

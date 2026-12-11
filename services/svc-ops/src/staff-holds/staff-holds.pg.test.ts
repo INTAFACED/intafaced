@@ -13,16 +13,11 @@ import {
   userAvailable,
 } from '@intafaced/ledger-client';
 import { staffHoldConfirmFields, staffHoldReleaseFields, staffHoldTargetId, type ActionApproval } from '@intafaced/contracts';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { migrateOutreach } from '../db/migrate.js';
 import { approvalPayloadHash } from '../operator-desks.js';
 import { StaffHoldDesk, type StaffHoldLedger } from './desk.js';
 import { SqlStaffHoldStore } from './store.js';
-
-/**
- * Staff holds on real PostgreSQL (money path, so PG-hard: CI sets TEST_DATABASE_URL and this file never skips). The row
- * lock is what keeps a release and a confirm on one hold from both posting, and the movement trigger keeps a settled post
- * as it was answered.
- */
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const APPROVER = '44444444-4444-4444-8444-444444444444';
@@ -64,7 +59,6 @@ function approvals() {
   };
 }
 
-/** What svc-ledger's `txByKey` door answers for a key in this book. */
 async function keyOf(book: MemoryLedger, key: string) {
   const tx = await book.getTxByKey(key);
   return tx ? { txId: tx.id, module: tx.module, reason: tx.reason } : null;
@@ -89,7 +83,7 @@ describe('staff holds on real PostgreSQL', () => {
       const ids = approvals();
       const desk = new StaffHoldDesk({
         store: new SqlStaffHoldStore(sql),
-        ledger: { post: (request) => ledger.post(request), findByKey: (key) => keyOf(ledger, key) },
+        ledger: { postRecipe: (call) => recipePosterOver(ledger).postRecipe(call), findByKey: (key) => keyOf(ledger, key) },
         approvals: ids,
         settings: { confirmAccount: 'held-funds', expiryMaxHours: 24 },
         now: () => new Date(),
@@ -170,12 +164,12 @@ describe('staff holds on real PostgreSQL', () => {
       );
       let refuse = false;
       const ledger: StaffHoldLedger = {
-        post: async (request) => {
+        postRecipe: async (call) => {
           if (refuse) {
             refuse = false;
             throw new LedgerError('refused', 'ledger.invalid_entry');
           }
-          return book.post(request);
+          return recipePosterOver(book).postRecipe(call);
         },
         findByKey: (key) => keyOf(book, key),
       };
@@ -234,12 +228,12 @@ describe('staff holds on real PostgreSQL', () => {
       let timeouts = 2;
       const reads: string[] = [];
       const ledger: StaffHoldLedger = {
-        post: async (request) => {
+        postRecipe: async (call) => {
           if (timeouts > 0) {
             timeouts -= 1;
             throw new Error('svc-ledger timed out');
           }
-          return book.post(request);
+          return recipePosterOver(book).postRecipe(call);
         },
         findByKey: async (key) => {
           reads.push(key);
@@ -259,7 +253,6 @@ describe('staff holds on real PostgreSQL', () => {
         desk.place(FOUNDER, { userId: CUSTOMER, assetId: asAssetId('USD'), amount, reason: 'review', idempotencyKey: key });
       const first = (await hold('40', 'console:place:pg-l1')).hold.holdNo;
       const second = (await hold('10', 'console:place:pg-l2')).hold.holdNo;
-      // One a tick: the one looked at longest ago goes first, so the second is read on the next tick.
       clock += 5_000;
       await desk.resolve(1);
       clock += 5_000;
@@ -279,7 +272,6 @@ describe('staff holds on real PostgreSQL', () => {
         state: 'refused',
         movements: [{ status: 'refused', code: 'ledger.post_lost' }],
       });
-      // Read now, so not again for 10 minutes.
       expect(await store.lost(new Date(clock - 86_400_000).toISOString(), new Date(clock - 600_000).toISOString(), 10)).toEqual([]);
 
       await expect(sql`UPDATE ops.staff_hold_movements SET status = 'settling' WHERE hold_no = ${second}`).rejects.toThrow(
@@ -297,12 +289,11 @@ describe('staff holds on real PostgreSQL', () => {
         /keeps its request/,
       );
 
-      // A post turned back waits before it is sent again: unsettled() leaves it out until it is due.
       timeouts = 0;
       const frozen = new StaffHoldDesk({
         store,
         ledger: {
-          post: async () => {
+          postRecipe: async () => {
             throw new LedgerError('ledger is frozen', 'ledger.frozen');
           },
           findByKey: (key) => keyOf(book, key),

@@ -1,9 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Words of a card's details, PIN and phone wallet panels (J-bank-14 #3 #4; BK-cctl-03, BK-cctl-04). Every reveal needs a
- * fresh confirmation, and what the TEST card partner returns is labelled TEST.
- */
 const en = {
   testDetails: 'TEST card details from a stand-in card partner. They pay nowhere.',
   testPin: 'TEST PIN kept by a stand-in card partner.',

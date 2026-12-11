@@ -1,17 +1,5 @@
-//! A service publishes an event only through its outbox (`service_kit::outbox`, INTAFACED/project-state#3867). A
-//! service that committed and then called the bus itself lost the event whenever that call failed: svc-agents'
-//! `agentUsageSettled` (intafaced#10084) was published by `m.bus.publish(...)` after the charge's commit, and a retry of
-//! the window never sent it again. Written to the outbox in the change's own transaction, it is sent until the bus
-//! takes it, so this test refuses, in every service crate's `src/`, a call to `.publish(` on a bus, a second `Bus`
-//! trait implementation, and a publish beside the JetStream client: each names its line and the way to do it.
-//!
-//! Tests keep their fake buses: only `src/` is read. Each file still allowed is listed in `ALLOWED` with its reason,
-//! and an entry that no longer matches anything fails too, so the list only shrinks.
-
 use std::path::{Path, PathBuf};
 
-/// Files that still publish by themselves, each with why. svc-ledger, svc-bank and svc-academy each built their own
-/// outbox before service-kit had one; they move onto it next, in their own PRs (project-state#3867), and leave here then.
 const ALLOWED: [(&str, &str); 11] = [
     (
         "svc-matching/src/engine/mod.rs",
@@ -60,9 +48,7 @@ const ALLOWED: [(&str, &str); 11] = [
     ),
 ];
 
-/// Every line of `text` that publishes by itself: what it does, by its 1-based line.
 fn own_publishes(text: &str) -> Vec<(usize, &'static str)> {
-    // Comment lines never publish; blanking them keeps every offset on its own line.
     let code: String = text
         .lines()
         .map(|l| {
@@ -80,7 +66,6 @@ fn own_publishes(text: &str) -> Vec<(usize, &'static str)> {
     let mut from = 0;
     while let Some(i) = code[from..].find(".publish(") {
         let at = from + i;
-        // The call's receiver: back to the start of its statement.
         let start = code[..at].rfind([';', '{', '}']).map_or(0, |s| s + 1);
         let receiver = code[start..at].to_lowercase();
         if receiver.contains("bus") {
@@ -120,7 +105,6 @@ fn every_service_publishes_through_its_outbox() {
     for entry in std::fs::read_dir(crates).unwrap() {
         let dir = entry.unwrap().path();
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        // service-kit holds the relay; vendor holds third-party crates kept byte for byte.
         if name != "service-kit" && name != "vendor" && dir.join("src").is_dir() {
             rust_files(&dir.join("src"), &mut files).unwrap();
         }
@@ -165,8 +149,6 @@ fn every_service_publishes_through_its_outbox() {
     );
 }
 
-/// Each service's outbox migration creates the table `service_kit::outbox::ddl` describes, byte for byte, so the relay's
-/// queries match every service's table.
 #[test]
 fn each_outbox_migration_is_the_kit_table() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -179,7 +161,6 @@ fn each_outbox_migration_is_the_kit_table() {
         for file in dir {
             let path = file.unwrap().path();
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            // `<version>_event_outbox.sql`: the kit's table, not a service's own older outbox.
             if name.split_once('_').map(|(_, rest)| rest) != Some("event_outbox.sql") {
                 continue;
             }
@@ -202,7 +183,6 @@ fn each_outbox_migration_is_the_kit_table() {
 
 #[test]
 fn reads_the_publish_that_lost_a_billed_settlement() {
-    // crates/svc-agents/src/metering/settle.rs before #3867: the settlement's event, sent after the charge's commit.
     let lost = "        if result.amount > Amount::ZERO {
             let envelope = usage_settled_envelope(m, &result, &session.user_id, now)
                 .map_err(|e| MeterError::Store(StoreError::new(e, None)))?;
@@ -228,7 +208,6 @@ fn reads_the_publish_that_lost_a_billed_settlement() {
             (3, "implements a bus of its own")
         ]
     );
-    // A domain call named publish, and a comment, are not a bus.
     assert!(
         own_publishes("    lessons.publish(input, op, now)?;\n    // m.bus.publish(x)").is_empty()
     );

@@ -3,7 +3,6 @@ import { getAddress as toChecksum } from 'viem';
 import type { Address, Hex } from 'viem';
 import type { RepresentationRecord, RepresentationStore } from './representation.js';
 
-/** Postgres `RepresentationStore` over `protocol.signing_representations` (20261024070458). */
 type Row = { chain_id: number; address: string; version: string; message: string; signature: string; accepted_at: Date | string };
 
 function toRecord(r: Row): RepresentationRecord {
@@ -13,7 +12,6 @@ function toRecord(r: Row): RepresentationRecord {
     version: r.version,
     message: r.message,
     signature: r.signature as Hex,
-    // The service's client is shared with drizzle, which reads timestamps back as text.
     acceptedAt: new Date(r.accepted_at),
   };
 }
@@ -29,7 +27,6 @@ export class PostgresRepresentationStore implements RepresentationStore {
   }
 
   async put(record: Omit<RepresentationRecord, 'acceptedAt'>): Promise<RepresentationRecord> {
-    // A repeat accept (a retry, a second tab) keeps the first row and its time.
     await this.sql`
       INSERT INTO protocol.signing_representations (chain_id, address, version, message, signature)
       VALUES (${record.chainId}, ${toChecksum(record.address)}, ${record.version}, ${record.message}, ${record.signature})

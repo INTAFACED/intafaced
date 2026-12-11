@@ -1,10 +1,11 @@
 // volt-room: /academy/certificates
 import { copy as moreCopy, t as copyText, Text } from '../copy';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SelectField } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
+import { useMounted } from '../../../shared/outside';
 import { presentActionFailure } from '../common';
 import { KitDetails } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
@@ -24,19 +25,14 @@ import {
 } from '@intafaced/contracts/academy-learner-procedures';
 import { definitionsHold, progressFits, lessonHref, selectedCertificate, rememberCertificate } from '../academy-learning-state';
 import { academyLearningCopy } from '../academy-learning-copy';
+import { Stamp } from '../../../shared/Stamp';
 
-/**
- * /academy/certificates on the catalogue template, like the other four tabs (intafaced issue 10317): the certificate
- * shelf, grant records, path enrolment and the chosen path's progress. Signed out it says certificates need sign-in and
- * keeps the public certificate check.
- */
 export function AcademyCertificatesRoom({ signedIn }: { signedIn: boolean }) {
   if (!signedIn) return <VisitorCertificates />;
   return <SignedInCertificates />;
 }
 
 function VisitorCertificates() {
-  // Checking a certificate's code needs no account: the verify box is the same one signed-in learners use.
   const [reference, setReference] = useState(new URLSearchParams(location.search).get('verify') ?? '');
   return (
     <AcademyVisitor signedIn={false}>
@@ -58,9 +54,11 @@ function SignedInCertificates() {
   const action = useKitAcademyAction();
   const [selection, setSelection] = useState({ owner: userId, id: selectedCertificate(userId) });
   const selected = selection.owner === userId ? selection.id : selectedCertificate(userId);
-  useEffect(() => {
+  const [remembered, setRemembered] = useState<string | null>(null);
+  if (remembered !== `${userId}:${selected}`) {
+    setRemembered(`${userId}:${selected}`);
     rememberCertificate(userId, selected);
-  }, [userId, selected]);
+  }
   function chooseCertificate(id: string) {
     action.retire();
     rememberCertificate(userId, id);
@@ -84,7 +82,6 @@ function SignedInCertificates() {
   );
 }
 
-/** The grant this screen asked for: this account's, for the certificate chosen, under its one grant key. */
 const grantIsMine = (userId: string | null | undefined, certId: string) => (r: AcademyCertGrant) =>
   r.grant.userId === userId && r.grant.certId === certId && r.grant.idempotencyKey === `cert:${userId}:${certId}`;
 function Certificates({
@@ -99,13 +96,7 @@ function Certificates({
   const api = useApi(),
     { userId } = useSession();
   const [enrolPath, setEnrolPath] = useState('foundations');
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const context = useRef({ userId, selected, enrolPath });
   context.current = { userId, selected, enrolPath };
   const unchanged = (expected: typeof context.current) =>
@@ -132,15 +123,16 @@ function Certificates({
         .safeParse(action.result.data)
     : null;
   const definitions = useResource(
-    (signal) => api.call(ACADEMY_CERT_DEFINITIONS, undefined, { signal, accept: definitionsHold }),
+    (signal) =>
+      api.call(ACADEMY_CERT_DEFINITIONS, undefined, { signal, accept: definitionsHold }).then((result) => {
+        if (result.ok && !signal.aborted && result.data.some((c) => c.id === selected)) action.retire();
+        return result;
+      }),
     `cert-defs:${userId}`,
   );
   const selectedDefinition = definitions.resource.status === 'ready' ? definitions.resource.data.find((c) => c.id === selected) : undefined;
   const currentDefinition = useRef<string | null>(null);
   currentDefinition.current = selectedDefinition ? JSON.stringify(selectedDefinition.requiredItemSlugs) : null;
-  useLayoutEffect(() => {
-    action.retire();
-  }, [selected, currentDefinition.current]);
   const detail = useResource(
     (signal) =>
       selectedDefinition
@@ -325,11 +317,9 @@ function Certificates({
                   [
                     copyText('academy.granted'),
                     <time lang="zxx" dateTime={receipt.data.grant.grantedAt}>
-                      {receipt.data.grant.grantedAt}
+                      <Stamp at={receipt.data.grant.grantedAt} />
                     </time>,
                   ],
-                  [copyText('common.acting.as.account'), <code lang="zxx">{receipt.data.grant.userId}</code>],
-                  [academyLearningCopy.t('grantReference'), <code lang="zxx">{receipt.data.grant.idempotencyKey}</code>],
                   [copyText('academy.already.granted'), copyText(receipt.data.alreadyGranted ? 'common.yes' : 'common.no')],
                   [
                     copyText('academy.xp.delivery'),

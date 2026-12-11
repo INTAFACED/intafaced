@@ -1,17 +1,7 @@
-//! Tournament ladders, Stage-1 without money (`tournaments/ladder.ts`): seasons and standings only, no prize pools, no
-//! ledger, no IFC payouts. A score is an integer an operator sets; a rank is derived from (score DESC, updated_at ASC);
-//! a frozen season refuses score writes.
-//!
-//! Numbers keep JavaScript's meaning: a score is an integer, a count or threshold passed in is a JS number (`f64`, so a
-//! NaN or an infinity refuses where the TypeScript refuses it), and an average is the float JavaScript computes.
-
-use std::cmp::Ordering;
-
 use service_kit::env::js_number;
 use service_kit::json::js_number_string;
 use service_kit::schema::{Value, js_trim};
 
-/// `SeasonStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeasonStatus {
     Scheduled,
@@ -42,8 +32,6 @@ impl SeasonStatus {
     }
 }
 
-/// `SeasonRecord`. `extra` holds any field a caller spread into the season shape (always empty from the database): the
-/// prize-attachment gate sees it as the TypeScript sees an extra key on the object.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeasonRecord {
     pub id: String,
@@ -51,14 +39,12 @@ pub struct SeasonRecord {
     pub title: String,
     pub status: SeasonStatus,
     pub rules_summary: String,
-    /// Milliseconds since the epoch (a JS `Date`).
     pub starts_at: i64,
     pub ends_at: Option<i64>,
     pub extra: Vec<(String, Value)>,
 }
 
 impl SeasonRecord {
-    /// The record as the object the TypeScript passes around (for the prize-attachment gate).
     pub fn to_value(&self) -> Value {
         let mut fields = vec![
             ("id".to_owned(), Value::String(self.id.clone())),
@@ -83,17 +69,14 @@ impl SeasonRecord {
     }
 }
 
-/// `StandingRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandingRecord {
     pub season_id: String,
     pub user_id: String,
     pub score: i64,
-    /// Milliseconds since the epoch.
     pub updated_at: i64,
 }
 
-/// `RankedStanding`: a standing and its 1-based rank.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RankedStanding {
     pub season_id: String,
@@ -103,7 +86,6 @@ pub struct RankedStanding {
     pub rank: usize,
 }
 
-/// `TournamentError`: one of the ladder's codes. The service maps it into an `AcademyError` where the TypeScript does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TournamentError {
     pub message: String,
@@ -119,12 +101,10 @@ impl TournamentError {
     }
 }
 
-/// JavaScript's default `sort()` on strings: by UTF-16 code units.
 pub fn js_sort(ids: &mut [String]) {
     ids.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
 }
 
-/// `new Set(ids)` keeping first appearance, then the default sort.
 fn distinct_sorted(ids: impl Iterator<Item = String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for id in ids {
@@ -136,7 +116,6 @@ fn distinct_sorted(ids: impl Iterator<Item = String>) -> Vec<String> {
     out
 }
 
-/// `Math.floor(n)` as an index or count: a non-finite or negative number clamps as the callers' guards already did.
 fn floor_usize(n: f64) -> usize {
     let f = n.floor();
     if f.is_nan() || f <= 0.0 {
@@ -170,7 +149,6 @@ fn count_f(n: usize) -> f64 {
     n as f64
 }
 
-/// `rankStandings`: score DESC, then the earlier update first; 1-based ranks. The sort is stable, as V8's.
 pub fn rank_standings(rows: &[StandingRecord]) -> Vec<RankedStanding> {
     let mut sorted = rows.to_vec();
     sorted.sort_by(|a, b| {
@@ -191,7 +169,6 @@ pub fn rank_standings(rows: &[StandingRecord]) -> Vec<RankedStanding> {
         .collect()
 }
 
-/// `assertSeasonSlug`: trimmed, lower-cased, `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
 pub fn assert_season_slug(slug: &str) -> Result<String, TournamentError> {
     let s = js_trim(slug).to_lowercase();
     let b = s.as_bytes();
@@ -209,7 +186,6 @@ pub fn assert_season_slug(slug: &str) -> Result<String, TournamentError> {
     Ok(s)
 }
 
-/// `assertScore`: an integer 0…1e9.
 pub fn assert_score(score: f64) -> Result<i64, TournamentError> {
     if score.fract() != 0.0 || !score.is_finite() || !(0.0..=1_000_000_000.0).contains(&score) {
         return Err(TournamentError::new(
@@ -224,7 +200,6 @@ pub fn assert_score(score: f64) -> Result<i64, TournamentError> {
     Ok(score as i64)
 }
 
-/// `assertMayWriteScore`: scores write only while live.
 pub fn assert_may_write_score(status: SeasonStatus) -> Result<(), TournamentError> {
     if status != SeasonStatus::Live {
         return Err(TournamentError::new(
@@ -238,7 +213,6 @@ pub fn assert_may_write_score(status: SeasonStatus) -> Result<(), TournamentErro
     Ok(())
 }
 
-/// `{ offset?, limit? }`: a limit that is absent, null or not a number is `None`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct PageOptions {
     pub offset: Option<f64>,
@@ -261,12 +235,6 @@ impl PageOptions {
     }
 }
 
-/// A JS `limit` value as the asserts read it: only a number is a number.
-pub fn number_of(v: &Value) -> Option<f64> {
-    v.as_number()
-}
-
-/// `StandingsPage`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StandingsPage {
     pub total: usize,
@@ -275,7 +243,6 @@ pub struct StandingsPage {
     pub standings: Vec<RankedStanding>,
 }
 
-/// `Math.min(200, Math.floor(limit))` after a published-limit check, or the refusal.
 pub fn published_limit(
     limit: Option<f64>,
     refuse: impl Fn() -> TournamentError,
@@ -290,7 +257,6 @@ pub fn published_limit(
     Ok(floor_usize(n).min(200))
 }
 
-/// `assertStandingsPageLimit`.
 pub fn assert_standings_page_limit(limit: Option<f64>) -> Result<usize, TournamentError> {
     published_limit(limit, || {
         TournamentError::new(
@@ -300,7 +266,6 @@ pub fn assert_standings_page_limit(limit: Option<f64>) -> Result<usize, Tourname
     })
 }
 
-/// `Math.max(0, Math.floor(options.offset ?? 0))`.
 pub fn offset_of(options: PageOptions) -> usize {
     floor_usize(options.offset.unwrap_or(0.0).floor().max(0.0))
 }
@@ -309,7 +274,6 @@ fn slice_from<T: Clone>(all: &[T], offset: usize, limit: usize) -> Vec<T> {
     all.iter().skip(offset).take(limit).cloned().collect()
 }
 
-/// `pageStandings`.
 pub fn page_standings(
     rows: &[StandingRecord],
     options: PageOptions,
@@ -326,7 +290,6 @@ pub fn page_standings(
     })
 }
 
-/// `standingOfUser`.
 pub fn standing_of_user(rows: &[StandingRecord], user_id: &str) -> Option<RankedStanding> {
     let id = js_trim(user_id);
     if id.is_empty() {
@@ -335,7 +298,6 @@ pub fn standing_of_user(rows: &[StandingRecord], user_id: &str) -> Option<Ranked
     rank_standings(rows).into_iter().find(|r| r.user_id == id)
 }
 
-/// `topNStandings`.
 pub fn top_n_standings(rows: &[StandingRecord], n: f64) -> Vec<RankedStanding> {
     let limit = n.floor();
     if limit.is_nan() || limit <= 0.0 {
@@ -347,7 +309,6 @@ pub fn top_n_standings(rows: &[StandingRecord], n: f64) -> Vec<RankedStanding> {
         .collect()
 }
 
-/// `StandingNeighbors`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StandingNeighbors {
     pub self_: RankedStanding,
@@ -355,7 +316,6 @@ pub struct StandingNeighbors {
     pub below: Option<RankedStanding>,
 }
 
-/// `standingNeighbors`.
 pub fn standing_neighbors(rows: &[StandingRecord], user_id: &str) -> Option<StandingNeighbors> {
     let ranked = rank_standings(rows);
     let id = js_trim(user_id);
@@ -367,7 +327,6 @@ pub fn standing_neighbors(rows: &[StandingRecord], user_id: &str) -> Option<Stan
     })
 }
 
-/// `scoreOfUser`.
 pub fn score_of_user(rows: &[StandingRecord], user_id: &str) -> Option<i64> {
     let id = js_trim(user_id);
     if id.is_empty() {
@@ -376,7 +335,6 @@ pub fn score_of_user(rows: &[StandingRecord], user_id: &str) -> Option<i64> {
     rows.iter().find(|r| r.user_id == id).map(|r| r.score)
 }
 
-/// `countStandingsAboveScore`.
 pub fn count_standings_above_score(rows: &[StandingRecord], score: f64) -> usize {
     if !score.is_finite() {
         return 0;
@@ -384,12 +342,10 @@ pub fn count_standings_above_score(rows: &[StandingRecord], score: f64) -> usize
     rows.iter().filter(|r| num(r.score) > score).count()
 }
 
-/// `standingCount`.
 pub fn standing_count(rows: &[StandingRecord]) -> usize {
     rows.len()
 }
 
-/// `bottomNStandings`.
 pub fn bottom_n_standings(rows: &[StandingRecord], n: f64) -> Vec<RankedStanding> {
     let limit = n.floor();
     if limit.is_nan() || limit <= 0.0 {
@@ -400,7 +356,6 @@ pub fn bottom_n_standings(rows: &[StandingRecord], n: f64) -> Vec<RankedStanding
     ranked.into_iter().skip(skip).collect()
 }
 
-/// `medianScore`.
 pub fn median_score(rows: &[StandingRecord]) -> Option<f64> {
     if rows.is_empty() {
         return None;
@@ -419,7 +374,6 @@ pub fn median_score(rows: &[StandingRecord]) -> Option<f64> {
     Some((num(a) + num(b)) / 2.0)
 }
 
-/// `isInTopN`.
 pub fn is_in_top_n(rows: &[StandingRecord], user_id: &str, n: f64) -> bool {
     let limit = n.floor();
     if limit.is_nan() || limit <= 0.0 {
@@ -428,22 +382,18 @@ pub fn is_in_top_n(rows: &[StandingRecord], user_id: &str, n: f64) -> bool {
     standing_of_user(rows, user_id).is_some_and(|s| count_f(s.rank) <= limit)
 }
 
-/// `maxScore`.
 pub fn max_score(rows: &[StandingRecord]) -> Option<i64> {
     rows.iter().map(|r| r.score).max()
 }
 
-/// `minScore`.
 pub fn min_score(rows: &[StandingRecord]) -> Option<i64> {
     rows.iter().map(|r| r.score).min()
 }
 
-/// `listStandingUserIds`: distinct, sorted.
 pub fn list_standing_user_ids(rows: &[StandingRecord]) -> Vec<String> {
     distinct_sorted(rows.iter().map(|r| r.user_id.clone()))
 }
 
-/// `averageScore`.
 pub fn average_score(rows: &[StandingRecord]) -> Option<f64> {
     if rows.is_empty() {
         return None;
@@ -456,7 +406,6 @@ pub fn average_score(rows: &[StandingRecord]) -> Option<f64> {
     Some(num(sum) / count_f(rows.len()))
 }
 
-/// `scoreSpread`: max − min, or none for fewer than two rows.
 pub fn score_spread(rows: &[StandingRecord]) -> Option<i64> {
     if rows.len() < 2 {
         return None;
@@ -464,23 +413,19 @@ pub fn score_spread(rows: &[StandingRecord]) -> Option<i64> {
     Some(max_score(rows)? - min_score(rows)?)
 }
 
-/// `scoreRange`.
 pub fn score_range(rows: &[StandingRecord]) -> Option<i64> {
     score_spread(rows)
 }
 
-/// `hasStanding`.
 pub fn has_standing(rows: &[StandingRecord], user_id: &str) -> bool {
     let id = js_trim(user_id);
     !id.is_empty() && rows.iter().any(|r| r.user_id == id)
 }
 
-/// `rankOfUser`.
 pub fn rank_of_user(rows: &[StandingRecord], user_id: &str) -> Option<usize> {
     standing_of_user(rows, user_id).map(|s| s.rank)
 }
 
-/// `isTopScorer`.
 pub fn is_top_scorer(rows: &[StandingRecord], user_id: &str) -> bool {
     rank_of_user(rows, user_id) == Some(1)
 }
@@ -489,22 +434,18 @@ fn user_at_index(rows: &[StandingRecord], i: usize) -> Option<String> {
     rank_standings(rows).get(i).map(|r| r.user_id.clone())
 }
 
-/// `secondPlaceUser`.
 pub fn second_place_user(rows: &[StandingRecord]) -> Option<String> {
     user_at_index(rows, 1)
 }
 
-/// `thirdPlaceUser`.
 pub fn third_place_user(rows: &[StandingRecord]) -> Option<String> {
     user_at_index(rows, 2)
 }
 
-/// `lastPlaceUser`.
 pub fn last_place_user(rows: &[StandingRecord]) -> Option<String> {
     rank_standings(rows).last().map(|r| r.user_id.clone())
 }
 
-/// `firstPlaceUser`.
 pub fn first_place_user(rows: &[StandingRecord]) -> Option<String> {
     user_at_index(rows, 0)
 }
@@ -516,19 +457,16 @@ fn rank_index(rank: f64) -> Option<usize> {
     floor_usize(rank).checked_sub(1)
 }
 
-/// `scoreAtRank`.
 pub fn score_at_rank(rows: &[StandingRecord], rank: f64) -> Option<i64> {
     let i = rank_index(rank)?;
     rank_standings(rows).get(i).map(|r| r.score)
 }
 
-/// `userAtRank`.
 pub fn user_at_rank(rows: &[StandingRecord], rank: f64) -> Option<String> {
     let i = rank_index(rank)?;
     user_at_index(rows, i)
 }
 
-/// `podiumUserIds`.
 pub fn podium_user_ids(rows: &[StandingRecord]) -> Vec<String> {
     top_n_standings(rows, 3.0)
         .into_iter()
@@ -536,27 +474,22 @@ pub fn podium_user_ids(rows: &[StandingRecord]) -> Vec<String> {
         .collect()
 }
 
-/// `isEmptyStandings`.
 pub fn is_empty_standings(rows: &[StandingRecord]) -> bool {
     rows.is_empty()
 }
 
-/// `hasAnyStanding`.
 pub fn has_any_standing(rows: &[StandingRecord]) -> bool {
     !rows.is_empty()
 }
 
-/// `bottomUser`.
 pub fn bottom_user(rows: &[StandingRecord]) -> Option<String> {
     last_place_user(rows)
 }
 
-/// `scoresInRankOrder`.
 pub fn scores_in_rank_order(rows: &[StandingRecord]) -> Vec<i64> {
     rank_standings(rows).into_iter().map(|r| r.score).collect()
 }
 
-/// `hasPodiumDepth`.
 pub fn has_podium_depth(rows: &[StandingRecord], n: f64) -> bool {
     if !n.is_finite() || n < 1.0 {
         return false;
@@ -564,12 +497,10 @@ pub fn has_podium_depth(rows: &[StandingRecord], n: f64) -> bool {
     rank_standings(rows).len() >= floor_usize(n)
 }
 
-/// `rankedCount`.
 pub fn ranked_count(rows: &[StandingRecord]) -> usize {
     rank_standings(rows).len()
 }
 
-/// `averageTopNScore`.
 pub fn average_top_n_score(rows: &[StandingRecord], n: f64) -> Option<f64> {
     if !n.is_finite() || n < 1.0 {
         return None;
@@ -586,7 +517,6 @@ pub fn average_top_n_score(rows: &[StandingRecord], n: f64) -> Option<f64> {
     Some(num(sum) / count_f(top.len()))
 }
 
-/// `isTiedForFirst`.
 pub fn is_tied_for_first(rows: &[StandingRecord], user_id: &str) -> bool {
     let Some(max) = max_score(rows) else {
         return false;
@@ -594,12 +524,10 @@ pub fn is_tied_for_first(rows: &[StandingRecord], user_id: &str) -> bool {
     score_of_user(rows, user_id) == Some(max)
 }
 
-/// `countAboveScore`.
 pub fn count_above_score(rows: &[StandingRecord], score: f64) -> usize {
     count_standings_above_score(rows, score)
 }
 
-/// `hasUniqueLeader`.
 pub fn has_unique_leader(rows: &[StandingRecord]) -> bool {
     let Some(max) = max_score(rows) else {
         return false;
@@ -607,13 +535,11 @@ pub fn has_unique_leader(rows: &[StandingRecord]) -> bool {
     rows.iter().filter(|r| r.score == max).count() == 1
 }
 
-/// `firstSecondScoreGap`.
 pub fn first_second_score_gap(rows: &[StandingRecord]) -> Option<i64> {
     let ranked = rank_standings(rows);
     Some(ranked.first()?.score - ranked.get(1)?.score)
 }
 
-/// `tiedForLeadUserIds`.
 pub fn tied_for_lead_user_ids(rows: &[StandingRecord]) -> Vec<String> {
     let Some(max) = max_score(rows) else {
         return Vec::new();
@@ -627,12 +553,10 @@ pub fn tied_for_lead_user_ids(rows: &[StandingRecord]) -> Vec<String> {
     ids
 }
 
-/// `allScoresEqual`.
 pub fn all_scores_equal(rows: &[StandingRecord]) -> bool {
     score_spread(rows) == Some(0)
 }
 
-/// `minRankForTopK`.
 pub fn min_rank_for_top_k(rows: &[StandingRecord], k: f64) -> Option<usize> {
     if !k.is_finite() || k < 1.0 {
         return None;
@@ -645,7 +569,6 @@ pub fn min_rank_for_top_k(rows: &[StandingRecord], k: f64) -> Option<usize> {
     ranked.get(k - 1).map(|r| r.rank)
 }
 
-/// `secondThirdScoreGap`.
 pub fn second_third_score_gap(rows: &[StandingRecord]) -> Option<i64> {
     let ranked = rank_standings(rows);
     Some(ranked.get(1)?.score - ranked.get(2)?.score)
@@ -664,22 +587,18 @@ fn sorted_ids_where(
     ids
 }
 
-/// `userIdsBelowScore`.
 pub fn user_ids_below_score(rows: &[StandingRecord], score: f64) -> Vec<String> {
     sorted_ids_where(rows, |r| num(r.score) < score)
 }
 
-/// `userIdsAtOrAboveScore`.
 pub fn user_ids_at_or_above_score(rows: &[StandingRecord], score: f64) -> Vec<String> {
     sorted_ids_where(rows, |r| num(r.score) >= score)
 }
 
-/// `hasClearLeader`.
 pub fn has_clear_leader(rows: &[StandingRecord]) -> bool {
     first_second_score_gap(rows).is_some_and(|g| g > 0)
 }
 
-/// `lastTwoScoreGap`.
 pub fn last_two_score_gap(rows: &[StandingRecord]) -> Option<i64> {
     let ranked = rank_standings(rows);
     let n = ranked.len();
@@ -689,7 +608,6 @@ pub fn last_two_score_gap(rows: &[StandingRecord]) -> Option<i64> {
     Some(ranked.get(n - 2)?.score - ranked.get(n - 1)?.score)
 }
 
-/// `hasAtLeastStandings`.
 pub fn has_at_least_standings(rows: &[StandingRecord], n: f64) -> bool {
     if !n.is_finite() || n < 0.0 {
         return false;
@@ -697,7 +615,6 @@ pub fn has_at_least_standings(rows: &[StandingRecord], n: f64) -> bool {
     rows.len() >= floor_usize(n)
 }
 
-/// `midRankUser`: rank `ceil(n/2)`.
 pub fn mid_rank_user(rows: &[StandingRecord]) -> Option<String> {
     let ranked = rank_standings(rows);
     if ranked.is_empty() {
@@ -707,7 +624,6 @@ pub fn mid_rank_user(rows: &[StandingRecord]) -> Option<String> {
     ranked.get(i).map(|r| r.user_id.clone())
 }
 
-/// `totalScoreSum`.
 pub fn total_score_sum(rows: &[StandingRecord]) -> i64 {
     rows.iter().map(|r| r.score).sum()
 }
@@ -716,22 +632,18 @@ fn label_i(n: Option<i64>) -> String {
     n.map(|v| v.to_string()).unwrap_or_default()
 }
 
-/// `standingCountLabel`.
 pub fn standing_count_label(rows: &[StandingRecord]) -> String {
     standing_count(rows).to_string()
 }
 
-/// `maxScoreLabel`.
 pub fn max_score_label(rows: &[StandingRecord]) -> String {
     label_i(max_score(rows))
 }
 
-/// `minScoreLabel`.
 pub fn min_score_label(rows: &[StandingRecord]) -> String {
     label_i(min_score(rows))
 }
 
-/// `rankedUserIdsJoined`.
 pub fn ranked_user_ids_joined(rows: &[StandingRecord]) -> String {
     rank_standings(rows)
         .into_iter()
@@ -740,7 +652,6 @@ pub fn ranked_user_ids_joined(rows: &[StandingRecord]) -> String {
         .join(",")
 }
 
-/// `scoresInRankOrderJoined`.
 pub fn scores_in_rank_order_joined(rows: &[StandingRecord]) -> String {
     scores_in_rank_order(rows)
         .iter()
@@ -749,44 +660,36 @@ pub fn scores_in_rank_order_joined(rows: &[StandingRecord]) -> String {
         .join(",")
 }
 
-/// `podiumUserIdsJoined`.
 pub fn podium_user_ids_joined(rows: &[StandingRecord]) -> String {
     podium_user_ids(rows).join(",")
 }
 
-/// `standingUserIdsJoined`.
 pub fn standing_user_ids_joined(rows: &[StandingRecord]) -> String {
     list_standing_user_ids(rows).join(",")
 }
 
-/// `averageScoreLabel`: `String(average)`.
 pub fn average_score_label(rows: &[StandingRecord]) -> String {
     average_score(rows)
         .map(js_number_string)
         .unwrap_or_default()
 }
 
-/// `firstPlaceUserLabel`.
 pub fn first_place_user_label(rows: &[StandingRecord]) -> String {
     first_place_user(rows).unwrap_or_default()
 }
 
-/// `lastPlaceUserLabel`.
 pub fn last_place_user_label(rows: &[StandingRecord]) -> String {
     last_place_user(rows).unwrap_or_default()
 }
 
-/// `midRankUserLabel`.
 pub fn mid_rank_user_label(rows: &[StandingRecord]) -> String {
     mid_rank_user(rows).unwrap_or_default()
 }
 
-/// `scoreSpreadLabel`.
 pub fn score_spread_label(rows: &[StandingRecord]) -> String {
     label_i(score_spread(rows))
 }
 
-/// `scoreExtremumSnapshot`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScoreExtremum {
     pub min: Option<i64>,
@@ -804,7 +707,6 @@ pub fn score_extremum_snapshot(rows: &[StandingRecord]) -> ScoreExtremum {
     }
 }
 
-/// `podiumSnapshot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Podium {
     pub first: Option<String>,
@@ -820,7 +722,6 @@ pub fn podium_snapshot(rows: &[StandingRecord]) -> Podium {
     }
 }
 
-/// `scoreExtremumConsistent`.
 pub fn score_extremum_consistent(rows: &[StandingRecord]) -> bool {
     let s = score_extremum_snapshot(rows);
     match (s.min, s.max, s.spread) {
@@ -829,7 +730,6 @@ pub fn score_extremum_consistent(rows: &[StandingRecord]) -> bool {
     }
 }
 
-/// `standingDepthSnapshot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandingDepth {
     pub count: usize,
@@ -845,7 +745,6 @@ pub fn standing_depth_snapshot(rows: &[StandingRecord]) -> StandingDepth {
     }
 }
 
-/// `leaderboardHeadline`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeaderboardHeadline {
     pub count: usize,
@@ -869,7 +768,6 @@ pub fn leaderboard_headline(rows: &[StandingRecord]) -> LeaderboardHeadline {
     }
 }
 
-/// `userStandingCard`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserStandingCard {
     pub user_id: String,
@@ -890,7 +788,6 @@ pub fn user_standing_card(rows: &[StandingRecord], user_id: &str) -> UserStandin
     }
 }
 
-/// `topNStandingCards`: user, rank, score.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandingCard {
     pub user_id: String,
@@ -909,12 +806,10 @@ pub fn top_n_standing_cards(rows: &[StandingRecord], n: f64) -> Vec<StandingCard
         .collect()
 }
 
-/// `userStandingPresent`.
 pub fn user_standing_present(rows: &[StandingRecord], user_id: &str) -> bool {
     user_standing_card(rows, user_id).present
 }
 
-/// `filterStandingsMinScore`.
 pub fn filter_standings_min_score(rows: &[StandingRecord], min: f64) -> Vec<StandingRecord> {
     if !min.is_finite() {
         return Vec::new();
@@ -925,7 +820,6 @@ pub fn filter_standings_min_score(rows: &[StandingRecord], min: f64) -> Vec<Stan
         .collect()
 }
 
-/// `filterStandingsMaxScore`.
 pub fn filter_standings_max_score(rows: &[StandingRecord], max: f64) -> Vec<StandingRecord> {
     if !max.is_finite() {
         return Vec::new();
@@ -936,7 +830,6 @@ pub fn filter_standings_max_score(rows: &[StandingRecord], max: f64) -> Vec<Stan
         .collect()
 }
 
-/// `searchStandingUserIds`.
 pub fn search_standing_user_ids(rows: &[StandingRecord], needle: &str) -> Vec<String> {
     let n = js_trim(needle);
     if n.is_empty() {
@@ -948,7 +841,6 @@ pub fn search_standing_user_ids(rows: &[StandingRecord], needle: &str) -> Vec<St
         .collect()
 }
 
-/// `countStandingsInScoreRange`.
 pub fn count_standings_in_score_range(rows: &[StandingRecord], min: f64, max: f64) -> usize {
     if !min.is_finite() || !max.is_finite() || min > max {
         return 0;
@@ -958,7 +850,6 @@ pub fn count_standings_in_score_range(rows: &[StandingRecord], min: f64, max: f6
         .count()
 }
 
-/// `pageRankedStandings`.
 pub fn page_ranked_standings(
     rows: &[StandingRecord],
     options: PageOptions,
@@ -969,7 +860,6 @@ pub fn page_ranked_standings(
     Ok(slice_from(&ranked, offset, limit))
 }
 
-/// `pageRankedUserIds`.
 pub fn page_ranked_user_ids(
     rows: &[StandingRecord],
     options: PageOptions,
@@ -980,7 +870,6 @@ pub fn page_ranked_user_ids(
         .collect())
 }
 
-/// `Math.ceil(n / Math.floor(pageSize))` for a published page size.
 pub fn page_count(n: usize, page_size: f64) -> usize {
     if !page_size.is_finite() || page_size < 1.0 || n == 0 {
         return 0;
@@ -988,19 +877,16 @@ pub fn page_count(n: usize, page_size: f64) -> usize {
     n.div_ceil(floor_usize(page_size).max(1))
 }
 
-/// `standingsPageCount`.
 pub fn standings_page_count(rows: &[StandingRecord], page_size: f64) -> usize {
     page_count(standing_count(rows), page_size)
 }
 
-/// `reverseRankedStandings`.
 pub fn reverse_ranked_standings(rows: &[StandingRecord]) -> Vec<RankedStanding> {
     let mut r = rank_standings(rows);
     r.reverse();
     r
 }
 
-/// `standingUserIdsOnlyLeft`.
 pub fn standing_user_ids_only_left(
     left: &[StandingRecord],
     right: &[StandingRecord],
@@ -1012,7 +898,6 @@ pub fn standing_user_ids_only_left(
         .collect()
 }
 
-/// `standingUserIdsInBoth`.
 pub fn standing_user_ids_in_both(left: &[StandingRecord], right: &[StandingRecord]) -> Vec<String> {
     let r = list_standing_user_ids(right);
     list_standing_user_ids(left)
@@ -1021,7 +906,6 @@ pub fn standing_user_ids_in_both(left: &[StandingRecord], right: &[StandingRecor
         .collect()
 }
 
-/// `scoreDeltaForUser`.
 pub fn score_delta_for_user(
     left: &[StandingRecord],
     right: &[StandingRecord],
@@ -1030,12 +914,10 @@ pub fn score_delta_for_user(
     Some(score_of_user(left, user_id)? - score_of_user(right, user_id)?)
 }
 
-/// `standingsSameSize`.
 pub fn standings_same_size(left: &[StandingRecord], right: &[StandingRecord]) -> bool {
     standing_count(left) == standing_count(right)
 }
 
-/// `Math.max(0, Math.min(len, floor(offset)))` and the same for the limit: a clamped page.
 pub fn safe_window(len: usize, offset: f64, limit: f64) -> Option<(usize, usize)> {
     if !offset.is_finite() || !limit.is_finite() {
         return None;
@@ -1045,7 +927,6 @@ pub fn safe_window(len: usize, offset: f64, limit: f64) -> Option<(usize, usize)
     Some((o, l))
 }
 
-/// `safePageRankedStandings`.
 pub fn safe_page_ranked_standings(
     rows: &[StandingRecord],
     offset: f64,
@@ -1058,7 +939,6 @@ pub fn safe_page_ranked_standings(
     slice_from(&ranked, o, l)
 }
 
-/// The clamped page index for `pages` pages.
 pub fn clamp_page_index(pages: usize, page_index: f64) -> usize {
     if pages == 0 || !page_index.is_finite() {
         return 0;
@@ -1066,7 +946,6 @@ pub fn clamp_page_index(pages: usize, page_index: f64) -> usize {
     floor_usize(page_index).min(pages - 1)
 }
 
-/// `clampStandingsPageIndex`.
 pub fn clamp_standings_page_index(
     rows: &[StandingRecord],
     page_index: f64,
@@ -1075,7 +954,6 @@ pub fn clamp_standings_page_index(
     clamp_page_index(standings_page_count(rows, page_size), page_index)
 }
 
-/// `rankedStandingsAtPage`.
 pub fn ranked_standings_at_page(
     rows: &[StandingRecord],
     page_index: f64,
@@ -1092,7 +970,6 @@ pub fn ranked_standings_at_page(
     slice_from(&ranked, o, l)
 }
 
-/// Whether `page_index` names one of `pages` pages.
 pub fn valid_page(pages: usize, page_index: f64) -> bool {
     if pages == 0 || !page_index.is_finite() {
         return false;
@@ -1101,12 +978,10 @@ pub fn valid_page(pages: usize, page_index: f64) -> bool {
     i >= 0.0 && i < count_f(pages)
 }
 
-/// `isValidStandingsPage`.
 pub fn is_valid_standings_page(rows: &[StandingRecord], page_index: f64, page_size: f64) -> bool {
     valid_page(standings_page_count(rows, page_size), page_index)
 }
 
-/// `standingsExportLines`: `rank,userId,score`.
 pub fn standings_export_lines(rows: &[StandingRecord]) -> Vec<String> {
     rank_standings(rows)
         .into_iter()
@@ -1114,24 +989,20 @@ pub fn standings_export_lines(rows: &[StandingRecord]) -> Vec<String> {
         .collect()
 }
 
-/// `standingsExportHeader`.
 pub fn standings_export_header() -> &'static str {
     "rank,userId,score"
 }
 
-/// `standingsExportText`.
 pub fn standings_export_text(rows: &[StandingRecord]) -> String {
     let mut lines = vec![standings_export_header().to_owned()];
     lines.extend(standings_export_lines(rows));
     lines.join("\n")
 }
 
-/// `standingsExportLineCount`.
 pub fn standings_export_line_count(rows: &[StandingRecord]) -> usize {
     1 + standing_count(rows)
 }
 
-/// A parsed `rank,userId,score` line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportedStanding {
     pub rank: f64,
@@ -1139,7 +1010,6 @@ pub struct ExportedStanding {
     pub score: f64,
 }
 
-/// `parseStandingsExportLine`.
 pub fn parse_standings_export_line(line: &str) -> Option<ExportedStanding> {
     let t = js_trim(line);
     if t.is_empty() || t == standings_export_header() {
@@ -1162,19 +1032,16 @@ pub fn parse_standings_export_line(line: &str) -> Option<ExportedStanding> {
     })
 }
 
-/// `countStandingsExportDataLines`.
 pub fn count_standings_export_data_lines(text: &str) -> usize {
     text.split('\n')
         .filter(|l| parse_standings_export_line(l).is_some())
         .count()
 }
 
-/// `standingsExportHasHeader`.
 pub fn standings_export_has_header(text: &str) -> bool {
     js_trim(text.split('\n').next().unwrap_or("")) == standings_export_header()
 }
 
-/// `standingsExportRoundTripOk`.
 pub fn standings_export_round_trip_ok(rows: &[StandingRecord]) -> bool {
     standings_export_line_count(rows)
         == 1 + count_standings_export_data_lines(&standings_export_text(rows))
@@ -1184,7 +1051,6 @@ fn or_dash<T: ToString>(v: Option<T>) -> String {
     v.map_or_else(|| "-".to_owned(), |x| x.to_string())
 }
 
-/// `leaderboardStatusLine`.
 pub fn leaderboard_status_line(rows: &[StandingRecord]) -> String {
     let h = leaderboard_headline(rows);
     format!(
@@ -1195,12 +1061,10 @@ pub fn leaderboard_status_line(rows: &[StandingRecord]) -> String {
     )
 }
 
-/// `leaderboardStatusLineIsEmpty`.
 pub fn leaderboard_status_line_is_empty(rows: &[StandingRecord]) -> bool {
     leaderboard_status_line(rows).starts_with("count=0")
 }
 
-/// `leaderboardStatusLineDetailed`.
 pub fn leaderboard_status_line_detailed(rows: &[StandingRecord]) -> String {
     let h = leaderboard_headline(rows);
     format!(
@@ -1214,19 +1078,16 @@ pub fn leaderboard_status_line_detailed(rows: &[StandingRecord]) -> String {
     )
 }
 
-/// `.split(/\s+/).filter(Boolean).length`.
 pub fn token_count(line: &str) -> usize {
     line.split(char::is_whitespace)
         .filter(|t| !t.is_empty())
         .count()
 }
 
-/// `leaderboardStatusLineTokenCount`.
 pub fn leaderboard_status_line_token_count(rows: &[StandingRecord]) -> usize {
     token_count(&leaderboard_status_line_detailed(rows))
 }
 
-/// `key=value` fields separated by single spaces, matched in order: each value is `\S+` (or what `value_ok` allows).
 pub fn match_fields<'a>(line: &'a str, keys: &[&str]) -> Option<Vec<&'a str>> {
     let t = js_trim(line);
     let parts: Vec<&str> = t.split(' ').collect();
@@ -1244,17 +1105,14 @@ pub fn match_fields<'a>(line: &'a str, keys: &[&str]) -> Option<Vec<&'a str>> {
     Some(out)
 }
 
-/// `\d+`.
 pub fn is_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `Number(s)`, NaN as `f64::NAN`.
 pub fn js_num(s: &str) -> f64 {
     js_number(s).unwrap_or(f64::NAN)
 }
 
-/// A parsed `count=N first=X max=Y`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LeaderboardLine {
     pub count: f64,
@@ -1262,7 +1120,6 @@ pub struct LeaderboardLine {
     pub max: Option<f64>,
 }
 
-/// `parseLeaderboardStatusLine`.
 pub fn parse_leaderboard_status_line(line: &str) -> Option<LeaderboardLine> {
     let v = match_fields(line, &["count", "first", "max"])?;
     let [count, first, max] = v.as_slice() else {
@@ -1280,7 +1137,6 @@ pub fn parse_leaderboard_status_line(line: &str) -> Option<LeaderboardLine> {
     Some(LeaderboardLine { count, first, max })
 }
 
-/// `leaderboardStatusLineMatches`.
 pub fn leaderboard_status_line_matches(rows: &[StandingRecord]) -> bool {
     let Some(p) = parse_leaderboard_status_line(&leaderboard_status_line(rows)) else {
         return false;
@@ -1289,7 +1145,6 @@ pub fn leaderboard_status_line_matches(rows: &[StandingRecord]) -> bool {
     p.count == count_f(h.count) && p.first == h.first && p.max == h.max.map(num)
 }
 
-/// A parsed detailed leaderboard line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LeaderboardDetail {
     pub count: f64,
@@ -1300,7 +1155,6 @@ pub struct LeaderboardDetail {
     pub unique: bool,
 }
 
-/// `parseLeaderboardStatusLineDetailed`.
 pub fn parse_leaderboard_status_line_detailed(line: &str) -> Option<LeaderboardDetail> {
     let v = match_fields(line, &["count", "first", "last", "min", "max", "unique"])?;
     let [count, first, last, min, max, unique] = v.as_slice() else {
@@ -1324,7 +1178,6 @@ pub fn parse_leaderboard_status_line_detailed(line: &str) -> Option<LeaderboardD
     })
 }
 
-/// `leaderboardStatusLineDetailedConsistent`.
 pub fn leaderboard_status_line_detailed_consistent(line: &str) -> bool {
     let Some(p) = parse_leaderboard_status_line_detailed(line) else {
         return false;
@@ -1338,7 +1191,6 @@ pub fn leaderboard_status_line_detailed_consistent(line: &str) -> bool {
     }
 }
 
-/// `standingCountInRange`.
 pub fn standing_count_in_range(rows: &[StandingRecord], min: f64, max: f64) -> bool {
     if !min.is_finite() || !max.is_finite() || min > max {
         return false;
@@ -1347,12 +1199,10 @@ pub fn standing_count_in_range(rows: &[StandingRecord], min: f64, max: f64) -> b
     n >= min && n <= max
 }
 
-/// `maxScoreAtLeast`.
 pub fn max_score_at_least(rows: &[StandingRecord], threshold: f64) -> bool {
     threshold.is_finite() && max_score(rows).is_some_and(|m| num(m) >= threshold)
 }
 
-/// `Math.max(1, Math.min(max(1, total), floor(pageSize)))`.
 pub fn clamp_page_size(total: usize, page_size: f64) -> usize {
     if !page_size.is_finite() {
         return 1;
@@ -1364,25 +1214,17 @@ pub fn clamp_page_size(total: usize, page_size: f64) -> usize {
     floor_usize(page_size).min(total).max(1)
 }
 
-/// `clampStandingsPageSize`.
 pub fn clamp_standings_page_size(rows: &[StandingRecord], page_size: f64) -> usize {
     clamp_page_size(standing_count(rows), page_size)
 }
 
-/// `scoreSpreadAtMost`.
 pub fn score_spread_at_most(rows: &[StandingRecord], threshold: f64) -> bool {
     threshold.is_finite() && score_spread(rows).is_some_and(|s| num(s) <= threshold)
-}
-
-/// Orders two JS numbers the way a comparator returning `a - b` would.
-pub fn cmp_f64(a: f64, b: f64) -> Ordering {
-    a.partial_cmp(&b).unwrap_or(Ordering::Equal)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
-    //! `tournaments/ladder.test.ts`, assertion for assertion.
     use super::*;
     use service_kit::time::js_date;
 

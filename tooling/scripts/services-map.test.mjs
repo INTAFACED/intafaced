@@ -1,7 +1,3 @@
-/**
- * Tests for services-map.mjs: helper-built env fields must not be listed as required.
- * No network. Run: node --test tooling/scripts/services-map.test.mjs
- */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -52,8 +48,6 @@ const schema = base.merge(z.object({
   assert.deepEqual(requiredNames(src), ['A_THING']);
 });
 
-// The seven rows an independent run of each service's real schema, with an empty environment, showed
-// were over-reported before helpers were resolved. None of these names refuses boot when blank.
 const NOT_REQUIRED = {
   'svc-agents': ['AGENTS_UPSTREAM_HEADERS', 'AGENTS_UPSTREAM_MODELS'],
   'svc-blueprint': [
@@ -84,7 +78,6 @@ const NOT_REQUIRED = {
   ],
 };
 
-// Fields that do refuse boot when blank must stay listed.
 const STILL_REQUIRED = {
   'svc-edge': ['EDGE_BODY_LIMIT_BYTES', 'EDGE_RATE_LIMIT_MAX', 'EDGE_RATE_LIMIT_WINDOW_MS'],
   'svc-ledger': ['RECONCILE_CRON_MINUTES'],
@@ -94,7 +87,6 @@ const STILL_REQUIRED = {
 };
 
 function envCell(table, service) {
-  // A Rust service's row names its crate after the service: `| `svc-x` (Rust, `crates/svc-x`) |`.
   const row = table.split('\n').find((l) => l.startsWith(`| \`${service}\` |`) || l.startsWith(`| \`${service}\` (Rust, `));
   assert.ok(row, `${service} has a row`);
   return row.split(' | ').pop();
@@ -127,13 +119,11 @@ test("a Rust service's required env is each field env.rs refuses when unset, and
     let b = field("B_PORT", get("B_PORT").map_or(Ok(4020), |v| coerce_int(v)));
     let c = get("C_NAME").unwrap_or("x");`;
   assert.deepEqual(rustRequiredEnv(env), ['A_SECRET']);
-  // A blank read as NaN, and a blank integer with no default, refuse when unset; one with a default does not.
   const ints = `
     let v = coerce_int(f.blank("D_POOL").unwrap_or("NaN"), Some((1, false)), Some(200));
     o.blank_int("E_MINUTES", None, 1, None);
     o.blank_int("F_MINUTES", Some(5), 1, None);`;
   assert.deepEqual(rustRequiredEnv(ints), ['D_POOL', 'E_MINUTES']);
-  // An unset field read as empty text is required only when the same source refuses it by name.
   const listed = `
     let ids = o.f.get("G_IDS").unwrap_or("").to_owned();
     if parse(&ids).len() < 2 { o.issue("G_IDS", MESSAGE); }
@@ -146,7 +136,6 @@ pub fn edge(f: &mut Fields<'_>) -> EdgeEnv {
 pub fn s2s(f: &mut Fields<'_>) -> S2sEnv {
     let v = f.get("S_SECRET").map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32));
 }`;
-  // A kit slice's refusals count only when the service calls that slice by path.
   assert.deepEqual(rustRequiredEnv(`${env}\n    let e = service_kit::env::edge(&mut f);`, kit), ['A_SECRET', 'K_SECRET']);
   assert.equal(
     rustPurpose('//! svc-x: the lot export over ledger reads. It posts nothing.\n//! More.\nuse a;'),

@@ -1,5 +1,5 @@
 // volt-room: /uc/safe/api-keys/new
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList, ApiKeyScopeEntry } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -11,6 +11,7 @@ import { apiKeysCopy as copy, scopeWords, type ApiKeysPlainKey } from './api-key
 import { KeySafety } from './ApiKeys';
 import type { Subaccount } from './subaccount-guards';
 import {
+  capRefusal,
   createDeveloperKey,
   createRefusal,
   endOfDayUtc,
@@ -18,12 +19,15 @@ import {
   ipLines,
   presetScopes,
   readDeveloperKeys,
+  readHasPasskey,
   readKeyScopes,
   readKeySubaccounts,
   type Factor,
   type Preset,
 } from './developer-keys-api';
 import { leaveTo } from '../../app/location';
+import { useMounted } from '../../shared/outside';
+import { useObjectUrls } from '../../shared/media-element';
 
 const PRESETS: readonly Preset[] = ['read', 'trade', 'lead', 'copy', 'custom'];
 const PRESET_LABEL: Record<Preset, ApiKeysPlainKey> = {
@@ -41,32 +45,42 @@ const PRESET_SUMMARY: Record<Preset, ApiKeysPlainKey> = {
   custom: 'presetSummaryCustom',
 };
 
-/** `subaccounts` null: they could not be read, so the form makes a key for this account only and says so. */
-type Ready = { keys: ApiKeyList['keys']; scopes: ApiKeyScopeEntry[]; subaccounts: Subaccount[] | null };
+type Ready = {
+  keys: ApiKeyList['keys'];
+  cap: ApiKeyList['cap'];
+  scopes: ApiKeyScopeEntry[];
+  subaccounts: Subaccount[] | null;
+  passkey: boolean | null;
+};
 
 async function readForm(api: ReturnType<typeof useSession>['api'], signal: AbortSignal): Promise<ApiResult<Ready>> {
-  const [keys, scopes, subaccounts] = await Promise.all([
+  const [keys, scopes, subaccounts, passkey] = await Promise.all([
     readDeveloperKeys(api, signal),
     readKeyScopes(api, signal),
     readKeySubaccounts(api, signal),
+    readHasPasskey(api, signal),
   ]);
   if (!keys.ok) return keys;
   if (!scopes.ok) return scopes;
-  // Choosing a sub-account is optional: a failed read leaves the form open for a key of this account.
-  return { ok: true, data: { keys: keys.data.keys, scopes: scopes.data.scopes, subaccounts: subaccounts.ok ? subaccounts.data : null } };
+  return {
+    ok: true,
+    data: {
+      ...keys.data,
+      scopes: scopes.data.scopes,
+      subaccounts: subaccounts.ok ? subaccounts.data : null,
+      passkey: passkey.ok ? passkey.data : null,
+    },
+  };
 }
 
-/** The key, once: copy, download as an environment file, and a box to tick before the panel can close. */
+const plainText = (text: string) => new Blob([text], { type: 'text/plain' });
+
 export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: string }; onDone: () => void }) {
   const { t } = copy.useCopy();
   const [stored, setStored] = useState(false);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(new Blob([environmentFile(made.key, made.signingSecret)], { type: 'text/plain' }));
-    setHref(url);
-    return () => URL.revokeObjectURL(url);
-  }, [made.key, made.signingSecret]);
+  const file = useMemo(() => [environmentFile(made.key, made.signingSecret)], [made.key, made.signingSecret]);
+  const [href] = useObjectUrls(file, plainText);
   return (
     <section className="lt-stack" data-testid="security__card" aria-labelledby="api-key-secret">
       <h2 id="api-key-secret">{t('createdTitle')}</h2>
@@ -122,12 +136,6 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
   );
 }
 
-/**
- * Create a personal API key (`/uc/safe/api-keys/new`, DV-keys-01 and DV-keys-02, J-developer-03 #2 to #6 and #8):
- * name, a preset or chosen permissions from those this sign-in may delegate, literal IP addresses, an optional end date,
- * and a fresh second factor. Every refusal is the service's own, named here; nothing is checked only in the browser.
- * The key is held in memory for the shown-once panel and dropped when it closes or the page is left.
- */
 export function ApiKeyCreate() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -140,13 +148,7 @@ export function ApiKeyCreate() {
   const [refusal, setRefusal] = useState<ApiKeysPlainKey | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [made, setMade] = useState<(ApiKeyCreateOutput & { key: string }) | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   const back = (
     <a className="lt-link lt-link-alone" href="/uc/safe/api-keys">
@@ -194,9 +196,9 @@ export function ApiKeyCreate() {
       </div>
     );
 
-  const { keys, scopes, subaccounts } = resource.data;
-  // A key for an organisation (DV-console-01): opened from that organisation's area on the key page. The form says so,
-  // and it must name the sub-account the key reaches.
+  const { keys, cap, scopes, subaccounts, passkey } = resource.data;
+  const capped = capRefusal(cap);
+  const cappedBy = capped ? 'api-key-capped' : undefined;
   const orgId = new URLSearchParams(window.location.search).get('org') ?? '';
   const offered = scopes.filter((entry) => entry.onKey);
   const blocked = scopes.filter((entry) => !entry.onKey);
@@ -265,6 +267,19 @@ export function ApiKeyCreate() {
               void submit(event.currentTarget, 'code');
             }}
           >
+            {capped && (
+              <p id={cappedBy} role="status">
+                {t(capped)}
+              </p>
+            )}
+            {passkey === false && (
+              <p role="status" data-testid="api-keys__needs-passkey">
+                {t('needsPasskey')}{' '}
+                <a className="lt-link" href="/uc/safe">
+                  {t('needsPasskeyLink')}
+                </a>
+              </p>
+            )}
             <Field label={t('name')} hint={t('nameHint')} name="name" autoComplete="off" maxLength={64} />
             <SelectField
               label={t('subaccount')}
@@ -350,12 +365,13 @@ export function ApiKeyCreate() {
             {refusal && <p role="alert">{t(refusal)}</p>}
             {failure && <Failure result={failure} />}
             <div className="lt-actions">
-              <Button tone="primary" type="submit" disabled={busy}>
+              <Button tone="primary" type="submit" disabled={busy || capped !== null} aria-describedby={cappedBy}>
                 {busy ? t('working') : t('submit')}
               </Button>
               <Button
                 tone="secondary"
-                disabled={busy}
+                disabled={busy || capped !== null}
+                aria-describedby={cappedBy}
                 onClick={(event) => {
                   const form = event.currentTarget.form;
                   if (form) void submit(form, 'passkey');

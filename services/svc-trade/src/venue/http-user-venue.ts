@@ -1,4 +1,5 @@
 import {
+  VENUE_LANE_HEADER,
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
@@ -8,43 +9,52 @@ import {
   type UserVenueDepositRoute,
   type UserVenueDescriptor,
   type UserVenueReads,
+  type AsOf,
+  type VenueBook,
+  type VenueBookListener,
+  type VenuePrint,
   type VenueRefusal,
+  type VenueTradesListener,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-
-/**
- * A `UserVenue` reached over HTTP: the TEST venue simulator's loopback server today
- * (packages/venue-sim/src/http-server.ts, started by tooling/scripts/local-test-venue.mjs).
- *
- * Every call has a timeout. What a lost answer means depends on the call:
- *
- *   · `submit` — once the request may have left, a timeout, a dropped connection, a 5xx or an answer that does not
- *     parse is `{ definite: false }`: the action may have landed, and the caller reads it back and never prepares it
- *     again (user-venue.ts). Only a refused connection (nothing was sent) is a definite `venue_down` refusal.
- *   · every other call sends nothing that moves value, so any failure is `VenueRefusalError('venue_down')`.
- *
- * A 422 is the venue's own typed refusal and is thrown as `VenueRefusalError`, as the in-process venue throws it.
- */
+import { readServerEvents } from '@intafaced/contracts/push-stream';
+import { inPersonLane } from './venue-lane.js';
 
 export interface HttpUserVenueOptions {
   readonly baseUrl: string;
-  /** Per call, milliseconds. */
   readonly timeoutMs: number;
   readonly fetch?: typeof fetch;
+  readonly onRead?: (path: string) => void;
 }
 
-/** `GET /venue`: the descriptor and the EIP-712 chain id the venue's actions name. */
 export interface HttpVenueInfo {
   readonly venue: UserVenueDescriptor;
   readonly chainId: number;
-  /** Where a wallet sends a token to fund its account on this venue; `null` when the venue names none. */
   readonly depositRoute: UserVenueDepositRoute | null;
+  readonly walletReads: VenueWalletReads | null;
+}
+
+export interface VenueWalletReads {
+  readonly baseUrl: string;
+  readonly perpDexs: readonly string[];
+}
+
+export function readWalletReads(raw: unknown): VenueWalletReads | null {
+  if (raw === null || raw === undefined || typeof raw !== 'object' || !('baseUrl' in raw) || !('perpDexs' in raw)) return null;
+  const { baseUrl, perpDexs } = raw;
+  if (typeof baseUrl !== 'string' || !/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(baseUrl)) return null;
+  if (!Array.isArray(perpDexs)) return null;
+  const dexs: string[] = [];
+  for (const d of perpDexs) {
+    if (typeof d !== 'string' || !/^[a-z0-9]{1,15}$/.test(d)) return null;
+    dexs.push(d);
+  }
+  return { baseUrl, perpDexs: dexs };
 }
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-/** The venue's deposit route as `GET /venue` names it, or null; one that is named but malformed is not used. */
 export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
   if (raw === null || raw === undefined || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -64,7 +74,6 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     r.asset.trim() === ''
   )
     return null;
-  // The venue's published terms: each one it names but does not give in its form is not published (null), never guessed.
   const minimum = typeof r.minimum === 'string' && /^(0|[1-9]\d*)(\.\d+)?$/.test(r.minimum) ? r.minimum : null;
   const confirmations =
     typeof r.confirmations === 'number' && Number.isSafeInteger(r.confirmations) && r.confirmations > 0 ? r.confirmations : null;
@@ -97,8 +106,7 @@ function causeCode(err: unknown): string | undefined {
   return undefined;
 }
 
-/** Classify a fetch that threw: refused before sending, timed out, or lost after sending. */
-export function classifyFetchFailure(err: unknown): Failure {
+function classifyFetchFailure(err: unknown): Failure {
   const name = (err as { name?: unknown } | null)?.name;
   if (name === 'TimeoutError' || name === 'AbortError') return { kind: 'timeout', detail: 'no answer within the timeout' };
   const code = causeCode(err);
@@ -106,22 +114,23 @@ export function classifyFetchFailure(err: unknown): Failure {
   return { kind: 'connection_lost', detail: `the connection was lost (${code ?? (err as Error)?.message ?? 'unknown'})` };
 }
 
-/** The client `connect` answers: the transport and `submit`, with every read from USER_VENUE_READS on it. */
 export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 
-export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
+const BOOK_STREAM_RETRY_MS = 1_000;
+const BOOK_STREAM_SILENT_MS = 40_000;
+
+export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades'> {
   private constructor(
     readonly venue: UserVenueDescriptor,
     readonly chainId: number,
     private readonly opts: HttpUserVenueOptions,
     readonly depositRoute: UserVenueDepositRoute | null = null,
+    readonly walletReads: VenueWalletReads | null = null,
   ) {}
 
-  /** Read the venue's descriptor (`GET /venue`) and build the client. Throws `VenueRefusalError('venue_down')` when unreachable. */
   static async connect(opts: HttpUserVenueOptions): Promise<ConnectedHttpUserVenue> {
     const info = await HttpUserVenue.info(opts);
-    const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute);
-    // Every read (venue-contracts user-venue-calls.ts): a new read is a line there, never a method here.
+    const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
     return Object.assign(
       client,
       userVenueReads((path, body) => client.read(path, body)),
@@ -137,7 +146,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     } catch (err) {
       throw new VenueRefusalError({ ...unknownVenue, detail: `the venue did not answer: ${classifyFetchFailure(err).detail}` });
     }
-    let body: { venue?: UserVenueDescriptor; chainId?: unknown; deposit?: unknown };
+    let body: { venue?: UserVenueDescriptor; chainId?: unknown; deposit?: unknown; walletReads?: unknown };
     try {
       body = (await res.json()) as typeof body;
     } catch {
@@ -155,21 +164,25 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     ) {
       throw new VenueRefusalError({ ...unknownVenue, detail: `the venue's descriptor is not usable (HTTP ${res.status})` });
     }
-    return { venue: v, chainId: body.chainId, depositRoute: readDepositRoute(body.deposit) };
+    return {
+      venue: v,
+      chainId: body.chainId,
+      depositRoute: readDepositRoute(body.deposit),
+      walletReads: readWalletReads(body.walletReads),
+    };
   }
 
   private down(detail: string): VenueRefusalError {
     return new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail });
   }
 
-  /** One POST. Returns the decoded body, or a failure saying how far the request got. Throws a 422 refusal. */
   private async post<T>(path: string, body: unknown): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
     const f = this.opts.fetch ?? fetch;
     let res: Response;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(inPersonLane() ? { [VENUE_LANE_HEADER]: 'person' } : {}) },
         body: JSON.stringify(encodeVenueWire(body)),
         signal: AbortSignal.timeout(this.opts.timeoutMs),
       });
@@ -178,10 +191,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     }
     let parsed: unknown;
     try {
-      // The same timeout signal covers reading the body.
       parsed = await res.json();
     } catch (err) {
-      // The answer came and does not parse: the venue erred after the request was sent.
       if (err instanceof SyntaxError) return { ok: false, failure: { kind: 'error_after_send', detail: 'the answer is not JSON' } };
       const failure = classifyFetchFailure(err);
       return { ok: false, failure: failure.kind === 'not_sent' ? { kind: 'connection_lost', detail: failure.detail } : failure };
@@ -202,11 +213,87 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     }
   }
 
-  /** A call that moves nothing: any failure is the venue being down. */
   private async read<T>(path: string, body: unknown): Promise<T> {
+    this.opts.onRead?.(path);
     const answer = await this.post<T>(path, body);
     if (!answer.ok) throw this.down(`${this.venue.displayName}: ${path}: ${answer.failure.detail}`);
     return answer.value;
+  }
+
+  watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
+    return this.watchEvents({ path: '/book-stream', query: { symbol, depth: String(depth) }, onRefusal: listener.onRefusal }, (data) =>
+      listener.onBook(decodeVenueWire<AsOf<VenueBook>>(JSON.parse(data))),
+    );
+  }
+
+  watchTrades(symbol: string, listener: VenueTradesListener): () => void {
+    return this.watchEvents({ path: '/trades-stream', query: { symbol }, onRefusal: listener.onRefusal }, (data) =>
+      listener.onTrades(decodeVenueWire<readonly VenuePrint[]>(JSON.parse(data))),
+    );
+  }
+
+  private watchEvents(
+    stream: {
+      readonly path: '/book-stream' | '/trades-stream';
+      readonly query: Record<string, string>;
+      readonly onRefusal: (refusal: VenueRefusal) => void;
+    },
+    onData: (data: string) => void,
+  ): () => void {
+    const { path, query, onRefusal } = stream;
+    const f = this.opts.fetch ?? fetch;
+    let stopped = false;
+    let current: AbortController | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const down = (detail: string) =>
+      onRefusal({ venueId: this.venue.id, code: 'venue_down', detail: `${this.venue.displayName}: ${path}: ${detail}` });
+    const open = async (): Promise<void> => {
+      if (stopped) return;
+      const abort = new AbortController();
+      current = abort;
+      let silence: ReturnType<typeof setTimeout> | null = null;
+      const heard = () => {
+        if (silence) clearTimeout(silence);
+        silence = setTimeout(() => abort.abort(new Error('silent')), BOOK_STREAM_SILENT_MS);
+        silence.unref?.();
+      };
+      try {
+        const url = new URL(path, this.opts.baseUrl);
+        for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+        const res = await f(url, { method: 'GET', headers: { accept: 'text/event-stream' }, signal: abort.signal });
+        if (!res.ok || !res.body) {
+          await res.body?.cancel();
+          down(`HTTP ${res.status}`);
+        } else {
+          heard();
+          await readServerEvents(
+            res.body,
+            (event) => {
+              if (stopped) return;
+              if (event.event === 'refusal') {
+                const refusal = decodeVenueWire<VenueRefusal>(JSON.parse(event.data));
+                onRefusal({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
+              } else onData(event.data);
+            },
+            heard,
+          );
+          if (!stopped) down('the stream ended');
+        }
+      } catch (err) {
+        if (!stopped) down(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (silence) clearTimeout(silence);
+      }
+      if (stopped) return;
+      retry = setTimeout(() => void open(), BOOK_STREAM_RETRY_MS);
+      retry.unref?.();
+    };
+    void open();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      current?.abort();
+    };
   }
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
@@ -218,8 +305,6 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     }
     switch (answer.failure.kind) {
       case 'not_sent':
-        // Nothing reached the venue on THIS attempt, but the same signed bytes may have landed on an earlier one: that
-        // is no answer about the action, so it is the venue being down (nothing recorded), never a definite refusal.
         throw this.down(`${this.venue.displayName}: /submit: nothing was sent on this attempt: ${answer.failure.detail}`);
       case 'timeout':
         return { definite: false, reason: 'timeout' };

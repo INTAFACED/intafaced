@@ -6,10 +6,10 @@ import type { FounderAuthority } from '../founder-authority.js';
 import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { ActivityFeed } from './activity.js';
 import { CustomerDirectory } from './customers.js';
-import { DisputeOpsService, EVIDENCE_KINDS } from './disputes.js';
+import { DisputeOpsService } from './disputes.js';
 import { EVIDENCE_UPLOAD_OFF, type DisputeEvidenceGate } from './dispute-evidence-policy.js';
 import { MerchantOpsError, wrapOps } from './errors.js';
-import { INVOICE_STATUSES, InvoiceService, type InvoiceLinkPort } from './invoices.js';
+import { InvoiceService, type InvoiceLinkPort } from './invoices.js';
 import { ExportService, type ExportDeps } from './exports.js';
 import { MerchantActivationView } from './activation.js';
 import { MerchantKybView } from './kyb.js';
@@ -23,7 +23,6 @@ import {
   type ReceiptAssetPlaces,
 } from './receipt-branding.js';
 import { OperatorNotes } from './notes.js';
-import { cursorInput, limitInput } from './pagination.js';
 import { PayoutList } from './payouts.js';
 import { reportOptions, zonedFilters } from './merchant-disp-bill-rep-report-options.js';
 import { merchantRiskPolicy } from './merchant-disp-bill-rep-risk-policy.js';
@@ -36,7 +35,6 @@ import { TeamService } from './team.js';
 import { type TeamEmailInviteLimit } from './team-email.js';
 import { WebhookOps, type WebhookRetryLimit, type WebhookSettings } from './webhooks.js';
 import type { WebhookResolver } from '../webhook-url-guard.js';
-import { MERCHANT_WEBHOOK_EVENT_TYPES } from '../merchant-webhooks.js';
 import { ownMerchantRead } from '../own-merchant-read.js';
 import { membershipExit, PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
 import {
@@ -50,8 +48,6 @@ import { payRefusal } from '../record-refusal.js';
 import {
   PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
   PAY_MERCHANT_OPS_ACTIVATION_GET,
-  iso,
-  assetIdIn,
   PAY_MERCHANT_OPS_EXPORTS_CREATE,
   PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE,
   PAY_MERCHANT_OPS_TEAM_ME,
@@ -78,60 +74,54 @@ import {
   PAY_MERCHANT_OPS_PAYOUTS_LIST,
   PAY_MERCHANT_OPS_WEBHOOKS_LIST,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST,
-  note,
   PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
   PAY_MERCHANT_OPS_TEAM_INVITE,
   PAY_MERCHANT_OPS_TEAM_CHANGE_ROLE,
   PAY_MERCHANT_OPS_TEAM_REMOVE,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
+  PAY_MERCHANT_OPS_DISPUTES_FUNDS,
+  PAY_MERCHANT_OPS_EXPORTS_EXPIRE,
+  PAY_MERCHANT_OPS_INVOICES_LIST,
+  PAY_MERCHANT_OPS_INVOICES_GET,
+  PAY_MERCHANT_OPS_INVOICES_CREATE,
+  PAY_MERCHANT_OPS_INVOICES_SEND,
+  PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
+  PAY_MERCHANT_OPS_INVOICES_VOID,
+  PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
+  PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
+  PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * `merchantOps.*`   - the merchant's own operations pages (W15). Scoped to the
- *                     caller's merchant, which is resolved from the signed
- *                     principal and never accepted from the request body.
- * `founderAdmin.ops.*` - operator-only notes. Built from `founderProcedure`
- *                     (never `admin:read`); see namespaces/founder-procedure.ts.
- *
- * Every procedure refuses another merchant's ids with the same answer as an id
- * that does not exist (M1), lists only the caller's rows (M2), and checks the
- * caller's team role on top of the session scope.
- */
 export interface MerchantOpsDeps {
-  /** The pay database. Absent = every merchantOps procedure refuses `pay.merchant_ops_unavailable`. */
   readonly sql?: Sql;
   readonly founderAuthority: FounderAuthority;
-  /** Defaults to the process-wide dispute case store the fraud code already uses. */
   readonly disputes?: DisputeCaseStore;
-  /** Default off. Upload stays refused until both switches are on and a scanner is set. */
   readonly evidence?: DisputeEvidenceGate;
-  /** Hosted payment links. Absent: invoice send refuses, it does not mint a second checkout. */
   readonly invoiceLinks?: InvoiceLinkPort;
   readonly exports?: ExportDeps;
-  /** Ledger balances for a statement export. Absent: that kind refuses. */
   readonly ledger?: ExportDeps['ledger'];
   /** http://localhost webhook URLs. Production leaves this off. */
   readonly webhooksAllowLocalHttp?: boolean;
-  /** Retry window. Unset: retry refuses. No production default. */
   readonly webhookRetry?: WebhookRetryLimit;
-  /** The owner's webhook values (cap, overlap maximum, resend window, retry policy, guide). Each absent is blank. */
   readonly webhookSettings?: WebhookSettings;
-  /** DNS for the add-time address check. Absent: the delivery worker's default. */
   readonly webhookResolver?: WebhookResolver | undefined;
-  /** Chargeback transactions by key, for the read-only dispute funds card. Absent: that read refuses. */
   readonly disputeFundsLedger?: DisputeFundsLedger;
-  /** Email-invite window. Unset: email invite refuses. Account-id invite is unchanged. */
   readonly teamEmailInvite?: TeamEmailInviteLimit;
-  /**
-   * How a freshly queued export gets generated. Default: run it in this process
-   * on the next tick. Tests pass a no-op and drive `processQueued` themselves.
-   */
   readonly exportKick?: (jobId: string, run: () => Promise<boolean>) => void;
-  /**
-   * Decimal places from the asset registry (M-adv-payments-core-07). Absent, or a
-   * null answer, refuses `ledger.asset_precision_unset`. No place count is invented.
-   */
   readonly receiptPlaces?: ReceiptAssetPlaces;
 }
 
@@ -166,7 +156,6 @@ function makeParts(deps: MerchantOpsDeps) {
         notes: new OperatorNotes(sql),
       }
     : null;
-  /** Without a database every procedure refuses closed; none answers empty. */
   const need = () => {
     if (!parts) throw new MerchantOpsError('pay.merchant_ops_unavailable', 'unavailable');
     return parts;
@@ -177,7 +166,6 @@ function makeParts(deps: MerchantOpsDeps) {
 export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
   const read = ownMerchantRead();
   const { need } = makeParts(deps);
-  /** pay:write, or pay:onboard for an active member of a verified business: see team-member-write.ts. */
   const teamMember = teamMemberCheck(() => need().sql);
   const memberWrite = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const exit = signedInProcedure({ check: membershipExit });
@@ -187,30 +175,21 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
       setImmediate(() => void run().catch(() => undefined));
     });
 
-  /** Resolve once per call: the merchant and role of whoever is calling. */
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
     resolveMerchantCaller(need().sql, ctx.principal);
   return router({
     merchantOps: router({
       disputes: router({
-        list: read
-          .input(
-            z.object({
-              limit: limitInput,
-              cursor: cursorInput,
-              status: z.enum(['open', 'contested', 'accepted', 'won', 'lost']).optional(),
-              paymentId: id.optional(),
-              search: z.string().trim().min(1).max(200).optional(),
-              from: iso.optional(),
-              to: iso.optional(),
-              dueAfter: iso.optional(),
-              dueBefore: iso.optional(),
-              deadline: z.enum(['set', 'unset']).optional(),
-            }),
-          )
-          .query(({ ctx, input }) => wrapOps(async () => need().disputes.list(await callerOf(ctx), input))),
-        summary: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => need().disputes.summary(await callerOf(ctx)))),
-        /** M-disp-02: what a contest would send now, what is missing, and the rail's due date. Writes nothing. */
+        list: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_LIST,
+          ({ ctx, input }) => wrapOps(async () => need().disputes.list(await callerOf(ctx), input)),
+          payRefusal,
+        ),
+        summary: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+          ({ ctx }) => wrapOps(async () => need().disputes.summary(await callerOf(ctx))),
+          payRefusal,
+        ),
         reviewDraft: read
           .input(z.object({ disputeId: z.string().trim().min(1).max(200) }))
           .query(({ ctx, input }) =>
@@ -218,35 +197,28 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
               new DisputeEvidenceDraft(need().sql, need().disputeStore).reviewDraft(await callerOf(ctx), input.disputeId),
             ),
           ),
-        /** M-disp-02: plain-words meaning and recommended evidence for a reason category. Static; no merchant data. */
         guidance: read.input(z.object({ reason: z.enum(DISPUTE_REASON_CATEGORIES) })).query(({ ctx, input }) =>
           wrapOps(async () => {
             await callerOf(ctx);
             return disputeGuidance(input.reason);
           }),
         ),
-        /** M-disp-01: where the money is. Reads the chargeback posts by their dispute keys; posts nothing. */
-        funds: read
-          .input(z.object({ disputeId: z.string().trim().min(1).max(200) }))
-          .query(({ ctx, input }) =>
+        funds: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_FUNDS,
+          ({ ctx, input }) =>
             wrapOps(async () => readDisputeFunds(await callerOf(ctx), need().disputeStore, deps.disputeFundsLedger, input.disputeId)),
-          ),
-        get: read
-          .input(z.object({ disputeId: z.string().trim().min(1).max(200) }))
-          .query(({ ctx, input }) => wrapOps(async () => need().disputes.get(await callerOf(ctx), input.disputeId))),
-        addEvidence: memberWrite
-          .input(
-            z.object({
-              disputeId: z.string().trim().min(1).max(200),
-              kind: z.enum(EVIDENCE_KINDS),
-              fileName: z.string().trim().min(1).max(255),
-              contentType: z.string().trim().min(1).max(127),
-              sizeBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-              sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
-              note: note.optional(),
-            }),
-          )
-          .mutation(({ ctx, input }) => wrapOps(async () => need().disputes.addEvidence(await callerOf(ctx), input))),
+          payRefusal,
+        ),
+        get: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_GET,
+          ({ ctx, input }) => wrapOps(async () => need().disputes.get(await callerOf(ctx), input.disputeId)),
+          payRefusal,
+        ),
+        addEvidence: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+          ({ ctx, input }) => wrapOps(async () => need().disputes.addEvidence(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
         uploadEvidence: mountRecord(
           PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
           ({ ctx, input }) => wrapOps(async () => need().disputes.uploadEvidence(await callerOf(ctx), input)),
@@ -257,99 +229,70 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx, input }) => wrapOps(async () => need().disputes.getEvidence(await callerOf(ctx), input.evidenceId)),
           payRefusal,
         ),
-        respond: memberWrite
-          .input(
-            z.object({
-              requestId: id,
-              disputeId: z.string().trim().min(1).max(200),
-              action: z.enum(['contest', 'accept_liability']),
-              note: note.optional(),
-            }),
-          )
-          .mutation(({ ctx, input }) => wrapOps(async () => need().disputes.respond(await callerOf(ctx), input))),
+        respond: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+          ({ ctx, input }) => wrapOps(async () => need().disputes.respond(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
       }),
 
       invoices: router({
-        create: memberWrite
-          .input(
-            z.object({
-              requestId: id,
-              assetId: assetIdIn,
-              amount: z.string().trim().min(1).max(80),
-              customerRef: z.string().trim().min(1).max(200).optional(),
-              customerEmail: z.string().trim().min(3).max(254).optional(),
-              description: z.string().trim().min(1).max(2000).optional(),
-              dueAt: iso.optional(),
-              lineItems: z
-                .array(
-                  z
-                    .object({
-                      description: z.string().trim().min(1).max(500),
-                      quantity: z.string().trim().min(1).max(80),
-                      unitAmount: z.string().trim().min(1).max(80),
-                      kind: z.enum(['charge', 'credit']).default('charge'),
-                    })
-                    .strict(),
-                )
-                .max(40)
-                .optional(),
-            }),
-          )
-          .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.create(await callerOf(ctx), input))),
-        list: read
-          .input(
-            z.object({
-              limit: limitInput,
-              cursor: cursorInput,
-              status: z.enum(INVOICE_STATUSES).optional(),
-              assetId: assetIdIn.optional(),
-              search: z.string().trim().min(1).max(200).optional(),
-              from: iso.optional(),
-              to: iso.optional(),
-            }),
-          )
-          .query(({ ctx, input }) => wrapOps(async () => need().invoices.list(await callerOf(ctx), input))),
-        get: read
-          .input(z.object({ invoiceId: id }))
-          .query(({ ctx, input }) => wrapOps(async () => need().invoices.get(await callerOf(ctx), input.invoiceId))),
-        send: memberWrite
-          .input(z.object({ requestId: id, invoiceId: id }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.send(await callerOf(ctx), input))),
-        /** M-bill-07: copy a draft into a new draft (same lines, no link, payer email not copied). */
+        create: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_CREATE,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.create(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        list: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_LIST,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.list(await callerOf(ctx), input)),
+          payRefusal,
+        ),
+        get: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_GET,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.get(await callerOf(ctx), input.invoiceId)),
+          payRefusal,
+        ),
+        send: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_SEND,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.send(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
         duplicate: memberWrite
           .input(z.object({ requestId: id, invoiceId: id }))
           .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.duplicate(await callerOf(ctx), input))),
-        void: memberWrite
-          .input(z.object({ requestId: id, invoiceId: id }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.void(await callerOf(ctx), input))),
-        reissueLink: memberWrite
-          .input(z.object({ requestId: id, invoiceId: id }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.reissueLink(await callerOf(ctx), input))),
-        markPaidByPayment: memberWrite
-          .input(z.object({ requestId: id, invoiceId: id, paymentId: id }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.markPaidByPayment(await callerOf(ctx), input))),
+        void: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_VOID,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.void(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        reissueLink: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.reissueLink(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        markPaidByPayment: mountRecord(
+          PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
+          ({ ctx, input }) => wrapOps(async () => need().invoices.markPaidByPayment(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
       }),
 
       customers: router({
-        list: read
-          .input(
-            z.object({
-              limit: limitInput,
-              cursor: cursorInput,
-              search: z.string().trim().min(1).max(200).optional(),
-              seenAfter: iso.optional(),
-              seenBefore: iso.optional(),
-            }),
-          )
-          .query(({ ctx, input }) => wrapOps(async () => need().customers.list(await callerOf(ctx), input))),
+        list: mountRecord(
+          PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+          ({ ctx, input }) => wrapOps(async () => need().customers.list(await callerOf(ctx), input)),
+          payRefusal,
+        ),
         summary: mountRecord(
           PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY,
           ({ ctx, input }) => wrapOps(async () => need().customers.summary(await callerOf(ctx), input)),
           payRefusal,
         ),
-        get: read
-          .input(z.object({ customerRef: z.string().trim().min(1).max(200), recentPaymentsLimit: limitInput }))
-          .query(({ ctx, input }) => wrapOps(async () => need().customers.get(await callerOf(ctx), input))),
+        get: mountRecord(
+          PAY_MERCHANT_OPS_CUSTOMERS_GET,
+          ({ ctx, input }) => wrapOps(async () => need().customers.get(await callerOf(ctx), input)),
+          payRefusal,
+        ),
         series: mountRecord(
           PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
           ({ ctx, input }) => wrapOps(async () => need().customers.series(await callerOf(ctx), input)),
@@ -357,7 +300,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /** Team-wide sign-in rule (M-plat-org-06). Members read it; only the owner changes it. svc-identity enforces it. */
       security: router({
         get: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => need().security.get(await callerOf(ctx)))),
         setRequireMfa: memberWrite
@@ -376,7 +318,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx, input }) => wrapOps(async () => need().team.history(await callerOf(ctx), input)),
           payRefusal,
         ),
-        /** Which role the caller holds, so the portal can hide what they cannot do. */
         me: mountRecord(
           PAY_MERCHANT_OPS_TEAM_ME,
           ({ ctx }) =>
@@ -427,13 +368,15 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /** M-plat-org-03: the built-in roles and what each can do, read from the role table. Built-in roles have no write. */
       permissions: router({
-        catalogue: read.input(z.object({}).strict()).query(({ ctx }) =>
-          wrapOps(async () => {
-            await callerOf(ctx);
-            return permissionCatalogue();
-          }),
+        catalogue: mountRecord(
+          PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
+          ({ ctx }) =>
+            wrapOps(async () => {
+              await callerOf(ctx);
+              return permissionCatalogue();
+            }),
+          payRefusal,
         ),
         /** Mounted on the read scope on purpose: a read-only caller gets the named refusal too, not a scope error. It never writes. */
         updateRole: read.input(z.object({ role: z.string().trim().min(1).max(32) }).passthrough()).mutation(({ ctx }) =>
@@ -444,7 +387,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /** M-disp-05: the default risk rules in plain words, from fraud-policy.ts. Read only; enforces nothing. */
       risk: router({
         policy: read.input(z.object({}).strict()).query(({ ctx }) =>
           wrapOps(async () => {
@@ -467,10 +409,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /**
-       * J-merchant-02 step 6: whether the business is activated, from svc-pay's own status record (activation.ts).
-       * Unconfirmed until a recorded change to active says otherwise; never derived from the verification.
-       */
       activation: router({
         get: mountRecord(
           PAY_MERCHANT_OPS_ACTIVATION_GET,
@@ -494,16 +432,17 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
             }),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
-        /** M-rep-01: per kind, the date basis and the columns this caller's role may pick; formats offered. */
         options: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => reportOptions(await callerOf(ctx)))),
         list: mountRecord(
           PAY_MERCHANT_OPS_EXPORTS_LIST,
           ({ ctx, input }) => wrapOps(async () => need().exports.list(await callerOf(ctx), input)),
           payRefusal,
         ),
-        expire: memberWrite
-          .input(z.object({ jobId: id }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().exports.expire(await callerOf(ctx), input.jobId))),
+        expire: mountRecord(
+          PAY_MERCHANT_OPS_EXPORTS_EXPIRE,
+          ({ ctx, input }) => wrapOps(async () => need().exports.expire(await callerOf(ctx), input.jobId)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
         get: read
           .input(z.object({ jobId: id }))
           .query(({ ctx, input }) => wrapOps(async () => need().exports.get(await callerOf(ctx), input.jobId))),
@@ -536,52 +475,58 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx, input }) => wrapOps(async () => need().webhooks.list(await callerOf(ctx), input)),
           payRefusal,
         ),
-        create: memberWrite
-          .input(
-            z.object({
-              url: z.string().trim().min(1).max(2048),
-              eventTypes: z
-                .array(z.string().trim().min(1).max(100))
-                .max(MERCHANT_WEBHOOK_EVENT_TYPES.length * 2)
-                .optional(),
-            }),
-          )
-          .mutation(({ ctx, input }) => wrapOps(async () => need().webhooks.create(await callerOf(ctx), input))),
-        update: memberWrite
-          .input(z.object({ endpointId: id, url: z.string().trim().min(1).max(2048) }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().webhooks.update(await callerOf(ctx), input))),
-        disable: memberWrite
-          .input(z.object({ endpointId: id }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().webhooks.disable(await callerOf(ctx), input.endpointId))),
-        rotateSecret: memberWrite
-          .input(z.object({ endpointId: id, requestId: id, overlapSeconds: z.number().int().min(0).max(31_536_000).optional() }))
-          .mutation(({ ctx, input }) => wrapOps(async () => need().webhooks.rotateSecret(await callerOf(ctx), input))),
+        create: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
+          ({ ctx, input }) => wrapOps(async () => need().webhooks.create(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        update: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
+          ({ ctx, input }) => wrapOps(async () => need().webhooks.update(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        disable: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+          ({ ctx, input }) => wrapOps(async () => need().webhooks.disable(await callerOf(ctx), input.endpointId)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        rotateSecret: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
+          ({ ctx, input }) => wrapOps(async () => need().webhooks.rotateSecret(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
         deliveries: router({
           list: mountRecord(
             PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST,
             ({ ctx, input }) => wrapOps(async () => need().webhooks.listDeliveries(await callerOf(ctx), input)),
             payRefusal,
           ),
-          retry: memberWrite
-            .input(z.object({ requestId: id, deliveryId: id }))
-            .mutation(({ ctx, input }) => wrapOps(async () => need().webhooks.retry(await callerOf(ctx), input))),
+          retry: mountRecord(
+            PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
+            ({ ctx, input }) => wrapOps(async () => need().webhooks.retry(await callerOf(ctx), input)),
+            { refusalOf: payRefusal, checks: { teamMember } },
+          ),
           attempts: mountRecord(
             PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_ATTEMPTS,
             ({ ctx, input }) => wrapOps(async () => need().webhooks.attempts(await callerOf(ctx), input)),
             payRefusal,
           ),
-          recover: memberWrite
-            .input(z.object({ requestId: id, endpointId: id, since: iso }))
-            .mutation(({ ctx, input }) => wrapOps(async () => need().webhooks.recover(await callerOf(ctx), input))),
+          recover: mountRecord(
+            PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+            ({ ctx, input }) => wrapOps(async () => need().webhooks.recover(await callerOf(ctx), input)),
+            { refusalOf: payRefusal, checks: { teamMember } },
+          ),
         }),
         policy: mountRecord(
           PAY_MERCHANT_OPS_WEBHOOKS_POLICY,
           ({ ctx }) => wrapOps(async () => need().webhooks.policy(await callerOf(ctx))),
           payRefusal,
         ),
-        catalogue: read
-          .input(z.object({}).strict())
-          .query(({ ctx }) => wrapOps(async () => need().webhooks.catalogue(await callerOf(ctx)))),
+        catalogue: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
+          ({ ctx }) => wrapOps(async () => need().webhooks.catalogue(await callerOf(ctx))),
+          payRefusal,
+        ),
         guide: mountRecord(
           PAY_MERCHANT_OPS_WEBHOOKS_GUIDE,
           ({ ctx }) => wrapOps(async () => need().webhooks.guide(await callerOf(ctx))),
@@ -668,7 +613,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
 export type MerchantOpsRouter = ReturnType<typeof createMerchantOpsRouter>;
 
 /**
- * The subtree mounted at `founderAdmin.ops` (see namespaces/founder-admin.ts).
+ * External: The subtree mounted at `founderAdmin.ops` (see namespaces/founder-admin.ts).
  * tRPC cannot merge two routers that both define `founderAdmin`, so the notes
  * are handed to the founder-admin router to mount, not merged beside it.
  */

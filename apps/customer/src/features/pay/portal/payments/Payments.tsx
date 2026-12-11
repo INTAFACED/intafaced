@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import type { PaymentViewColumn } from '@intafaced/contracts/pay-payment-views';
 import { EmptyState } from '../../ui-kit';
 import { useResource, type Resource } from '../../../../shared/resource';
@@ -38,12 +38,7 @@ import { canRefund, feeSummary, PRESET, totalsPeriod } from './payment-model';
 import { countOf, paymentSteps, refundable, successRate } from './model';
 import type { ActivityItem, PaymentRefundRow } from './schemas';
 
-/**
- * Why a payment shows no fee. The fee comes off when the payment settles and is then shown on the settlement, so a
- * payment that is captured but not settled says only when it is taken, and never points at a settlement that does not
- * exist. A payment that never completed has no fee at all.
- */
-export function feeNoneText(
+function feeNoneText(
   t: (key: 'pay_feeAtSettlement' | 'pay_feeFailed' | 'pay_feeOnSettlement' | 'pay_feeWhenSettles') => string,
   status: string,
 ): string {
@@ -52,9 +47,8 @@ export function feeNoneText(
   return status === 'created' || status === 'authorized' ? t('pay_feeAtSettlement') : t('pay_feeOnSettlement');
 }
 
-export const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
+const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
 
-/** `/pay/payments`: the server filters and pages the list; the totals above it say which period they cover. */
 export function Payments({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const filters = useListFilters();
   const range = dateRange(filters.date as DatePreset, Date.now(), { from: filters.from, to: filters.to });
@@ -166,9 +160,9 @@ export function PaymentsView({
             title={t(filtered ? 'pay_emptyFilteredTitle' : 'pay_emptyTitle')}
             action={
               filtered ? undefined : (
-                <Button variant="primary" nativeButton={false} role="link" render={<a href="/pay/links/new" />}>
+                <ButtonLink tone="primary" href="/pay/links/new">
                   {t('createLink')}
-                </Button>
+                </ButtonLink>
               )
             }
           >
@@ -191,7 +185,7 @@ export function PaymentsView({
             />
             <div className="lt-actions">
               {list.hasMore && (
-                <Button variant="secondary" onClick={loadMore} disabled={list.more === 'loading'}>
+                <Button tone="secondary" onClick={loadMore} disabled={list.more === 'loading'}>
                   {list.more === 'loading' ? t('pay_loadingMore') : t('pay_loadMore')}
                 </Button>
               )}
@@ -254,7 +248,6 @@ function Totals({
           {
             label: t('kpiVolume'),
             period: label,
-            // Paid in counts every payment that was captured, including those since settled or refunded, so it opens the whole period.
             href: list({}),
             value: <MoneyLines items={snap.captured} />,
             note: t('kpiVolumeNote'),
@@ -298,8 +291,6 @@ function Totals({
     </div>
   );
 }
-
-// ---- detail ---------------------------------------------------------------------------------------------
 
 export function PaymentDetailPage({ portal, paymentId, merchantId }: { portal: PortalApi; paymentId: string; merchantId: string }) {
   const valid = isUuid(paymentId);
@@ -357,10 +348,8 @@ export function PaymentDetailView({
 }: {
   payment: Resource<Payment>;
   history: Resource<PaymentEvent[]>;
-  /** The refunds list for this payment, or why it could not be read (then the refunds come from the payment's own history). */
   refunds: Loaded<PaymentRefundRow[]>;
   activity: Loaded<ActivityItem[]>;
-  /** `null` means this payment has no dispute. */
   dispute: Resource<DisputeDetail | null> | null;
   retry: () => void;
 }) {
@@ -393,14 +382,9 @@ export function PaymentDetailView({
                 action={
                   canRefund(p) ? (
                     <MoneyAction kind="refund">
-                      <Button
-                        variant="primary"
-                        nativeButton={false}
-                        role="link"
-                        render={<a href={`/pay/refunds/new?payment=${encodeURIComponent(p.id)}`} />}
-                      >
+                      <ButtonLink tone="primary" href={`/pay/refunds/new?payment=${encodeURIComponent(p.id)}`}>
                         {t('pay_refund')}
-                      </Button>
+                      </ButtonLink>
                     </MoneyAction>
                   ) : undefined
                 }
@@ -439,7 +423,6 @@ export function PaymentDetailView({
                                 ],
                               ] as const)
                             : []),
-                          // M-adv-payments-core-02: the fee in the parts it was stored with, which add up to it exactly.
                           ...(fee.kind === 'rule'
                             ? fee.parts
                               ? fee.parts.map(
@@ -539,7 +522,6 @@ function RefundsList({
   assetId: string;
 }) {
   const { t } = c.useCopy();
-  // The refunds list is the source. If it is not switched on for this account, the payment's own history is the fallback.
   const rows = isResource(refunds)
     ? derived.map((r) => ({
         key: r.refundId,

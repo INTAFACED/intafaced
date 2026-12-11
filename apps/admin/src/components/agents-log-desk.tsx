@@ -3,13 +3,6 @@
 import { useRef, useState } from 'react';
 import { customerReference, OUTCOME_WORD, OUTCOMES, type Outcome } from '@/lib/agents-log/model';
 
-/**
- * The agent action log desk (AG-audit-01, AG-audit-02): one customer's agent actions as svc-agents recorded them. Every
- * search, export and transcript open needs a reason from the owner's list and writes one audit row there, whose count
- * the service re-reads and this desk shows. The table never holds prompt or answer text; a transcript is opened one
- * action at a time, while the owner's retention keeps it.
- */
-
 interface ActionRow {
   readonly id: string;
   readonly occurredAt: string;
@@ -79,7 +72,6 @@ export function AgentsLogDesk({
   const [transcriptProblem, setTranscriptProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
-  // Only the latest read fills the table: an earlier filter's answer that lands late is dropped.
   const latest = useRef(0);
 
   async function post(body: Record<string, unknown>): Promise<{ ok: true; data: unknown } | { ok: false; code: string }> {
@@ -176,13 +168,20 @@ export function AgentsLogDesk({
           void read(customer.trim(), { outcome: '', tool: '' });
         }}
       >
-        <label>
-          Customer reference (handle or account id)
-          <input value={customer} onChange={(event) => setCustomer(event.target.value)} autoComplete="off" spellCheck={false} />
-        </label>
-        <label>
-          Reason
-          <select value={reason} onChange={(event) => setReason(event.target.value)}>
+        <div className="adm-field">
+          <label htmlFor="al-customer">Customer reference (handle or account id)</label>
+          <input
+            id="al-customer"
+            className="adm-input"
+            value={customer}
+            onChange={(event) => setCustomer(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="al-reason">Reason</label>
+          <select id="al-reason" className="adm-select" value={reason} onChange={(event) => setReason(event.target.value)}>
             <option value="">Pick a reason</option>
             {reasons.map((r) => (
               <option key={r} value={r}>
@@ -190,7 +189,7 @@ export function AgentsLogDesk({
               </option>
             ))}
           </select>
-        </label>
+        </div>
         <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
           Search
         </button>
@@ -206,9 +205,11 @@ export function AgentsLogDesk({
           <p data-testid="log-read-audit">{audit(page.auditRows)}</p>
           <p data-testid="log-read-total">{readsSoFar(page.subjectReads)}</p>
           <div className="dk-row">
-            <label>
-              Outcome
+            <div className="adm-field">
+              <label htmlFor="al-outcome">Outcome</label>
               <select
+                id="al-outcome"
+                className="adm-select"
                 value={outcome}
                 onChange={(event) => {
                   const next = event.target.value as Outcome | '';
@@ -223,10 +224,12 @@ export function AgentsLogDesk({
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Tool
+            </div>
+            <div className="adm-field">
+              <label htmlFor="al-tool">Tool</label>
               <select
+                id="al-tool"
+                className="adm-select"
                 value={tool}
                 onChange={(event) => {
                   setTool(event.target.value);
@@ -240,7 +243,7 @@ export function AgentsLogDesk({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <button type="button" className="adm-btn" onClick={() => void exportRows()} disabled={busy}>
               Export CSV
             </button>

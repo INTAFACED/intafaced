@@ -1,42 +1,4 @@
 #!/usr/bin/env node
-/**
- * MUTATION TEST for `secret-scan.mjs`.
- *
- * WHY A MUTATION TEST AND NOT A UNIT TEST
- *
- * A scanner that passes is indistinguishable from a scanner that is switched
- * off. `pnpm scan:secrets` printing a green tick proves nothing on its own —
- * `process.exit(0)` on line 1 would print the same tick. The A1.4 branch
- * (2026-07-30, its report now in git history) handled this by hand:
- * a probe file with three planted credentials, run once, then deleted. That
- * proved the gate worked on the day it was written and nothing afterwards.
- *
- * This makes it repeatable. Each MUTANT is a small synthetic file with a known
- * defect planted in it. The scan runs against a throwaway git repository
- * containing that one file. A mutant is KILLED if the scan exits non-zero.
- *
- * Two corpora, and the second is the one that matters more:
- *
- *   · `catch: true`  — a real defect. Surviving means the gate is blind to a
- *     class of committed credential.
- *   · `catch: false` — correct code that is credential-SHAPED. Killing one of
- *     these is a false positive, and a gate that cries wolf gets disabled. This
- *     file's whole reason for existing is that the second number stays at zero
- *     while the first goes up.
- *
- * Mutants marked `knownGap: true` are expected to survive and are excluded from
- * the score. They are documented non-goals — printed every run so a gap has to
- * be re-read rather than forgotten. Silently scoring them as passes would be
- * the same dishonesty as exempting a path to make a build green.
- *
- * NO MUTANT CONTAINS A REAL CREDENTIAL. Every planted value is the literal
- * string `MUTANT-` plus filler. That is deliberate: a test corpus is a tracked
- * file like any other, and seeding it with realistic secrets to test a secret
- * scanner is how you end up with a secret in the repository.
- *
- * Usage:  pnpm scan:secrets:mutate
- * Exit 0 = every scored mutant behaved. Exit 1 = a survivor or a false positive.
- */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,13 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 const SCAN = resolve(dirname(fileURLToPath(import.meta.url)), 'secret-scan.mjs');
 
-/** Filler that is long enough to clear MIN_SOURCE_LITERAL_LENGTH and announces itself. */
 const V = 'MUTANT-not-a-real-credential-0000';
 
-/** A password that is shaped like an environment-variable NAME but carries digits. */
 const DIGIT_BEARING_UPPER_SNAKE = 'PROD_ADMIN_PW_2026_XK9Q';
-/** A route that looks like a Slack webhook: the secret is the last segments. */
-/** A route that looks like a Telegram bot endpoint: the token sits in the first segment. */
 const TELEGRAM_BOT_SHAPED_PATH = `/bot123456789:AAH${V}/sendMessage`;
 const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
 
@@ -68,8 +26,6 @@ const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
 
 /** @type {Mutant[]} */
 const MUTANTS = [
-  // ── config: the original rules, kept under test so a refactor cannot quietly
-  //    drop what already worked ────────────────────────────────────────────────
   {
     id: 'properties-literal',
     file: 'svc/application.properties',
@@ -91,6 +47,104 @@ const MUTANTS = [
       '{\n  "input": {\n    "owner": "0x1111111111111111111111111111111111111111",\n    "token": "0x2222222222222222222222222222222222222222",\n    "spender": "0x3333333333333333333333333333333333333333"\n  }\n}\n',
     catch: false,
     why: 'in the generated record schema, a sample input whose `token` is a contract address: 20 bytes of hex is an address, never key material',
+  },
+  {
+    id: 'record-schema-key-field-holding-a-setting-name',
+    file: 'packages/contracts/procedures/svc-bank.schema.json',
+    content: '{\n  "input": {\n    "key": "fees",\n    "value": {}\n  }\n}\n{\n  "key": "jurisdiction_rules"\n}\n',
+    catch: false,
+    why: 'in the generated record schema, a sample input whose `key` names a setting: lowercase words are a name, never key material',
+  },
+  {
+    id: 'record-schema-key-field-holding-a-token',
+    file: 'packages/contracts/procedures/svc-bank.schema.json',
+    content: `{\n  "key": "${V}"\n}\n`,
+    catch: true,
+    why: 'the setting-name exemption takes lowercase words only: a token under `key` is still a finding',
+  },
+  {
+    id: 'record-schema-key-field-holding-a-long-lowercase-run',
+    file: 'packages/contracts/procedures/svc-bank.schema.json',
+    content: '{\n  "key": "mutantnotarealcredentialbutlongenough"\n}\n',
+    catch: true,
+    why: 'a setting name is at most 24 characters: a longer run of letters may be a passphrase and is still a finding',
+  },
+  {
+    id: 'record-schema-key-field-holding-an-empty-business-key',
+    file: 'packages/contracts/procedures/svc-ops.schema.json',
+    content: '{\n  "input": {\n    "key": "announcement:0000000000000000",\n    "publish": true\n  }\n}\n',
+    catch: false,
+    why: 'in the generated record schema, a sample business key whose hex is one digit repeated carries no information',
+  },
+  {
+    id: 'record-schema-token-field-holding-the-nil-uuid',
+    file: 'packages/contracts/procedures/svc-identity.schema.json',
+    content: '{\n  "input": {\n    "token": "00000000-0000-0000-0000-000000000000"\n  }\n}\n',
+    catch: false,
+    why: 'in the generated record schema, a capability token sampled as the nil uuid carries no information',
+  },
+  {
+    id: 'record-schema-token-field-holding-a-real-uuid',
+    file: 'packages/contracts/procedures/svc-identity.schema.json',
+    content: '{\n  "token": "4d555441-4e54-4e6f-8e61-7265616c2d30"\n}\n',
+    catch: true,
+    why: 'the nil-uuid exemption takes all zeros only: any other uuid under `token` may be a live capability and is still a finding',
+  },
+  {
+    id: 'record-schema-secret-field-holding-the-nil-uuid',
+    file: 'packages/contracts/procedures/svc-identity.schema.json',
+    content: '{\n  "secret": "00000000-0000-0000-0000-000000000000"\n}\n',
+    catch: true,
+    why: 'the nil-uuid exemption covers only `token`: the same value under `secret` is still a finding',
+  },
+  {
+    id: 'other-json-token-field-holding-the-nil-uuid',
+    file: 'packages/x/records.schema.json',
+    content: '{\n  "token": "00000000-0000-0000-0000-000000000000"\n}\n',
+    catch: true,
+    why: 'the nil-uuid exemption is tied to the generated record files: elsewhere it is still a finding',
+  },
+  {
+    id: 'record-schema-key-field-holding-a-business-key-with-real-hex',
+    file: 'packages/contracts/procedures/svc-ops.schema.json',
+    content: '{\n  "key": "announcement:4d5554414e542d6e6f742d612d7265616c2d63726564656e7469616c2d3030"\n}\n',
+    catch: true,
+    why: 'the empty-business-key exemption takes one repeated digit only: 32 bytes of real hex behind a prefix is still a finding',
+  },
+  {
+    id: 'record-schema-key-field-holding-a-passphrase-before-an-empty-business-key',
+    file: 'packages/contracts/procedures/svc-ops.schema.json',
+    content: '{\n  "key": "correct-horse-battery-staple-more-words:00000000"\n}\n',
+    catch: true,
+    why: 'the empty-business-key prefix is at most 24 characters, as a setting name is: a longer run of words may be a passphrase and is still a finding',
+  },
+  {
+    id: 'record-schema-secret-field-holding-an-empty-business-key',
+    file: 'packages/contracts/procedures/svc-ops.schema.json',
+    content: '{\n  "secret": "announcement:0000000000000000"\n}\n',
+    catch: true,
+    why: 'the empty-business-key exemption covers only `key`: the same value under `secret` is still a finding',
+  },
+  {
+    id: 'other-json-key-field-holding-an-empty-business-key',
+    file: 'packages/x/records.schema.json',
+    content: '{\n  "key": "announcement:0000000000000000"\n}\n',
+    catch: true,
+    why: 'the empty-business-key exemption is tied to the generated record files: elsewhere it is still a finding',
+  },
+  {
+    id: 'record-schema-secret-field-holding-a-setting-name',
+    file: 'packages/contracts/procedures/svc-bank.schema.json',
+    content: '{\n  "secret": "fees"\n}\n',
+    catch: true,
+    why: 'the setting-name exemption covers only `key`: a word under `secret` is still a finding',
+  },
+  {
+    id: 'other-json-key-field-holding-a-setting-name',
+    file: 'packages/x/records.schema.json',
+    content: '{\n  "key": "fees"\n}\n',
+    catch: true,
+    why: 'the setting-name exemption is tied to the generated record files: the same word under `key` elsewhere is still a finding',
   },
   {
     id: 'json-refusal-code-mapped-to-trpc-status',
@@ -271,7 +325,6 @@ const MUTANTS = [
     why: 'the index-pair carve-out is for the key `tokens` only',
   },
 
-  // ── source: everything below was invisible to the gate before 2026-08-03 ─────
   {
     id: 'java-credential-literal',
     file: 'src/main/java/com/x/RegisterController.java',
@@ -343,7 +396,6 @@ const MUTANTS = [
     why: "the scan's own doc comment used to fail the scan. Block comments are skipped like // and #",
   },
 
-  // ── the wallet tree ─────────────────────────────────────────────────────────
   {
     id: 'wallet-signing-literal',
     file: 'vendor/exchange/01_wallet_rpc/ect/src/main/java/com/x/EctApi.java',
@@ -380,7 +432,6 @@ const MUTANTS = [
     why: 'the refusal-to-boot shape A1.4 installed across 22 files. Killing this would mean the gate was punishing the fix',
   },
 
-  // ── prefixed assignments: found as survivors by this file, then closed ──────
   {
     id: 'dockerfile-env-literal',
     file: 'Dockerfile',
@@ -410,7 +461,6 @@ const MUTANTS = [
     why: 'the real exports in tooling/uiproof/run-pass3.sh must stay quiet',
   },
 
-  // ── documented non-goals ────────────────────────────────────────────────────
   {
     id: 'high-entropy-under-innocent-key',
     file: 'svc/application.properties',
@@ -590,12 +640,9 @@ const MUTANTS = [
   },
 ];
 
-// ── runner ───────────────────────────────────────────────────────────────────
-
 const root = mkdtempSync(join(tmpdir(), 'secret-scan-mutation-'));
 const git = (args, cwd) => execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
 
-/** Run the scan against a one-file synthetic repo. Returns true if it failed (= mutant killed). */
 function scanFails(mutant) {
   const repo = mkdtempSync(join(root, 'r-'));
   try {
@@ -612,14 +659,11 @@ function scanFails(mutant) {
       execFileSync(process.execPath, [SCAN], {
         cwd: repo,
         stdio: 'pipe',
-        // The register names files that do not exist in a synthetic repo, so its
-        // staleness rule would fire on every mutant. Disabling it is strictly
-        // stricter — see secret-scan.mjs.
         env: { ...process.env, SECRET_SCAN_NO_REGISTER: '1' },
       });
-      return false; // exit 0 — survived
+      return false;
     } catch {
-      return true; // non-zero — killed
+      return true;
     }
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -652,11 +696,7 @@ const clean = shouldPass.length - falsePositives.length;
 const pct = (n, d) => (d === 0 ? '100.0' : ((n / d) * 100).toFixed(1));
 
 const failed = survivors.length > 0 || falsePositives.length > 0;
-// Retired gaps are as important as open ones: a gap that closed itself means an
-// entry is lying about the gate's coverage and should be deleted.
 const retiredGaps = knownGaps.filter((g) => !g.stillGap);
-// One line when green, because this runs inside the DoD gate next to eight other
-// scans. The detail is there the moment anything is wrong.
 const verbose = failed || retiredGaps.length > 0 || process.argv.includes('--verbose');
 
 if (verbose) {

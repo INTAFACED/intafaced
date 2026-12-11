@@ -14,33 +14,36 @@ import {
   type ContactDrafts,
   type ContactSetting,
 } from '@/lib/support/contact';
-import { fetchContact, postContact, type ContactDeskView, type ContactReply } from '@/lib/support/contact-browser';
+import {
+  approveContactApproval,
+  fetchContact,
+  postContact,
+  proposeContactApproval,
+  type ContactDeskView,
+  type ContactReply,
+} from '@/lib/support/contact-browser';
 import { ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * SUPPORT CONTACT — the owner-set email, phone and chat hours the help centre shows.
- *
- * Nothing is built in: a channel that is not set reads "Not set" here and on the help centre, which then shows no link for
- * it. Saving names the revision this page read, so a change by someone else is refused instead of overwritten, and the page
- * reads again after every answer so what it shows is what is stored. Only a staff lead can save; others read.
- */
-
-export interface ContactForm {
+interface ContactForm {
   readonly drafts: ContactDrafts;
   readonly reason: string;
 }
 
-export const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
+const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
 
-export interface ContactPanelViewProps {
+interface ContactPanelViewProps {
   readonly view: ContactDeskView | null;
   readonly loading: boolean;
   readonly form: ContactForm;
   readonly armed: boolean;
   readonly busy: boolean;
   readonly outcome: ContactReply | null;
+  readonly approval?: { readonly approvalId: string; readonly operationId: string; readonly status?: string | null };
   readonly onDraft: (setting: ContactSetting, value: string) => void;
   readonly onReason: (value: string) => void;
+  readonly onApprovalChange?: (field: 'approvalId' | 'operationId', value: string) => void;
+  readonly onPropose?: () => void;
+  readonly onApprove?: () => void;
   readonly onArm: (on: boolean) => void;
   readonly onSend: () => void;
   readonly onRefresh: () => void;
@@ -66,7 +69,7 @@ function Outcome({ reply }: { reply: ContactReply | null }) {
   );
 }
 
-export function ContactPanelView(p: ContactPanelViewProps) {
+function ContactPanelView(p: ContactPanelViewProps) {
   const current = p.view?.contact.kind === 'ok' ? p.view.contact.data : null;
   const gate = current
     ? contactGate(current, p.form.drafts, p.form.reason, p.busy)
@@ -127,14 +130,55 @@ export function ContactPanelView(p: ContactPanelViewProps) {
         />
       </div>
       {p.armed ? (
-        <ConfirmStep
-          title={`Change ${changed.join(', ') || 'these details'}?`}
-          consequence="Visitors see it straight away. It is logged with your name and the reason; only a support lead can do this."
-          confirmLabel="Yes, save"
-          busy={p.busy}
-          onConfirm={p.onSend}
-          onCancel={() => p.onArm(false)}
-        />
+        <div className="dk-stack" data-testid="contact-approval-step">
+          {p.onApprovalChange && (
+            <>
+              <div className="dk-row">
+                {p.onPropose && (
+                  <button type="button" className="adm-btn" disabled={p.busy} onClick={p.onPropose}>
+                    Ask for approval
+                  </button>
+                )}
+                {p.onApprove && (
+                  <button type="button" className="adm-btn" disabled={p.busy || !p.approval?.approvalId.trim()} onClick={p.onApprove}>
+                    Approve (second founder)
+                  </button>
+                )}
+                {p.approval?.status && <span className="dk-muted">Approval: {p.approval.status}</span>}
+              </div>
+              <div className="adm-field">
+                <label htmlFor="sd-contact-approval-id">Approval ID</label>
+                <input
+                  id="sd-contact-approval-id"
+                  className="adm-input"
+                  value={p.approval?.approvalId ?? ''}
+                  autoComplete="off"
+                  disabled={p.busy}
+                  onChange={(e) => p.onApprovalChange?.('approvalId', e.target.value)}
+                />
+              </div>
+              <div className="adm-field">
+                <label htmlFor="sd-contact-operation-id">Operation ID</label>
+                <input
+                  id="sd-contact-operation-id"
+                  className="adm-input"
+                  value={p.approval?.operationId ?? ''}
+                  autoComplete="off"
+                  disabled={p.busy}
+                  onChange={(e) => p.onApprovalChange?.('operationId', e.target.value)}
+                />
+              </div>
+            </>
+          )}
+          <ConfirmStep
+            title={`Change ${changed.join(', ') || 'these details'}?`}
+            consequence="Visitors see it straight away. It is logged with your name, the reason and a second founder’s approval; only a support lead can save."
+            confirmLabel="Yes, save"
+            busy={p.busy}
+            onConfirm={p.onSend}
+            onCancel={() => p.onArm(false)}
+          />
+        </div>
       ) : (
         <div className="dk-row">
           <button type="button" className="adm-btn" data-tone="primary" disabled={!gate.ok} onClick={() => p.onArm(true)}>
@@ -166,6 +210,9 @@ export function ContactPanel({ initial }: { initial: ContactDeskView | null }) {
     return c ? draftsFrom(c) : emptyContactDrafts;
   });
   const [reason, setReason] = useState('');
+  const [approvalId, setApprovalId] = useState('');
+  const [operationId, setOperationId] = useState('');
+  const [approvalStatus, setApprovalStatus] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<ContactReply | null>(null);
@@ -179,25 +226,78 @@ export function ContactPanel({ initial }: { initial: ContactDeskView | null }) {
     if (mine === seq.current) {
       setView(next);
       const c = readCurrent(next);
-      // The form follows what is stored, so after a stale answer the operator edits the newer values, not a guess.
       if (c) setDrafts(draftsFrom(c));
       setLoading(false);
     }
   }, []);
 
-  async function send() {
+  function currentRequest() {
     const current = readCurrent(view);
-    if (lock.current || !armed || !current) return;
+    if (!current) return null;
     const changes = contactChanges(current, drafts);
-    if (!changes || !contactGate(current, drafts, reason, false).ok) return;
+    if (!changes || !contactGate(current, drafts, reason, false).ok) return null;
+    return { changes, expectedRevision: current.revision, reason: reason.trim() };
+  }
+
+  async function propose() {
+    const req = currentRequest();
+    if (lock.current || !armed || !req) return;
     lock.current = true;
     setBusy(true);
     try {
-      const reply = await postContact({ changes, expectedRevision: current.revision, reason: reason.trim() });
+      const reply = await proposeContactApproval(req);
+      if (reply.ok) {
+        setApprovalId(reply.approval.approvalId);
+        if (reply.approval.operationId) setOperationId(reply.approval.operationId);
+        setApprovalStatus(reply.approval.status);
+        setOutcome(null);
+      } else {
+        setOutcome(reply);
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function approve() {
+    const req = currentRequest();
+    if (lock.current || !armed || !req || !approvalId.trim()) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const reply = await approveContactApproval(req, approvalId.trim());
+      if (reply.ok) {
+        setApprovalStatus(reply.approval.status);
+        setOutcome(null);
+      } else {
+        setOutcome(reply);
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function send() {
+    const req = currentRequest();
+    if (lock.current || !armed || !req) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const reply = await postContact({
+        ...req,
+        ...(approvalId.trim() ? { approvalId: approvalId.trim() } : {}),
+        ...(operationId.trim() ? { operationId: operationId.trim() } : {}),
+      });
       setOutcome(reply);
       setArmed(false);
-      if (reply.ok) setReason('');
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
+      if (reply.ok) {
+        setReason('');
+        setApprovalId('');
+        setOperationId('');
+        setApprovalStatus(null);
+      }
       await load();
     } finally {
       lock.current = false;
@@ -213,8 +313,12 @@ export function ContactPanel({ initial }: { initial: ContactDeskView | null }) {
       armed={armed}
       busy={busy}
       outcome={outcome}
+      approval={{ approvalId, operationId, status: approvalStatus }}
       onDraft={(s, v) => setDrafts((d) => ({ ...d, [s]: v }))}
       onReason={setReason}
+      onApprovalChange={(field, value) => (field === 'approvalId' ? setApprovalId(value) : setOperationId(value))}
+      onPropose={() => void propose()}
+      onApprove={() => void approve()}
       onArm={(on) => {
         if (!busy) setArmed(on);
       }}

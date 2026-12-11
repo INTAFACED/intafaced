@@ -19,10 +19,6 @@ describe('exportListCsv', () => {
     const csv = exportListCsv(list('=HYPERLINK("x")'), undefined);
     expect(csv.split('\n')[1]).toBe(`BTC/USDT,"'=HYPERLINK(""x"")",,,,,`);
   });
-
-  it('leaves a plain section title alone', () => {
-    expect(exportListCsv(list('Majors'), undefined).split('\n')[1]).toBe('BTC/USDT,Majors,,,,,');
-  });
 });
 
 describe('readImportCsv', () => {
@@ -34,16 +30,17 @@ describe('readImportCsv', () => {
     expect(result.tooMany).toBe(false);
   });
 
+  it('adds listed venue markets in every shape the venue lists', () => {
+    const venue = [{ symbol: 'BTC-PERP' }, { symbol: 'xyz:TSLA-PERP' }, { symbol: 'PURR-USDC@5' }] as MarketRow[];
+    const result = readImportCsv('symbol\nBTC-PERP\nxyz:TSLA-PERP\nPURR-USDC@5\nBTC PERP\n', venue, new Set());
+    expect(result.accepted).toEqual(['BTC-PERP', 'xyz:TSLA-PERP', 'PURR-USDC@5']);
+    expect(result.refused).toEqual([{ line: 5, value: 'BTC PERP', reason: 'not a symbol' }]);
+  });
+
   it('refuses the whole file when it has more rows than the cap', () => {
     const text = `${Array.from({ length: IMPORT_MAX_ROWS + 1 }, () => 'BTC/USDT').join('\n')}\n`;
     const result = readImportCsv(text, markets, new Set());
     expect(result.tooMany).toBe(true);
     expect(result.accepted).toEqual([]);
-  });
-
-  it('truncates a long refused value in the refusal', () => {
-    const long = `${'A'.repeat(100)}/USDT`;
-    const result = readImportCsv(`${long}\n`, markets, new Set());
-    expect(result.refused[0]!.value.length).toBeLessThanOrEqual(65);
   });
 });

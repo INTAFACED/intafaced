@@ -13,10 +13,6 @@ const RANGE_NAMES: Record<Range, string> = {
   All: 'All time',
 };
 
-/**
- * The coin page's two parts: its bar (a TEST coin's name and sections), which in a room stays under the top bar while
- * the page scrolls, and its range pills, pressed buttons the arrow keys move between.
- */
 export function RoomBarAndRanges() {
   const [section, setSection] = useState<'overview' | 'about'>('overview');
   const [range, setRange] = useState<Range>('1D');

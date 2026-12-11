@@ -1,8 +1,3 @@
-/**
- * The stack rehearsal's settings (#9166): every dev-only secret and every published database password is replaced,
- * production posture is set, and each rotated role gets one ALTER ROLE. Against the real .env.example and compose file,
- * so a new dev-only secret or a new database password cannot be missed.
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -68,4 +63,9 @@ test('the screening list reaches every service, not only the edge', () => {
   );
   for (const name of ['INTAFACED_SANCTIONS_REGIONS', 'INTAFACED_SANCTIONS_LIST_SOURCE'])
     assert.match(block, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}`));
+});
+
+test('svc-bank money-out step-up defaults to required in compose and is required in rehearsal posture', () => {
+  assert.match(compose, /BANK_STEP_UP_MONEY_OUT:\s*\$\{BANK_STEP_UP_MONEY_OUT:-required\}/);
+  assert.equal(env.get('BANK_STEP_UP_MONEY_OUT'), 'required');
 });

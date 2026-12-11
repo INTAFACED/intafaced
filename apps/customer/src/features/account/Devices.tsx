@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { devicesCopy as copy } from './devices-copy';
 import { byFamily, deviceName } from './devices-api';
@@ -12,14 +12,10 @@ import { idleSince } from './identity-session-guards';
 import { IDENTITY_REVOKE_SESSION_FAMILY } from '@intafaced/contracts/identity-revoke-session-family-procedures';
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from '@intafaced/contracts/identity-revoke-other-sessions-procedures';
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
+import { useMounted } from '../../shared/outside';
 
 const LIMIT = 100;
 
-/**
- * Devices in Security (slice I-signin-sessions-05): one row per sign-in with browser, country and last activity, sign out one
- * device, or all the others at once. Signing out is not a security-weakening change, so there is no confirmation code; "all
- * others" asks once. The device you are on is never signed out here.
- */
 export function Devices({ onChanged }: { onChanged?: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -29,13 +25,7 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [showIdle, setShowIdle] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_LIST_SESSIONS, { userId, limit: LIMIT }, { signal }) : Promise.resolve({ ok: true as const, data: null }),
@@ -66,7 +56,6 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
   const devices = byFamily(resource.data.sessions);
   const others = devices.filter((device) => !device.isCurrent).length;
   const now = Date.now();
-  // A device not used for a day folds behind "Show more" (journey J-identity-06 #1); this device never folds.
   const idle = (device: (typeof devices)[number]) => !device.isCurrent && idleSince(device.lastUsedAt, now);
   const folded = devices.filter(idle).length;
   const shown = showIdle ? devices : devices.filter((device) => !idle(device));
@@ -120,7 +109,7 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
         </ul>
       )}
       {folded > 0 && (
-        <Button tone="quiet" aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
+        <Button tone="quiet" flush aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
           {showIdle ? t('showFewer') : t('showMore', { count: folded })}
         </Button>
       )}

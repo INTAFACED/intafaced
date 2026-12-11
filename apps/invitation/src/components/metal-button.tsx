@@ -1,14 +1,5 @@
 'use client';
 
-/**
- * `metal-fx` around `Button` — liquid metal ring for controls.
- * `className` styles the button; `metalFxClassName` styles the MetalFx wrapper.
- *
- * With `normalizeHostStyles` (default), variant fills live on the MetalFx wrapper
- * and the button stays transparent so the shader ring stays visible. Pass
- * `normalizeHostStyles={false}` to keep all shadcn chrome on the button (filled
- * variants will cover most of the metal).
- */
 import type { ComponentProps, CSSProperties } from 'react';
 import { forwardRef } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -33,10 +24,8 @@ const metalSurfaceVariants = cva('transition-colors', {
   },
 });
 
-/** Strip outer chrome on the host; MetalFx punches the ring around the interior. */
 const metalHostChromeReset = 'border-0! bg-transparent! shadow-none! hover:bg-transparent! aria-expanded:bg-transparent!';
 
-/** Keep a stable edge above the animated shader so bright frames cannot erase it. */
 const metalStableEdge =
   'relative isolate before:pointer-events-none before:absolute before:inset-0 before:z-10 before:rounded-[inherit] before:ring-1 before:ring-border/70 before:ring-inset dark:before:ring-border/80';
 
@@ -119,7 +108,7 @@ export const MetalButton = forwardRef<HTMLDivElement, MetalButtonProps>(function
 
 MetalButton.displayName = 'MetalButton';
 
-export const MetalIconButton = forwardRef<HTMLDivElement, MetalIconButtonProps>(function MetalIconButton(
+const MetalIconButton = forwardRef<HTMLDivElement, MetalIconButtonProps>(function MetalIconButton(
   { size = 'icon-sm', metalVariant = 'circle', className, ...props },
   ref,
 ) {

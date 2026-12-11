@@ -4,16 +4,14 @@ import type { PayCallResult } from '@/lib/merchants/pay-call';
 import { formatUtc } from '@/lib/merchants/time';
 import { FailureState, shortId, StateBlock, StatusChip } from './ui';
 
-/** Shared halt views: used by the merchant's Halts tab and the Treasury and halts page. */
-
-export const HALT_SCOPE: Record<string, { label: string; hint: string }> = {
+const HALT_SCOPE: Record<string, { label: string; hint: string }> = {
   intake: { label: 'Taking payments', hint: 'Intake: new payments are refused while this is halted.' },
   conversion: { label: 'Converting currency', hint: 'Conversion: no new conversion orders while this is halted.' },
   payout: { label: 'Paying out', hint: 'Payout: no money leaves to a destination while this is halted.' },
   settlement: { label: 'Settling to merchants', hint: 'Settlement: captured money is not released to merchants while this is halted.' },
 };
 
-export const scopeLabel = (scope: string) => HALT_SCOPE[scope]?.label ?? scope;
+const scopeLabel = (scope: string) => HALT_SCOPE[scope]?.label ?? scope;
 
 export function haltAppliesToMerchant(target: PayHaltState['target'], merchantId: string): boolean {
   if (target.level === 'global' || target.level === 'rail') return true;
@@ -21,14 +19,14 @@ export function haltAppliesToMerchant(target: PayHaltState['target'], merchantId
   return false;
 }
 
-export function haltCoversLabel(target: PayHaltState['target']): string {
+function haltCoversLabel(target: PayHaltState['target']): string {
   if (target.level === 'global') return 'Everyone';
   if (target.level === 'merchant') return `Merchant ${shortId(target.merchantId)}`;
   if (target.level === 'user') return `User ${shortId(target.userId)}`;
   return `Rail ${target.railId}`;
 }
 
-export function haltRowKey(scope: string, target: PayHaltState['target']): string {
+function haltRowKey(scope: string, target: PayHaltState['target']): string {
   if (target.level === 'global') return `${scope}:global`;
   if (target.level === 'merchant') return `${scope}:merchant:${target.merchantId}`;
   if (target.level === 'user') return `${scope}:user:${target.userId}`;
@@ -71,11 +69,6 @@ export function AutoTripCard({ autoTrip }: { autoTrip: PayHaltAutoTrip }) {
   );
 }
 
-/**
- * Clears that one founder proposed and a different founder has not confirmed yet (`payHalts.pendingClears`). Read only
- * here: confirming happens on the Ledger halts desk (/ledger), which repeats the same request as the second founder. Every row's halt is
- * STILL ON until then.
- */
 export function PendingClearsPanel({
   result,
   currentUserId,
@@ -84,7 +77,6 @@ export function PendingClearsPanel({
 }: {
   result: PayCallResult<{ proposals: readonly PayHaltPendingClear[]; nextCursor: string | null }>;
   currentUserId?: string | undefined;
-  /** On a merchant page only the clears that cover that merchant are listed. */
   merchantId?: string | undefined;
   retryHref: string;
 }) {

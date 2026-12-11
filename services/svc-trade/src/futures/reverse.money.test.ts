@@ -1,14 +1,3 @@
-/**
- * One-tap reverse of a futures position (J-derivatives-03 #9, D-account-03), against real trade schema, MemoryLedger
- * and a scripted engine.
- *
- * One request closes the position through the book and opens the other side at the same size and leverage, each leg
- * an ordinary book order under the request's own key. These tests pin: the open goes only after the close settled; a
- * refused open leaves the close standing and says `closed_only` with the refusal; a close that took nothing or less
- * than the size opens nothing and leaves the rest free to reverse again; a position another order closed first opens
- * nothing; the same request sent again places nothing twice; a crash between the legs is carried on by the same
- * request or reported by the reconciler, which never places and never reports a leg while a send may be on its way.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,6 +20,7 @@ import {
   REVERSE_OPEN_NOT_SENT,
   type ReverseDeps,
 } from './reverse.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -65,7 +55,6 @@ const SYMBOL = 'BTC/USDT:USDT';
 const NOW = new Date('2026-10-23T12:00:00.000Z');
 const PROOF = { stub: true } as unknown as LifecycleAdmissionProof;
 
-/** Scripted engine: each submit takes the next scripted answer, or rests the order untouched. */
 class FakeEngine {
   readonly submits: EngineSubmitRequest[] = [];
   readonly script: Array<EngineSubmitResult | Error> = [];
@@ -145,7 +134,7 @@ describe('one-tap reverse through the book', () => {
     seq = 5000;
     book = new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),
@@ -179,7 +168,6 @@ describe('one-tap reverse through the book', () => {
     return { userId, symbol: SYMBOL, side, type: 'limit', qty: A(qty), limitPrice: A(price), leverage: A('10'), clientOrderId };
   }
 
-  /** Alice long `qty` at 100 against Bob's short, both at 10x. */
   async function aliceLong(qty = '1'): Promise<string> {
     const a = await book.place(principal(ALICE), limit(ALICE, 'buy', qty, '100', `a-open-${seq}`));
     const b = await book.place(principal(BOB), limit(BOB, 'sell', qty, '100', `b-open-${seq}`));
@@ -189,14 +177,12 @@ describe('one-tap reverse through the book', () => {
     return pos!.id;
   }
 
-  /** Carol's resting buy at 100: the liquidity Alice's sells meet. */
   async function carolBid(qty: string): Promise<string> {
     const c = await book.place(principal(CAROL), limit(CAROL, 'buy', qty, '100', `c-bid-${seq}`));
     seq += 1;
     return c.orderId;
   }
 
-  /** The engine fills Alice's sell under `clientOrderId` against `makerOrderId`: `qty` at 100, `left` cancelled. */
   function scriptSell(clientOrderId: string, makerOrderId: string, qty: string, left?: string) {
     seq += 1;
     const takerOrderId = matchedOrderIdFor(ALICE, MARKET, clientOrderId);
@@ -260,7 +246,6 @@ describe('one-tap reverse through the book', () => {
       openedQuantity: '1',
       refusalCode: null,
     });
-    // The close was reduce-only on the long; the open a plain sell that opened the short.
     expect(await aliceOrders()).toEqual([
       ['rv:c:rev-1', 'sell', true, 'filled', '1'],
       ['rv:o:rev-1', 'sell', false, 'filled', '1'],
@@ -274,7 +259,6 @@ describe('one-tap reverse through the book', () => {
     expect(await ledger.balance(positionCollateralAccount(ALICE, USDT, positionId))).toMatchObject({ amount: 0n });
     expect((await ledger.balance(positionCollateralAccount(ALICE, USDT, positions[1]!.id))).amount).toBe(A('10'));
 
-    // The same request again answers the same reverse and places nothing.
     const submitted = engine.submits.length;
     expect(await reverses().reverse(principal(ALICE), { positionId, clientRequestId: 'rev-1' })).toEqual(view);
     expect(engine.submits).toHaveLength(submitted);
@@ -282,7 +266,6 @@ describe('one-tap reverse through the book', () => {
 
   it('an open the book refuses leaves the close standing: closed_only with the refusal, and nothing more is placed', async () => {
     const positionId = await aliceLong();
-    // A live opening buy on the contract: in one-way mode the book refuses opening the short beside it.
     await book.place(principal(ALICE), limit(ALICE, 'buy', '0.5', '95', 'a-add'));
     const bid = await carolBid('1');
     scriptSell('rv:c:rev-2', bid, '1');
@@ -305,7 +288,6 @@ describe('one-tap reverse through the book', () => {
     expect(view.refusalCode).not.toBeNull();
     expect((await alicePositions()).map((p) => [p.side, p.status, p.size])).toEqual([['long', 'open', '1']]);
 
-    // Nothing changed, so the position may be reversed under a new request.
     const bid = await carolBid('2');
     scriptSell('rv:c:rev-3b', bid, '1');
     scriptSell('rv:o:rev-3b', bid, '1');
@@ -321,7 +303,6 @@ describe('one-tap reverse through the book', () => {
     expect((await alicePositions()).map((p) => [p.side, p.status, p.size])).toEqual([['long', 'open', '0.6']]);
     expect(await aliceOrders()).toEqual([['rv:c:rev-4', 'sell', true, 'cancelled', '0.4']]);
 
-    // The reverse ended, so the 0.6 still open may be reversed under a new request.
     const more = await carolBid('1.2');
     scriptSell('rv:c:rev-4b', more, '0.6');
     scriptSell('rv:o:rev-4b', more, '0.6');
@@ -338,7 +319,6 @@ describe('one-tap reverse through the book', () => {
     scriptSell('rv:c:rev-8', bid, '1');
     const service = reverses({
       place: async (who, input) => {
-        // Between the legs the balance is taken by another hold, so the open cannot be margined.
         if (input.clientOrderId.startsWith('rv:o:')) {
           await ledger.post(recipes.futuresOrderMarginHold({ orderId: randomUUID(), userId: ALICE, assetId: USDT, amount: A('995') }));
         }
@@ -356,7 +336,6 @@ describe('one-tap reverse through the book', () => {
 
   it('a position another order closed first opens nothing: the reverse says so and places no open', async () => {
     const positionId = await aliceLong();
-    // The close rests (nothing in the script fills it), then the position is liquidated and the close comes off empty.
     expect(await reverses().reverse(principal(ALICE), { positionId, clientRequestId: 'rev-9' })).toMatchObject({ status: 'closing' });
     await sql`UPDATE trade.positions SET status = 'liquidated' WHERE id = ${positionId}`;
     await sql`UPDATE trade.futures_orders SET status = 'cancelled', engine_filled_qty = 0 WHERE client_order_id = 'rv:c:rev-9'`;
@@ -377,7 +356,6 @@ describe('one-tap reverse through the book', () => {
       },
     });
     expect(await stopped.reverse(principal(ALICE), { positionId, clientRequestId: 'rev-10' })).toMatchObject({ status: 'closing' });
-    // Sent again 10 s ago: within staleMs, nothing is reported.
     await sql`UPDATE trade.futures_reverse_requests SET updated_at = now() - interval '10 seconds'`;
     expect(await reverses({ staleMs: 60_000 }).reconcile()).toBe(0);
     await sql`UPDATE trade.futures_reverse_requests SET updated_at = now() - interval '1 hour'`;
@@ -412,7 +390,6 @@ describe('one-tap reverse through the book', () => {
   });
 
   it('the reconciler reports an open never sent once its last send is stale, and places nothing', async () => {
-    // The open's send fails before any order exists.
     const positionId = await aliceLong();
     const bid = await carolBid('2');
     scriptSell('rv:c:rev-6', bid, '1');
@@ -423,7 +400,6 @@ describe('one-tap reverse through the book', () => {
       },
     });
     await stopped.reverse(principal(ALICE), { positionId, clientRequestId: 'rev-6' });
-    // Its last send was just now: within staleMs nothing is reported, since the open may still be on its way.
     await sql`UPDATE trade.futures_reverse_requests SET open_sent_at = now(), updated_at = now() - interval '1 hour'`;
     const submitted = engine.submits.length;
     expect(await reverses({ staleMs: 60_000 }).reconcile()).toBe(0);
@@ -472,7 +448,6 @@ describe('one-tap reverse through the book', () => {
     await expect(service.reverse(principal(ALICE), { positionId, clientRequestId: '' })).rejects.toMatchObject({
       code: 'trade.client_request_id_required',
     });
-    // The first request's close rests (nothing in the script fills it), so it is still working.
     await service.reverse(principal(ALICE), { positionId, clientRequestId: 'first' });
     await expect(service.reverse(principal(ALICE), { positionId, clientRequestId: 'second' })).rejects.toMatchObject({
       code: REVERSE_ALREADY_REQUESTED,

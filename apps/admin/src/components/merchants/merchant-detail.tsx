@@ -20,7 +20,7 @@ import { Chip } from '@/components/chip';
 import { AutoTripCard, haltAppliesToMerchant, HaltHistoryTable, HaltStatesTable, PendingClearsPanel } from './halts-panels';
 import { AsOf, Amounts, Card, FailureState, KpiTile, PageHead, shortId, StateBlock, UNNAMED_MERCHANT } from './ui';
 
-export const DETAIL_TABS = [
+const DETAIL_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'payments', label: 'Payments' },
   { id: 'settlements', label: 'Settlements' },
@@ -53,8 +53,7 @@ const PAYMENT_STATUS_HINT: Record<string, string> = {
   failed: 'Did not go through.',
 };
 
-/** Series for one asset across the whole 30-day range. A day with no row had no activity (the read itself succeeded). */
-export function seriesPoints(
+function seriesPoints(
   series: MerchantMetricsSeries,
   last: string,
   days: number,
@@ -67,17 +66,12 @@ export function seriesPoints(
   }));
 }
 
-export function seriesAssets(series: MerchantMetricsSeries): string[] {
+function seriesAssets(series: MerchantMetricsSeries): string[] {
   const { totals } = sumByAsset(series.points.map((p) => ({ assetCode: p.assetCode, amount: p.volume })));
   return totals.sort((a, b) => compareDecimal(b.amount, a.amount)).map((t) => t.assetCode);
 }
 
-/**
- * What the page knows about the merchant's name. `known` is false when neither the
- * drill-down nor the list lookup answered: the page then falls back to the id alone
- * rather than claiming the merchant is unnamed.
- */
-export function merchantNames(data: Pick<MerchantDetailData, 'drilldown' | 'identity'>): {
+function merchantNames(data: Pick<MerchantDetailData, 'drilldown' | 'identity'>): {
   known: boolean;
   displayName: string | null;
   legalName: string | null;
@@ -107,15 +101,11 @@ export function MerchantDetailView({
   tab: DetailTab;
   preset: MetricPreset;
   asset?: string | undefined;
-  /** `YYYY-MM-DD`, the last day of the series range. */
   today: string;
   tabData?: DetailTabData;
-  /** The page's own query string, so a tab can keep its filters and cursor. */
   query?: Record<string, string | string[] | undefined>;
-  /** The signed-in founder, so rows they took part in say they cannot sign them. */
   currentUserId?: string | undefined;
   now?: Date;
-  /** True outside production. The fee shown is then a test value, whatever the rule says. */
   testData?: boolean;
 }) {
   const href = (next: Partial<{ tab: DetailTab; window: MetricPreset; asset: string }>) => {
@@ -236,7 +226,6 @@ function MetricsGate({
   );
 }
 
-/** A pending ask whose stored caps are not a cap. The raw JSON is not shown. */
 function UnreadableLimitAsks({ drilldown }: { drilldown: MerchantDetailData['drilldown'] }) {
   if (drilldown.kind !== 'ok') return null;
   const rows = drilldown.data.pendingLimitRequests.filter((request) => !Array.isArray(request.caps));
@@ -252,10 +241,6 @@ function UnreadableLimitAsks({ drilldown }: { drilldown: MerchantDetailData['dri
   );
 }
 
-/**
- * The pricing rule in force, in percent. It is not the fee taken: that is the rate on the merchant's account (read by the
- * portal, not by this console), and the rule only writes the snapshot kept with each payment.
- */
 function FeeCard({ data, here, testData }: { data: MerchantDetailData; here: string; testData: boolean }) {
   const { drilldown } = data;
   return (
@@ -586,7 +571,6 @@ function Settlements({ metrics, here }: { metrics: MerchantDetailData['metrics']
   );
 }
 
-/** What a tab needs beyond the metrics: loaded by the page only for the tab that is open. */
 export interface DetailTabData {
   readonly controls?: ControlsData;
   readonly approvals?: MerchantApprovalsData;

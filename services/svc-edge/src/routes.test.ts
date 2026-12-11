@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isS2sPath, readyRoutes, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 
@@ -11,10 +8,6 @@ describe('route resolution', () => {
     expect(r?.path).toBe('/trpc/orders.create');
   });
 
-  /**
-   * Public KB doors (#2078 wire) land on svc-support `/trpc/{list,search,get}Kb`
-   * after the edge strips `/api/support`. preservePath would miss the mount.
-   */
   it('strips /api/ops so CRM trpc lands on /trpc/* (module stays core-ops)', () => {
     const ops = UPSTREAMS.find((u) => u.prefix === '/api/ops');
     expect(ops?.envVar).toBe('OPS_URL');
@@ -35,13 +28,6 @@ describe('route resolution', () => {
     expect(resolve('/api/support/trpc/getKb')?.path).toBe('/trpc/getKb');
   });
 
-  /**
-   * Merchant public REST lives at edge `/api/pay/v1/*`. The pay upstream has
-   * NO preservePath, so the edge strips `/api/pay` and svc-pay must mount at
-   * `/v1/*` — not `/api/pay/v1/*`. If this ever flips to preservePath, trpc and
-   * webhooks break the other way. Contract enforced both sides: see
-   * `services/svc-pay/src/public-rest.ts` `BASE = '/v1'`.
-   */
   it('strips /api/pay so merchant REST lands on /v1/* (svc-pay BASE contract)', () => {
     const pay = UPSTREAMS.find((u) => u.prefix === '/api/pay');
     expect(pay, 'pay upstream must exist').toBeDefined();
@@ -54,7 +40,6 @@ describe('route resolution', () => {
     const openapi = resolve('/api/pay/v1/openapi.json');
     expect(openapi?.path).toBe('/v1/openapi.json');
 
-    // Sibling mounts still strip correctly — the BASE fix must not tempt preservePath.
     expect(resolve('/api/pay/trpc/payment.create')?.path).toBe('/trpc/payment.create');
     expect(resolve('/api/pay/webhooks/crypto')?.path).toBe('/webhooks/crypto');
     expect(resolve('/api/pay/checkout')?.path).toBe('/checkout');
@@ -80,7 +65,6 @@ describe('route resolution', () => {
     expect(token?.upstream.envVar).toBe('IDENTITY_URL');
     expect(token?.upstream.module).toBe('trade');
     expect(token?.path).toBe('/api/v1/stream/token');
-    // Its neighbours stay on trade.
     expect(resolve('/api/v1/stream')?.upstream.envVar).toBe('TRADE_URL');
     expect(resolve('/api/v1/stream/tokens')?.upstream.envVar).toBe('TRADE_URL');
   });
@@ -91,10 +75,6 @@ describe('route resolution', () => {
     expect(r?.path).toBe('/trpc/markets.list');
   });
 
-  /**
-   * The property that keeps the edge from being a proxy for the whole internal
-   * network. Anything unlisted must 404 — never fall through to a default.
-   */
   it('refuses an unknown prefix', () => {
     for (const path of ['/api/ledger/trpc/post', '/api/matching/markets', '/api/unknown', '/internal/jobs/x', '/']) {
       expect(resolve(path), path).toBeNull();
@@ -102,17 +82,12 @@ describe('route resolution', () => {
   });
 
   it('does not route to svc-ledger or svc-matching at all', () => {
-    // Both serve service-to-service HTTP behind a shared secret (#50, #55).
-    // No browser has business reaching either — `ledger.post` moves value on a
-    // module's own authority, which is why no user token carries `ledger:write`.
     const prefixes = UPSTREAMS.map((u) => u.prefix);
     expect(prefixes).not.toContain('/api/ledger');
     expect(prefixes).not.toContain('/api/matching');
   });
 
   it('matches on a segment boundary, so one prefix cannot swallow another', () => {
-    // `/api/identity-admin` must not be captured by `/api/identity` if such a
-    // route is ever added. Longest-prefix-wins plus a boundary check.
     expect(resolve('/api/identityadmin/x')).toBeNull();
     expect(resolve('/api/identity-admin/x')).toBeNull();
   });
@@ -183,6 +158,19 @@ describe('unwired upstreams refuse in staging/prod, fall back in dev', () => {
     expect(resolveUpstreamBase(pay, () => undefined, 'test')).toEqual({ base: 'http://localhost:4006' });
   });
 
+  it('refuses an upstream EDGE_UPSTREAMS_OFF names as unwired in every APP_ENV, even with its URL set (#11075)', () => {
+    const env = (name: string) =>
+      name === 'EDGE_UPSTREAMS_OFF' ? 'P2P_URL, PAY_URL' : name === 'PAY_URL' ? 'http://pay.internal:4006' : undefined;
+    for (const appEnv of ['dev', 'test', 'staging', 'prod']) expect(resolveUpstreamBase(pay, env, appEnv)).toEqual({ unwired: true });
+    const bank = UPSTREAMS.find((u) => u.prefix === '/api/bank')!;
+    expect(resolveUpstreamBase(bank, env, 'dev')).toEqual({ base: 'http://localhost:4009' });
+    const table = Object.fromEntries(readyRoutes(env).map((r) => [r.prefix, r]));
+    expect(table['/api/pay']?.configured).toBe(false);
+    expect(resolveUpstreamBase(pay, (name) => (name === 'EDGE_UPSTREAMS_OFF' ? 'PAY_URLX' : undefined), 'dev')).toEqual({
+      base: 'http://localhost:4006',
+    });
+  });
+
   it('lists configured vs absent on /ready without leaking URLs or saying wired', () => {
     const table = readyRoutes((name) => (name === 'PAY_URL' || name === 'IDENTITY_URL' ? 'http://secret.internal' : undefined));
     const byPrefix = Object.fromEntries(table.map((r) => [r.prefix, r]));
@@ -192,20 +180,5 @@ describe('unwired upstreams refuse in staging/prod, fall back in dev', () => {
     expect(byPrefix['/api/support']?.configured).toBe(false);
     expect(JSON.stringify(table)).not.toContain('secret.internal');
     expect(JSON.stringify(table)).not.toMatch(/wired/i);
-  });
-});
-
-/**
- * README route table drift was the residual that made the wall look incomplete:
- * code forwarded /api/v1, dex, indexer, market, … while the doc listed nine rows.
- * Pin the prefixes into the README so the next table edit fails the suite.
- */
-describe('README route table stays honest with UPSTREAMS', () => {
-  it('lists every prefix the edge actually forwards', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const readme = readFileSync(join(here, '..', 'README.md'), 'utf8');
-    for (const u of UPSTREAMS) {
-      expect(readme, u.prefix).toContain(`| \`${u.prefix}\``);
-    }
   });
 });

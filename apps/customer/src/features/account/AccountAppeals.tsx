@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { APPEAL_TEXT_MAX, type Appeal } from '@intafaced/contracts/identity-appeals';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
+import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { appealsCopy as copy } from './appeals-copy';
 import { IDENTITY_ACCOUNT_APPEAL_MINE, IDENTITY_ACCOUNT_APPEAL_SUBMIT } from '@intafaced/contracts/identity-account-appeal-procedures';
+import { useMounted } from '../../shared/outside';
 
 const APPEALABLE = new Set<AccountRestriction['kind']>(['trading_restricted']);
 const OPEN = new Set<Appeal['status']>(['submitted', 'in_review']);
@@ -21,12 +23,6 @@ const REFUSALS = new Set([
   'identity.appeal_request_conflict',
 ]);
 
-/**
- * I-account-lifecycle-12 (J-identity-14 #3, #4): the appeal panel under the account status. It shows every appeal the
- * person filed with its status and, once decided, the outcome and the owner's words for the reason. While an appealable
- * restriction holds and no appeal of it is open, it offers the form; with the owner's window unset it says appeals are
- * closed. Everything here is read from identity's `accountAppeal.mine`; a refusal names its code.
- */
 export function AccountAppeals({ restrictions }: { restrictions: readonly AccountRestriction[] }) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
@@ -36,15 +32,8 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
   const [empty, setEmpty] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // One key per appeal the person is writing: a retry after a lost answer is the same appeal, never a second.
   const requestKey = useRef<string>(crypto.randomUUID());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const appealable = restrictions.find((r) => APPEALABLE.has(r.kind));
   const { resource, reload } = useResource(
     (signal) =>
@@ -53,7 +42,6 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
   );
 
   if (resource.status === 'loading') return <Loading />;
-  // An API key or a sub-account cannot appeal for the account, and has nothing to show here.
   if (resource.status === 'failed' && resource.failure.code === 'identity.delegated_refused') return null;
   if (resource.status === 'failed')
     return (
@@ -86,8 +74,6 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
       if (!mounted.current) return;
       if (!answer.ok) {
         setRefusal(answer.code ?? 'unknown');
-        // Read the list again: an unclear answer may hide an appeal that was filed, and a refusal such as an appeal
-        // already open (from another tab) means the list on screen is out of date.
         reload();
         return;
       }
@@ -119,23 +105,16 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
       )}
       {appealable && mine.windowDays !== null && !openOne && (
         <form onSubmit={(e) => void send(e)} data-testid="account-appeals__form" noValidate>
-          <div className="lt-field">
-            <label htmlFor="appeal-text">
-              <Copy k="textLabel" />
-            </label>
-            <textarea
-              id="appeal-text"
-              name="appeal-text"
-              maxLength={APPEAL_TEXT_MAX}
-              value={text}
-              onChange={(e) => setText(e.currentTarget.value)}
-              aria-describedby="appeal-text-hint"
-              aria-invalid={empty || undefined}
-            />
-            <small id="appeal-text-hint">
-              <Copy k="textHint" params={{ max: String(APPEAL_TEXT_MAX) }} />
-            </small>
-          </div>
+          <TextAreaField
+            id="appeal-text"
+            name="appeal-text"
+            label={<Copy k="textLabel" />}
+            hint={<Copy k="textHint" params={{ max: String(APPEAL_TEXT_MAX) }} />}
+            maxLength={APPEAL_TEXT_MAX}
+            value={text}
+            onChange={setText}
+            aria-invalid={empty || undefined}
+          />
           {empty && (
             <p role="alert">
               <Copy k="textEmpty" />

@@ -1,23 +1,26 @@
 import { z } from 'zod';
 
 /**
- * The language-neutral form of a record's schema, refusing what JSON Schema cannot say.
+ * External: The language-neutral form of a record's schema, refusing what JSON Schema cannot say.
  *
  * `z.toJSONSchema` throws on a transform but silently ERASES other meaning (checked on zod 4.6.7): a `.refine` or
  * `.superRefine` disappears, an optional root input becomes a required object, and `z.unknown()` becomes `{}` (accept
  * anything). A Rust service built from that export would accept what the TypeScript service refuses. So every construct
  * is checked first, and one that the export would erase or cannot express is a named refusal, never a looser schema.
  * A refinement the record names in `checks` is carried by name instead (`procedure.ts`).
+ *
+ * `.trim()` is erased too: zod trims first and then checks the trimmed text, while the plain export applies `maxLength`,
+ * `minLength` and a format's pattern to the text as sent, so a remark at its limit with a space around it is accepted by
+ * the record and refused by the export. `exportJsonSchema` writes each check after a trim as a pattern over the
+ * whole text (`^\s*(...)\s*$`), which says exactly "the trimmed text holds"; one no pattern can say is a finding
+ * (`REWRITTEN_CHECK`) the record names in `checks`, like a refinement.
  */
 
 export interface PortabilityFinding {
-  /** Where in the schema, as a dotted path from the record's input or output. */
   readonly at: string;
-  /** What the export cannot carry. */
   readonly construct: string;
 }
 
-/** The construct name a refinement finding carries; `procedure.ts` matches it against the record's input `checks`. */
 export const REFINEMENT = '.refine/.superRefine (a TypeScript predicate the export drops)';
 
 export class SchemaNotPortableError extends Error {
@@ -60,10 +63,8 @@ const REFUSED_TYPES: Readonly<Partial<Record<z.core.$ZodTypes['_zod']['def']['ty
 export const jsonValueSchema = z.json();
 export type JsonValue = z.infer<typeof jsonValueSchema>;
 
-/** Regex features the JSON Schema dialect (ECMA-262) has and Rust's `regex` crate does not. */
 const NON_PORTABLE_REGEX = /\(\?<?[=!]|\\[1-9]|\\k</;
 
-/** Every zod schema is one of zod's own `$ZodTypes`; this lets the walk switch on the definition's `type`. */
 function known(schema: z.core.$ZodType): schema is z.core.$ZodTypes {
   return typeof schema._zod.def.type === 'string';
 }
@@ -73,12 +74,12 @@ interface Walk {
   readonly io: 'input' | 'output';
   readonly root: boolean;
   readonly out: PortabilityFinding[];
-  /** The `z.lazy` schemas the walk is inside: met again, it is recursion, which the export writes as a `$ref`. */
   readonly inside: ReadonlySet<z.core.$ZodType>;
 }
 
 function walk(schema: z.core.$ZodType, w: Walk): void {
   const next = (child: z.core.$ZodType, at: string, root = false) => walk(child, { ...w, at, root });
+  for (const construct of afterRewriteFindings(schema)) w.out.push({ at: w.at, construct });
   for (const check of schema._zod.def.checks ?? []) {
     const c = check._zod.def;
     if (c.check === 'custom') w.out.push({ at: w.at, construct: REFINEMENT });
@@ -98,8 +99,6 @@ function walk(schema: z.core.$ZodType, w: Walk): void {
   }
   switch (def.type) {
     case 'lazy':
-      // A forward reference or a recursive tree: the export writes the one it points to (a cycle as `$defs` and `$ref`),
-      // exactly, so the walk checks what it points to, once per cycle.
       if (!w.inside.has(schema)) walk(def.getter(), { ...w, inside: new Set([...w.inside, schema]) });
       return;
     case 'object': {
@@ -138,21 +137,197 @@ function walk(schema: z.core.$ZodType, w: Walk): void {
       next(w.io === 'input' ? def.in : def.out, w.at, w.root);
       return;
     default:
-      // string, number, int, boolean, null, literal, enum, never, template_literal: JSON Schema carries them whole.
       return;
   }
 }
 
-/** Every construct in `schema` the language-neutral export would erase or cannot express. Empty when it is portable. */
 export function portabilityFindings(schema: z.core.$ZodType, io: 'input' | 'output', label: string = io): PortabilityFinding[] {
   const out: PortabilityFinding[] = [];
   walk(schema, { at: label, io, root: true, out, inside: new Set() });
   return out;
 }
 
-/** JSON Schema (draft 2020-12) for `schema`, or `SchemaNotPortableError` naming every construct it would lose. */
 export function strictJsonSchema(label: string, schema: z.core.$ZodType, io: 'input' | 'output'): Record<string, unknown> {
   const findings = portabilityFindings(schema, io, label);
   if (findings.length > 0) throw new SchemaNotPortableError(label, findings);
-  return z.toJSONSchema(schema, { io, unrepresentable: 'throw' });
+  return exportJsonSchema(schema, io);
+}
+
+export function exportJsonSchema(schema: z.core.$ZodType, io: 'input' | 'output'): Record<string, unknown> {
+  return z.toJSONSchema(schema, {
+    io,
+    unrepresentable: 'throw',
+    override: (ctx) => {
+      const said = rewrittenJson(ctx.zodSchema);
+      if (said === undefined) return;
+      for (const key of Object.keys(ctx.jsonSchema)) Reflect.deleteProperty(ctx.jsonSchema, key);
+      Object.assign(ctx.jsonSchema, said);
+    },
+  });
+}
+
+type Check = NonNullable<z.core.$ZodTypeDef['checks']>[number];
+
+function setting(check: Check, key: string): unknown {
+  return Reflect.get(check._zod.def, key);
+}
+
+export const REWRITTEN_CHECK = 'a check on the rewritten text (.trim, .toLowerCase) JSON Schema cannot say; name it in checks';
+
+function stringChecks(schema: z.core.$ZodType): readonly Check[] {
+  return schema._zod.def.type === 'string' ? (schema._zod.def.checks ?? []) : [];
+}
+
+function rewriteOf(check: Check): 'trim' | 'case' | 'other' | undefined {
+  const tx: unknown = setting(check, 'tx');
+  if (check._zod.def.check !== 'overwrite' || typeof tx !== 'function') return undefined;
+  if (tx(' \t\n ﻿a B \r ') === 'a B') return 'trim';
+  const out: unknown = tx('aB');
+  return out === 'ab' || out === 'AB' ? 'case' : 'other';
+}
+
+function caseBlind(source: string): boolean {
+  const bare = source
+    .replace(/\\[pPuxck]/g, 'A')
+    .replace(/\\./g, '')
+    .replace(/A-Za-z|a-zA-Z|A-Fa-f|a-fA-F/g, '');
+  return !/[A-Za-z]/.test(bare);
+}
+
+function overTrimmed(source: string): string | undefined {
+  const head = source.startsWith('^');
+  const tail = source.endsWith('$') && !source.endsWith('\\$');
+  const inner = source.slice(head ? 1 : 0, tail ? -1 : undefined);
+  let depth = 0;
+  let inClass = false;
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i] ?? '';
+    if (/\s/.test(c)) return undefined;
+    if (c === '\\') {
+      if (/[sWDpPuxtnrfv0c]/.test(inner[i + 1] ?? '')) return undefined;
+      i++;
+      continue;
+    }
+    if (inClass) {
+      if (c === ']') inClass = false;
+      continue;
+    }
+    if (c === '[') {
+      if (inner[i + 1] === '^') return undefined;
+      inClass = true;
+    } else if (c === '.' || c === '^' || c === '$') return undefined;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === '|' && depth === 0 && (head || tail)) return undefined;
+  }
+  return `${head ? '^\\s*' : ''}(?:${inner})${tail ? '\\s*$' : ''}`;
+}
+
+function trimmedLength(min: number, max: number): string {
+  const ways: string[] = [];
+  if (min === 0) ways.push('');
+  if (min <= 1 && max >= 1) ways.push('\\S');
+  if (max >= 2) ways.push(`\\S[\\s\\S]{${Math.max(min - 2, 0)},${Number.isFinite(max) ? max - 2 : ''}}\\S`);
+  return `^\\s*(?:${ways.join('|')})\\s*$`;
+}
+
+interface Bounds {
+  min: number;
+  max: number;
+}
+
+const OPEN: Readonly<Bounds> = { min: 0, max: Number.POSITIVE_INFINITY };
+
+interface Rewritten {
+  readonly before: readonly Check[];
+  readonly sent: Bounds;
+  readonly trimmed: Bounds | undefined;
+  readonly patterns: readonly string[];
+  readonly unsaid: number;
+}
+
+function boundsOf(check: Check): Bounds | undefined {
+  const kind = check._zod.def.check;
+  const of = (key: string): number => {
+    const value = setting(check, key);
+    if (typeof value !== 'number') throw new Error(`zod ${kind} has no ${key}`);
+    return value;
+  };
+  if (kind === 'min_length') return { ...OPEN, min: of('minimum') };
+  if (kind === 'max_length') return { ...OPEN, max: of('maximum') };
+  if (kind === 'length_equals') return { min: of('length'), max: of('length') };
+  return undefined;
+}
+
+function patternOf(check: Check): string | undefined {
+  const pattern = setting(check, 'pattern');
+  return check._zod.def.check === 'string_format' && pattern instanceof RegExp && pattern.flags.replace(/[gyu]/g, '') === ''
+    ? pattern.source
+    : undefined;
+}
+
+const narrow = (a: Bounds, b: Bounds): Bounds => ({ min: Math.max(a.min, b.min), max: Math.min(a.max, b.max) });
+
+function rewritten(schema: z.core.$ZodType): Rewritten | undefined {
+  const checks = stringChecks(schema);
+  const first = checks.findIndex((c) => rewriteOf(c) !== undefined);
+  if (first < 0 || first === checks.length - 1) return undefined;
+  const seen = new Set<'trim' | 'case' | 'other'>();
+  let sent: Bounds = { ...OPEN };
+  let trimmed: Bounds | undefined;
+  const patterns: string[] = [];
+  let unsaid = 0;
+  for (const check of checks.slice(first)) {
+    const rewrite = rewriteOf(check);
+    if (rewrite !== undefined) {
+      seen.add(rewrite);
+      continue;
+    }
+    if (check._zod.def.check === 'custom') continue;
+    const bounds = boundsOf(check);
+    const pattern = bounds === undefined ? patternOf(check) : undefined;
+    const said =
+      seen.has('other') ||
+      (bounds === undefined && pattern === undefined) ||
+      (pattern !== undefined && seen.has('case') && !caseBlind(pattern))
+        ? undefined
+        : bounds !== undefined
+          ? bounds
+          : seen.has('trim') && pattern !== undefined
+            ? overTrimmed(pattern)
+            : pattern;
+    if (said === undefined) unsaid++;
+    else if (typeof said === 'string') patterns.push(said);
+    else if (seen.has('trim')) trimmed = narrow(trimmed ?? OPEN, said);
+    else sent = narrow(sent, said);
+  }
+  return { before: checks.slice(0, first), sent, trimmed, patterns, unsaid };
+}
+
+function afterRewriteFindings(schema: z.core.$ZodType): string[] {
+  return Array.from({ length: rewritten(schema)?.unsaid ?? 0 }, () => REWRITTEN_CHECK);
+}
+
+function rewrittenJson(schema: z.core.$ZodType): z.core.JSONSchema.BaseSchema | undefined {
+  const split = rewritten(schema);
+  if (split === undefined) return undefined;
+  const {
+    $schema: _dialect,
+    pattern,
+    allOf,
+    ...json
+  } = z.toJSONSchema(z.core.clone(schema, { ...schema._zod.def, checks: [...split.before] }), { unrepresentable: 'throw' });
+  const sent = narrow(split.sent, { min: json.minLength ?? 0, max: json.maxLength ?? Number.POSITIVE_INFINITY });
+  if (sent.min > 0) json.minLength = sent.min;
+  if (sent.max !== Number.POSITIVE_INFINITY) json.maxLength = sent.max;
+  const patterns = [
+    ...(pattern === undefined ? [] : [pattern]),
+    ...(allOf ?? []).flatMap((p) => (typeof p === 'object' && typeof p.pattern === 'string' ? [p.pattern] : [])),
+    ...(split.trimmed === undefined ? [] : [trimmedLength(split.trimmed.min, split.trimmed.max)]),
+    ...split.patterns,
+  ];
+  const [only, ...more] = patterns;
+  if (only !== undefined && more.length === 0) json.pattern = only;
+  else if (patterns.length > 1) json.allOf = patterns.map((p) => ({ pattern: p }));
+  return json;
 }

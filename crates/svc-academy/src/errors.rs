@@ -1,20 +1,8 @@
-//! The Academy's refusals and how each becomes a tRPC answer.
-//!
-//! Every code of `ACADEMY_ERROR_CODES` (`services/svc-academy/src/errors.ts`), with the tRPC code `toTrpcError`
-//! (`router.ts`) gives it and whether the answer carries the refusal's own message or the code's user copy
-//! (`user-copy.ts`), is one row of `door/errors_table.rs`, generated from the TypeScript's recorded answers. The other
-//! refusal types `toTrpcError` knows (owner decision, dual control, approval, ambassador pay and rate authority, prize
-//! pool) and a plain failure are [`Refusal`]'s other variants.
-//!
-//! A guarded call (`guard(...)` in the router) turns a refusal into its answer with [`Refusal::guarded`]; an unguarded
-//! one lets it reach tRPC as it is ([`Refusal::unguarded`]): a 500 with the refusal's own message and code.
-
 use service_kit::trpc::TrpcError;
 
 use crate::door::Send;
 use crate::door::errors_table::ERRORS;
 
-/// `new AcademyError(message, code)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AcademyError {
     pub message: String,
@@ -30,23 +18,20 @@ impl AcademyError {
     }
 }
 
-/// Everything a handler can refuse with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// `AcademyError`: one of the catalogue's codes.
     Academy(AcademyError),
-    /// `OwnerDecisionError`: a path that waits for the owner's choice (`owner.decision`).
     OwnerDecision(String),
-    /// `DualControlError`: a second operator is missing (`missing_operator`).
     DualControl(String),
-    /// `ActionApprovalConsumeError`: the approval is missing, unwired or could not be consumed.
-    Approval { message: String, code: String },
-    /// `AmbassadorPayRefuseError`, `AmbassadorRateAuthorityRefuseError`, `PrizePoolRefuseError`: 412 with their own
-    /// message and code.
-    Precondition { message: String, code: String },
-    /// A `TRPCError` thrown as it is.
+    Approval {
+        message: String,
+        code: String,
+    },
+    Precondition {
+        message: String,
+        code: String,
+    },
     Trpc(TrpcError),
-    /// Any other failure (a database error, a bug): its message and, when it has one, its code (a SQLSTATE).
     Internal {
         message: String,
         code: Option<String>,
@@ -59,7 +44,6 @@ impl From<AcademyError> for Refusal {
     }
 }
 
-/// `userCopy(code)`: the words a customer sees for a code.
 pub fn user_copy(code: &str) -> Option<&'static str> {
     ERRORS
         .iter()
@@ -67,12 +51,6 @@ pub fn user_copy(code: &str) -> Option<&'static str> {
         .map(|(_, _, _, copy)| *copy)
 }
 
-/// Whether `code` is one of `ACADEMY_ERROR_CODES`.
-pub fn is_code(code: &str) -> bool {
-    ERRORS.iter().any(|(c, ..)| *c == code)
-}
-
-/// The tRPC code a catalogue code is answered with.
 fn trpc_code(code: &str) -> Option<(&'static str, Send, &'static str)> {
     ERRORS
         .iter()
@@ -80,7 +58,6 @@ fn trpc_code(code: &str) -> Option<(&'static str, Send, &'static str)> {
         .map(|(_, trpc, send, copy)| (*trpc, *send, *copy))
 }
 
-/// `TRPCError`'s codes as `&'static str`, for a code read from the table.
 fn static_code(code: &str) -> &'static str {
     match code {
         "BAD_REQUEST" => "BAD_REQUEST",
@@ -95,7 +72,6 @@ fn static_code(code: &str) -> &'static str {
 }
 
 impl Refusal {
-    /// A database failure: a 500 that never shows its text to a guarded caller.
     pub fn db(message: impl Into<String>, sqlstate: Option<String>) -> Refusal {
         Refusal::Internal {
             message: message.into(),
@@ -103,7 +79,6 @@ impl Refusal {
         }
     }
 
-    /// `toTrpcError(err)`: what a guarded call answers.
     pub fn guarded(&self) -> TrpcError {
         match self {
             Refusal::Trpc(e) => e.clone(),
@@ -144,8 +119,6 @@ impl Refusal {
         }
     }
 
-    /// What tRPC makes of the refusal thrown with no guard: a `TRPCError` as it is, anything else a 500 with its own
-    /// message and code.
     pub fn unguarded(&self) -> TrpcError {
         let (message, code) = match self {
             Refusal::Trpc(e) => return e.clone(),

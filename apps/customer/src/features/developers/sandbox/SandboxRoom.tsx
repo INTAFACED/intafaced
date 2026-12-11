@@ -10,11 +10,9 @@ import { fundSandbox, readSandbox, readSandboxBalance, resetSandbox } from './sa
 import { Failure, Loading } from './kit-parts';
 import { BaseUrl, Refused, type Refusal, type T } from './sandbox-parts';
 
-/** Revoked, past its end date (the door refuses it as expired), or active. */
 const keyState = (key: SandboxDetail['keys'][number], now = Date.now()) =>
   key.revoked ? 'stateRevoked' : key.expiresAt !== null && Date.parse(key.expiresAt) <= now ? 'stateExpired' : 'stateActive';
 
-/** A table in the kit's look, named as a region so a reader (and a test) finds it by its name. */
 function Grid({ headers, children, label }: { headers: readonly string[]; children: ReactNode; label: string }) {
   return (
     <div tabIndex={0} role="region" aria-label={label}>
@@ -34,13 +32,11 @@ function Grid({ headers, children, label }: { headers: readonly string[]; childr
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['sandbox-funds', 'fundsHeading'],
   ['sandbox-keys', 'keysHeading'],
 ] as const;
 
-/** The room on its settings template; the way back to every sandbox stays in its index whatever its state. */
 function SandboxShell({
   title,
   description,
@@ -89,20 +85,14 @@ function SandboxShell({
   );
 }
 
-/**
- * The sandbox's TEST funds, from the pay service's sandbox store: the balance, what each Fund adds and the resets used
- * today (each "not set" while the owner's setting is blank), Fund and Reset. Every figure is TEST and never real money.
- */
 function Funds({ sandboxId, t }: { sandboxId: string; t: T }) {
   const { api, userId } = useSession();
   const { resource, reload } = useResource(
     (signal) => readSandboxBalance(api, sandboxId, signal),
     `developer-sandbox-balance:${userId ?? 'out'}:${sandboxId}`,
   );
-  // The balance a press answered, for this sandbox only; a refusal drops it and reads again.
   const [answered, setAnswered] = useState<SandboxBalance | null>(null);
   const latest = answered?.sandboxId === sandboxId ? answered : null;
-  // While a refusal's re-read is under way, the figures last shown stay on screen.
   const [shown, setShown] = useState<SandboxBalance | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ kind: 'done'; text: string } | { kind: 'refused'; failure: Refusal } | null>(null);
@@ -218,7 +208,6 @@ function SandboxSections({ detail, t }: { detail: SandboxDetail; t: T }) {
   );
 }
 
-/** One sandbox's read, shared by its room and its new-key page. */
 export function useSandbox(id: string) {
   const { api, userId } = useSession();
   return useResource(
@@ -227,8 +216,6 @@ export function useSandbox(id: string) {
   );
 }
 
-/** /developers/sandbox/<id>: one sandbox, its address, its TEST funds and its keys, on the settings template. */
-/** No sandbox at this address: an id the door doesn't know, or one that isn't this person's. */
 export function SandboxNotFound() {
   const { t } = sandboxCopy.useCopy();
   return (
@@ -265,7 +252,6 @@ export function SandboxPage({ id }: { id: string }) {
   }
   if (resource.status === 'failed') {
     if (resource.failure.code === 'identity.sandbox_not_found') return <SandboxNotFound />;
-    // Refused, the room keeps its heading and its way back.
     return <SandboxShell title={t('title')} state={{ kind: 'ready' }} sections={<Failure result={resource.failure} retry={reload} />} />;
   }
   const detail = resource.status === 'ready' ? resource.data : null;

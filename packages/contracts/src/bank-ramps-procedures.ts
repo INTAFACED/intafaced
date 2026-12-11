@@ -3,12 +3,8 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { destinationViewOutput, rampProgrammeOutput, amountString, onrampOutput, offrampOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `ramps.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** What this deployment's ramp programme is — including that it is not one. */
 export const BANK_RAMPS_PROGRAMME = defineProcedure({
   ...base,
   name: 'bank.ramps.programme',
@@ -21,11 +17,6 @@ export const BANK_RAMPS_PROGRAMME = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Fiat settle probe. Refuses with a typed code when no svc-pay adapter can
- * settle fiat (empty / sandbox / absent). Does not invent FX. Live partner
- * rails remain Class X — this door never claims simulated: false.
- */
 export const BANK_RAMPS_FIAT_SETTLE = defineProcedure({
   ...base,
   name: 'bank.ramps.fiatSettle',
@@ -57,10 +48,6 @@ export const BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK = defineProcedure({
   ],
 });
 
-/**
- * The assets an address may be saved for, each with the networks it is sent on: svc-ledger's registry, filtered
- * to active assets that allow withdrawals. An empty list is the honest answer while nothing is published.
- */
 export const BANK_RAMPS_DESTINATIONS_NETWORKS = defineProcedure({
   ...base,
   name: 'bank.ramps.destinations.networks',
@@ -94,13 +81,6 @@ export const BANK_RAMPS_DESTINATIONS_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Whether money may be sent to one saved address now (W-withdraw-09), or what stands in the way first: the owner's
- * security lock (`locked`, with `lockUnlocksAt` once an unlock is asked for), an entry not held as active
- * (`blocked`), a new address not approved yet (`approval_pending`, with `approvalLinkExpiresAt` while an emailed link
- * works), no published cooling-off (`cooling_unset`) or a cooling-off still running (`cooling`, with
- * `coolingOffEndsAt`). Read-only (`bank:read`); the send path applies the same rules and refuses on its own.
- */
 export const BANK_RAMPS_DESTINATIONS_READINESS = defineProcedure({
   ...base,
   name: 'bank.ramps.destinations.readiness',
@@ -193,13 +173,6 @@ export const BANK_RAMPS_DESTINATIONS_OWNERSHIP_VERIFY = defineProcedure({
   ],
 });
 
-/**
- * Check an address before the confirmation step, with the rules `save` applies: `address` is `checksum_mismatch`
- * when its mixed case does not match its EIP-55 checksum (a changed character), and `lookalike` names the saved
- * entry it shows like but is not (address poisoning). With a `network`, `fraudListed` says whether the owner's fraud list
- * holds the address on that network or on every network (W-withdraw-03); without one it is false and unasked. Read-only
- * (`bank:read`); `save` enforces all three again.
- */
 export const BANK_RAMPS_DESTINATIONS_CHECK = defineProcedure({
   ...base,
   name: 'bank.ramps.destinations.check',
@@ -221,18 +194,6 @@ export const BANK_RAMPS_DESTINATIONS_CHECK = defineProcedure({
   ],
 });
 
-/**
- * Save an address-book entry. `trade:withdraw` (the step-up scope), like removing one: a leaked key or a
- * stolen access token must not be able to add the address that money is then sent to. The same
- * (asset, network, address, tag) again returns the stored entry. The label is unique per customer, and the
- * number of entries is the owner's `BANK_ADDRESS_BOOK_CAP` (blank refuses `bank.address_book_cap_unset`). The
- * network must be one svc-ledger's registry lists for the asset now (`bank.withdraw_network_unsupported`),
- * checked first: once an asset or network is delisted, saving that entry again refuses even if it is stored.
- * A mixed-case address must match its checksum (`bank.address_checksum_mismatch`), and an address that shows like
- * a saved one but is not refuses `bank.address_lookalike` unless `confirmLookalike` is true (the customer checked).
- * An address on the owner's fraud list for that network or every network refuses `bank.destination_fraud_listed`
- * before anything is stored (W-withdraw-03).
- */
 export const BANK_RAMPS_DESTINATIONS_SAVE = defineProcedure({
   ...base,
   name: 'bank.ramps.destinations.save',
@@ -257,7 +218,6 @@ export const BANK_RAMPS_DESTINATIONS_SAVE = defineProcedure({
   ],
 });
 
-/** Remove, with the same step-up scope as saving. A withdrawal that already copied the address is not touched. */
 export const BANK_RAMPS_DESTINATIONS_REMOVE = defineProcedure({
   ...base,
   name: 'bank.ramps.destinations.remove',
@@ -304,10 +264,6 @@ export const BANK_RAMPS_ONRAMPS = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional so omit reaches `bank.onramps_list_limit_unset`
-       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-       */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),
@@ -327,16 +283,84 @@ export const BANK_RAMPS_OFFRAMPS = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional so omit reaches `bank.offramps_list_limit_unset`
-       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-       */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),
   output: z.array(offrampOutput),
   samples: [
     { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+const partnerSendAsk = {
+  assetId: assetIdSchema.trim().min(1).max(16),
+  networkId: z.string().trim().min(1).max(32),
+  address: z.string().trim().min(1).max(128),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,18})?$/),
+};
+const SEND_SAMPLE = { assetId: 'USDT', networkId: 'base', address: '0x00000000000000000000000000000000000000aa', amount: '25' };
+
+export const BANK_RAMPS_PARTNER_SEND_QUOTE = defineProcedure({
+  ...base,
+  name: 'bank.ramps.partnerSend.quote',
+  kind: 'query',
+  path: 'ramps.partnerSend.quote',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  refusals: {},
+  input: z.object(partnerSendAsk).strict(),
+  output: z.object({
+    assetId: assetIdSchema,
+    networkId: z.string(),
+    networkLabel: z.string(),
+    address: z.string(),
+    amount: amountString,
+    fee: amountString.nullable(),
+    total: amountString.nullable(),
+    arrives: amountString,
+    withdrawable: amountString,
+    heldAt: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: SEND_SAMPLE },
+    { verdict: 'refuse', input: { ...SEND_SAMPLE, amount: '-1' } },
+  ],
+});
+
+export const BANK_RAMPS_PARTNER_SEND_START = defineProcedure({
+  ...base,
+  name: 'bank.ramps.partnerSend.start',
+  kind: 'mutation',
+  path: 'ramps.partnerSend.start',
+  access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
+  refusals: {},
+  input: z
+    .object({
+      requestId: z.guid(),
+      ...partnerSendAsk,
+      fee: z
+        .string()
+        .trim()
+        .regex(/^\d+(\.\d{1,18})?$/),
+    })
+    .strict(),
+  output: z.object({
+    requestId: z.string(),
+    moveId: z.string(),
+    status: z.literal('sent'),
+    assetId: assetIdSchema,
+    networkId: z.string(),
+    address: z.string(),
+    amount: amountString,
+    fee: amountString,
+    heldAt: z.string(),
+    sentAt: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', ...SEND_SAMPLE, fee: '1' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

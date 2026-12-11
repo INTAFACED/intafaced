@@ -1,8 +1,6 @@
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { PlainRefusal, RegistryKind, RegistryPreview } from './registry-model';
 
-/** Browser hop to `/api/merchants/registries`. The CSRF nonce is fetched per call; no token is ever stored. */
-
 export type RefusalView = PlainRefusal & { readonly code: string | null; readonly requestId: string | null };
 
 export interface ApprovalView {
@@ -27,8 +25,8 @@ export type RegistryReply =
 
 const UNREACHABLE: RefusalView = {
   title: 'Could not reach the console',
-  body: 'The request did not get through, so nothing was changed.',
-  next: 'Check your connection and try again.',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again.',
   code: null,
   requestId: null,
 };
@@ -67,7 +65,6 @@ export async function postRegistry(request: RegistryRequest, signal?: AbortSigna
     if (body && body.ok === true) return body as RegistryReply;
     if (body && body.ok === false && body.refusal) return body as RegistryReply;
     if (body && typeof body.code === 'string') {
-      // A gate refusal from the console itself (`admin.session_*`, `admin.founder_required`, ...).
       return {
         ok: false,
         refusal: {

@@ -12,27 +12,12 @@ import { CustodyTxError } from './errors.js';
 import type { ConfirmationRequestView, CustodyTxState, TimelineEntry, TxDetail, TxItem, TxListInput } from './schemas.js';
 import { CUSTODY_TX_STATES } from './schemas.js';
 
-/**
- * Custody transaction history, lifecycle, reason catalog and confirmation policy (W-custody-ops-11).
- *
- * A custody transaction is a row of `pay.withdrawals`; nothing here keeps a second copy or a balance. The lifecycle is
- * that row's status in the custody vocabulary, with a travel-rule outcome shown as the sub-status that blocks it. The
- * chain is a port this process may not have: block height and hash come from a `TxChainReader`, and with none the
- * answer is `unwired` (`rail.crypto`), never a guess. `PENDING_SIGNATURE` and `SIGNED` exist in the vocabulary but no
- * stored signal says a withdrawal is in them yet, so a row is never put there.
- *
- * Confirmation policy: the network default is the registry's count (blank stays blank). An override is a request with a
- * reason, approved by someone other than the requester; one below the default also carries an expiry; zero is allowed only
- * for one transaction whose destination is one of our own custody wallets. An override applies to custody only. A customer
- * credit always uses `creditConfirmations`, which reads the registry and nothing else.
- */
 export interface ChainTxInfo {
   readonly blockHeight: number;
   readonly blockHash: string;
   readonly confirmations: number;
 }
 
-/** Reads a transaction from the chain. Returns null when the chain does not know the hash. */
 export interface TxChainReader {
   lookup(txHash: string): Promise<ChainTxInfo | null>;
 }
@@ -40,7 +25,6 @@ export interface TxChainReader {
 export interface CustodyTxServiceDeps {
   readonly sql: Sql;
   readonly chain?: TxChainReader;
-  /** The clock for expiry and overdue checks. Defaults to the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -63,7 +47,6 @@ const STATE_OF: Record<WithdrawalStatus, CustodyTxState> = {
   needs_review: 'NEEDS_REVIEW',
 };
 
-/** The custody lifecycle state of a withdrawal status and its latest travel-rule status (null when it has none). */
 export function custodyState(status: WithdrawalStatus, travelStatus: string | null): CustodyTxState {
   if (!TERMINAL.has(status) && travelStatus !== null) {
     if (BLOCKING_TRAVEL.has(travelStatus)) return 'BLOCKED';
@@ -83,7 +66,6 @@ interface TxRow {
   rail_ref: string | null;
   failure_code: string | null;
   status: string;
-  /** The current attempt's journal outcome, the one expression every withdrawal read selects (`shownStatus`). */
   journal: DispatchJournal;
   created_at: string;
   updated_at: string;
@@ -124,8 +106,6 @@ export class CustodyTxService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── history ────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async timeouts(): Promise<Map<string, number>> {
     const rows = await this.sql<Array<{ state: string; seconds: number }>>`
       SELECT DISTINCT ON (state) state, seconds FROM pay.custody_lifecycle_timeout_events ORDER BY state, seq DESC`;
@@ -154,7 +134,6 @@ export class CustodyTxService {
         state === 'BLOCKED' && r.tr_status !== null && r.tr_rule_seq !== null && r.tr_actor !== null
           ? { source: 'travel_rule', status: r.tr_status, ruleSeq: Number(r.tr_rule_seq), decidedBy: r.tr_actor }
           : null,
-      // Not overdue once the transaction is in a final state: a finished transaction waits on nothing.
       timeout: seconds === undefined ? null : { seconds, overdue: !TERMINAL.has(status) && age > seconds },
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -163,7 +142,6 @@ export class CustodyTxService {
 
   private reasonFor(status: WithdrawalStatus, state: CustodyTxState, r: TxRow): FailureReason | null {
     if (state === 'BLOCKED' && r.tr_status) return failureReason(`travel_rule.${r.tr_status}`);
-    // Only a failed or cancelled row has a stored failure code that is the reason; a held row's code is not one.
     if (status === 'failed' || status === 'canceled') return failureReason(r.failure_code);
     return null;
   }
@@ -186,7 +164,6 @@ export class CustodyTxService {
   }
 
   async list(input: TxListInput): Promise<{ items: TxItem[]; next: string | null }> {
-    // The same split the page draws (`shownStatus`): a held row is matched by its current attempt's journal outcome.
     const shown = input.status ? shownFilterFor(input.status) : null;
     const stored = shown?.stored ?? null;
     const journal = shown?.journal ?? null;
@@ -280,8 +257,6 @@ export class CustodyTxService {
     return entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }
 
-  // ── reason catalog and lifecycle timeouts ─────────────────────────────────────────────────────────────────────
-
   reasons(): FailureReason[] {
     return listFailureReasons();
   }
@@ -307,8 +282,6 @@ export class CustodyTxService {
     return all.find((t) => t.state === input.state)!;
   }
 
-  // ── confirmation policy ────────────────────────────────────────────────────────────────────────────────────
-
   private async registryDefault(networkId: string): Promise<number | null> {
     const [row] = await this.sql<Array<{ confirmations_required: number | null }>>`
       SELECT confirmations_required FROM pay.network_registry WHERE network_id = ${networkId}`;
@@ -316,7 +289,6 @@ export class CustodyTxService {
     return row.confirmations_required;
   }
 
-  /** The count a customer credit waits for: the registry's published count and nothing else. Overrides never apply. */
   async creditConfirmations(networkId: string): Promise<number> {
     const value = await this.registryDefault(networkId);
     if (value === null) throw new CustodyTxError('confirmation.default_unset', `${networkId} has no published confirmation count`);

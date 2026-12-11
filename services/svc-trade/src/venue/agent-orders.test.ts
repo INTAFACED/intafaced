@@ -19,9 +19,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-// J-agents-21 #6 #7 #10 at the service (piece 1: the assistant's trade path), against the TEST venue simulator over
-// loopback HTTP. Every figure is TEST. The person's wallet is a fixed TEST key; the assistant is an API-key principal.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111e1';
 const OTHER_USER = '11111111-1111-4111-8111-1111111111e2';
@@ -45,7 +42,6 @@ async function sign(prepared: PreparedVenueAction) {
   return { digest: prepared.digest, signature, signedBy: owner };
 }
 
-// Bounds wide enough that the person's cap (200) decides; the bound's own refusal is checked with its own values below.
 const VALUES = parseAgentAccountValues({
   TRADE_AGENT_ACCOUNT_CEILING: '500',
   TRADE_AGENT_ACCOUNT_ASSET: 'USDC',
@@ -71,7 +67,6 @@ async function refusedAs(promise: Promise<unknown>): Promise<AgentAccountError> 
   throw new Error('expected an AgentAccountError');
 }
 
-/** Identity's read of a person's key: a table of keys by owner. */
 function keyTable() {
   const keys = new Map<string, { userId: string; read: Extract<AgentKeyRead, { state: 'found' }> }>();
   let down = false;
@@ -123,7 +118,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   let keys: ReturnType<typeof keyTable>;
   let stepUps: StepUpCheckRequest[];
   let freeze: MemoryFreezeRead;
-  /** What the next submit to the venue does: send normally, send then lose the answer, or lose it before sending. */
   let submitFault: 'none' | 'lost_after_send' | 'lost_before_send' = 'none';
 
   function build(values = VALUES) {
@@ -139,7 +133,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     door = new UserVenueDoor({
       connect: async () => {
         const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
-        // A crash between the signature and the venue's answer, planted at the venue's edge.
         return new Proxy(venue, {
           get(target, prop, receiver) {
             if (prop === 'submit') {
@@ -163,8 +156,8 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       store: actions,
       stepUp,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      // Set so perpetual market opens are allowed under the slippage cap rule (J-derivatives-02 #5).
       slippageCapBps: 50,
+      closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       now: () => new Date(),
     });
@@ -193,7 +186,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     sim.deposit(main(), 'USDC', a('1000'), `deposit:test:agent-orders:top-up:${topUps}`);
   });
 
-  /** An open agent account (cap 200, funded 150) and an agent key with trade scopes connected to it. */
   async function connected(values = VALUES) {
     if (values !== VALUES) build(values);
     let v: AgentAccountView = await accounts.create(person, {
@@ -222,8 +214,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     price,
     timeInForce: 'IOC',
   });
-
-  // ── #6: connecting the assistant ──────────────────────────────────────────────────────────────────────────────
 
   describe('#6 connect', () => {
     async function openAccount() {
@@ -254,7 +244,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
           requestId: `venue.agentConnect:${keyId}`,
         }),
       ]);
-      // The same again is the same connection; no second step-up.
       expect(await orders.connect(person, v.accountId, { keyId })).toMatchObject({ keyId, accountId: v.accountId });
       expect(stepUps.length).toBe(before + 1);
       expect(await orders.connections(person)).toHaveLength(1);
@@ -308,7 +297,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       );
     });
 
-    // ── #19: the key's end date against the venue's longest agent permission ──
     const DAY = 86_400_000;
     it("#19: a key ending later than the venue's longest agent permission is refused naming it, before step-up; a valid one shows its end date", async () => {
       const v = await openAccount();
@@ -367,8 +355,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     });
   });
 
-  // ── #7 #10: the assistant's orders ────────────────────────────────────────────────────────────────────────────
-
   it('#7: a buy fills on the agent sub-account as the venue reports it; the main account is unchanged; origin agent:<keyId>', async () => {
     const { keyId, sub } = await connected();
     const mainUsdc = await total(main(), 'USDC');
@@ -382,7 +368,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       replayed: false,
       test: true,
     });
-    // The fill, as the venue reports it: 0.001 BTC less the venue's own fee, on the sub-account.
     const btc = await total(sub, 'BTC');
     expect(btc).toBeGreaterThan(a('0'));
     expect(btc).toBeLessThanOrEqual(a('0.001'));
@@ -390,7 +375,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     expect(await total(sub, 'USDC')).toBeLessThan(a('150'));
     expect(await total(main(), 'USDC')).toBe(mainUsdc);
     expect(await total(main(), 'BTC')).toBe(mainBtc);
-    // The person's own order list shows it, tagged by its origin.
     const listed = await door.orderByKey(person, agentOrderKey(keyId, 'buy-1'));
     expect(listed).toMatchObject({ state: 'accepted', origin: `agent:${keyId}` });
   });
@@ -400,7 +384,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     const loose = uuid('beef');
     const e = await refusedAs(orders.place(assistant(loose), buy('x-1', '0.001')));
     expect([e.code, e.status]).toEqual(['agents.key_not_connected', 403]);
-    // Another person's API key naming this person's connected key id is not connected for them.
     const { keyId } = await connected();
     expect((await refusedAs(orders.place(assistant(keyId, OTHER_USER), buy('x-2', '0.001')))).code).toBe('agents.key_not_connected');
     expect((await refusedAs(orders.place(person, buy('x-3', '0.001')))).code).toBe('agents.order_needs_agent_key');
@@ -417,7 +400,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   it('an order past the cap refuses agents.order_cap_exceeded before the agent key signs; the venue never sees it', async () => {
     const { keyId, sub } = await connected();
     const before = (await sim.openOrders(sub)).value.length;
-    const e = await refusedAs(orders.place(assistant(keyId), buy('big-1', '0.005'))); // ~300 USDC on a cap of 200
+    const e = await refusedAs(orders.place(assistant(keyId), buy('big-1', '0.005')));
     expect([e.code, e.status]).toEqual(['agents.order_cap_exceeded', 422]);
     const stored = await door.stored(assistant(keyId), agentOrderKey(keyId, 'big-1'));
     expect(stored?.signature ?? null).toBeNull();
@@ -433,7 +416,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   it("#10: an order costing more than the account holds is the venue's refusal, named; nothing open; main never drawn", async () => {
     const { keyId, sub } = await connected();
     const mainUsdc = await total(main(), 'USDC');
-    // ~180 USDC: inside the cap of 200, more than the 150 the sub-account holds. A resting (GTC) bid below the book.
     let refusal: AgentVenueRefusal | null = null;
     try {
       await orders.place(assistant(keyId), { ...buy('poor-1', '0.003', '59900'), timeInForce: 'GTC' });
@@ -473,7 +455,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     expect(again).toMatchObject({ state: 'accepted', replayed: true });
     expect(again.order?.venueClientOrderId).toBe(signed!.prepared.venueClientOrderId);
     expect((await sim.openOrders(sub)).value.filter((o) => o.venueClientOrderId === signed!.prepared.venueClientOrderId)).toHaveLength(1);
-    // The signature was never made again: the stored bytes are the first ones.
     expect((await door.stored(person, agentOrderKey(keyId, 'crash-1')))?.signature).toEqual(signed!.signature);
   });
 
@@ -498,9 +479,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     );
   });
 
-  // ── #8: a perpetual, isolated on the agent account ──────────────────────────────────────────────────────────────
-
-  /** The person's own wallet approves our builder fee on the agent sub-account, once, as on any account they trade. */
   async function builderApproved(sub: UserVenueAccount) {
     const prepared = await door.prepare(person, {
       owner,
@@ -530,7 +508,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     const mainBefore = { usdc: await total(main(), 'USDC'), positions: (await sim.positions(main())).value };
     const view = await orders.place(assistant(keyId), perp('perp-1', '0.001'));
     expect(view).toMatchObject({ state: 'accepted', origin: `agent:${keyId}`, account: { owner, subAccount: sub.subAccount } });
-    // The agent key set the market isolated at 1x on the sub-account first, under its own business key.
     expect((await sim.leverage(sub, 'BTC-PERP')).value).toMatchObject({ leverageBps: 10_000, marginMode: 'isolated' });
     const lev = await door.stored(person, agentLeverageKey(keyId, 'perp-1'));
     expect(lev?.prepared.intent).toMatchObject({
@@ -541,13 +518,11 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     });
     expect(lev?.prepared.account).toEqual(sub);
     expect(lev?.prepared.signer).toEqual({ role: 'agent', address: account.agentAddress });
-    // One long position on the sub-account, its margin the venue's, out of the sub-account's 150.
     const positions = (await sim.positions(sub)).value;
     expect(positions).toHaveLength(1);
     expect(positions[0]).toMatchObject({ symbol: 'BTC-PERP', side: 'long', size: a('0.001'), leverageBps: 10_000 });
     expect(positions[0]!.margin).toBeGreaterThan(a('0'));
     expect(await total(sub, 'USDC')).toBeLessThan(a('150'));
-    // The main venue account is untouched.
     expect(await total(main(), 'USDC')).toBe(mainBefore.usdc);
     expect((await sim.positions(main())).value).toEqual(mainBefore.positions);
   });
@@ -595,16 +570,13 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       orders: (await sim.openOrders(sub)).value,
       positions: (await sim.positions(sub)).value,
     };
-    // 0.001 × 60100 = 60.1 USDC, above the per-order cap of 50 (and inside the cap of 200 and the owner's bound).
     const size = await refusedAs(orders.place(assistant(keyId), buy('size-1', '0.001')));
     expect([size.code, size.status]).toEqual(['agents.order_size_cap_exceeded', 422]);
     expect(size.detail).toEqual({ cap: '50', notional: '60.1' });
     expect(size.message).toContain('50 USDC');
-    // 3x on a perp, above the leverage cap of 2x, on an order inside the per-order cap.
     const lev = await refusedAs(orders.place(assistant(keyId), perp('lev-1', '0.0005', { leverage: '3' })));
     expect([lev.code, lev.status]).toEqual(['agents.leverage_cap_exceeded', 422]);
     expect(lev.detail).toEqual({ cap: '2', leverage: '3' });
-    // Before anything is signed: no order and no leverage setting stored or sent; the venue shows nothing new.
     for (const k of [agentOrderKey(keyId, 'size-1'), agentOrderKey(keyId, 'lev-1'), agentLeverageKey(keyId, 'lev-1')]) {
       expect(await door.stored(person, k), k).toBeNull();
     }
@@ -614,7 +586,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       orders: (await sim.openOrders(sub)).value,
       positions: (await sim.positions(sub)).value,
     }).toEqual(before);
-    // At the caps, the same orders go through.
     expect((await orders.place(assistant(keyId), buy('size-2', '0.0008'))).state).toBe('accepted');
     expect((await orders.place(assistant(keyId), perp('lev-2', '0.0005', { leverage: '2' }))).state).toBe('accepted');
   });
@@ -624,9 +595,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     const { keyId, sub, account } = await connected(values);
     await builderApproved(sub);
     await accounts.setLimits(person, account.accountId, { maxLeverage: '2', maxDailyLoss: '0.03' });
-    // Opens 0.0008 long at 2x: its taker fee (~0.02 USDC) is under the cap, so the close goes on.
     expect((await orders.place(assistant(keyId), perp('dl-open', '0.0008', { leverage: '2' }))).state).toBe('accepted');
-    // Closes half across the spread: a realised loss and a second fee take the day's loss past 0.03.
     expect(
       (
         await orders.place(assistant(keyId), {
@@ -638,7 +607,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     const since = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
     const fills = (await sim.fills(sub, since)).value;
     expect(fills).toHaveLength(2);
-    const loss = dailyLossOf(fills, 'USDC');
+    const loss = dailyLossOf(fills, 'USDC') ?? expect.unreachable('every fee today is in USDC, so the loss is counted');
     expect(loss).toBeGreaterThanOrEqual(a('0.03'));
     const before = {
       sub: (await sim.balances(sub)).value,
@@ -647,7 +616,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     };
     expect(before.positions).toEqual([expect.objectContaining({ symbol: 'BTC-PERP', side: 'long', size: a('0.0004') })]);
 
-    // The next order, any order: refused naming the cap and the day's loss, before anything is stored or signed.
     for (const [id, order] of [
       ['dl-next', perp('dl-next', '0.0001', { leverage: '2' })],
       ['dl-spot', buy('dl-spot', '0.0001')],
@@ -660,14 +628,12 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect(await door.stored(person, agentOrderKey(keyId, id))).toBeNull();
       expect(await door.stored(person, agentLeverageKey(keyId, id))).toBeNull();
     }
-    // Open positions untouched: nothing closed, cancelled or moved on the venue.
     expect({
       sub: (await sim.balances(sub)).value,
       orders: (await sim.openOrders(sub)).value,
       positions: (await sim.positions(sub)).value,
     }).toEqual(before);
 
-    // A new UTC day starts from no loss: the same account's assistant may order again.
     const tomorrow = new Date(since.getTime() + 86_400_000 + 60_000);
     const nextDay = new AgentOrders({
       door,
@@ -683,7 +649,8 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   });
 
   it("#18: the day's loss is realised results less every fee, a base-asset fee valued at its fill price; a gain is no loss", () => {
-    const fill = (realisedPnl: string | null, fee: string, feeAsset = 'USDC', price = '60000') => ({
+    const fill = (realisedPnl: string | null, fee: string, feeAsset = 'USDC', price = '60000', symbol = 'BTC-USDC') => ({
+      symbol,
       price: a(price),
       venueFee: a(fee),
       builderFee: a('0'),
@@ -693,9 +660,10 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     expect(dailyLossOf([], 'USDC')).toBe(a('0'));
     expect(dailyLossOf([fill(null, '0.02'), fill('-0.01', '0.01')], 'USDC')).toBe(a('0.04'));
     expect(dailyLossOf([fill('5', '0.02')], 'USDC')).toBe(a('0'));
-    // 0.000001 BTC of fee at 60000 is 0.06 USDC.
     expect(dailyLossOf([fill(null, '0.000001', 'BTC')], 'USDC')).toBe(a('0.06'));
     expect(dailyLossOf([{ ...fill('-1', '0'), builderFee: a('0.5') }], 'USDC')).toBe(a('1.5'));
+    expect(dailyLossOf([fill(null, '0.5', 'USDT', '60000', 'BTC-USDT')], 'USDC')).toBeNull();
+    expect(dailyLossOf([fill('-1', '0.02'), fill(null, '0.5', 'USDT', '60000', 'BTC-USDT')], 'USDC')).toBeNull();
   });
 
   it("#10: a perp needing more margin than the account holds is the venue's refusal, named; nothing locked; main never drawn", async () => {
@@ -703,7 +671,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     await builderApproved(sub);
     await orders.place(assistant(keyId), perp('perp-m1', '0.001'));
     const before = { sub: (await sim.balances(sub)).value, main: await total(main(), 'USDC'), positions: (await sim.positions(sub)).value };
-    // ~96 USDC of margin at 1x: inside the cap of 200 with the open position (~60), more than the ~90 the sub-account has free.
     let refusal: AgentVenueRefusal | null = null;
     try {
       await orders.place(assistant(keyId), perp('perp-m2', '0.0016'));
@@ -719,10 +686,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     expect(await total(main(), 'USDC')).toBe(before.main);
   });
 
-  // ── #12: the person revokes the assistant ───────────────────────────────────────────────────────────────────
-
   describe('#12 revoke', () => {
-    /** A connected assistant with one filled buy (a holding) and one buy resting below the book. */
     async function withResting() {
       const c = await connected();
       await orders.place(assistant(c.keyId), buy('held-1', '0.0005'));
@@ -744,7 +708,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
           state: 'cancelled',
         },
       ]);
-      // Cancelled on the venue; the holding stays, and the venue still lists the agent until the wallet signs.
       expect((await sim.openOrders(sub)).value).toEqual([]);
       expect((await sim.orderByClientId(sub, resting.order!.venueClientOrderId!)).value?.status).toBe('canceled');
       expect(await total(sub, 'BTC')).toBe(btc);
@@ -753,16 +716,27 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect(view.next!.prepared.intent).toEqual({ kind: 'revoke_agent', agentAddress: account.agentAddress });
       expect(view.next!.prepared.signer).toEqual({ role: 'owner', address: owner });
       expect(view.next!.prepared.account.subAccount).toBe(sub.subAccount);
-      // From here the key places nothing, and the person's list of connections is empty.
       expect((await refusedAs(orders.place(assistant(keyId), buy('after-1', '0.0001')))).code).toBe('agents.key_not_connected');
       expect(await orders.connections(person)).toEqual([]);
 
-      // The wallet signs the venue's revoke: the venue no longer lists the agent, and nothing is left to sign.
       const done = await orders.revoke(person, keyId, { actionKey: view.next!.actionKey, signature: await sign(view.next!.prepared) });
       expect(done.agent.onVenue).toBe(false);
       expect(done.next).toBeNull();
       expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).not.toContain(account.agentAddress);
       expect(await total(sub, 'BTC')).toBe(btc);
+    });
+
+    // Catches: a revoke the wallet has not signed dropping out of every read once its connection ends, so a reload loses the only way to finish it; types miss it, the connection list is right to be empty.
+    it('a revoke the wallet has not signed stays listed after the connection ends, until the venue takes it (#14870)', async () => {
+      const { keyId, account } = await withResting();
+      expect(await orders.revokesWaiting(person)).toEqual([]);
+      const view = await orders.revoke(person, keyId);
+      expect(await orders.connections(person)).toEqual([]);
+      expect(await orders.revokesWaiting(person)).toEqual([{ keyId, accountId: account.accountId }]);
+      const again = await orders.revoke(person, keyId);
+      expect(again.next?.prepared.digest).toBe(view.next?.prepared.digest);
+      await orders.revoke(person, keyId, { actionKey: again.next!.actionKey, signature: await sign(again.next!.prepared) });
+      expect(await orders.revokesWaiting(person)).toEqual([]);
     });
 
     it('a repeat sends nothing new: the same cancel, the same stored revoke, never a second signature', async () => {
@@ -808,18 +782,113 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     });
 
     it('once revoked, another key on the same account places nothing and no key can be connected to it', async () => {
-      const { keyId, account } = await withResting();
+      const { keyId, sub, account } = await withResting();
       const second = uuid('beef');
       keys.add(second, USER, 'agent', ['trade:read', 'trade:write']);
       await orders.connect(person, account.accountId, { keyId: second, stepUpApprovalId: 'ok' });
-      await orders.revoke(person, keyId);
+      const view = await orders.revoke(person, keyId);
+      expect(view.agentKeyDropped).toBe(true);
+      expect(view.agent).toEqual({ address: account.agentAddress, onVenue: true });
       const e = await refusedAs(orders.place(assistant(second), buy('second-1', '0.0001')));
       expect([e.code, e.status]).toEqual(['agents.agent_revoked', 409]);
+      expect(await door.stored(person, agentOrderKey(second, 'second-1'))).toBeNull();
+      const copyRefusal = await refusedAs(
+        orders.placeOnAccount(person, account.accountId, `copy:${uuid('c0')}`, {
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          amount: a('0.0001'),
+          price: a('60100'),
+          timeInForce: 'IOC',
+        }),
+      );
+      expect([copyRefusal.code, copyRefusal.status]).toEqual(['agents.agent_revoked', 409]);
+      const restarted = new AgentOrders({
+        door,
+        accounts: accountStore,
+        connections,
+        keys: keys.reader,
+        stepUp: { require: async () => ({ stepUpEventId: 'step-up-test', consumedAt: null, replayed: false }) },
+        values: VALUES,
+        freeze,
+        now: () => new Date(),
+      });
+      const afterRestart = await refusedAs(restarted.place(assistant(second), buy('second-restart', '0.0001')));
+      expect([afterRestart.code, afterRestart.status]).toEqual(['agents.agent_revoked', 409]);
+      expect(await door.stored(person, agentOrderKey(second, 'second-restart'))).toBeNull();
+      expect((await sim.openOrders(sub)).value).toEqual([]);
       const third = uuid('beef');
       keys.add(third, USER, 'agent', ['trade:read', 'trade:write']);
       expect((await refusedAs(orders.connect(person, account.accountId, { keyId: third, stepUpApprovalId: 'ok' }))).code).toBe(
         'agents.agent_revoked',
       );
+    });
+
+    function keyMap(name: 'signers' | 'holdingMarks' | 'orderMarks'): Map<string, unknown> {
+      const value: unknown = Reflect.get(orders, name);
+      if (!(value instanceof Map)) throw new Error(`expected AgentOrders.${name} to be a Map`);
+      return value;
+    }
+
+    it('agentKeyDropped is false if our signer copy stays in memory after revoke, and true only when memory and storage both drop it', async () => {
+      const { keyId, account } = await withResting();
+      const signers = keyMap('signers');
+      const holdingMarks = keyMap('holdingMarks');
+      const orderMarks = keyMap('orderMarks');
+      expect(signers.has(account.agentAddress)).toBe(true);
+      expect(holdingMarks.has(account.agentAddress)).toBe(true);
+      expect(orderMarks.has(account.agentAddress)).toBe(true);
+
+      const realDelete = signers.delete.bind(signers);
+      signers.delete = () => false;
+      const leaked = await orders.revoke(person, keyId);
+      expect(signers.has(account.agentAddress)).toBe(true);
+      expect(leaked.agentKeyDropped).toBe(false);
+
+      signers.delete = realDelete;
+      const dropped = await orders.revoke(person, keyId);
+      expect(signers.has(account.agentAddress)).toBe(false);
+      expect(holdingMarks.has(account.agentAddress)).toBe(false);
+      expect(orderMarks.has(account.agentAddress)).toBe(false);
+      expect(dropped.agentKeyDropped).toBe(true);
+    });
+
+    it('an in-flight order racing with revoke cannot sign once our agent key is dropped, even while the venue still trusts it', async () => {
+      const { keyId, sub, account } = await withResting();
+      const second = uuid('beef');
+      keys.add(second, USER, 'agent', ['trade:read', 'trade:write']);
+      await orders.connect(person, account.accountId, { keyId: second, stepUpApprovalId: 'ok' });
+
+      const raceKey = agentOrderKey(second, 'race-after-revoke');
+      let entered!: () => void;
+      const atPrepare = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      let resume!: () => void;
+      const proceed = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const realInsertOnce = actions.insertOnce.bind(actions);
+      actions.insertOnce = async (userId, businessKey, prepared, at) => {
+        const stored = await realInsertOnce(userId, businessKey, prepared, at);
+        if (businessKey === raceKey) {
+          entered();
+          await proceed;
+        }
+        return stored;
+      };
+
+      const racing = orders.place(assistant(second), { ...buy('race-after-revoke', '0.0002', '50000'), timeInForce: 'GTC' });
+      await atPrepare;
+      const view = await orders.revoke(person, keyId);
+      expect(view.agentKeyDropped).toBe(true);
+      expect(view.agent).toEqual({ address: account.agentAddress, onVenue: true });
+      resume();
+
+      const err = await refusedAs(racing);
+      expect([err.code, err.status]).toEqual(['agents.agent_revoked', 409]);
+      expect((await door.stored(person, raceKey))?.signature ?? null).toBeNull();
+      expect((await sim.openOrders(sub)).value).toEqual([]);
+      expect(keyMap('signers').has(account.agentAddress)).toBe(false);
     });
 
     it("is the person's own: refused from an API key, and for a key that trades no account of theirs", async () => {
@@ -828,9 +897,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       const stranger = { ...person, userId: OTHER_USER, sub: OTHER_USER } as Principal;
       expect((await refusedAs(orders.revoke(stranger, keyId))).code).toBe('agents.key_not_connected');
       expect((await refusedAs(orders.revoke(person, uuid('beef')))).code).toBe('agents.key_not_connected');
-      // Nothing ended: the assistant still trades.
       expect(await orders.connections(person)).toHaveLength(1);
-      // A signature for anything but this revoke's own action is refused before anything is sent.
       expect((await refusedAs(orders.revoke(person, keyId, { actionKey: 'agent:account:x:create', signature: {} as never }))).code).toBe(
         'agents.account_action_unknown',
       );
@@ -840,7 +907,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       const { keyId, sub, resting } = await withResting();
       submitFault = 'lost_after_send';
       await expect(orders.revoke(person, keyId)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-      // The connection ended first, so the key placed nothing in between; our key is not yet dropped.
       expect(await orders.connections(person)).toEqual([]);
       expect(await door.stored(person, `agent:account:${(await connections.latest(keyId))!.accountId}:revoke`)).toBeNull();
       const view = await orders.revoke(person, keyId);
@@ -850,10 +916,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect(view.cancels).toHaveLength(1);
     });
   });
-
-  // ── #9: the connected key reaches nothing but its own order route ────────────────────────────────────────────
-
-  // ── J-wallet-13: the owner's own freeze ─────────────────────────────────────────────────────────────────────────
 
   describe("J-wallet-13 the owner's own freeze", () => {
     const other = { ...person, userId: OTHER_USER, sub: OTHER_USER } as Principal;
@@ -869,9 +931,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       const c = await connected();
       await orders.place(assistant(c.keyId), { ...buy('rest-f', '0.0002', '50000'), timeInForce: 'GTC' });
       expect((await sim.openOrders(c.sub)).value).toHaveLength(1);
-      // A second open account of the person with no assistant connected: its agent key is ours too.
       const idle = await openFor(person);
-      // Another person, connected, untouched by this person's freeze.
       const theirs = await openFor(other);
       const theirKey = uuid('beef');
       keys.add(theirKey, OTHER_USER, 'agent', ['trade:read', 'trade:write']);
@@ -887,19 +947,15 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
         kind: 'revoke_agent',
         agentAddress: idle.agentAddress,
       });
-      // None of another person's.
       expect(await orders.connections(other)).toHaveLength(1);
       expect(await door.stored(other, agentRevokeKey(theirs.accountId))).toBeNull();
 
-      // Delivered twice: one revoke. The same stored revoke, the same single cancel, nothing new prepared.
       const cancels = await actions.listByPrefix(USER, `agent:revoke:${c.keyId}:`);
       expect(cancels).toHaveLength(1);
       expect(await orders.applySelfFreeze(USER)).toEqual({ connections: 0, accounts: 2 });
       expect((await door.stored(person, agentRevokeKey(c.account.accountId)))?.prepared.digest).toBe(dropped?.prepared.digest);
       expect(await actions.listByPrefix(USER, `agent:revoke:${c.keyId}:`)).toEqual(cancels);
 
-      // #4: after the lift nothing comes back. The dropped key signs nothing, for the assistant or a copy, and no key
-      // connects to that account: a new permission is signed on a new account.
       freeze.frozenUsers.delete(USER);
       const k2 = uuid('beef');
       keys.add(k2, USER, 'agent', ['trade:read', 'trade:write']);
@@ -940,10 +996,8 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
         expect(e.message, door_).toMatch(/you froze this account/);
         expect(e.message, door_).toMatch(/Your funds stay in your own wallet and venue account/);
       }
-      // A move back out is the person's own and still passes the freeze (it is the venue's to answer).
       const out = await accounts.withdraw(person, second.accountId, { moveId: uuid('b0'), amount: '1' });
       expect(out.moves.some((m) => m.direction === 'out_of_sub_account')).toBe(true);
-      // Nothing was made, connected or changed.
       expect(await accounts.list(person)).toHaveLength(2);
       expect(await orders.connections(person)).toHaveLength(1);
     });
@@ -973,18 +1027,25 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     });
   });
 
-  it('#9: confined() is true only for an API key connected to an agent account of its own person', async () => {
+  it('#9: confined() is true for an API key ever connected to an agent account of its own person, and stays true after the connection ends', async () => {
     const { keyId } = await connected();
     expect(await orders.confined(assistant(keyId))).toBe(true);
     expect(await orders.confined(assistant(keyId, OTHER_USER))).toBe(false);
     expect(await orders.confined(assistant(uuid('beef')))).toBe(false);
     expect(await orders.confined(person)).toBe(false);
+
+    await orders.revoke(person, keyId);
+    expect(await orders.confined(assistant(keyId))).toBe(true);
+    expect((await refusedAs(orders.place(assistant(keyId), buy('after-end-1', '0.0001')))).code).toBe('agents.key_not_connected');
+
+    const { keyId: frozenKeyId } = await connected();
+    await orders.applySelfFreeze(USER);
+    expect(await orders.confined(assistant(frozenKeyId))).toBe(true);
   });
 
   it('INVARIANT: no order from this route names any account but the bound agent sub-account, whatever the request says', async () => {
     const { keyId, sub, account } = await connected();
     const mainOrders = (await sim.openOrders(main())).value.length;
-    // A request that names the main account, another owner or another sub-account is placed on the bound sub-account only.
     await orders.place(assistant(keyId), { ...buy('inv-1', '0.001', '30000'), timeInForce: 'GTC', owner, subAccount: null });
     await orders.place(assistant(keyId), {
       ...buy('inv-2', '0.001', '30000'),
@@ -1001,6 +1062,81 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect(row.prepared.signer).toEqual({ role: 'agent', address: account.agentAddress });
     }
     expect((await sim.openOrders(main())).value.length).toBe(mainOrders);
+  });
+
+  it('#12651: after a restart, a stored signed order with no definite answer still counts against the cap', async () => {
+    const { keyId, sub } = await connected();
+    sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651');
+    const stepUp: StepUpCheck = {
+      async require() {
+        return { stepUpEventId: 'step-up-test', consumedAt: null, replayed: false };
+      },
+    };
+    const order1 = buy('cap-restart-1', '0.0025', '60100');
+    const order2 = buy('cap-restart-2', '0.0025', '60100');
+
+    submitFault = 'lost_before_send';
+    await expect(orders.place(assistant(keyId), order1)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    const stored1 = await door.stored(person, agentOrderKey(keyId, 'cap-restart-1'));
+    expect(stored1?.signature).not.toBeNull();
+    expect(stored1?.lastOutcome).toBeNull();
+
+    const beforeRestart = await refusedAs(orders.place(assistant(keyId), buy('cap-restart-ctrl', '0.0025', '60100')));
+    expect([beforeRestart.code, beforeRestart.status]).toEqual(['agents.order_cap_exceeded', 422]);
+    expect((await door.stored(person, agentOrderKey(keyId, 'cap-restart-ctrl')))?.signature).toBeNull();
+
+    const restarted = new AgentOrders({
+      door,
+      accounts: accountStore,
+      connections,
+      keys: keys.reader,
+      stepUp,
+      values: VALUES,
+      freeze,
+      now: () => new Date(),
+    });
+
+    const afterRestart = await refusedAs(restarted.place(assistant(keyId), order2));
+    expect([afterRestart.code, afterRestart.status]).toEqual(['agents.order_cap_exceeded', 422]);
+    expect((await door.stored(person, agentOrderKey(keyId, 'cap-restart-2')))?.signature).toBeNull();
+
+    const retried = await restarted.place(assistant(keyId), order1);
+    expect(retried.state).toBe('accepted');
+    expect(retried.replayed).toBe(true);
+    expect((await door.stored(person, agentOrderKey(keyId, 'cap-restart-1')))?.lastOutcome).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    expect((await restarted.place(assistant(keyId), buy('cap-restart-fit', '0.0006', '60100'))).state).toBe('accepted');
+    const over = await refusedAs(restarted.place(assistant(keyId), buy('cap-restart-over', '0.0005', '60100')));
+    expect([over.code, over.status]).toEqual(['agents.order_cap_exceeded', 422]);
+  });
+
+  it('#12651: after a restart, an order with a definite:false outcome also counts against the cap until settled', async () => {
+    const { keyId, sub } = await connected();
+    sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651-timeout');
+    const stepUp: StepUpCheck = {
+      async require() {
+        return { stepUpEventId: 'step-up-test', consumedAt: null, replayed: false };
+      },
+    };
+    const order1 = buy('cap-timeout-1', '0.0025', '60100');
+    submitFault = 'lost_before_send';
+    await expect(orders.place(assistant(keyId), order1)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    await actions.recordOutcome(USER, agentOrderKey(keyId, 'cap-timeout-1'), { definite: false, reason: 'timeout' });
+
+    const restarted = new AgentOrders({
+      door,
+      accounts: accountStore,
+      connections,
+      keys: keys.reader,
+      stepUp,
+      values: VALUES,
+      freeze,
+      now: () => new Date(),
+    });
+    const refused = await refusedAs(restarted.place(assistant(keyId), buy('cap-timeout-2', '0.0025', '60100')));
+    expect([refused.code, refused.status]).toEqual(['agents.order_cap_exceeded', 422]);
   });
 });
 

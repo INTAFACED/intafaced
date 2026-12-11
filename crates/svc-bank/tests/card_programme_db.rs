@@ -63,7 +63,6 @@ const EXPORT_SECRET: &str = "test-secret-for-card-programme-exports";
 const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
 const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const LISTED: &str = "LOCAL TEST Sanctioned Cardholder";
-/// programme-funding.money.test.ts's `AT`, the door's clock.
 const AT: &str = "2026-11-08T12:00:00.000Z";
 const FUND: &str = "bank.ops.requestCardProgrammeFunding";
 
@@ -79,7 +78,6 @@ fn uuid() -> String {
     random_uuid().unwrap()
 }
 
-/// The TypeScript's `code(promise)`: the refusal's code (a decided refusal's cause).
 fn code(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.row.code.to_owned(),
@@ -117,7 +115,6 @@ fn field_list(j: &Json, key: &str) -> Vec<Json> {
     list(j.get(key).unwrap_or(&Json::Null))
 }
 
-/// programme-funding.money.test.ts's `REPORTED`, with the partner's figures and offers changed by `edit`.
 fn reported_with(edit: impl FnOnce(&mut BTreeMap<&'static str, &'static str>)) -> PartnerTerms {
     let mut f: BTreeMap<&'static str, &'static str> = [
         ("custodyMode", r#""partner_holds""#),
@@ -160,15 +157,12 @@ fn reported() -> PartnerTerms {
 // ---------------------------------------------------------------------------------------------------------------
 // Stand-ins: svc-identity's directory, verification tiers and approvals; svc-trade's ticker; svc-ledger's freeze.
 
-/// `accounts` (email to user id) and `tiers`: the directory finds an account by email, identity answers its tier.
-/// Emails to user ids, and user ids to their verification tier.
 type Accounts = (BTreeMap<String, String>, BTreeMap<String, String>);
 
 #[derive(Clone, Default)]
 struct People(Arc<Mutex<Accounts>>);
 
 impl People {
-    /// `person(tier)`: a verified person the directory finds by email.
     fn person(&self, tier: &str) -> (String, String) {
         let user = uuid();
         let email = format!("p-{}@example.test", &user[..8]);
@@ -204,8 +198,6 @@ impl RecipientState for People {
     }
 }
 
-/// An approval bound to one action and its fields, consumed once.
-/// Issued approvals (id to payload hash), the used ones, and how many were consumed.
 type Issued = (BTreeMap<String, String>, BTreeSet<String>, usize);
 
 #[derive(Clone, Default)]
@@ -268,7 +260,6 @@ impl Approvals for Desk {
     }
 }
 
-/// `rates`: USDT in USDC at 0.9998 and BTC at 65000, as a TEST ticker; nothing else.
 struct Rates;
 
 impl PriceSource for Rates {
@@ -305,17 +296,12 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and the slice.
-
 struct Bank {
     door: BankDoor,
     db: TestDb,
-    /// svc-ledger's stand-in, which books what the card moves post.
     ledger: Book,
     people: People,
     desk: Desk,
-    /// `sanctions`, `simulatorAllowed` and the export secret, as the slice's wiring holds them.
     sanctions: Option<String>,
     simulator_allowed: bool,
     export_secret: Option<String>,
@@ -376,8 +362,7 @@ impl svc_bank::cards::RankTier for NoRank {
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let people = People::default();
     let desk = Desk::default();
     let ledger = Book::default();
@@ -395,12 +380,10 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same database, people and approvals, with the card partner answering `partner`.
     fn with_partner(&mut self, partner: PartnerTerms) {
         self.door = door_for(&self.db, &self.ledger, &self.people, &self.desk, partner);
     }
 
-    /// `f` given the slice's dependencies, as the door hands them over.
     fn ops<T>(&self, f: impl FnOnce(&Deps<'_>) -> T) -> T {
         let w = Wiring {
             sanctions: self.sanctions.clone(),
@@ -414,7 +397,6 @@ impl Bank {
         })
     }
 
-    /// `person(tier)`: a verified person the directory finds by email, with 1000 USDT on the ledger.
     fn person(&self, tier: &str) -> (String, String) {
         let (user, email) = self.people.person(tier);
         self.ledger.fund(&user, "USDT", "1000");
@@ -429,7 +411,6 @@ impl Bank {
         self.db.count(q)
     }
 
-    /// `cardFor(userId)`: a USDT card with a per-authorisation limit of 500; its id and last four digits.
     fn card_for(&self, user: &str) -> (String, String) {
         let card = self.ops(|d| {
             issue(
@@ -447,7 +428,6 @@ impl Bank {
         (card.id, card.pan_tail)
     }
 
-    /// `createCardholder(OPERATOR, ...)` for an individual.
     fn individual(&self, key: &str, name: &str, email: &str) -> Result<Json, Refusal> {
         self.ops(|d| {
             holders::create_cardholder(
@@ -483,7 +463,6 @@ impl Bank {
     }
 }
 
-/// \`cards.authorize\` (slice \`card-ops\`' own move): one authorisation of \`amount\` on the card, \`edit\` setting the rest.
 fn authorize(
     b: &Bank,
     card: &str,
@@ -509,7 +488,6 @@ fn online(a: &mut Ask) {
     a.channel = Some("online".to_owned());
 }
 
-/// \`cards.capture\` (slice \`card-ops\`).
 fn capture(b: &Bank, card: &str, reference: &str, amount: &str) {
     b.ops(|d| settle::capture(d.moves, card, reference, parse_amount(amount).unwrap()))
         .unwrap();
@@ -527,9 +505,6 @@ fn version(rules: &Json, v: f64) -> Json {
         .find(|r| n(r, "version") == v)
         .unwrap()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// programme-ops.db.test.ts
 
 #[test]
 fn a_shadow_rule_counts_what_it_would_decline_over_past_test_authorisations_decides_nothing_and_declines_only_new_ones_once_promoted_roll_back_restores_the_version_before()
@@ -557,7 +532,6 @@ fn a_shadow_rule_counts_what_it_would_decline_over_past_test_authorisations_deci
         (n(counted, "evaluated"), n(counted, "wouldDecline")),
         (10.0, 3.0)
     );
-    // In shadow it decides nothing.
     assert_eq!(
         authorize(&b, &card, "during-shadow", "1", category("gambling")).decision,
         "approved"
@@ -581,7 +555,6 @@ fn a_shadow_rule_counts_what_it_would_decline_over_past_test_authorisations_deci
             "Declined by rule \u{201c}No gambling\u{201d} version 1: it declines merchant category gambling."
         )
     );
-    // Past decisions are unchanged: the shadow-time approval is still approved.
     let past: String = b
         .db
         .client()
@@ -590,7 +563,6 @@ fn a_shadow_rule_counts_what_it_would_decline_over_past_test_authorisations_deci
         .get(0);
     assert_eq!(past, "approved");
 
-    // Version 2 (a stricter amount rule under the same key) replaces version 1; rolling back puts version 1 back.
     let stricter = params("amount_above", &[("assetId", "USDT"), ("amount", "0.5")]);
     let v2 = b
         .ops(|d| desk::create_rule(d, OPERATOR, "no-gambling", "No gambling v2", &stricter))
@@ -648,7 +620,6 @@ fn three_ds_an_online_payment_of_25_under_an_exemption_limit_of_30_skips_the_cha
     ]);
     b.ops(|d| desk::configure(d, OPERATOR, "threeds", &policy))
         .unwrap();
-    // A policy out of shape refuses and stores nothing.
     let bad = Json::obj([("mode", Json::str("sometimes"))]);
     assert_eq!(
         refused(b.ops(|d| desk::configure(d, OPERATOR, "threeds", &bad))),
@@ -687,7 +658,6 @@ fn three_ds_an_online_payment_of_25_under_an_exemption_limit_of_30_skips_the_cha
         a.three_ds = Some("authenticated".to_owned());
     });
     assert_eq!(passed.decision, "approved");
-    // Card-present payments are not asked; clearing the policy asks no challenge again.
     assert_eq!(
         authorize(&b, &card, "shop-40", "40", |_| {}).decision,
         "approved"
@@ -753,7 +723,6 @@ fn the_kyc_and_kyb_gate_a_business_with_no_beneficial_owner_lands_in_the_review_
             .unwrap()
             .contains("No beneficial owner on file")
     );
-    // The same key replays the same refusal; other details under it conflict.
     assert_eq!(
         refused(b.business("biz-no-owner-1", "TEST Shop Ltd", Vec::new())),
         "bank.cardholder_unverified"
@@ -762,7 +731,6 @@ fn the_kyc_and_kyb_gate_a_business_with_no_beneficial_owner_lands_in_the_review_
         refused(b.business("biz-no-owner-1", "Other", Vec::new())),
         "bank.cardholder_conflict"
     );
-    // With a verified owner the business passes.
     let (_, owner) = b.person("full");
     let ok = b
         .business(
@@ -775,7 +743,6 @@ fn the_kyc_and_kyb_gate_a_business_with_no_beneficial_owner_lands_in_the_review_
         )
         .unwrap();
     assert_eq!(s(&ok, "status").as_deref(), Some("verified"));
-    // An individual below the full level is unverified; a name on the list is under review.
     let (_, low) = b.person("basic");
     assert_eq!(
         refused(b.individual("low-tier-1", "Low", &low)),
@@ -800,7 +767,6 @@ fn the_kyc_and_kyb_gate_a_business_with_no_beneficial_owner_lands_in_the_review_
         refused(b.individual("no-list-2", "N", &listed)),
         "bank.cardholder_screening_unset"
     );
-    // Directory search by a card's last four digits.
     b.sanctions = Some(LISTED.to_owned());
     let (holder, email) = b.person("full");
     let ch = b.individual("search-1", "TEST Searcher", &email).unwrap();
@@ -927,6 +893,73 @@ fn bulk_issue_a_file_with_one_bad_row_lists_it_and_issues_nothing_the_good_rows_
 }
 
 #[test]
+fn bulk_issue_the_same_file_issued_by_several_calls_at_once_makes_each_card_once_and_no_call_fails()
+{
+    const ROUNDS: usize = 250;
+    const CALLS: usize = 6;
+    const ROWS: usize = 8;
+    let Some(b) = bank() else { return };
+    let holders: Vec<String> = (0..ROWS)
+        .map(|i| {
+            let (_, email) = b.person("full");
+            s(
+                &b.individual(&format!("bulk-race-{i}"), "A", &email)
+                    .unwrap(),
+                "id",
+            )
+            .unwrap()
+        })
+        .collect();
+    for round in 1..=ROUNDS {
+        let file = holders
+            .iter()
+            .map(|h| format!("{h},USDT,{round}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let start = std::sync::Barrier::new(CALLS);
+        let answers: Vec<Result<Json, Refusal>> = std::thread::scope(|scope| {
+            let calls: Vec<_> = (0..CALLS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        b.ops(|d| holders::issue_bulk(d, OPERATOR, &file))
+                    })
+                })
+                .collect();
+            calls.into_iter().map(|c| c.join().unwrap()).collect()
+        });
+        let failed: Vec<String> = answers
+            .iter()
+            .filter_map(|a| a.as_ref().err().map(|e| format!("{e:?}")))
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "round {round}: {} of {CALLS} calls failed: {failed:?}",
+            failed.len()
+        );
+        let batch = s(answers[0].as_ref().unwrap(), "batchId").unwrap();
+        for a in &answers {
+            let a = a.as_ref().unwrap();
+            let ids: Vec<String> = field_list(a, "cards")
+                .iter()
+                .map(|c| s(c, "cardId").unwrap())
+                .collect();
+            let want: Vec<String> = (1..=holders.len())
+                .map(|row| uuid_from_key(&format!("card-bulk:{batch}:{row}")))
+                .collect();
+            assert_eq!(ids, want, "round {round}");
+            assert_eq!(n(a, "cardsInBatch"), ROWS as f64, "round {round}");
+        }
+    }
+    let made = i64::try_from(ROUNDS * ROWS).unwrap();
+    assert_eq!(b.count("SELECT count(*)::int8 FROM bank.cards"), made);
+    assert_eq!(
+        b.count("SELECT count(*)::int8 FROM bank.card_bulk_cards"),
+        made
+    );
+}
+
+#[test]
 fn reassign_moves_a_card_with_no_open_hold_to_a_verified_cardholder_and_refuses_one_with_an_open_hold_nothing_posts()
  {
     let Some(b) = bank() else { return };
@@ -960,7 +993,6 @@ fn reassign_moves_a_card_with_no_open_hold_to_a_verified_cardholder_and_refuses_
             .get(0);
     assert_eq!(owner, bu);
     assert_eq!(b.ledger.journal_len(), posted, "a reassign posts nothing");
-    // Back to the same holder refuses; an unknown cardholder is not found.
     assert_eq!(
         refused(b.ops(|d| holders::reassign(d, OPERATOR, &card, &hb))),
         "bank.card_reassign_same"
@@ -1002,7 +1034,6 @@ fn the_simulator_is_labelled_test_runs_on_a_test_stack_only_and_drives_the_real_
         (s(&cap, "captured"), s(&cap, "returned")),
         (Some("10".to_owned()), Some("2".to_owned()))
     );
-    // Each TEST event is kept in the audit table, and left out of the desk's audit list (the decision log lists it).
     assert_eq!(
         b.count(
             "SELECT count(*)::int8 FROM bank.card_programme_audit WHERE action LIKE 'simulator.%'"
@@ -1014,7 +1045,6 @@ fn the_simulator_is_labelled_test_runs_on_a_test_stack_only_and_drives_the_real_
         log.iter()
             .all(|e| !s(e, "action").unwrap().starts_with("simulator."))
     );
-    // A viewer changes nothing, the simulator included.
     b.ops(|d| desk::assign_staff(d, OPERATOR, &email, "viewer"))
         .unwrap();
     assert_eq!(
@@ -1083,11 +1113,6 @@ fn the_checklist_names_the_simulated_issuer_as_rail_card_and_offers_no_go_live_s
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// programme-funding.money.test.ts
-
-/// The call's words for a figure the app or the partner does not have (`ops/card-programme.ts`): the TypeScript suite
-/// reads the service's `null` before the router turns it into these.
 const MISSING: &str = "missing";
 const NOT_KNOWN: &str = "not known";
 
@@ -1115,7 +1140,6 @@ fn reconciles_open_holds_and_captures_against_the_partner_matches_a_break_and_no
     capture(&b, &card, "r-cap", "20");
 
     let view = field_list(&b.ops(funding::view).unwrap(), "rows");
-    // 5 open, 20 captured (the 5 remainder returned): 25, equal to the partner's 5 + 20.
     has(
         row(&view, "USDT"),
         &[
@@ -1127,13 +1151,11 @@ fn reconciles_open_holds_and_captures_against_the_partner_matches_a_break_and_no
             ("status", Some("matches")),
             ("partnerAsOf", Some(AT)),
             ("partnerState", Some("known")),
-            // The stablecoin conversion: 25 USDT at 0.9998 USDC, rounded up.
             ("fundingRate", Some("0.9998")),
             ("fundingRateAsOf", Some(AT)),
             ("appFigureInFunding", Some("24.995")),
         ],
     );
-    // Planted fault: a partner capture the app has no record of is a break by name, never read as 0.
     has(
         row(&view, "BTC"),
         &[
@@ -1147,8 +1169,6 @@ fn reconciles_open_holds_and_captures_against_the_partner_matches_a_break_and_no
         ],
     );
 
-    // The same figures sent with no time are "not known", so never "matches"; with a time past the partner's limit they
-    // are shown, and said to be stale.
     b.with_partner(reported_with(|f| {
         f.insert("figuresAsOf", "null");
     }));
@@ -1221,7 +1241,6 @@ fn reads_fund_defund_and_auto_reload_as_the_partner_offers_them_and_not_known_wh
     );
 }
 
-/// `requestProgrammeFunding`'s input as the router hands it over, with the approval's ids when given.
 fn ask(
     kind: &str,
     amount: &str,
@@ -1295,7 +1314,6 @@ fn sends_an_offered_instruction_once_with_its_approval_used_once_and_nothing_pos
 fn a_refused_approval_leaves_an_unapproved_row_only_a_partner_failure_after_approval_retries_without_a_second_approval()
  {
     let Some(b) = bank() else { return };
-    // An approval identity did not issue for this instruction refuses.
     let stranger = vec![
         ("approvalId", Json::str(uuid())),
         ("operationId", Json::str(uuid())),
@@ -1327,7 +1345,6 @@ fn a_refused_approval_leaves_an_unapproved_row_only_a_partner_failure_after_appr
         (row.get(0), row.get(1))
     };
     assert_eq!((approved, partner), (None, None));
-    // No approval at all refuses the same way, before the partner hears of it.
     let none = refused(b.ops(|d| {
         funding::request(
             d,
@@ -1336,8 +1353,6 @@ fn a_refused_approval_leaves_an_unapproved_row_only_a_partner_failure_after_appr
     }));
     assert!(none.contains("action_approval.missing"), "{none}");
 
-    // A partner that failed after the approval leaves the row approved with no partner reference: the retry sends the
-    // instruction without asking for a second approval.
     b.sql(
         "INSERT INTO bank.card_programme_funding_requests (client_request_id, kind, asset_id, amount, threshold, reason, approved_at) \
          VALUES ('op-f', 'defund', 'USDC', 7, NULL, 'TEST reason long enough', now())",
@@ -1356,7 +1371,6 @@ fn a_refused_approval_leaves_an_unapproved_row_only_a_partner_failure_after_appr
             .starts_with("TEST-card-sim-")
     );
     assert_eq!(b.desk.consumed(), 0);
-    // The same id for a different instruction refuses by name.
     let other = b.desk.issue("defund", "8", "");
     assert_eq!(
         refused(b.ops(|d| funding::request(
@@ -1425,4 +1439,43 @@ fn refuses_before_using_the_approval_a_kind_the_partner_does_not_offer_a_silent_
         b.count("SELECT count(*)::int8 FROM bank.card_programme_funding_requests"),
         0
     );
+}
+
+#[test]
+fn reassign_refuses_a_card_whose_partial_capture_still_holds_the_remainder() {
+    use crate::card_ops_kit::Fail;
+
+    let Some(b) = bank() else { return };
+    let (alice, _) = b.person("full");
+    let (_, bmail) = b.person("full");
+    let hb = s(
+        &b.individual("reassign-partial", "B", &bmail).unwrap(),
+        "id",
+    )
+    .unwrap();
+    let (card, _) = b.card_for(&alice);
+    let auth = authorize(&b, &card, "partial-remainder", "5", |_| {});
+    b.ledger.fail_on("withdraw.reverse:", Fail::Unknown);
+    let captured = b.ops(|d| {
+        settle::capture(
+            d.moves,
+            &card,
+            "partial-remainder",
+            parse_amount("2").unwrap(),
+        )
+    });
+    b.ledger.heal();
+    assert!(captured.is_err(), "the reversal leg was made to fail");
+    assert_eq!(b.ledger.held(&auth.id, &alice, "USDT"), "3");
+
+    assert_eq!(
+        refused(b.ops(|d| holders::reassign(d, OPERATOR, &card, &hb))),
+        "bank.card_reassign_open_hold"
+    );
+
+    b.ops(|d| settle::resume_settlements(d.moves, &card, "partial-remainder"))
+        .unwrap();
+    assert_eq!(b.ledger.held(&auth.id, &alice, "USDT"), "0");
+    b.ops(|d| holders::reassign(d, OPERATOR, &card, &hb))
+        .unwrap();
 }

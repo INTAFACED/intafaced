@@ -4,7 +4,7 @@ import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
-import { useAsOfText, useVenueMode, venueApi, venueCopy } from '../../trade';
+import { useAsOfText, useVenueMode, venueApi, venueCopy, VenueReconnecting } from '../../trade';
 import { createProtocolApi } from '../api';
 import { safetyCopy } from './safety-copy';
 import { walletCopy } from './copy';
@@ -12,19 +12,12 @@ import { useWallet } from './WalletProvider';
 import { AccountModePanel } from './AccountModePanel';
 import { isFactoryUnset } from './wallet-text';
 
-/**
- * /wallet/accounts (D-portfolio-wallet-02): the accounts the connected wallet controls on this network, read from the
- * service (its smart account by CREATE2 and whether it has code); the wallet's own sub-accounts on the trading venue,
- * as the venue lists them (J-dex-protocol-08 #4); and the multi-signature control, visible and disabled with its real
- * blocker until the multi-signature contract exists. Nothing here is a custodial balance: INTAFACED holds no sub-account.
- */
 export function AccountsPanel() {
   const { language } = usePreferences();
   const { t } = safetyCopy.forLocale(language);
   const { t: tw } = walletCopy.forLocale(language);
   const wallet = useWallet();
   const connected = wallet.status === 'connected' ? wallet.address : null;
-  // A wallet on another network is told so: the accounts read here are this network's, not the wallet's current one.
   const wrongNetwork = connected !== null && wallet.guard !== null && wallet.guard !== undefined && !wallet.guard.ok;
   const owner = wrongNetwork ? null : connected;
   const headers = [t('hdr_account'), t('hdr_address'), t('hdr_status')];
@@ -96,11 +89,6 @@ function OwnedAccounts({ owner, headers }: { owner: string; headers: string[] })
   );
 }
 
-/**
- * The wallet's own sub-accounts on the trading venue, read on its main venue account through svc-trade's user-venue door
- * (`/venue/sub-accounts`): each with the name and address the venue gives it, the venue named, with the venue's as-of
- * time. Signed out, with the door off, or with the venue down, it says which, and lists nothing.
- */
 function VenueSubAccounts({ owner }: { owner: string | null }) {
   const { language } = usePreferences();
   const { t } = safetyCopy.forLocale(language);
@@ -108,7 +96,8 @@ function VenueSubAccounts({ owner }: { owner: string | null }) {
   const mode = useVenueMode();
   let body: ReactNode;
   if (!userId) body = <p className="lt-hint">{t('venueSubsSignIn')}</p>;
-  else if (mode.mode === 'checking') body = <p role="status">{t('venueSubsChecking')}</p>;
+  else if (mode.mode === 'checking')
+    body = mode.retrying ? <VenueReconnecting mode={mode} /> : <p role="status">{t('venueSubsChecking')}</p>;
   else if (mode.mode === 'off') body = <p className="lt-hint">{t('venueSubsOff')}</p>;
   else if (!mode.status.available)
     body = (

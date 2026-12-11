@@ -3,7 +3,11 @@ import { createApiClient } from '../../shared/api';
 import type { JournalStorage, JournalLocks } from '../../shared/minimal-original-journal';
 import { createPersonalPayApi, createBusinessPayApi, createPayMutationGuard, createCheckoutApi } from './pay-api';
 import { z } from 'zod';
-import { paymentSchema, sendOutput, subscriptionSchema } from './schemas';
+import { defineProcedure } from '@intafaced/contracts/procedure';
+import { sendOutput } from './schemas';
+import { PAY_SUBSCRIPTION_CANCEL, PAY_SUBSCRIPTION_CREATE, PAY_SUBSCRIPTION_PAUSE } from '@intafaced/contracts/pay-subscription-procedures';
+import { PAY_PAYMENT_GET, PAY_PAYMENT_REFUND } from '@intafaced/contracts/pay-payment-procedures';
+import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const spaceId = '22222222-2222-4222-8222-222222222222';
@@ -32,7 +36,6 @@ function createPersistentTestGuard(storage: JournalStorage) {
   return createPayMutationGuard(storage, true, { durable: () => storage, locks: () => locks });
 }
 
-/** The fields svc-p2p always sends on an order, and the ones `trades.get` adds. */
 const TRADE_WIRE = {
   sharedFrom: false,
   releaseWindowSeconds: null,
@@ -130,7 +133,6 @@ describe('Personal Pay network boundary', () => {
               ledgerAccount: { ownerType: 'user', ownerId: userId, assetId: 'USDT', kind: 'bank:primary' },
             },
           ]);
-        // svc-bank's whole `transfers.toUser` reply, which its record checks: no partner move, note, reference or request.
         return response({
           ledgerTxId: 'ledger-confirmed',
           partnerMove: null,
@@ -436,7 +438,7 @@ describe('Business Pay authority boundary', () => {
       guard,
     );
     const operation = `subscription:${transferId}`;
-    expect((await pay.mutate('subscription.pause', { subscriptionId: transferId }, z.unknown(), 'pay:write', operation, 'paused')).ok).toBe(
+    expect((await pay.mutateRecord(PAY_SUBSCRIPTION_PAUSE, { subscriptionId: transferId }, 'pay:write', operation, 'paused')).ok).toBe(
       false,
     );
     expect(guard.status(`${userId}:${operation}`)).toBe('uncertain');
@@ -460,10 +462,9 @@ describe('Business Pay authority boundary', () => {
       scopes: ['pay:read', 'pay:write'],
     });
     expect(
-      await pay.mutate(
-        'payment.refund',
+      await pay.mutateRecord(
+        PAY_PAYMENT_REFUND,
         { paymentId: transferId, amount: '1', refundId: 'invoice-refund' },
-        paymentSchema,
         'pay:refund',
         `payment:${transferId}`,
       ),
@@ -496,22 +497,25 @@ describe('Business Pay authority boundary', () => {
               feeBps: null,
               starterFee: null,
             })
-          : response([
-              {
-                id: transferId,
-                merchantId: spaceId,
-                profileId: null,
-                amount: '9',
-                assetId: 'USD',
-                method: 'card',
-                railAdapter: 'acquirer',
-                railRef: null,
-                status: 'created',
-                capturedAmount: '0',
-                refundedAmount: '0',
-                createdAt: '2026-10-07T12:00:00Z',
-              },
-            ]),
+          : response({
+              id: transferId,
+              merchantId: spaceId,
+              profileId: null,
+              amount: '9',
+              assetId: 'USD',
+              method: 'card',
+              railAdapter: 'acquirer',
+              railRef: null,
+              status: 'created',
+              capturedAmount: '0',
+              refundedAmount: '0',
+              createdAt: '2026-10-07T12:00:00Z',
+              customerRef: null,
+              pricingSnapshot: null,
+              failure: null,
+              attempts: [],
+              confirmations: null,
+            }),
     });
     const pay = createBusinessPayApi(api, userId, {
       verified: true,
@@ -521,7 +525,59 @@ describe('Business Pay authority boundary', () => {
       userId,
       scopes: ['pay:read'],
     });
-    expect(await pay.query('payment.list', { merchantId, limit: 50 }, z.array(paymentSchema))).toMatchObject({
+    expect(await pay.queryRecord(PAY_PAYMENT_GET, { paymentId: transferId })).toMatchObject({
+      ok: false,
+      reason: 'invalid_response',
+      code: 'pay.merchant_projection_mismatch',
+    });
+  });
+  it('refuses a list answer holding one row of another merchant among its own', async () => {
+    const ROWS = defineProcedure({
+      name: 'pay.test.rows',
+      service: 'svc-pay',
+      module: 'pay',
+      transport: 'trpc',
+      kind: 'query',
+      path: 'test.rows',
+      access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
+      refusals: {},
+      input: z.object({ merchantId: z.string() }),
+      output: z.array(z.object({ id: z.string(), merchantId: z.string() })),
+      samples: [
+        { verdict: 'accept', input: { merchantId } },
+        { verdict: 'refuse', input: 42 },
+      ],
+    });
+    let rows = [{ id: 'own-1', merchantId }];
+    const api = createApiClient({
+      fetch: async (url) =>
+        String(url).includes('merchant.me')
+          ? response({
+              id: merchantId,
+              userId,
+              mode: 'gateway',
+              status: 'active',
+              kybStatus: 'approved',
+              kybRef: 'verified',
+              feeBps: null,
+              starterFee: null,
+            })
+          : response(rows),
+    });
+    const pay = createBusinessPayApi(api, userId, {
+      verified: true,
+      companyId: 'verified-company',
+      companyName: 'Company fixture',
+      merchantId,
+      userId,
+      scopes: ['pay:read'],
+    });
+    expect(await pay.queryRecord(ROWS, { merchantId })).toEqual({ ok: true, data: rows });
+    rows = [
+      { id: 'own-1', merchantId },
+      { id: 'foreign-1', merchantId: spaceId },
+    ];
+    expect(await pay.queryRecord(ROWS, { merchantId })).toMatchObject({
       ok: false,
       reason: 'invalid_response',
       code: 'pay.merchant_projection_mismatch',
@@ -561,6 +617,7 @@ describe('subscription.create attempt ids', () => {
       resumedAt: null,
       stalledAt: null,
       stallReason: null,
+      priceId: null,
     };
   }
   function merchantResponse() {
@@ -604,20 +661,14 @@ describe('subscription.create attempt ids', () => {
       },
     });
     const pay = createBusinessPayApi(api, userId, authority, createPayMutationGuard());
-    const lost = await pay.mutate('subscription.create', { mandateId, path: 'crypto_invoice' }, subscriptionSchema, 'pay:write', operation);
+    const lost = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(lost).toMatchObject({ ok: false, reason: 'uncertain' });
     const attemptId = attemptOf(creates[0]?.idempotencyKey);
     expect(creates[0]).toMatchObject({ mandateId, path: 'crypto_invoice' });
     expect(pay.guard.status(lockId)).toBe('uncertain');
     expect(pay.guard.reference(lockId)).toBe(attemptId);
 
-    const replayed = await pay.mutate(
-      'subscription.create',
-      { mandateId, path: 'crypto_invoice' },
-      subscriptionSchema,
-      'pay:write',
-      operation,
-    );
+    const replayed = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(replayed).toEqual({ ok: true, data: subscription });
     expect(creates[1]?.idempotencyKey).toBe(`${lockId}:${attemptId}`);
     expect(stored.size).toBe(1);
@@ -653,21 +704,12 @@ describe('subscription.create attempt ids', () => {
       },
     });
     const pay = createBusinessPayApi(api, userId, authority, createPayMutationGuard());
-    const schema = z.object({
-      id: z.string(),
-      token: z.string(),
-      prefix: z.string(),
-      label: z.string(),
-      expiresAt: z.string(),
-      maxUses: z.number().nullable(),
-      checkoutUrl: z.string().nullish(),
-    });
     const lock = `${userId}:link-create`;
     const input = { merchantId, label: 'Invoice' };
-    const lost = await pay.mutate('merchant.createLink', input, schema, 'pay:write', 'link-create');
+    const lost = await pay.mutateRecord(PAY_MERCHANT_CREATE_LINK, input, 'pay:write', 'link-create');
     expect(lost).toMatchObject({ ok: false, reason: 'uncertain' });
     expect(creates[0]?.idempotencyKey?.startsWith(`${lock}:`)).toBe(true);
-    const again = await pay.mutate('merchant.createLink', input, schema, 'pay:write', 'link-create');
+    const again = await pay.mutateRecord(PAY_MERCHANT_CREATE_LINK, input, 'pay:write', 'link-create');
     expect(again).toEqual({ ok: true, data: link });
     expect(creates[1]?.idempotencyKey).toBe(creates[0]?.idempotencyKey);
     expect(stored.size).toBe(1);
@@ -701,31 +743,19 @@ describe('subscription.create attempt ids', () => {
       },
     });
     const pay = createBusinessPayApi(api, userId, authority, createPayMutationGuard());
-    const lost = await pay.mutate('subscription.create', { mandateId, path: 'crypto_invoice' }, subscriptionSchema, 'pay:write', operation);
+    const lost = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(lost).toMatchObject({ ok: false, reason: 'uncertain' });
     const attemptId = attemptOf(creates[0]?.idempotencyKey);
     expect(pay.guard.status(lockId)).toBe('uncertain');
     expect(pay.guard.reference(lockId)).toBe(attemptId);
 
-    const refused = await pay.mutate(
-      'subscription.create',
-      { mandateId, path: 'crypto_invoice' },
-      subscriptionSchema,
-      'pay:write',
-      operation,
-    );
+    const refused = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(refused).toMatchObject({ ok: false, reason: 'error', code: 'pay.mandate_inactive' });
     expect(creates[1]?.idempotencyKey).toBe(`${lockId}:${attemptId}`);
     expect(pay.guard.status(lockId)).toBeNull();
     expect(pay.guard.reference(lockId)).toBeNull();
 
-    const again = await pay.mutate(
-      'subscription.create',
-      { mandateId, path: 'crypto_invoice' },
-      subscriptionSchema,
-      'pay:write',
-      operation,
-    );
+    const again = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(again).toEqual({ ok: true, data: subscriptionRow(secondId) });
     const nextAttempt = attemptOf(creates[2]?.idempotencyKey);
     expect(nextAttempt).not.toBe(attemptId);
@@ -768,10 +798,9 @@ describe('subscription.create attempt ids', () => {
       },
     });
     const pay = createBusinessPayApi(api, userId, authority, createPayMutationGuard());
-    const created = await pay.mutate(
-      'subscription.create',
+    const created = await pay.mutateRecord(
+      PAY_SUBSCRIPTION_CREATE,
       { mandateId, path: 'crypto_invoice', idempotencyKey: lockId },
-      subscriptionSchema,
       'pay:write',
       operation,
     );
@@ -779,22 +808,10 @@ describe('subscription.create attempt ids', () => {
     const firstAttempt = attemptOf(creates[0]?.idempotencyKey);
     expect(pay.guard.status(lockId)).toBeNull();
 
-    const cancelled = await pay.mutate(
-      'subscription.cancel',
-      { subscriptionId: firstId },
-      subscriptionSchema,
-      'pay:write',
-      `subscription:${firstId}`,
-    );
+    const cancelled = await pay.mutateRecord(PAY_SUBSCRIPTION_CANCEL, { subscriptionId: firstId }, 'pay:write', `subscription:${firstId}`);
     expect(cancelled).toEqual({ ok: true, data: subscriptionRow(firstId, 'cancelled') });
 
-    const again = await pay.mutate(
-      'subscription.create',
-      { mandateId, path: 'crypto_invoice' },
-      subscriptionSchema,
-      'pay:write',
-      operation,
-    );
+    const again = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(again).toEqual({ ok: true, data: subscriptionRow(secondId) });
     const secondAttempt = attemptOf(creates[1]?.idempotencyKey);
     expect(secondAttempt).not.toBe(firstAttempt);
@@ -831,13 +848,7 @@ describe('subscription.create attempt ids', () => {
         },
       }),
     );
-    const result = await pay.mutate(
-      'subscription.create',
-      { mandateId, path: 'crypto_invoice' },
-      subscriptionSchema,
-      'pay:write',
-      operation,
-    );
+    const result = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
     expect(result).toMatchObject({ ok: false, reason: 'uncertain', code: 'pay.operation_unresolved' });
     expect(creates).toBe(0);
     expect(values.get(`pay.unresolved:${lockId}`)).toBe(JSON.stringify({ status: 'uncertain' }));
@@ -1293,6 +1304,8 @@ describe('Feature-owned original P2P reconciliation holds its admission lease', 
       nonInstantMethods: [],
       acceptsNonInstant: false,
       releaseWindowSeconds: null,
+      takerRequirements: null,
+      autoReply: '',
       pauseReason: null,
       closeReason: null,
       visibility: 'public',
@@ -1421,6 +1434,8 @@ describe('Exact original P2P reconciliation identity', () => {
                   nonInstantMethods: [],
                   acceptsNonInstant: false,
                   releaseWindowSeconds: null,
+                  takerRequirements: null,
+                  autoReply: '',
                   pauseReason: null,
                   closeReason: null,
                   visibility: 'public',
@@ -1495,7 +1510,6 @@ describe('adding a P2P payment method (P-ads-merchant-18)', () => {
   it('keeps a lost answer unconfirmed when the id is not listed, and holds nothing back for the resend', async () => {
     const pay = createPersonalPayApi(lostAnswer([]), userId, createPayMutationGuard());
     expect(await pay.addInstrument(input)).toMatchObject({ ok: false, reason: 'uncertain' });
-    // The same id goes again rather than being held as an unresolved operation.
     expect(await pay.addInstrument(input)).toMatchObject({ ok: false, reason: 'uncertain' });
   });
 
@@ -1560,7 +1574,6 @@ describe('adding a P2P payment method (P-ads-merchant-18)', () => {
     });
   });
 
-  // P-ads-merchant-18 (J-p2p-04 #4): the warning lists the ads, the removal says it may pause them, the paused ads are listed.
   it('reads what a removal does to the ads, and sends the pause confirmation only when the person gave it', async () => {
     const offerId = '66666666-6666-4666-8666-666666666666';
     const impact = {
@@ -1610,6 +1623,8 @@ describe('adding a P2P payment method (P-ads-merchant-18)', () => {
       nonInstantMethods: [],
       acceptsNonInstant: false,
       releaseWindowSeconds: null,
+      takerRequirements: null,
+      autoReply: '',
       closeReason: null,
       visibility: 'public',
       statusSince: '2026-10-10T00:00:00Z',

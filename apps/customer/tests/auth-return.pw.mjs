@@ -30,7 +30,6 @@ async function guest(context, language = 'en') {
   const state = { writes: [], pageErrors: 0 };
   await context.route('**/api/**', (route) => {
     const procedure = new URL(route.request().url()).pathname.split('/').at(-1);
-    // The boot refresh is not a user write. A guest has no `ifc_rt` cookie, so the server answers session_invalid.
     if (procedure === 'auth.refresh') return route.fulfill({ status: 401, json: refusal });
     if (route.request().method() === 'POST') state.writes.push(procedure);
     return route.fulfill({ status: 503, json: { error: { message: 'Isolated unavailable' } } });
@@ -39,7 +38,6 @@ async function guest(context, language = 'en') {
 }
 const refusal = { error: { message: 'Session not found', data: { intafacedCode: 'auth.session_invalid' } } };
 const USER = '11111111-1111-4111-8111-111111111111';
-/** A browser whose HttpOnly `ifc_rt` cookie is valid (`cookie.valid`): auth.refresh answers with a new access token only. */
 async function restorable(context, cookie) {
   const refreshes = [];
   await context.route('**/api/**', (route) => {
@@ -266,8 +264,6 @@ for (const next of ['form', 'recovery'])
     expect(state.writes).toEqual(['auth.login']);
   });
 
-// These probes deliberately deliver late known replies even after client cancellation.
-// The actual production API parser and real isolated AuthService still handle each body.
 async function controlledAuth(context, procedure, phase = 'after', mfa = false) {
   const service = await import(pathToFileURL(process.env.PUBLIC_AUTH_SERVICE_FIXTURE).href);
   const instance = await service.makeService();
@@ -578,7 +574,6 @@ test('typing a private URL or reloading keeps the sign-in while the refresh cook
   await expect.poll(() => refreshes.length).toBe(2);
   await expect(page.getByText('Sign in to continue', { exact: true })).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/money');
-  // Cookie only: the page sends no refresh token and no bearer, and keeps none in storage.
   for (const call of refreshes) {
     expect(call.body ?? '{}').not.toMatch(/refreshToken/);
     expect(call.authorization).toBeUndefined();

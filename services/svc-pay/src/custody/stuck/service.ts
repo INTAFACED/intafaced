@@ -4,25 +4,8 @@ import { PayError } from '../../payment-service.js';
 import { CustodyStuckError } from './errors.js';
 import type { ActionInput, ActionView, ReverseView, StuckKind } from './schemas.js';
 
-/**
- * Per-vault queue, stuck transaction handling and reverse (W-custody-ops-12).
- *
- * The chain is two ports this process may not have. With no `TxReplacer` a boost, replace or drop refuses `rail.crypto`
- * and writes nothing; with no `NonceChain` an action is never resolved. An action is an intent first: it is written with
- * the caller's business key BEFORE the replacer is asked, the replacer must be idempotent on that key, and a definite
- * refusal (for example GAS_PRICE_TOO_LOW_FOR_RBF) is recorded as `failed`. Any other error leaves the intent without an
- * outcome and the same key resumes it. The original transaction is final only when a later outcome row says the chain
- * showed it replaced or dropped; asking the replacer never makes it so.
- *
- * A reverse returns a held withdrawal's funds, so it is gated three ways: the action must be a DROP (a transaction that
- * consumed the nonce), its outcome must be `dropped` (the chain showed the nonce spent by our drop), and a second founder
- * must approve. A plain eviction from the mempool is never enough, because an evicted transaction can be rebroadcast and
- * mined. The posting itself is `DroppedReverser`, which is the withdrawal service posting `withdrawReverse` under the
- * original attempt key: a repeat posts once.
- */
 export interface ReplaceRequest {
   readonly kind: StuckKind;
-  /** The caller's business key: the replacer must treat a repeat as the same request. */
   readonly actionKey: string;
   readonly originalTxHash: string;
   readonly nonce: number;
@@ -30,13 +13,11 @@ export interface ReplaceRequest {
   readonly maxFeeUnit: string | null;
 }
 
-/** Signs and broadcasts a boost (same payment, higher fee), a replace or a drop (cancel: a self-send on the same nonce). */
 export interface TxReplacer {
   submit(input: ReplaceRequest): Promise<{ txHash: string }>;
 }
 
-/** A definite refusal: nothing was broadcast. `code` is the chain-side state, for example `GAS_PRICE_TOO_LOW_FOR_RBF`. */
-export class ReplacerRefusal extends Error {
+class ReplacerRefusal extends Error {
   constructor(
     readonly code: string,
     message: string,
@@ -47,10 +28,6 @@ export class ReplacerRefusal extends Error {
 }
 
 export interface NonceStatus {
-  /**
-   * `original_mined`: the original transaction confirmed. `replaced`: another transaction took the nonce, named by
-   * `replacementTxHash`. `dropped`: the original left the mempool and the nonce is still free. `pending`: none of these.
-   */
   readonly state: 'pending' | 'original_mined' | 'replaced' | 'dropped';
   readonly replacementTxHash?: string | null;
 }
@@ -59,15 +36,10 @@ export interface NonceChain {
   status(input: { originalTxHash: string; nonce: number }): Promise<NonceStatus>;
 }
 
-/**
- * The customer-withdrawal cancel (W-withdraw-07). It cancels a requested withdrawal with no send on record, and a held one only
- * when its dispatch journal proves nothing was sent; anything that may have been sent, a sent and a failed one are refused.
- */
 export interface WithdrawalCanceller {
   cancelWithdrawal(input: { userId: string; withdrawalId: string }): Promise<unknown>;
 }
 
-/** Posts the ledger reverse for a held withdrawal whose transaction was dropped. It refuses any attempt but `expectedAttempt`. */
 export interface DroppedReverser {
   reverseDropped(input: { withdrawalId: string; evidenceRef: string; expectedAttempt: number }): Promise<unknown>;
 }
@@ -111,15 +83,11 @@ export class CustodyStuckService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── links, thresholds, queue ─────────────────────────────────────────────────────────────────────────────
-
-  /** Ties a withdrawal to the custody wallet (and nonce) it was signed with. The send path calls this; so can an operator. */
   async link(actor: string, input: { withdrawalId: string; walletId: string; nonce?: number }) {
     const [w] = await this.sql`SELECT 1 FROM pay.withdrawals WHERE id = ${input.withdrawalId}::uuid`;
     if (!w) throw new CustodyStuckError('stuck.withdrawal_not_found', `no withdrawal ${input.withdrawalId}`);
     const [wallet] = await this.sql`SELECT 1 FROM pay.custody_wallets WHERE wallet_id = ${input.walletId}::uuid`;
     if (!wallet) throw new CustodyStuckError('stuck.wallet_not_found', `no custody wallet ${input.walletId}`);
-    // The link belongs to the withdrawal's CURRENT attempt, read in the same statement that writes it.
     await this.sql`INSERT INTO pay.custody_tx_wallet_links (withdrawal_id, attempt, wallet_id, nonce, linked_by)
       SELECT id, attempts, ${input.walletId}::uuid, ${input.nonce ?? null}, ${actor} FROM pay.withdrawals WHERE id = ${input.withdrawalId}::uuid
       ON CONFLICT (withdrawal_id, attempt) DO NOTHING`;
@@ -224,8 +192,6 @@ export class CustodyStuckService {
     };
   }
 
-  // ── boost, replace, drop ─────────────────────────────────────────────────────────────────────────────────
-
   private async actionRow(where: { id?: string; key?: string }): Promise<ActionRow | undefined> {
     const [r] = await this.sql<ActionRow[]>`
       SELECT id, action_key, kind, withdrawal_id, withdrawal_attempt, original_tx_hash, nonce::text AS nonce, max_fee::text AS max_fee, max_fee_unit,
@@ -240,7 +206,6 @@ export class CustodyStuckService {
     const outcomes = await this.sql<Array<{ outcome: string; tx_hash: string | null; failure_code: string | null }>>`
       SELECT outcome, tx_hash, failure_code FROM pay.custody_tx_action_outcomes WHERE action_id = ${row.id}::uuid ORDER BY seq`;
     const has = (o: string) => outcomes.find((x) => x.outcome === o);
-    // The chain-shown outcomes win over `submitted`, which wins over `failed` and over no answer at all.
     const terminal = has('dropped') ?? has('replaced') ?? has('original_mined');
     const status = (terminal?.outcome ?? has('submitted')?.outcome ?? has('failed')?.outcome ?? 'intent') as ActionView['status'];
     return {
@@ -300,7 +265,6 @@ export class CustodyStuckService {
       row = (await this.actionRow({ key: input.actionKey }))!;
     }
     const view = await this.actionView(row);
-    // Anything but "no answer yet" is already settled: the same key never reaches the chain twice.
     if (view.status !== 'intent') return view;
     try {
       const sent = await replacer.submit({
@@ -340,11 +304,6 @@ export class CustodyStuckService {
     return w.attempts;
   }
 
-  /**
-   * Asks the chain what became of the original and records it. `replaced` and `dropped` are recorded only when the chain
-   * shows them. For a DROP action, `dropped` is recorded only when the nonce was taken by the drop's own transaction:
-   * a plain eviction leaves the nonce free, the original could still be rebroadcast, and nothing is recorded.
-   */
   async resolve(actionId: string): Promise<ActionView> {
     const chain = this.deps.chain;
     if (!chain)
@@ -367,12 +326,6 @@ export class CustodyStuckService {
     return this.actionView(row);
   }
 
-  // ── cancel before broadcast ──────────────────────────────────────────────────────────────────────────────
-
-  /**
-   * An operator cancels a customer's withdrawal before any send attempt (W-withdraw-07), through the customer's own cancel: a
-   * held one only when its dispatch journal proves nothing was sent; one that may have been sent, or was sent, is refused there.
-   */
   async cancel(actor: string, withdrawalId: string): Promise<{ withdrawalId: string; canceled: true }> {
     const canceller = this.deps.canceller;
     if (!canceller) throw new CustodyStuckError('stuck.cancel_unwired', 'the withdrawal cancel is not connected here');
@@ -388,8 +341,6 @@ export class CustodyStuckService {
       .sql`INSERT INTO pay.custody_tx_notes (withdrawal_id, note, author) VALUES (${withdrawalId}::uuid, 'Canceled by an operator before broadcast', ${actor})`;
     return { withdrawalId, canceled: true };
   }
-
-  // ── reverse after a dropped transaction ──────────────────────────────────────────────────────────────────
 
   async requestReverse(
     actor: string,
@@ -409,8 +360,6 @@ export class CustodyStuckService {
     if (action.kind !== 'drop' || view.status !== 'dropped') {
       throw new CustodyStuckError('stuck.reverse_needs_drop', 'a reverse needs a drop action that the chain showed took the nonce');
     }
-    // The evidence is about ONE attempt. A customer retry opens a new attempt with a new hold and a new send, so evidence
-    // from an earlier attempt must never reverse the current one: the withdrawal must still be on the action's attempt.
     const [w] = await this.sql<Array<{ status: string; attempts: number }>>`
       SELECT status::text AS status, attempts FROM pay.withdrawals WHERE id = ${input.withdrawalId}::uuid`;
     if (!w || w.status !== 'held' || w.attempts !== action.withdrawal_attempt) {
@@ -444,14 +393,12 @@ export class CustodyStuckService {
     return this.reverseView(requestId);
   }
 
-  /** Posts the reverse once. A repeat of an executed request returns the record; the ledger key is the attempt's own. */
   async executeReverse(actor: string, requestId: string): Promise<ReverseView> {
     const view = await this.reverseView(requestId);
     if (view.executed) return view;
     if (!view.approved) throw new CustodyStuckError('stuck.reverse_not_approved', 'a second founder must approve before the reverse runs');
     const reverser = this.deps.reverser;
     if (!reverser) throw new CustodyStuckError('stuck.reverse_unwired', 'the ledger reverse is not connected here');
-    // The stored outcome is the evidence; ask the chain once more so a reorg that confirmed the original blocks the reverse.
     if (this.deps.chain) {
       const action = await this.actionRow({ id: view.actionId });
       const now = await this.deps.chain.status({ originalTxHash: action!.original_tx_hash, nonce: Number(action!.nonce) });

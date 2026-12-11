@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { parseKycRequirementsByLevel, parseKycReviewHoursByLevel } from './kyc/levels.js';
 import { extraControlsFor } from './account/safety.js';
 import { parseKycRejectReasons, relayKycCaseEvents } from './kyc/cases.js';
@@ -7,11 +8,12 @@ import { KycProfileDesk, parseKycDocumentTypes, parseKycUploadCaps } from './kyc
 import { KycPoaDesk, parseKycPoaMaxAgeDays, parseKycPoaTypes } from './kyc/proof-of-address.js';
 import { KycSelfieDesk, parseKycHandoffTtlSeconds, parseKycLivenessRecheckFor } from './kyc/selfie.js';
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import postgres from 'postgres';
-import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
+import { fastifyRequestHandler, fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { mergeRouters } from '@intafaced/contracts/trpc';
 import { serviceOfRequest } from './s2s-door.js';
@@ -86,6 +88,8 @@ import { createApiKeyAttributionRouter } from './api-key-attribution-router.js';
 import { createDisableUserRouter } from './disable-user-router.js';
 import { FounderControls, parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
+import { registerCurrentAuthorityDoor } from './controls/current-authority-door.js';
+import { createHotDoorsHttpInterceptor } from './controls/hot-doors-http.js';
 import { CustomerDetailsDesk } from './controls/customer-details.js';
 import { AccountLimitsDesk, parseLimitPolicy } from './controls/account-limits.js';
 import { parseAccountTiers } from './controls/account-tiers.js';
@@ -121,6 +125,7 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
 import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -139,10 +144,16 @@ import { createRecoveryKeysRouter } from './recovery-keys-router.js';
 import { createDeathNoticesRouter } from './death-notices-router.js';
 import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from './auth/death-notices.js';
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
+import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
+import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
+import { createDeviceKeyRouter } from './device-key-router.js';
+import { createSocialFeedRouter } from './social-feed-router.js';
+import { SocialFeedService } from './social/social-feed.js';
+import { DeviceKeys } from './auth/device-keys.js';
 import { SecurityLock } from './auth/security-lock.js';
 import {
   freezeWithdrawalsForSupport,
@@ -157,7 +168,7 @@ import { SecurityStepUp } from './auth/security-step-up.js';
 import { createUnenrollPasskeyRouter } from './unenroll-passkey-router.js';
 import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { installPasskeyMintRefuse } from './auth/mint-api-key-passkey.js';
-import { installApiKeyAttribution, installFourEyes } from './auth/four-eyes.js';
+import { installApiKeyAttribution } from './auth/four-eyes.js';
 import { installFreezeDualControl, installPrivilegedDualControl } from './auth/privileged-dual-control.js';
 import { installLimitFeeTierDualControl } from './rank/limit-fee-tier.js';
 import { requestMetaAls } from './auth/request-meta.js';
@@ -210,12 +221,9 @@ import { createNavigatorSessionStore } from './agents/navigator-session-store.js
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeBlueprintProfileEvents, subscribeXpEvents } from './events.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageEmailConfirmation } from './test-age-door.js';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -225,33 +233,18 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-identity — one account, one verification, one rank (§4.1).
- *
- * Graph W1-C: mount tRPC; verify edge-signed principal.
- * Blueprint cascade: subscribe to blueprintCreated/Deleted so profiles.blueprint_id
- * tracks svc-blueprint without writing across service tables (§2 / §7.2).
- * XP: subscribe to xpEarned, so awards published by svc-p2p and svc-trade reach
- * rank_state. Until this consumer existed they reached nothing — see ./events.ts.
- */
-
 if (env.APP_ENV === 'prod') {
   await assertArgon2Available();
-  // TOTP secrets must not sit base32-plaintext in prod; refuse boot without key.
   assertProdTotpKey(env);
 }
-// The owner's breached-password list: read once; a set path that cannot be read or parsed stops the boot. A relative
-// path is read from the svc-identity folder, whatever directory the process was started in.
 if (env.IDENTITY_BREACHED_PASSWORDS_FILE) {
   const listPath = resolvePath(fileURLToPath(new URL('..', import.meta.url)), env.IDENTITY_BREACHED_PASSWORDS_FILE);
   useBreachedPasswords(parseBreachedPasswords(readFileSync(listPath, 'utf8')));
 }
-// Request-signing secrets must not sit plaintext in prod or staging.
+const testAgeDoor = testAgeDoorOpen(process.env);
 assertSigningEncKey(env);
 const signingEncKey = parseTotpSecretKey(env.API_KEY_SIGNING_ENC_KEY);
-// The owner's signing window (DV-auth-01). Blank stays null: every signed request refuses `auth.request_window_unset`.
 const requestSignWindowSeconds = parseRequestSignWindow(env.IDENTITY_REQUEST_SIGN_WINDOW_SECONDS);
-// The owner's stream-token lifetime (J-developer-09 #2). Blank stays null: every mint refuses `identity.stream_token_ttl_unset`.
 const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_SECONDS);
 
 const sql = postgres(env.DATABASE_URL, {
@@ -264,21 +257,23 @@ const sql = postgres(env.DATABASE_URL, {
 await sql`SELECT 1 FROM users LIMIT 1`.catch(() => {
   throw new Error('identity schema is missing — run migrations before starting svc-identity');
 });
-// Code-before-migration must fail here, not on the first login (0027 per-account lockout counters).
 await sql`SELECT consecutive_failures FROM auth_attempts LIMIT 0`.catch(() => {
   throw new Error(
     'identity schema is out of date: auth_attempts (with consecutive_failures) is missing — apply drizzle/0027_auth_attempt_lockouts.sql before starting svc-identity',
   );
 });
 
-// The shared people-lookup budget (#4689): without its table every lookup would fail, not the start.
 await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch(() => {
   throw new Error(
     'identity schema is out of date: handle_lookup_budget is missing — apply drizzle/20261113152845_handle_lookup_budget.sql before starting svc-identity',
   );
 });
+await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch(() => {
+  throw new Error(
+    'identity schema is out of date: mail_source_attempts is missing — apply drizzle/20261202045506_mail_source_attempts.sql before starting svc-identity',
+  );
+});
 
-// Same for 0028: registerFounder would otherwise fail on the first invite, not at boot.
 await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch(() => {
   throw new Error(
     'identity schema is out of date: founder_invites_used is missing — apply drizzle/0028_founder_invites_used.sql before starting svc-identity',
@@ -355,21 +350,10 @@ const bus = await JetStreamEventBus.connect({
 const rank = new RankService(sql, bus);
 await rank.seedTiers();
 
-/** §7.2 cascade — must be wired before traffic; durable consumers catch up on restart. */
 const blueprintSubs = await subscribeBlueprintProfileEvents(bus, sql);
 
-/**
- * XP from every other module. Wired here rather than inside `RankService`
- * because the service is also called directly by our own auth flows and by
- * `awardXp` over tRPC — the bus is a fourth caller of the same method, not a
- * different way of writing rank_state.
- *
- * `identity` is our own stream, so this cannot fail on a stream that does not
- * exist yet; svc-p2p and svc-trade publish into it.
- */
 const xpSub = await subscribeXpEvents(bus, rank);
 
-// Signing keys with rotation overlap: the ring is read live by the token config below.
 const authKeyRing = new AuthKeyRing(sql, env.JWT_ACCESS_SECRET, parseAuthKeys(env.IDENTITY_AUTH_KEYS), {
   consume: (service, input) => actionApprovals.consume(service, input),
 });
@@ -403,16 +387,11 @@ const auth = new AuthService(
   env.REFRESH_RECOVERY_SECONDS,
   env.IDENTITY_SUB_ACCOUNT_KINDS,
 );
-// The owner's idle sign-out and device limit (I-signin-sessions-06); a value that is not a whole number stops the start.
 const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
 auth.setSessionLimits(sessionLimits);
-// While the owner's blocked-countries list is not set, no sign-in door opens a session (J-identity-22 #1).
 auth.setCountryListGate(countryListUnset);
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger, pay and closure calls on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-identity');
-/** The same keys on the inbound doors: a key-signed caller is named by its own key. */
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
-/** Own-key signing for the outgoing calls; undefined leaves them on the shared secret. */
 const outS2s = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 if (env.PAY_URL) {
   const payUrl = env.PAY_URL;
@@ -440,10 +419,6 @@ if (env.PAY_URL) {
     };
   });
 }
-// Lifetime can be published without a mail port. With either one missing, every
-// reset request refuses auth.reset_unwired. The local-outbox file runs only when
-// APP_ENV is exactly dev or test; a hosted stack names its mail gateway, and a
-// staging or prod start without a transport refuses. No provider is configured here.
 const transportMail = openIdentityMail({
   appEnv: process.env.APP_ENV,
   transport: env.IDENTITY_MAIL_TRANSPORT,
@@ -456,15 +431,12 @@ const transportMail = openIdentityMail({
     consoleLinkBase: env.IDENTITY_MAIL_CONSOLE_LINK_BASE,
   },
 });
-// Texted codes: the LOCAL-TEST outbox file in dev and test only, as for mail; unset, a phone link answers vendor.sms.
 const sms = openIdentitySms({
   appEnv: process.env.APP_ENV,
   transport: env.IDENTITY_SMS_TRANSPORT,
   outboxPath: env.IDENTITY_LOCAL_SMS_OUTBOX,
 });
-// Mails to an account's own address carry the anti-phishing code its owner set.
 const antiPhishingMailKey = antiPhishingKey(parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY));
-// Security notices carry a one-time freeze link (freeze-link.ts); the anti-phishing code goes on last.
 const mail =
   transportMail &&
   withAntiPhishingCode(withFreezeLink(transportMail, sql, { warn: (obj, msg) => app.log.warn(obj, msg) }), sql, antiPhishingMailKey);
@@ -477,16 +449,24 @@ auth.usePasswordResetPolicy({
   maxAttempts: env.IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS,
   requestMax: env.IDENTITY_PASSWORD_RESET_REQUEST_MAX,
   requestWindowSeconds: env.IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS,
+  sourceRequestMax: env.IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX,
   subjectKey: env.IDENTITY_FLOW_SUBJECT_KEY,
   notifyUnknown: env.IDENTITY_RESET_NOTIFY_UNKNOWN,
 });
-// Recovery mail leaves from the outbox, not from the request. A request starts a drain right after it
-// commits; the timer picks up anything a crash or a failed start left pending. A drain claims each row
-// once, so the two never send the same mail.
+let mailDrainRunning = false;
 const drainRecoveryMail = () => {
-  void auth
-    .drainMailOutbox()
-    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'auth.mail_relay_failed'));
+  if (mailDrainRunning) return;
+  mailDrainRunning = true;
+  void (async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await auth.drainMailOutbox();
+      if (r.sent + r.undeliverable + r.unknown < 25) break;
+    }
+  })()
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'auth.mail_relay_failed'))
+    .finally(() => {
+      mailDrainRunning = false;
+    });
 };
 auth.useMailRelayTrigger(() => {
   setImmediate(drainRecoveryMail);
@@ -500,31 +480,24 @@ auth.useEmailConfirmation({
   ttlSeconds: env.IDENTITY_EMAIL_CONFIRM_TTL_SECONDS,
   rateMax: env.IDENTITY_EMAIL_CONFIRM_RATE_MAX,
   rateWindowSeconds: env.IDENTITY_EMAIL_CONFIRM_RATE_WINDOW_SECONDS,
+  sourceRateMax: env.IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX,
   resendSeconds: env.IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS,
   codeMaxAttempts: env.IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS,
   subjectKey: env.IDENTITY_FLOW_SUBJECT_KEY,
 });
-// Sign-up sends its code through the same outbox and relay. Any blank number refuses every sign-up the same way.
 auth.useSignUpPolicy({
   minAgeYears: env.IDENTITY_SIGNUP_MIN_AGE_YEARS,
-  codeTtlSeconds: env.IDENTITY_SIGNUP_CODE_TTL_SECONDS,
-  maxAttempts: env.IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS,
-  resendSeconds: env.IDENTITY_SIGNUP_RESEND_SECONDS,
-  requestMax: env.IDENTITY_SIGNUP_REQUEST_MAX,
-  requestWindowSeconds: env.IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS,
   closedCountries: env.IDENTITY_SIGNUP_CLOSED_COUNTRIES,
-  // The date of birth is kept sealed under the KYC document key for the trading checks; unset, it is not kept.
   birthDateKey: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),
 });
-// Sign-in by a mailed code uses the same outbox and relay. Any blank number refuses every code sign-in the same way.
 auth.useLoginCodePolicy({
   codeTtlSeconds: env.IDENTITY_LOGIN_CODE_TTL_SECONDS,
   maxAttempts: env.IDENTITY_LOGIN_CODE_MAX_ATTEMPTS,
   resendSeconds: env.IDENTITY_LOGIN_CODE_RESEND_SECONDS,
   requestMax: env.IDENTITY_LOGIN_CODE_REQUEST_MAX,
   requestWindowSeconds: env.IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS,
+  sourceRequestMax: env.IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX,
 });
-// The locked-out second-factor reset waits the owner's time; blank refuses and the sign-in page points to Support.
 auth.useMfaResetWait(env.IDENTITY_MFA_RESET_WAIT_SECONDS);
 auth.useSupportRecoveryLinkTtl(env.IDENTITY_SUPPORT_RECOVERY_LINK_TTL_SECONDS);
 auth.useNewDevicePolicy({
@@ -549,14 +522,8 @@ const appeals = new AccountAppeals(sql, {
 });
 auth.useFounderDirectory({ isFounder: (userId, query) => founderControls.isLiveFounder(userId, query) });
 auth.useFounderSessionScopes(env.IDENTITY_FOUNDER_SESSION_SCOPES);
-// Local and test stacks only: the labelled TEST staff roster, read with the raw APP_ENV (never the schema's default), so a
-// non-blank roster refuses boot anywhere else (identity.staff_test_roster_refused). Blank is no roster: no staff scopes.
 auth.useStaffTestRoster(parseStaffTestRoster(env.IDENTITY_STAFF_TEST_ROSTER, process.env.APP_ENV));
 
-/**
- * Each referral edge is announced once it commits (`identity.referral.created`, keyed by the invitee): svc-campaigns
- * tracks the invitee's progress from it (CM-referral-02). A failed announcement never undoes the attach; it is logged.
- */
 const referral = new ReferralService(sql, undefined, async (edge) => {
   try {
     await bus.publish(
@@ -568,12 +535,10 @@ const referral = new ReferralService(sql, undefined, async (edge) => {
     app.log.error({ err, userId: edge.userId }, 'identity.referral.created could not be announced');
   }
 });
-/** One-tap share tags (RC-campaigns-06): a blank key or visit limit refuses by name; malformed ones stop the service. */
 const share = new ShareService(sql, {
   tagKey: parseShareTagKey(env.IDENTITY_SHARE_TAG_KEY),
   hitsPerIpMinute: parseShareTagHitsPerIpMinute(env.IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE),
 });
-/** The owner's sign-in challenge settings (I-signin-sessions-30); blank ones stay blank and refuse or require. */
 const signInChallenge = new SignInChallengeService(sql, parseSignInChallengePolicy(env));
 const referralCodes = new ReferralCodeService(sql, parseReferralCodeLength(env.IDENTITY_REFERRAL_CODE_LENGTH));
 const referralAttachWindowSeconds = parseAttachWindowSeconds(env.IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS);
@@ -588,25 +553,12 @@ const referralLapseSweepSeconds = parseLapseSweepSeconds(env.IDENTITY_REFERRAL_L
 const referralLapse = new ReferralLapseService(sql, { periodSeconds: referralLapsePeriodSeconds });
 const freeze = new FreezeService(sql);
 const accruals = new SqlAccrualStore(sql);
-/** Fail boot on malformed owner rates — never invent commission percentages. */
 const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
-/** Fail boot on malformed owner DMA law — never invent a broker tree. */
 const dmaHierarchyLaw = parseDmaHierarchyLawJson(env.IDENTITY_DMA_HIERARCHY_LAW_JSON);
 
-/**
- * The affiliate payout rail. Compose sets LEDGER_URL to in-network svc-ledger.
- * Absent (non-compose / omitted) → payout refuses `affiliate.payout.ledger_unwired`
- * rather than reporting a payment it could not make. No localhost default.
- */
 const ledger = env.LEDGER_URL ? createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : undefined;
 
-/**
- * §10 KYC encrypted vault. Unset IDENTITY_KYC_DOC_KEY → vault null (procedures
- * named-refuse `[kyc_doc.unwired]`). Set but invalid → boot throws `kyc_doc.key_missing`
- * (not a silent missing store). Never invent a key. Live vendor webhook remains Class X.
- */
 const vault = bootKycVault(sql, env.IDENTITY_KYC_DOC_KEY);
-// Guided verification (I-kyc-compliance-08): drafts sealed under the same key; the photo goes to the vault.
 const kycUploadCaps = parseKycUploadCaps(env);
 const kycProfile = new KycProfileDesk(sql, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY), {
   documentTypes: parseKycDocumentTypes(env.IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY),
@@ -614,30 +566,25 @@ const kycProfile = new KycProfileDesk(sql, parseKycDocKey(env.IDENTITY_KYC_DOC_K
   vault: vault?.kycDocs,
   submit: (input) => auth.submitKyc(input),
 });
-// The trading checks (J-cex-spot-01 #3, OWNER 258 (4)): legal name, country and the sanctions screen; no ID document.
 const tradingChecks = new TradingChecksDesk(sql, {
   key: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),
   list: parseSanctionsPersonsList(env.IDENTITY_SANCTIONS_PERSONS_LIST, process.env.APP_ENV),
   capabilities: kycCapabilityMap,
   kycTier: (userId, tx) => auth.kycTier(userId, tx),
 });
-// Proof of address (I-kyc-compliance-11): the owner's rule and lists; the file goes to the vault under the same caps.
 const kycPoa = new KycPoaDesk(sql, {
   maxAgeDays: parseKycPoaMaxAgeDays(env.IDENTITY_KYC_POA_MAX_AGE_DAYS),
   types: parseKycPoaTypes(env.IDENTITY_KYC_POA_TYPES_BY_COUNTRY),
   uploadCaps: kycUploadCaps,
   vault: vault?.kycDocs,
 });
-// Selfie (I-kyc-compliance-09): the frame goes to the vault under the same caps; the face match is not connected.
 const kycSelfie = new KycSelfieDesk(sql, {
   handoffTtlSeconds: parseKycHandoffTtlSeconds(env.IDENTITY_KYC_HANDOFF_TTL_SECONDS),
   recheckFor: parseKycLivenessRecheckFor(env.IDENTITY_KYC_LIVENESS_RECHECK_FOR),
   uploadCaps: kycUploadCaps,
   vault: vault?.kycDocs,
 });
-// Staff-edited customer details (J-ops-console-04 #9) are encrypted under the same key; unset, every details door refuses.
 const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY));
-// Customer limit overrides (J-ops-console-04 #12) under the owner's IDENTITY_LIMIT_OVERRIDE_POLICY; unset, every set refuses.
 const accountLimits = new AccountLimitsDesk(sql, founderControls, parseLimitPolicy(env.IDENTITY_LIMIT_OVERRIDE_POLICY));
 
 const waitlist = new WaitlistService(
@@ -652,7 +599,6 @@ const waitlist = new WaitlistService(
   parseWaveSize(env.IDENTITY_WAITLIST_WAVE_SIZE),
 );
 
-// The owner's API rate tiers (blank: none set). Every key exchange carries the key's limit for the edge.
 const ratePolicy = parseRatePolicy(env.IDENTITY_API_RATE_LIMITS);
 installApiKeyRateExchange(auth, sql, ratePolicy);
 installApiKeyIpExchange(auth, sql);
@@ -661,7 +607,6 @@ installApiKeyProductExchange(auth, sql);
 installDisabledMintRefuse(auth, sql);
 installPasskeyMintRefuse(auth, sql);
 auth.usePasskeyLimit(env.PASSKEY_MAX_PER_ACCOUNT);
-installFourEyes();
 installApiKeyAttribution(auth);
 installApiKeyRequestSignExchange(auth, sql, signingEncKey, requestSignWindowSeconds);
 
@@ -675,11 +620,7 @@ const actionApprovals = new ActionApprovalService(
   new SqlActionApprovalStore(sql),
   {
     ttlSeconds: env.IDENTITY_ACTION_APPROVAL_TTL_SECONDS,
-    // Founder-only action types (pay, matching, ledger, bank, token, ...) re-check both parties against the live founder
-    // entitlement at approve and again at consume. Unconfigured founder controls answer false, so those types refuse closed.
     founders: { isFounder: (userId) => founderControls.isLiveFounder(userId) },
-    // Governed types (OPS-change-control-01 CR-1): the owner rows, read again on every propose, approve and consume.
-    // A row two founders set in the console stands in for the deployment's row of that type (J-ops-console-09 #1).
     policies: consolePolicyRows.source,
   },
   () => new Date(),
@@ -694,7 +635,6 @@ const actionApprovals = new ActionApprovalService(
 );
 const customerStepUp = new CustomerStepUpService(sql, stepUpStore, auth);
 const securityStepUp = new SecurityStepUp({ sql, approvals: actionApprovals, secondFactor: requireEnrolledSecondFactor(sql) });
-/** The owner's capability reason list, read once: the review doors and the account status share it. */
 const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
 const selfFreezeLift = new SelfFreezeLift(sql, env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS);
 const securityLock = new SecurityLock(sql, env.IDENTITY_SECURITY_LOCK_UNLOCK_WAIT_SECONDS);
@@ -714,8 +654,6 @@ await sql`SELECT id FROM account_closures LIMIT 0`.catch(() => {
   );
 });
 const profile = new ProfileService(sql);
-// Phone codes have no provider. account.phone.begin refuses auth.change_unwired
-// until an owner installs a PhoneCodeSender. This process does not send SMS.
 const account = new AccountChange({
   sql,
   approvals: actionApprovals,
@@ -744,7 +682,6 @@ const p2pClosureCheck = httpClosureChecker({
 });
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
-// A staff close (J-ops-console-04 #7) runs the same checks as a customer closure before the approval is spent.
 founderControls.useClosureChecks(async (input) => {
   const results = await Promise.all([bankClosureCheck.check(input), tradeClosureCheck.check(input), p2pClosureCheck.check(input)]);
   if (results.some((result) => !result.ok)) return { ok: false };
@@ -774,28 +711,32 @@ installPrivilegedDualControl(auth, actionApprovals);
 installFreezeDualControl(freeze, actionApprovals);
 installLimitFeeTierDualControl(rank, sql, actionApprovals);
 
-// No provider is built in: every start answers the allowlisted `idp.social` until one is registered here.
 const social = new SocialSignin(sql, { providers: new Map(), flowTtlSeconds: env.IDENTITY_SOCIAL_FLOW_TTL_SECONDS });
 
-// The owner's embedded-wallet provider (J-wallet-22): all blank is unset; a half-set or malformed key refuses to boot.
 const embeddedWalletMaker = turnkeyFromSettings({
   organizationId: env.TURNKEY_ORGANIZATION_ID,
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
+const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const embeddedWalletRouteOf = async (userId: string) => {
+  const [row] = z
+    .object({ email: z.string().nullable() })
+    .array()
+    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
+};
 export const appRouter = mergeRouters(
   createIdentityRouter(auth, rank, {
+    securityStepUp,
     registrationOpen: env.REGISTRATION_OPEN,
     ...(env.REGISTRATION_EMAIL_ALLOWLIST ? { registrationAllowlist: env.REGISTRATION_EMAIL_ALLOWLIST } : {}),
     extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
-    // One budget per person across every replica and restart (#4689).
     handleLookupLimiter: new PgHandleLookupLimiter(sql),
-    // The code-less register door is for the dev and test stacks' own tools only.
     directRegister: isExplicitDevOrTest(process.env.APP_ENV),
     signInChallenge,
     founderEnrolment: { invites: founderEnrolmentConfig(env.IDENTITY_FOUNDER_INVITE_HASHES, env.IDENTITY_FOUNDER_INVITE_EXPIRES_AT) },
     webauthnEnabled: env.WEBAUTHN_ENABLED,
-    // Parsed at start: a malformed published list or review time stops the service rather than showing a wrong one.
     kycLadder: {
       requirements: parseKycRequirementsByLevel(env.IDENTITY_KYC_REQUIREMENTS_BY_LEVEL),
       reviewHours: parseKycReviewHoursByLevel(env.IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL),
@@ -855,7 +796,6 @@ export const appRouter = mergeRouters(
     mayMint: passkeyMintRule(sql),
     signingEncKey,
     signingWindowSeconds: requestSignWindowSeconds,
-    // svc-trade's base URL, the same one the closure check uses: trade answers both questions.
     leadCheck: httpLeadCheck({
       url: env.IDENTITY_CLOSURE_TRADE_URL,
       secret: closureSecret,
@@ -929,7 +869,6 @@ export const appRouter = mergeRouters(
     new ReceiveContactService({
       sql,
       mail,
-      // No text provider is built in: adding a phone refuses `identity.receive_contact_sms_off` until one is installed.
       text: undefined,
       settings: receiveContactSettings({
         max: env.IDENTITY_RECEIVE_CONTACT_MAX,
@@ -950,20 +889,21 @@ export const appRouter = mergeRouters(
     },
     founderPair ?? [],
     { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
+    securityStepUp,
   ),
   createVerifyPasskeyRouter(sql, {
     rpId: env.WEBAUTHN_RP_ID,
     rpName: env.WEBAUTHN_RP_NAME,
     origin: env.WEBAUTHN_ORIGIN,
   }),
-  createUnenrollPasskeyRouter(sql),
+  createUnenrollPasskeyRouter(sql, securityStepUp),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
     securityStepUp,
   ),
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
-  createEmbeddedWalletRouter(embeddedWalletMaker),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createWorkItemsRouter(sql),
   createServerTimeRouter(),
@@ -983,14 +923,16 @@ export const appRouter = mergeRouters(
   createFreezeLinkRouter(auth),
   createAppealsRouter(appeals, auth),
   createTrustedDevicesRouter(auth, securityStepUp),
+  createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
+  createSocialFeedRouter(new SocialFeedService(sql)),
   createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {
     privilegedUserIds: founderPair ?? [],
-    // Fresh factor for money-out step-up: the same verification as `auth.stepUp`, token discarded.
     verifyFactor: async (input) => {
       await auth.stepUp(input);
     },
+    assertStaffSessionLive: (sessionId, userId) => assertStaffSessionLive(createSqlTradeIdentityStore(sql), sessionId, userId),
   }),
   createStepUpRouter(customerStepUp),
   createTradeIdentityAuthRouter(sql, {
@@ -1016,15 +958,60 @@ const identityRequestContext = createIdentityRequestContext({
   serviceName: env.SERVICE_NAME,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { serviceVerifier: doorS2s.verifier, s2sMode: doorS2s.mode } : {}),
-  // The tRPC door has no v1 callers (every outbound client signs v2), so it is
-  // `require` whatever INTERNAL_SERVICE_BODY_BIND says: that fleet knob exists
-  // for the raw /internal routes that still need a migration window, and letting
-  // it downgrade this door would re-open unbound-signature replay on
-  // rank.awardXp and the other serviceProcedures.
   bodyBindMode: 'require',
 });
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const infoLogsEnabled = env.LOG_LEVEL === 'trace' || env.LOG_LEVEL === 'debug' || env.LOG_LEVEL === 'info';
+let reqLogBuf = '';
+let reqLogTimer: ReturnType<typeof setTimeout> | null = null;
+const flushReqLog = () => {
+  if (reqLogTimer) {
+    clearTimeout(reqLogTimer);
+    reqLogTimer = null;
+  }
+  if (!reqLogBuf) return;
+  const chunk = reqLogBuf;
+  reqLogBuf = '';
+  process.stdout.write(chunk);
+};
+const recordIncomingRequest = infoLogsEnabled
+  ? (method: string, url: string) => {
+      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(url)}}}\n`;
+      if (reqLogBuf.length >= 8192) {
+        flushReqLog();
+      } else if (!reqLogTimer) {
+        reqLogTimer = setTimeout(flushReqLog, 100);
+        reqLogTimer.unref();
+      }
+    }
+  : undefined;
+
+const interceptHotDoors = createHotDoorsHttpInterceptor({
+  sql,
+  rank,
+  readCurrentAuthority: (input) => founderControls.readCurrentAuthority(input),
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
+  edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
+  operationAdmissionSecrets: {
+    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
+    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
+  },
+  s2s: doorS2s,
+  onIncomingRequest: recordIncomingRequest,
+});
+
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  disableRequestLogging: true,
+  maxParamLength: 5_000,
+  serverFactory: (handler) =>
+    http.createServer((req, res) => {
+      if (interceptHotDoors(req, res)) return;
+      handler(req, res);
+    }),
+});
 auth.useLogger(app.log);
 selfFreezeLift.useLogger(app.log);
 securityLock.useLogger(app.log);
@@ -1034,24 +1021,22 @@ account.useLog({
   },
 });
 
-const refreshCookieOf = installRefreshCookieHooks(app);
-
-app.addHook('onRequest', (req, _reply, done) => {
-  const rawIp = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
-  const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
-  const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
-  const rawProduct = req.headers['x-product'];
-  const productHeader = Array.isArray(rawProduct) ? rawProduct[0] : rawProduct;
-  const clientProduct = typeof productHeader === 'string' ? productHeader.trim() : undefined;
-  const rawAgent = req.headers['user-agent'];
-  const userAgent = typeof rawAgent === 'string' ? rawAgent : undefined;
-  const rawRegion = req.headers['x-intafaced-region'];
-  const region = typeof rawRegion === 'string' ? rawRegion : undefined;
-  requestIpAls.run(clientIp || undefined, () => {
-    requestProductAls.run(clientProduct || undefined, () =>
-      requestMetaAls.run({ ip: clientIp || undefined, userAgent, region }, () => done()),
-    );
+if (recordIncomingRequest) {
+  app.addHook('onRequest', (req, _reply, done) => {
+    recordIncomingRequest(req.method, req.url);
+    done();
   });
+  app.addHook('onClose', (_instance, done) => {
+    flushReqLog();
+    done();
+  });
+  process.on('beforeExit', flushReqLog);
+}
+
+app.addHook('onError', async (req, reply, err) => {
+  if (reply.statusCode >= 500) {
+    app.log.error({ err, method: req.method, url: req.url, statusCode: reply.statusCode }, err.message);
+  }
 });
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
@@ -1066,8 +1051,6 @@ app.get('/ready', async () => ({
   }),
   argon2: await argon2Available(),
   founderControls: founderControls.readiness(),
-  // Not ready while any sign-in challenge setting is blank (I-signin-sessions-30): a blank difficulty, lifetime or key
-  // closes every sign-in that needs a challenge, and a blank failure count means every sign-in needs one.
   signInChallenge: ((unset) => ({ ready: unset.length === 0, unset }))(signInChallenge.unset()),
   operationAdmission: configuredIdentityOperationOwners({
     privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
@@ -1079,10 +1062,6 @@ app.get('/ready', async () => ({
   }),
 }));
 
-/**
- * D26-P1-O2: fee producers (svc-trade / svc-pay) accrue under owner rate law.
- * Same durable store as affiliates.accrue — no ledger post. Body-bound S2S.
- */
 registerAffiliateProducerAccrue(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1101,7 +1080,6 @@ registerBusinessDirectoryRoutes(app, {
   installRawBody: false,
 });
 
-// The own-name rule for svc-p2p's payout destinations (P-ads-merchant-18): only the outcome leaves identity.
 registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, details: customerDetails });
 
 registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure });
@@ -1115,13 +1093,18 @@ registerAffiliateProducerPayout(app, {
   accrualTierLaw,
   programmeDepth,
   ledger,
-  // Accrue already installed retainRawBody on this instance.
+  installRawBody: false,
+});
+
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { email_confirmation: ageEmailConfirmation(sql) },
   installRawBody: false,
 });
 
 const navigatorSessionStore = createNavigatorSessionStore(sql);
-// GET ownership/session follow compose. Navigator POST publish/refresh
-// hardcode require — do not mill the fleet INTERNAL_SERVICE_BODY_BIND default.
 registerNavigatorSessionRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1130,15 +1113,6 @@ registerNavigatorSessionRoutes(app, {
   installRawBody: false,
 });
 
-/**
- * Service-to-service rank perks (svc-trade reads at order accept).
- * Authenticated by the shared service secret — same control as bank jobs (#62).
- * Previously unauthenticated (full audit L2-3).
- */
-/**
- * A short-lived stream token for an API key (J-developer-09 #2). svc-edge forwards `POST /api/v1/stream/token` here
- * with the key's exchanged principal; the token is cut from that principal and grants no more (`stream-token.ts`).
- */
 app.post('/api/v1/stream/token', async (req, reply) => {
   const { principal } = identityRequestContext(req);
   try {
@@ -1149,9 +1123,6 @@ app.post('/api/v1/stream/token', async (req, reply) => {
   }
 });
 
-/**
- * The joint-restore position (OPS-ledger-desk-05). A read for svc-ops alone; any other service, or none, is refused.
- */
 app.get('/internal/restore/watermark', async (req, reply) => {
   const caller = serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service;
   if (caller === null) return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1166,12 +1137,6 @@ app.get<{ Params: { userId: string } }>('/internal/rank/:userId/perks', async (r
   return rank.perks(req.params.userId);
 });
 
-/**
- * Service-to-service sub-account ownership (svc-trade placeOrder gate).
- * Fail-closed at the caller: missing credentials → 401; unknown id → 404;
- * frozen → 423. A freeze read that throws answers 5xx, never 200.
- * Body is the published `subAccountOwnershipSchema` contract.
- */
 app.get<{ Params: { subAccountId: string } }>('/internal/sub-accounts/:subAccountId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1185,7 +1150,6 @@ app.get<{ Params: { subAccountId: string } }>('/internal/sub-accounts/:subAccoun
   return gated.body;
 });
 
-/** A key's own rotation request, through svc-trade's REST door (key-rotation-requests.ts, J-developer-07 #3). */
 registerRotationRequestRoutes(app, {
   sql,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1193,7 +1157,6 @@ registerRotationRequestRoutes(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Mail another service asks identity to send to a customer's own proved address (service-mail.ts). */
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1201,7 +1164,6 @@ registerServiceMailRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Whether a message was signed by one of a customer's linked wallets, for svc-token's signed votes (wallet-signature-verify.ts). */
 registerWalletSignatureVerifyRoute(app, {
   verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1209,7 +1171,6 @@ registerWalletSignatureVerifyRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** The wallets a customer linked, for svc-agents' payment method (linked-wallets.ts). */
 registerLinkedWalletsRoute(app, {
   read: (userId) => linkedWallets(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1217,7 +1178,6 @@ registerLinkedWalletsRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** One account's saved desk layouts, for svc-support's ticket lookup (desk-layouts-support-read.ts, J-charts-desk-19 #1). */
 registerSupportDeskLayoutsRoute(app, {
   read: (userId) => deskLayoutsFor(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1225,7 +1185,6 @@ registerSupportDeskLayoutsRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** One of a person's own API keys, for svc-trade's agent-account binding (agent-key-read.ts, J-agents-21 #6). */
 registerAgentKeyReadRoute(app, {
   read: (userId, keyId) => readAgentKey(sql, userId, keyId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1233,7 +1192,6 @@ registerAgentKeyReadRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** One of a person's own API keys' call log, for svc-trade's assistant Activity (agent-key-read.ts, J-agents-21 #11). */
 registerAgentKeyCallsRoute(app, {
   read: (userId, keyId, limit) => readAgentKeyCalls(sql, userId, keyId, limit),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1241,7 +1199,6 @@ registerAgentKeyCallsRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Whether a customer's trusted device can still be relied on, for a service that lets one device approve another's request. */
 registerTrustedDeviceReadRoute(app, {
   read: (userId, deviceId) => auth.trustedDeviceState(userId, deviceId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1249,7 +1206,6 @@ registerTrustedDeviceReadRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Whether a recovery claim holds, for svc-bank before it sweeps a dead owner's trading balances to the heir (RC-identity-08). */
 registerRecoveryClaimVerifyRoute(app, {
   verify: (input) => verifyRecoveryClaim(sql, input),
   estates: (heirUserId) => listRecoveryEstates(sql, heirUserId),
@@ -1258,12 +1214,6 @@ registerRecoveryClaimVerifyRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/**
- * Service-to-service API key ownership (place gate).
- * Fail-closed at the caller: missing credentials → 401; unknown id → 404.
- * Body is the published `apiKeyOwnershipSchema` contract (no permission scopes).
- * Bind lists ride as extra JSON fields so WS/edge live-check can read them.
- */
 registerApiKeyOwnershipRoute(app, {
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
@@ -1275,11 +1225,6 @@ registerApiKeyOwnershipRoute(app, {
   installRawBody: false,
 });
 
-/**
- * Service-to-service session ownership (place gate).
- * Fail-closed at the caller: missing credentials → 401; unknown id → 404.
- * Body is the published `sessionOwnershipSchema` contract (includes revoked:true).
- */
 app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1291,19 +1236,6 @@ app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', asyn
   return row;
 });
 
-/**
- * Service-to-service account state (svc-support's grounding read).
- *
- * Four fields — the user id, status, KYC tier and whether the record is archived — published as `accountStateSchema`. It is
- * an S2S route and not a `scopedProcedure` for the same reason `/internal/rank`
- * is: the caller is svc-support acting for an operator who is NOT the account
- * holder, and the tRPC surface would need a user principal svc-support does not
- * hold. Making identity accept "trust me, this is a support person" instead
- * would be granting an authority no scope defines.
- *
- * Unknown user → 404, which the caller renders as "not read". It must never
- * render as an account in good standing.
- */
 app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1315,11 +1247,6 @@ app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req,
   return state;
 });
 
-/**
- * Who an account is for a campaign's participation rules (CM-eligibility-rules-01), `campaignParticipantSchema`:
- * account type, region, status and KYC tier. svc-campaigns reads it per check and keeps no copy. Service credentials
- * only. Unknown user → 404, which the caller refuses on, never reads as eligible.
- */
 app.get<{ Params: { userId: string } }>('/internal/campaign-participant/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1331,11 +1258,6 @@ app.get<{ Params: { userId: string } }>('/internal/campaign-participant/:userId'
   return participant;
 });
 
-/**
- * Whether a user's current email is proved (RC-identity-01), `emailProofSchema`. svc-trade reads it per order and
- * refuses a new custodial order while it is `missing`. Service credentials only; no address in the answer.
- * Unknown user → 404, which the caller refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/email-proof/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1347,11 +1269,6 @@ app.get<{ Params: { userId: string } }>('/internal/email-proof/:userId', async (
   return proof;
 });
 
-/**
- * The customer security lock (W-withdraw-09), `securityLockSchema`. A service that moves money out or changes a
- * withdrawal address reads it per request and refuses while `locked` is true; it keeps no copy. Service credentials only.
- * Unknown user → 404, which the caller refuses on. A read error is a 500, which the caller also refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/security-lock/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1367,11 +1284,6 @@ app.get<{ Params: { userId: string } }>('/internal/security-lock/:userId', async
   return view;
 });
 
-/**
- * A person's step-up extras (BK-safe-01, J-bank-18 #4), `extraControlsForSchema`. svc-bank reads it on every send to
- * another person and holds a send above the allowance; it keeps no copy. Service credentials only. A malformed id is a
- * 404, which the caller refuses on; a read error is a 500, which it also refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/extra-controls/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1383,7 +1295,6 @@ app.get<{ Params: { userId: string } }>('/internal/extra-controls/:userId', asyn
   return extraControlsFor(sql, userId);
 });
 
-/** A support agent's withdrawal freeze from a customer's request (J-support-public-20 #7): svc-support only. */
 registerSupportWithdrawalFreezeRoute(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1392,14 +1303,16 @@ registerSupportWithdrawalFreezeRoute(app, {
   records: (input) => supportWithdrawalFreezeRecords(sql, input),
 });
 
-/** A support agent's account freeze from a customer's request (J-support-public-20 #7): svc-support only. */
 registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 
-/**
- * The owner's self-freeze (I-account-lifecycle-08), `selfFreezeStateSchema`. A service that moves money out or changes a
- * withdrawal address reads it per request and refuses while `frozen` is true; it keeps no copy. Service credentials only.
- * Unknown user → 404, which the caller refuses on. A read error is a 500, which the caller also refuses on.
- */
+registerTradingRestrictionRoute(app, {
+  sql,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+  rank,
+});
+
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1415,12 +1328,6 @@ app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (
   return state;
 });
 
-/**
- * The limit override in force now for one customer, rail and asset (J-ops-console-04 #12), `accountLimitOverrideReadSchema`.
- * The service that enforces the limit reads it per request and keeps no copy; `override: null` means the base limit
- * applies. Service credentials only. A rail or asset identity does not recognise → 400 `identity.limit_query_invalid`; an
- * unknown user → 404. The caller refuses on either, never reads it as "none".
- */
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(
   '/internal/limit-override/:userId',
   async (req, reply) => {
@@ -1438,11 +1345,6 @@ app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: st
   },
 );
 
-/**
- * Public handle for a user id. svc-bank snapshots it onto a personal-send receipt.
- * Service credentials only. 404 for an unknown id. Frozen and closed still have
- * a handle; the caller does not learn the status from this route.
- */
 app.get<{ Params: { userId: string } }>('/internal/handle/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1458,26 +1360,68 @@ app.get<{ Params: { userId: string } }>('/internal/handle/:userId', async (req, 
   return { userId, handle };
 });
 
-await app.register(fastifyTRPCPlugin, {
-  prefix: '/trpc',
-  trpcOptions: {
-    router: appRouter,
-    createContext: ({ req }) => {
-      // New POST authority reads require exact retained body bytes. Preserve the
-      // full request for both factories; copying headers discards rawBodyOf.
-      const base = identityRequestContext(req);
-      // Origin for apiKeys.exchange domain_whitelist (edge-forwarded; not body).
-      const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
-      const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
-      const refreshCookie = refreshCookieOf(req) ?? null;
-      return clientOrigin ? { ...base, clientOrigin, refreshCookie } : { ...base, refreshCookie };
-    },
-  } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
+const trpcCreateContext = (
+  refreshCookieOf: (req: object) => ReturnType<ReturnType<typeof installRefreshCookieHooks>>,
+): FastifyTRPCPluginOptions<AppRouter>['trpcOptions']['createContext'] => {
+  return ({ req }) => {
+    const base = identityRequestContext(req);
+    const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
+    const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
+    const refreshCookie = refreshCookieOf(req) ?? null;
+    return clientOrigin ? { ...base, clientOrigin, refreshCookie } : { ...base, refreshCookie };
+  };
+};
+
+registerCurrentAuthorityDoor(app, {
+  readCurrentAuthority: (input) => founderControls.readCurrentAuthority(input),
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
+  edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
+  operationAdmissionSecrets: {
+    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
+    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
+  },
+  s2s: doorS2s,
+  installRawBody: false,
+  trpcFallback: async (req, res) => {
+    await fastifyRequestHandler({
+      router: appRouter,
+      createContext: trpcCreateContext(() => undefined),
+      req,
+      res,
+      path: 'accountControls.currentAuthority',
+    });
+  },
 });
 
-// Each change to a sign-in factor leaves an outbox row in its own transaction (I-signin-sessions-08). The relay
-// publishes them for the inbox notice, at least once; one run at a time, so the changes of an account keep their
-// order. The factor-changed mails ride the mail outbox, drained after any run that found work, published or not.
+await app.register(async (trpcApp) => {
+  const refreshCookieOf = installRefreshCookieHooks(trpcApp);
+  trpcApp.addHook('onRequest', (req, _reply, done) => {
+    const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
+    const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
+    const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
+    const rawProduct = req.headers['x-product'];
+    const productHeader = Array.isArray(rawProduct) ? rawProduct[0] : rawProduct;
+    const clientProduct = typeof productHeader === 'string' ? productHeader.trim() : undefined;
+    const rawAgent = req.headers['user-agent'];
+    const userAgent = typeof rawAgent === 'string' ? rawAgent : undefined;
+    const rawRegion = req.headers['x-intafaced-region'];
+    const region = typeof rawRegion === 'string' ? rawRegion : undefined;
+    requestIpAls.run(clientIp || undefined, () => {
+      requestProductAls.run(clientProduct || undefined, () =>
+        requestMetaAls.run({ ip: clientIp || undefined, userAgent, region }, () => done()),
+      );
+    });
+  });
+  await trpcApp.register(fastifyTRPCPlugin, {
+    prefix: '/trpc',
+    trpcOptions: {
+      router: appRouter,
+      createContext: trpcCreateContext(refreshCookieOf),
+    } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
+  });
+});
+
 let factorRelayRunning = false;
 const relayFactorChanges = () => {
   if (factorRelayRunning) return;
@@ -1495,7 +1439,6 @@ const relayFactorChanges = () => {
     });
 };
 setInterval(relayFactorChanges, 3_000).unref();
-// Death notices (RC-identity-02) are published from their own rows, at least once; one run at a time.
 let deathNoticeRelayRunning = false;
 setInterval(() => {
   if (deathNoticeRelayRunning) return;
@@ -1506,7 +1449,6 @@ setInterval(() => {
       deathNoticeRelayRunning = false;
     });
 }, 3_000).unref();
-// The owner's own freeze (J-wallet-13 #1): announced from its own row once it commits, at least once; one run at a time.
 let selfFreezeRelayRunning = false;
 setInterval(() => {
   if (selfFreezeRelayRunning) return;
@@ -1517,7 +1459,6 @@ setInterval(() => {
       selfFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-// A support agent's account freeze (J-support-public-20 #7): announced from its own row once it commits, at least once.
 let supportFreezeRelayRunning = false;
 setInterval(() => {
   if (supportFreezeRelayRunning) return;
@@ -1528,12 +1469,21 @@ setInterval(() => {
       supportFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-// KYC case history (I-kyc-compliance-01): kycSubmitted and kycRejected from their own rows, at least once; one run at a time.
+let staffFreezeRelayRunning = false;
+setInterval(() => {
+  if (staffFreezeRelayRunning) return;
+  staffFreezeRelayRunning = true;
+  void relayStaffAccountFreezeEvents({ sql, bus, now: () => new Date() })
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.staff_account_freeze_relay_failed'))
+    .finally(() => {
+      staffFreezeRelayRunning = false;
+    });
+}, 1_000).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;
   kycCaseRelayRunning = true;
-  void relayKycCaseEvents({ sql, bus, now: () => new Date() })
+  void relayKycCaseEvents({ sql, bus, now: () => new Date() }, 200)
     .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.kyc_case_relay_failed'))
     .finally(() => {
       kycCaseRelayRunning = false;
@@ -1545,7 +1495,6 @@ app.log.info(
   'svc-identity ready',
 );
 
-// Referral lapse sweep (CM-referral-01 RF-4). Off, with a status line saying why, while either owner value is blank.
 app.log.info(lapseSweepStatusLine(referralLapsePeriodSeconds, referralLapseSweepSeconds));
 let lapseSweep: Promise<unknown> | null = null;
 let lapseTimer: NodeJS.Timeout | undefined;

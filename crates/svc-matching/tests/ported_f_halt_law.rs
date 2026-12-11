@@ -55,10 +55,9 @@ fn build() -> MatchingEngine {
     engine_on(MemoryJournal::new())
 }
 
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus(...), snapshotEvery: 0 }).recover()`: the cold start.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     let mut next = engine_on(journal);
@@ -107,7 +106,6 @@ fn code(r: &SubmitResult) -> &str {
     &r.rejected.as_ref().unwrap().code
 }
 
-/// `engine.book(marketId).toState().asks[0]?.orders[0]?.orderId`.
 fn live_ask_id(engine: &MatchingEngine) -> Option<String> {
     let state = engine.existing_book(MARKET)?.to_state();
     let Some(Json::Array(asks)) = state.get("asks") else {
@@ -126,6 +124,7 @@ fn kinds(engine: &MatchingEngine) -> Vec<String> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
@@ -147,14 +146,13 @@ fn halt_leaves_a_resting_order_live_journal_has_halt_not_a_cancel_of_that_id() {
             .any(|o| o.order_id == REST)
     );
 
-    let records = engine.journal().read();
+    let records = engine.journal().read().unwrap();
     assert!(
         records
             .iter()
             .any(|r| r.kind() == Some("halt") && r.field("marketId") == Some(&Json::str(MARKET)))
     );
     assert!(!records.iter().any(|r| r.kind() == Some("cancel")));
-    // `replay(journal.read()).get(MARKET)`: the book a cold start rebuilds still holds the rest.
     assert_eq!(live_ask_id(&reboot(&engine)).as_deref(), Some(REST));
 }
 
@@ -210,8 +208,6 @@ fn recover_of_a_halted_journal_stays_halted_does_not_invent_open() {
     assert_eq!(code(&blocked), MARKET_HALTED);
 }
 
-/// `restart` is the cold start (header): it appends nothing, so no resume and no cancel; the market stays halted and
-/// the rest stays.
 #[test]
 fn restart_while_halted_still_halted_rest_stays_no_resume_or_cancel_journalled() {
     let mut engine = build();

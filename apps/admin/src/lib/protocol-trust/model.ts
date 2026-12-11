@@ -7,11 +7,6 @@ import {
   type ProtocolTokenTier,
 } from '@intafaced/contracts/protocol-address-risk';
 
-/**
- * The Protocol trust desk's words (J-dex-protocol-30): what the console says about a report and its label reviews, and the
- * tabs it shows. A tab whose records svc-protocol does not keep yet says so with the slice it waits for; nothing in it
- * pretends to act.
- */
 export const TRUST_TABS = [
   'Scam reports',
   'Token tiers',
@@ -24,7 +19,6 @@ export const TRUST_TABS = [
 ] as const;
 export type TrustTab = (typeof TRUST_TABS)[number];
 
-/** The tabs this console cannot act on yet, each with what it waits for. */
 export const TRUST_TAB_WAITS: Readonly<Partial<Record<TrustTab, string>>> = {
   'Pool halts': 'Not built yet: no pool halt record reaches routing (D-launch-listing-07), so no pool can be halted here.',
 };
@@ -65,13 +59,8 @@ export const trustRefusalWords = (code: string | null): string | null =>
   code !== null && Object.hasOwn(REFUSAL_WORDS, code) ? REFUSAL_WORDS[code]! : null;
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-/** "13 Nov 2026", the day a tier came into force (UTC). */
 export const tierDay = (iso: string): string => DAY.format(new Date(iso));
 
-/**
- * A token's tier cell: the human tier with its day, or the automated tier, and a pending change after it. Never a tier
- * that is not approved.
- */
 export function tierWords(t: Pick<ProtocolTokenTier, 'tier' | 'since' | 'pending'> | null): string {
   const now = t?.tier && t.since ? `${t.tier} · since ${tierDay(t.since)}` : AUTOMATED_TOKEN_TIER;
   return t?.pending ? `${now} · ${t.pending.tier} pending` : now;
@@ -84,10 +73,8 @@ const ITEM_WORDS: Readonly<Record<OnboardingItem, string>> = {
   wrapperAddress: 'Wrapper address',
   routingRegistration: 'Routing registration',
 };
-export const onboardingItemWords = (item: OnboardingItem): string => ITEM_WORDS[item];
 export const missingItemWords = (missing: readonly OnboardingItem[]): string[] => missing.map((m) => `${ITEM_WORDS[m]} missing`);
 
-/** A name tag's state: public, or how many of its two approvals it has, and whether a proof of ownership is on file. */
 export function nameTagWords(r: Pick<ProtocolNameTagRequest, 'status' | 'approvals' | 'proof'>): string {
   const proof = r.proof ? `Ownership proven by ${r.proof.signer} at block ${r.proof.blockNumber}` : 'No proof of ownership';
   if (r.status === 'public') return `Public · ${proof}`;

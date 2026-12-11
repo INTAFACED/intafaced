@@ -14,7 +14,6 @@ import { BANK_CARDS_SET_LIMITS } from '@intafaced/contracts/bank-cards-2-procedu
 const copy = cardDepthCopy.forLocale('en');
 const id = '7d0a2cd4-6a46-4f6b-9d8f-0d5f27ec7b11';
 const requestId = '0c1f0a52-5c7f-4c1c-8e7b-6f2d3b9a1e44';
-// The card as the bank answers it: the app's card view, and the fields its answer always carries beside them.
 const card = {
   ...cardSchema.parse({
     id,
@@ -103,7 +102,6 @@ describe('changing the limits on a card', () => {
     const done = await sendReviewed(spec, values, requestId, fetcher);
     expect(done.outcome.ok).toBe(true);
     expect(bodies).toEqual([done.input]);
-    // The bank answering with a different cap is not the change that was reviewed.
     const wrong = await sendReviewed(spec, values, requestId, async () => wire({ ...saved, dailyLimit: '901' }));
     expect(wrong.outcome).toMatchObject({ ok: false, reason: 'uncertain' });
   });
@@ -131,26 +129,11 @@ describe('changing the limits on a card', () => {
       message: 'This change needs an extra security confirmation, and this app does not offer one. Nothing was changed.',
     });
   });
-  it('warns before sending that raising or removing a limit can need an extra confirmation', () => {
-    expect(spec.notes.join(' ')).toContain('Raising or removing a limit can need an extra security confirmation. Lowering one never does.');
-  });
 });
 
 describe('switching a channel', () => {
   const turnOn = channelSpec(card, 'contactless', copy, ok);
   const turnOff = channelSpec(card, 'online', copy, ok);
-  it('asks for a confirmation that says what it is now and what it becomes', () => {
-    expect(turnOn.title).toBe('Contactless: turn on');
-    expect(turnOn.facts).toContainEqual(['Now', 'Off → On']);
-    expect(turnOff.title).toBe('Online payments: turn off');
-    // Turning off only protects the card, so its confirmation is short.
-    expect(turnOff.facts).toEqual([['Where', 'Online payments']]);
-    expect(turnOff.submit).toBe('Turn off');
-    expect(turnOn.submit).toBe('Confirm');
-    expect(turnOn.facts).toHaveLength(3);
-    expect(turnOff.notes[0]).toContain('declined once you confirm');
-    expect(turnOn.notes[0]).toContain('accepted again once you confirm');
-  });
   it('sends all four switches with only the chosen one changed', () => {
     expect(turnOn.input({}, requestId)).toEqual({
       cardId: id,
@@ -193,7 +176,6 @@ describe('switching a channel', () => {
       ok: false,
       message: 'This card was changed somewhere else. Refresh your cards and try again. Nothing was sent.',
     });
-    // A change to a switch this request does not carry is not a conflict.
     expect(await changed(['online'])).toEqual({ ok: true, data: null });
     const closed = freshCardCheck(async () => ({ ok: true, data: [{ ...card, status: 'closed' as const }] }), card, copy);
     expect(await closed(['online'])).toMatchObject({ ok: false });

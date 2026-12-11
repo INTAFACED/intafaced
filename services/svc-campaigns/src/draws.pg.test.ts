@@ -10,12 +10,6 @@ import { CampaignService } from './campaigns.js';
 import type { CompetitionFill } from './competitions.js';
 import { DrawService, drawWinners, entrantOf, entryHashOf, verifyDraw } from './draws.js';
 
-/**
- * Lucky draws (J-campaigns-12, CM-promotions-events-02) against real Postgres. The money invariant of this version: a
- * draw never runs while the owner decision is open, so no draw ever writes a reward intent, and running or settling it
- * refuses `owner.decision`.
- */
-
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
@@ -120,7 +114,6 @@ async function live(over: Partial<CampaignDefinitionInput> = {}) {
   return c;
 }
 
-/** Joined a minute ago, so a TEST fill stamped a second ago falls after the join. */
 async function enter(campaignId: string, accountId: string) {
   await campaigns.join({ campaignId, accountId });
   await db!.sql`UPDATE campaigns.participations SET created_at = created_at - interval '1 minute'
@@ -191,7 +184,6 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
     expect(before.commitment).toBe(createHash('sha256').update(seed!.seed).digest('hex'));
     expect(JSON.stringify(before)).not.toContain(seed!.seed);
 
-    // Two fills: 2 + 2 chances. A fill with no fee of ours, one before the join, adds nothing.
     fills.set(ANN, [
       fill('f1'),
       fill('f2'),
@@ -199,16 +191,13 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
       fill('old', { filledAt: new Date(Date.now() - HOUR / 2).toISOString() }),
     ]);
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 4, fills: 2, capped: false });
-    // Read again: each fill counts once.
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 4, fills: 2 });
-    // Two more: the cap of 5 stops the third at 1 and the fourth at 0.
     fills.set(ANN, [fill('f1'), fill('f2'), fill('f3'), fill('f4')]);
     const capped = await draws.board({ campaignId: c.id, accountId: ANN });
     expect(capped.mine).toMatchObject({ chances: 5, fills: 4, capped: true, cap: 5 });
     fills.set(ANN, [fill('f1'), fill('f2'), fill('f3'), fill('f4'), fill('f5')]);
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 5, capped: true });
 
-    // The other entrant's chances are counted by the pass; the odds and the entry hash follow.
     fills.set(BEN, [fill('b1')]);
     await draws.tick();
     const both = await draws.board({ campaignId: c.id, accountId: ANN });
@@ -222,6 +211,17 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
     expect(both.commitment).toBe(before.commitment);
     expect(both.entryHash).not.toBe(capped.entryHash);
     expect(await intentCount()).toBe(0);
+  });
+
+  it('the pass counts chances in a draw activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    await enter(c.id, ANN);
+    fills.set(ANN, [fill('f1')]);
+    await draws.tick();
+    const [row] = await db!.sql<{ n: number }[]>`
+      SELECT COALESCE(sum(chances), 0)::int AS n FROM campaigns.draw_chances WHERE campaign_id = ${c.id} AND account_id = ${ANN}`;
+    expect(row!.n).toBe(2);
   });
 
   it('names a read that failed and keeps the chances as last counted, never zero', async () => {

@@ -1,10 +1,3 @@
-/**
- * connect.data-lake quant surface render door on svc-edge (D34).
- *
- * Wires evaluateQuantSurfaceRender onto a shipped HTTP surface. Incomplete
- * framing returns 409 + named refuse — never partial render.
- */
-
 import type { FastifyInstance } from 'fastify';
 import { evaluateQuantSurfaceRender, type QuantSurfaceRenderInput } from '@intafaced/connect-data-lake';
 
@@ -41,7 +34,6 @@ function asWeight(value: unknown): 'normal' | 'muted' | null {
   return null;
 }
 
-/** Map untyped HTTP JSON onto the composite render input. Never invents framing fields. */
 export function quantSurfaceRenderInputFromBody(body: unknown): QuantSurfaceRenderInput {
   const rec = asRecord(body) ?? {};
   const backtest = asRecord(rec.backtest) ?? {};

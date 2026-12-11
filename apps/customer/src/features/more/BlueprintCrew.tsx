@@ -1,14 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSession } from '../session';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { currentRoute, subscribeRoute } from '../../shared/route-watch';
+import { currentRoute } from '../../shared/route-watch';
+import { useRouteDeparture } from '../../shared/route-departure';
 import { BLUEPRINT_EXPORT } from '@intafaced/contracts/blueprint-procedures';
 import { crewExportOwnedBy, crewProjection, type CrewEnvelope, type CrewRead } from './blueprint-crew-codec';
 import { blueprintCrewCopy } from './blueprint-crew-copy';
 import { BlueprintMentorCardAction } from './BlueprintSharedCard';
 import { Section } from './volt-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Lease = Readonly<{ api: ApiClient; owner: string | null; session: object | null; route: ReturnType<typeof currentRoute> }>;
 type Request = Readonly<{ lease: Lease; controller: AbortController }>;
@@ -25,12 +27,25 @@ export function BlueprintCrew() {
   const [, refresh] = useState(0);
   const viewRef = useRef(view),
     leaseRef = useRef<Lease | null>(null),
-    requestRef = useRef<Request | null>(null),
-    mounted = useRef(false);
+    requestRef = useRef<Request | null>(null);
   function discard() {
     requestRef.current?.controller.abort();
     requestRef.current = null;
   }
+  const mounted = useRouteDeparture(
+    () => {
+      discard();
+      leaseRef.current = null;
+      flushSync(() => {
+        show({ status: 'idle' });
+        refresh((value) => value + 1);
+      });
+    },
+    () => {
+      leaseRef.current = null;
+      discard();
+    },
+  );
   const route = currentRoute();
   if (
     !leaseRef.current ||
@@ -53,28 +68,7 @@ export function BlueprintCrew() {
     viewRef.current = next;
     setView(next);
   }
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const release = subscribeRoute(() => {
-      discard();
-      leaseRef.current = null;
-      // The observer runs at the URL departure, including same-task A→B→A.
-      // Commit private DOM retirement before a retained handler can run.
-      flushSync(() => {
-        show({ status: 'idle' });
-        refresh((value) => value + 1);
-      });
-    });
-    return () => {
-      mounted.current = false;
-      leaseRef.current = null;
-      discard();
-      release();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
-  }, [lease]);
+  if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
 
   async function read() {
     if (!actionCurrent() || !lease.owner) return;
@@ -102,7 +96,7 @@ export function BlueprintCrew() {
   }
   const data = rendered.status === 'ready' ? rendered.data : null;
   const date = (value: string) =>
-    new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC';
+    dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value)) + ' UTC';
   return (
     <Section id="blueprint-crew" aria-label={t('title')} lang={languageFor('title')} title={t('title')}>
       {rendered.status === 'idle' ? <p className="lt-hint">{t('intro')}</p> : null}
@@ -115,7 +109,9 @@ export function BlueprintCrew() {
       ) : null}
       {data?.status === 'unplaced' ? (
         <div role="status">
-          <h3>{t('unplaced')}</h3>
+          <Text as="h3" variant="label">
+            {t('unplaced')}
+          </Text>
           <p className="lt-hint">{t('unplacedDetail')}</p>
         </div>
       ) : null}
@@ -157,7 +153,9 @@ export function BlueprintCrew() {
             </aside>
           ) : null}
           <div className="lt-stack">
-            <h3>{t('roster')}</h3>
+            <Text as="h3" variant="label">
+              {t('roster')}
+            </Text>
             <ul>
               {data.members.map((member) => (
                 <li key={member.userId}>
@@ -167,7 +165,6 @@ export function BlueprintCrew() {
                   </strong>
                   <span lang="zxx">{member.userId}</span>
                   <span className="lt-hint">{t('joined', { time: date(member.joinedAt) })}</span>
-                  {/* The crewmate is picked here, so nobody has to copy their account code into the card viewer. */}
                   {member.own ? null : <BlueprintMentorCardAction subject={member.userId} available={admits} />}
                 </li>
               ))}

@@ -3,9 +3,7 @@ import { GLOBAL_HOLD_STATES } from './bank-global-procedures.js';
 import { LINKED_ACCOUNT_STATES, LINKED_ACCOUNT_BLOCKERS } from './bank-cash-out-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 import { bankSpaceSchema } from './bank-spaces-list.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** The schemas svc-bank's records share, copied from the service's router while its Rust port is in flight (the router keeps its own until the port's switch). */
+import { BUSINESS_RECEIPT_TYPES } from './bank-business-cards.js';
 
 export const limitField = z.number().int().min(1).max(100).optional();
 
@@ -23,23 +21,8 @@ export const operatorHoldView = z.object({
   createdAt: z.string(),
 });
 
-/**
- * Customer doors for /pay/bills and /pay/global.
- *
- * Reads are `bank:read`. Money instructions are `bank:write`. Founder counts
- * are `admin:read` and are refused to a session that only holds bank scopes.
- * `runDue` is the svc-bank job, not a customer.
- */
 export const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string (max 18dp)');
 
-/**
- * RAMPS — crypto ledger half. Fiat is socket.psp-partners commercially.
- * Kind fiat refuses `bank.fiat_ramp_socket` before any row or ledger post.
- *
- * `simulated` is never omitted: this surface does not broadcast to a chain and
- * never claims a live PSP. Live confirmation stays in svc-pay; Class X is a
- * human decision to point working code at real money.
- */
 export const rampProgrammeOutput = z.object({
   id: z.string(),
   simulated: z.boolean(),
@@ -93,7 +76,6 @@ export const billView = z.object({
   updatedAt: z.string(),
 });
 
-/** `pay_by_bank` is a hosted bank-payment page, like card and wallet: the partner returns where to pay. */
 export const ONRAMP_METHODS = ['card', 'bank_transfer', 'pay_by_bank', 'wallet_pay'] as const;
 
 export const rail = z.enum(['rail.bank', 'rail.card']);
@@ -102,7 +84,6 @@ export const onramp = z.object({
   onrampId: z.string(),
   quoteId: z.string(),
   method: z.enum(ONRAMP_METHODS),
-  /** What the person receives, in `assetId`: the quote's receive amount. */
   assetId: assetIdSchema,
   amount: z.string(),
   payAmount: z.string(),
@@ -136,11 +117,6 @@ export const request = z.object({
   deliveryTx: z.string().nullable(),
 });
 
-/**
- * `bank.linkedAccounts.list/link/remove` (BK-acct-02, J-bank-02 #6): the customer's own accounts at other banks
- * (`./linked-accounts.ts`). Linking and removing take `trade:withdraw`, the step-up scope, as saving a withdrawal address
- * does: a leaked key or a stolen access token must not be able to add the account that money is later paid out to.
- */
 export const account = z
   .object({
     accountId: z.string().guid(),
@@ -166,12 +142,6 @@ export const plan = z.object({
   period: z.literal('month'),
 });
 
-/**
- * J-wallet-01 #3: what a partner-held person can withdraw from their main balance at the partner, and what the partner
- * still holds back of their purchases, with each hold's release time and each release once. Every figure is the
- * partner's. A partner that does not report its holds is `reported: false`: what is held back, and so what can be
- * withdrawn, is "not reported by the partner", never 0. `held: false` is a person the partner holds no money for.
- */
 export const hold = z.object({
   id: z.string(),
   assetId: assetIdSchema,
@@ -244,14 +214,8 @@ export const SHARED_POT_ACTIVITY_KINDS = [
   'card_unfrozen',
 ] as const;
 
-/** What a statement file holds. */
 export const STATEMENT_REPORTS = ['statement', 'ledger', 'trades', 'balances'] as const;
 
-/**
- * `bank.statements.export` — a signed CSV or a one-month PDF of the caller's
- * own posted lines, plus a proof object that names the holder, the period and
- * the file hash. It does not state a balance.
- */
 export const lineTotalOutput = z.object({
   asset: z.string(),
   net: z.string().regex(/^-?\d+(\.\d{1,18})?$/),
@@ -266,7 +230,6 @@ export const statementOutput = z.object({
   sha256: z.string(),
   signature: z.string(),
   rowCount: z.number().int().nonnegative(),
-  /** Per asset, the net of the file's lines; the same fold as `activity.totals`. Not a balance. */
   totals: z.array(lineTotalOutput).optional(),
   generatedAt: z.string().datetime(),
   proof: z.object({
@@ -317,30 +280,14 @@ export const period = { from: z.string().datetime(), to: z.string().datetime() }
 
 export const accountInput = z.object({ accountId: z.string().guid() }).strict();
 
-/** REGISTRY_ASSET_KINDS in contracts' `asset-registry.ts`, written out: that file is not browser-safe. */
 export const REGISTRY_ASSET_KINDS = ['crypto', 'fiat', 'native', 'commodity'] as const;
 
-/** ASSET_ACTIONS in contracts' `asset-registry.ts`, written out: that file is not browser-safe. */
 export const ASSET_ACTIONS = ['deposit', 'withdraw', 'trade', 'transfer'] as const;
 
-/** ASSET_STATES in contracts' `asset-registry.ts`, written out: that file is not browser-safe. */
 export const ASSET_STATES = ['active', 'halted', 'retired'] as const;
 
-/** Full-precision signed decimal string (a per-asset value or price move). */
 export const signedAmountString = z.string().regex(/^-?\d+(\.\d{1,18})?$/);
 
-/**
- * ALLOCATION (PF-balances-02). The priced holdings of the total-value rule, grouped; nothing new is priced here.
- *
- * Class comes from svc-ledger's asset registry (`kinds`, asset id -> registry kind): `fiat`, `crypto` (crypto and the native
- * token) and `commodity`, except the par assets USDT and USDC, which are `stablecoin` by their code. What sits in the bank's
- * earn positions is `earn`, whatever the coin (a token stake stays in its coin's class). An asset the registry does not list (its precision is
- * not published) has no class: it lands in `unclassified`, named, and still counts in the total. With no registry to read
- * (`kinds` null) the classes are left out and `classesRefused` says why; the places do not need it and are still given. An asset with no price is
- * not in any share (the same rule as the total) and is listed apart under `unpriced`. Type is where the money sits:
- * `available` (spendable) or `locked` (order, escrow, stake, loan collateral), from the same holdings. Each grouping adds
- * up to `totalValueUsd` exactly; a share is value / total at 18 places, so shares can differ from 1 by the last place.
- */
 export const ALLOCATION_CLASSES = ['fiat', 'stablecoin', 'crypto', 'commodity', 'earn', 'unclassified'] as const;
 
 export const ALLOCATION_TYPES = ['available', 'locked'] as const;
@@ -355,7 +302,6 @@ export const allocationOutput = z.object({
       assets: z.array(z.object({ asset: z.string(), valueUsd: signedAmountString, share: signedAmountString })),
     }),
   ),
-  /** Set when the classes could not be worked out (the asset registry could not be read); `classes` is then empty. */
   classesRefused: z.literal('bank.asset_registry_unavailable').nullable(),
   types: z.array(z.object({ type: z.enum(ALLOCATION_TYPES), valueUsd: signedAmountString, share: signedAmountString })),
   unpriced: z.array(z.object({ asset: z.string(), amount: z.string(), reason: z.enum(['no_market', 'no_price_yet']) })),
@@ -384,7 +330,6 @@ export const balanceEntriesOutput = z.object({
   sumCheck: z.object({ ok: z.literal(true), entriesSum: signedAmountString, balance: signedAmountString, entryCount: z.number().int() }),
 });
 
-/** 2-decimal USD figure on the wire. May be negative (a price move). */
 export const usd2String = z.string().regex(/^-?\d+\.\d{2}$/);
 
 export const portfolioSummaryOutput = z.object({
@@ -405,7 +350,6 @@ export const portfolioSummaryOutput = z.object({
   unpriced: z.array(z.object({ asset: z.string(), amount: z.string(), reason: z.enum(['no_market', 'no_price_yet']) })),
   asOf: z.number().int(),
   windowStart: z.number().int().nullable(),
-  /** Only when `valueIn` is `btc`. Both fields are null, with a reason, while no BTC price is published. */
   btc: z
     .object({
       total: z.string().nullable(),
@@ -432,27 +376,10 @@ export const balanceBreakdownOutput = z.object({
   ),
 });
 
-/** One space as `spaces.list` returns it: the record's own schema (`@intafaced/contracts/bank-spaces-list`), never a copy. */
 export const spaceOutput = bankSpaceSchema;
 
 export const potStateOutput = spaceOutput.pick({ id: true, goalTarget: true, lockedUntil: true, unlocksAt: true, unlockRequestedAt: true });
 
-/**
- * INCOME SORTER (BK-pots-03, J-bank-07 #4).
- *
- * A payment from another person into the account is split across the person's own named spaces by percentage, once.
- * The sorter is an instruction; the credit is the posted row in `bank.personal_transfers`; each split is an own-space
- * `bankTransfer` from the account into one space, keyed `sorter:<sorter>:<credit ledger tx>` with the leg's position as
- * its occurrence. Whatever is not sorted stays in the account. No balance lives here.
- *
- * Two paths drive a credit, and both end in the same keys: the send that posted it (right after the post) and the
- * sweep (`run-income-sorter`), which picks up a credit whose send crashed before sorting and any split whose outcome was
- * unknown. A credit has one run, ever (`income_sorter_runs.credit_transfer_id` is unique), so it is sorted once by the
- * sorter that was live when it arrived.
- *
- * The owner decides whether credits are sorted at all and from what size (`BANK_INCOME_SORTER_MIN_CREDIT`). Blank:
- * making a sorter refuses `bank.sorter_terms_unset`, and no credit is sorted.
- */
 export const SORTER_MAX_LEGS = 10;
 
 export const sorterView = z.object({
@@ -504,30 +431,6 @@ export const businessAccountOutput = z.object({
   createdAt: z.string(),
 });
 
-/**
- * CARDS (§8.1) — the LEDGER half only.
- *
- * ── WHAT IS DELIBERATELY NOT HERE ──────────────────────────────────────────
- *
- * There is no user-callable `authorize`, `capture` or `reverse`. Those three
- * are the ISSUER speaking, not the user, and they are in `ops` behind
- * `admin:treasury` for the same reason the risk sweep is: a user who can
- * decide their own authorisation is a user who can approve a purchase the
- * ledger would have declined, and a user who can trigger a capture can choose
- * when their own money leaves.
- *
- * On a live rail they do not become user procedures either. They become a
- * signed webhook endpoint owned by the issuer integration — which is
- * `socket.live-issuer`, a card-scheme sponsor and an issuing BIN, and is a
- * contract rather than code.
- *
- * ── EVERY SURFACE SAYS WHAT IT IS ──────────────────────────────────────────
- *
- * `simulated` is on the card output and it is not optional. A screen rendering
- * a card from this router cannot accidentally present it as a real one, and a
- * deployment with no issuer at all cannot get this far: it refuses with
- * `bank.no_card_issuer` before a row is written.
- */
 export const shippingAddressInput = z.object({
   name: z.string().trim().min(1).max(120),
   line1: z.string().trim().min(1).max(200),
@@ -543,24 +446,11 @@ export const shippingAddressInput = z.object({
 
 export const cardOutput = z.object({
   id: z.string(),
-  /** Which balance the card draws on. Every posting against it is in this asset. */
   assetId: assetIdSchema,
-  /**
-   * What merchants charge this card in (§18).
-   *
-   * Equal to `assetId` means no conversion happens and no rate is consulted.
-   * Different means every authorisation is quoted at the authorisation moment
-   * — and refuses by name where no rate can be got, which on a fiat settlement
-   * asset is every time, because this platform has no FX source.
-   */
   settlementAssetId: z.string(),
-  /** The programme id, which is also the ledger rail label. */
   issuer: z.string(),
-  /** TRUE MEANS THERE IS NO CARD. Never omitted, never defaulted. */
   simulated: z.boolean(),
-  /** Four digits. Not a card number and not part of one. */
   panTail: z.string(),
-  /** `inactive`: issued but not activated yet (BK-cissue-04); it declines every authorisation until it is. */
   status: z.enum(['active', 'inactive', 'frozen', 'closed']),
   cashbackBps: z.number().int(),
   perAuthorizationLimit: amountString,
@@ -583,7 +473,6 @@ export const cardOutput = z.object({
       country: z.string(),
     })
     .nullable(),
-  /** Single-use (1) or n-use: captured payments before it closes itself. NULL is no limit. */
   usesAllowed: z.number().int().nullable(),
   designId: z.string().nullable(),
   deliverySpeed: z.string().nullable(),
@@ -623,7 +512,6 @@ export const PERSONAL_PROFILE = 'personal';
 
 export const BUSINESS_PROFILE = /^business:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-/** Optional on the wire, so a caller that sends none is Personal, as every call was before profiles. */
 export const profileField = z
   .string()
   .trim()
@@ -637,11 +525,6 @@ export const currency = z.object({ assetId: assetIdSchema, spaceId: z.string(), 
 
 export const assetId = z.string().trim().min(1).max(16);
 
-/**
- * `bank.addMoney.methods/start/requests` (BK-xfer-04, BK-xfer-05, J-bank-02). The ways to pay in with their quotes, and the
- * customer's add-money requests, kept whether the rail opens them or refuses them, with where each stands. Nothing here
- * posts to the ledger: only the partner's signed "paid" call credits (`./add-money.ts`).
- */
 export const amount = z
   .string()
   .trim()
@@ -672,32 +555,19 @@ export const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'a fee or minimum 
 
 export const termsSchema = z
   .object({
-    /** The tier's name, shown as published. */
     tier: z.string().trim().min(1).max(64),
-    /** Which publication this is, so a support conversation can name it. */
     version: z.string().trim().min(1).max(64),
-    /** The asset every figure below is in. */
     currency: z.string().regex(/^[A-Z0-9]{2,16}$/),
     monthlyFee: decimal,
     minimumBalance: decimal,
-    /** Null when the tier has no overdraft at all, which is different from an overdraft that costs nothing. */
     overdraftFee: decimal.nullable(),
-    /** What the tier includes, in the owner's words. */
     included: z.array(z.string().trim().min(1).max(140)).min(1).max(20),
   })
   .strict();
 
-/**
- * Why a plan's overdraft cannot be used in this build (J-bank-02 #8). A published overdraft fee says the plan allows a
- * negative balance, but no overdraft engine exists: the ledger refuses any user balance below zero, and lending without
- * collateral needs its own engine and licence (spec BK-loan-08, preview only). So a payment above the balance is refused
- * `bank.insufficient_funds` on every plan, and a plan that publishes an overdraft names this blocker instead of claiming
- * a negative balance the bank cannot book.
- */
 export const OVERDRAFT_SWITCHED_OFF = 'bank.overdraft_switched_off' as const;
 
 export const accountTermsOutput = termsSchema.extend({
-  /** Null when the plan has no overdraft (nothing is switched off); the blocker when it publishes one. */
   overdraftBlocker: z.literal(OVERDRAFT_SWITCHED_OFF).nullable(),
 });
 
@@ -709,12 +579,6 @@ export const profileOutput = z.object({
 
 export const ACCOUNT_DETAIL_REQUEST_STATES = ['pending_user', 'requirements_fulfilled', 'done'] as const;
 
-/**
- * `bank.salary.*` (J-bank-30): the account details salary is paid to with the employer form (BK-salary-01), and the
- * person's salary credits with their split, returns and reversals (BK-salary-03). Reads only: the split is the income
- * sorter's (`bank.sorter.*`, BK-salary-02), and credits and reversals are the payroll network's signed job calls. While no
- * network is wired every call refuses `rail.bank`. Nothing here posts to the ledger.
- */
 export const detailSet = z.object({
   id: z.string(),
   accountNumber: z.string().nullable(),
@@ -733,3 +597,65 @@ export const currencyDetails = z.object({
   blocker: z.literal('rail.bank').nullable(),
   sets: z.array(detailSet),
 });
+
+export const actionApprovalFields = {
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+};
+
+export const asset = z.string().regex(/^[A-Z0-9]{2,16}$/);
+
+export const wallet = z.string().regex(/^0x[0-9a-f]{40}$/, 'a lower-case EVM address');
+
+export const stepUpApprovalField = z.string().min(1).max(128).optional();
+
+export const billInput = z.object({ billId: z.string().guid() }).strict();
+
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const MAX_SPLIT_LINES = 10;
+
+export const MAX_BULK_FILE_BYTES = 262_144;
+
+export const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+
+export const contractorFields = {
+  name: z.string().min(1).max(140),
+  email: z.string().max(254).nullable(),
+  iban: z.string().max(42).nullable(),
+  walletAddress: address.nullable(),
+};
+
+export const MAX_BATCH_INVOICES = 50;
+
+export const MAX_PAYROLL_MEMBERS = 50;
+
+export const MAX_BILL_BYTES = 1_048_576;
+
+export const fileBase64 = z
+  .string()
+  .min(4)
+  .max(Math.ceil(MAX_BILL_BYTES / 3) * 4)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+
+export const MAX_RECEIPT_BYTES = 524_288;
+
+export const base64 = z
+  .string()
+  .min(4)
+  .max(Math.ceil(MAX_RECEIPT_BYTES / 3) * 4)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+
+export const receiptFields = {
+  receiptId: z.string().guid(),
+  fileName: z.string().min(1).max(120),
+  contentType: z.enum(BUSINESS_RECEIPT_TYPES),
+  contentBase64: base64,
+};
+
+export const signature = z.string().regex(/^0x[0-9a-fA-F]{130}$/);
+
+export const plainWords = z.string().refine((value) => ![...value].some((c) => c < ' '), 'text has a control character');
+
+export const idString = z.string().min(8).max(128);

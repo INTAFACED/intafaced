@@ -10,12 +10,8 @@ import {
 } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `convert.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
-/** What can be converted now, each coin with its per-conversion limit or none set (J-cex-spot-11 #1). */
 export const TRADE_CONVERT_PAIRS = defineProcedure({
   ...base,
   name: 'trade.convert.pairs',
@@ -28,7 +24,6 @@ export const TRADE_CONVERT_PAIRS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's limit converts, newest first: waiting, filled, ended and cancelled. */
 export const TRADE_CONVERT_LIMITS = defineProcedure({
   ...base,
   name: 'trade.convert.limits',
@@ -41,7 +36,6 @@ export const TRADE_CONVERT_LIMITS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Place a limit convert: the source held until a quote reaches the target rate, then settled once (#8). */
 export const TRADE_CONVERT_LIMIT_PLACE = defineProcedure({
   ...base,
   name: 'trade.convert.limitPlace',
@@ -63,7 +57,6 @@ export const TRADE_CONVERT_LIMIT_PLACE = defineProcedure({
   ],
 });
 
-/** Cancel a waiting limit convert: its hold released once. */
 export const TRADE_CONVERT_LIMIT_CANCEL = defineProcedure({
   ...base,
   name: 'trade.convert.limitCancel',
@@ -79,7 +72,6 @@ export const TRADE_CONVERT_LIMIT_CANCEL = defineProcedure({
   ],
 });
 
-/** How one asset converts to another: a direct market, or a typed refusal such as a two-leg cash route (#11). */
 export const TRADE_CONVERT_ROUTE = defineProcedure({
   ...base,
   name: 'trade.convert.route',
@@ -145,9 +137,7 @@ export const TRADE_CONVERT_QUOTE = defineProcedure({
   input: z.object({
     symbol: z.string().min(3),
     side: orderSideSchema,
-    /** Base amount. Exactly one of `qty` or `quoteQty`; the service refuses both or neither. */
     qty: decimal.optional(),
-    /** Spend in the quote asset ("spend 100 USDT"), buy only; never charges more than this. */
     quoteQty: decimal.optional(),
   }),
   output: convertQuoteOutput,

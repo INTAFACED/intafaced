@@ -29,7 +29,6 @@ const OPERATORS_FATAL: &str =
     "FATAL: MATCHING_OPERATOR_IDS must list at least two distinct operator user ids";
 const ON_WITH_CUSTODY_OFF: &str = "MATCHING_ENGINE_ENABLED is on but LEDGER_CUSTODY_LAYER is off";
 
-/// The minimum boot environment, then each override (`None` unsets the variable, as `vi.stubEnv(key, undefined)`).
 fn source(base: &[(&str, &str)], overrides: &[(&str, Option<&str>)]) -> BTreeMap<String, String> {
     let mut vars: BTreeMap<String, String> = BTreeMap::new();
     vars.insert("NODE_ENV".to_owned(), "test".to_owned());
@@ -64,9 +63,6 @@ fn enabled(e: &MatchingEnv) -> bool {
     }
 }
 
-// ═══ env-engine-enabled-kill-switch.test.ts ═════════════════════════════
-
-/// The kill switch cards' `BASE_ENV`: custody on, so they test the parser and nothing else.
 const KILL_BASE: &[(&str, &str)] = &[
     ("LEDGER_CUSTODY_LAYER", "on"),
     ("MATCHING_SNAPSHOT_EVERY", "500"),
@@ -129,7 +125,6 @@ fn kill_refuses_boot_when_the_engine_is_set_on_with_custody_off_and_lets_the_kil
         );
         assert!(message.contains(ON_WITH_CUSTODY_OFF), "{token}: {message}");
     }
-    // Custody unset is off too (the TypeScript's boolean `true` with custody undefined).
     let unset = refused(
         KILL_BASE,
         &[

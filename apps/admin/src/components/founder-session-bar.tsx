@@ -1,12 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useHydrated, useInterval } from '@/lib/hooks/use-outside';
 import { crmTime } from '@/lib/crm-browser';
 import { browserDraftStorage, clearAllDrafts, keptEnquiryId } from '@/lib/crm-drafts';
 import { enquiryIdFromSearch, signInHref } from '@/lib/crm-return';
 import { founderName, useFounderOwners } from './founder-names';
 
 const WARN_MS = 10 * 60_000;
-/** What the bar says about the session clock. `now` is null until the browser has mounted, so server and browser markup match. */
 export function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
   if (now === null) return null;
   const left = Date.parse(expiresAt) - now;
@@ -19,13 +19,12 @@ export function sessionStatus(expiresAt: string, now: number | null): { text: st
 export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; userId: string; expiresAt: string }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState<number | null>(null);
+  const hydrated = useHydrated();
+  const [openedAt] = useState(() => Date.now());
+  const [tick, setTick] = useState<number | null>(null);
+  const now = hydrated ? (tick ?? openedAt) : null;
   const owners = useFounderOwners();
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 20_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useInterval(() => setTick(Date.now()), 20_000);
   const status = sessionStatus(expiresAt, now);
   return (
     <div className="adm-session">
@@ -47,7 +46,6 @@ export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; u
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          // Signing out is explicit intent: nothing typed in this tab is kept for the next person, even if the server call fails.
           clearAllDrafts(browserDraftStorage());
           try {
             const response = await fetch('/api/session', { method: 'DELETE', headers: { 'x-intafaced-csrf': csrf } });

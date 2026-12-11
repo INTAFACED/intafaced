@@ -1,8 +1,3 @@
-/**
- * Panic door: revoke every live API key and every live session for one named user.
- * Reuses revokeAllApiKeys + revokeAllSessions — does not fork their UPDATE.
- * Missing userId refuses. Other users untouched.
- */
 import type { Sql } from 'postgres';
 import { requireUserId, revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { revokeAllSessions } from './revoke-all-sessions.js';
@@ -17,7 +12,7 @@ export class PanicRevokeError extends Error {
   }
 }
 
-export function requirePanicUserId(value: string | null | undefined): string {
+function requirePanicUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {
@@ -37,5 +32,3 @@ export async function panicRevoke(
   const sessions = await revokeAllSessions(sql, principal, named);
   return { userId: named, keysRevoked: keys.revoked, sessionsRevoked: sessions.revoked };
 }
-
-export const revokeAllAccess = panicRevoke;

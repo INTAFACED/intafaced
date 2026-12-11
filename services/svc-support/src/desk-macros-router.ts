@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { supportMacroSaveInputSchema, supportMacroSchema } from '@intafaced/contracts/support-macros';
+import { SUPPORT_MACRO_SAVE_ACTION, supportMacroSavePayloadHash } from '@intafaced/contracts/support-settings-approval';
 import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
@@ -8,17 +9,18 @@ import {
   SUPPORT_DESK_SIGNATURE,
   SUPPORT_DESK_SIGNATURE_SET,
 } from '@intafaced/contracts/support-desk-procedures';
-import { MacroError, type DeskMacros } from './desk-macros.js';
-import { requireSupportOps } from './support-service.js';
+import { consumeSupportApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
+import { MACRO_NOT_LEAD, MacroError, type DeskMacros } from './desk-macros.js';
+import { requireSupportOps, type SupportService } from './support-service.js';
 import { mapError } from './router.js';
 import { supportRefusal } from './record-refusal.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * Macros and signatures (SP-desk-02). Every procedure is the desk's (`support:ops`). `macros` and `macroApply` are any
- * agent's; `macroSave` is a lead's. `signature` and `signatureSet` read and write the caller's own signature only.
- */
-export function macroProcedures(macros: DeskMacros) {
+export function macroProcedures(
+  macros: DeskMacros,
+  support: Pick<SupportService, 'listStaff'>,
+  approvals: ActionApprovalConsumer = unwiredApprovalConsumer(),
+) {
   return {
     macros: mountRecord(
       SUPPORT_DESK_MACROS,
@@ -34,14 +36,23 @@ export function macroProcedures(macros: DeskMacros) {
       .output(supportMacroSchema)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
+        const actorId = ctx.principal!.userId;
+        const actor = (await support.listStaff()).find((member) => member.userId === actorId);
+        if (actor?.role !== 'lead') mapMacro(new MacroError(MACRO_NOT_LEAD));
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SUPPORT_MACRO_SAVE_ACTION,
+          payloadHash: supportMacroSavePayloadHash(input),
+          requestId: `support.macro:${input.macroId ?? input.shortcode}:r${input.expectedRevision + 1}`,
+          actorId,
+        });
         try {
-          return await macros.save(ctx.principal!.userId, input);
+          return await macros.save(actorId, input, approval);
         } catch (err) {
           mapMacro(err);
         }
       }),
 
-    /** The macro filled from this request. Writes nothing; the agent sends the reply themselves. */
     macroApply: mountRecord(
       SUPPORT_DESK_MACRO_APPLY,
       async ({ ctx, input }) => {
@@ -90,14 +101,12 @@ const HTTP: Record<string, TRPCError['code']> = {
   'support.macro_placeholder_blank': 'BAD_REQUEST',
 };
 
-/** A macro refusal in its wire form: its own code in the message and the cause, as the desk's other refusals are. Anything else is left as it is. */
 function macroRefusal(err: unknown): unknown {
   return err instanceof MacroError
     ? new TRPCError({ code: HTTP[err.code] ?? 'BAD_REQUEST', message: userCopy(err.code), cause: err })
     : err;
 }
 
-/** For a door not mounted from a record: a macro refusal as above, every other refusal as the desk's are. */
 function mapMacro(err: unknown): never {
   const refusal = macroRefusal(err);
   if (refusal !== err) throw refusal;

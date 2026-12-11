@@ -1,23 +1,3 @@
-/**
- * The REST routes of a live strategy run (J-algo-dev-07; live-runs.ts), for the signed-in person:
- *
- *   GET  /api/v1/quant/live-runs                         the person's runs, newest first
- *   POST /api/v1/quant/live-runs                         { runId, strategyId, strategyVersion, owner, subAccount, cap,
- *                                                         restartAttempts, statePolicy, liveControl }: start one
- *   GET  /api/v1/quant/live-runs/:id                     the run, its orders, the sub-account as the venue reports it, its log
- *   POST /api/v1/quant/live-runs/:id/submit              { actionKey, signature }: the wallet's agent permission
- *   POST /api/v1/quant/live-runs/:id/stop                { seq }: cancel the open orders, keep the position
- *   POST /api/v1/quant/live-runs/:id/liquidate           { seq }: stop, then one reduce-only close
- *   POST /api/v1/quant/live-runs/:id/orders              { seq, side, type, symbol, size, price? }: a manual order
- *   POST /api/v1/quant/live-runs/:id/test/kill-process   TEST venue only: the run's process dies
- *
- * Reads need trade:read, writes trade:write, every route the trade jurisdiction and the person's own session or key
- * (an agent account's key is refused). Amounts travel as decimal strings. A refusal answers `intafacedCode`.
- *
- * Starting a run is deploying a strategy, and the strategy API has no deploy (J-algo-dev-14 #6): a key's start answers
- * 404 `quant.key_no_such_endpoint` and nothing is stored. A strategy goes live only from the screen, where the person's
- * wallet signs. Every other route takes a key under the same rules as the screen.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -25,12 +5,11 @@ import { VenueWireError, decodeVenueWire, encodeVenueWire, type VenueSignature }
 import { privateRead, privateWrite } from '../../route-inventory.js';
 import { agentAccountReply } from '../../venue/agent-account-rest.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
 import { LiveRunError, type LiveRuns } from './live-runs.js';
 
 export const LIVE_RUNS_PATH = '/api/v1/quant/live-runs';
 
-/** The answer a key gets where the strategy API has no endpoint (svc-quant's `quant.key_no_such_endpoint`). */
 export const KEY_NO_DEPLOY = {
   code: 'NotFound',
   message: 'There is no endpoint to deploy a strategy with an API key; a strategy goes live only from the screen',
@@ -38,7 +17,7 @@ export const KEY_NO_DEPLOY = {
   docs: '/developers/quant',
 } as const;
 
-export function liveRunReply(reply: FastifyReply, err: unknown) {
+function liveRunReply(reply: FastifyReply, err: unknown) {
   if (err instanceof LiveRunError) {
     return reply
       .code(err.status)
@@ -47,7 +26,6 @@ export function liveRunReply(reply: FastifyReply, err: unknown) {
   return agentAccountReply(reply, err);
 }
 
-/** The edge-signed principal of this request, byte for byte, for svc-quant to answer the person's own strategy. */
 function forwardedOf(req: FastifyRequest): Record<string, string> {
   const h = (name: string) => {
     const v = req.headers[name];
@@ -64,14 +42,13 @@ export function attachLiveRunRoutes(
   runs: LiveRuns | null,
   deps: UserVenueRestDeps & { readonly regionOf: (req: FastifyRequest) => string },
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope, keyAllowed = true): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope, keyAllowed = true): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
     if (!keyAllowed && principal.kid) {
       void reply.code(404).send(KEY_NO_DEPLOY);
       return null;
     }
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {

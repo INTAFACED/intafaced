@@ -1,8 +1,3 @@
-/**
- * The copy-trading desk's data, as svc-trade sends it (`copy.ops.leadDesk.*`, services/svc-trade/src/copy/lead-applications.ts).
- * Plain data and parsers, safe in server and browser code: a body of any other shape is refused, never guessed at.
- */
-
 export type LeadApplicationStatus = 'pending' | 'awaiting_second' | 'approved' | 'rejected';
 export type LeadListingState = 'unlisted' | 'listed' | 'suspended' | 'delisted';
 
@@ -39,7 +34,6 @@ export interface LeadAuditRow {
   readonly operatorId: string;
   readonly subject: string;
   readonly reason: string | null;
-  /** A lead decision's business key (`copy.ops.decide:<applicationId>:<decision>`); null on other rows. */
   readonly key: string | null;
 }
 
@@ -115,7 +109,7 @@ export function parseQueue(raw: unknown): LeadQueue | null {
   return { applications, criteria };
 }
 
-export function parseListing(raw: unknown): LeadListing | null {
+function parseListing(raw: unknown): LeadListing | null {
   const r = obj(raw);
   if (!r || !str(r.leaderRef) || !str(r.displayName) || !str(r.stateChangedAt) || !strOrNull(r.listedAt)) return null;
   if (!str(r.state) || !STATES.includes(r.state)) return null;
@@ -130,7 +124,7 @@ export function parseListing(raw: unknown): LeadListing | null {
 
 export const parseListings = (raw: unknown) => all(raw, parseListing);
 
-export function parseAuditRow(raw: unknown): LeadAuditRow | null {
+function parseAuditRow(raw: unknown): LeadAuditRow | null {
   const r = obj(raw);
   if (!r || !str(r.id) || !str(r.at) || !str(r.action) || !str(r.operatorId) || !str(r.subject) || !strOrNull(r.reason)) return null;
   const key = strOrNull(r.key) ? (r.key as string | null) : null;
@@ -139,7 +133,6 @@ export function parseAuditRow(raw: unknown): LeadAuditRow | null {
 
 export const parseAudit = (raw: unknown) => all(raw, parseAuditRow);
 
-/** The criteria as a founder types them: a whole number of days, 0 to 3650. Anything else is refused, not rounded. */
 export function checkDays(value: unknown): { ok: true; days: number } | { ok: false; message: string } {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!/^(?:0|[1-9]\d{0,3})$/.test(text) || Number(text) > 3650)
@@ -147,7 +140,6 @@ export function checkDays(value: unknown): { ok: true; days: number } | { ok: fa
   return { ok: true, days: Number(text) };
 }
 
-/** A reason a founder writes for a rejection or a suspension, kept in the audit and shown to the applicant. */
 export function checkLeadReason(value: unknown): { ok: true; reason: string } | { ok: false; message: string } {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text.length < 3 || text.length > 500) return { ok: false, message: 'Write a reason of 3 to 500 characters.' };

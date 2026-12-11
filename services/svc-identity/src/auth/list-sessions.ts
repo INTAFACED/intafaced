@@ -1,8 +1,3 @@
-/**
- * List live sessions for one named user. Operator before/after panic.
- * Live = revoked false. Missing userId refuses. Limit required — omit never dumps seats.
- * No other user. No secrets.
- */
 import type { Sql } from 'postgres';
 import { requireUserId } from './revoke-all-api-keys.js';
 import { maskIp } from './request-meta.js';
@@ -10,12 +5,10 @@ import { maskIp } from './request-meta.js';
 export type LiveSession = {
   id: string;
   familyId: string;
-  /** When the person signed in on this device: the family's first row, not the latest refresh. */
   createdAt: Date;
   lastUsedAt: Date;
   device: string | null;
   userAgent: string | null;
-  /** Last part hidden. The stored address never leaves the service. */
   ip: string | null;
   country: string | null;
   isCurrent: boolean;
@@ -32,9 +25,8 @@ export class ListSessionsError extends Error {
   }
 }
 
-/** Blank / non-integer / out of 1..200 live-seats window. Never invent a page size. */
 export const IDENTITY_SESSIONS_LIST_LIMIT_UNSET = 'identity.sessions_list_limit_unset' as const;
-export const SESSIONS_LIST_LIMIT_MAX = 200;
+const SESSIONS_LIST_LIMIT_MAX = 200;
 
 export class SessionsListLimitUnsetError extends Error {
   constructor(
@@ -46,15 +38,14 @@ export class SessionsListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published live-seats window. Missing / null / non-int / out of 1..max refuses. */
-export function publishedSessionsListLimit(value: number | undefined | null): number {
+function publishedSessionsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > SESSIONS_LIST_LIMIT_MAX) {
     throw new SessionsListLimitUnsetError('Sessions list limit is unset — refuse to dump live seats', IDENTITY_SESSIONS_LIST_LIMIT_UNSET);
   }
   return value;
 }
 
-export function requireListSessionsUserId(value: string | null | undefined): string {
+function requireListSessionsUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {
@@ -75,10 +66,6 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
   return { createdAt, id };
 }
 
-/**
- * One row per live sign-in family, newest first. A family's only live row is its newest, so five
- * refreshes on one device are still one row. `currentSessionId` marks the caller's own device.
- */
 export async function listSessions(
   sql: Sql,
   namedUserId: string | null | undefined,
@@ -103,7 +90,7 @@ export async function listSessions(
   >`
     SELECT id, family_id, created_at, signed_in_at, last_used_at, device, user_agent, ip, country
     FROM (
-      SELECT DISTINCT ON (s.family_id) s.id, s.family_id, s.created_at, s.last_used_at, s.device, s.user_agent, s.ip, s.country,
+      SELECT DISTINCT ON (s.family_id) s.id, s.family_id, s.created_at, coalesce(s.active_at, s.created_at) AS last_used_at, s.device, s.user_agent, s.ip, s.country,
         (SELECT min(f.created_at) FROM sessions f WHERE f.user_id = s.user_id AND f.family_id = s.family_id) AS signed_in_at
       FROM sessions s
       WHERE s.user_id = ${named} AND s.revoked = false AND s.expires_at > now()
@@ -121,7 +108,7 @@ export async function listSessions(
       id: row.id,
       familyId: row.family_id,
       createdAt: row.signed_in_at,
-      lastUsedAt: row.created_at,
+      lastUsedAt: row.last_used_at,
       device: row.device,
       userAgent: row.user_agent,
       ip: maskIp(row.ip),

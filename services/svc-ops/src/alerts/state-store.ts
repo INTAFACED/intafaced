@@ -38,11 +38,9 @@ export interface HistoryFilter {
   readonly state?: OpsAlertState;
   readonly since?: string;
   readonly until?: string;
-  /** Newest first; one more than this is read to tell whether the page was cut. */
   readonly limit: number;
 }
 
-/** One stored instance that is pending or firing. Normal is not an active alert. */
 export interface ActiveInstance {
   readonly ruleId: string;
   readonly instance: string;
@@ -57,15 +55,9 @@ export interface ActiveInstance {
 }
 
 export interface AlertStateStore {
-  /**
-   * Runs one evaluation under a per-instance lock, so two replicas cannot both evaluate or both announce. `run` sees the stored state;
-   * returning null means "not due" and writes nothing. The state, its history row and its outbox events commit together.
-   */
   evaluate(ruleId: string, instance: string, run: (prev: InstanceState | null) => StepResult | null): Promise<StepResult | null>;
-  /** The stored state of each rule's instance, by rule id. A rule never evaluated has none. */
   states(ruleIds: readonly string[]): Promise<ReadonlyMap<string, InstanceState & { readonly instance: string }>>;
   history(filter: HistoryFilter): Promise<{ readonly rows: readonly HistoryRow[]; readonly truncated: boolean }>;
-  /** Pending and firing instances only, firing first. `limit` and `offset` are the caller's; this does not invent a page size. */
   active(states: readonly ('pending' | 'firing')[], limit: number, offset?: number): Promise<readonly ActiveInstance[]>;
 }
 
@@ -75,8 +67,7 @@ export interface AlertOutbox {
   markFailed(id: number, error: string): Promise<void>;
 }
 
-/** The events one evaluation announces, keyed so a repeat is the same event. */
-export function transitionEntries(ruleId: string, instance: string, result: StepResult): readonly OutboxEntry[] {
+function transitionEntries(ruleId: string, instance: string, result: StepResult): readonly OutboxEntry[] {
   return result.transitions.map((t): OutboxEntry =>
     t.kind === 'opened'
       ? {
@@ -92,114 +83,6 @@ export function transitionEntries(ruleId: string, instance: string, result: Step
           createdAt: t.at,
         },
   );
-}
-
-/** For tests that need the state store and its outbox without PostgreSQL. */
-export function createMemoryAlertState(): AlertStateStore &
-  AlertOutbox & { readonly enqueue: (entry: OutboxEntry) => void; readonly rows: () => readonly (OutboxRow & { published: boolean })[] } {
-  const instances = new Map<string, InstanceState & { instance: string; ruleId: string }>();
-  const history: HistoryRow[] = [];
-  type Mutable = { -readonly [K in keyof OutboxRow]: OutboxRow[K] } & { published: boolean; failure?: string };
-  const outbox: Mutable[] = [];
-  const enqueue = (entry: OutboxEntry): void => {
-    if (outbox.some((o) => o.idempotencyKey === entry.idempotencyKey)) return;
-    outbox.push({
-      id: outbox.length + 1,
-      event: entry.event,
-      idempotencyKey: entry.idempotencyKey,
-      payload: entry.payload,
-      attempts: 0,
-      published: false,
-    });
-  };
-  return {
-    enqueue,
-    rows: () => outbox,
-    async evaluate(ruleId, instance, run) {
-      const key = `${ruleId}:${instance}`;
-      const prev = instances.get(key) ?? null;
-      const result = run(prev);
-      if (!result) return null;
-      instances.set(key, { ...result.next, instance, ruleId });
-      if (result.changed) {
-        history.push({
-          id: history.length + 1,
-          ruleId,
-          instance,
-          epoch: result.next.epoch,
-          at: result.next.lastEvaluatedAt,
-          from: prev?.state ?? 'normal',
-          to: result.next.state,
-          health: result.next.health,
-          value: result.next.lastValue,
-          code: result.next.lastCode,
-        });
-      }
-      for (const entry of transitionEntries(ruleId, instance, result)) enqueue(entry);
-      return result;
-    },
-    async states(ruleIds) {
-      const out = new Map<string, InstanceState & { instance: string }>();
-      for (const id of ruleIds) for (const [k, v] of instances) if (k.startsWith(`${id}:`)) out.set(id, v);
-      return out;
-    },
-    async history(f) {
-      const rows = history
-        .filter(
-          (h) =>
-            (f.ruleId === undefined || h.ruleId === f.ruleId) &&
-            (f.state === undefined || h.to === f.state) &&
-            (f.since === undefined || h.at >= f.since) &&
-            (f.until === undefined || h.at <= f.until),
-        )
-        .sort((a, b) => b.id - a.id);
-      return { rows: rows.slice(0, f.limit), truncated: rows.length > f.limit };
-    },
-    async active(states, limit, offset = 0) {
-      if (limit < 1 || offset < 0) return [];
-      const wanted = new Set<string>(states);
-      return [...instances.values()]
-        .filter((row) => wanted.has(row.state))
-        .sort((a, b) => {
-          const rank = (state: string) => (state === 'firing' ? 0 : 1);
-          const byState = rank(a.state) - rank(b.state);
-          if (byState !== 0) return byState;
-          const when = (row: { firingSince: string | null; pendingSince: string | null }) => row.firingSince ?? row.pendingSince ?? '';
-          const byWhen = when(b).localeCompare(when(a));
-          if (byWhen !== 0) return byWhen;
-          const byRule = a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0;
-          if (byRule !== 0) return byRule;
-          return a.instance < b.instance ? -1 : a.instance > b.instance ? 1 : 0;
-        })
-        .slice(offset, offset + limit)
-        .map((row) => ({
-          ruleId: row.ruleId,
-          instance: row.instance,
-          state: row.state,
-          health: row.health,
-          epoch: row.epoch,
-          pendingSince: row.pendingSince,
-          firingSince: row.firingSince,
-          lastEvaluatedAt: row.lastEvaluatedAt,
-          lastValue: row.lastValue,
-          lastCode: row.lastCode,
-        }));
-    },
-    async pending(limit) {
-      return outbox.filter((o) => !o.published).slice(0, limit);
-    },
-    async markPublished(id) {
-      const row = outbox.find((o) => o.id === id);
-      if (row) row.published = true;
-    },
-    async markFailed(id, error) {
-      const row = outbox.find((o) => o.id === id);
-      if (row) {
-        row.attempts += 1;
-        row.failure = error;
-      }
-    },
-  };
 }
 
 interface InstanceRow {

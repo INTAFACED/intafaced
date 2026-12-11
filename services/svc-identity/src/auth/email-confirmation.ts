@@ -2,31 +2,12 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { AuthError } from './auth-service.js';
+import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { generateToken, hashToken } from './passwords.js';
 import type { PasswordResetMail } from './password-reset.js';
 
-/**
- * Signed-in email confirmation.
- *
- * `auth.requestEmailConfirmation` mails one high-entropy token (the link) and a six-digit code to the session user's
- * own address. The response is `{ accepted: true }` whether or not a message was handed to the mail port, so the call
- * is not an account-existence oracle. The token is stored only as a SHA-256 and the code only as an HMAC under the
- * flow key. `auth.confirmEmail` (the link) or `auth.confirmEmailCode` (the code, typed by the signed-in person) sets
- * `email_verified_at` for that user and that address, once; either one spends the proof.
- *
- * A second request before the owner's interval is refused with the seconds left (`auth.email_confirm_resend_too_soon`).
- * A link that ran out or was already used is refused by name (`auth.email_confirm_expired`, `auth.email_confirm_used`):
- * the token is 256 bits, so naming its state tells nothing to someone who does not hold it, and names no account.
- *
- * No mail transport refuses by the vendor's name (`vendor.email`). An unset lifetime, rate budget, interval, wrong-code
- * limit or flow key refuses every caller the same way (`auth.email_confirm_unwired`). Nothing here invents a number.
- */
-
-/** One day. Longer than that is not a confirmation proof. */
 const MAX_TTL_SECONDS = 86_400;
-/** Technical ceiling for an owner-published budget. Not a default. */
 const MAX_RATE = 1_000;
-/** Technical ceilings for the owner's interval and wrong-code limit. Not defaults. */
 const MAX_RESEND_SECONDS = 3_600;
 const MAX_CODE_ATTEMPTS = 10;
 
@@ -46,11 +27,9 @@ export interface EmailConfirmDeps {
   readonly ttlSeconds: number | undefined;
   readonly rateMax: number | undefined;
   readonly rateWindowSeconds: number | undefined;
-  /** Seconds before another confirmation may be mailed to the same account. */
+  readonly sourceRateMax: number | undefined;
   readonly resendSeconds: number | undefined;
-  /** Wrong codes allowed per account inside the rate window, across its mails; at the limit codes are held. */
   readonly codeMaxAttempts: number | undefined;
-  /** HMAC key for the six-digit code: the flow key the sign-up and recovery codes use. */
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
@@ -62,7 +41,6 @@ export function publishedEmailConfirmTtlSeconds(value: number | undefined): numb
   return value;
 }
 
-/** Both numbers must be published. Either one missing stays unpublished. */
 export function publishedEmailConfirmRate(max: number | undefined, windowSeconds: number | undefined): EmailConfirmRate | undefined {
   if (max === undefined || windowSeconds === undefined) return undefined;
   if (!Number.isInteger(max) || max < 1 || max > MAX_RATE) return undefined;
@@ -80,12 +58,10 @@ export function publishedEmailConfirmCodeAttempts(value: number | undefined): nu
   return value;
 }
 
-/** The six-digit code's stored form: keyed, and bound to its proof's token hash, so equal codes never collide. */
 function pinHash(subjectKey: string, tokenHash: string, pin: string): string {
   return createHmac('sha256', subjectKey).update(`email-confirm:${tokenHash}:${pin}`).digest('hex');
 }
 
-/** True only when `email_verified_at` is a real instant. Null and junk are not confirmed. */
 export function isEmailConfirmed(row: { readonly email_verified_at?: Date | string | null }): boolean {
   const at = row.email_verified_at;
   if (at == null || at === '') return false;
@@ -93,11 +69,10 @@ export function isEmailConfirmed(row: { readonly email_verified_at?: Date | stri
   return !Number.isNaN(parsed.getTime());
 }
 
-export function normalizeConfirmEmail(email: string): string {
+function normalizeConfirmEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** SHA-256 compare. A length mismatch still runs a compare so the branch is not a short cut. */
 export function hashesEqual(storedHex: string, presentedHex: string): boolean {
   const left = Buffer.from(storedHex, 'hex');
   const right = Buffer.from(presentedHex, 'hex');
@@ -120,11 +95,6 @@ type ProofRow = {
 
 type PinRow = ProofRow & { pin_hash: string | null; pin_attempts: number };
 
-/**
- * Why a spent proof is spent, read from the account as it is now. Its address is no longer the account's: `mismatch`
- * (an email change spends open proofs). The address is the account's but unverified: the proof did not prove it, so it
- * is not called used (`code_locked`, a dead link). Otherwise it did its work: `reused`.
- */
 async function spentReason(tx: Queryable, proof: ProofRow): Promise<'mismatch' | 'code_locked' | 'reused'> {
   const owner = await tx<Array<{ email: string; email_verified_at: Date | string | null }>>`
     SELECT email::text AS email, email_verified_at FROM users WHERE id = ${proof.user_id}
@@ -138,38 +108,68 @@ function instant(value: Date | string): number {
   return value instanceof Date ? value.getTime() : new Date(value).getTime();
 }
 
-function unwired(deps: EmailConfirmDeps): 'mail' | 'ttl' | 'rate' | 'resend' | 'attempts' | 'key' | null {
+function unwired(deps: EmailConfirmDeps): 'mail' | 'ttl' | 'rate' | 'source-rate' | 'resend' | 'attempts' | 'key' | null {
   if (!deps.mail) return 'mail';
   if (publishedEmailConfirmTtlSeconds(deps.ttlSeconds) === undefined) return 'ttl';
   if (publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds) === undefined) return 'rate';
+  if (publishedSourceRateMax(deps.sourceRateMax) === undefined) return 'source-rate';
   if (publishedEmailConfirmResendSeconds(deps.resendSeconds) === undefined) return 'resend';
   if (publishedEmailConfirmCodeAttempts(deps.codeMaxAttempts) === undefined) return 'attempts';
   if (!deps.subjectKey) return 'key';
   return null;
 }
 
-/** No mail transport refuses by the vendor's name; any other blank refuses every caller the same way. */
-function assertWired(deps: EmailConfirmDeps): void {
+type EmailConfirmBudget = {
+  readonly mail: PasswordResetMail;
+  readonly ttlSeconds: number;
+  readonly rate: EmailConfirmRate;
+  readonly sourceRateMax: number;
+  readonly resendSeconds: number;
+  readonly codeMaxAttempts: number;
+  readonly subjectKey: string;
+};
+
+function requireWired(deps: EmailConfirmDeps): EmailConfirmBudget {
   const reason = unwired(deps);
-  if (!reason) return;
-  deps.log.warn({ reason }, 'auth.email_confirm_unwired');
-  if (reason === 'mail') throw new AuthError('Email delivery is switched off, so no confirmation can be sent', 'vendor.email');
-  throw new AuthError('Email confirmation is not available yet', 'auth.email_confirm_unwired');
+  if (reason) {
+    deps.log.warn({ reason }, 'auth.email_confirm_unwired');
+    if (reason === 'mail') throw new AuthError('Email delivery is switched off, so no confirmation can be sent', 'vendor.email');
+    throw new AuthError('Email confirmation is not available yet', 'auth.email_confirm_unwired');
+  }
+  const mail = deps.mail;
+  const ttlSeconds = publishedEmailConfirmTtlSeconds(deps.ttlSeconds);
+  const rate = publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds);
+  const sourceRateMax = publishedSourceRateMax(deps.sourceRateMax);
+  const resendSeconds = publishedEmailConfirmResendSeconds(deps.resendSeconds);
+  const codeMaxAttempts = publishedEmailConfirmCodeAttempts(deps.codeMaxAttempts);
+  const subjectKey = deps.subjectKey;
+  if (
+    !mail ||
+    ttlSeconds === undefined ||
+    rate === undefined ||
+    sourceRateMax === undefined ||
+    resendSeconds === undefined ||
+    codeMaxAttempts === undefined ||
+    !subjectKey
+  ) {
+    throw new AuthError('Email confirmation is not available yet', 'auth.email_confirm_unwired');
+  }
+  return { mail, ttlSeconds, rate, sourceRateMax, resendSeconds, codeMaxAttempts, subjectKey };
 }
 
-export async function requestEmailConfirmation(deps: EmailConfirmDeps, input: { userId: string }): Promise<{ accepted: true }> {
-  assertWired(deps);
-  const mail = deps.mail!;
-  const ttlSeconds = publishedEmailConfirmTtlSeconds(deps.ttlSeconds)!;
-  const rate = publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds)!;
-  const resendSeconds = publishedEmailConfirmResendSeconds(deps.resendSeconds)!;
-  const subjectKey = deps.subjectKey!;
+export async function requestEmailConfirmation(
+  deps: EmailConfirmDeps,
+  input: { userId: string; sourceIp?: string | undefined },
+): Promise<{ accepted: true }> {
+  const { mail, ttlSeconds, rate, sourceRateMax, resendSeconds, subjectKey } = requireWired(deps);
   const now = deps.now();
   const since = new Date(now.getTime() - rate.windowSeconds * 1000);
+  const sourceHash = mailSourceHash(subjectKey, input.sourceIp);
 
   const outcome = await transaction(
     deps.sql,
     async (tx) => {
+      await lockMailSource(tx, 'email_confirm', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext('email-confirm'), hashtext(${input.userId}::text))`;
       const counted = await tx<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM email_confirmation_attempts
@@ -177,7 +177,6 @@ export async function requestEmailConfirmation(deps: EmailConfirmDeps, input: { 
       `;
       const n = Number(counted[0]?.n ?? 0);
       if (n >= rate.max) {
-        // The wait is until enough requests leave the window for one more to fit: the (n - max + 1)th oldest.
         const freeing = await tx<Array<{ created_at: Date | string }>>`
           SELECT created_at FROM email_confirmation_attempts
           WHERE user_id = ${input.userId} AND created_at > ${since}
@@ -189,7 +188,6 @@ export async function requestEmailConfirmation(deps: EmailConfirmDeps, input: { 
           retryAfterSeconds: Math.max(1, Math.ceil((oldest + rate.windowSeconds * 1000 - now.getTime()) / 1000)),
         };
       }
-      // The owner's interval between two mails: the newest request decides. A refusal is not itself a request.
       const newest = await tx<Array<{ created_at: Date | string }>>`
         SELECT created_at FROM email_confirmation_attempts
         WHERE user_id = ${input.userId}
@@ -201,12 +199,23 @@ export async function requestEmailConfirmation(deps: EmailConfirmDeps, input: { 
           return { kind: 'soon' as const, retryAfterSeconds: Math.max(1, Math.ceil((free - now.getTime()) / 1000)) };
         }
       }
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'email_confirm',
+        sourceHash,
+        max: sourceRateMax,
+        windowSeconds: rate.windowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) {
+        return { kind: 'rate' as const, retryAfterSeconds: sourceCap.retryAfterSeconds };
+      }
 
       const users = await tx<Array<{ id: string; status: string; email: string; email_verified_at: Date | string | null }>>`
         SELECT id, status, email::text AS email, email_verified_at
         FROM users WHERE id = ${input.userId} FOR UPDATE
       `;
       const user = users[0];
+      await recordMailSourceAttempt(tx, { door: 'email_confirm', sourceHash, windowSeconds: rate.windowSeconds, now });
       if (!user) {
         hashToken(generateToken(32));
         return { kind: 'silent' as const };
@@ -328,7 +337,6 @@ export async function confirmEmail(deps: EmailConfirmDeps, input: { token: strin
   );
 
   if (result.reason === 'expired') throw new AuthError(EXPIRED, 'auth.email_confirm_expired');
-  // "Used" only when it did its work: the address it was for is the account's and is verified.
   if (result.reason === 'reused') throw new AuthError(USED, 'auth.email_confirm_used');
   if (result.reason !== 'confirmed' || !result.userId) {
     throw new AuthError(INVALID, 'auth.email_confirm_invalid');
@@ -336,18 +344,8 @@ export async function confirmEmail(deps: EmailConfirmDeps, input: { token: strin
   return { userId: result.userId };
 }
 
-/**
- * The six-digit code from the newest confirmation mail, typed by the signed-in person on Account. Only the newest mail's
- * code counts, so every guess is against one code. Wrong codes are counted per account across all its mails inside the
- * owner's rate window; at the owner's limit codes are held until enough guesses leave the window, so a new mail never
- * resets the guessing budget. Wrong codes spend no mail: its link keeps working while codes are held. A code that ran
- * out is refused by name.
- */
 export async function confirmEmailCode(deps: EmailConfirmDeps, input: { userId: string; code: string }): Promise<{ userId: string }> {
-  assertWired(deps);
-  const maxAttempts = publishedEmailConfirmCodeAttempts(deps.codeMaxAttempts)!;
-  const rate = publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds)!;
-  const subjectKey = deps.subjectKey!;
+  const { codeMaxAttempts: maxAttempts, rate, subjectKey } = requireWired(deps);
   const code = input.code.trim();
   const now = deps.now();
   const since = new Date(now.getTime() - rate.windowSeconds * 1000);
@@ -373,7 +371,6 @@ export async function confirmEmailCode(deps: EmailConfirmDeps, input: { userId: 
       const audit = (event: string, reason: string) => tx`
         INSERT INTO email_confirmation_audit (user_id, event, reason, created_at) VALUES (${user.id}, ${event}, ${reason}, ${now})
       `;
-      // Only the newest mail's code counts, so each guess is against one code.
       const newest = proofs[0];
       if (!newest?.pin_hash) {
         hashesEqual(DUMMY_HASH, pinHash(subjectKey, DUMMY_HASH, code));
@@ -381,7 +378,6 @@ export async function confirmEmailCode(deps: EmailConfirmDeps, input: { userId: 
       }
       if (newest.consumed_at) {
         hashesEqual(DUMMY_HASH, pinHash(subjectKey, DUMMY_HASH, code));
-        // The account is unverified here, so its newest mail was spent by an address change, not by use.
         const spent = await spentReason(tx, newest);
         await audit('refused', spent);
         return { kind: spent === 'reused' ? 'used' : 'unknown' };
@@ -392,8 +388,6 @@ export async function confirmEmailCode(deps: EmailConfirmDeps, input: { userId: 
         return { kind: 'expired' };
       }
 
-      // The account's wrong guesses inside the window, across all its mails: at the limit codes are held until enough
-      // guesses leave the window. A new mail never resets them. Wrong codes spend no mail, so its link keeps working.
       const guessed = await tx<Array<{ created_at: Date | string }>>`
         SELECT created_at FROM email_confirmation_audit
         WHERE user_id = ${user.id} AND event = 'refused' AND reason = 'wrong_code' AND created_at > ${since}

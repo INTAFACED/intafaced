@@ -1,23 +1,45 @@
 import { adminBffSession } from '@/lib/admin-bff-gate';
 import { readAdminJson } from '@/lib/admin-json';
-import { founderCall, founderRecordRead } from '@/lib/desk/founder-call';
+import { founderRecordRead, type FounderCallContext } from '@/lib/desk/founder-call';
 import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
-import { isSendId, readHoldAction, refusalWords } from '@/lib/bank-holds/model';
+import { isSendId, readHoldAction, refusalWords, type HoldAction } from '@/lib/bank-holds/model';
 import { moduleDisabledResponse } from '@/lib/modules';
-import { BANK_GLOBAL_OPS_PROOF } from '@intafaced/contracts/bank-global-records';
-
-/**
- * Global-send holds as the signed-in founder (svc-bank `global.ops.*`). POST places a hold, asks the customer for information,
- * releases a hold or links an incoming reference; GET `?sendId=` hands over the one file a customer uploaded. The service decides
- * the permission (`admin:compliance`) and the four-eyes rule on release; this route only carries the call and says what came back.
- * A reply that never arrived is reported as unknown, never as failed, and is never sent again on its own.
- */
+import {
+  BANK_GLOBAL_OPS_PROOF,
+  BANK_GLOBAL_OPS_HOLD,
+  BANK_GLOBAL_OPS_REQUEST_INFO,
+  BANK_GLOBAL_OPS_RELEASE,
+  BANK_GLOBAL_OPS_LINK_REFERENCE,
+} from '@intafaced/contracts/bank-global-records';
 
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 const answer = (payload: Record<string, unknown>, status: number): Response => Response.json(payload, { status, headers: NO_STORE });
 const accepted = (raw: unknown): { ok: true } | null => (raw && typeof raw === 'object' ? { ok: true } : null);
+
+function sendAction(session: FounderCallContext, input: HoldAction) {
+  switch (input.action) {
+    case 'hold':
+      return founderRecordRead(
+        session,
+        BANK_GLOBAL_OPS_HOLD,
+        {
+          sendId: input.sendId,
+          holdKey: input.holdKey,
+          reason: input.reason,
+          ...(input.infoRequest !== undefined ? { infoRequest: input.infoRequest } : {}),
+        },
+        accepted,
+      );
+    case 'requestInfo':
+      return founderRecordRead(session, BANK_GLOBAL_OPS_REQUEST_INFO, { sendId: input.sendId, infoRequest: input.infoRequest }, accepted);
+    case 'release':
+      return founderRecordRead(session, BANK_GLOBAL_OPS_RELEASE, { sendId: input.sendId }, accepted);
+    case 'linkReference':
+      return founderRecordRead(session, BANK_GLOBAL_OPS_LINK_REFERENCE, { sendId: input.sendId, reference: input.reference }, accepted);
+  }
+}
 
 const parseProof = (raw: unknown): { name: string; contentBase64: string } | null => {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
@@ -42,14 +64,7 @@ export async function POST(request: Request) {
       400,
     );
 
-  const { action, ...body } = input;
-  const procedure = {
-    hold: 'global.ops.hold',
-    requestInfo: 'global.ops.requestInfo',
-    release: 'global.ops.release',
-    linkReference: 'global.ops.linkReference',
-  }[action];
-  const result = await founderCall(session, 'bank', procedure, 'POST', body, accepted);
+  const result = await sendAction(session, input);
   switch (result.kind) {
     case 'ok':
       return answer({ ok: true }, 200);
@@ -89,10 +104,6 @@ export async function POST(request: Request) {
   }
 }
 
-/**
- * The customer's file, as a download. It is customer-supplied, so it is never shown inline: it goes out as an opaque attachment
- * that the browser must not sniff, and the read is same-origin only.
- */
 export async function GET(request: Request) {
   const disabled = moduleDisabledResponse('bank-ops');
   if (disabled) return disabled;

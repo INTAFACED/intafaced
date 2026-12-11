@@ -1,0 +1,23 @@
+/* The bell beside the last price's label, just inside the price scale; its place comes from the chart's paint. */
+.price-bell {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+}
+.price-bell[hidden] {
+  display: none;
+}
+.price-bell-key {
+  display: grid;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 100%;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+}
+.price-bell-key:hover,
+.price-bell-key:focus-visible {
+  color: var(--lit-text-1);
+}

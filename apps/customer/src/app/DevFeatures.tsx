@@ -1,7 +1,6 @@
 import { features } from './feature-registry';
 import { shellCopy } from './shell-copy';
 
-/** `/dev/features` (dev builds only): the registry as a table, so nobody has to read the source to learn what is hidden and why. */
 export function DevFeatures() {
   const { t } = shellCopy.useCopy();
   return (

@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The pay area's room labels, in English and as written in each other language: every title and description of a row
- * in `payRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const payCopy = areaCopy({
   en: {
     'Invoice detail': 'Invoice detail',
@@ -37,6 +33,8 @@ export const payCopy = areaCopy({
     'Recorded event delivery attempts': 'Recorded event delivery attempts',
     'Balance activity': 'Balance activity',
     'Records explaining merchant balance changes': 'Records explaining merchant balance changes',
+    'Top up': 'Top up',
+    'Add money to your business balance from outside INTAFACED': 'Add money to your business balance from outside INTAFACED',
     'Export jobs': 'Export jobs',
     'Request and download account reports': 'Request and download account reports',
     'Create a payment link': 'Create a payment link',
@@ -390,7 +388,6 @@ export const payCopy = areaCopy({
   },
 });
 
-/** The pay area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const payRooms = areaRooms('pay', payCopy, [
   { path: '/pay', title: 'Pay', description: 'Send, receive and request', door: 'Pay', area: 'pay', screen: 'pay' },
   { path: '/pay/send', title: 'Send', description: 'Pay a person', door: 'Pay', area: 'pay', screen: 'pay' },
@@ -398,7 +395,6 @@ export const payRooms = areaRooms('pay', payCopy, [
   { path: '/pay/receive', title: 'Receive', description: 'Receive into your account', door: 'Pay', area: 'pay', screen: 'pay' },
   { path: '/pay/bills', title: 'Bill pay', description: 'Pay a bill', door: 'Pay', area: 'pay', screen: 'pay' },
   { path: '/pay/global', title: 'Send globally', description: 'Send to a bank account abroad', door: 'Pay', area: 'pay', screen: 'pay' },
-  // Personal rooms (PP-order-02). They sit before the business catch-alls below so a personal address never reads as a business page.
   { path: '/pay/scheduled', title: 'Scheduled', description: 'Payments set for a later date', door: 'Pay', area: 'pay', screen: 'pay' },
   { path: '/pay/contacts', title: 'Contacts', description: 'People you pay, groups and pools', door: 'Pay', area: 'pay', screen: 'pay' },
   { path: '/pay/send/limits', title: 'Send limits', description: 'How much you can send', door: 'Pay', area: 'pay', screen: 'pay' },
@@ -478,9 +474,8 @@ export const payRooms = areaRooms('pay', payCopy, [
     screen: 'pay',
     hidden: true,
   },
-  { path: '/p2p', title: 'Person-to-person', description: 'Offers, orders and counterparties', door: 'Pay', area: 'pay' },
-  { path: '/ctc', title: 'Person-to-person', description: 'Offers and orders', door: 'Pay', area: 'pay', alias: '/p2p' },
-  // The P2P Trading access room: what a person needs before taking an ad (eligibility) and their programme standing.
+  { path: '/p2p', title: 'Person-to-person', description: 'Offers, orders and counterparties', door: 'Pay', area: 'pay', kit: true },
+  { path: '/ctc', title: 'Person-to-person', description: 'Offers and orders', door: 'Pay', area: 'pay', alias: '/p2p', kit: true },
   {
     path: '/p2p/access',
     title: 'Person-to-person',
@@ -488,6 +483,7 @@ export const payRooms = areaRooms('pay', payCopy, [
     door: 'Pay',
     area: 'pay',
     hidden: true,
+    kit: true,
   },
   {
     path: '/p2p/methods',
@@ -496,11 +492,28 @@ export const payRooms = areaRooms('pay', payCopy, [
     door: 'Pay',
     area: 'pay',
     hidden: true,
+    kit: true,
   },
-  { path: '/uc/ad', title: 'My offers', description: 'Manage your person-to-person offers', door: 'Pay', area: 'pay' },
-  { path: '/uc/ad/create', title: 'Create offer', description: 'Publish a person-to-person offer', door: 'Pay', area: 'pay', hidden: true },
-  { path: '/uc/ad/update', title: 'Edit offer', description: 'Review a person-to-person offer', door: 'Pay', area: 'pay', hidden: true },
-  { path: '/uc/order', title: 'Person-to-person orders', description: 'Your active and past trades', door: 'Pay', area: 'pay' },
+  { path: '/uc/ad', title: 'My offers', description: 'Manage your person-to-person offers', door: 'Pay', area: 'pay', kit: true },
+  {
+    path: '/uc/ad/create',
+    title: 'Create offer',
+    description: 'Publish a person-to-person offer',
+    door: 'Pay',
+    area: 'pay',
+    hidden: true,
+    kit: true,
+  },
+  {
+    path: '/uc/ad/update',
+    title: 'Edit offer',
+    description: 'Review a person-to-person offer',
+    door: 'Pay',
+    area: 'pay',
+    hidden: true,
+    kit: true,
+  },
+  { path: '/uc/order', title: 'Person-to-person orders', description: 'Your active and past trades', door: 'Pay', area: 'pay', kit: true },
   {
     path: '/p2p/orders',
     title: 'Person-to-person orders',
@@ -509,6 +522,7 @@ export const payRooms = areaRooms('pay', payCopy, [
     area: 'pay',
     alias: '/uc/order',
     hidden: true,
+    kit: true,
   },
   {
     path: '/p2p/orders/:tradeId',
@@ -518,14 +532,24 @@ export const payRooms = areaRooms('pay', payCopy, [
     area: 'pay',
     alias: '/uc/order?tradeId=:tradeId',
     hidden: true,
+    kit: true,
   },
-  { path: '/chat', title: 'Order conversation', description: 'Communicate about your order', door: 'Pay', area: 'pay', hidden: true },
-  { path: '/checkuser', title: 'Counterparty', description: 'Check trade context', door: 'Pay', area: 'pay', hidden: true },
+  {
+    path: '/chat',
+    title: 'Order conversation',
+    description: 'Communicate about your order',
+    door: 'Pay',
+    area: 'pay',
+    hidden: true,
+    kit: true,
+  },
+  { path: '/checkuser', title: 'Counterparty', description: 'Check trade context', door: 'Pay', area: 'pay', hidden: true, kit: true },
   ...(
     [
       ['merchant', 'Merchant home', 'Manage your business payments'],
       ['money', 'Merchant balance', 'Funds belonging to your merchant account'],
       ['money/activity', 'Balance activity', 'Records explaining merchant balance changes'],
+      ['money/top-up', 'Top up', 'Add money to your business balance from outside INTAFACED'],
       ['links', 'Payment links', 'Share a payment link'],
       ['links/new', 'Create a payment link', 'Review a new checkout link'],
       ['checkout', 'Checkout', 'Hosted payment checkout'],
@@ -712,7 +736,6 @@ export const payRooms = areaRooms('pay', payCopy, [
     business: true,
     hidden: true,
   },
-  // Any other business address still opens the frame, which says "Page not found" with the way back to Overview.
   {
     path: '/pay/:page',
     title: 'Page not found',

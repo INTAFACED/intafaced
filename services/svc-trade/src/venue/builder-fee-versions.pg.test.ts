@@ -1,9 +1,3 @@
-/**
- * Builder-fee versions (J-cex-spot-17 #1 #3), real Postgres via TEST_DATABASE_URL and the TEST venue simulator over
- * loopback HTTP: written by two operators through `admin.fees.set`, never above the venue's own cap, and an order
- * prepared through the user-venue door carries the version in force when it was prepared, which the venue keeps on the
- * order after a later version takes effect.
- */
 import http from 'node:http';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -60,7 +54,6 @@ const customer = {
   expiresAt: new Date(Date.now() + 600_000),
 } as Principal;
 
-/** TEST wallets with fixed keys derived from public names. */
 function wallet(name: string) {
   const key = privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet builder-fee versions ${name}`)));
   const address = key.address.toLowerCase();
@@ -75,11 +68,6 @@ function wallet(name: string) {
   };
 }
 
-/**
- * The TEST venue's markets, read from the venue simulator's own list (`TEST_VENUE_MARKETS`) rather than written here, so a
- * market added to the TEST venue needs no edit in this file: every perpetual takes the perpetuals group, and the caps
- * read back are the caps that list publishes.
- */
 const PERPETUALS = Object.fromEntries(TEST_VENUE_MARKETS.filter((m) => m.kind === 'perpetual').map((m) => [m.symbol, 'perpetuals']));
 const PUBLISHED_CAPS = TEST_VENUE_MARKETS.map((m) => ({
   symbol: m.symbol,
@@ -129,12 +117,10 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
       appEnv: 'test',
       store: new InMemoryPreparedActionStore(),
       stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
-      // The boot owner value (LOCAL TEST): used only when no version in force names builder fees for the venue.
       builder: { address: BUILDER, feeBps: a('0.5') },
       builderFeesAt: async (at) => (await builderFeesAt(db.sql, at)).book,
-      // The owner's market price protection is blank: these tests place limit orders only.
       slippageCapBps: null,
-      // The stack's TEST listings (J-cex-spot-16): our listing gate shows the two markets these orders use.
+      closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       now: () => now,
     });
@@ -158,9 +144,7 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
   });
 
   let approvals = 0;
-  /** The approval the last `write` filed, so a test can show it is still unspent after a refusal. */
   let last: { approvalId: string; payloadHash: string; expectedVersion: string } | null = null;
-  /** Two operators: one proposes `body`, a second approves it; the first writes it. */
   async function write(body: Record<string, unknown>, effectiveAt: string, expectedVersion: string) {
     const approvalId = `bf-${++approvals}`;
     const hash = payloadHash({ actionType: 'trade.fee_schedule_set', schedule: body, effectiveAt, expectedVersion, reason });
@@ -190,7 +174,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     const caps = await admin.builderFeeCaps(writer());
     expect(caps).toMatchObject({ venueId: 'test-venue-sim', test: true });
     expect(caps.markets).toEqual(PUBLISHED_CAPS);
-    // The two markets these orders use, as the venue publishes them: a cash spot capped at 100 bps, a perpetual at 10.
     expect(caps.markets).toEqual(
       expect.arrayContaining([
         { symbol: 'BTC-USDC', kind: 'spot', capBps: '100' },
@@ -208,7 +191,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     await expect(write(schedule('100.0001'), '2026-11-09T10:05:00.000Z', '0')).rejects.toMatchObject({
       code: 'trade.builder_fee_above_venue_cap',
     });
-    // The refused approval is still unspent: the cap is checked before the approval is used.
     const refused = last!;
     expect(
       await book.consume({
@@ -226,10 +208,8 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     expect(await db.sql`SELECT version FROM trade.fee_schedule_versions`).toHaveLength(0);
     doorOn = true;
     expect(await write(schedule('100', '10'), '2026-11-09T10:05:00.000Z', '0')).toMatchObject({ version: '1' });
-    // An engine rate change that keeps those builder fees as they are needs no read of the venue: it writes with the door off.
     doorOn = false;
     expect(await write({ ...schedule('100', '10'), takerBps: '12' }, '2026-11-09T10:06:00.000Z', '1')).toMatchObject({ version: '2' });
-    // A change to them, with the door off, is refused.
     await expect(write(schedule('99', '10'), '2026-11-09T10:07:00.000Z', '2')).rejects.toMatchObject({
       code: 'trade.builder_fee_venue_unknown',
     });
@@ -242,11 +222,9 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     sim.deposit(account, 'BTC', a('1'), `chain:bf-versions:${Date.now()}`);
     sim.deposit({ ...account, owner: maker.address }, 'USDC', a('100000'), `chain:bf-versions-maker:${Date.now()}`);
 
-    // v1: 2 bps on spot from 10:01; v2: 3 bps from 10:10.
     expect(await write(schedule('2'), '2026-11-09T10:01:00.000Z', '0')).toMatchObject({ version: '1' });
     expect(await write(schedule('3'), '2026-11-09T10:10:00.000Z', '1')).toMatchObject({ version: '2' });
 
-    // Before v1 is in force, the boot owner value applies.
     const early = await door.preview(customer, trader.address, sell(1));
     expect(early.value.builderFee).toEqual({ known: true, value: { asset: 'USDC', amount: fee('60005', '0.01', '0.5') } });
 
@@ -258,7 +236,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     });
     expect((await door.submit(customer, approve.actionKey, await trader.sign(approve.prepared))).outcome).toMatchObject({ accepted: true });
 
-    // 10:05: v1 is in force. The order prepared now carries 2 bps, and the venue rests it.
     now = new Date('2026-11-09T10:05:00.000Z');
     const placed = await door.prepare(customer, { owner: trader.address, signer: trader.signer, intent: sell(1) });
     expect(placed.prepared.builderFee).toEqual({ builder: BUILDER, feeBps: a('2') });
@@ -267,7 +244,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     const venueOrderId = sent.outcome.definite && sent.outcome.accepted ? sent.outcome.venueRef : null;
     expect(venueOrderId).toMatch(/^sim-/);
 
-    // 10:11: v2 is in force. A new order carries 3 bps; the stored order keeps its 2 bps, never re-prepared at 3.
     now = new Date('2026-11-09T10:11:00.000Z');
     const next = await door.prepare(customer, { owner: trader.address, signer: trader.signer, intent: sell(2) });
     expect(next.prepared.builderFee).toEqual({ builder: BUILDER, feeBps: a('3') });
@@ -275,7 +251,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
       code: 'trade.venue_builder_fee_changed',
     });
 
-    // The order placed under v1 fills now, after v2 took effect, and the venue charges it the 2 bps it was signed with.
     const buy = await sim.prepare({ ...account, owner: maker.address }, maker.signer, {
       kind: 'place_order',
       symbol: 'BTC-USDC',
@@ -295,7 +270,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
   });
 });
 
-/** An ALO sell of 0.01 BTC at 60005: inside the TEST ladder's spread, so it rests until bought. */
 function sell(n: number): PlaceUserOrderIntent {
   return {
     kind: 'place_order',
@@ -311,7 +285,6 @@ function sell(n: number): PlaceUserOrderIntent {
   };
 }
 
-/** The builder fee the venue charges on a fill: the notional times the bps, rounded up (venue-sim's own rule). */
 function fee(price: string, amount: string, bps: string): Amount {
   return div(mul(mul(parseAmount(price), parseAmount(amount), 'ceil'), parseAmount(bps), 'ceil'), parseAmount('10000'), 'ceil');
 }

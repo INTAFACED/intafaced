@@ -1,50 +1,31 @@
-//! A business's statement as four files (`business/statement-formats.ts`; J-bank-23 #3, BK-bexp-05): CSV, SWIFT MT940,
-//! ISO 20022 CAMT.053 and QIF, byte for byte as the TypeScript writes them. Each is made from the same lines and the
-//! same opening and closing balance, so each carries the partner statement's closing balance and line count, and every
-//! line carries its id (the partner's own reference for it).
-//!
-//! Amounts are [`Amount`] in, decimal strings out: never a float.
-
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
 
 use crate::loans::reads::csv_cell;
 
-/// `BOOK_STATEMENT_FORMATS`.
-pub const FORMATS: [&str; 4] = ["csv", "mt940", "camt053", "qif"];
-
-/// `BookLine`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookLine {
-    /// The partner's own reference for the line.
     pub id: String,
     pub booked_at: Instant,
-    /// Signed: money in above zero, money out below.
     pub amount: Amount,
     pub payee: String,
     pub category: Option<String>,
     pub gl_code: Option<String>,
 }
 
-/// `BookStatement`.
 pub struct BookStatement<'a> {
-    /// The business's account id.
     pub account_id: &'a str,
     pub account_name: &'a str,
     pub currency: &'a str,
-    /// Whose record this is, e.g. "TEST partner bank".
     pub servicer: &'a str,
     pub from: Instant,
-    /// Exclusive.
     pub to: Instant,
     pub opening: Amount,
     pub closing: Amount,
-    /// Oldest first.
     pub lines: &'a [BookLine],
     pub generated_at: Instant,
 }
 
-/// `BookFile`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookFile {
     pub format: &'static str,
@@ -57,7 +38,6 @@ fn day(d: Instant) -> String {
     d.iso().get(..10).unwrap_or_default().to_owned()
 }
 
-/// The last instant inside an exclusive end.
 fn last_day(s: &BookStatement<'_>) -> Instant {
     Instant(s.from.0.max(s.to.0 - 1))
 }
@@ -66,17 +46,14 @@ fn yymmdd(d: Instant) -> String {
     day(d).get(2..).unwrap_or_default().replace('-', "")
 }
 
-/// `String#slice(0, n)` on ASCII text (every caller's text is ASCII by then).
 fn head(s: &str, n: usize) -> &str {
     s.get(..n.min(s.len())).unwrap_or(s)
 }
 
-/// `Buffer.from(text, 'ascii')`: Node writes each UTF-16 unit's low byte.
 fn ascii_bytes(s: &str) -> Vec<u8> {
     s.encode_utf16().map(|u| u.to_le_bytes()[0]).collect()
 }
 
-/// `renderBookStatement`. `None` for a format outside [`FORMATS`].
 pub fn render(s: &BookStatement<'_>, format: &str) -> Option<BookFile> {
     let stem = format!(
         "statement-{}-{}-{}",
@@ -113,7 +90,6 @@ pub fn render(s: &BookStatement<'_>, format: &str) -> Option<BookFile> {
     })
 }
 
-/// `bookCsv`: two cells a row, the statement's own facts first, then one row per line under its header.
 pub fn csv(s: &BookStatement<'_>) -> String {
     let mut rows: Vec<Vec<String>> = vec![
         vec!["Account".into(), s.account_name.into()],
@@ -163,7 +139,6 @@ pub fn csv(s: &BookStatement<'_>) -> String {
     format!("\u{feff}{}\r\n", body.join("\r\n"))
 }
 
-/// The SWIFT X character set; anything else (each UTF-16 unit of it) becomes a full stop.
 fn swift(v: &str, max: usize) -> String {
     let out: String = v
         .encode_utf16()
@@ -185,7 +160,6 @@ fn mt_mark(v: Amount) -> char {
     if v.is_negative() { 'D' } else { 'C' }
 }
 
-/// `bookMt940`: `:60F:` opening, one `:61:` and `:86:` per line (the line id in `:86:`), `:62F:` closing.
 pub fn mt940(s: &BookStatement<'_>) -> String {
     let mut out = vec![
         format!(":20:{}", swift(&format!("STMT{}", yymmdd(s.from)), 16)),
@@ -226,7 +200,6 @@ pub fn mt940(s: &BookStatement<'_>) -> String {
     format!("{}\r\n-\r\n", out.join("\r\n"))
 }
 
-/// XML 1.0 takes no control character but tab, line feed and carriage return: the rest are left out.
 fn xml(v: &str) -> String {
     let mut out = String::with_capacity(v.len());
     for c in v.chars() {
@@ -245,7 +218,6 @@ fn xml(v: &str) -> String {
     out
 }
 
-/// `bookCamt053` (version 08): an OPBD and a CLBD balance, the entry count, and one `Ntry` per line under its id.
 pub fn camt053(s: &BookStatement<'_>) -> String {
     let amt = |v: Amount| {
         format!(
@@ -361,8 +333,6 @@ fn qif_date(d: Instant) -> String {
     )
 }
 
-/// `bookQif`: as Quicken reads a bank account, its first record the opening balance, then one record per line with
-/// the line id as its number.
 pub fn qif(s: &BookStatement<'_>) -> String {
     let mut out = vec![
         "!Type:Bank".to_owned(),
@@ -426,9 +396,6 @@ mod tests {
             .collect()
     }
 
-    /// Each format's bytes, held to `renderBookStatement`'s own: the hashes are what the TypeScript printed for the
-    /// same statement (`npx tsx` over `statement-formats.ts`, 2026-11-23), with quotes, commas, a formula, markup,
-    /// control characters, a non-ASCII letter and an astral emoji in its text.
     #[test]
     fn every_format_is_the_typescripts_byte_for_byte() {
         let lines = [

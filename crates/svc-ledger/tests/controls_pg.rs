@@ -48,7 +48,6 @@ use svc_ledger::controls::{
 use svc_ledger::db::Store;
 use svc_ledger::door::{self, DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::{self, Posting};
 
@@ -58,16 +57,12 @@ const APPROVER: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const REPLAY: &str = "11111111-1111-4111-8111-111111111111";
 const NETTING: &str = "33333333-3333-4333-8333-333333333333";
 
-// ── the kit ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// Why a call refused: its schema (`ZodError`, by its issues) or the control code.
 #[derive(Debug)]
 enum Fail {
     Zod(String),
     Control(ControlError),
 }
 
-/// `rejects.toMatchObject({ code })` / `toThrow(message)`: the code a refusal carries, else its message.
 fn code(f: &Fail) -> String {
     match f {
         Fail::Control(ControlError::Code(c)) => c.clone(),
@@ -113,8 +108,7 @@ struct Kit {
 
 impl Kit {
     fn new() -> Option<Kit> {
-        let db = TestDb::new()?;
-        db.migrate(&FILES, false).unwrap();
+        let db = TestDb::new_migrated()?;
         let store = db.store();
         Some(Kit {
             db,
@@ -124,7 +118,6 @@ impl Kit {
         })
     }
 
-    /// A connection as the ledger's pool opens one: the `ledger` schema first.
     fn sql(&self) -> Client {
         let mut c = self.db.client();
         c.batch_execute("SET search_path = ledger, public").unwrap();
@@ -135,7 +128,6 @@ impl Kit {
         format!("op-recon-{}", self.op.fetch_add(1, Ordering::SeqCst) + 1)
     }
 
-    /// `insertAccount(ownerId, createdAt = '2025-12-01T00:00:00Z')`.
     fn insert_account(&self, owner_id: &str) -> String {
         self.sql()
             .query_one(
@@ -213,8 +205,19 @@ impl Kit {
             .get(0)
     }
 
-    /// `engine.post(recipes.deposit({ userId, assetId, amount, rail, railRef }))`.
     fn fund(&self, user_id: &str, asset_id: &str, amount: &str, rail: &str, rail_ref: &str) {
+        self.fund_on(user_id, asset_id, amount, rail, rail_ref, system_ms);
+    }
+
+    fn fund_on(
+        &self,
+        user_id: &str,
+        asset_id: &str,
+        amount: &str,
+        rail: &str,
+        rail_ref: &str,
+        clock_ms: fn() -> i64,
+    ) {
         let request = j(&format!(
             r#"{{"idempotencyKey":"deposit:{rail}:{rail_ref}","module":"ledger","reason":"deposit.credited","meta":{{"rail":"{rail}","railRef":"{rail_ref}"}},"entries":[{{"account":{{"ownerType":"treasury","ownerId":"rail:{rail}","assetId":"{asset_id}","kind":"available"}},"direction":"credit","amount":"{amount}"}},{{"account":{{"ownerType":"user","ownerId":"{user_id}","assetId":"{asset_id}","kind":"available"}},"direction":"debit","amount":"{amount}"}}]}}"#
         ));
@@ -225,16 +228,14 @@ impl Kit {
             EngineOptions {
                 conflict: Conflict::Refuse,
                 clock_skew_bound_ms: None,
-                clock_ms: system_ms,
+                clock_ms,
             },
             false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request).unwrap();
+        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
-    /// One of INTAFACED's own records, as `builderFeeEarn` and `partnerFeeEarn` book them: house fees debited, what the
-    /// venue or partner owes us credited.
     fn post_own(
         &self,
         key: &str,
@@ -244,8 +245,20 @@ impl Kit {
         owed: &str,
         amount: &str,
     ) {
+        self.post_own_asset(key, module, reason, fees, owed, ("USDT", amount));
+    }
+
+    fn post_own_asset(
+        &self,
+        key: &str,
+        module: &str,
+        reason: &str,
+        fees: &str,
+        owed: &str,
+        (asset, amount): (&str, &str),
+    ) {
         let request = j(&format!(
-            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"USDT","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
+            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"{asset}","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"{asset}","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
         ));
         let p = Posting::new(
             Arc::new(MemoryBus::default()),
@@ -259,7 +272,7 @@ impl Kit {
             false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request).unwrap();
+        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
     /// A user's available account of one asset.
@@ -273,9 +286,6 @@ impl Kit {
             .get(0)
     }
 
-    /// The one-sided USDT fixture rows the margin case writes (two debits, no credit, the cached balance left at 0): the
-    /// whole-book cases of the TypeScript file run with them in the book, so their USDT row is broken and each is judged
-    /// on another asset's row alone.
     fn one_sided_usdt(&self, owner_id: &str, tx: (&str, &str)) -> String {
         let account = self.insert_account(owner_id);
         let mut c = self.sql();
@@ -302,8 +312,6 @@ impl Kit {
         account
     }
 }
-
-// ── reading answers ──────────────────────────────────────────────────────────────────────────────────────────────
 
 fn at<'a>(v: &'a Json, path: &str) -> &'a Json {
     path.split('.').fold(v, |cur, k| {
@@ -336,7 +344,6 @@ fn strings(v: &Json, path: &str) -> Vec<String> {
         .collect()
 }
 
-/// Object keys in one order, so two values compare as `toEqual` does.
 fn canon(v: &Json) -> Json {
     match v {
         Json::Object(o) => {
@@ -350,7 +357,6 @@ fn canon(v: &Json) -> Json {
     }
 }
 
-/// `toEqual`.
 fn assert_equal(actual: &Json, expected: &str) {
     assert_eq!(
         canon(actual).compact(),
@@ -359,7 +365,6 @@ fn assert_equal(actual: &Json, expected: &str) {
     );
 }
 
-/// `toMatchObject`: every key the expected names, recursively; arrays element for element.
 fn subset(expected: &Json, actual: &Json) -> bool {
     match (expected, actual) {
         (Json::Object(e), Json::Object(_)) => e
@@ -396,8 +401,6 @@ fn pause(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
-// ── a local HTTP server, as the TypeScript's Fastify one ─────────────────────────────────────────────────────────
-
 struct Req {
     method: String,
     path: String,
@@ -421,10 +424,8 @@ impl Req {
     }
 }
 
-/// One request's query pairs.
 type Query = Vec<(String, String)>;
 
-/// What a route answers: its status, extra headers and JSON body.
 type Reply = (u16, Vec<(String, String)>, String);
 type Handler = Arc<dyn Fn(&Req) -> Reply + Send + Sync>;
 
@@ -432,7 +433,6 @@ fn ok(body: String) -> Reply {
     (200, Vec::new(), body)
 }
 
-/// Listen on a free local port; each connection answers one request. The base URL.
 fn serve(handler: impl Fn(&Req) -> Reply + Send + Sync + 'static) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -504,8 +504,6 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `reconciliationSourcesFrom(outsideSnapshotUrl, railStatementUrls, fetch, undefined, openItems)` on the real client.
-/// The real client reading each reporter's report from its own address, and nothing else.
 fn reporting(reports: &[(&str, &str)]) -> Http {
     Http {
         report_urls: pairs(reports),
@@ -529,13 +527,11 @@ fn http(book: Option<&str>, rails: &[(&str, &str)], items: Option<&[(&str, &str)
     }
 }
 
-/// One open item as svc-pay lists it.
 #[derive(Clone)]
 struct Listed {
     held: bool,
     id: String,
     asset_id: String,
-    /// Signed: an uncovered reversal is negative.
     amount: String,
     seen: Option<String>,
 }
@@ -557,7 +553,6 @@ fn unfunded(id: &str, asset_id: &str, amount: &str) -> Listed {
     }
 }
 
-/// svc-pay's open-items page for this offset and limit: the items, their total and per-asset sums.
 fn items_page(listed: &[Listed], user_id: &str, tx_prefix: &str, ask: &Json) -> String {
     let n = |k: &str| match ask.get(k) {
         Some(Json::Number(v)) => {
@@ -622,9 +617,6 @@ fn items_page(listed: &[Listed], user_id: &str, tx_prefix: &str, ask: &Json) -> 
     )
 }
 
-// ── approvals ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// What one consume was asked, every field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Asked {
     approval_id: String,
@@ -653,7 +645,6 @@ fn asked_of(input: &ConsumeInput<'_>) -> Asked {
     }
 }
 
-/// Identity replaying a consume this operation already made, attested by both founders or not.
 struct ReplayingIdentity {
     attested: bool,
     seen: Mutex<Option<String>>,
@@ -675,7 +666,6 @@ impl Approvals for ReplayingIdentity {
     }
 }
 
-/// Identity that refuses by throwing.
 struct Refusing;
 
 impl Approvals for Refusing {
@@ -684,7 +674,6 @@ impl Approvals for Refusing {
     }
 }
 
-/// The stub, recording what each consume was asked.
 struct Recording {
     inner: Arc<Stub>,
     seen: Mutex<Vec<Asked>>,
@@ -697,7 +686,6 @@ impl Approvals for Recording {
     }
 }
 
-/// The stub, after a pause of the control commits (while identity answers).
 struct Pausing {
     url: String,
     control_id: String,
@@ -716,13 +704,10 @@ impl Approvals for Pausing {
     }
 }
 
-// ── the cases ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn refuses_activation_with_a_blank_tolerance_and_leaves_the_control_draft() {
     let Some(k) = Kit::new() else { return };
     let before = arr(&k.list(), "controls").len();
-    // Define with activate stores nothing when the policy is incomplete: no orphan draft on a retry.
     let refused = k
         .define(&body(
             r#"{"template":"threshold","accountSet":{"mode":"query","assetId":"USDT"},"reason":"$R","activate":true}"#,
@@ -845,7 +830,6 @@ fn includes_a_new_matching_account_on_the_next_run() {
     assert_eq!(strings(&run2, "accounts"), both);
 }
 
-/// A source whose whole-book read first looks at the run row the control has stored.
 struct LooksFirst {
     url: String,
     control_id: String,
@@ -884,7 +868,6 @@ impl Sources for LooksFirst {
 #[test]
 fn stores_the_result_row_before_reading_and_shows_an_absent_outside_balance_as_unset() {
     let Some(k) = Kit::new() else { return };
-    // Earlier TypeScript cases leave USDT accounts in the book; one stands for them, so the set is not empty.
     k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
     let defined = k
         .define(&body(
@@ -923,10 +906,6 @@ fn stores_the_result_row_before_reading_and_shows_an_absent_outside_balance_as_u
 fn a_past_read_finds_the_set_with_one_hashed_lookup_of_posted_entries_never_a_walk_of_every_account_8044()
  {
     let Some(k) = Kit::new() else { return };
-    // Issue #8044: on a young database with no statistics, a per-account EXISTS was planned as a correlated subplan that,
-    // for a readAt before every posting, read every entry of every account in the set. The posted side must be one
-    // uncorrelated lookup that Postgres hashes once. Temporary tables of the same shape shadow the real ones on this
-    // connection (pg_temp is searched first) and are never analysed, so the planner sees exactly that young database.
     let mut c = k.sql();
     let mut tx = c.transaction().unwrap();
     for table in ["accounts", "ledger_tx", "ledger_entries"] {
@@ -961,7 +940,6 @@ fn a_past_read_finds_the_set_with_one_hashed_lookup_of_posted_entries_never_a_wa
         .collect();
     tx.rollback().unwrap();
     let text = plan.join("\n");
-    // The filter names the subplan it evaluates: `(hashed SubPlan 1)` is built once, a bare `(SubPlan 1)` runs per row.
     let subplans: Vec<usize> = text.match_indices("SubPlan ").map(|(i, _)| i).collect();
     let closed = |i: usize| {
         let rest = &text[i + "SubPlan ".len()..];
@@ -1076,12 +1054,10 @@ fn lists_controls_for_compliance_and_refuses_a_treasury_define_without_a_second_
         Some(bearer(&["admin:treasury"], false)),
         &payload,
     );
-    // tRPC's UNAUTHORIZED: the door's 401 with the second factor's code.
     assert_eq!((status, door_code(&refused)), (401, Some("mfa.required")));
     assert_eq!(arr(&k.list(), "controls").len(), 3);
 }
 
-/// `replayControl()`.
 fn replay_control(k: &Kit) -> String {
     let defined = k
         .define(&body(
@@ -1153,7 +1129,6 @@ fn refuses_a_replayed_consume_without_the_founder_attestation_and_stores_no_run(
     assert!(stored_statuses(&k, &op).is_empty());
 }
 
-/// A run's row put back to `started`, and the control's set made unreadable, so the resume throws in its accounts phase.
 fn restart_unreadable(k: &Kit, run_id: &str, control_id: &str) {
     let mut c = k.sql();
     c.execute(
@@ -1223,7 +1198,6 @@ fn resumes_a_started_schedule_row_and_skips_a_terminal_one() {
         .unwrap();
     let id = st(&defined, "id");
     k.run_due(&Unset);
-    // The current hour and the hour before it (caught up, so a due instant no tick landed after still runs).
     let opened: Vec<(String, String, String, i64)> = k
         .sql()
         .query(
@@ -1303,7 +1277,6 @@ fn pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_i
         ))
     };
 
-    // A draft cannot be paused or resumed; a lifecycle move travels alone.
     assert_eq!(code(&move_to("pause").unwrap_err()), STATE_ILLEGAL);
     assert_eq!(code(&move_to("resume").unwrap_err()), STATE_ILLEGAL);
     let alone = k
@@ -1320,7 +1293,6 @@ fn pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_i
     assert_eq!(code(&run().unwrap_err()), STATE_ILLEGAL);
     k.run_due(&Unset);
     assert_eq!(k.run_count(&id), 0);
-    // A paused control takes edits and stays paused; it is not activated by an update.
     let edited = edit(r#""severity":"critical""#).unwrap();
     assert_match(
         &edited,
@@ -1334,11 +1306,8 @@ fn pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_i
 
     let resumed = move_to("resume").unwrap();
     assert_eq!(st(&resumed, "state"), "active");
-    // The hours that fell due while it was paused are not caught up on resume.
     k.run_due(&Unset);
     assert_eq!(k.run_count(&id), 0);
-    // A resumed control runs. Its set holds no USDT account, so the ledger side is missing: FAIL by name, never a PASS
-    // over a zero (OWNER 288).
     let resumed_run = run().unwrap();
     assert_eq!(st(&resumed_run, "status"), "FAIL");
     assert_match(
@@ -1358,7 +1327,6 @@ fn pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_i
         STATE_ILLEGAL
     );
     k.run_due(&Unset);
-    // Retired keeps its row, its one run and its history.
     assert_eq!(k.run_count(&id), 1);
     assert_eq!(k.state(&id), "retired");
     let audit: Vec<(String, String, String)> = k
@@ -1433,7 +1401,6 @@ fn binds_a_lifecycle_move_to_two_founders_the_control_the_move_and_the_reason_at
             &[("$ID", &id)],
         ))
         .unwrap();
-    // Without the approval ids the move is refused before it reads anything.
     assert!(
         parsed(
             "controlUpdate",
@@ -1463,7 +1430,6 @@ fn binds_a_lifecycle_move_to_two_founders_the_control_the_move_and_the_reason_at
             approvals,
         )
     };
-    // An identity that refuses leaves the control as it was.
     let refused = pause("appr-no", &k.next_op(), &Refusing).unwrap_err();
     assert_eq!(code(&refused), "identity refused");
     assert_eq!(k.state(&id), "active");
@@ -1496,7 +1462,6 @@ fn binds_a_lifecycle_move_to_two_founders_the_control_the_move_and_the_reason_at
             replay: None,
         }]
     );
-    // An illegal move is refused before identity is asked, so it spends no approval.
     let illegal = pause("appr-again", &k.next_op(), &recording).unwrap_err();
     assert_eq!(code(&illegal), STATE_ILLEGAL);
     assert_eq!(recording.seen.lock().unwrap().len(), 1);
@@ -1519,7 +1484,6 @@ fn opens_no_run_on_a_control_paused_after_it_was_read_and_still_finishes_a_run_t
         &[("$ID", &id)],
     ))
     .unwrap();
-    // The pause commits while the run is between its read and its insert (here: while identity answers).
     let pausing = Pausing {
         url: k.db.url.clone(),
         control_id: id.clone(),
@@ -1538,7 +1502,6 @@ fn opens_no_run_on_a_control_paused_after_it_was_read_and_still_finishes_a_run_t
     assert_eq!(code(&refused), STATE_ILLEGAL);
     assert_eq!(k.run_count(&id), 0);
 
-    // A run that opened before the pause is answered on retry, not stranded.
     let set_state = |state: &str| {
         k.sql()
             .execute(
@@ -1574,7 +1537,6 @@ fn opens_no_run_on_a_control_paused_after_it_was_read_and_still_finishes_a_run_t
 #[test]
 fn catches_a_cached_balance_the_entries_do_not_explain_on_a_run_now() {
     let Some(k) = Kit::new() else { return };
-    // The whole book of the TypeScript file holds the margin case's one-sided rows too; they are planted here.
     k.one_sided_usdt(
         "abcdeaaa-1111-4111-8111-000000000010",
         (
@@ -1596,8 +1558,6 @@ fn catches_a_cached_balance_the_entries_do_not_explain_on_a_run_now() {
         ))
         .unwrap();
     assert_eq!(st(&run, "status"), "FAIL");
-    // The row observes the summed size of each USDT account's drift against 0: this account's 5 on top of the one-sided
-    // fixture rows.
     assert_match(at(&run, "assets"), r#"[{"assetId":"USDT","expected":"0"}]"#);
     assert!(amt(&st(&arr(&run, "assets")[0], "observed")) >= amt("5"));
 }
@@ -1606,8 +1566,6 @@ fn catches_a_cached_balance_the_entries_do_not_explain_on_a_run_now() {
 fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_counter_leg_at_read_at_the_total_stays_0()
  {
     let Some(k) = Kit::new() else { return };
-    // Whole-book controls: an earlier TypeScript case leaves one-sided USDT rows, planted here, so each run is judged on
-    // its BTC row alone.
     k.one_sided_usdt(
         "abcdeaaa-1111-4111-8111-000000000010",
         (
@@ -1617,7 +1575,6 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
     );
     let tick = || pause(5);
     let fund = |user: &str, rail_ref: &str| k.fund(user, "BTC", "7", "test", rail_ref);
-    // The first deposit makes the rail boundary account, so the counter-leg exists before read_at.
     fund("abcdeaaa-4444-4444-8444-000000000001", "recon-snap-1");
     let zero =
         r#"{"assetId":"BTC","observed":"0","expected":"0","difference":"0","tolerance":"0"}"#;
@@ -1634,9 +1591,6 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
     };
     let netting = open(NETTING, "appr-snap-1");
     let replay = open(REPLAY, "appr-snap-2");
-    // Hold both runs at one read_at, on a millisecond as the driver reads it, with the deposits strictly either side. The
-    // instant is read once: clock_timestamp() in the UPDATE itself is taken per row, so the two runs could land a
-    // millisecond apart and the netting run be judged against the replay run's instant (#6796).
     tick();
     let read_at = read_database_now(&k.store).unwrap();
     let read_at_iso = Instant(read_at).iso();
@@ -1674,7 +1628,6 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
         .find(|l| l.2 == "abcdeaaa-4444-4444-8444-000000000002")
         .unwrap();
     let boundary = legs.iter().find(|l| l.0 != fresh.0).unwrap();
-    // `created_at` keeps microseconds; the TypeScript reads it as a millisecond `Date`, as the floor does here.
     assert!(fresh.1 > read_at, "{} after {read_at}", fresh.1);
     assert!(boundary.1 < read_at, "{} before {read_at}", boundary.1);
 
@@ -1685,8 +1638,6 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
         ))
         .unwrap()
     };
-    // The run resumes after the deposit, at the current instant: the fresh account is in no side, the boundary is counted
-    // at read_at, and the BTC total is exactly 0.
     let resumed = again(NETTING, "appr-snap-3", &netting.1);
     assert_eq!(st(&resumed, "id"), st(&netting.0, "id"));
     assert_ne!(st(&resumed, "status"), "started");
@@ -1695,15 +1646,12 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
     assert!(!strings(&resumed, "accounts").contains(&fresh.0));
     assert_eq!(st(&resumed, "sources.ledger.asOf"), read_at_iso);
 
-    // The replay reports balance_after against the entries at read_at, and checks the cached column against the entries
-    // on its snapshot: no drift from a deposit that landed after read_at.
     let replayed = again(REPLAY, "appr-snap-4", &replay.1);
     assert_eq!(st(&replayed, "id"), st(&replay.0, "id"));
     assert_ne!(st(&replayed, "status"), "started");
     assert_equal(asset(&replayed, "BTC"), zero);
     assert!(!strings(&replayed, "accounts").contains(&fresh.0));
 
-    // A past run at that read_at agrees with the resumed run.
     let past = k
         .run(&body(
             r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-snap-5","operationId":"$OP"}"#,
@@ -1713,6 +1661,48 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
     assert!(strings(&past, "accounts").contains(&boundary.0));
     assert!(!strings(&past, "accounts").contains(&fresh.0));
     assert_equal(asset(&past, "BTC"), zero);
+}
+
+#[test]
+fn a_past_run_reads_the_sequence_prefix_so_a_post_whose_clock_ran_behind_never_fails_a_valid_book_11657()
+ {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_001;
+    const USER: &str = "abcdeaaa-6666-4666-8666-000000000001";
+    type Clock = fn() -> i64;
+    let posts: [(&str, Clock); 3] = [
+        ("recon-seq-1", || CUT - 2),
+        ("recon-seq-2", || CUT + 1),
+        ("recon-seq-3", || CUT - 1),
+    ];
+    for (rail_ref, clock) in posts {
+        k.fund_on(USER, "ETH", "7", "test", rail_ref, clock);
+    }
+    let user = k.user_account(USER, "ETH");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$U"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[("$U", &user)],
+        ))
+        .unwrap();
+    let past = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-seq","operationId":"$OP"}"#,
+            &[
+                ("$ID", &st(&defined, "id")),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(strings(&past, "accounts"), [user]);
+    assert_equal(
+        asset(&past, "ETH"),
+        r#"{"assetId":"ETH","observed":"7","expected":"7","difference":"0","tolerance":"0"}"#,
+    );
+    assert_eq!(st(&past, "status"), "PASS");
 }
 
 #[test]
@@ -1743,7 +1733,6 @@ fn runs_an_operator_ledger_invariant_as_replay_only_and_passes_a_healthy_subset(
 #[test]
 fn reads_an_empty_set_as_nothing_to_compare_never_pass_and_counts_what_a_pass_compared_owner_288() {
     let Some(k) = Kit::new() else { return };
-    // Planted fault: a control whose set holds no account. Before OWNER 288 it folded an empty asset list to PASS.
     let empty = k
         .define(&body(
             r#"{"template":"ledger_invariant","accountSet":{"mode":"query","ownerIdPrefix":"abcdeaaa-7777-4777-8777-"},
@@ -1764,7 +1753,6 @@ fn reads_an_empty_set_as_nothing_to_compare_never_pass_and_counts_what_a_pass_co
     assert_eq!(st(&nothing, "status"), "NOTHING_TO_COMPARE");
     assert_eq!(at(&nothing, "compared"), &Json::int(0));
     assert!(arr(&nothing, "assets").is_empty());
-    // Stored as it was judged: a fresh read of the run list shows the same word and count.
     let stored = k
         .list_runs(&body(r#"{"controlId":"$ID"}"#, &[("$ID", &id)]))
         .unwrap();
@@ -1774,7 +1762,6 @@ fn reads_an_empty_set_as_nothing_to_compare_never_pass_and_counts_what_a_pass_co
         .collect();
     assert_eq!(seen, [("NOTHING_TO_COMPARE".to_owned(), Json::int(0))]);
 
-    // One account in the set: one record compared, no difference, PASS.
     let holder = k.insert_account("abcdeaaa-7777-4777-8777-000000000001");
     let one = run();
     assert!(
@@ -1850,7 +1837,6 @@ fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asse
         ))
         .unwrap();
     assert_eq!(st(&run, "status"), "FAIL");
-    // Each account drifts by 3; the asset row observes the summed size, 6, against 0.
     assert_match(
         at(&run, "assets"),
         r#"[{"assetId":"ETH","observed":"6","expected":"0","difference":"6"}]"#,
@@ -1858,10 +1844,234 @@ fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asse
 }
 
 #[test]
+fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asset_total_12413() {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_000;
+    let funded = |user: &str| {
+        k.fund_on(
+            user,
+            "USDT",
+            "100",
+            "test",
+            &format!("recon-past-cancel-{user}"),
+            || CUT - 1_000,
+        );
+        k.user_account(user, "USDT")
+    };
+    let a = funded("abcdeaaa-5555-4555-8555-000000000101");
+    let b = funded("abcdeaaa-5555-4555-8555-000000000102");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A","$B"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[("$A", &a), ("$B", &b)],
+        ))
+        .unwrap();
+    let mut c = k.sql();
+    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    c.execute(
+        "UPDATE ledger_entries SET balance_after = balance_after + 5 WHERE account_id = $1::text::uuid",
+        &[&a],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger_entries SET balance_after = balance_after - 5 WHERE account_id = $1::text::uuid",
+        &[&b],
+    )
+    .unwrap();
+    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+
+    let past = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-past-cancel","operationId":"$OP"}"#,
+            &[
+                ("$ID", &st(&defined, "id")),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(st(&past, "status"), "FAIL");
+    assert_equal(
+        at(&past, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&past, "assets"),
+        r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
+    );
+
+    let now = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-now-cancel-ba","operationId":"$OP"}"#,
+            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&now, "status"), "FAIL");
+    assert_equal(at(&now, "phase"), r#"{"status":"set","value":"invariant"}"#);
+    assert_equal(
+        at(&now, "assets"),
+        r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
+    );
+}
+
+/// #12413: drifts under tolerance on individual accounts are summed per asset before comparing against tolerance,
+/// both for cached balances at the current instant and for `balance_after` at a past instant; a single account drifting
+/// above tolerance still fails as today.
+#[test]
+fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12413() {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_000;
+    let mut ids = Vec::with_capacity(12);
+    for i in 0..12 {
+        let user = format!("abcdeaaa-5555-4555-8555-0000000002{i:02}");
+        k.fund_on(
+            &user,
+            "USDT",
+            "100",
+            "test",
+            &format!("recon-small-drift-{i}"),
+            || CUT - 1_000,
+        );
+        ids.push(k.user_account(&user, "USDT"));
+    }
+    let ids_json = ids
+        .iter()
+        .map(|id| format!(r#""{id}""#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":[$IDS]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0.01"},
+                "reason":"$R","activate":true}"#,
+            &[("$IDS", &ids_json)],
+        ))
+        .unwrap();
+    let control_id = st(&defined, "id");
+
+    // Two accounts drifting by 0.004 each (sum 0.008 <= 0.01) stay within tolerance.
+    let mut c = k.sql();
+    c.execute(
+        "UPDATE accounts SET balance = balance + 0.004 WHERE id = $1::text::uuid",
+        &[&ids[0]],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE accounts SET balance = balance - 0.004 WHERE id = $1::text::uuid",
+        &[&ids[1]],
+    )
+    .unwrap();
+    let within = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-small-within","operationId":"$OP"}"#,
+            &[("$ID", &control_id), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&within, "status"), "PASS");
+
+    for (i, id) in ids.iter().enumerate() {
+        let bal = if i % 2 == 0 { "100.009" } else { "99.991" };
+        c.execute(
+            "UPDATE accounts SET balance = $2::text::numeric WHERE id = $1::text::uuid",
+            &[id, &bal],
+        )
+        .unwrap();
+    }
+    let now_many = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-small-now","operationId":"$OP"}"#,
+            &[("$ID", &control_id), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&now_many, "status"), "FAIL");
+    assert_equal(
+        at(&now_many, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&now_many, "assets"),
+        r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
+    );
+
+    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        let ba = if i % 2 == 0 { "100.009" } else { "99.991" };
+        c.execute(
+            "UPDATE accounts SET balance = 100 WHERE id = $1::text::uuid",
+            &[id],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE ledger_entries SET balance_after = $2::text::numeric WHERE account_id = $1::text::uuid",
+            &[id, &ba],
+        )
+        .unwrap();
+    }
+    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    let past_many = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-small-past","operationId":"$OP"}"#,
+            &[
+                ("$ID", &control_id),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(st(&past_many, "status"), "FAIL");
+    assert_equal(
+        at(&past_many, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&past_many, "assets"),
+        r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
+    );
+
+    // Single account drift above tolerance at the current instant still fails as today.
+    let single_user = "abcdeaaa-5555-4555-8555-000000000299";
+    k.fund(single_user, "USDT", "100", "test", "recon-single-drift");
+    let single_id = k.user_account(single_user, "USDT");
+    let single_ctrl = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0.01"},
+                "reason":"$R","activate":true}"#,
+            &[("$A", &single_id)],
+        ))
+        .unwrap();
+    c.execute(
+        "UPDATE accounts SET balance = 105 WHERE id = $1::text::uuid",
+        &[&single_id],
+    )
+    .unwrap();
+    let single_run = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-single-drift","operationId":"$OP"}"#,
+            &[("$ID", &st(&single_ctrl, "id")), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&single_run, "status"), "FAIL");
+    assert_equal(
+        at(&single_run, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&single_run, "assets"),
+        r#"[{"assetId":"USDT","observed":"5","expected":"0","difference":"5","tolerance":"0.01"}]"#,
+    );
+}
+
+#[test]
 fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_a_gap_is_fail_a_blank_url_is_unset_with_its_code()
  {
     let Some(k) = Kit::new() else { return };
-    // Two rails take deposits; the control over recon-rail must count its boundary alone (-7), never recon-other's.
     k.fund(
         "abcdeaaa-8888-4888-8888-000000000001",
         "USDT",
@@ -1895,7 +2105,6 @@ fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_
                 let mut q = req.query.clone();
                 q.sort();
                 asked.lock().unwrap().push(q);
-                // The statement lists every asset on the rail; the control is scoped to USDT and judges USDT alone.
                 ok(format!(
                     r#"{{"source":"rail","rail":"{}","asOf":"2026-01-01T00:00:00.000Z","balances":[{{"assetId":"USDT","amount":"{}"}},{{"assetId":"BTC","amount":"-3"}}]}}"#,
                     req.query("rail").unwrap_or_default(),
@@ -1940,7 +2149,6 @@ fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_
         ])]
     );
 
-    // The outside side is one cent short of the boundary: FAIL to the cent, never rounded away.
     *amount.lock().unwrap() = "-6.99".to_owned();
     let fail = run(&rail_urls);
     assert_eq!(st(&fail, "status"), "FAIL");
@@ -1953,7 +2161,6 @@ fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_
         Amount::ZERO
     );
 
-    // No URL for this rail: UNSET with the typed code, even when the whole-book snapshot URL is set and would match.
     let unset = run(&http(
         Some(&format!("{base}/book")),
         &[("recon-other", &statement)],
@@ -1990,7 +2197,6 @@ fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_
     }
 }
 
-/// What the TEST venue and partner report: each one's USDT figure, or none published (`None`), and its status.
 struct Reported {
     venue: Option<String>,
     partner: Option<String>,
@@ -2002,7 +2208,6 @@ struct Reported {
 fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_for_the_instant_not_reported_is_never_a_match()
  {
     let Some(k) = Kit::new() else { return };
-    // Our own records: the venue owes us 5 in builder fees, the partner 3 in fees; another venue's 2 is not this control's.
     k.post_own(
         "builder-fee:recon-v:acct:fill-1",
         "trade",
@@ -2082,7 +2287,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
         .unwrap()
     };
 
-    // Both report what the ledger records: PASS, each side with its own as-of and its own accounts.
     let pass = run(&both);
     assert_match(&pass, r#"{"status":"PASS","outsideSide":"snapshot"}"#);
     assert_equal(
@@ -2113,7 +2317,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
             ]),
         ]
     );
-    // The run as the list shows it, re-read from its row, keeps each side.
     let listed = k
         .list_runs(&body(r#"{"controlId":"$ID"}"#, &[("$ID", &id)]))
         .unwrap();
@@ -2122,7 +2325,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
         at(&pass, "reports")
     );
 
-    // One unit over at the venue and one under at the partner: the sums agree, the places do not. FAIL, never cancelled.
     {
         let mut s = state.lock().unwrap();
         s.venue = Some("-6".to_owned());
@@ -2142,7 +2344,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
         r#"[{"assets":[{"difference":"1"}]},{"assets":[{"difference":"-1"}]}]"#,
     );
 
-    // The partner has published no report for the instant: "not reported", UNSET with its code, never a match.
     {
         let mut s = state.lock().unwrap();
         s.venue = Some("-5".to_owned());
@@ -2166,7 +2367,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
             .all(|a| st(a, "expected") == "unset")
     );
 
-    // No partner address: its side is unset, the run UNSET with no code.
     state.lock().unwrap().partner = Some("-3".to_owned());
     let unset = run(&reporting(&[("venue", &report)]));
     assert_match(
@@ -2175,7 +2375,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
     );
     assert_eq!(st(&arr(&unset, "reports")[1], "asOf"), "unset");
 
-    // A report dated after the instant, or a report that cannot be read, is ERROR: never a balance.
     state.lock().unwrap().as_of = "2999-01-01T00:00:00.000Z".to_owned();
     let late = run(&both);
     assert_match(
@@ -2213,7 +2412,225 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
     }
 }
 
-/// The open-items server's state: what it lists, its status, and every body and signature it was sent.
+#[test]
+fn an_asset_omitted_from_an_outside_report_is_a_named_missing_break_and_never_turns_another_assets_break_into_unset()
+ {
+    let Some(k) = Kit::new() else { return };
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-usdt",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("USDT", "100"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("BTC", "1"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-omit"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+    let reported_usdt = Arc::new(Mutex::new(Some("-90".to_owned())));
+    let base = {
+        let reported_usdt = reported_usdt.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = match reported_usdt.lock().unwrap().as_deref() {
+                Some(usdt) => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":[{{"assetId":"USDT","amount":"{usdt}"}}]}}"#
+                ),
+                None => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                ),
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-omit","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    let broken = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &broken,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&broken, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-90","difference":"-10","tolerance":"0"}]"#,
+    );
+
+    *reported_usdt.lock().unwrap() = Some("-100".to_owned());
+    let missing_only = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &missing_only,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&missing_only, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-100","difference":"0","tolerance":"0"}]"#,
+    );
+
+    let blank_url = run(&reporting(&[]));
+    assert_match(
+        &blank_url,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    assert!(
+        arr(&blank_url, "assets")
+            .iter()
+            .all(|a| st(a, "expected") == "unset" && a.get("missing").is_none())
+    );
+    *reported_usdt.lock().unwrap() = None;
+    let not_reported = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
+}
+
+#[test]
+fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_partner_is_unset_or_not_reported()
+ {
+    let Some(k) = Kit::new() else { return };
+    k.post_own_asset(
+        "builder-fee:recon-vb:acct:fill-usdc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-vb",
+        ("USDC", "1000"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-vb:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-vb",
+        ("BTC", "1"),
+    );
+    k.post_own_asset(
+        "partner-fee:earned:recon-pb:pay-usdc",
+        "merchant",
+        "partner_fee.earned",
+        "fees:merchant",
+        "partner-fee-receivable:recon-pb",
+        ("USDC", "500"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-vb","partner":"recon-pb"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+
+    let venue_balances = Arc::new(Mutex::new(
+        r#"[{"assetId":"USDC","amount":"-200"},{"assetId":"BTC","amount":"-1"}]"#.to_owned(),
+    ));
+    let base = {
+        let venue_balances = venue_balances.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = if reporter == "venue" {
+                let balances = venue_balances.lock().unwrap().clone();
+                format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":{balances}}}"#
+                )
+            } else {
+                format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                )
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let venue_only = reporting(&[("venue", &report)]);
+    let both = reporting(&[("venue", &report), ("partner", &report)]);
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-vb","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
+        let broken = run(sources);
+        assert_match(
+            &broken,
+            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":2}"#,
+        );
+        assert_equal(
+            at(&broken, "assets"),
+            r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"0"},
+                {"assetId":"USDC","observed":"-1000","expected":"-200","difference":"-800","tolerance":"0"}]"#,
+        );
+        assert_eq!(st(&arr(&broken, "reports")[1], "asOf"), partner_as_of);
+    }
+
+    *venue_balances.lock().unwrap() = r#"[{"assetId":"USDC","amount":"-1000"}]"#.to_owned();
+    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
+        let omitted = run(sources);
+        assert_match(
+            &omitted,
+            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":1}"#,
+        );
+        assert_equal(
+            at(&omitted, "assets"),
+            r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+                {"assetId":"USDC","observed":"-1000","expected":"-1000","difference":"0","tolerance":"0"}]"#,
+        );
+        assert_eq!(st(&arr(&omitted, "reports")[1], "asOf"), partner_as_of);
+    }
+
+    *venue_balances.lock().unwrap() =
+        r#"[{"assetId":"USDC","amount":"-1000"},{"assetId":"BTC","amount":"-1"}]"#.to_owned();
+    let partner_unset = run(&venue_only);
+    assert_match(
+        &partner_unset,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    let partner_not_reported = run(&both);
+    assert_match(
+        &partner_not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
+}
+
 #[derive(Default)]
 struct ItemsState {
     statement: String,
@@ -2222,7 +2639,6 @@ struct ItemsState {
     asked: Vec<Json>,
     bodies: Vec<String>,
     signed: Vec<String>,
-    /// When set, every even-numbered read lists these less `dep-b-usdc`: an item that closes between a run's two reads.
     closing: Option<Vec<Listed>>,
 }
 
@@ -2275,7 +2691,6 @@ fn items_server(
 fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_residual_of_one_unit_or_an_unlisted_transfer_fails_an_unreadable_list_is_error()
  {
     let Some(k) = Kit::new() else { return };
-    // Lead ruling 2026-10-30: the rail passes only when its difference is exactly the open items svc-pay lists, each named.
     let user = "abcdeaaa-8888-4888-8888-000000000003";
     k.fund(user, "USDT", "7", "recon-items", "recon-items-1");
     let defined = k
@@ -2312,8 +2727,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
         )
         .unwrap()
     };
-    // Custody shows 10, the ledger 7: two held deposits (2 + 2) and one credited deposit the chain took back uncovered
-    // (-1) explain it exactly. PASS, with every item named by id and amount on the run.
     set_statement("-10");
     state.lock().unwrap().listed = vec![
         held("dep-held-1", "USDT", "2"),
@@ -2333,7 +2746,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
             {"source":"svc-pay","id":"dep-unfunded-1","kind":"reversal_unfunded","assetId":"USDT","amount":"-1"}]"#,
     );
     {
-        // Read twice, before the ledger snapshot and after the statement, each body signed as sent.
         let s = state.lock().unwrap();
         assert_equal(
             &Json::Array(s.asked.clone()),
@@ -2343,7 +2755,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
         assert_eq!(s.signed, stringified);
         assert_eq!(s.bodies, stringified);
     }
-    // The stored run reads back the same items.
     let stored = k
         .list_runs(&body(r#"{"controlId":"$ID"}"#, &[("$ID", &id)]))
         .unwrap();
@@ -2375,7 +2786,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
     );
     assert_eq!(arr(&unlisted, "reconcilingItems").len(), 3);
 
-    // No items at all and no difference: PASS with an empty, named list, not the old path.
     set_statement("-7");
     state.lock().unwrap().listed = Vec::new();
     let none = run();
@@ -2386,7 +2796,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
         r#"{"reconcilingItems":"0","residual":"0"}"#,
     );
 
-    // svc-pay cannot answer: ERROR at items, never PASS on the statement alone.
     state.lock().unwrap().status = 503;
     let down = run();
     assert_match(
@@ -2404,7 +2813,8 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let Some(k) = Kit::new() else { return };
     let user = "abcdeaaa-8888-4888-8888-000000000004";
     k.fund(user, "USDT", "7", "recon-items-b", "recon-items-b-1");
-    // The ledger also holds BTC on the rail; the statement never names BTC, so BTC stays unset on every run below.
+    // The ledger also holds BTC on the rail. Giving BTC a matching statement figure keeps the USDT residual and
+    // no-tolerance cases driven solely by USDT's residual, while a separate run below omits BTC to test `missing: outside`.
     k.fund(user, "BTC", "1", "recon-items-b", "recon-items-b-2");
     let defined = k
         .define(&body(
@@ -2415,11 +2825,11 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
         ))
         .unwrap();
     let id = st(&defined, "id");
-    // USDC: custody holds 4 the ledger never booked (a held first deposit posts nothing, so the ledger has no USDC account).
+    let with_btc = r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"},{"assetId":"BTC","amount":"-1"}]"#;
+    let without_btc = r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"}]"#;
     let state = Arc::new(Mutex::new(ItemsState {
         status: 200,
-        statement: r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"}]"#
-            .to_owned(),
+        statement: with_btc.to_owned(),
         ..ItemsState::default()
     }));
     let base = items_server(&state, "recon-items-b", user, "0xb");
@@ -2446,22 +2856,23 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let set_listed = |l: Vec<Listed>| state.lock().unwrap().listed = l;
     let listed = || state.lock().unwrap().listed.clone();
 
-    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); USDC is explained exactly by
-    // its held deposit; BTC is unset. FAIL: a known break is never hidden behind the unset asset.
+    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); BTC and USDC have residual 0;
+    // ETH is named only by an open item (so it stays unset). FAIL: a known residual is never hidden behind an unset asset.
     set_listed(vec![
         held("dep-b-usdt", "USDT", "2"),
         held("dep-b-usdc", "USDC", "4"),
+        held("dep-b-eth", "ETH", "1"),
     ]);
     let broken = run("");
     assert_eq!(st(&broken, "status"), "FAIL");
     assert_equal(
         at(&broken, "assets"),
-        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"0"},
+        r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"1","reconcilingItems":"0","residual":"0"},
+            {"assetId":"ETH","observed":"0","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"1"},
             {"assetId":"USDC","observed":"0","expected":"-4","difference":"4","tolerance":"1","reconcilingItems":"4","residual":"0"},
             {"assetId":"USDT","observed":"-7","expected":"-10","difference":"3","tolerance":"1","reconcilingItems":"2","residual":"1"}]"#,
     );
 
-    // With USDT explained too, only the unset BTC is left: UNSET, not PASS.
     let mut more = listed();
     more.push(held("dep-b-usdt-2", "USDT", "1"));
     set_listed(more);
@@ -2469,7 +2880,18 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     assert_eq!(st(&unset, "status"), "UNSET");
     assert_match(asset(&unset, "USDT"), r#"{"residual":"0"}"#);
 
-    // svc-pay lists what is open now: a run at a past instant cannot take items out. UNSET with its code, nothing asked.
+    set_listed(vec![
+        held("dep-b-usdt", "USDT", "2"),
+        held("dep-b-usdc", "USDC", "4"),
+        held("dep-b-usdt-2", "USDT", "1"),
+    ]);
+    state.lock().unwrap().statement = without_btc.to_owned();
+    let missing_btc = run("");
+    assert_eq!(st(&missing_btc, "status"), "FAIL");
+    assert_match(asset(&missing_btc, "BTC"), r#"{"missing":"outside"}"#);
+    assert_match(asset(&missing_btc, "USDT"), r#"{"residual":"0"}"#);
+    state.lock().unwrap().statement = with_btc.to_owned();
+
     let before = asked();
     let past = run(&format!(
         r#","asOf":"{}","margin":"0""#,
@@ -2484,12 +2906,10 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     assert!(past.get("reconcilingItems").is_none());
     assert_eq!(asked(), before);
 
-    // Each run reads the items twice: before the ledger snapshot and after the statement.
     let reads = asked();
     run("");
     assert_eq!(asked() - reads, 2);
 
-    // An item svc-pay saw after the statement's as-of is in neither side: left out, the run still judged and PASS-able.
     let mut with_late = listed();
     with_late.push(Listed {
         seen: Some("2026-01-01T00:00:00.001Z".to_owned()),
@@ -2497,7 +2917,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     });
     set_listed(with_late);
     let late = run("");
-    assert_eq!(st(&late, "status"), "UNSET");
+    assert_eq!(st(&late, "status"), "PASS");
     let ids: Vec<String> = arr(&late, "reconcilingItems")
         .iter()
         .map(|i| st(i, "id"))
@@ -2514,7 +2934,6 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
             .collect(),
     );
 
-    // An item that closes between the two reads (released and credited while the ledger was read): ERROR, run it again.
     let closing = listed();
     state.lock().unwrap().closing = Some(closing.clone());
     let moved = run("");
@@ -2528,7 +2947,6 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     state.lock().unwrap().closing = None;
     set_listed(closing.clone());
 
-    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged (UNSET here by BTC alone).
     k.run_due(&sources);
     let scheduled: (String, String, i64, i64) = {
         let r = k
@@ -2543,7 +2961,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
             .unwrap();
         (r.get(0), r.get(1), r.get(2), r.get(3))
     };
-    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("UNSET", ""));
+    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("PASS", ""));
     assert!(scheduled.2 >= scheduled.3);
 
     // A residual still FAILs when an asset only the items name has no tolerance: the tolerance plays no part with items.
@@ -2594,9 +3012,7 @@ fn leaves_a_past_run_on_a_rail_with_no_open_items_url_as_it_was_the_statement_is
             req.query("asOf").unwrap_or_default()
         ))
     });
-    // The past instant must come after the deposit, so the ledger side is 7.
     pause(500);
-    // Items are wired for another rail only.
     let statement = format!("{base}/statement");
     let items = format!("{base}/items");
     let sources = http(
@@ -2692,8 +3108,6 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
     );
     assert_eq!(*asked.lock().unwrap(), [st(&pass, "readAt")]);
 
-    // Not a snapshot, dated after the instant asked for, a redirect, a 404, and a closed port: each is ERROR with the
-    // typed code, never PASS.
     let unreadable = [
         format!("{base}/broken"),
         format!("{base}/future"),
@@ -2717,9 +3131,7 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
             error.compact()
         );
     }
-    // The snapshot was asked once: the redirect was never followed.
     assert_eq!(asked.lock().unwrap().len(), 1);
-    // No URL: the outside side is unset, as before.
     assert_eq!(st(&run(&http(None, &[], None)), "status"), "UNSET");
 
     k.update(&body(
@@ -2731,7 +3143,6 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
         .list_runs(&body(r#"{"controlId":"$ID"}"#, &[("$ID", &id)]))
         .unwrap();
     assert_eq!(at(&listed, "total"), &Json::int(7));
-    // Newest first by when each run started: the unset run was the last one.
     let statuses: Vec<String> = arr(&listed, "runs")
         .iter()
         .map(|r| st(r, "status"))
@@ -2763,7 +3174,6 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
     assert_eq!(code(&missing), CONTROL_NOT_FOUND);
 }
 
-/// A whole-book source with balances but no as-of.
 struct NoAsOf;
 
 impl Sources for NoAsOf {
@@ -2784,7 +3194,6 @@ impl Sources for NoAsOf {
 #[test]
 fn keeps_an_outside_snapshot_with_no_as_of_unset_rather_than_the_ledger_time() {
     let Some(k) = Kit::new() else { return };
-    // Earlier TypeScript cases leave USDT accounts in the book; one stands for them, so the set is not empty.
     k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
     let defined = k
         .define(&body(
@@ -2823,7 +3232,6 @@ fn keeps_running_later_controls_when_one_scheduled_control_throws() {
     let broken = define("99999999");
     let healthy = define("0");
     let failed = controls::run_due(&k.store, &Unset).unwrap();
-    // The broken control is the one that threw, by its margin.
     assert!(
         failed
             .iter()
@@ -2846,7 +3254,6 @@ fn keeps_running_later_controls_when_one_scheduled_control_throws() {
 #[test]
 fn reaches_define_and_run_on_the_operator_port() {
     let Some(k) = Kit::new() else { return };
-    // Earlier TypeScript cases leave USDT accounts in the book, each at 0; one stands for them, so a min-0 bound PASSes.
     k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
     let d = door(&k, Arc::new(Unset));
     let treasury = || Some(bearer(&["admin:treasury"], true));
@@ -2925,7 +3332,6 @@ fn reaches_define_and_run_on_the_operator_port() {
 #[test]
 fn runs_on_the_operator_port_with_the_outside_source_it_was_given_unreadable_is_error() {
     let Some(k) = Kit::new() else { return };
-    // Earlier TypeScript cases leave USDT accounts in the book; one stands for them, so the set is not empty.
     k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
     let d = door(
         &k,
@@ -2957,4 +3363,51 @@ fn runs_on_the_operator_port_with_the_outside_source_it_was_given_unreadable_is_
             r#"{{"status":"ERROR","errorCode":{{"status":"set","value":"{SOURCE_UNAVAILABLE}"}}}}"#
         ),
     );
+}
+
+#[test]
+fn concurrent_scheduled_run_due_across_replicas_adopts_the_existing_run_without_reporting_failure()
+{
+    let Some(k) = Kit::new() else { return };
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","rail":"race-rail","assetId":"USDT"},
+                "schedule":{"cadence":"hourly","minute":0},"severity":"info","tolerance":{"default":"0"},
+                "margin":"0","reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let control_id = st(&defined, "id");
+
+    struct ReplicaWins {
+        store: Store,
+        raced: std::sync::atomic::AtomicBool,
+    }
+    impl Sources for ReplicaWins {
+        fn outside_balance(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn parity(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn has_open_items(&self, _: &str) -> bool {
+            if !self.raced.swap(true, Ordering::SeqCst) {
+                let peer_failed = controls::run_due(&self.store, &Unset).unwrap();
+                assert!(peer_failed.is_empty(), "{peer_failed:?}");
+            }
+            false
+        }
+    }
+
+    let racing = ReplicaWins {
+        store: k.db.store(),
+        raced: std::sync::atomic::AtomicBool::new(false),
+    };
+    let failed = controls::run_due(&k.store, &racing).unwrap();
+    assert!(failed.is_empty(), "{failed:?}");
+    assert_eq!(k.run_count(&control_id), 2);
+    racing.store.end();
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { signWithBrowserWallet, useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -6,7 +6,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { serviceOffCopy } from '../../shared/service-off';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { shortAddress } from '../protocol';
 import { signinMethodsCopy as copy } from './signin-methods-copy';
@@ -18,9 +18,9 @@ import { IDENTITY_WALLET_LINK_CHALLENGE } from '@intafaced/contracts/identity-wa
 import { IDENTITY_LINK_PROVIDER_START } from '@intafaced/contracts/identity-link-provider-start-procedures';
 import { IDENTITY_UNLINK_SIGNIN_METHOD } from '@intafaced/contracts/identity-unlink-signin-method-procedures';
 import { leaveTo } from '../../app/location';
+import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
 type Change = {
   change: 'link' | 'unlink';
   method: MethodName;
@@ -29,21 +29,13 @@ type Change = {
   saved: string;
 };
 type Off = { code: 'vendor.sms' | 'idp.social'; action: string };
-// hand-declared-ok: svc-identity's sign-in methods and provider link answers have no browser-safe schema in packages/contracts yet
 
-/**
- * Ways to sign in, in Security (I-account-lifecycle-07): the password, a code by email, passkeys, wallets, a phone
- * number and social accounts. A wallet is linked by its own signature over a message the service wrote. Texted codes
- * and social sign-in need outside providers that are switched off, and the card says so with the code. The last way
- * in cannot be removed. Every change confirms with a 6-digit code or a passkey, asked only once nothing else refuses it.
- */
 export function SigninMethods({ revision = 0, onChanged }: { revision?: number; onChanged?: () => void } = {}) {
   const { t, languageFor } = copy.useCopy();
   const offWords = serviceOffCopy.useCopy().t;
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
   const [editing, setEditing] = useState<'password' | 'phone' | null>(null);
-  /** The number a link code was just texted to, while its code is awaited. */
   const [texted, setTexted] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Change | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,14 +43,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
   const [off, setOff] = useState<Off | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_SIGNIN_METHODS, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `signin-methods:${userId}:${revision}`,
@@ -127,7 +113,6 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
     }
   }
 
-  /** Text a link code to `phone`: nothing is linked, and no confirmation is asked, until the code comes back. */
   async function textCode(phone: string) {
     if (busy) return;
     clear();
@@ -140,6 +125,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         return setNote(t('phoneSent', { phone }));
       }
       if (answer.code === 'vendor.sms') return setOff({ code: 'vendor.sms', action: t('textedCodes') });
+      if (answer.code === 'identity.phone_code_too_soon')
+        return setProblem(answer.retryAfterSeconds ? t('phoneTooSoon', { seconds: answer.retryAfterSeconds }) : t('phoneTooSoonPlain'));
       setFailure(answer);
     } finally {
       if (mounted.current) setBusy(false);

@@ -1,26 +1,8 @@
-/**
- * TEST SUPPORT. A fake svc-ledger service-to-service door over the in-memory
- * reference ledger, for tests that drive the real HTTP `createLedgerClient`.
- *
- * Why it exists: the in-memory ledger implements `getTx` and `getTxByKey`, the
- * HTTP client used to throw on both, so every suite that handed a service a
- * `MemoryLedger` stayed green while the same code failed on a real deployment
- * (#4694). A test that goes through the HTTP client against this door cannot
- * make that mistake.
- *
- * The door is strict where svc-ledger is strict: it refuses any request whose
- * service signature does not verify against the exact bytes received
- * (`INTERNAL_SERVICE_BODY_BIND=require`), and `/trpc/txById` refuses a non-uuid
- * id. Answers match `services/svc-ledger/src/s2s-http.ts`, including the booked entries on a post receipt.
- */
 import { formatAmount, parseAmount } from '../money.js';
 import { InsufficientFundsError, LedgerError, type PostRequest } from '../types.js';
 import type { MemoryLedger } from '../memory-ledger.js';
+import { postRecipeRequest } from '../post-recipe-record.js';
 
-/**
- * The service-signature check, handed in so this package stays free of a dependency on `@intafaced/contracts`.
- * Every service test passes `verifyServiceHeaders` from contracts.
- */
 export type DoorVerify = (
   headers: Record<string, string>,
   secret: string,
@@ -33,13 +15,18 @@ export interface DoorCall {
   readonly body: Record<string, unknown>;
 }
 
+type WirePost = Omit<PostRequest, 'entries'> & {
+  entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
+};
+function postFromWire(request: WirePost): PostRequest {
+  return {
+    ...request,
+    entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
+  };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * A refusal as `httpError` in `services/svc-ledger/src/s2s-http.ts` puts it on the wire: the funds refusal carries its
- * amounts (so a client can rebuild `InsufficientFundsError`), and the other named codes keep their own status, which is
- * what separates a retryable 5xx from a refusal that is the ledger's final answer.
- */
 function ledgerRefusal(err: unknown): Response {
   const json = (value: unknown, status: number) =>
     new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
@@ -64,7 +51,9 @@ function ledgerRefusal(err: unknown): Response {
           ? 412
           : err.code === 'ledger.unauthenticated'
             ? 401
-            : err.code === 'ledger.owner_identity_space'
+            : err.code === 'ledger.owner_identity_space' ||
+                err.code === 'ledger.recipe_unknown' ||
+                err.code === 'ledger.recipe_input_invalid'
               ? 400
               : 500;
     return json({ message: err.message, code: err.code }, status);
@@ -113,6 +102,7 @@ export function fakeLedgerDoor(
         postedAt: tx.postedAt.toISOString(),
         module: tx.module,
         reason: tx.reason,
+        meta: tx.meta,
         entries: tx.entries.map((e) => ({
           accountId: e.accountId,
           assetId: e.assetId,
@@ -121,18 +111,15 @@ export function fakeLedgerDoor(
         })),
       });
     }
-    if (path === '/trpc/post') {
-      const request = body as unknown as Omit<PostRequest, 'entries'> & {
-        entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
-      };
+    if (path === '/trpc/post' || path === '/trpc/postRecipe') {
       try {
-        const tx = await ledger.post({
-          ...request,
-          entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
-        });
-        // As `postAcknowledgement` in svc-ledger: the entries the ledger actually booked ride on the receipt.
+        const request: PostRequest =
+          path === '/trpc/postRecipe' ? postRecipeRequest(body).request : postFromWire(body as unknown as WirePost);
+        const tx = await ledger.post(request);
+        const named = path === '/trpc/postRecipe' ? { idempotencyKey: tx.idempotencyKey, module: tx.module, reason: tx.reason } : {};
         return json({
           txId: tx.id,
+          ...named,
           hash: tx.hash,
           postedAt: tx.postedAt.toISOString(),
           entries: (tx.entries ?? []).map((e) => ({

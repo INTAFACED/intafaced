@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
@@ -22,7 +22,15 @@ import { NO_PAUSES, botOrdersHalted, newBotPausedReason, type PauseSnapshot } fr
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from '../venue/protections.js';
-import { UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
+import { freezePrincipal } from '../venue/self-freeze.js';
+import {
+  InMemoryServerAgentKeyStore,
+  ServerAgentKeys,
+  serverAgentApprovalKey,
+  type NextMode,
+  type ServerAgentKeyStore,
+} from '../venue/server-agent-keys.js';
+import { isInteractive, UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
 import { floorTo } from '../grid/plan.js';
 import type {
   BasketRow,
@@ -35,31 +43,8 @@ import type {
   RecurringStore,
 } from './store.js';
 
-/**
- * A RECURRING BUY OF A BASKET ON THE PERSON'S OWN VENUE ACCOUNT (J-copy-bots-otc-16; CB-bots-11, CB-bots-12, CB-bots-13).
- *
- * Money (J-copy-bots-otc-16 "Money"): INTAFACED holds and moves nothing. The person's coins stay on their own venue
- * account. Each slot buys each basket coin as one venue spot order on that account, an IOC limit at the venue's best ask
- * for the coin's share of the slot's amount (weights total 100), sent once under the slot's own key
- * (`recurring:<ruleId>:<slot>:<symbol>`, from which the venue's client order id derives) and signed by the recurring-buy
- * agent key INTAFACED derives for the person on that account, which their wallet approves there (the agent permission:
- * it can place and cancel orders and never withdraw). Before a slot is signed the rule's cap holds it: its amount must be
- * free on the account, as the venue reports it, and with a max investment set, what the slots spent with this one never
- * passes it. Ending the rule converts once: each coin it bought, as far as it is still free on the account, is sold as
- * one venue IOC at the best bid under `recurring:<ruleId>:convert:<symbol>`. Cost and value are read from the venue's
- * fills and book. The ledger posts nothing here: our builder fee rides only on the venue's sells and is posted once per
- * fill by the builder-fee poster (builder-fee-poster.ts), which reads the fills of every order our door stored.
- *
- * Crash points (whose funds are stranded? none, ever): a slot row is written before any of its orders, and each order row
- * before its key signs; the door stores the signed bytes before they are sent, and a re-run of the same slot reads the
- * venue's record by the same key first and re-sends only those bytes. The next slot time moves only from the one this
- * pass read, so one slot runs once. Everything rests or fills on the person's own account, which their wallet controls.
- */
-
 const AGENT_NAME = 'recurring-buys';
-/** The recurring-buy agent permission's business key on one venue account. */
-export const recurringAgentKey = (owner: string, agentAddress: string) =>
-  `recurring-agent:${owner.toLowerCase()}:${agentAddress.toLowerCase()}`;
+export const recurringAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('recurring-buys', owner, agentAddress);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const REQUEST_KEY = /^[A-Za-z0-9:._-]{8,120}$/;
@@ -86,6 +71,9 @@ export type RecurringErrorCode =
   | 'trade.recurring_not_found'
   | 'trade.recurring_not_signing'
   | 'trade.recurring_ended'
+  | 'trade.recurring_topup_no_max'
+  | 'trade.recurring_topup_cap'
+  | 'trade.recurring_topup_cap_unset'
   | 'trade.bots_paused_by_platform';
 
 export class RecurringError extends Error {
@@ -99,7 +87,6 @@ export class RecurringError extends Error {
   }
 }
 
-/** The person is told once when a slot found too little free quote and the rule was suspended (svc-notify's inbox). */
 export interface RecurringNotices {
   suspended(input: { ruleId: string; userId: string; slot: number; asset: string; amount: Amount; free: Amount; at: Date }): Promise<void>;
 }
@@ -108,14 +95,14 @@ const NO_RECURRING_NOTICES: RecurringNotices = { suspended: async () => {} };
 export interface RecurringBuysDeps {
   readonly door: UserVenueDoor;
   readonly store: RecurringStore;
+  readonly keys?: ServerAgentKeyStore;
   readonly verification: () => BotVerificationPolicy;
-  /** The seed every venue agent key here derives from (TRADE_AGENT_KEY_SEED); blank refuses every recurring buy. */
   readonly keySeed: string;
   readonly liveTier: (userId: string) => Promise<Principal['tier']>;
-  /** The person's own freeze, read before each slot and before the sells that end a rule (null: no order is sent). */
   readonly freeze: AccountFreezeRead | null;
   readonly notices?: RecurringNotices;
   readonly platformPauses?: () => Promise<PauseSnapshot>;
+  readonly topUpCap?: ReadonlyMap<string, Amount>;
   readonly now: () => Date;
 }
 
@@ -152,7 +139,6 @@ function recurringRuleIdFor(userId: string, clientRequestId: string): string {
 export const slotOrderKey = (ruleId: string, slot: number, symbol: string) => `recurring:${ruleId}:${slot}:${symbol}`;
 export const convertOrderKey = (ruleId: string, symbol: string) => `recurring:${ruleId}:convert:${symbol}`;
 
-/** A typed decimal above zero, or a refusal naming the field; blank answers null. */
 function optionalAmount(raw: string | null | undefined, field: string): Amount | null {
   const v = typeof raw === 'string' ? raw.trim() : '';
   if (v === '') return null;
@@ -162,20 +148,17 @@ function optionalAmount(raw: string | null | undefined, field: string): Amount |
   return parseAmount(v);
 }
 
-/** A typed decimal above zero; blank or not a number is a refusal naming the field. */
 function requiredAmount(raw: string | null | undefined, field: string): Amount {
   const amount = optionalAmount(raw, field);
   if (amount === null) throw new RecurringError(`${field} is required`, 'trade.recurring_field_invalid', { field });
   return amount;
 }
 
-/** The venue's typed data, checked to be EIP-712 shaped before the key signs it. */
 function isTypedData(value: unknown): value is TypedDataDefinition {
   if (typeof value !== 'object' || value === null) return false;
   return 'domain' in value && 'types' in value && 'primaryType' in value && 'message' in value;
 }
 
-/** The rule's fields checked in the order the form shows them; nothing is read from the venue yet. */
 function checkRecurringFields(input: RecurringCreateInput) {
   if (input.funding === 'card') throw new RecurringError(CARD_FUNDING_OFF, 'trade.recurring_card_funding_off', { field: 'Funding' });
   const symbols = new Set<string>();
@@ -231,22 +214,29 @@ const sumOf = (xs: readonly Amount[]) => xs.reduce((a, b) => add(a, b), ZERO);
 const sameOwner = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export class RecurringBuys {
-  /** Rules this process is driving now, so a save, a change, an end and the tick never act on one rule at once. */
   private readonly driving = new Map<string, Promise<unknown>>();
+  private readonly keys: ServerAgentKeys;
 
-  constructor(private readonly deps: RecurringBuysDeps) {}
+  constructor(private readonly deps: RecurringBuysDeps) {
+    this.keys = new ServerAgentKeys({
+      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+      keySeed: deps.keySeed,
+      now: deps.now,
+    });
+  }
 
-  /** The recurring-buy agent key INTAFACED holds for one person on one venue account. Derived, never stored. */
-  agentKey(userId: string, owner: string): PrivateKeyAccount {
+  private requireSeed(): void {
     if (this.deps.keySeed.trim() === '') {
       throw new RecurringError(
         'No key seed is set for the recurring-buy agent key (owner value blank), so no recurring buy runs on the venue',
         'trade.recurring_agent_key_unset',
       );
     }
-    return privateKeyToAccount(
-      keccak256(toHex(`intafaced recurring buy key\u0000${this.deps.keySeed}\u0000${userId}\u0000${owner.toLowerCase()}`)),
-    );
+  }
+
+  agentKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    this.requireSeed();
+    return this.keys.derive({ kind: 'recurring-buys', userId, owner, generation });
   }
 
   private pauses(): Promise<PauseSnapshot> {
@@ -298,6 +288,9 @@ export class RecurringBuys {
       return this.locked(ruleId, async () => this.view(principal, await this.advance(principal, already)));
     }
     const { rows, amount, maxInvestment } = checkRecurringFields(input);
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new RecurringError('Your account is frozen, so no recurring buy can be started', 'trade.recurring_not_signing');
+    }
     if (!ADDRESS_RE.test(owner)) {
       throw new RecurringError(
         'Connect your wallet: the recurring buy trades on your own venue account',
@@ -333,9 +326,12 @@ export class RecurringBuys {
     const head = basket[0];
     if (!head || quoteAsset === null)
       throw new RecurringError('Add a coin to the basket', 'trade.recurring_field_invalid', { field: 'Coin 1' });
-    // Ending the rule sells what it bought, and every venue sell carries our builder fee: it must be approved first.
     await this.assertBuilderFeeApproved(owner, head.symbol);
-    const agent = this.agentKey(principal.userId, owner);
+    this.requireSeed();
+    const key = await this.keys.ensureActive(
+      { userId: principal.userId, venueId: venue.venue.id, owner, kind: 'recurring-buys' },
+      venue.venue.agentValidityMaxMs,
+    );
     const at = this.deps.now();
     const rule: RecurringRule = {
       ruleId,
@@ -344,7 +340,7 @@ export class RecurringBuys {
       requestHash: hash,
       venueId: venue.venue.id,
       owner,
-      agentAddress: agent.address.toLowerCase(),
+      agentAddress: key.agentAddress,
       region,
       quoteAsset,
       basket,
@@ -388,8 +384,8 @@ export class RecurringBuys {
 
   private async permitted(rule: RecurringRule): Promise<boolean> {
     const { venue, account } = await this.account(rule.owner);
-    const listed = (await venue.agents(account)).value.find((a) => a.address.toLowerCase() === rule.agentAddress);
-    return !!listed && (listed.validUntil === null || listed.validUntil.getTime() > this.deps.now().getTime());
+    const status = await this.keys.statusOnVenue({ userId: rule.userId, kind: 'recurring-buys', venue, account });
+    return status.approved && status.active !== null && status.active.agentAddress === rule.agentAddress;
   }
 
   private async stored(ruleId: string): Promise<RecurringRule> {
@@ -398,7 +394,6 @@ export class RecurringBuys {
     return rule;
   }
 
-  /** A signing rule becomes active once the venue lists its agent permission; its first slot is due at once. */
   private async advance(principal: Principal, start: RecurringRule): Promise<RecurringRule> {
     let rule = start;
     if (rule.status === 'signing') {
@@ -418,13 +413,27 @@ export class RecurringBuys {
     sent: { ruleId: string; actionKey: string; signature: VenueSignature },
   ): Promise<RecurringView> {
     const rule = await this.own(principal, sent.ruleId);
-    if (sent.actionKey !== recurringAgentKey(rule.owner, rule.agentAddress)) {
+    const classified = await this.keys.classifyActionKey(
+      { userId: rule.userId, venueId: rule.venueId, owner: rule.owner, kind: 'recurring-buys' },
+      sent.actionKey,
+    );
+    const matchesLegacyApprove = sent.actionKey === recurringAgentKey(rule.owner, rule.agentAddress);
+    if (!classified && !matchesLegacyApprove) {
       throw new RecurringError(
         `${JSON.stringify(sent.actionKey)} is not this recurring buy's agent permission`,
         'trade.recurring_not_found',
       );
     }
-    if (rule.status !== 'signing' && !(await this.permitted(rule))) {
+    const step = classified?.step ?? 'approve_agent';
+    if (step === 'revoke_agent') {
+      const answer = await this.deps.door.submit(principal, sent.actionKey, sent.signature);
+      if (answer.outcome.definite && !answer.outcome.accepted) {
+        throw new RecurringError(`The venue refused the agent revoke: ${answer.outcome.refusal.detail}`, 'trade.recurring_not_signing');
+      }
+      return this.locked(rule.ruleId, async () => this.view(principal, await this.stored(rule.ruleId)));
+    }
+    const isRenewal = classified?.key.status === 'pending_renewal' && LIVE.includes(rule.status);
+    if (!isRenewal && rule.status !== 'signing' && !(await this.permitted(rule))) {
       throw new RecurringError(
         `The recurring buy is ${rule.status}; its agent permission is no longer asked for`,
         'trade.recurring_not_signing',
@@ -437,6 +446,8 @@ export class RecurringBuys {
     if (answer.outcome.definite && !answer.outcome.accepted) {
       throw new RecurringError(`The venue refused the agent permission: ${answer.outcome.refusal.detail}`, 'trade.recurring_not_signing');
     }
+    const { venue, account } = await this.account(rule.owner);
+    await this.keys.statusOnVenue({ userId: rule.userId, kind: 'recurring-buys', venue, account });
     return this.locked(rule.ruleId, async () => this.view(principal, await this.advance(principal, await this.stored(rule.ruleId))));
   }
 
@@ -446,17 +457,16 @@ export class RecurringBuys {
     return rule;
   }
 
-  async get(principal: Principal, ruleId: string): Promise<RecurringView> {
-    return this.view(principal, await this.own(principal, ruleId));
+  async get(principal: Principal, ruleId: string, opts: { prepare?: boolean } = {}): Promise<RecurringView> {
+    return this.view(principal, await this.own(principal, ruleId), opts.prepare ? 'strict' : 'ifConnected');
   }
 
   async list(principal: Principal): Promise<readonly RecurringView[]> {
     const out: RecurringView[] = [];
-    for (const rule of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, rule, false));
+    for (const rule of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, rule, 'none'));
     return out;
   }
 
-  /** The next slots spend the new amount; a slot already written keeps its own. A blank maximum is Not set. */
   async update(principal: Principal, input: { ruleId: string; amount?: string | null; maxInvestment?: string | null }) {
     assertBotVerification(this.deps.verification(), principal.tier);
     const rule = await this.own(principal, input.ruleId);
@@ -468,11 +478,79 @@ export class RecurringBuys {
         throw new RecurringError('This recurring buy has ended; nothing was changed', 'trade.recurring_ended');
       }
       await this.deps.store.setTerms(rule.ruleId, { amount, maxInvestment }, this.deps.now());
-      return this.view(principal, await this.stored(rule.ruleId));
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
   }
 
-  /** No slot runs again; each coin bought is sold back to the quote once, as one venue order under its own key. */
+  async topUp(principal: Principal, input: { ruleId: string; clientId: string; amount?: string | null }): Promise<RecurringView> {
+    assertBotVerification(this.deps.verification(), principal.tier);
+    const rule = await this.own(principal, input.ruleId);
+    if (!REQUEST_KEY.test(input.clientId)) {
+      throw new RecurringError('clientId must be 8 to 120 letters, digits or : . _ -', 'trade.recurring_field_invalid', {
+        field: 'clientId',
+      });
+    }
+    const amount = requiredAmount(input.amount, 'Amount');
+    return this.locked(rule.ruleId, async () => {
+      const done = await this.deps.store.findTopUp(rule.ruleId, input.clientId);
+      if (done) {
+        if (compare(done.amount, amount) !== 0)
+          throw new RecurringError('This top-up key already topped up a different amount', 'trade.recurring_request_conflict');
+        return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
+      }
+      const now = await this.stored(rule.ruleId);
+      if (now.status === 'terminated' || now.status === 'completed') {
+        throw new RecurringError('This recurring buy has ended; nothing was topped up', 'trade.recurring_ended');
+      }
+      if (now.maxInvestment === null) {
+        throw new RecurringError(
+          'This recurring buy has no most to invest set, so it already buys with no limit: there is nothing to top up',
+          'trade.recurring_topup_no_max',
+          { field: 'Most to invest' },
+        );
+      }
+      const cap = this.deps.topUpCap?.get(now.quoteAsset);
+      if (cap === undefined) {
+        throw new RecurringError(
+          `No top-up cap is set for ${now.quoteAsset} (owner value blank), so no recurring buy can be topped up`,
+          'trade.recurring_topup_cap_unset',
+          { asset: now.quoteAsset },
+        );
+      }
+      const after = add(now.maxInvestment, amount);
+      if (compare(after, cap) > 0) {
+        throw new RecurringError(
+          `A top-up may take what one recurring buy invests to ${formatAmount(cap)} ${now.quoteAsset} at most; this one would take it to ${formatAmount(after)}. Nothing was topped up.`,
+          'trade.recurring_topup_cap',
+          { cap: formatAmount(cap), maxInvestment: formatAmount(now.maxInvestment), asset: now.quoteAsset },
+        );
+      }
+      const saved = await this.deps.store.topUp({
+        ruleId: now.ruleId,
+        clientId: input.clientId,
+        amount,
+        maxBefore: now.maxInvestment,
+        maxAfter: after,
+        at: this.deps.now(),
+      });
+      if (!saved) {
+        throw new RecurringError(
+          'The recurring buy changed while it was topped up; nothing was topped up, send it again',
+          'trade.recurring_request_conflict',
+        );
+      }
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
+    });
+  }
+
+  private async stopKeyIfLastUse(userId: string, venueId: string, owner: string): Promise<void> {
+    const o = owner.toLowerCase();
+    const stillLive = (await this.deps.store.listForUser(userId)).some(
+      (r) => r.venueId === venueId && sameOwner(r.owner, o) && (r.status === 'signing' || LIVE.includes(r.status)),
+    );
+    if (!stillLive) await this.keys.stopKey({ userId, venueId, owner: o, kind: 'recurring-buys' }, 'last_use_ended');
+  }
+
   async terminate(principal: Principal, ruleId: string): Promise<RecurringView> {
     assertBotVerification(this.deps.verification(), principal.tier);
     const rule = await this.own(principal, ruleId);
@@ -488,11 +566,47 @@ export class RecurringBuys {
       const now = await this.stored(rule.ruleId);
       if (now.nextRunAt !== null) await this.deps.store.setNextRun({ ruleId: rule.ruleId, from: now.nextRunAt, to: null, at });
       await this.convert(now, principal.tier);
-      return this.view(principal, await this.stored(rule.ruleId));
+      await this.stopKeyIfLastUse(now.userId, now.venueId, now.owner);
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
   }
 
-  /** Every live rule, once: read its open orders, resume a suspended one whose funds arrived, run a slot that is due. */
+  async applySelfFreeze(userId: string): Promise<{ readonly rules: number }> {
+    const rules = await this.deps.store.listForUser(userId);
+    let stopped = 0;
+    for (const r of rules) {
+      if (r.status !== 'signing' && !LIVE.includes(r.status)) continue;
+      await this.locked(r.ruleId, async () => {
+        const current = await this.deps.store.find(r.ruleId);
+        if (!current || (current.status !== 'signing' && !LIVE.includes(current.status))) return;
+        const at = this.deps.now();
+        if (
+          await this.deps.store.setStatus({
+            ruleId: current.ruleId,
+            status: 'terminated',
+            reason: 'account_frozen',
+            at,
+            from: ['signing', 'active', 'suspended_insufficient_funds'],
+          })
+        ) {
+          stopped += 1;
+        }
+        const after = await this.deps.store.find(current.ruleId);
+        if (after && after.nextRunAt !== null) {
+          await this.deps.store.setNextRun({ ruleId: after.ruleId, from: after.nextRunAt, to: null, at });
+        }
+      });
+    }
+    await this.keys.freezeUser({
+      door: this.deps.door,
+      principal: freezePrincipal(userId, 'none'),
+      userId,
+      kind: 'recurring-buys',
+      extraOwners: rules.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+    });
+    return { rules: stopped };
+  }
+
   async tickAll(): Promise<void> {
     for (const rule of await this.deps.store.live()) {
       try {
@@ -509,14 +623,11 @@ export class RecurringBuys {
     }
   }
 
-  // ── one pass ────────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async step(rule0: RecurringRule, tier: Principal['tier']): Promise<void> {
     const actor = engineActor(rule0.userId, tier);
     await this.readOrders(rule0, actor);
     let rule = rule0;
     const at = this.deps.now();
-    // Funds arriving resume a suspended rule, once: the status moves only from suspended.
     if (rule.status === 'suspended_insufficient_funds') {
       if (compare(await this.free(rule.owner, rule.quoteAsset), rule.amount) < 0) return;
       await this.deps.store.setStatus({ ruleId: rule.ruleId, status: 'active', reason: null, at, from: ['suspended_insufficient_funds'] });
@@ -526,8 +637,6 @@ export class RecurringBuys {
     const pending = slots.find((s) => s.outcome === 'pending');
     if (pending) return this.runSlot(rule, actor, pending);
     if (rule.nextRunAt === null || rule.nextRunAt.getTime() > at.getTime()) return;
-    // The slot is written and the next time moved on together, only from the time this pass read: one due slot is
-    // written once, and a failed write leaves it due.
     const next = new Date(rule.nextRunAt.getTime() + PERIOD_MS[rule.frequency]);
     const slot = await this.deps.store.scheduleSlot(
       { ruleId: rule.ruleId, from: rule.nextRunAt, to: next, at },
@@ -546,17 +655,16 @@ export class RecurringBuys {
     }
     const orders = await this.deps.store.orders(rule.ruleId);
     const mine = orders.filter((o) => o.slot === slot.slot);
-    // The max investment: a slot that would take what the rule spent past it is not run, and the rule completes.
     if (rule.maxInvestment !== null && mine.length === 0) {
       const spent = sumOf(orders.filter((o) => o.kind === 'buy').map((o) => this.cost(rule, o)));
       if (compare(add(spent, slot.amount), rule.maxInvestment) > 0) {
         await this.deps.store.setSlotOutcome(rule.ruleId, slot.slot, 'skipped_not_permitted');
         await this.deps.store.setStatus({ ruleId: rule.ruleId, status: 'completed', reason: 'max_investment_reached', at, from: LIVE });
         await this.deps.store.setNextRun({ ruleId: rule.ruleId, from: rule.nextRunAt, to: null, at });
+        await this.stopKeyIfLastUse(rule.userId, rule.venueId, rule.owner);
         return;
       }
     }
-    // The rule's cap: the slot's whole amount must be free on the person's own account now, as the venue reports it.
     if (mine.length === 0) {
       const free = await this.free(rule.owner, rule.quoteAsset);
       if (compare(free, slot.amount) < 0) {
@@ -629,18 +737,14 @@ export class RecurringBuys {
       if (sent === 'refused') await this.deps.store.updateOrder({ ...order, status: 'refused', closedAt: this.deps.now() });
     }
     await this.readOrders(rule, actor);
-    // An order whose answer is still unknown (a submit that timed out, a read-back that found nothing) keeps the slot
-    // pending, so the next pass runs it again under the same key and re-sends only the stored bytes.
     const unanswered = (await this.deps.store.orders(rule.ruleId)).some((o) => o.slot === slot.slot && o.status === 'open');
     if (!unanswered) await this.deps.store.setSlotOutcome(rule.ruleId, slot.slot, 'bought');
   }
 
-  /** What one buy cost in the quote: its fills' quote and any fee the venue charged in the quote. */
   private cost(rule: RecurringRule, o: RecurringOrder): Amount {
     return o.feeAsset === rule.quoteAsset ? add(o.quote, add(o.venueFee, o.builderFee)) : o.quote;
   }
 
-  /** What one buy put on the account in the base: what filled, less any fee charged in the base. */
   private received(rule: RecurringRule, o: RecurringOrder): Amount {
     const row = rule.basket.find((b) => b.symbol === o.symbol);
     return row && o.feeAsset === row.baseAsset ? sub(o.filled, add(o.venueFee, o.builderFee)) : o.filled;
@@ -652,8 +756,6 @@ export class RecurringBuys {
     const orders = await this.deps.store.orders(rule.ruleId);
     const markets = await this.spotMarkets(rule.owner);
     const at = this.deps.now();
-    // The same gate every slot passes: no sell is sent for a frozen or ineligible person, or on a coin under a platform
-    // bot halt. A sell not yet placed is recorded refused, so ending the rule sends nothing for it, now or later.
     const mayTrade = await this.mayTrade(rule, tier);
     const pauses = await this.pauses();
     for (const row of rule.basket) {
@@ -661,7 +763,6 @@ export class RecurringBuys {
       let order = orders.find((o) => o.orderKey === key);
       if (order && order.status !== 'open') continue;
       const blocked = !mayTrade || botOrdersHalted(pauses, row.symbol);
-      // A sell already placed whose answer is not read yet is left for readOrders; it is never sent again while blocked.
       if (order && blocked) continue;
       if (!order) {
         const bought = sumOf(orders.filter((o) => o.kind === 'buy' && o.symbol === row.symbol).map((o) => this.received(rule, o)));
@@ -715,7 +816,6 @@ export class RecurringBuys {
     return fills.filter((f) => f.venueClientOrderId?.toLowerCase() === cloid.toLowerCase());
   }
 
-  /** Each open order as the venue reports it now; a closed one keeps its fills' quote and fees. */
   private async readOrders(rule: RecurringRule, actor: Principal): Promise<void> {
     for (const o of (await this.deps.store.orders(rule.ruleId)).filter((x) => x.status === 'open')) {
       let read;
@@ -758,11 +858,15 @@ export class RecurringBuys {
     }
   }
 
-  /** One order on the person's venue account signed by the recurring-buy key. `pending` when the venue has not answered. */
   private async send(rule: RecurringRule, actor: Principal, intent: PlaceUserOrderIntent): Promise<'done' | 'refused' | 'pending'> {
-    const signer = this.agentKey(rule.userId, rule.owner);
-    if (signer.address.toLowerCase() !== rule.agentAddress)
-      throw new Error(`the recurring-buy key of rule ${rule.ruleId} does not derive to its address`);
+    this.requireSeed();
+    const venue = await this.deps.door.venue();
+    const signing = await this.keys.signingKeyFor(
+      { userId: rule.userId, venueId: rule.venueId, owner: rule.owner, kind: 'recurring-buys' },
+      { venue },
+    );
+    if (!signing) return 'refused';
+    const { signer, key: activeKey } = signing;
     const key = intent.clientOrderKey;
     const stored = await this.deps.door.stored(actor, key);
     let answer: { actionKey: string; prepared: PreparedVenueAction; signed: boolean; lastOutcome: VenueSubmitOutcome | null };
@@ -771,7 +875,7 @@ export class RecurringBuys {
         ? { actionKey: stored.businessKey, prepared: stored.prepared, signed: stored.signature !== null, lastOutcome: stored.lastOutcome }
         : await this.deps.door.prepare(actor, {
             owner: rule.owner,
-            signer: { role: 'agent', address: rule.agentAddress },
+            signer: { role: 'agent', address: activeKey.agentAddress },
             intent,
             actionKey: key,
           });
@@ -779,7 +883,6 @@ export class RecurringBuys {
       if (err instanceof VenueRefusalError || err instanceof AuthError || err instanceof UserVenueDoorError) return 'refused';
       throw err;
     }
-    // The invariant: every order names the person's own account and the recurring-buy key, nothing else.
     if (
       !sameOwner(answer.prepared.account.owner, rule.owner) ||
       answer.prepared.account.subAccount !== null ||
@@ -793,7 +896,11 @@ export class RecurringBuys {
     let outcome: VenueSubmitOutcome;
     try {
       outcome = (
-        await this.deps.door.submit(actor, answer.actionKey, { digest: answer.prepared.digest, signature, signedBy: rule.agentAddress })
+        await this.deps.door.submit(actor, answer.actionKey, {
+          digest: answer.prepared.digest,
+          signature,
+          signedBy: activeKey.agentAddress,
+        })
       ).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return err.refusal.code === 'venue_down' ? 'pending' : 'refused';
@@ -803,30 +910,46 @@ export class RecurringBuys {
     return outcome.accepted ? 'done' : 'refused';
   }
 
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  private async view(principal: Principal, rule: RecurringRule, withNext = true): Promise<RecurringView> {
-    const venue = await this.deps.door.venue();
+  private async view(principal: Principal, rule: RecurringRule, mode: NextMode = 'strict'): Promise<RecurringView> {
+    const { venue, account } = await this.account(rule.owner);
+    const keyStatus = await this.keys.statusOnVenue({ userId: rule.userId, kind: 'recurring-buys', venue, account });
     let next: RecurringNext | null = null;
-    if (rule.status === 'signing' && withNext) {
-      const answer = await this.deps.door.prepare(principal, {
-        owner: rule.owner,
-        signer: { role: 'owner', address: rule.owner },
-        intent: { kind: 'approve_agent', agentAddress: rule.agentAddress, agentName: AGENT_NAME, validUntil: null },
-        actionKey: recurringAgentKey(rule.owner, rule.agentAddress),
-      });
-      next = {
-        actionKey: answer.actionKey,
-        digest: answer.prepared.digest,
-        typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
-      };
+    if (mode !== 'none' && isInteractive(principal)) {
+      if (rule.status === 'signing' || (LIVE.includes(rule.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
+        const approval = { door: this.deps.door, principal, kind: 'recurring-buys' as const, owner: rule.owner };
+        const prepared =
+          mode === 'ifConnected' ? await this.keys.prepareApprovalIfConnected(approval) : await this.keys.prepareApproval(approval);
+        const answer = prepared?.answer;
+        if (answer)
+          next = {
+            step: 'approve_agent',
+            actionKey: answer.actionKey,
+            digest: answer.prepared.digest,
+            typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
+          };
+      } else if ((rule.status === 'terminated' || rule.status === 'completed') && keyStatus.active === null && keyStatus.pendingRevoke) {
+        const rev = await this.keys.prepareRevokeIfListed({
+          door: this.deps.door,
+          principal,
+          kind: 'recurring-buys',
+          venue,
+          account,
+        });
+        if (rev) {
+          next = {
+            step: 'revoke_agent',
+            actionKey: rev.answer.actionKey,
+            digest: rev.answer.prepared.digest,
+            typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(rev.answer.prepared.typedData)),
+          };
+        }
+      }
     }
     const slots = await this.deps.store.slots(rule.ruleId);
     const orders = await this.deps.store.orders(rule.ruleId);
     const buys = orders.filter((o) => o.kind === 'buy');
     const conversions = orders.filter((o) => o.kind === 'convert');
     const cost = sumOf(buys.map((o) => this.cost(rule, o)));
-    // The coins the rule holds: what its buys received, less what its conversions sold.
     let value: Amount | null = ZERO;
     for (const row of rule.basket) {
       const held = sub(
@@ -835,7 +958,6 @@ export class RecurringBuys {
       );
       if (compare(held, ZERO) <= 0 || value === null) continue;
       const { bid, ask } = await this.best(row.symbol);
-      // The venue's mark: the mid of its best bid and ask. Without both there is no mark, and no value is guessed.
       value = bid !== null && ask !== null ? add(value, mul(held, div(add(bid, ask), parseAmount('2'), 'half-up'), 'floor')) : null;
     }
     if (conversions.length > 0 && value !== null)
@@ -843,7 +965,6 @@ export class RecurringBuys {
         value,
         sumOf(conversions.map((o) => sub(o.quote, o.feeAsset === rule.quoteAsset ? add(o.venueFee, o.builderFee) : ZERO))),
       );
-    // The profit percentage, to two decimals, only with a value to measure it by.
     const profitPct =
       value !== null && compare(cost, ZERO) > 0 ? formatAmount(floorTo(div(mul(sub(value, cost), HUNDRED), cost, 'half-up'), CENT)) : null;
     return {
@@ -897,8 +1018,11 @@ export class RecurringBuys {
         name: venue.venue.displayName,
         test: isTestVenue(venue.venue),
         owner: rule.owner,
-        agentAddress: rule.agentAddress,
+        agentAddress: LIVE.includes(rule.status) && keyStatus.active ? keyStatus.active.agentAddress : rule.agentAddress,
         agentName: AGENT_NAME,
+        validUntil: keyStatus.validUntil?.toISOString() ?? null,
+        renewBefore: keyStatus.renewBefore?.toISOString() ?? null,
+        needsRenewal: keyStatus.needsRenewal,
       },
       next,
     };

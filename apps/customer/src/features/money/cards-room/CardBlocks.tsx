@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { BANK_CARDS_CONTROLS_GET, BANK_CARDS_CONTROLS_BLOCK, BANK_CARDS_CONTROLS_LIFT } from '@intafaced/contracts/bank-cards-procedures';
 import type { z } from 'zod';
 import type { ApiResult } from '../../../shared/api';
@@ -10,6 +10,7 @@ import { ChannelSwitch, Panel, ResourceView } from '../bank-settings/parts';
 import { Refusal } from './CardJourney';
 import { cardBlocksCopy, declineKey } from '../card-blocks-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * A card's controls (J-bank-14 #1, BK-cctl-01): the categories, merchants and countries the person blocked, and the
@@ -40,7 +41,11 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
   const [failure, setFailure] = useState<Failed | null>(null);
   const [merchant, setMerchant] = useState('');
   const [country, setCountry] = useState('');
-  useEffect(() => setControls(stored), [stored]);
+  const [storedSeen, setStoredSeen] = useState(stored);
+  if (stored !== storedSeen) {
+    setStoredSeen(stored);
+    setControls(stored);
+  }
   const closed = card.status === 'closed';
 
   async function send(call: () => Promise<ApiResult<CardControls>>) {
@@ -142,7 +147,7 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
                     <td>{t(`history_${row.status}` as 'history_frozen')}</td>
                     <td>{t(`by_${row.actor}` as 'by_owner')}</td>
                     <td>
-                      <time dateTime={row.at}>{new Date(row.at).toLocaleString()}</time>
+                      <time dateTime={row.at}>{localeDateTime(new Date(row.at))}</time>
                     </td>
                   </tr>
                 ))}
@@ -157,7 +162,6 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
   );
 }
 
-/** A declined purchase's reason in plain words, with what to do next; an unknown code says so and keeps the code. */
 export function DeclineReason({ code }: { code: string }) {
   const { t } = cardBlocksCopy.useCopy();
   const key = declineKey(code);
@@ -168,7 +172,6 @@ export function DeclineReason({ code }: { code: string }) {
   );
 }
 
-/** Where the issuer said the purchase was: its merchant and country, when it named them. */
 export function DecisionMerchant({ merchant, country }: { merchant: string | null; country: string | null }) {
   const { t } = cardBlocksCopy.useCopy();
   if (merchant === null && country === null) return null;

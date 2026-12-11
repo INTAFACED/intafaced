@@ -5,21 +5,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 
-/**
- * checkout_sessions.link_id, merchant_id, and payment_id are separate foreign
- * keys. The session merchant has to be the link's merchant, and the payment's
- * merchant when a payment is set. A mismatched row would freeze the amount
- * against a different merchant than the link or the payment.
- *
- * Every forward file under drizzle/ is applied in order onto a schema in the
- * database TEST_DATABASE_URL names. Pay SQL is schema-qualified, so each file
- * is rewritten onto that schema before apply. This file does not start
- * Postgres and does not create a database.
- *
- * Amounts are decimal strings inside the SQL. A JavaScript number is never
- * passed for an amount.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 

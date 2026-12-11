@@ -1,10 +1,6 @@
 import type { PrivatePositionUpdate } from './hub.js';
 import { isLiveZeroBlotterPayload } from './hub.js';
 
-/**
- * Frozen private positions wire shape — no invented blotter keys.
- * Matches svc-trade `GET /api/v1/positions` parse + hub fan-out only.
- */
 export const PRIVATE_POSITION_WIRE_KEYS = [
   'positionId',
   'userId',
@@ -29,7 +25,6 @@ export const PRIVATE_POSITION_WIRE_KEYS = [
 
 const PRIVATE_POSITION_WIRE_KEY_SET = new Set<string>(PRIVATE_POSITION_WIRE_KEYS);
 
-/** Snapshot envelope only. Row keys stay on `PRIVATE_POSITION_WIRE_KEYS`. */
 const PRIVATE_POSITION_SNAPSHOT_ENVELOPE_KEYS = new Set<string>(['channel', 'type', 'userId', 'positions']);
 
 export type PrivatePositionWirePayload = PrivatePositionUpdate & { readonly channel: 'positions' };
@@ -75,13 +70,12 @@ export function encodePrivatePositionsSnapshotFrame(userId: string, positions: r
   });
 }
 
-/** Reject live-zero blotters and keys outside the frozen catalog. */
 export function assertPrivatePositionWireHonest(value: unknown): void {
   if (isLiveZeroBlotterPayload(value)) {
     throw new Error('ws-private: refused invented positions blotter on wire');
   }
   if (value === null || typeof value !== 'object') return;
-  const rec = value as Record<string, unknown>;
+  const rec: Record<string, unknown> = Object.fromEntries(Object.entries(value));
   if (rec.channel !== 'positions') return;
   if (rec.type === 'snapshot') {
     assertPrivatePositionSnapshotHonest(rec);
@@ -108,7 +102,7 @@ function assertPrivatePositionRowHonest(row: unknown): void {
   if (row === null || typeof row !== 'object') {
     throw new Error('ws-private: position row must be an object');
   }
-  const rec = row as Record<string, unknown>;
+  const rec: Record<string, unknown> = Object.fromEntries(Object.entries(row));
   for (const key of Object.keys(rec)) {
     if (key === 'channel') continue;
     if (!PRIVATE_POSITION_WIRE_KEY_SET.has(key)) {

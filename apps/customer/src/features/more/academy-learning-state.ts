@@ -1,10 +1,4 @@
-/**
- * The learning path and the lesson reader, without their drawing: the certificate chosen, its progress, the library,
- * the lesson read in the learner's language, the lesson completion staged for review, and the original completion
- * left behind. The hub's Learning tab (AcademyLearning.tsx) draws it with the old parts; the lesson reader
- * (academy-reader/) draws the same reads with the kit's. The reads are one.
- */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { academyItemCompletionSchema, type AcademyCurriculumSummary } from '@intafaced/contracts/academy-catalogue';
 import {
@@ -22,6 +16,7 @@ import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { useApi, useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { presentActionFailure } from './action-state';
 import type { ActionControls } from './common';
 import { academyLearningCopy as copy } from './academy-learning-copy';
@@ -31,14 +26,9 @@ import { useAcademyTracking } from './academy-tracking';
 const ref = z.string().min(1);
 const unique = (values: string[]) => new Set(values).size === values.length;
 type Summary = AcademyCurriculumSummary;
-/** The certificate screens' own check over `certDefinitions`: no certificate twice, and none needs an item twice. */
 export const definitionsHold = (rows: AcademyCertDefinition[]) =>
   unique(rows.map((row) => row.id)) && rows.every((row) => unique(row.requiredItemSlugs));
 type CurriculumAsk = NonNullable<ProcedureInput<typeof ACADEMY_CURRICULUM>>;
-/**
- * The progress belongs to this learner and this certificate, adds up, and names only the items the certificate needs, in
- * its order, each once. The certificate screens' own check over `certProgress`.
- */
 export function progressFits(owner: string | null | undefined, certId: string, required: readonly string[]) {
   return (p: AcademyCertProgress) =>
     p.userId === owner &&
@@ -73,7 +63,6 @@ export function rememberCertificate(owner: string | null | undefined, certId: st
   try {
     localStorage.setItem(selectionKey(owner), certId);
   } catch {
-    /* Reading remains available without persistence. */
   }
 }
 export function lessonHref(slug: string, certId: string, path?: string) {
@@ -92,15 +81,10 @@ function originalPending(owner: string | null | undefined): Context | null {
     if (parsed.success && parsed.data.owner === owner && JSON.parse(marker).reference === `curriculum:${parsed.data.slug}`)
       return parsed.data;
   } catch {
-    /* A damaged context cannot prove the original request. Shared recovery remains blocked. */
   }
   return null;
 }
 
-/**
- * Every read the learning path and the reader make, and the completion review. `reviewContent` draws what the review
- * shows for a lesson, so each drawing keeps its own parts.
- */
 export function useLearningState({
   slug,
   initialPath,
@@ -115,13 +99,7 @@ export function useLearningState({
   const api = useApi(),
     { userId } = useSession(),
     { language } = usePreferences();
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const [path, setPath] = useState(['foundations', 'markets', 'builder', 'sovereign'].includes(initialPath ?? '') ? initialPath! : 'all');
   const [kind, setKind] = useState('all'),
     [limit, setLimit] = useState(50);
@@ -173,14 +151,26 @@ export function useLearningState({
       ),
     `academy-learning-library:${userId}:${path}:${kind}:${limit}`,
   );
+  const visit = useRef(`${Date.now().toString(36)}`);
+  const opened = useRef('');
+  function lessonOpened(openedLesson: string) {
+    if (opened.current === `${userId}:${openedLesson}`) return;
+    opened.current = `${userId}:${openedLesson}`;
+    rememberLastLesson(userId, openedLesson);
+    void api.call(ACADEMY_TOUCH_LESSON, { slug: openedLesson, clientRequestId: `open:${openedLesson}:${visit.current}` });
+  }
   const reader = useResource(
     (signal) =>
       slug
-        ? api.call(ACADEMY_CURRICULUM_ITEM_LOCALIZED, { slug, locale: language }, { signal, accept: (lesson) => lesson.slug === slug })
+        ? api
+            .call(ACADEMY_CURRICULUM_ITEM_LOCALIZED, { slug, locale: language }, { signal, accept: (lesson) => lesson.slug === slug })
+            .then((result) => {
+              if (result.ok && result.data?.slug && !signal.aborted) lessonOpened(result.data.slug);
+              return result;
+            })
         : Promise.resolve({ ok: true as const, data: null }),
     `academy-learning-reader:${userId}:${slug}:${language}`,
   );
-  // Required lesson titles come from the actual unfiltered curriculum, independently of the reader/library filters.
   const pathItems = useResource(
     (signal) =>
       certId
@@ -189,17 +179,6 @@ export function useLearningState({
     `academy-learning-path-items:${userId}:${certId}`,
   );
   const overview = useAcademyTracking();
-  const openedLesson = reader.resource.status === 'ready' ? reader.resource.data?.slug : undefined;
-  // One reader on screen is one visit: the key is this reader's mount, so an effect run twice for the same lesson
-  // (a remount check, a session refresh) is one opening, and opening the lesson again later is another.
-  const visit = useRef(`${Date.now().toString(36)}`);
-  useEffect(() => {
-    if (!openedLesson) return;
-    rememberLastLesson(userId, openedLesson);
-    // Academy keeps where this account last read, so Continue opens the same item on any device. A failed write leaves
-    // the lesson readable and Continue where it was; it is not worth a notice on the lesson.
-    void api.call(ACADEMY_TOUCH_LESSON, { slug: openedLesson, clientRequestId: `open:${openedLesson}:${visit.current}` });
-  }, [userId, openedLesson]);
   const pending = originalPending(userId);
   const receipt = action.result?.ok ? academyItemCompletionSchema.safeParse(action.result.data) : null;
   const receiptMatches = receipt?.success && receipt.data.userId === userId && receipt.data.itemSlug === slug;

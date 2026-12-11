@@ -19,10 +19,11 @@ export const accountStatusCopy = defineCopy('account.status', {
   reason: 'Reason: {reason}.',
   liftStaff: 'Only support can lift this.',
   stops_trading_restricted: 'It stops new orders, larger orders, new bots and copied trades. You can still cancel an order.',
-  capabilityStops:
-    'It stops a new request for the level that grants it. No other service reads it today, so it does not stop your orders or transfers.',
-  capabilityStopsNothing:
-    'No level is set to grant it, so it does not stop a request. No other service reads it today, so it does not stop your orders or transfers.',
+  capabilityStopsTrade:
+    'It stops new orders and any new request for the level that grants it. You can still cancel open orders and withdraw.',
+  capabilityStopsTransfer: 'It stops transfers and withdrawals, and any new request for the level that grants it.',
+  capabilityStops: 'It stops a new request for the level that grants it.',
+  capabilityStopsNothing: 'No level is set to grant it, so it does not stop a request.',
   liftNone: 'It cannot be switched back on.',
   ownerNext: 'Next: {guidance}',
   ownerUnlisted: 'The reason is no longer on our published list.',
@@ -41,13 +42,11 @@ export const accountStatusCopy = defineCopy('account.status', {
   contactSupport: 'Contact support',
   manageFreeze: 'Manage the freeze',
   manageLock: 'Manage the lock',
-  // Restriction kinds.
   kind_closed: 'Account closed',
   kind_staff_freeze: 'Frozen by support',
   kind_self_freeze: 'Frozen by you',
   kind_security_lock: 'Security lock',
   kind_trading_restricted: 'Trading restricted',
-  // Reason codes from fixed lists (closure codes, self-freeze reasons, who set a lock).
   reason_fraud: 'suspected fraud',
   reason_negative_balance: 'a negative balance',
   reason_bank_reason: 'a reason from our banking partner',
@@ -58,7 +57,6 @@ export const accountStatusCopy = defineCopy('account.status', {
   reason_personal: 'a personal reason',
   reason_set_by_you: 'you turned it on',
   reason_set_by_support: 'support turned it on',
-  // Actions.
   action_sign_in: 'Sign in',
   action_trade: 'Trade',
   action_create_api_key: 'Create API keys',

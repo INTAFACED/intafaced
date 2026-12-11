@@ -6,13 +6,8 @@ import { useResource } from '../../shared/resource';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignDrawCopy } from './campaign-draw-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * A lucky draw (CM-promotions-events-02, J-campaigns-12): its prize table, how chances are earned and the cap for each user
- * type, the odds as they stand, the caller's own chances, the seed's commitment and the entry list's hash, and why the
- * draw does not run. Everything shown is read from svc-campaigns. `version` changes after a join, so the board is read
- * again.
- */
 export function CampaignDraw({ campaign, version }: { campaign: CampaignView; version: string }) {
   const api = useApi();
   const { t, renderedLocale } = campaignDrawCopy.useCopy();
@@ -21,15 +16,18 @@ export function CampaignDraw({ campaign, version }: { campaign: CampaignView; ve
     `draw-${campaign.id}-${version}`,
   );
   const when = useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (iso: string) => format.format(new Date(iso));
   }, [renderedLocale]);
   if (board.resource.status === 'loading') {

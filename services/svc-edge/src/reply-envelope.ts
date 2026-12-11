@@ -7,7 +7,6 @@ import { API_VERSION_REPLY_HEADERS } from './api-version.js';
 /**
  * What every reply from the front door carries (DV-errors-01, RC-developer-03).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE HEADERS — on every reply, every path, every status
  *
  *   · `x-request-id`: the edge's own id for this request, a random UUID. It is a
@@ -23,7 +22,6 @@ import { API_VERSION_REPLY_HEADERS } from './api-version.js';
  *     is ours, which they could already estimate from the round trip; it is not
  *     precise enough to time a comparison.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ERROR BODY — every JSON object error under `/api/*`
  *
  *   · An edge refusal (anything this process answered itself) gets `requestId`
@@ -49,13 +47,9 @@ import { API_VERSION_REPLY_HEADERS } from './api-version.js';
  */
 
 export const REQUEST_ID_HEADER = 'x-request-id' as const;
-export const SERVER_RECEIVED_HEADER = 'x-server-received' as const;
-export const SERVER_SENT_HEADER = 'x-server-sent' as const;
+const SERVER_RECEIVED_HEADER = 'x-server-received' as const;
+const SERVER_SENT_HEADER = 'x-server-sent' as const;
 
-/**
- * The response headers a browser on an allowed origin may read (`cors.ts`). Nothing else is exposed. The last five are the
- * API version echo and the deprecation advisory on `/api/v1` (`api-version.ts`): public facts of the API, no account data.
- */
 export const EXPOSED_RESPONSE_HEADERS = [
   REQUEST_ID_HEADER,
   SERVER_RECEIVED_HEADER,
@@ -63,26 +57,21 @@ export const EXPOSED_RESPONSE_HEADERS = [
   ...API_VERSION_REPLY_HEADERS,
 ] as const;
 
-/** The published error pages. Fixed paths plus the code: a link names no account and no key. */
-export const ERRORS_DOCS = '/developers/errors' as const;
+const ERRORS_DOCS = '/developers/errors' as const;
 export const AUTH_ERRORS_DOCS = AUTH_ERRORS_PATH;
 
-/** Fastify constructor options for the request id. Spread into `Fastify({...})` in `index.ts`. */
 export const REQUEST_ID_OPTIONS = {
   genReqId: (): string => randomUUID(),
   requestIdHeader: false,
 } as const;
 
-/** Codes whose page is the authentication and permission catalogue (DV-errors-02). */
 const AUTH_CODE = /^(edge\.api_key_|edge\.authority_|account_frozen$)/;
 
-/** Fastify's own refusals, in the edge's words. Any other framework code becomes `edge.request_invalid`. */
 const FRAMEWORK_CODES: Readonly<Record<string, string>> = {
   FST_ERR_CTP_BODY_TOO_LARGE: 'edge.body_too_large',
   FST_ERR_CTP_INVALID_MEDIA_TYPE: 'edge.unsupported_media_type',
 };
 
-/** A code we put in a URL fragment. Our codes are lowercase dotted words; anything else is not linked by name. */
 const LINKABLE = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
 export function docsFor(code: string | undefined): string {
@@ -101,7 +90,6 @@ function plainObject(text: string): Record<string, unknown> | null {
   return parsed as Record<string, unknown>;
 }
 
-/** The pay door's tRPC-shaped refusal keeps its link under `error.data.docs`; lift that one rather than a generic page. */
 function nestedDocs(body: Record<string, unknown>): string | undefined {
   const error = body.error;
   if (!error || typeof error !== 'object') return undefined;
@@ -111,20 +99,17 @@ function nestedDocs(body: Record<string, unknown>): string | undefined {
   return typeof docs === 'string' ? docs : undefined;
 }
 
-/** A dotted code standing where a sentence should be (an uncatalogued `userCopy` renders the key itself). */
 const CODE_LIKE = /^[A-Za-z_]+(\.[A-Za-z0-9_]+)+$/;
 
 function sentence(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && !CODE_LIKE.test(value);
 }
 
-/** What a renamed thrown error said, for the log only. */
 export interface RenamedError {
   readonly code: string | undefined;
   readonly message: string | undefined;
 }
 
-/** An error body the edge itself answered with: completed into the one shape. Returns the text unchanged when it is not a JSON object. */
 export function completeEdgeErrorBody(
   text: string,
   input: { requestId: string; status: number; onRenamed?: (original: RenamedError) => void },
@@ -143,7 +128,6 @@ export function completeEdgeErrorBody(
       (input.status >= 500 ? 'edge.internal_error' : 'edge.request_invalid');
     renamed = true;
   } else if (rawCode === undefined && (body.error === undefined || typeof body.error === 'string')) {
-    // No code at all. tRPC-shaped edge bodies (`error` is an object) keep their dialect and get no top-level code.
     code = input.status >= 500 ? 'edge.internal_error' : 'edge.request_invalid';
   }
   const out: Record<string, unknown> = { ...body };
@@ -151,7 +135,6 @@ export function completeEdgeErrorBody(
   if (code !== undefined) out.code = code;
   if (renamed) {
     input.onRenamed?.({ code: rawCode, message: typeof body.message === 'string' ? body.message : undefined });
-    // A thrown error's own words may describe our internals; the client gets the catalogue sentence.
     out.message = refusalCopy(code, input.status);
     out.error = out.message;
   } else if (!sentence(out.message)) {
@@ -162,10 +145,6 @@ export function completeEdgeErrorBody(
   return JSON.stringify(out);
 }
 
-/**
- * A proxied service error: `requestId` inserted, every other byte as the service sent it.
- * A body that already has a `requestId`, or is not a JSON object, comes back unchanged.
- */
 export function stampProxiedErrorBody(text: string, requestId: string): string {
   const body = plainObject(text);
   if (!body || Object.hasOwn(body, 'requestId')) return text;
@@ -181,7 +160,6 @@ const RECEIVED = Symbol('edge.received');
 
 type Marked = FastifyRequest & { [PROXIED]?: true; [RECEIVED]?: number };
 
-/** The proxy calls this before it relays an upstream answer, so the body is treated as the service's, not ours. */
 export function markProxied(req: FastifyRequest): void {
   (req as Marked)[PROXIED] = true;
 }
@@ -196,10 +174,6 @@ function isJson(contentType: unknown): boolean {
   return typeof value === 'string' && /^application\/json\b/i.test(value);
 }
 
-/**
- * Register FIRST, before CORS: the received time is read in the first `onRequest` hook, and this hook
- * only records it — it never answers, so it cannot change what the CORS ordering protects.
- */
 export function registerReplyEnvelope(app: FastifyInstance, clock: () => number = Date.now): void {
   app.addHook('onRequest', async (req) => {
     (req as Marked)[RECEIVED] = clock();
@@ -222,7 +196,6 @@ export function registerReplyEnvelope(app: FastifyInstance, clock: () => number 
             onRenamed: (original) => req.log.warn({ original, status: reply.statusCode }, 'edge: thrown error renamed for the client'),
           });
     }
-    // Last, so the time covers the body work above. Never before received, even if the clock steps back.
     reply.header(SERVER_SENT_HEADER, String(Math.max(clock(), received)));
     return out;
   });

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -21,13 +22,6 @@ import type { CompetitionFill } from './competitions.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { PoolService, SETTLE_AFTER_MS, poolKeyOf } from './pools.js';
 import type { EquitySource } from './venue-equity.js';
-
-/**
- * Reward pools paying daily (J-campaigns-13 #4 #5, CM-airdrop-campaigns-02) against real Postgres and the in-memory
- * reference ledger with the custodial layer off. Every settle test ends with the invariant: each settled day's shares
- * plus its remainder equal its slice, each share is one reward intent under its business key owed once in the ledger
- * for exactly its amount, no share passes the per-user cap, and an entrant below the minimum balance is owed nothing.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -69,7 +63,6 @@ const participants = {
 };
 
 const TERMS: CampaignPool = { activityAsset: 'USDC', dailySlice: '1', perUserCap: '0.5', minBalance: '10', daySeconds: DAY_SECONDS };
-/** The pool started 25 minutes ago: day 1 and day 2 have ended, day 3 is under way. */
 let started: number;
 let names = 0;
 const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefinitionInput => ({
@@ -112,7 +105,7 @@ beforeEach(async () => {
     campaigns.pool_days, campaigns.pool_day_shares, campaigns.audit_log CASCADE`;
   started = Date.now() - 25 * MIN;
   book = new MemoryLedger();
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       return book.post(request);
@@ -129,7 +122,7 @@ beforeEach(async () => {
   await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
   saga = new PayoutSaga({
     sql: db.sql,
-    ledger,
+    ledger: campaignsLedgerOver(ledger),
     reconcileAfterSeconds: 0,
     rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
   });
@@ -168,7 +161,6 @@ async function live(over: Partial<CampaignDefinitionInput> = {}) {
   return c;
 }
 
-/** Joins each account at the pool's start. */
 async function joined(campaignId: string, accounts: readonly string[]) {
   for (const accountId of accounts) await campaigns.join({ campaignId, accountId });
   await db!.sql`UPDATE campaigns.participations SET created_at = ${new Date(started)} WHERE campaign_id = ${campaignId}`;
@@ -179,7 +171,6 @@ const intents = async (campaignId: string) =>
     SELECT reward_key, account_id, amount::text AS amount, state, period FROM campaigns.reward_intents
     WHERE campaign_id = ${campaignId} ORDER BY reward_key`;
 
-/** The invariant (see the file's comment). */
 async function reconciles(campaignId: string) {
   const days = await db!.sql<{ day: number; slice: string; shares_total: string; remainder: string }[]>`
     SELECT day, slice::text AS slice, shares_total::text AS shares_total, remainder::text AS remainder
@@ -231,21 +222,17 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
     await joined(c.id, [ANN, BEN, CAT, DAN]);
     fills.set(ANN, [
       fill('a1', '600', at(1, 2)),
-      // The same fill again (a redelivery): counted once.
       fill('a1', '600', at(1, 2)),
-      // Another asset, no builder fee, and the next day: none counts for day 1.
       fill('a2', '999', at(1, 3), { quoteAsset: 'USDT' }),
       fill('a3', '999', at(1, 3), { builderFee: '0' }),
       fill('a4', '200', at(2, 1)),
     ]);
     fills.set(BEN, [fill('b1', '300', at(1, 4))]);
     fills.set(CAT, [fill('c1', '100', at(1, 5))]);
-    // DAN traded but holds less than the minimum balance: nothing today, and not in the total.
     fills.set(DAN, [fill('d1', '5000', at(1, 5))]);
     balances.set(DAN, '9.99');
     const { settled, day } = await pools.settle(c.id, 1, { actor: A, reason: 'TEST settle day 1' });
     expect(settled).toBe(true);
-    // Total 1000: ANN 0.6 capped to 0.5, BEN 0.3, CAT 0.1; the 0.1 the cap kept back stays in the pool.
     expect(day).toMatchObject({ day: 1, slice: '1', totalActivity: '1000', sharesTotal: '0.9', remainder: '0.1' });
     expect((await intents(c.id)).map((r) => [r.account_id, r.amount, r.period])).toEqual([
       [ANN, '0.500000000000000000', 'pool:1'],
@@ -273,7 +260,6 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
       share: '0',
       rewardKey: null,
     });
-    // Today, read now from the venue with its as-of time: DAN is below the minimum.
     expect(dan.today).toMatchObject({ day: 3, balance: '9.99', belowMinimum: true, unread: null });
     expect(dan.today!.balanceAsOf).toMatch(/^\d{4}-/);
     expect(board.today).toMatchObject({ day: 3, balance: '100', belowMinimum: false });
@@ -292,11 +278,22 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
     await pools.tick();
     const after = await intents(c.id);
     expect(after.filter((r) => r.period === 'pool:1')).toEqual(first);
-    // Day 2 settled by the tick: ANN alone, capped at 0.5 of the 1 slice.
     expect(after.filter((r) => r.period === 'pool:2').map((r) => [r.account_id, r.amount])).toEqual([[ANN, '0.500000000000000000']]);
     expect(first.map((r) => [r.account_id, r.amount])).toEqual([
       [ANN, '0.250000000000000000'],
       [BEN, '0.500000000000000000'],
+    ]);
+    await reconciles(c.id);
+  });
+
+  it('the tick settles a pool activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    await joined(c.id, [ANN]);
+    fills.set(ANN, [fill('a1', '10', at(1, 1))]);
+    await pools.tick();
+    expect((await intents(c.id)).filter((r) => r.period === 'pool:1').map((r) => [r.account_id, r.amount])).toEqual([
+      [ANN, '0.500000000000000000'],
     ]);
     await reconciles(c.id);
   });
@@ -306,7 +303,6 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
     await joined(c.id, [ANN, BEN]);
     await expect(pools.settle(c.id, 3)).rejects.toMatchObject({ code: 'campaigns.pool_day_open' });
     await expect(pools.settle(c.id, 500)).rejects.toMatchObject({ code: 'campaigns.pool_day_unknown' });
-    // Day 2 ended under the settle wait: still open.
     clock = new Date(at(3, 0)).getTime() + SETTLE_AFTER_MS - 1_000;
     await expect(pools.settle(c.id, 2)).rejects.toMatchObject({ code: 'campaigns.pool_day_open' });
     clock = null;
@@ -326,7 +322,6 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
     await joined(c.id, [ANN]);
     expect((await pools.settle(c.id, 1)).day).toMatchObject({ slice: '1', totalActivity: '0', sharesTotal: '0', remainder: '1' });
     fills.set(ANN, [fill('a1', '10', at(2, 1))]);
-    // Day 1 drew nothing, so day 2 still has its full slice; the cap holds ANN to 0.5.
     expect((await pools.settle(c.id, 2)).day).toMatchObject({ slice: '1', sharesTotal: '0.5', remainder: '0.5' });
     await reconciles(c.id);
     const tight = await live({ budget: { asset: 'USDC', limit: '1.2' } });
@@ -334,7 +329,6 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
     fills.set(ANN, [fill('t1', '10', at(1, 1)), fill('t2', '10', at(2, 1))]);
     fills.set(BEN, [fill('t3', '10', at(1, 1)), fill('t4', '10', at(2, 1))]);
     expect((await pools.settle(tight.id, 1)).day).toMatchObject({ slice: '1', sharesTotal: '1', remainder: '0' });
-    // 0.2 left of the budget: day 2's slice is 0.2.
     expect((await pools.settle(tight.id, 2)).day).toMatchObject({ slice: '0.2', sharesTotal: '0.2', remainder: '0' });
     await reconciles(tight.id);
   });

@@ -1,6 +1,6 @@
 // volt-room: /academy/rooms/discussion/:courseSlug
 // volt-room: /academy/rooms/discussion/:courseSlug/:postId
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   ACADEMY_DISCUSSION_GENERAL_TOPIC,
   type AcademyDiscussionAuthor,
@@ -24,6 +24,7 @@ import {
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource, type Resource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { useApi, useSession } from '../session';
 import { academyCodeOf, academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
@@ -35,14 +36,6 @@ import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { CheckField, FileField, ReadingTemplate, RecordListTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
 import { Section, Waiting } from './volt-parts';
 
-/**
- * Course discussions (AC-rooms-01). The Rooms tab lists the courses the reader is enrolled in, each a way into its
- * discussion; a course's discussion shows its topics (pinned first, with the default General topic), the open topic's
- * posts and a form to post; a post's page shows its image, replies, the accepted answer first, and follow and like.
- * Everything shown is read from Academy; a retry of a post or reply sends the same request id, so it is never twice.
- */
-
-/** The page sizes these reads ask for. */
 const COURSES_PAGE = 50;
 const POSTS_PAGE = 50;
 const REPLIES_PAGE = 200;
@@ -58,19 +51,12 @@ async function base64Of(file: File): Promise<string> {
   return btoa(binary);
 }
 
-/** A new request id for a new draft; the same draft sent again keeps it. */
 const newRequest = (kind: string) => `${kind}:${crypto.randomUUID()}`;
 
-/**
- * The last answer for this key while a re-read is on its way, so a form under it keeps what the reader typed and the
- * outcome of what they sent. A different key (another topic or post) shows nothing until its own answer lands.
- */
 function useSteady<T>(resource: Resource<T>, key: string): T | null {
-  const [last, setLast] = useState<{ key: string; data: T } | null>(null);
   const ready = resource.status === 'ready' ? resource.data : null;
-  useEffect(() => {
-    if (ready !== null) setLast({ key, data: ready });
-  }, [ready, key]);
+  const answer = useMemo(() => (ready !== null ? { key, data: ready } : null), [ready, key]);
+  const last = useKept(answer);
   return ready ?? (last?.key === key ? last.data : null);
 }
 
@@ -107,7 +93,6 @@ function OutcomeLine({ outcome, done, testId }: { outcome: Outcome; done: string
   );
 }
 
-/** The Rooms tab's way into each course discussion: the published courses the reader is enrolled in. */
 export function AcademyDiscussionCourses() {
   const api = useApi();
   const { userId } = useSession();
@@ -142,10 +127,6 @@ export function AcademyDiscussionCourses() {
   );
 }
 
-/**
- * `/academy/rooms/discussion/:courseSlug` on the record-list template, signed in: the course's topics, the open topic's
- * posts and the new-post form. The Academy's sections are links above it.
- */
 export function AcademyDiscussionListRoom({ courseSlug }: { courseSlug: string }) {
   return (
     <div data-room="academy-discussion">
@@ -160,7 +141,6 @@ export function AcademyDiscussionListRoom({ courseSlug }: { courseSlug: string }
   );
 }
 
-/** `/academy/rooms/discussion/:courseSlug`: the topics, the open topic's posts and the new-post form. */
 export function AcademyDiscussionPage({ courseSlug }: { courseSlug: string }) {
   const api = useApi();
   const { userId } = useSession();
@@ -297,13 +277,11 @@ function NewPost({ courseSlug, topic, onSettled }: { courseSlug: string; topic: 
   const request = useRef(newRequest('post'));
   const inFlight = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  /** A changed draft is a new post: only the same draft sent again keeps its request id. */
   const edited = (change: () => void) => {
     change();
     request.current = newRequest('post');
   };
   const send = async () => {
-    // A second press while the first is on its way sends nothing: the first answer is the answer.
     if (inFlight.current) return;
     inFlight.current = true;
     setSending(true);
@@ -331,7 +309,6 @@ function NewPost({ courseSlug, topic, onSettled }: { courseSlug: string; topic: 
       } else if (sent.reason === 'uncertain') setOutcome({ kind: 'uncertain' });
       else {
         setOutcome({ kind: 'refused', failure: sent });
-        // A refused draft was not stored: a changed draft is a new request.
         request.current = newRequest('post');
       }
     } finally {
@@ -398,10 +375,6 @@ function NewPost({ courseSlug, topic, onSettled }: { courseSlug: string; topic: 
   );
 }
 
-/**
- * `/academy/rooms/discussion/:courseSlug/:postId` on the reading template, signed in: the post, its replies and the forms
- * under them. The Academy's sections are links above it.
- */
 export function AcademyDiscussionThreadRoom({ courseSlug, postId }: { courseSlug: string; postId: string }) {
   return (
     <div data-room="academy-discussion-post">
@@ -416,7 +389,6 @@ export function AcademyDiscussionThreadRoom({ courseSlug, postId }: { courseSlug
   );
 }
 
-/** `/academy/rooms/discussion/:courseSlug/:postId`: one post with its image and replies, follow, like and accept. */
 export function AcademyDiscussionThread({ courseSlug, postId }: { courseSlug: string; postId: string }) {
   const api = useApi();
   const { userId } = useSession();
@@ -435,7 +407,6 @@ export function AcademyDiscussionThread({ courseSlug, postId }: { courseSlug: st
     const done = await send();
     setBusy(false);
     if (!done.ok) setRefused(done.reason === 'uncertain' ? { kind: 'uncertain' } : { kind: 'refused', failure: done });
-    // Whatever the reply said, the page shows what Academy stored.
     thread.reload();
   };
   return (
@@ -547,10 +518,6 @@ export function AcademyDiscussionThread({ courseSlug, postId }: { courseSlug: st
   );
 }
 
-/**
- * Report a post to the course's moderators with a reason (AC-rooms-02). One report per account per post: a second one
- * changes nothing and says so. Reporting does not promise a takedown, and the author never learns who reported.
- */
 function ReportForm({ postId }: { postId: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
@@ -609,7 +576,6 @@ function ReportForm({ postId }: { postId: string }) {
   );
 }
 
-/** A post's image, read once on its own: a like or a follow re-reads the thread, not the image. */
 function PostImage({ postId }: { postId: string }) {
   const api = useApi();
   const { userId } = useSession();
@@ -635,7 +601,6 @@ function ReplyForm({ postId, onSettled }: { postId: string; onSettled: () => voi
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const request = useRef(newRequest('reply'));
   const inFlight = useRef(false);
-  /** A changed reply is a new reply: only the same reply sent again keeps its request id. */
   const edited = (change: () => void) => {
     change();
     request.current = newRequest('reply');

@@ -1,10 +1,12 @@
 // volt-room: /dex/pools/:poolId/add
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { LiquidityQuoteAdd, LiquidityQuoteSwapAdd } from '@intafaced/contracts/protocol-liquidity';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
+import type { ApiResult } from '../../../shared/api';
+import { useNow, useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { ServiceOffNotice } from '../../../shared/service-off';
 import { useApi } from '../../session';
@@ -23,13 +25,6 @@ const SHARE_DECIMALS = 18;
 
 type Quoted = { kind: 'pair'; quote: LiquidityQuoteAdd; at: number } | { kind: 'one'; quote: LiquidityQuoteSwapAdd; at: number };
 
-/**
- * /dex/pools/:poolId/add (D-liquidity-02, -04, J-dex-protocol-12 #4, #7): what to offer of both tokens, of which only
- * the pool's ratio is taken, or one token with swap-and-add, which swaps about half first and adds both in the same
- * transaction. The quote is read from the pool now and lives for the owner's quote lifetime; after it, the form asks to
- * refresh it. The person's minimum shares bounds the call: a pool that would mint fewer reverts, and the contract's
- * reason is shown.
- */
 export function AddLiquidity({ pool }: { pool: string }) {
   const { language } = usePreferences();
   const { t } = liquidityCopy.forLocale(language);
@@ -38,8 +33,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const signing = useLiquiditySigning(t);
   const { wallet, liquidity } = signing;
   const pairs = useResource((signal) => protocol.ammPairs(signal), `liquidity:add:pairs:${pool}`);
-  // The owner's slippage ceiling: the minimum shares a quote suggests sits that far under it, so a small price move
-  // between the quote and the block does not revert the add. Blank leaves the minimum for the person to enter.
   const settings = useResource((signal) => protocol.swapSettings(signal), 'liquidity:add:settings');
   const ceilingBps = settings.resource.status === 'ready' ? settings.resource.data.slippageCeilingBps : null;
   const [oneToken, setOneToken] = useState(false);
@@ -48,9 +41,7 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const [single, setSingle] = useState<'0' | '1'>('0');
   const [singleAmount, setSingleAmount] = useState('');
   const [minShares, setMinShares] = useState('');
-  const [quoted, setQuoted] = useState<Quoted | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [noNetwork, setNoNetwork] = useState(false);
@@ -70,45 +61,43 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const singleToken = single === '0' ? token0 : token1;
   const singleUnits = singleToken ? toUnits(singleAmount, singleToken.decimals) : null;
 
-  // The quote, read again whenever the offer changes or the person refreshes it.
   const quoteKey = oneToken ? `one:${single}:${singleUnits ?? ''}` : `pair:${units0 ?? ''}:${units1 ?? ''}`;
-  useEffect(() => {
-    setQuoted(null);
-    if (!row) return;
-    const controller = new AbortController();
-    const at = Date.now();
-    const read = oneToken
-      ? singleUnits !== null && singleToken
-        ? liquidity
-            .quoteSwapAdd({ pool: row.pool, tokenIn: singleToken.address, amountIn: singleUnits.toString() }, controller.signal)
-            .then((answer) => (answer.ok ? ({ kind: 'one', quote: answer.data, at } as Quoted) : answer))
-        : null
-      : units0 !== null && units1 !== null
-        ? liquidity
-            .quoteAdd({ pool: row.pool, amount0Desired: units0.toString(), amount1Desired: units1.toString() }, controller.signal)
-            .then((answer) => (answer.ok ? ({ kind: 'pair', quote: answer.data, at } as Quoted) : answer))
-        : null;
-    void read?.then((answer) => {
-      if (controller.signal.aborted) return;
-      if ('kind' in answer) {
-        setQuoted(answer);
-        // Each new quote suggests its own minimum: the quoted shares less the owner's slippage ceiling.
-        setMinShares(
-          ceilingBps === null
-            ? ''
-            : amountText((BigInt(answer.quote.shares) * BigInt(10_000 - ceilingBps)) / 10_000n, SHARE_DECIMALS, SHARE_DECIMALS),
-        );
-        setProblem(null);
-      } else if (isNoNetwork(answer)) setNoNetwork(true);
-      else setProblem(t('refused', { reason: plainReason(answer.message) }));
-    });
-    return () => controller.abort();
-  }, [row?.pool, quoteKey, refresh, ceilingBps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quote = useResource(
+    (signal): Promise<ApiResult<Quoted | null>> => {
+      const at = Date.now();
+      if (!row) return Promise.resolve({ ok: true, data: null });
+      const read = oneToken
+        ? singleUnits !== null && singleToken
+          ? liquidity
+              .quoteSwapAdd({ pool: row.pool, tokenIn: singleToken.address, amountIn: singleUnits.toString() }, signal)
+              .then((answer) => (answer.ok ? { ok: true as const, data: { kind: 'one', quote: answer.data, at } as Quoted } : answer))
+          : null
+        : units0 !== null && units1 !== null
+          ? liquidity
+              .quoteAdd({ pool: row.pool, amount0Desired: units0.toString(), amount1Desired: units1.toString() }, signal)
+              .then((answer) => (answer.ok ? { ok: true as const, data: { kind: 'pair', quote: answer.data, at } as Quoted } : answer))
+          : null;
+      return read ?? Promise.resolve({ ok: true, data: null });
+    },
+    `liquidity:add:quote:${row?.pool ?? ''}:${quoteKey}:${refresh}:${ceilingBps ?? ''}`,
+  );
+  const quoted = quote.resource.status === 'ready' ? quote.resource.data : null;
+  useWhenSet(quote.resource.status === 'loading' ? null : quote.resource, (answer) => {
+    if (answer.status === 'ready') {
+      if (!answer.data) return;
+      setMinShares(
+        ceilingBps === null
+          ? ''
+          : amountText((BigInt(answer.data.quote.shares) * BigInt(10_000 - ceilingBps)) / 10_000n, SHARE_DECIMALS, SHARE_DECIMALS),
+      );
+      setProblem(null);
+    } else if (answer.status === 'failed') {
+      if (isNoNetwork(answer.failure)) setNoNetwork(true);
+      else setProblem(t('refused', { reason: plainReason(answer.failure.message) }));
+    }
+  });
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(1000);
   const ttl = quoted ? quoted.quote.quoteTtlSeconds : null;
   const left = quoted && ttl !== null ? Math.max(0, Math.ceil((quoted.at + ttl * 1000 - now) / 1000)) : null;
   const stale = left === 0;
@@ -133,8 +122,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
             });
             if (!built.ok) return setProblem(t('refused', { reason: plainReason(built.message) }));
             const [shown0, shown1] = [amountText(quoted.quote.amount0, token0.decimals), amountText(quoted.quote.amount1, token1.decimals)];
-            // The approvals cover what was offered, not only the quoted ratio: the router takes the pool's ratio at the
-            // block it runs in, which a small price move can shift towards either token, never past what was offered.
             const [a0, a1] = await Promise.all([
               signing.approvals(token0, built.data.router, units0, amountText(units0, token0.decimals)),
               signing.approvals(token1, built.data.router, units1, amountText(units1, token1.decimals)),
@@ -196,7 +183,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
               built.data.call,
             );
             if (outcome.ok) setDone(t('added', { shares: amountText(quoted.quote.shares, SHARE_DECIMALS) }));
-            // One transaction: a failed add undid the swap with it, which the person is told in so many words.
             else setProblem(`${outcome.reason} ${t('nothingHalfDone')}`);
           }
         },

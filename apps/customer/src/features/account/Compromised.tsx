@@ -1,14 +1,15 @@
 // volt-room: /uc/safe/compromised
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { COMPROMISE_NOTE_MAX, type CompromiseCase, type CompromiseChecklistItem } from '@intafaced/contracts/identity-compromise';
 import type { ApiResult } from '../../shared/api';
-import { useSession } from '../session';
+import { betaDropsLink } from '../../app/beta-links';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
-import { SettingsTemplate } from '@intafaced/ui/lit/templates';
+import { SettingsTemplate, TextAreaField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
@@ -19,13 +20,11 @@ import {
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Typed refusals the page words itself; anything else falls through to the shared failure view. */
 const START_REFUSALS: Readonly<Record<string, 'refusedPassword' | 'refusedDelegated'>> = {
   'auth.invalid_credentials': 'refusedPassword',
   'auth.mfa_required': 'refusedDelegated',
 };
 
-/** Where each checklist item is worked. The review items are marked by the person after they look. */
 const ITEM_LINKS: Readonly<Record<CompromiseChecklistItem, string>> = {
   password: '/uc/safe#password',
   second_factor: '/uc/safe',
@@ -34,7 +33,6 @@ const ITEM_LINKS: Readonly<Record<CompromiseChecklistItem, string>> = {
   addresses: '/uc/withdraw/address',
 };
 
-/** The person's open case, as identity answers it; null when none is open. */
 export function useCompromiseCase() {
   const { api, userId } = useSession();
   return useResource(
@@ -44,17 +42,9 @@ export function useCompromiseCase() {
   );
 }
 
-/**
- * "My account is compromised" (`/uc/safe/compromised`, I-signin-sessions-28, J-identity-13 #3 to #5). Before a case: what
- * pressing does, then the password and one button that ends every sign-in and key, freezes the account and opens the
- * case (identity does all of it in one step). With a case: the checklist, which ticks from what identity sees, and the
- * stolen-funds report, a note that moves no money. Nothing here promises funds back.
- */
 export function Compromised() {
   const { t, languageFor } = copy.useCopy();
   const { resource, reload } = useCompromiseCase();
-  // While the case reloads after a change (a report filed, a review made), the page keeps showing the case it has, so the
-  // forms and what they just said ("Report filed on your case.") stay; only the first read shows the loading state.
   const last = useRef<{ case: CompromiseCase | null } | null>(null);
   if (resource.status === 'ready') last.current = { case: resource.data?.case ?? null };
   const shown = resource.status === 'ready' || resource.status === 'loading' ? last.current : null;
@@ -102,12 +92,16 @@ function Start() {
     if (password.length === 0) return setProblem(true);
     setProblem(false);
     form.current?.reset();
+    await secure({ password });
+  }
+
+  async function secure(proof: { password: string } | { passkey: PasskeyAssertion }) {
+    if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, { password });
+      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
       if (!answer.ok) return setFailure(answer);
-      // This sign-in ended too, so the page says so and reads nothing more: the next sign-in shows the case.
       setSecured(true);
     } finally {
       setBusy(false);
@@ -155,6 +149,7 @@ function Start() {
           <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('start')}
           </Button>
+          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void secure({ passkey })} />
         </div>
       </form>
     </section>
@@ -195,13 +190,19 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
               <div>
                 <strong>{t(item)}</strong> <span className="lt-chip">{doneAt ? t('done') : t('pending')}</span>
                 {doneAt && <span className="lt-hint"> · {t('doneOn', { date: stamp(doneAt, timeZone) })}</span>}
-                {!doneAt && <p className="lt-hint">{t(`${item}Why`)}</p>}
-                <p>
-                  <a className="lt-link" href={ITEM_LINKS[item]}>
-                    {t(`${item}Link`)}
-                  </a>
-                </p>
-                {item === 'addresses' && !doneAt && (
+                {betaDropsLink(ITEM_LINKS[item]) ? (
+                  !doneAt && <p className="lt-hint">{t('notInBeta')}</p>
+                ) : (
+                  <>
+                    {!doneAt && <p className="lt-hint">{t(`${item}Why`)}</p>}
+                    <p>
+                      <a className="lt-link" href={ITEM_LINKS[item]}>
+                        {t(`${item}Link`)}
+                      </a>
+                    </p>
+                  </>
+                )}
+                {item === 'addresses' && !doneAt && !betaDropsLink(ITEM_LINKS[item]) && (
                   <Button tone="secondary" disabled={busy} onClick={() => void reviewed('addresses')}>
                     {t('addressesReviewed')}
                   </Button>
@@ -225,12 +226,7 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
   const [failure, setFailure] = useState<Failed | null>(null);
   const [filed, setFiled] = useState(false);
   const [busy, setBusy] = useState(false);
-  // One request id per report text: a resend of the same words after a lost answer is the same note, and edited words
-  // are a new note, never dropped as a repeat.
   const request = useRef<{ text: string; id: string } | null>(null);
-  useEffect(() => {
-    if (body.trim().length > 0) setFiled(false);
-  }, [body]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -265,13 +261,18 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
       {filed && <p role="status">{t('stolenFiled')}</p>}
       {failure && <Failure result={failure} />}
       <form onSubmit={submit} noValidate>
-        <label className="lt-field">
-          <span>{t('stolenField')}</span>
-          <textarea lang="und" value={body} onChange={(event) => setBody(event.target.value)} rows={5} disabled={busy} />
-          <small className="lt-hint">
-            {problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
-          </small>
-        </label>
+        <TextAreaField
+          label={t('stolenField')}
+          hint={problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
+          lang="und"
+          value={body}
+          onChange={(next) => {
+            setBody(next);
+            if (next.trim().length > 0) setFiled(false);
+          }}
+          rows={5}
+          disabled={busy}
+        />
         <div className="lt-actions">
           <Button type="submit" tone="primary" disabled={busy}>
             {t('stolenSend')}

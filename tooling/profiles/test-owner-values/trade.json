@@ -6,6 +6,16 @@
       "value": "150",
       "note": "Worst price a market buy may be funded at above the best ask."
     },
+    "TRADE_CLOSE_SLIPPAGE_BPS": {
+      "service": "trade",
+      "value": "1000",
+      "note": "How far a stop's market exit and a reduce-only close cross the market: 10%."
+    },
+    "TRADE_INSTANT_ORDER_MAX_QUOTE": {
+      "service": "trade",
+      "value": "10000",
+      "note": "Largest order the desk sends without its review, in the quote asset."
+    },
     "TRADE_MARKET_SPREAD_LIMIT_BPS": {
       "service": "trade",
       "value": "100",
@@ -15,6 +25,11 @@
       "service": "trade",
       "value": "25",
       "note": "House edge on convert quotes."
+    },
+    "TRADE_MARGIN_USE_WARN_LEVELS": {
+      "service": "trade",
+      "value": "80,90",
+      "note": "TEST margin-use levels (percent) at which every linked venue account gets an in-app warning. Not an owner decision."
     },
     "TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC": {
       "service": "trade",
@@ -148,8 +163,8 @@
     },
     "TRADE_OTC_CONVERT_BOUNDS": {
       "service": "trade",
-      "value": "{\"convert\": {\"minQty\": \"0.1\", \"maxQty\": \"5\"}}",
-      "note": "TEST size range for a conversion at the desk price: 0.1 to 5 BTC, so J-copy-bots-otc-24 #9 converts 0.2 inside it, and blank it refuses trade.convert_bounds_not_set. One-click buy is left out, so it reads not set."
+      "value": "{\"convert\": {\"minQty\": \"0.001\", \"maxQty\": \"5\"}}",
+      "note": "TEST size range for a conversion at the desk price: 0.001 to 5 BTC, so a TEST account with about 1000 USDT can use it (0.001 BTC is about 65 USDT at the TEST mid; #12591) and J-copy-bots-otc-24 #9 converts 0.2 inside it, and blank it refuses trade.convert_bounds_not_set. One-click buy is left out, so it reads not set."
     },
     "TRADE_OTC_MIDS": {
       "service": "trade",
@@ -175,6 +190,11 @@
       "service": "trade",
       "value": "{\"USDT\":\"0.50\"}",
       "note": "TEST daily cap on grid bot profit withdrawals per account: 0.50 USDT a UTC day, so J-copy-bots-otc-14 #7 sees 1.00 refused (trade.bots_withdraw_cap_exceeded) and a smaller withdrawal pass."
+    },
+    "TRADE_RECURRING_TOPUP_CAP": {
+      "service": "trade",
+      "value": "{\"USDC\":\"100\"}",
+      "note": "TEST cap on what one recurring buy may invest in all once topped up: 100 USDC, so J-copy-bots-otc-19 #6 sees a top-up from 30 to 50 pass and one to 101 refused (trade.recurring_topup_cap)."
     },
     "TRADE_DEVELOPER_HOSTS": {
       "service": "trade",
@@ -244,7 +264,7 @@
     "TRADE_AGENT_KEY_SEED": {
       "service": "trade",
       "value": "intafaced LOCAL TEST agent key seed - public, holds nothing real",
-      "note": "LOCAL TEST ONLY, a public phrase and never a secret: the seed the TEST stack's venue agent keys derive from (src/venue/agent-key.ts). Every key from it holds nothing anywhere but the TEST venue's memory. The real seed is a secret the owner sets; blank refuses every create agents.agent_key_unset."
+      "note": "LOCAL TEST SIMULATOR ONLY, a public phrase and never a secret: svc-trade refuses it whenever its venue is anything other than the in-memory TEST simulator (proofLevel === 'simulator'). Local and hosted stacks mint a per-host secret seed (secrets.tradeAgentKeySeed / beta-secrets.mjs); blank refuses every create agents.agent_key_unset."
     },
     "TRADE_AGENT_MAX_ORDER_NOTIONAL": {
       "service": "trade",
@@ -290,6 +310,16 @@
       "service": "trade",
       "value": "15000",
       "note": "How long a venue Convert price may be accepted before a fresh one must be (J-cex-spot-11 #4); the venue holds no price."
+    },
+    "TRADE_HISTORY_BOOK_INTERVAL_MS": {
+      "service": "trade",
+      "value": "5000",
+      "note": "LOCAL TEST ONLY, not an owner decision: captures order book snapshots every 5 seconds for downloadable historical book datasets (RC-cex-spot-05; J-cex-spot-15 #10). Blank refuses trade.history_book_interval_unset and makes no book dataset."
+    },
+    "TRADE_PAPER_OPTIONS_START_BALANCE": {
+      "service": "trade",
+      "value": "100000",
+      "note": "TEST paper options starting amount per account, in USDC paper figures; never a real balance (#13806)."
     }
   }
 }

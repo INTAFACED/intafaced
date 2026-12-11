@@ -1,19 +1,3 @@
-/**
- * KYC capabilities (I-kyc-compliance-07, J-identity-08 #6). What a person's verification lets them do: custody,
- * transfer and trade, crypto and fiat. The owner maps capabilities to levels (`IDENTITY_KYC_CAPABILITIES_BY_LEVEL`, NO
- * DEFAULT). A level grants what is mapped to it and to every level below it. A request marks what it would newly
- * grant pending, the approval makes its level's capabilities active in its own transaction, and a reject puts back
- * only what that request made pending. Every change appends one history row.
- *
- * WHAT THE READ SAYS. The level the person holds now (approved and not lapsed) decides what is active: a capability its
- * level grants reads active, so a lapsed level stops reading active and a level approved before capabilities existed
- * reads active without a backfill. A stored row adds only `pending` (an open request) and `inactive`.
- *
- * `inactive` is terminal (ENGINE KYC-1, X-4): compliance sets it with a code from the owner's capability reason list
- * (`IDENTITY_KYC_CAPABILITY_REASONS`) under a four-eyes approval, no approval or request turns it back on, and a
- * request for a level whose own capabilities include it is refused (`kyc.capability_inactive`). With no mapping
- * published an approval grants no capability, and the read says so (`mapped: false`).
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { KYC_TIERS, type KycTier } from '@intafaced/config';
@@ -38,15 +22,8 @@ export class KycCapabilityError extends Error {
   }
 }
 
-/** Level -> the capabilities the owner maps to it. Empty when the owner has published none. */
 export type KycCapabilityMap = ReadonlyMap<KycTier, readonly KycCapability[]>;
 
-/**
- * `IDENTITY_KYC_CAPABILITIES_BY_LEVEL`: a JSON object, level -> list of capabilities, for example
- * `{"basic":["custody_crypto","trade_crypto"],"full":["custody_fiat"]}`. A level left out adds nothing of its own.
- * Unset or blank is no mapping. An empty object or list, the level none, an unknown capability, a repeat, or a
- * capability mapped to two levels stops the service.
- */
 export function parseKycCapabilitiesByLevel(raw: string | undefined): KycCapabilityMap {
   const setting = 'IDENTITY_KYC_CAPABILITIES_BY_LEVEL';
   const out = new Map<KycTier, readonly KycCapability[]>();
@@ -77,7 +54,6 @@ export function parseKycCapabilitiesByLevel(raw: string | undefined): KycCapabil
   return out;
 }
 
-/** The capabilities a level grants: its own and every lower level's. */
 export function capabilitiesOfLevel(map: KycCapabilityMap, tier: KycTier): KycCapability[] {
   const rank = KYC_TIERS.indexOf(tier);
   return KYC_TIERS.filter((t, i) => i <= rank).flatMap((t) => map.get(t) ?? []);
@@ -96,10 +72,6 @@ interface CapabilityRow {
   at: Date;
 }
 
-/**
- * The person's capability rows, under a lock on the person's capabilities as a whole. A row lock alone would miss a
- * row that does not exist yet, so two first writes (an approval and a switch-off) could both take version 1.
- */
 async function locked(tx: Queryable, userId: string, capabilities: readonly KycCapability[]): Promise<Map<KycCapability, CapabilityRow>> {
   if (capabilities.length === 0) return new Map();
   await tx`SELECT pg_advisory_xact_lock(hashtextextended('identity.kyc_capabilities:' || ${userId}, 0))`;
@@ -127,11 +99,6 @@ async function write(
     VALUES (${userId}, ${capability}, ${version}, ${next.state}, ${next.caseId}, ${next.by}, ${next.reasonCode}, ${next.at})`;
 }
 
-/**
- * Before a request is stored: a level whose own capabilities include one compliance switched off is refused
- * (`kyc.capability_inactive`), because inactive is a decision a new request does not undo. A higher level stays open:
- * its approval leaves the inactive one off.
- */
 export async function assertRequestable(sql: Queryable, map: KycCapabilityMap, userId: string, tier: KycTier): Promise<void> {
   const own = map.get(tier) ?? [];
   if (own.length === 0) return;
@@ -145,27 +112,21 @@ export async function assertRequestable(sql: Queryable, map: KycCapabilityMap, u
     );
 }
 
-/** A request was stored: what its level would grant beyond the level the person holds becomes pending, owned by its case. */
 export async function markRequested(
   tx: Queryable,
   map: KycCapabilityMap,
-  record: { userId: string; tier: KycTier; heldTier: KycTier; caseId: string; at: Date },
+  record: { userId: string; tier: KycTier; heldTier: KycTier; caseId: string; at: Date; alsoHeld?: readonly KycCapability[] },
 ): Promise<void> {
-  const held = new Set(capabilitiesOfLevel(map, record.heldTier));
+  const held = new Set([...capabilitiesOfLevel(map, record.heldTier), ...(record.alsoHeld ?? [])]);
   const wanted = capabilitiesOfLevel(map, record.tier).filter((cap) => !held.has(cap));
   const rows = await locked(tx, record.userId, wanted);
   for (const cap of wanted) {
     const prior = rows.get(cap);
-    // An active one stays active (a trading clear's `trade_crypto` while the bank's request is reviewed).
-    if (prior?.state === 'inactive' || prior?.state === 'pending' || prior?.state === 'active') continue;
+    if (prior?.state === 'inactive' || prior?.state === 'pending') continue;
     await write(tx, record.userId, cap, prior, { state: 'pending', caseId: record.caseId, by: null, reasonCode: null, at: record.at });
   }
 }
 
-/**
- * An approval of `tier`: every capability the level grants becomes active in the approval's transaction. An inactive
- * one stays inactive. Returns what became active.
- */
 export async function grantOnApproval(
   tx: Queryable,
   map: KycCapabilityMap,
@@ -189,10 +150,6 @@ export async function grantOnApproval(
   return granted;
 }
 
-/**
- * A reject: a capability that this request made pending goes back to unrequested. One another open request made
- * pending stays pending.
- */
 export async function releaseOnReject(
   tx: Queryable,
   map: KycCapabilityMap,
@@ -213,10 +170,6 @@ export async function releaseOnReject(
   }
 }
 
-/**
- * Compliance switches a capability off for good. The same capability already inactive with the same code is the same
- * decision and returns; with another code it is refused (`kyc.capability_state`), so the recorded reason never changes.
- */
 export async function deactivateCapability(
   tx: Queryable,
   input: { userId: string; capability: KycCapability; reasonCode: string; by: string; at: Date },
@@ -236,7 +189,6 @@ export async function deactivateCapability(
   });
 }
 
-/** Before the four-eyes approval is spent: the decision would refuse an inactive capability with another code. */
 export async function assertDeactivatable(sql: Sql, userId: string, capability: KycCapability, reasonCode: string): Promise<void> {
   const [row] = await sql<Array<{ state: string; reason_code: string | null }>>`
     SELECT state, reason_code FROM kyc_capabilities WHERE user_id = ${userId} AND capability = ${capability}`;
@@ -244,18 +196,12 @@ export async function assertDeactivatable(sql: Sql, userId: string, capability: 
     throw new KycCapabilityError(`${capability} is already inactive with ${row.reason_code}`, 'kyc.capability_state');
 }
 
-/**
- * Every capability with its state. Inactive wins; then the level the person holds now (`heldTier`, approved and not
- * lapsed) makes what it grants read active; then an open request reads pending; anything else reads unrequested. An
- * inactive one carries the owner's reason text when the code is still on the list.
- */
 export async function listCapabilities(
   sql: Sql,
   map: KycCapabilityMap,
   userId: string,
   heldTier: KycTier,
   reasons: KycRejectReasons,
-  /** Capabilities held beside the level: the trading checks' clear holds trading alone (`TRADING_CAPABILITIES`). */
   alsoHeld: readonly KycCapability[] = [],
 ): Promise<KycCapabilitiesOutput> {
   const rows = await sql<CapabilityRow[]>`

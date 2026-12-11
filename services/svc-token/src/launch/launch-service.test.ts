@@ -9,11 +9,6 @@ import { parseAmount as amt } from '@intafaced/ledger-client';
 import { LaunchError } from './errors.js';
 import { LaunchService, launchSnapshotHash, ticketsFor, tierWeightFor, type CreateEventInput } from './launch-service.js';
 
-/**
- * J-more-catalogue-11: the launch catalogue, one event's rule and terms, issuer review, and the holdings snapshot.
- * PG-hard: no skip. Every figure here is TEST.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -129,7 +124,6 @@ describe('J-more-catalogue-11 launch service', () => {
     `;
   }
 
-  /** Moves draft → announced → snapshot → open at times inside each period. */
   async function toOpen(id = 'test-open-launch') {
     await launch.moveEvent({ id, to: 'announced', expectedRevision: 0, ...who, now: at(0.5) });
     await launch.moveEvent({ id, to: 'snapshot', expectedRevision: 1, ...who, now: at(1.5) });
@@ -190,7 +184,6 @@ describe('J-more-catalogue-11 launch service', () => {
     ).toBe('launch.issuer_move_invalid');
     const reviewing = await launch.setIssuer({ id: 'test-issuer', name: 'TEST Issuer', state: 'reviewing', expectedRevision: 1, ...who });
     expect(reviewing).toMatchObject({ state: 'reviewing', revision: 2 });
-    // The same move again replays: no second move row.
     expect(
       await launch.setIssuer({ id: 'test-issuer', name: 'TEST Issuer', state: 'reviewing', expectedRevision: 1, ...who }),
     ).toMatchObject({
@@ -287,7 +280,6 @@ describe('J-more-catalogue-11 launch service', () => {
     const [{ moves }] = await sql<[{ moves: number }]>`SELECT count(*)::int AS moves FROM token.launch_event_moves`;
     expect(moves).toBe(0);
     await launch.moveEvent({ id: 'test-open-launch', to: 'announced', expectedRevision: 0, ...who, now: at(0.5) });
-    // A retry of the move that landed passes the check, so it reaches the write and replays there.
     await launch.checkMove({ id: 'test-open-launch', to: 'announced', expectedRevision: 0, now: at(0.5) });
   });
 
@@ -346,7 +338,6 @@ describe('J-more-catalogue-11 launch service', () => {
     ]);
     expect(sealed.snapshot!.hash).toBe(launchSnapshotHash(rows.map((r) => ({ userId: r.user_id, basis: amt(r.basis) }))));
 
-    // A stake added after the snapshot does not change the stored basis.
     await stake(HOLDER_A, '500', at(2));
     const basis = await launch.readBasis('test-open-launch', HOLDER_A);
     expect(basis).toMatchObject({ basis: amt('120.5'), reason: null, method: 'pro_rata', perUserCap: amt('250') });
@@ -354,7 +345,6 @@ describe('J-more-catalogue-11 launch service', () => {
     expect(await launch.readBasis('test-open-launch', NOBODY)).toMatchObject({ basis: null, reason: 'no_holdings_at_snapshot' });
   });
 
-  // J-more-catalogue-14 #8: a suspension closes the issuer's open launches, each with an audited move row.
   it('suspending an issuer closes its open launches once, audited, and leaves its other launches and issuers alone', async () => {
     await onboardedIssuer();
     await onboardedIssuer('other-issuer');
@@ -376,7 +366,6 @@ describe('J-more-catalogue-11 launch service', () => {
       approverId: APPROVER,
       cause: 'issuer_suspended',
     });
-    // Not open: announced stays announced, and the issuer's state already stops it going further.
     expect(await launch.getAnyEvent('test-later-launch')).toMatchObject({ status: 'announced', revision: 1 });
     expect(await launch.getAnyEvent('other-open-launch')).toMatchObject({ status: 'open', revision: 3 });
     expect((await launch.moves('issuer', ['test-issuer'])).get('test-issuer')!.at(-1)).toMatchObject({
@@ -386,12 +375,10 @@ describe('J-more-catalogue-11 launch service', () => {
       cause: null,
     });
 
-    // A retried suspension replays: no second close, no second move row.
     expect(await launch.setIssuer(suspend)).toMatchObject({ state: 'suspended', revision: 4 });
     expect((await launch.moves('event', ['test-open-launch'])).get('test-open-launch')!).toHaveLength(4);
     expect(await launch.getAnyEvent('test-open-launch')).toMatchObject({ revision: 4 });
 
-    // A move the founders approved at the revision before the suspension is stale, never a replay of the system's close.
     const late = { id: 'test-open-launch', to: 'closed' as const, expectedRevision: 3, now: at(10) };
     expect(await refusal(launch.checkMove(late))).toBe('launch.event_stale');
     expect(await refusal(launch.moveEvent({ ...late, ...who }))).toBe('launch.event_stale');

@@ -211,7 +211,6 @@ if (!databaseUrl) {
     it('pages a long handle search with a marker, never cutting it silently, and refuses a forged marker', async () => {
       const operator = await register();
       const reader = await ctx(operator.userId, operator.sessionId, ['admin:compliance'], true);
-      // 27 matches, twelve of them signed up at the same instant, so the page break falls inside a tie.
       for (let i = 0; i < 27; i += 1) {
         const handle = `pgq${String(i).padStart(2, '0')}`;
         await db.sql`
@@ -247,7 +246,6 @@ if (!databaseUrl) {
           code: 'identity.search_cursor_invalid',
         });
       }
-      // A marker in the right shape for an instant before every match starts from the first match.
       const fromStart = await searchAccounts(db.sql, reader, { handle: 'pgq', cursor: marker('2000-01-01T00:00:00.000000Z') });
       expect(fromStart.rows[0]?.handle).toBe('pgq00');
       const pages = await db.sql<Array<{ n: string }>>`
@@ -271,8 +269,8 @@ if (!databaseUrl) {
       });
       const target = await register('zzqtarget1', 'Desk phone', TARGET_IP);
       await db.sql`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at)
-        VALUES (${target.userId}, 'basic', 'DE', 'approved', now())
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by)
+        VALUES (${target.userId}, 'basic', 'DE', 'approved', now(), ${operator.userId})
       `;
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${target.userId}`;
       const ops = createOperatorOpsRouter(db.sql);
@@ -308,7 +306,6 @@ if (!databaseUrl) {
       expect(audits.some((row) => row.query_hash === emailHash)).toBe(true);
       expect(JSON.stringify(audits)).not.toContain(target.email);
 
-      // Handles by account id: id and handle only, an unknown id left out, one audit row holding only a hash of the ids.
       const auditsBefore = await db.sql<Array<{ n: string }>>`
         SELECT count(*)::text AS n FROM operator_read_audit WHERE actor_id = ${signed.userId} AND kind = 'account_search'
       `;
@@ -470,7 +467,6 @@ if (!databaseUrl) {
       const [before] = await db.sql<Array<{ updated_at: Date }>>`
         SELECT updated_at FROM user_preferences WHERE user_id = ${a.userId} AND namespace = ${namespace}
       `;
-      // The same watch, its keys in another order, sent again at the version read.
       const again = await setPreferences(db.sql, caller, {
         namespace,
         value: [{ note: watch.note, tag: watch.tag, address: watch.address }],
@@ -485,13 +481,10 @@ if (!databaseUrl) {
       expect(
         await db.sql`SELECT 1 FROM user_preference_receipts WHERE user_id = ${a.userId} AND client_request_id = 'watch-1'`,
       ).toHaveLength(0);
-      // A client whose request id names only the version it read sends its next change under the same id: the no-op kept
-      // no receipt, so that change is written, not refused as a reused id.
       const changed = { ...watch, note: 'TEST other note' };
       expect(await setPreferences(db.sql, caller, { namespace, value: [changed], ifVersion: 1, clientRequestId: 'watch-1' })).toMatchObject(
         { outcome: 'stored', version: 2, value: [changed] },
       );
-      // An identical value sent at an old version is still a conflict: the caller's copy is stale and must rebase.
       await expect(
         setPreferences(db.sql, caller, { namespace, value: [changed], ifVersion: 1, clientRequestId: 'watch-stale' }),
       ).rejects.toMatchObject({ code: PREFERENCES_VERSION_CONFLICT, current: { version: 2, value: [changed] } });
@@ -521,7 +514,6 @@ if (!databaseUrl) {
       expect(await routerB.preferences.get({ namespace: UI_VIEW_NAMESPACE })).toMatchObject({ version: 1, value });
       const replay = await routerA.preferences.set({ namespace: UI_VIEW_NAMESPACE, value, ifVersion: 0, clientRequestId: 'ui-view:a:0' });
       expect(replay.version).toBe(1);
-      // The same request id with other contents is an idempotency conflict; a stale version is a version conflict.
       await expect(
         routerA.preferences.set({ namespace: UI_VIEW_NAMESPACE, value: { theme: 'light' }, ifVersion: 0, clientRequestId: 'ui-view:a:0' }),
       ).rejects.toMatchObject({ message: 'identity.preferences_idempotency_conflict' });
@@ -554,7 +546,6 @@ if (!databaseUrl) {
         await routerA.preferences.set({ namespace: HOME_TILES_NAMESPACE, value, ifVersion: 0, clientRequestId: 'home-tiles:a:0' }),
       ).toMatchObject({ namespace: HOME_TILES_NAMESPACE, version: 1, value, outcome: 'stored' });
       expect(await routerB.preferences.get({ namespace: HOME_TILES_NAMESPACE })).toMatchObject({ version: 1, value });
-      // The second device wrote at the version it read, which is now stale: a version conflict, and the newer layout stays.
       await expect(
         routerB.preferences.set({
           namespace: HOME_TILES_NAMESPACE,
@@ -572,7 +563,6 @@ if (!databaseUrl) {
         }),
       ).rejects.toMatchObject({ message: 'identity.preferences_value_invalid' });
       expect(await routerA.preferences.get({ namespace: HOME_TILES_NAMESPACE })).toMatchObject({ version: 1, value });
-      // The view record is a separate namespace with its own version.
       expect(await routerA.preferences.get({ namespace: UI_VIEW_NAMESPACE })).toMatchObject({ version: 0 });
       expect(await createPreferencesRouter(db.sql).createCaller(other).preferences.get({ namespace: HOME_TILES_NAMESPACE })).toMatchObject({
         version: 0,

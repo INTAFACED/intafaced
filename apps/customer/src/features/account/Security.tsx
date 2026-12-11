@@ -1,6 +1,7 @@
 // volt-room: /uc/safe
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { StaffAccessLink } from './StaffAccess';
+import { PostQuantumLink } from '../protocol';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
 import { useSession } from '../session';
@@ -29,17 +30,19 @@ import { CompromisedEntry } from './CompromisedEntry';
 import { SecurityLock } from './SecurityLock';
 import { MfaResetWaiting } from './MfaResetWaiting';
 import { TrustedDevices } from './TrustedDevices';
+import { DeviceSigningKey } from './DeviceSigningKey';
 import { securityCopy as copy } from './security-copy';
 import { refusalCopy } from '../../data/refusals';
 import {
+  actionBlocked,
   familyBlocked,
   finishSecurity,
+  finishSignOut,
   isPreEffectRefusal,
   passkeysIn,
   prepareSecurity,
   readSecurity,
   saveSecurity,
-  securityFamily,
   securityKey,
   securitySessionLock,
   stepUpKind,
@@ -49,15 +52,24 @@ import {
   type SecurityRecord,
 } from './security-guards';
 import { nativeRegistration, registrationFor, registrationPayload } from './security-webauthn';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { VerifyEmail } from './VerifyEmail';
-import { StepUpSheet } from '../money';
-import { IDENTITY_WEBAUTHN_REMOVE, IDENTITY_WEBAUTHN_REGISTER_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
-import { IDENTITY_TOTP_ENROL } from '@intafaced/contracts/identity-totp-procedures';
+import { SecurityStepUpSheet, type FactorStepUpApproval } from './SecurityStepUpSheet';
+import type { StepUpBegin } from './security-step-up';
+import {
+  IDENTITY_WEBAUTHN_REMOVE,
+  IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
+  IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
+} from '@intafaced/contracts/identity-webauthn-procedures';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { IDENTITY_AUTH_LOGOUT_ALL } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
+import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Problem = 'changed' | 'keyChanged' | 'setupChanged' | 'storage' | 'another' | 'locks' | 'unsupported' | 'cancelled' | 'ceremonyFailed';
 type Original = {
@@ -67,18 +79,15 @@ type Original = {
   credential?: Passkey;
   limit: number;
   requestId: string;
-  /** The five-minute token from "Confirm it's you" (`auth.stepUp`), for this one change only. Never persisted. */
-  bearer?: string;
+  stepUp?: FactorStepUpApproval;
 };
 type Setup = {
   original: Original;
   record: SecurityRecord;
   data: ProcedureOutput<typeof IDENTITY_TOTP_ENROL>;
   confirmed: boolean;
-  /** The confirmation's answer was lost: the authenticator may be on, so its recovery codes show, labelled as such. */
   outcomeUnknown?: boolean;
 };
-/** The recovery codes show once the authenticator is on, or may be on because the confirmation's answer was lost. */
 const recoveryCodesShown = (setup: Setup): boolean => setup.confirmed || setup.outcomeUnknown === true;
 type Response = {
   original: Original;
@@ -108,19 +117,20 @@ export function Security() {
     owner: userId,
     value: userId ? readSecurity(userId) : emptyJournal,
   }));
-  const mounted = useRef(true),
-    running = useRef(false),
+  const mounted = useMounted();
+  const running = useRef(false),
     original = useRef<Original | null>(null),
     controller = useRef<AbortController | null>(null);
   const setupHeading = useRef<HTMLHeadingElement | null>(null);
   const authenticatorHeading = useRef<HTMLHeadingElement | null>(null);
   const [codesKept, setCodesKept] = useState(false);
-  // A new or cleared setup asks again whether its codes were kept.
-  useEffect(() => setCodesKept(false), [setup]);
+  const [codesSetup, setCodesSetup] = useState(setup);
+  if (codesSetup !== setup) {
+    setCodesSetup(setup);
+    setCodesKept(false);
+  }
   const [stepUp, setStepUp] = useState<Response | null>(null);
-  /** Counts passkeys added or removed here, so the passkey names below load again. */
   const [passkeyRevision, setPasskeyRevision] = useState(0);
-  /** Counts sign-in methods changed on this page, so the checklist loads again. */
   const [methodsRevision, setMethodsRevision] = useState(0);
   const methodsChanged = () => setMethodsRevision((value) => value + 1);
   const setupFocus = useRef<{
@@ -137,7 +147,7 @@ export function Security() {
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'webauthn.list', { limit }, passkeysIn(limit), { signal })
+        ? callAs(api, IDENTITY_WEBAUTHN_LIST, { limit }, passkeysIn(limit), { signal })
         : Promise.resolve({ ok: true as const, data: [] }),
     `security-credentials:${userId}:${clientVersion.current.value}:${limit}`,
   );
@@ -146,35 +156,20 @@ export function Security() {
     setPasskeyRevision((value) => value + 1);
     methodsChanged();
   };
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === securityKey(userId) || event.key === null)) setStored({ owner: userId, value: readSecurity(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      controller.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
-    const movedFocus = (event: FocusEvent) => {
-      const waiting = setupFocus.current;
-      if (waiting?.pending && event.target !== waiting.origin && event.target !== document.body) waiting.moved = true;
-    };
-    const chosenElsewhere = () => {
-      if (setupFocus.current?.pending) setupFocus.current.moved = true;
-    };
-    document.addEventListener('focusin', movedFocus);
-    document.addEventListener('pointerdown', chosenElsewhere);
-    return () => {
-      setupFocus.current = null;
-      document.removeEventListener('focusin', movedFocus);
-      document.removeEventListener('pointerdown', chosenElsewhere);
-    };
-  }, []);
-  useEffect(() => {
+  useLifetime(() => controller.current?.abort(), userId);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === securityKey(userId) || event.key === null)) setStored({ owner: userId, value: readSecurity(userId) });
+  });
+  useEventListener<FocusEvent>(document, 'focusin', (event) => {
+    const waiting = setupFocus.current;
+    if (waiting?.pending && event.target !== waiting.origin && event.target !== document.body) waiting.moved = true;
+  });
+  useEventListener(document, 'pointerdown', () => {
+    if (setupFocus.current?.pending) setupFocus.current.moved = true;
+  });
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     setSetup(null);
     setCode('');
     setShowKey(false);
@@ -185,7 +180,7 @@ export function Security() {
     original.current = null;
     controller.current?.abort();
     if (userId) setStored({ owner: userId, value: readSecurity(userId) });
-  }, [api, userId]);
+  }
   const journal = stored.owner === userId ? stored.value : userId ? readSecurity(userId) : emptyJournal;
   const same = (intent: Original) =>
     mounted.current &&
@@ -205,23 +200,19 @@ export function Security() {
       ? setup
       : null;
   const codesShown = visibleSetup ? recoveryCodesShown(visibleSetup) : false;
-  useEffect(() => {
+  useWhenSet(visibleSetup?.record.requestId ?? null, () => {
     const waiting = setupFocus.current;
     if (!visibleSetup || waiting?.readyRequest !== visibleSetup.record.requestId || waiting.intent !== visibleSetup.original) return;
     setupFocus.current = null;
     if (!waiting.moved && same(visibleSetup.original)) setupHeading.current?.focus();
-  }, [visibleSetup?.record.requestId, api, userId]);
-  /** The call options for this change: its abort signal, and the step-up token when the person just confirmed it is them. */
-  const sending = (intent: Original, signal?: AbortSignal) => ({
-    ...(signal ? { signal } : {}),
-    ...(intent.bearer ? { bearer: intent.bearer } : {}),
   });
-  const blocked = (kind: SecurityKind) => !userId || busy || familyBlocked(journal, securityFamily(kind));
+  const sending = (_intent: Original, signal?: AbortSignal) => (signal ? { signal } : {});
+  const blocked = (kind: SecurityKind) => !userId || busy || actionBlocked(journal, kind);
   function open(kind: SecurityKind, credential?: Passkey) {
     if (!userId || blocked(kind) || running.current || !api.canWrite()) return;
     const latest = readSecurity(userId);
     setStored({ owner: userId, value: latest });
-    if (familyBlocked(latest, securityFamily(kind))) return;
+    if (actionBlocked(latest, kind)) return;
     const intent: Original = {
       owner: userId,
       client: api,
@@ -262,15 +253,13 @@ export function Security() {
     if (!same(intent)) return false;
     let guardRetained = false;
     const unconfirmed = !answer.ok && !isPreEffectRefusal(record.kind, answer);
-    if (!unconfirmed) guardRetained = !finishSecurity(record);
+    if (!unconfirmed) guardRetained = !(record.kind === 'logout' && answer.ok ? finishSignOut(record) : finishSecurity(record));
     sync(intent.owner);
     setResponse({ original: intent, record, answer, receipt, guardRetained, unconfirmed });
     if (guardRetained) setProblem('storage');
     return !guardRetained;
   }
   function settleOriginalRefusal(record: SecurityRecord, answer: ApiResult<unknown>) {
-    // A source-verified original401 may already have cleared its original token. Only this exact
-    // typed pre-effect refusal can remove its saved operation; generic401/other4xx cannot do so.
     if (isPreEffectRefusal(record.kind, answer)) finishSecurity(record);
   }
   async function coordinated(intent: Original, task: () => Promise<void>) {
@@ -296,7 +285,7 @@ export function Security() {
         }
         const latest = readSecurity(intent.owner);
         sync(intent.owner);
-        if (familyBlocked(latest, securityFamily(intent.kind))) {
+        if (actionBlocked(latest, intent.kind)) {
           if (latest.failed) setProblem('storage');
           return;
         }
@@ -328,7 +317,7 @@ export function Security() {
     const options = await callAs(
       intent.client,
       IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
-      undefined,
+      intent.stepUp ? { label: '', ...intent.stepUp } : undefined,
       registrationFor(intent.owner),
       sending(intent, abort.signal),
     );
@@ -353,16 +342,15 @@ export function Security() {
     }
     const registration = makeRecord(intent, 'register', payload.rawId);
     if (!save(intent, registration)) return;
-    const answer = await intent.client.mutate(
-      'identity',
-      'webauthn.registerVerify',
-      payload,
+    const answer = await callAs(
+      intent.client,
+      IDENTITY_WEBAUTHN_REGISTER_VERIFY,
+      intent.stepUp ? { ...payload, label: '', ...intent.stepUp } : payload,
       passkeyRegisteredSchema.refine((value) => value.credentialId === payload!.rawId),
       sending(intent, abort.signal),
     );
     if (!same(intent)) {
       settleOriginalRefusal(registration, answer);
-      // The passkey is stored even if this page moved on; the lists and the checklist still follow it.
       if (answer.ok && mounted.current) passkeysChanged();
       return;
     }
@@ -373,7 +361,7 @@ export function Security() {
     if (!intent.credential) return;
     const abort = new AbortController();
     controller.current = abort;
-    const fresh = await intent.client.query('identity', 'webauthn.list', { limit: intent.limit }, passkeysIn(intent.limit), {
+    const fresh = await callAs(intent.client, IDENTITY_WEBAUTHN_LIST, { limit: intent.limit }, passkeysIn(intent.limit), {
       signal: abort.signal,
     });
     if (!same(intent)) {
@@ -393,7 +381,7 @@ export function Security() {
     if (!save(intent, record)) return;
     const answer = await intent.client.call(
       IDENTITY_WEBAUTHN_REMOVE,
-      { credentialId: intent.credential.credentialId },
+      { credentialId: intent.credential.credentialId, ...intent.stepUp },
       sending(intent, abort.signal),
     );
     if (!same(intent)) {
@@ -410,7 +398,7 @@ export function Security() {
     setSetup(null);
     setCode('');
     setShowKey(false);
-    const answer = await intent.client.call(IDENTITY_TOTP_ENROL, undefined, sending(intent));
+    const answer = await intent.client.call(IDENTITY_TOTP_ENROL, intent.stepUp ?? undefined, sending(intent));
     if (!same(intent)) {
       settleOriginalRefusal(record, answer);
       return;
@@ -427,8 +415,6 @@ export function Security() {
     const prepared = { ...record, state: 'prepared' as const };
     sync(intent.owner);
     if (setupFocus.current?.intent === intent) setupFocus.current.readyRequest = prepared.requestId;
-    // A setup started after "Confirm it is you" keeps that token for its own confirmation only: the factor gate checks
-    // the confirmation too. It stays in memory with this setup and expires in five minutes.
     setSetup({ original: intent, record: prepared, data: answer.data, confirmed: false });
     setResponse(null);
   }
@@ -450,19 +436,16 @@ export function Security() {
       }
       const record = makeRecord(intent, 'confirm', undefined, prepared.record.requestId);
       if (!save(intent, record)) return;
-      const answer = await intent.client.mutate(
-        'identity',
-        'totp.confirm',
-        { secret: prepared.data.secret, code: entered },
+      const answer = await callAs(
+        intent.client,
+        IDENTITY_TOTP_CONFIRM,
+        { secret: prepared.data.secret, code: entered, ...intent.stepUp },
         totpConfirmedSchema,
-        // A wrong code is this form's answer, not the end of the sign-in.
         { ...sending(intent), keepSessionFor: ['auth.mfa_invalid'] },
       );
       if (!same(intent)) {
         settleOriginalRefusal(record, answer);
-        // An uncertain answer may also mean it is on: the checklist re-reads either way.
         if ((answer.ok || answer.reason === 'uncertain') && mounted.current) methodsChanged();
-        // The authenticator is on; while it is still this person on this client, the recovery codes must still show.
         if (answer.ok && sameActor(intent)) setSetup({ ...prepared, confirmed: true });
         else if (!answer.ok && answer.reason === 'uncertain' && sameActor(intent)) setSetup({ ...prepared, outcomeUnknown: true });
         return;
@@ -474,7 +457,6 @@ export function Security() {
         setSetup({ ...prepared, confirmed: true });
         methodsChanged();
       } else if (answer.reason === 'uncertain') {
-        // Identity may have turned the authenticator on before the answer was lost; these codes would be its only copy.
         setSetup({ ...prepared, outcomeUnknown: true });
         methodsChanged();
       }
@@ -483,7 +465,6 @@ export function Security() {
   async function logoutAll(intent: Original) {
     const record = makeRecord(intent, 'logout');
     if (!save(intent, record)) return;
-    // The owner lock excludes a held child write. Remount also cancels any old child review before dispatch.
     flushSync(() => setSeatVersion((value) => value + 1));
     if (!same(intent)) return;
     const answer = await intent.client.call(IDENTITY_AUTH_LOGOUT_ALL, undefined);
@@ -497,12 +478,9 @@ export function Security() {
       setCode('');
       setShowKey(false);
       clear();
-      // Every session ended, this one included: the sign-in page opens (journey J-identity-06 #3).
-      // It replaces this entry, so Back does not return to a signed-out room; sign-in brings the person back here.
       navigate(`/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`, true);
     }
   }
-  /** The person saved the recovery codes: the codes, the setup key and the setup's journal row leave for good. */
   function codesSaved() {
     const saved = visibleSetup;
     if (!saved || !recoveryCodesShown(saved) || !codesKept) return;
@@ -523,20 +501,39 @@ export function Security() {
           ? startSetup(intent)
           : logoutAll(intent);
   }
-  /**
-   * Sends the change the factor gate refused once more, with the step-up token as that call's own bearer. The token is
-   * never persisted; it stays in memory with this one intent (and a setup it starts, for that setup's confirmation), and
-   * a later change asks again. The change's own answer
-   * shows on the page, as any other answer does. A refused authenticator confirmation is not resent: its code has likely
-   * expired, so that refusal offers signing in again instead.
-   */
-  async function afterStepUp(refused: Response, token: string): Promise<ApiResult<null>> {
+  function stepUpRequestFor(refused: Response, clientRequestId: string): StepUpBegin {
+    const kind = stepUpKind(refused.record?.kind);
+    if (kind === 'remove') {
+      const credentialId = refused.original.credential?.credentialId ?? '';
+      return {
+        scope: 'identity.step_up.passkey_remove',
+        purpose: 'account.passkey.remove',
+        target: credentialId,
+        fields: { credentialId, clientRequestId },
+      };
+    }
+    if (kind === 'setup') {
+      return {
+        scope: 'identity.step_up.totp_add',
+        purpose: 'account.totp.add',
+        target: clientRequestId,
+        fields: { clientRequestId },
+      };
+    }
+    return {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: clientRequestId,
+      fields: { label: '', clientRequestId },
+    };
+  }
+  async function afterStepUp(refused: Response, approval: FactorStepUpApproval): Promise<ApiResult<null>> {
     const kind = stepUpKind(refused.record?.kind);
     if (!kind || !userId || running.current || !sameActor(refused.original)) {
       return { ok: false, reason: 'invalid_response', message: t('stepUpChanged') };
     }
     setStepUp(null);
-    const intent: Original = { ...refused.original, kind, requestId: crypto.randomUUID(), bearer: token };
+    const intent: Original = { ...refused.original, kind, requestId: crypto.randomUUID(), stepUp: approval };
     original.current = intent;
     await coordinated(intent, () => dispatch(intent));
     return { ok: true, data: null };
@@ -547,15 +544,18 @@ export function Security() {
     if (setupFocus.current?.intent === intent) setupFocus.current.pending = true;
     void coordinated(intent, () => dispatch(intent));
   }
-  function references(owner: string, request?: string, credential?: string) {
+  function references(owner: string | undefined, request?: string, credential?: string) {
+    if (!owner && !request && !credential) return null;
     return (
       <dl className="lt-kv">
-        <div>
-          <dt>
-            <Copy k="owner" />
-          </dt>
-          <dd lang="zxx">{owner}</dd>
-        </div>
+        {owner && (
+          <div>
+            <dt>
+              <Copy k="owner" />
+            </dt>
+            <dd lang="zxx">{owner}</dd>
+          </div>
+        )}
         {credential && (
           <div>
             <dt>
@@ -594,6 +594,7 @@ export function Security() {
             <VerifyEmail />
             <SecurityChecklist revision={methodsRevision} />
             <MfaResetWaiting />
+            <PostQuantumLink />
             {uncertainty.map((record) => {
               const preparation = record.kind === 'options' || record.kind === 'setup';
               const retained = currentResponse?.guardRetained && currentResponse.record?.requestId === record.requestId;
@@ -622,7 +623,9 @@ export function Security() {
                             ? 'optionsBoundary'
                             : record.kind === 'setup'
                               ? 'setupBoundary'
-                              : 'unknownBody'
+                              : record.kind === 'logout'
+                                ? 'logoutUnknownBody'
+                                : 'unknownBody'
                       }
                     />
                   </p>
@@ -643,7 +646,6 @@ export function Security() {
                 <Copy k={journal.failed ? 'storage' : problem!} />
               </p>
             )}
-            {/* No wrapper: each part is its own card in the settings template (issue 10307). */}
             <section data-testid="security__passkeys" id="security-passkeys" aria-label={t('passkeys')}>
               <div className="lt-toolbar">
                 <h2>
@@ -786,8 +788,6 @@ export function Security() {
                     </p>
                   )}
                   {codesShown && (
-                    // Shown once, after the authenticator works. "I saved them" drops the codes and the setup key from
-                    // this page; nothing here is ever written to storage.
                     <div data-testid="security__recovery" data-security-sensitive="true">
                       <h3>
                         <Copy k="recoveryTitle" />
@@ -832,13 +832,13 @@ export function Security() {
             <CompromiseDeviceReview />
             <SessionLimits />
             <TrustedDevices onChanged={() => setSeatVersion((value) => value + 1)} />
+            <DeviceSigningKey />
             <PasskeyNames revision={passkeyRevision} />
             <SigninMethods revision={passkeyRevision} onChanged={methodsChanged} />
             <AntiPhishing />
             <Authenticator
               onChanged={(change) => {
                 methodsChanged();
-                // A replace ended the other sessions: the sessions list below reads them again.
                 if (change?.sessionsEnded) setSeatVersion((value) => value + 1);
               }}
             />
@@ -886,11 +886,9 @@ export function Security() {
                 )
               ) : (
                 <div lang="und">
-                  {currentResponse.answer.code === 'auth.mfa_required' &&
+                  {(currentResponse.answer.code === 'identity.step_up_required' || currentResponse.answer.code === 'auth.mfa_required') &&
                   currentResponse.record &&
                   isPreEffectRefusal(currentResponse.record.kind, currentResponse.answer) ? (
-                    // The factor gate refused before any change: this session has not passed a second factor. Confirming it is
-                    // them here sends the same change once more; signing in again with the code or a passkey also works.
                     <div data-testid="failure" className="lt-refusal" role="status">
                       <h3 className="lt-refusal-title">{secondFactor.title}</h3>
                       {stepUpKind(currentResponse.record?.kind) ? (
@@ -912,17 +910,15 @@ export function Security() {
                       result={currentResponse.unconfirmed ? { ...currentResponse.answer, reason: 'uncertain' } : currentResponse.answer}
                     />
                   )}
-                  {currentResponse.answer.code && (
-                    <p data-testid="security__ref" className="lt-ref" lang="zxx">
-                      {currentResponse.answer.code}
-                    </p>
-                  )}
+                  {currentResponse.answer.code && <RefusalReference code={currentResponse.answer.code} />}
                 </div>
               ))}
             {stepUp && sameActor(stepUp.original) && (
-              <StepUpSheet
+              <SecurityStepUpSheet
                 why={t('stepUpWhy')}
-                run={(token) => afterStepUp(stepUp, token)}
+                requestId={stepUp.original.requestId}
+                buildRequest={(id) => stepUpRequestFor(stepUp, id)}
+                run={(approval) => afterStepUp(stepUp, approval)}
                 onDone={() => setStepUp(null)}
                 onCancel={() => setStepUp(null)}
               />
@@ -961,7 +957,7 @@ export function Security() {
                       }
                     />
                   </p>
-                  {references(review.owner, undefined, review.credential?.credentialId)}
+                  {references(undefined, undefined, review.credential?.credentialId)}
                   <Button tone="primary" disabled={blocked(review.kind)} onClick={confirmReview}>
                     <Copy
                       k={

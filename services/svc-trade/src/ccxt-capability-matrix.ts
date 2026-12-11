@@ -1,92 +1,37 @@
-/**
- * trade.ccxt-api — bot-ready capability matrix + refuse surface.
- *
- * Promise (D26-P1-T5 / paste-w10 L02 A1 / TRACKER `trade.ccxt-api`):
- * a bot (or integrator) can read, in one module, which CCXT REST surfaces
- * this venue serves, which are mounted only to refuse, and the exact
- * HTTP status + codes of every refuse arm — without treating a Fastify 404
- * as "wrong URL" or a silent 200 as "leverage set".
- *
- * Contract routes live in `@intafaced/exchange-contract` `REST_ROUTES`.
- * This matrix is the **implementation inventory** in svc-trade: claim ≡ wire.
- * Tests fail when a matrix row drifts from the mounted route or refuse arm.
- *
- * Extensions beyond REST_ROUTES (capabilities, position open/close, margin-call,
- * ADL disclosure doors) are inventoried here so post-MVP futures doors stay
- * discoverable — not "route exists only in private-rest comments".
- *
- * Never invents mids/rates. Live margin-mode stays refuse; isolated re-leverage
- * is supported within the sealed 10× cap.
- */
-
 import { REST_ROUTES, type RestRouteName } from '@intafaced/exchange-contract';
 
-/** How the route behaves for a correct, authorized call. */
 export type CcxtCapabilityKind =
-  /** Happy path can return 200 when deps/data allow. */
   | 'supported'
-  /** Always answers with an explicit refuse (never silent success / bare 404). */
   | 'refuse'
-  /**
-   * Happy path when data exists; otherwise an explicit refuse arm
-   * (e.g. funding rate only when published — never invent "0").
-   */
   | 'conditional';
 
-/**
- * Wire shape of the refuse body.
- * - `ccxt` → `{ code, message, intafacedCode }` (CCXT error taxonomy)
- * - `domain` → `{ error, message }` (trade domain refuse; used on price fields)
- */
 export type CcxtRefuseWireShape = 'ccxt' | 'domain';
 
-/**
- * One named refuse arm a bot must branch on.
- * ids are stable — do not rename without a product note.
- */
 export type CcxtRefuseArm = {
   readonly id: string;
-  /** REST_ROUTES name, or extension name (openPosition / closePosition). */
   readonly routeName: string;
   readonly method: string;
   readonly path: string;
   readonly httpStatus: 400 | 403 | 501 | 503;
-  /**
-   * CCXT `code` when wireShape is `ccxt`; for domain refuses, the stable
-   * vocabulary class bots should treat as client error (not retried as venue).
-   */
   readonly ccxtCode: string;
-  /** Intafaced / domain code on the wire. */
   readonly intafacedCode: string;
   readonly wireShape: CcxtRefuseWireShape;
-  /** When this arm fires — plain language for bots and humans. */
   readonly when: string;
 };
 
 export type CcxtCapabilityRow = {
-  /** REST_ROUTES key, or extension (`openPosition` / `closePosition`). */
   readonly name: string;
   readonly method: string;
   readonly path: string;
   readonly auth: 'public' | 'private';
   readonly scope: string | null;
   readonly kind: CcxtCapabilityKind;
-  /** Refuse-arm ids that can fire on this path (may be empty for pure supported). */
   readonly refuseArmIds: readonly string[];
   readonly notes: string;
 };
 
-/**
- * Price fields a caller may not send on position open/close.
- * Must match `PRICE_FIELDS` in private-rest.ts — pin test enforces.
- */
-export const CALLER_REFUSED_PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
+const CALLER_REFUSED_PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
 
-/**
- * Explicit refuse arms (done bar: setMarginMode, funding-rate when unsupported,
- * caller price on close). setLeverage is supported; 400 arms below are the
- * live-path refuses, not a blanket 501.
- */
 export const CCXT_REFUSE_ARMS: readonly CcxtRefuseArm[] = [
   {
     id: 'setLeverageTooHigh',
@@ -315,12 +260,7 @@ function route(name: RestRouteName, kind: CcxtCapabilityKind, refuseArmIds: read
   };
 }
 
-/**
- * Full capability matrix: every REST_ROUTES entry + position/preview
- * extensions that own refuse arms or private discovery on the private surface.
- */
 export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
-  // ── Public meta (beyond REST_ROUTES — bots discover without probing) ──────
   {
     name: 'fetchCapabilities',
     method: 'GET',
@@ -343,7 +283,6 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
     notes: 'Per listed futures market: order types, time in force and flags with available or refused plus the typed code (D-orders-01)',
   },
 
-  // ── Public (REST_ROUTES) ──────────────────────────────────────────────────
   route('fetchMarkets', 'supported', [], 'List listings; paper + schedule flags on wire'),
   route('fetchTicker', 'supported', [], 'BBO + last from book/tape; matching 404 is trade.no_book; never invents 24h stats'),
   route('fetchTickers', 'supported', [], 'All-market ticker map; no-book and hop-down omitted, not empty BBO; 200 empty ladder stays'),
@@ -357,7 +296,6 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
     'Spot always refuse; futures only when a rate is published — never invent 0',
   ),
 
-  // ── Private (REST_ROUTES) ─────────────────────────────────────────────────
   route('fetchTradingFees', 'supported', [], 'Per-market maker/taker fee rates'),
   route('fetchBalance', 'supported', [], 'Ledger balances for principal'),
   route(
@@ -381,7 +319,6 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
   ),
   route('setMarginMode', 'refuse', refuseIds('setMarginMode'), 'Mounted 501 NotSupported — isolated-at-open only'),
 
-  // ── Extensions beyond REST_ROUTES (positions + ADL disclosure doors)
   {
     name: 'openPosition',
     method: 'POST',
@@ -608,72 +545,10 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
   },
 ] as const;
 
-/** Lookup refuse arm by stable id. */
 export function refuseArmById(id: string): CcxtRefuseArm | undefined {
   return CCXT_REFUSE_ARMS.find((a) => a.id === id);
 }
 
-/** All matrix rows that are pure refuse mounts. */
-export function refuseOnlyRoutes(): readonly CcxtCapabilityRow[] {
-  return CCXT_CAPABILITY_MATRIX.filter((r) => r.kind === 'refuse');
-}
-
-/** REST_ROUTES names claimed by the matrix (excludes open/close extensions). */
-export function matrixRestRouteNames(): readonly string[] {
-  return CCXT_CAPABILITY_MATRIX.filter((r) => r.name in REST_ROUTES).map((r) => r.name);
-}
-
-/** Every refuse arm id referenced by the matrix exists in CCXT_REFUSE_ARMS. */
-export function danglingRefuseArmIds(): readonly string[] {
-  const known = new Set(CCXT_REFUSE_ARMS.map((a) => a.id));
-  const dangling: string[] = [];
-  for (const row of CCXT_CAPABILITY_MATRIX) {
-    for (const id of row.refuseArmIds) {
-      if (!known.has(id)) dangling.push(`${row.name}:${id}`);
-    }
-  }
-  return dangling;
-}
-
-/** Refuse arms that no matrix row points at (orphan inventory). */
-export function orphanRefuseArmIds(): readonly string[] {
-  const used = new Set(CCXT_CAPABILITY_MATRIX.flatMap((r) => [...r.refuseArmIds]));
-  return CCXT_REFUSE_ARMS.filter((a) => !used.has(a.id)).map((a) => a.id);
-}
-
-/**
- * Live margin-mode change — always refuse. Isolated re-leverage is supported.
- */
-export const CCXT_LEVERAGE_REFUSE_IDS = ['setMarginMode'] as const;
+const CCXT_LEVERAGE_REFUSE_IDS = ['setMarginMode'] as const;
 
 export type CcxtLeverageRefuseId = (typeof CCXT_LEVERAGE_REFUSE_IDS)[number];
-
-/**
- * Drift strings if setMarginMode is claimed as a happy path
- * (supported/conditional) or anything other than 501 NotSupported.
- * Empty = pin holds.
- */
-export function leverageRefuseDrift(): readonly string[] {
-  const drift: string[] = [];
-  for (const id of CCXT_LEVERAGE_REFUSE_IDS) {
-    const arm = refuseArmById(id);
-    if (!arm) {
-      drift.push(`${id}: missing refuse arm`);
-      continue;
-    }
-    if (arm.httpStatus !== 501) drift.push(`${id}: httpStatus ${arm.httpStatus} (want 501)`);
-    if (arm.ccxtCode !== 'NotSupported') drift.push(`${id}: ccxtCode ${arm.ccxtCode} (want NotSupported)`);
-    const row = CCXT_CAPABILITY_MATRIX.find((r) => r.name === id);
-    if (!row) {
-      drift.push(`${id}: missing matrix row`);
-      continue;
-    }
-    if (row.kind !== 'refuse') {
-      drift.push(`${id}: kind ${row.kind} (must be refuse — never a 200 happy path)`);
-    }
-    if (!row.refuseArmIds.includes(id)) {
-      drift.push(`${id}: matrix row does not reference its refuse arm`);
-    }
-  }
-  return drift;
-}

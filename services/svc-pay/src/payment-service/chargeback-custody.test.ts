@@ -11,15 +11,11 @@ import {
 } from '@intafaced/ledger-client';
 import type { PayServiceInternal, PaymentCustody, PaymentRow } from '../payment-service.js';
 import { RailRegistry } from '../rails/registry.js';
+import { payLedgerOver } from '../ledger-client.js';
 import { bookDisputeResolution, chargebackLedgerRefusal, openChargeback, postChargebackOpenOrRefuse } from './chargebacks.js';
 import { toPayment } from './internal.js';
 import { getPayment } from './payment-reads.js';
 
-/**
- * At launch our book holds only our own money: a payment paid to the business's own wallet or held by the partner never entered our
- * book. A dispute on it debits nothing: clearing is pooled per business, so a debit would take other payments' money.
- * TEST ids and TEST amounts.
- */
 const merchantId = '00000000-0000-4000-8000-000000000010';
 const userId = '00000000-0000-4000-8000-000000000011';
 const paymentId = '00000000-0000-4000-8000-000000000020';
@@ -27,7 +23,6 @@ const amount = parseAmount('100');
 
 async function harness(custody: PaymentCustody) {
   const ledger = new MemoryLedger();
-  // Another payment, in our custody, captured into the same pooled clearing: the money a wrong debit would take.
   await ledger.post(
     recipes.paymentCapture({
       paymentId: '00000000-0000-4000-8000-000000000099',
@@ -59,10 +54,10 @@ async function harness(custody: PaymentCustody) {
   };
   const svc: PayServiceInternal = partial<PayServiceInternal>({
     sql: fakeSql([paymentRow]),
-    ledger,
+    ledger: payLedgerOver(ledger),
     rails: new RailRegistry([]),
     getPayment: (id: string) => getPayment(svc, id),
-    view: async (_q: unknown, row: PaymentRow) => ({ ...toPayment(row), capturedAmount: amount, refundedAmount: 0n }),
+    view: async (_q: unknown, row: PaymentRow) => ({ ...toPayment(row), capturedAmount: amount, refundedAmount: 0n, customerRef: null }),
     getMerchant: async () => ({
       id: merchantId,
       userId,

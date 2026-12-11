@@ -52,12 +52,6 @@ function Refused({ failure, retry }: { failure: Failed; retry: () => void }) {
   );
 }
 
-/**
- * `/bank/earn/pool?id=<pool>` (BK-earn-02, BK-earn-05, J-bank-08 #1 and #2): one pool's published terms, how its rate
- * has changed, and the person's savings in it with the rate in force when each was opened, each saving's payout
- * schedule and, on a fixed term, its lock date and auto-renew choice (BK-earn-03, J-bank-08 #4 and #5). Every line is the bank's
- * answer (`earn.pool`, `earn.rateHistory`, `earn.positions`); a blank owner table reads "not set".
- */
 export function EarnPool({ poolId, open }: { poolId: string | null; open: Open }) {
   const { t } = earnPoolCopy.useCopy();
   if (!poolId) {
@@ -144,10 +138,6 @@ function PoolBody({ poolId, open }: { poolId: string; open: Open }) {
   );
 }
 
-/**
- * The owner's staking risk wording (BK-earn-04, J-bank-08 #6), as the bank publishes it. Unpublished says so and never
- * reads as "no risk"; the line under it is what the bank's own records already make true of every staking-style pool.
- */
 function RiskDisclosure() {
   const { t } = earnPoolCopy.useCopy();
   const wording = useBankRecord(BANK_EARN_RISK_DISCLOSURE, undefined);
@@ -178,7 +168,6 @@ function RiskDisclosure() {
   );
 }
 
-/** The recorded rates as a step chart and a dated table. Before the first record there is nothing to draw, and it says so. */
 function RateHistory({ history }: { history: History }) {
   const { t } = earnPoolCopy.useCopy();
   if (history.changes.length === 0) {
@@ -228,7 +217,6 @@ function RateHistory({ history }: { history: History }) {
               <td>{day(change.effectiveAt)}</td>
               <td>{bps(change.rateBps)}</td>
               <td>
-                {/* Only the first record has no reason: every approved change carries one. */}
                 {change.reason ?? t('historyOpened')}
               </td>
             </tr>
@@ -239,7 +227,6 @@ function RateHistory({ history }: { history: History }) {
   );
 }
 
-/** The person's savings in this pool, each with the rate the bank's record shows in force when it was opened. */
 function Yours({ pool, positions, open }: { pool: Pool; positions: Position[]; open: Open }) {
   const { t } = earnPoolCopy.useCopy();
   if (!positions.length) return <p className="lt-hint">{t('yoursNone')}</p>;

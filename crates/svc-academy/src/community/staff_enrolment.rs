@@ -1,14 +1,3 @@
-//! J-academy-15: staff enrol people in bulk, invite an address, write to a course, and export learners by tag
-//! (`learners/staff-enrolment.ts`).
-//!
-//! A staff enrolment goes past a full course, a closed window and a hidden or unpublished course, and records what it
-//! went past (`staff_enrolment_events`, keyed `enrol:<course>:<learner>:<n>`). A bulk upload answers each address and is
-//! keyed by its course and addresses. An invitation keeps only a hash of the address and a masked form. A course email is
-//! written first with every recipient's state; there is no email provider, so it stays refused `vendor.email`. A
-//! learner export is a task run in the background and kept until the owner's retention ends. No money moves.
-//!
-//! Refusals are the `StaffEnrolmentError` family's (`staffEnrolmentRefusals`): `<code>: <message>` with the code as cause.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
@@ -27,7 +16,6 @@ const BAD_REQUEST: &str = "BAD_REQUEST";
 const NOT_FOUND: &str = "NOT_FOUND";
 const PRECONDITION_FAILED: &str = "PRECONDITION_FAILED";
 
-/// `staffEnrolmentRefusals`: each code's status.
 fn status_of(code: &str) -> &'static str {
     match code {
         "academy.course_not_found"
@@ -46,7 +34,6 @@ fn status_of(code: &str) -> &'static str {
     }
 }
 
-/// `refuse(code, message)`.
 pub fn refuse(code: &str, message: &str) -> Refusal {
     family(status_of(code), code, message)
 }
@@ -55,7 +42,6 @@ fn setting(value: Option<i64>, code: &str) -> Result<i64, Refusal> {
     require_setting(value, status_of(code), code)
 }
 
-/// The owner's values this desk reads.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Limits {
     pub bulk_enrol_rows: Option<i64>,
@@ -64,7 +50,6 @@ pub struct Limits {
     pub export_rows: Option<i64>,
 }
 
-/// The JavaScript `\s` set.
 fn js_space(c: char) -> bool {
     matches!(
         c,
@@ -79,12 +64,10 @@ fn js_space(c: char) -> bool {
     )
 }
 
-/// Lower-case trimmed, so one person's address is one key however it was typed.
 pub fn normalise_address(address: &str) -> String {
     js_trim(address).to_lowercase()
 }
 
-/// `address.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)`.
 pub fn is_address(address: &str) -> bool {
     if address.encode_utf16().count() > 254 || address.chars().any(js_space) {
         return false;
@@ -93,14 +76,12 @@ pub fn is_address(address: &str) -> bool {
     let (Some(name), Some(domain), None) = (parts.next(), parts.next(), parts.next()) else {
         return false;
     };
-    // `[^\s@]+\.[^\s@]+`: some dot with something on each side.
     !name.is_empty()
         && domain
             .char_indices()
             .any(|(i, c)| c == '.' && i > 0 && i + 1 < domain.len())
 }
 
-/// The first letter of the name and the whole domain.
 pub fn mask_address(address: &str) -> String {
     let mut parts = address.split('@');
     let name = parts.next().unwrap_or("");
@@ -138,7 +119,6 @@ fn event_of(r: &Row) -> Result<Json, Refusal> {
     ]))
 }
 
-/// A course's seat cap, enrolment window and visibility (`CourseTerms`); no row is no cap, no window, published.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Terms {
     pub seat_cap: Option<i64>,
@@ -147,7 +127,6 @@ pub struct Terms {
     pub visibility: String,
 }
 
-/// `CourseTermsStore.read(path)`, authoring's read, with its times as instants.
 fn read_terms<C: GenericClient>(db: &mut C, path: &str) -> Result<Terms, Refusal> {
     let t = crate::authoring::terms::read(db, path)?;
     Ok(Terms {
@@ -158,12 +137,10 @@ fn read_terms<C: GenericClient>(db: &mut C, path: &str) -> Result<Terms, Refusal
     })
 }
 
-/// `PROGRAMME_CATALOG`'s prerequisites (`curriculum/programmes.ts`): every course has none today.
 fn prerequisites(_path: &str) -> &'static [&'static str] {
     &[]
 }
 
-/// Every reason the course is closed to a learner enrolling themselves now: what a staff enrolment goes past.
 pub fn closed_reasons(terms: &Terms, taken: i64, now: Instant) -> Vec<String> {
     let mut out = Vec::new();
     if terms.visibility != "published" {
@@ -180,7 +157,6 @@ pub fn closed_reasons(terms: &Terms, taken: i64, now: Instant) -> Vec<String> {
     out
 }
 
-/// One learner enrolled by staff, past whatever closes the course to them, with the reason.
 pub fn enrol(
     pool: &Db<'_>,
     path: &str,
@@ -215,7 +191,6 @@ pub fn enrol(
         read_terms(db, path)
     })?;
     begin(pool.get()?, |tx| {
-        // The same lock as a learner's own enrolment under a cap, so the seat count and this enrolment agree.
         exec(
             tx,
             "SELECT pg_advisory_xact_lock(hashtext($1::text))",
@@ -271,7 +246,6 @@ pub fn enrol(
     })
 }
 
-/// The newest staff enrolments, of one course or all, with what each went past and why.
 pub fn events(
     pool: &Db<'_>,
     path: Option<&str>,
@@ -296,7 +270,6 @@ pub fn events(
     })
 }
 
-/// One address of a bulk upload, as the console resolved it.
 #[derive(Debug, Clone)]
 pub struct UploadRow {
     pub address: String,
@@ -329,7 +302,6 @@ fn bulk_row(r: &BulkRow) -> Json {
     )
 }
 
-/// A stored row read back from jsonb, re-emitted in the schema's key order.
 fn stored_row(v: &Json) -> Json {
     let field = |k: &str| v.get(k).cloned().unwrap_or(Json::Null);
     bulk_row_json(
@@ -378,7 +350,6 @@ fn upload_json(key: String, path: String, rows: Json, replayed: bool, at: Instan
     ])
 }
 
-/// The upload's key: its course and the SHA-256 of its normalised addresses, sorted as JavaScript sorts, joined by `\n`.
 pub fn upload_key(path: &str, addresses: &[String]) -> String {
     let mut sorted: Vec<&String> = addresses.iter().collect();
     sorted.sort_by(|a, b| js_cmp(a, b));
@@ -390,7 +361,6 @@ pub fn upload_key(path: &str, addresses: &[String]) -> String {
     format!("bulkenrol:{path}:{}", sha256_hex(&joined))
 }
 
-/// A bulk upload: each address enrolled, already enrolled, or listed with its refusal. No mail is sent.
 pub fn bulk_enrol(
     pool: &Db<'_>,
     limits: &Limits,
@@ -505,7 +475,6 @@ fn invite_fields(r: &Row) -> Result<Vec<(String, Json)>, Refusal> {
     ])
 }
 
-/// An address invited to a course, once per course and address; the mail step needs an email provider.
 pub fn invite(
     pool: &Db<'_>,
     path: &str,
@@ -577,7 +546,6 @@ fn emails_json(path: &str, on: bool) -> Json {
     Json::obj([("path", Json::str(path)), ("on", Json::Bool(on))])
 }
 
-/// A learner's own course email switch.
 pub fn set_course_emails(
     pool: &Db<'_>,
     user_id: &str,
@@ -688,8 +656,6 @@ fn with_replayed(mut fields: Vec<(String, Json)>, replayed: bool) -> Json {
     Json::Object(fields)
 }
 
-/// A course email to the course's learners: written first with every recipient's state; the send is refused
-/// `vendor.email` and nobody is marked sent. A retry with the same key answers the stored email.
 #[expect(
     clippy::too_many_arguments,
     reason = "the TypeScript method takes these as one input object; each is a named field of it"
@@ -772,7 +738,6 @@ pub fn send_bulk_email(
         )?;
         Ok(Some(id))
     })?;
-    // Sending is the mail path's: this build has no email provider, so the email stays refused and nobody is sent.
     let stored =
         with_client(pool.get()?, |db| email_by_key(db, key))?.ok_or_else(|| undefined("id"))?;
     Ok(with_replayed(stored, made.is_none()))
@@ -846,8 +811,6 @@ fn task_fields(r: &Row, now: Instant) -> Result<Vec<(String, Json)>, Refusal> {
     ])
 }
 
-/// A learner export filtered by tag, requested once per press of Request; it runs in the background through
-/// `schedule`, which is handed the task's id.
 pub fn request_learner_export(
     pool: &Db<'_>,
     limits: &Limits,
@@ -901,10 +864,8 @@ pub fn request_learner_export(
     Ok(Json::Object(fields))
 }
 
-/// One learner of an export: their id, open courses and tags.
 pub type Learner = (String, Vec<String>, Vec<String>);
 
-/// The learners carrying `tag` (or everyone), with their courses and tags, at most `limit`.
 fn tagged_learners<C: GenericClient>(
     db: &mut C,
     tag: Option<&str>,
@@ -958,7 +919,6 @@ fn tagged_learners<C: GenericClient>(
     Ok(out)
 }
 
-/// The export's CSV: a title line, a header and one line per learner, joined by `\n`.
 pub fn export_csv(tag: Option<&str>, finished_at: Instant, learners: &[Learner]) -> String {
     let line = |cells: &[String]| {
         cells
@@ -986,8 +946,6 @@ pub fn export_csv(tag: Option<&str>, finished_at: Instant, learners: &[Learner])
     lines.join("\n")
 }
 
-/// Runs one queued export: only the learners carrying the tag, with its finish time and the CSV's SHA-256. A failure
-/// is written on the task.
 pub fn run_export(pool: &Pool, id: &str) -> Result<(), Refusal> {
     with_client(pool, |db| {
         let task = first(
@@ -1062,7 +1020,6 @@ pub fn reports(pool: &Db<'_>, limit: i64, now: Instant) -> Result<Json, Refusal>
     })
 }
 
-/// A finished export's CSV, exactly as it was made; an unfinished or expired one refuses by name.
 pub fn report_file(pool: &Db<'_>, id: &str, now: Instant) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let row = first(

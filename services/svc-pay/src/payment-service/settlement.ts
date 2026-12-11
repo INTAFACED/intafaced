@@ -1,89 +1,55 @@
-/**
- * Settlement windows: post a pending settlement, prepare and release it, affiliate notices, rail outcomes.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
 import { FRESH, type GuardReplay } from '../seams/guards.js';
 import { noteAutoTripAccountError } from '../halts/autotrip-log.js';
 import { isRailHealthFailureCode } from '../halts/rail-health.js';
 import { payoutRailSourceKey, targetKey } from '../halts/store.js';
 import type { PayHaltTarget } from '../halts/types.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction } from '@intafaced/db';
-import { formatAmount, mulBps, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { classifySettlementTx, legacyPostMatchesFrozen } from '../settlement-book.js';
 import { merchantKybMoneyGateRefusal } from '../merchant-kyb-money-gate.js';
 import { withMoneySpan } from '../tracing.js';
-import { affiliateLegAfterPaySettlement, fireAffiliateAccrue } from '../affiliate-accrue.js';
+import { affiliateLegAfterPaySettlement, type AffiliatePayFeeLeg } from '../affiliate-accrue.js';
 import { fireAffiliatePayout } from '../affiliate-payout.js';
 import type { MerchantRecord, PayServiceInternal, SettlementRecord, SettlementRow, SettlementStatus } from '../payment-service.js';
+import { hasBookedClearingChargeback } from './chargebacks.js';
 import { fundsHeldOf, heldClearingOf } from './funds.js';
 import { PayError, appendEvent, lockPayment, publishedDefaultFeeBps, toSettlement, totalsFor, windowBounds } from './internal.js';
 import { moveSettlement } from './settlement-status.js';
 
-// ── Settlement (§6.1) ──────────────────────────────────────────────────────
-
-/**
- * Settle a window: merchant net posts to their ledger account — "the same
- * balance graph they trade and spend from — the doc's promise, kept".
- *
- * Two phases, because the alternative silently loses money:
- *
- *   1. Freeze. The payment set is fixed by appending `settlement.included` to
- *      each payment, and gross/fees/net are computed and stored `pending`.
- *   2. Post. The ledger transaction uses the FROZEN numbers.
- *
- * If it were one phase, a crash between posting and committing would leave a
- * ledger transaction keyed `settlement:<merchant>:<window>:<asset>` for one
- * gross while a retry — now including a payment that landed in the meantime —
- * computed a different gross, posted it, and got the ORIGINAL transaction
- * back from the idempotency check. The database would then record a
- * settlement the ledger never made. Freezing first makes the retry
- * arithmetically identical.
- *
- * MERCHANT STATUS. Only an `active` merchant freezes a new window or posts
- * one. `createPayment` and public checkout already refuse non-active; until
- * this gate, a suspended merchant could still settle captured volume and take
- * it out via `payoutSettlement` — suspension that stopped inbound only.
- * Re-reading an already-posted settlement is still fine (no value moves).
- */
 export async function settleWindow(
   svc: PayServiceInternal,
   input: {
     merchantId: string;
-    /** Window label, e.g. '2026-07-27'. Half the business key. */
     window: string;
     assetId: string;
-    /** Defaults to the UTC day named by `window`. */
     from?: Date;
     to?: Date;
-    /** A sandbox key cannot freeze or post a live settlement. */
     keyEnv?: 'sandbox';
   },
 ): Promise<SettlementRecord> {
   if (input.keyEnv === 'sandbox') {
-    // The amounts name the recipe's accounts. They are not posted.
     svc.refuseSandboxLive(
       true,
-      recipes.merchantSettlement({
-        merchantId: input.merchantId,
-        merchantUserId: input.merchantId,
-        window: input.window,
-        assetId: input.assetId,
-        gross: 2n,
-        fee: 1n,
-      }),
+      postRecipeRequest({
+        recipe: 'merchantSettlement',
+        input: {
+          merchantId: input.merchantId,
+          window: input.window,
+          assetId: input.assetId,
+          gross: '2',
+          fee: '1',
+        },
+      }).request,
     );
   }
   return withMoneySpan(
     'pay.settleWindow',
     { operation: 'settlement', merchantId: input.merchantId, window: input.window, assetId: input.assetId },
     async (span) => {
-      // A window that already exists is a re-run: still `pending` means frozen
-      // and not yet posted (a ledger post may have landed), anything else is a
-      // pure repeat. A window that does not exist yet is fresh work.
       const [prior] = await svc.sql<Array<{ status: SettlementStatus }>>`
         SELECT status FROM pay.settlements
          WHERE merchant_id = ${input.merchantId} AND "window" = ${input.window} AND asset_id = ${input.assetId}
@@ -102,8 +68,6 @@ export async function settleWindow(
         replay: rerun,
       });
       const prepared = await svc.prepareSettlement(input);
-      // RC-merchant-10: the run names what the rail still holds in this window. Those payments stay in clearing; this run
-      // posts none of them.
       const bounds = windowBounds(input.window, input.from, input.to);
       const withHeld = async (record: SettlementRecord): Promise<SettlementRecord> => {
         const held = await heldClearingOf(svc.sql, record.merchantId, record.assetId, { settlementId: record.id, ...bounds });
@@ -113,9 +77,6 @@ export async function settleWindow(
       try {
         return await withHeld(await svc.postPendingSettlement(prepared.id, prior ? rerun : FRESH, span));
       } catch (err) {
-        // A payment in the frozen set was disputed after the freeze, so the post can never succeed. Free the
-        // window now (heal first, no ledger value moves) so its other payments reach a later window without
-        // an operator, then still refuse this run.
         if (err instanceof PayError && err.code === 'pay.settlement_desynced') {
           await svc.releasePendingSettlement({
             settlementId: prepared.id,
@@ -128,11 +89,6 @@ export async function settleWindow(
   );
 }
 
-/**
- * Phase 2 of settle — post ledger + project, keyed by settlement id.
- * Used by settleWindow and by release heal (which must not re-parse window
- * labels — custom windows need from/to that release does not have).
- */
 export async function postPendingSettlement(
   svc: PayServiceInternal,
   settlementId: string,
@@ -156,8 +112,6 @@ export async function postPendingSettlement(
     replay,
   });
 
-  // The unlocked merchant read is not the credit gate. Eligibility is locked
-  // below, on this transaction, before the ledger post.
   let merchantUserId: string | undefined;
   const posted = await transaction(
     svc.sql,
@@ -169,9 +123,6 @@ export async function postPendingSettlement(
       const row = rows[0]!;
       if (row.status !== 'pending') return toSettlement(row);
 
-      // Merchant eligibility, then payment rows — the same order as capture.
-      // A suspend that commits before this lock must not credit available
-      // or mark the window posted. Frozen gross, fees, and net stay as frozen.
       await svc.beforeSettlementPostMerchantLock?.();
       const merchant = await svc.lockMerchantEligibility(tx, row.merchant_id);
       svc.assertMerchantActive(merchant);
@@ -186,30 +137,25 @@ export async function postPendingSettlement(
          ORDER BY payment_id
       `;
 
-      const settlementPost = recipes.merchantSettlement({
-        merchantId: row.merchant_id,
-        merchantUserId: merchant.userId,
-        window: row.window,
-        assetId: row.asset_id,
-        gross,
-        fee: fees,
-      });
-      // A settlement the ledger already booked (the app transaction rolled back after the post) is adopted below, not
-      // rechecked: a dispute opened since then must not turn an already-paid window into a refusal that release can re-pay.
-      // Otherwise re-check live nets under payment row locks before the ledger moves. The freeze promised these numbers;
-      // if a concurrent path (or an operator) changed captured/refunded, posting the frozen gross would take someone
-      // else's clearing.
+      const settlementCall: PostRecipeCall = {
+        recipe: 'merchantSettlement',
+        input: {
+          merchantId: row.merchant_id,
+          window: row.window,
+          assetId: row.asset_id,
+          gross: formatAmount(gross),
+          fee: formatAmount(fees),
+        },
+      };
+      const settlementPost = postRecipeRequest(settlementCall).request;
       const existing = await svc.ledger.getTxByKey(settlementPost.idempotencyKey);
       if (!existing) {
         let liveGross = 0n;
-        // RC-merchant-10: a window frozen while the rail held its funds waits. Nothing posts until the rail's
-        // `funds.available` is on every payment still in it; the re-run after that posts once, on the same key.
         let waitingOnRail = false;
         for (const { payment_id } of included) {
+          await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.payment.clearing:${payment_id}`}))`;
           const locked = await lockPayment(tx, payment_id);
-          // A dispute opened after the freeze took this payment's clearing back through the opening post, so its
-          // captured amount no longer sits in the pool. Counting it would post other payments' money to the merchant.
-          if (locked.status === 'disputed') continue;
+          if (locked.status === 'disputed' || (await hasBookedClearingChargeback(svc, tx, payment_id))) continue;
           const totals = await totalsFor(tx, payment_id);
           const net = totals.captured - totals.refunded;
           if (net <= 0n) continue;
@@ -227,8 +173,6 @@ export async function postPendingSettlement(
             },
           );
         }
-        // Checked after the desync, so a window whose frozen set changed (a held payment disputed since) is still
-        // released automatically instead of waiting on a release that can never come.
         if (waitingOnRail) return toSettlement(row);
       }
 
@@ -238,15 +182,12 @@ export async function postPendingSettlement(
         merchantUserId: merchant.userId,
         assetId: row.asset_id,
       };
-      // A window posted before proceeds existed already holds this key, debiting
-      // userAvailable. Posting the proceeds body would conflict. Adopt that
-      // transaction: the ledger post is the legacy mark, and this row becomes posted.
       if (!existing) {
-        await postPayLedger(svc.ledger, settlementPost);
+        await postPayRecipe(svc.ledger, settlementCall);
       } else {
         const book = await classifySettlementTx(svc.ledger, existing, bookInput);
         if (book === 'proceeds') {
-          await postPayLedger(svc.ledger, settlementPost);
+          await postPayRecipe(svc.ledger, settlementCall);
         } else if (book === 'legacy') {
           if (!(await legacyPostMatchesFrozen(svc.ledger, existing, { ...bookInput, gross, fee: fees }))) {
             throw new PayError(
@@ -276,55 +217,151 @@ export async function postPendingSettlement(
         `;
       }
 
+      for (const leg of affiliateLegAfterPaySettlement({
+        settlementId: row.id,
+        merchantUserId: merchant.userId,
+        feeAmount: fees,
+        feeAsset: row.asset_id,
+      })) {
+        await tx`
+          INSERT INTO pay.affiliate_accruals (fee_event_id, settlement_id, user_id, fee_amount, fee_asset)
+          VALUES (${leg.feeEventId}, ${row.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
+          ON CONFLICT DO NOTHING
+        `;
+      }
+
       span?.setAttribute('intafaced.amount', formatAmount(parseAmount(row.net)));
       span?.setAttribute('intafaced.payments', included.length);
       return toSettlement({ ...row, status: 'posted', payout_method: 'ledger' });
     },
     { isolation: 'read committed', maxAttempts: 5 },
   );
-  // Already posted by a concurrent winner: no credit happened here. Accrue
-  // still wants the merchant user id, and that read is not a credit gate.
   const userId = merchantUserId ?? (await svc.getMerchant(posted.merchantId)).userId;
   await svc.notifyPayAffiliateAccrue(posted, userId);
-  await svc.notifyPayAffiliatePayout(posted, userId);
   return posted;
 }
 
-/** Best-effort; never throws. Settlement already committed. */
+const PayAffiliateAccrualRow = z.object({
+  fee_event_id: z.string(),
+  settlement_id: z.string(),
+  user_id: z.string(),
+  fee_amount: z.string(),
+  fee_asset: z.string(),
+});
+type PayAffiliateAccrualRow = z.infer<typeof PayAffiliateAccrualRow>;
+
+const MarkedFeeEventRow = z.object({ fee_event_id: z.string() });
+
+async function deliverPayAffiliateAccrualRow(
+  svc: PayServiceInternal,
+  row: PayAffiliateAccrualRow,
+): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
+  const leg: AffiliatePayFeeLeg = {
+    feeEventId: row.fee_event_id,
+    userId: row.user_id,
+    feeAmount: parseAmount(row.fee_amount),
+    feeAsset: row.fee_asset,
+  };
+  try {
+    await svc.affiliateAccrue.accruePayFee(leg);
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+    try {
+      await svc.sql`
+        UPDATE pay.affiliate_accruals
+           SET attempts = attempts + 1,
+               last_attempt_at = now(),
+               last_error = ${msg}
+         WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+      `;
+    } catch {
+      void 0;
+    }
+    return { delivered: false, error: err };
+  }
+  let marked: Array<z.infer<typeof MarkedFeeEventRow>>;
+  try {
+    marked = MarkedFeeEventRow.array().parse(
+      await svc.sql`
+        UPDATE pay.affiliate_accruals
+           SET accrued_at = GREATEST(now(), created_at),
+               attempts = attempts + 1,
+               last_attempt_at = now(),
+               last_error = NULL
+         WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        RETURNING fee_event_id
+      `,
+    );
+  } catch (err) {
+    return { delivered: false, error: err };
+  }
+  if (marked.length > 0) {
+    await fireAffiliatePayout(svc.affiliatePayout, [leg]);
+  }
+  return { delivered: true };
+}
+
 export async function notifyPayAffiliateAccrue(svc: PayServiceInternal, posted: SettlementRecord, merchantUserId: string): Promise<void> {
   if (posted.status !== 'posted') return;
-  await fireAffiliateAccrue(
-    svc.affiliateAccrue,
-    affiliateLegAfterPaySettlement({
-      settlementId: posted.id,
-      merchantUserId,
-      feeAmount: posted.fees,
-      feeAsset: posted.assetId,
-    }),
-  );
+  for (const leg of affiliateLegAfterPaySettlement({
+    settlementId: posted.id,
+    merchantUserId,
+    feeAmount: posted.fees,
+    feeAsset: posted.assetId,
+  })) {
+    try {
+      const rows = PayAffiliateAccrualRow.array().parse(
+        await svc.sql`
+          SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
+            FROM pay.affiliate_accruals
+           WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        `,
+      );
+      if (rows[0]) {
+        await deliverPayAffiliateAccrualRow(svc, rows[0]);
+      }
+    } catch {
+      void 0;
+    }
+  }
 }
 
-/** Best-effort payout after accrue; never throws. Settlement already committed. */
-export async function notifyPayAffiliatePayout(svc: PayServiceInternal, posted: SettlementRecord, merchantUserId: string): Promise<void> {
-  if (posted.status !== 'posted') return;
-  await fireAffiliatePayout(
-    svc.affiliatePayout,
-    affiliateLegAfterPaySettlement({
-      settlementId: posted.id,
-      merchantUserId,
-      feeAmount: posted.fees,
-      feeAsset: posted.assetId,
-    }),
+export type PayAffiliateAccrualSweepResult = {
+  accrued: number;
+  handed: string[];
+  failures: Array<{ settlementId: string; feeEventId: string; error: string }>;
+};
+
+export async function sweepAffiliateAccruals(svc: PayServiceInternal, limit = 100): Promise<PayAffiliateAccrualSweepResult> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new RangeError('sweepAffiliateAccruals limit must be an integer between 1 and 500');
+  }
+  const owed = PayAffiliateAccrualRow.array().parse(
+    await svc.sql`
+      SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
+        FROM pay.affiliate_accruals
+       WHERE accrued_at IS NULL
+       ORDER BY created_at ASC, fee_event_id ASC
+       LIMIT ${limit}
+    `,
   );
+  const handed: string[] = [];
+  const failures: Array<{ settlementId: string; feeEventId: string; error: string }> = [];
+  for (const row of owed) {
+    const result = await deliverPayAffiliateAccrualRow(svc, row);
+    if (result.delivered) {
+      handed.push(row.fee_event_id);
+    } else {
+      failures.push({
+        settlementId: row.settlement_id,
+        feeEventId: row.fee_event_id,
+        error: result.error instanceof Error ? result.error.message : String(result.error),
+      });
+    }
+  }
+  return { accrued: handed.length, handed, failures };
 }
 
-/**
- * Phase 1: freeze the set and the numbers. No external call, no value moved.
- *
- * Returning an already-frozen row is allowed for a non-active merchant (the
- * freeze already happened). Creating a NEW freeze is not — that would lock
- * more payments into a settlement a suspended operator can then try to post.
- */
 export async function prepareSettlement(
   svc: PayServiceInternal,
   input: {
@@ -342,11 +379,6 @@ export async function prepareSettlement(
   return transaction(
     svc.sql,
     async (tx) => {
-      // Lock the merchant, not the settlement row (which may not exist yet).
-      // Two settlement runs for one merchant must queue, or both would select
-      // the same unsettled payments and freeze them into two settlements.
-      // Re-read status under the lock so a suspend that races the getMerchant
-      // above cannot slip a freeze through.
       const locked = await tx<Array<{ status: MerchantRecord['status']; kyb_status: MerchantRecord['kybStatus'] }>>`
         SELECT status, kyb_status FROM pay.merchants WHERE id = ${input.merchantId} FOR UPDATE
       `;
@@ -376,9 +408,6 @@ export async function prepareSettlement(
         throw new PayError(kybRefuse.message, kybRefuse.code, kybRefuse.detail);
       }
 
-      // Candidate ids only first — lock each payment FOR UPDATE before reading
-      // totals so a concurrent pre-settlement refund cannot drain clearing
-      // after we freeze a gross that still included that payment.
       const candidateIds = await tx<Array<{ id: string }>>`
         SELECT p.id
           FROM pay.payments p
@@ -418,20 +447,17 @@ export async function prepareSettlement(
               WHERE sb.payment_id = p.id AND sb.event = 'created' AND sb.payload->>'sandbox' = 'true'
            )
          ORDER BY p.id
-         FOR UPDATE OF p
       `;
 
       let gross = 0n;
       let included: string[] = [];
       const includedNet = new Map<string, Amount>();
-      // RC-merchant-10: payments the rail still holds. They join the window only when nothing in it is available yet,
-      // and then the window waits for the rail before it posts; otherwise they stay out, in clearing, for a later one.
       let heldGross = 0n;
       const held: string[] = [];
       for (const { id: paymentId } of candidateIds) {
-        // Skip payments with an open refund.posted — their clearing is already
-        // leaving (or about to leave). Including them freezes a gross the
-        // pool no longer holds.
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.payment.clearing:${paymentId}`}))`;
+        const locked = await lockPayment(tx, paymentId);
+        if (locked.status !== 'captured') continue;
         const openRefund = await tx<Array<{ refund_id: string }>>`
           SELECT p.payload->>'refundId' AS refund_id
             FROM pay.payment_events p
@@ -445,10 +471,11 @@ export async function prepareSettlement(
            LIMIT 1
         `;
         if (openRefund.length > 0) continue;
+        if (await hasBookedClearingChargeback(svc, tx, paymentId)) continue;
 
         const totals = await totalsFor(tx, paymentId);
         const net = totals.captured - totals.refunded;
-        if (net <= 0n) continue; // Fully refunded inside the window — nothing to settle.
+        if (net <= 0n) continue;
         includedNet.set(paymentId, net);
         if ((await fundsHeldOf(tx, paymentId)).held) {
           heldGross += net;
@@ -470,9 +497,6 @@ export async function prepareSettlement(
         );
       }
 
-      // Fees round `ceil` — the house never pays a rounding unit on a merchant's
-      // behalf, and the merchant is never short by one either, because net is
-      // derived by subtraction rather than computed independently.
       const fees = mulBps(gross, feeBps, 'ceil');
       const net = gross - fees;
       if (net <= 0n) {
@@ -498,8 +522,6 @@ export async function prepareSettlement(
           settlementId: row.id,
           window: input.window,
           assetId: input.assetId,
-          // Captured minus refunded at freeze. The line read uses this, not the
-          // payment's face amount, so the lines sum to the frozen gross.
           amount: formatAmount(includedNet.get(paymentId)!),
         });
       }
@@ -510,29 +532,10 @@ export async function prepareSettlement(
   );
 }
 
-/**
- * G3 — release a stuck `pending` settlement so its payments can re-enter a
- * later window.
- *
- * After freeze, if post can never succeed (desync), payments stay marked
- * `settlement.included` forever and no later freeze can pick them up. This is
- * the honest ops path: mark the window `failed`, append `settlement.released`
- * per included payment, move no ledger value.
- *
- * HEAL BEFORE RELEASE. Dual-book lag (ledger `merchantSettlement` posted, SQL
- * txn rolled back) leaves the row `pending` while the merchant is already
- * credited. Releasing then would free payments into a later window and
- * double-credit under a new settlement key. Prefer `settleWindow` re-run —
- * which is idempotent on `settlement:<merchant>:<window>:<asset>` — and only
- * release when that re-run refuses as desynced (post truly cannot succeed).
- *
- * Only `pending` windows. Posted/paid_out/failed refuse (failed is idempotent).
- */
 export async function releasePendingSettlement(
   svc: PayServiceInternal,
   input: {
     settlementId: string;
-    /** Free-text ops reason (journaled; required so silent cancels are impossible). */
     reason: string;
   },
 ): Promise<SettlementRecord> {
@@ -583,7 +586,6 @@ export async function releasePendingSettlement(
       if (!row) throw new PayError(`Settlement ${input.settlementId} not found`, 'pay.settlement_not_found');
       if (row.status === 'failed') return toSettlement(row);
       if (row.status !== 'pending') {
-        // Healed under us, or concurrent post finished.
         return toSettlement(row);
       }
 
@@ -610,11 +612,6 @@ export async function releasePendingSettlement(
   );
 }
 
-/**
- * Record a rail-health outcome after the money result is durable. A throw here
- * is logged and counted. It does not change a paid_out result or a refusal.
- * Adapter throws count. Destination and customer refusals do not.
- */
 export async function accountRailOutcome(
   svc: PayServiceInternal,
   input: {

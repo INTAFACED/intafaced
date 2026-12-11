@@ -1,10 +1,11 @@
+/* Where notifications go: the desk's settings rows. Only the kit's role tokens (--lit-*) and its spacing steps live here. */
 .notification-targets {
   display: flex;
   flex-direction: column;
   gap: calc(var(--if-space-3) * 2);
-  border-top: 1px solid var(--color-divider);
-  padding-top: var(--if-space-6);
-  margin-top: var(--if-space-6);
+  border-block-start: 1px solid var(--lit-line);
+  padding-block-start: var(--if-space-6);
+  margin-block-start: var(--if-space-6);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -16,18 +17,18 @@
   gap: var(--if-space-3);
 }
 .notification-targets h2 {
-  font-size: var(--if-text-lg);
-  line-height: var(--if-leading-lg);
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
   margin: 0;
 }
 .notification-targets h3 {
-  font-size: var(--if-text-md);
-  line-height: var(--if-leading-md);
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
   margin: 0;
 }
 .notification-targets p {
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
   margin: 0;
 }
 .notification-target-control,
@@ -39,12 +40,12 @@
   min-width: 0;
 }
 .notification-target-control {
-  border-bottom: 1px solid var(--color-divider);
-  padding-bottom: var(--if-space-6);
+  border-block-end: 1px solid var(--lit-line);
+  padding-block-end: var(--if-space-6);
 }
 .notification-target-form {
-  border-top: 1px solid var(--color-divider);
-  padding-top: var(--if-space-6);
+  border-block-start: 1px solid var(--lit-line);
+  padding-block-start: var(--if-space-6);
 }
 .notification-target-actions {
   display: flex;
@@ -58,17 +59,17 @@
   display: flex;
   align-items: flex-start;
   gap: var(--if-space-3);
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
-  min-height: 44px;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  min-block-size: var(--lit-control-h);
   cursor: pointer;
 }
 .notification-target-ack input {
   flex-shrink: 0;
-  margin-top: 3px;
+  margin-block-start: 0.1875rem;
 }
 .notification-targets-note {
   padding: var(--if-space-4);
-  background: var(--color-surface);
-  border-radius: var(--if-r-sm);
+  background: var(--lit-solid-bg-raised);
+  border-radius: var(--lit-radius-control);
 }

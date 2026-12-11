@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/**
- * Words only the product catalogue pages use (Products, Add a product, one product). Plain English: what happened,
- * why, what to do next.
- */
 const en = {
   storesExplain: 'Each store sells online, in person and by invoice, and each product can be turned off in any of them.',
   productsTitle: 'Products',
@@ -214,7 +210,6 @@ const en = {
   importColLine: 'Line',
   importColProblem: 'Problem',
   importWholeLine: 'Whole line',
-  importLineCard: 'Line {line} · {column}',
   importProblem_column_unknown: 'This column is not one a products file has.',
   importProblem_column_repeated: 'This column is named twice.',
   importProblem_column_missing: 'The header lacks this required column.',
@@ -334,5 +329,4 @@ const en = {
 } as const;
 
 export const catalogCopy = defineCopy('pay.portal.catalog', en);
-/** The wording as written, for the copy lint. */
 export const catalogMessages: Record<string, string> = en;

@@ -1,18 +1,3 @@
-// garden/step-picture-before-leaving: a step's picture shows the state the step names. The proof reader judges each step
-// by one picture of its test's page (tooling/ci/step-pictures.mjs), taken as the test ends unless the test calls
-// `stepPicture()` (the fixture in apps/customer/tests/real-app/journey.mjs) earlier. A test that checks the step's state
-// and then leaves it, as its last action, ends on another screen, and the reader answers NOT SHOWN for a step that holds:
-// J-algo-dev-15 #3 and #5 and J-portfolio-01 #1 clicked the link the step names last, J-derivatives-01 #7 closed the menu
-// it had checked with Escape (intafaced #8824, #8835, #8840).
-// Judged: in a journey file (`*.pw.mjs`), a `test()` callback that never calls `stepPicture`, whose last page action, in
-// source order, is a click on a link (`getByRole('link', …)`, `locator('a')`; not one awaited beside a download or popup)
-// or a press of Escape, and that checks nothing after it but where it arrived (`toHaveURL`, a heading shown, a value read
-// once). Not judged: a `goto`, whose next screen is the state as often as not, and a test that goes on to check another
-// screen (J-wallet-01 #5 read the list, then Withdraw): only the read sees those.
-// [no-page]: a step's test (titled `J-<id> #<n>`, `${J} #<n>` included) that takes no page of its own (`page`, or
-// `browser` or `context` to open one) and never calls `stepPicture` attaches no picture, and the reader answers NOT READ
-// for a step that holds, which the proof count never counts (J-agents-21 #4: an API call and its refusal, no screen).
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const JOURNEY_FILE = /(^|\/)apps\/customer\/tests\/real-app\/.*\.pw\.[cm]?js$/u;
 const STEP_CALLS = new Set(['test', 'test.only', 'test.fixme', 'test.fail', 'test.slow']);
 const ACTIONS = new Set([
@@ -49,7 +34,6 @@ const method = (n) =>
 const pos = (n) => n.range?.[0] ?? n.start;
 const literal = (n) => (n?.type === 'Literal' ? n.value : undefined);
 
-/** Every call inside `node`, in source order. */
 function callsIn(node, out = []) {
   if (!node || typeof node !== 'object') return out;
   if (node.type === 'CallExpression') out.push(node);
@@ -61,7 +45,6 @@ function callsIn(node, out = []) {
   return out;
 }
 
-/** Whether the receiver chain of an action call (`a.getByRole('link').filter(…).click()`) picks a link. */
 function onLink(call) {
   for (let n = call.callee?.object; n;) {
     if (n.type === 'CallExpression') {
@@ -76,7 +59,6 @@ function onLink(call) {
   return false;
 }
 
-/** Whether the click is awaited beside a download or popup wait (`Promise.all([page.waitForEvent('download'), …click()])`). */
 function withDownload(call) {
   for (let n = call.parent; n && !isFn(n); n = n.parent)
     if (n.type === 'ArrayExpression')
@@ -86,7 +68,6 @@ function withDownload(call) {
   return false;
 }
 
-/** How an action call leaves the screen, or null. */
 function leaves(call) {
   const m = method(call);
   if (m === 'press' && call.arguments.some((a) => literal(a) === 'Escape')) return 'pressing Escape';
@@ -94,8 +75,6 @@ function leaves(call) {
   return null;
 }
 
-// A retrying check of the screen: `await expect(locator).toBeVisible()` (toHaveText, toContainText, toHaveCount, …),
-// never a check of the URL or of a value already read.
 const SCREEN_MATCHERS =
   /^(toBe(Visible|Hidden|Enabled|Disabled|Checked|Editable|Empty|Focused|Attached|InViewport)|toHave(Text|Count|Value|Values|Attribute|Class|Css|Id|AccessibleName|AccessibleDescription|Role|Screenshot)|toContainText)$/u;
 const isExpect = (n) => n?.type === 'CallExpression' && (dotted(n.callee) === 'expect' || dotted(n.callee) === 'expect.soft');
@@ -105,7 +84,6 @@ function isScreenCheck(call) {
   return false;
 }
 
-/** `expect(page.getByRole('heading', …)).toBeVisible()`: a check that the test arrived, not of a state. */
 function isArrival(call) {
   if (method(call) !== 'toBeVisible') return false;
   for (let n = call.callee?.object; n; n = n.type === 'MemberExpression' ? n.object : null) {
@@ -116,20 +94,17 @@ function isArrival(call) {
   return false;
 }
 
-/** The name the action's receiver chain starts from (`page` in `page.getByRole('link').click()`), or null. */
 function pageOf(call) {
   let n = call.callee;
   while (n && n.type !== 'Identifier') n = n.type === 'MemberExpression' ? n.object : n.type === 'CallExpression' ? n.callee : null;
   return n?.name ?? null;
 }
 
-/** A call of a file's own or imported function (`editorRoom(page)`) that is handed the page. */
 function helperOn(call, page) {
   if (call.callee?.type !== 'Identifier' || call.callee.name === 'expect') return false;
   return call.arguments.some((a) => a.type === 'Identifier' && (a.name === page || a.name === 'page'));
 }
 
-// A step's title: `J-agents-21 #4 …`, or a template whose first part is an expression (`${J} #4 …`, `${J} #${n} …`).
 const STEP_TITLE = /^(?:J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+|\0) ?#(?:\d|\0)/u;
 function titleText(n) {
   if (n?.type === 'Literal' && typeof n.value === 'string') return n.value;
@@ -137,7 +112,6 @@ function titleText(n) {
   return undefined;
 }
 
-/** The names `node` reads (not a property after a dot, nor an object key), with whether a `newPage()` is called. */
 function namesIn(node, out = new Set(), key = '', parent = null) {
   if (!node || typeof node !== 'object') return out;
   if (node.type === 'Identifier') {
@@ -155,8 +129,6 @@ function namesIn(node, out = new Set(), key = '', parent = null) {
 }
 const PAGE_NAMES = ['page', 'browser', 'context', 'newPage()'];
 
-/** Whether the file keeps one page for all its steps (`let page;` at the top, `page = await context.newPage()` in a hook):
- *  its steps reach that page through helpers, and the run keeps that page's window as their picture. */
 function sharesPage(program) {
   const top = new Set();
   for (const s of program.body ?? [])
@@ -199,7 +171,6 @@ const stepPictureBeforeLeaving = {
           shared ??= sharesPage(program);
         }
         if (title !== undefined && STEP_TITLE.test(title) && !shared) {
-          // A helper handed `stepPicture` takes the picture itself.
           const body = namesIn(cb.body);
           const names = namesIn({ type: 'Params', params: cb.params }, new Set(body));
           if (!body.has('stepPicture') && !PAGE_NAMES.some((n) => names.has(n))) {
@@ -220,9 +191,6 @@ const stepPictureBeforeLeaving = {
           .at(-1);
         const how = last && leaves(last);
         if (!how || withDownload(last)) return;
-        // A test that goes on to check the screen it went to, itself or through a helper it hands the page to
-        // (`editorRoom(page)`), judges that screen; one that only checks it arrived (its URL, its heading) ends on a page it
-        // never checked.
         const after = calls.filter((c) => pos(c) > pos(last));
         if (after.some((c) => (isScreenCheck(c) && !isArrival(c)) || helperOn(c, pageOf(last)))) return;
         context.report({

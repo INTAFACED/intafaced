@@ -26,33 +26,11 @@ import type { CampaignState, RewardState, VoucherState } from '@intafaced/contra
 import { CampaignsError, codeHashOf, lastFourOf, normalCode } from './codes.js';
 import { effectiveState, type CampaignService } from './campaigns.js';
 
-/**
- * The operator's watch desk for running campaigns (J-campaigns-17; CM-campaign-admin-01, -02, CM-campaign-types-03).
- *
- * - Every figure is counted from this service's own rows on each read. A budget is a limit: `reserved` is what open
- *   rewards hold of it, `spent` what booked ones took, `left` the limit less both, so the three always add up to the limit.
- *   Nothing here moves value or calls the ledger.
- * - Code batches. A generate makes `count` random codes (80 bits each) and stores each as its SHA-256 hash and last four
- *   characters only; the plain codes are in the answer to that one call and nowhere else, so a second generate under the
- *   same reference returns the batch without them. An import stores a CSV's codes the same way. Both refuse while the
- *   owner's batch limit is blank (`campaigns.code_batch_limit_unset`) or over it (`campaigns.code_batch_limit_exceeded`),
- *   and refuse any code that repeats in the batch or is already issued, storing nothing. A batch's vouchers wait as
- *   `generated` until it is published to customers, in one transaction with its publication row.
- * - Deactivating a voucher stops its claim (the generic refusal, as any code that cannot be claimed) and every later use
- *   (`campaigns.voucher_deactivated`); what it already paid stays paid.
- * - Exports. The same export (campaign, dataset and fields) asked for while its job is open or its link is valid returns
- *   that job, so one job runs. The file carries the selected fields only, in the dataset's own order, and its link works
- *   for the owner's validity (`CAMPAIGNS_EXPORT_LINK_SECONDS`; blank refuses every export); after it the download refuses
- *   `campaigns.export_expired` and the sweep deletes the file.
- */
-
 type Sql = postgres.Sql;
 
-/** Reward states that hold budget but are not booked yet; and those that booked it. The rest hold none. */
 const RESERVED: readonly RewardState[] = ['held', 'review', 'qualified', 'posting', 'pending_funding', 'pending_retry', 'unknown'];
 const SPENT: readonly RewardState[] = ['posted', 'owed', 'reclaiming', 'paid', 'locked', 'settling'];
 const HOLDS_NOTHING: readonly RewardState[] = ['failed', 'forfeited', 'withheld', 'cancelled'];
-/** Campaigns that went live: what the desk watches. */
 const RUNNING: readonly CampaignState[] = ['scheduled', 'active', 'paused', 'ended', 'closed'];
 
 const ALERT_TITLE: Record<AlertKind, string> = {
@@ -60,12 +38,10 @@ const ALERT_TITLE: Record<AlertKind, string> = {
   redemptions_spike: 'Redemptions spike',
 };
 
-/** Crockford's base32 without I, L, O and U: no two characters read alike. */
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const INSERT_CHUNK = 1000;
 
-/** A code of 16 random characters in four groups (80 bits): `XXXX-XXXX-XXXX-XXXX`. */
-export function newCode(): string {
+function newCode(): string {
   const bytes = randomBytes(16);
   let out = '';
   for (let i = 0; i < 16; i++) {
@@ -75,20 +51,18 @@ export function newCode(): string {
   return out;
 }
 
-/** One CSV cell: quoted when it needs it, and a leading formula character neutralised so a spreadsheet never runs it. */
-export function csvCell(value: string | number | null): string {
+function csvCell(value: string | number | null): string {
   if (value === null) return '';
   let s = String(value);
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** The selected fields in the dataset's own order: the same selection in another order is the same export. */
-export function canonicalFields(dataset: ExportDataset, fields: readonly string[]): string[] {
+function canonicalFields(dataset: ExportDataset, fields: readonly string[]): string[] {
   return (EXPORT_FIELDS[dataset] as readonly string[]).filter((f) => fields.includes(f));
 }
 
-export const exportKeyOf = (campaignId: string, dataset: ExportDataset, fields: readonly string[]) =>
+const exportKeyOf = (campaignId: string, dataset: ExportDataset, fields: readonly string[]) =>
   `export:${campaignId}:${dataset}:${canonicalFields(dataset, fields).join(',')}`;
 
 export type WatchLimits = {
@@ -100,7 +74,6 @@ export type WatchLimits = {
 export interface WatchServiceOptions {
   sql: Sql;
   campaigns: Pick<CampaignService, 'voucherTerms'>;
-  /** The owner's values, read per call; each blank refuses what needs it. */
   limits: () => WatchLimits;
   now?: () => Date;
 }
@@ -180,8 +153,7 @@ const toWatchVoucher = (v: VoucherRow): WatchVoucher => ({
   issuedAt: v.created_at.toISOString(),
 });
 
-/** The split of one budget: `left` is the limit less what is reserved and spent, so the three add up to the limit. */
-export function splitOf(asset: string, limit: string, reserved: string, spent: string): BudgetSplit {
+function splitOf(asset: string, limit: string, reserved: string, spent: string): BudgetSplit {
   const l = parseAmount(limit);
   const r = parseAmount(reserved);
   const s = parseAmount(spent);
@@ -205,7 +177,6 @@ export class WatchService {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** Every running campaign's KPIs, the redemption trend, the top campaigns and the alerts, counted on this read. */
   async overview(): Promise<WatchOverview> {
     const now = this.now();
     const rows = await this.sql<
@@ -247,7 +218,6 @@ export class WatchService {
       budgets.set(r.budget_asset, b);
     }
 
-    // The trend: rewards and redemptions written each UTC day, today and the 13 before it, with days of none at zero.
     const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
     const since = new Date(today - (TREND_DAYS - 1) * 86_400_000);
     const byDay = await this.sql<{ day: string; n: number }[]>`
@@ -341,7 +311,6 @@ export class WatchService {
     return out;
   }
 
-  /** Switches one alert on or off. On refuses while its owner threshold is blank: blank never means "no limit". */
   async setAlert(input: { kind: AlertKind; enabled: boolean; actor: string }): Promise<WatchAlert> {
     if (input.enabled && this.limits().alerts[input.kind] === null) {
       throw new CampaignsError(
@@ -360,7 +329,6 @@ export class WatchService {
     return (await this.overview()).alerts.find((a) => a.kind === input.kind)!;
   }
 
-  /** One campaign's participation, vouchers, redemptions, publications, code batches and exports, each with its row count. */
   async campaign(input: { id: string }): Promise<WatchCampaign> {
     const now = this.now();
     const [c] = await this.sql<
@@ -452,8 +420,6 @@ export class WatchService {
     };
   }
 
-  // ── Code batches ─────────────────────────────────────────────────────────────────────────────────────────────────
-
   private batchLimit(n: number): void {
     const max = this.limits().codeBatchMax;
     if (max === null) {
@@ -467,17 +433,12 @@ export class WatchService {
     }
   }
 
-  /**
-   * Makes a batch of `count` codes and returns them, once. Under the same reference again it returns the batch with no
-   * codes: they were never stored.
-   */
   async generate(input: { campaignId: string; reference: string; count: number; actor: string }): Promise<CodeBatchResult> {
     const had = await this.batchByReference(input.campaignId, input.reference);
     if (had) return this.again(had, 'generated', input.count);
     this.batchLimit(input.count);
     const codes: string[] = [];
     const result = await this.makeBatch(input, 'generated', input.count, async (tx, insert) => {
-      // A hash already stored (a chance of about one in 2^80 per code) is drawn again, so the batch has `count` codes.
       const seen = new Set<string>();
       while (codes.length < input.count) {
         const fresh: string[] = [];
@@ -495,7 +456,6 @@ export class WatchService {
     return result.created ? { ...result, codes } : result;
   }
 
-  /** Stores a CSV's codes as their hashes and last four characters. A code repeated in it or already issued refuses all. */
   async importCodes(input: { campaignId: string; reference: string; codes: readonly string[]; actor: string }): Promise<CodeBatchResult> {
     const had = await this.batchByReference(input.campaignId, input.reference);
     if (had) return this.again(had, 'imported', input.codes.length);
@@ -528,7 +488,6 @@ export class WatchService {
       for (let i = 0; i < normal.length; i += INSERT_CHUNK) {
         const chunk = normal.slice(i, i + INSERT_CHUNK);
         const stored = await insert(tx, chunk, i);
-        // The hash is unique across campaigns: a code issued since the check is not stored, and nothing is.
         if (stored.size !== chunk.length) {
           throw new CampaignsError(
             'campaigns.voucher_code_taken',
@@ -602,7 +561,6 @@ export class WatchService {
     });
   }
 
-  /** Publishes a batch's codes to customers: its generated vouchers become claimable, with one publication row. Once. */
   async publish(input: { batchId: string; actor: string }): Promise<CodeBatch> {
     return transaction(this.sql, async (tx) => {
       const [b] = await tx<{ id: string; campaign_id: string; state: CodeBatch['state'] }[]>`
@@ -624,7 +582,6 @@ export class WatchService {
     });
   }
 
-  /** Deactivates one voucher: no claim and no use from now on. A second call returns it as it is. */
   async deactivate(input: { voucherId: string; actor: string }): Promise<WatchVoucher> {
     return transaction(this.sql, async (tx) => {
       const [v] = await tx<(VoucherRow & { campaign_id: string })[]>`
@@ -648,9 +605,6 @@ export class WatchService {
     });
   }
 
-  // ── Exports ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** Asks for an export; the same one while its job is open or its link valid returns that job. A new job runs now. */
   async requestExport(input: {
     campaignId: string;
     dataset: ExportDataset;
@@ -690,7 +644,6 @@ export class WatchService {
     return { job: toJob(job!), created: outcome.created };
   }
 
-  /** Runs one queued job, once: a conditional update takes it, so two runners never both build it. */
   async runExport(id: string): Promise<void> {
     const [job] = await this.sql<JobRow[]>`
       UPDATE campaigns.export_jobs SET state = 'running' WHERE id = ${id} AND state = 'queued' RETURNING *`;
@@ -745,7 +698,6 @@ export class WatchService {
     }));
   }
 
-  /** An export's file while its link is valid; after it, `campaigns.export_expired`. */
   async download(input: { id: string; actor: string }): Promise<ExportFile> {
     const [job] = await this.sql<JobRow[]>`SELECT * FROM campaigns.export_jobs WHERE id = ${input.id}`;
     if (!job) throw new CampaignsError('campaigns.export_unknown', 'No such export');
@@ -761,7 +713,6 @@ export class WatchService {
     return { filename: `${job.campaign_id}-${job.dataset}-${job.id}.csv`, body: job.file, rows: job.rows ?? 0 };
   }
 
-  /** Deletes every expired export's file and runs any job left queued (its runner stopped before it took it). */
   async sweepExports(): Promise<number> {
     const now = this.now();
     const gone = await this.sql`UPDATE campaigns.export_jobs SET file = NULL WHERE file IS NOT NULL AND expires_at <= ${now}`;

@@ -1,6 +1,7 @@
 // volt-room: /developers/changelog
 // volt-room: /developers/changelog/upcoming
 import { useState } from 'react';
+import { Checkbox, Select } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { liveCopy } from './developers-live-copy';
@@ -9,13 +10,11 @@ import { useRead } from './use-read';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { ChangelogList, UpcomingView } from './changelog-list/ChangelogList';
 
-/** /developers/changelog: published entries newest first, filtered by area and by the breaking flag. */
 export function ChangelogPage() {
   const { t, requestedLocale } = liveCopy.useCopy();
   const { api } = useSession();
   const [area, setArea] = useState<ChangelogAreaId | null>(null);
   const [breaking, setBreaking] = useState(false);
-  // Read again when the reader picks another language: each entry comes in it when the operator wrote it.
   const { read, reload } = useRead(
     (signal) => readChangelog(api, { area, breaking }, requestedLocale, signal),
     [api, area, breaking, requestedLocale],
@@ -28,23 +27,18 @@ export function ChangelogPage() {
         state={{ kind: 'ready' }}
         meta={
           <div className="lt-actions">
-            <label className="lt-field">
-              <span>{t('filterArea')}</span>
-              <select
-                value={area ?? ''}
-                onChange={(event) => setArea(event.target.value === '' ? null : (event.target.value as ChangelogAreaId))}
-              >
-                <option value="">{t('filterAll')}</option>
-                {CHANGELOG_AREA_IDS.map((id) => (
-                  <option key={id} value={id}>
-                    {t(`area_${id}` as const)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="lt-field">
-              <input type="checkbox" checked={breaking} onChange={(event) => setBreaking(event.target.checked)} /> {t('filterBreaking')}
-            </label>
+            <Select
+              label={t('filterArea')}
+              value={area ?? ''}
+              options={[
+                { value: '', label: t('filterAll') },
+                ...CHANGELOG_AREA_IDS.map((id) => ({ value: id, label: t(`area_${id}` as const) })),
+              ]}
+              onChange={(value) => setArea(value === '' ? null : (value as ChangelogAreaId))}
+            />
+            <Checkbox checked={breaking} onCheckedChange={setBreaking}>
+              {t('filterBreaking')}
+            </Checkbox>
             <a className="lt-link lt-link-alone" href="/developers/changelog/upcoming">
               {t('upcomingLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
             </a>
@@ -69,7 +63,6 @@ export function ChangelogPage() {
   );
 }
 
-/** /developers/changelog/upcoming: breaking changes not yet in effect, and every retired endpoint. */
 export function UpcomingPage() {
   const { t, requestedLocale } = liveCopy.useCopy();
   const { api } = useSession();

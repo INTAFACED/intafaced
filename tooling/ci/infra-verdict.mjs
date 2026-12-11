@@ -1,49 +1,4 @@
 #!/usr/bin/env node
-/**
- * INFRA VERDICT — the line that gets to disagree with "92 successful, 92 total".
- *
- * THE FAILURE THIS EXISTS TO PREVENT
- *
- * An agent ran `pnpm verify` three times. Run 2 printed `Tasks: 92 successful,
- * 92 total` and meant nothing: Postgres had saturated under parallel load, the
- * connect probe timed out, and fourteen database-backed suites took their
- * `describe.skip` branch. Turbo counted them as successes, because a vitest
- * process that asserted nothing and a vitest process that proved the ledger
- * balances both exit 0.
- *
- * That number was true. It was also the sentence a human reads and stops
- * reading. The asymmetry is what makes it dangerous: contention causes timeouts,
- * timeouts cause skips, skips cannot fail — so the run gets GREENER the more
- * loaded the machine is, and the agents most likely to be misled are the ones
- * running the most in parallel.
- *
- * WHAT THIS PRINTS
- *
- * Every probe for an external dependency journals its decision
- * (`packages/db/src/infra-journal.ts`). This reads that journal and prints, after
- * turbo's summary, either
- *
- *     ✓ COMPLETE — every infrastructure-backed suite executed.
- *
- * or a block naming each suite that did not run and saying in words that the run
- * is not green. "Passed" and "did not run" become different sentences in the one
- * place anyone actually looks.
- *
- * EXIT CODE — deliberately asymmetric
- *
- * A developer with no Docker must still be able to run `pnpm verify`. A gate that
- * makes it unrunnable locally gets reverted within a day, and then we have
- * neither the tests nor the honesty. So:
- *
- *   · locally, skips print loudly and exit 0 — honest, not obstructive;
- *   · under CI / REQUIRE_POSTGRES=1 / REQUIRE_EVM_CHAIN=1, a skip exits 1.
- *
- * On CI the probes themselves already throw, which turns the suite red first.
- * This is the backstop for what they cannot cover: a suite whose own required-
- * gate is narrower than the run's, or one that stopped probing altogether.
- *
- * `--json` prints the journal instead, for anything that wants to consume it.
- */
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -53,13 +8,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
 const require = createRequire(import.meta.url);
 
-/**
- * Read the journal through the built package when it exists, and fall back to a
- * direct read of the same directory when it does not. `pnpm verify` prints the
- * verdict even when an earlier step failed — that is precisely when you want to
- * know how much of the run was real — so this must not itself depend on a
- * successful build.
- */
 async function loadProbes() {
   try {
     const entry = require.resolve('@intafaced/db', { paths: [repoRoot] });
@@ -85,7 +33,6 @@ async function loadProbes() {
       if (runId && probe.runId !== runId) continue;
       out.push(probe);
     } catch {
-      /* a half-written record is not worth failing over */
     }
   }
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -119,15 +66,6 @@ if (process.argv.includes('--json')) {
 
 const RULE = '─'.repeat(78);
 
-/**
- * Suites that cannot report either way — `tooling/ci/unreported-suites.mjs`.
- *
- * They never appear in the journal, so the counting above cannot see them, so
- * without this block the strongest sentence here ("every infrastructure-backed
- * suite executed") would be a claim about suites nobody measured. That is the
- * exact shape of the bug this file was written to expose, and it would have been
- * reintroduced by the verdict itself.
- */
 function unreportedLines() {
   if (ALL_UNREPORTED.length === 0) return [];
   const out = ['', `  ${ALL_UNREPORTED.length} suite(s) CANNOT REPORT either way — not counted above, in either column:`, ''];
@@ -141,12 +79,6 @@ function unreportedLines() {
   return out;
 }
 
-/**
- * No records is not automatically good news: it means either the run contained
- * no infrastructure-backed suite (a filtered run, a docs change) or the journal
- * never got written. Say that it is unknown rather than print a tick nobody
- * earned — the whole point here is to stop manufacturing reassurance.
- */
 if (probes.length === 0) {
   console.log(
     [
@@ -185,8 +117,6 @@ for (const [dependency, bucket] of [...byDependency.entries()].sort()) {
     const records = bucket[group];
     if (records.length === 0) continue;
 
-    // Group by target + cause: ten suites blocked by one dead socket is ONE
-    // fact, and ten copies of it is how a reader learns to scroll past the block.
     const byTarget = new Map();
     for (const record of records) {
       const key = JSON.stringify([record.target, record.cause, record.reason]);
@@ -221,8 +151,6 @@ if (missing === 0) {
     console.log(lines.join('\n'));
     process.exit(0);
   }
-  // Everything that CAN report, did. Say exactly that, and no more: "COMPLETE"
-  // here would be a sentence about suites this process never heard from.
   lines.push('', '  ✓ every suite that reports in, ran — and every one of them passed its probe.');
   lines.push(...unreportedLines());
   lines.push(
@@ -262,13 +190,4 @@ if (requiredRun()) {
   process.exit(1);
 }
 
-/**
- * Exit 2 = "incomplete, but you are allowed to carry on".
- *
- * Not 1: a developer without Docker must still be able to run `pnpm verify`, and
- * a non-zero exit is what makes a tool get worked around. Not 0 either, because
- * `verify` needs to know — otherwise it signs off with "every step passed" one
- * line under a block saying a third of the run did not happen, and a reader
- * believes whichever sentence they saw last. `verify.mjs` still exits 0 on a 2.
- */
 process.exit(2);

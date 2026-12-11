@@ -19,6 +19,7 @@ pub mod book;
 pub mod cooling;
 pub mod offramp;
 pub mod onramp;
+pub mod partner_send;
 pub mod refs;
 pub mod sanctions;
 
@@ -29,31 +30,19 @@ use service_kit::trpc::TrpcError;
 use crate::db::Store;
 use crate::door::Ctx;
 
-/// The owner's values the slice reads, each as `index.ts` and the TypeScript's `process.env` reads hand it in; blank
-/// is `None`. Each is parsed where it is used, so a refusal names it as the TypeScript's does.
 #[derive(Debug, Clone, Default)]
 pub struct Settings {
-    /// `BANK_RAMP_MODE`: `none` or `crypto-ledger`.
     pub ramp_mode: Option<String>,
-    /// `BANK_OFFRAMP_COOLING_HOURS`.
     pub offramp_cooling_hours: Option<String>,
-    /// `BANK_ADDRESS_BOOK_CAP`.
     pub address_book_cap: Option<String>,
-    /// `BANK_DESTINATION_SANCTIONS`.
     pub destination_sanctions: Option<String>,
-    /// `BANK_WALLET_PROOF_WINDOW_MINUTES`.
     pub wallet_proof_window_minutes: Option<String>,
-    /// `BANK_WALLET_PROOF_VALID_DAYS`.
     pub wallet_proof_valid_days: Option<String>,
-    /// `BANK_ADDRESS_APPROVAL_LINK_MINUTES`.
     pub address_approval_link_minutes: Option<String>,
-    /// `APP_ENV`, for what only a dev or test process may do.
     pub app_env: Option<String>,
-    /// `NODE_ENV`.
     pub node_env: Option<String>,
 }
 
-/// What the door holds for the slice, built once at start-up.
 pub struct Wiring {
     pub settings: Settings,
     pub book: book::Wiring,
@@ -61,8 +50,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// Every owner value blank, no identity, no partner and no programme: what a door built without the environment
-    /// holds.
     pub fn none() -> Wiring {
         Wiring {
             settings: Settings::default(),
@@ -72,24 +59,20 @@ impl Wiring {
     }
 }
 
-/// What every part of the slice is handed for one call or one pass.
 pub struct Deps<'a> {
     pub store: &'a Store,
-    /// svc-ledger: balances, the asset registry and the recipe door.
     pub ledger: &'a dyn crate::spaces::ports::Ledger,
-    /// The partner slice's wiring: the TEST partner and its switches, and `LEDGER_CUSTODY_LAYER`.
     pub partner: &'a crate::partner::router::Wiring,
     /// The transfers slice's wiring: the security lock and the operator's approvals.
     pub transfers: &'a crate::transfers::Wiring,
     pub w: &'a Wiring,
     pub now: Instant,
-    /// The door's clock, for a check that reads the time again before it records (`verifyWalletProof`).
     pub clock: fn() -> Instant,
 }
 
-/// The slice's answer to a call that passed the door, or `None` when no part of the slice answers its path yet.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     book::answer(d, ctx)
         .or_else(|| onramp::answer(d, ctx))
         .or_else(|| offramp::answer(d, ctx))
+        .or_else(|| partner_send::answer(d, ctx))
 }

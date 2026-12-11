@@ -1,15 +1,5 @@
 import type postgres from 'postgres';
 
-/**
- * Test reset for suites that apply migrations and then clear rows.
- *
- * pay.payment_events and pay.fraud_review_decisions refuse TRUNCATE, including
- * an empty table and including a multi-table TRUNCATE. This turns those
- * statement triggers off for one transaction, runs the suite's TRUNCATE, and
- * turns them back on before commit. A rollback leaves each trigger enabled.
- * Product code does not call this.
- */
-
 const TRUNCATE_TRIGGERS = [
   { table: 'payment_events', trigger: 'payment_events_append_only_truncate_trg' },
   { table: 'fraud_review_decisions', trigger: 'fraud_review_decisions_append_only_truncate_trg' },

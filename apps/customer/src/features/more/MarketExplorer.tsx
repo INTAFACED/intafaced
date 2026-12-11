@@ -10,19 +10,16 @@ import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field, Radio, Select, Surface } from '@intafaced/ui/lit';
+import { Button, Field, Radio, Select, Surface, Text } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { KitRead, Section } from './volt-parts';
 import { assetsOf, isFiltered, NO_FILTER, periodUnit, type ListingFilter, type ListingRow } from './market-explorer';
 import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import type { ApiResult } from '../../shared/api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The Market's four doors to what the copy room runs (MC-market-01): spot and futures copy trading, the bot marketplace
- * and the signal marketplace. Each opens its own section of `/trade/copy`, which owns the machinery; nothing is ranked.
- */
-export const MARKET_DOORS = [
+const MARKET_DOORS = [
   { key: 'doorSpot', note: 'doorSpotNote', href: '/trade/copy?tab=spot' },
   { key: 'doorFutures', note: 'doorFuturesNote', href: '/trade/copy?tab=futures' },
   { key: 'doorBots', note: 'doorBotsNote', href: '/trade/copy?tab=bots' },
@@ -50,8 +47,7 @@ export function MarketDoors() {
   );
 }
 
-/** A category's words: the known slugs are written in every language; an unknown one shows as the service names it. */
-export function useCategoryLabel() {
+function useCategoryLabel() {
   const { t } = marketListingCopy.useCopy();
   return (slug: string) => {
     const key = `cat_${slug}`;
@@ -69,10 +65,6 @@ const CATEGORY_KEYS = {
   cat_partner_integrations: 'cat_partner_integrations',
 } as const;
 
-/**
- * The vendor marketplace's category taxonomy (RC-more-catalogue-18), read from svc-market (`listingCategories`), never
- * written here. `allLabel` is the choice of no category: every listing in the catalogue, or none filed on a new listing.
- */
 export function CategorySelect({ value, onChange, allLabel }: { value: string; onChange: (slug: string) => void; allLabel: string }) {
   const api = useApi();
   const { t } = marketListingCopy.useCopy();
@@ -178,7 +170,6 @@ export function ListingDetail({
   signedIn: boolean;
   onClose: () => void;
   onSeller: (vendorId: string) => void;
-  /** The listing's purchase controls, drawn by the Market room. */
   children?: ReactNode;
 }) {
   const api = useApi();
@@ -187,12 +178,13 @@ export function ListingDetail({
   const preferences = usePreferences();
   const seller = useResource((signal) => api.call(MARKET_PROFILE, { vendorId: row.vendorId }, { signal }), `market-seller:${row.vendorId}`);
   const [access, setAccess] = useState<ApiResult<MarketSubscriptionAccess> | null>(null);
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const period = row.periodSeconds ? periodUnit(row.periodSeconds) : null;
   return (
     <Section title={t('detailTitle')} className="lt-stack">
-      <h3 lang="und">{row.title}</h3>
+      <Text as="h3" variant="label" lang="und">
+        {row.title}
+      </Text>
       <p data-testid="more-body" className="lt-pre-wrap lt-wrap" lang="und">
         {row.description}
       </p>
@@ -210,9 +202,9 @@ export function ListingDetail({
           <Copy k="recurringNote" />
         </p>
       ) : null}
-      <h3>
+      <Text as="h3" variant="label">
         <Copy k="seller" />
-      </h3>
+      </Text>
       {seller.resource.status === 'failed' && seller.resource.failure.reason === 'not_mounted' ? (
         <p className="lt-hint" role="status">
           <Copy k="sellerNotListed" />
@@ -223,9 +215,9 @@ export function ListingDetail({
             <>
               <strong lang="und">{s.displayName}</strong>
               <p lang="und">{s.description}</p>
-              <small>
+              <Text as="small" variant="label">
                 {t('sellerSince')}: {when(s.createdAt)}
-              </small>
+              </Text>
             </>
           )}
         </KitRead>
@@ -243,9 +235,9 @@ export function ListingDetail({
       </div>
       {signedIn ? (
         <>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="accessTitle" />
-          </h3>
+          </Text>
           {row.offerType === 'subscription' ? (
             <>
               <Button tone="secondary" onClick={async () => setAccess(await api.call(MARKET_SUBSCRIPTION_ACCESS, { listingId: row.id }))}>
@@ -286,7 +278,9 @@ export function SellerDirectory({ onSeller }: { onSeller: (vendorId: string) => 
           <div className="lt-grid">
             {rows.map((s) => (
               <article key={s.id} className="lt-stack">
-                <h3 lang="und">{s.displayName}</h3>
+                <Text as="h3" variant="label" lang="und">
+                  {s.displayName}
+                </Text>
                 <p lang="und">{s.description}</p>
                 <div className="lt-actions">
                   <Button tone="secondary" onClick={() => onSeller(s.id)}>

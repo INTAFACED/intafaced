@@ -1,25 +1,20 @@
-/**
- * The parts the More and Algo dev rooms on the kit share (intafaced issue 9568): a read's waiting, failed and empty answers, a
- * section with its heading, and a table that scrolls in its own named region. Drawn only from the kit's `lt-` classes and
- * parts; the words of a failure are the shared `Failure`'s (`shared/failure-words.ts`).
- */
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FailureNote } from '../../shared/failure-note';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { uiCopy } from '../../shared/ui-copy';
-import { t as copyText } from './copy';
+import { voltPartsCopy } from './volt-parts-copy';
+
+const copyText = voltPartsCopy.t;
 
 export { FailureNote };
 
-/** Data on its way; `label` says what, when it is more than loading. */
 export function Waiting({ label }: { label?: ReactNode }) {
   const { t } = uiCopy.useCopy();
   return <p role="status">{label ?? t('loading')}…</p>;
 }
 
-/** Nothing to show yet, said as such, with its heading. */
 export function EmptyNote({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="lt-empty">
@@ -30,7 +25,6 @@ export function EmptyNote({ title, children, action }: { title: ReactNode; child
   );
 }
 
-/** One read's answer: waiting, its failure, empty, or the data. */
 export function KitRead<T>({
   resource,
   retry,
@@ -41,7 +35,6 @@ export function KitRead<T>({
   resource: Resource<T>;
   retry: () => void;
   empty?: string;
-  /** With `empty`: the room's first state (what it is for and one action) in place of the bare line. */
   first?: Omit<FirstStateProps, 'title'>;
   children: (data: T) => ReactNode;
 }) {
@@ -57,21 +50,29 @@ export function KitRead<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** A section of a room under its own heading. */
 export function Section({ title, children, ...rest }: Omit<ComponentPropsWithoutRef<'section'>, 'title'> & { title?: ReactNode }) {
   return (
     <section {...rest}>
-      {title ? <h2>{title}</h2> : null}
+      {title ? <h2 className="lt-heading">{title}</h2> : null}
       {children}
     </section>
   );
 }
 
-/** A table in a region of its own, named, that scrolls by keyboard when it is wider than the room. */
-export function ScrollTable({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
+export function ScrollTable({
+  label,
+  headers,
+  stack,
+  children,
+}: {
+  label: string;
+  headers: readonly ReactNode[];
+  stack?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div role="region" aria-label={label} tabIndex={0}>
-      <table className="lt-table">
+      <table className="lt-table" data-stack={stack ? 'always' : undefined}>
         <thead>
           <tr>
             {headers.map((head, index) => (
@@ -87,7 +88,6 @@ export function ScrollTable({ label, headers, children }: { label: string; heade
   );
 }
 
-/** How many rows a read returned of the window asked for, and a larger window while the service's cap allows one. */
 export function KitLimit({
   count,
   limit,
@@ -103,21 +103,21 @@ export function KitLimit({
   return (
     <div className="lt-stack">
       <small className="lt-hint">
-        {copyText('common.showing')}
+        {copyText('showing')}
         {count}
-        {copyText('common.requested.limit')}
+        {copyText('requestedLimit')}
         {limit}
-        {copyText('common.this.service.publishes.no.continuation.cursor')}
+        {copyText('atATime')}
       </small>
       {count >= limit && limit < cap ? (
         <Button tone="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
-          {copyText('common.load.a.larger.window')}
+          {copyText('showMore')}
         </Button>
       ) : count >= cap ? (
         <small className="lt-hint">
-          {copyText('common.the.published.limit.is')}
+          {copyText('publishedLimit')}
           {cap}
-          {copyText('common.older.rows.cannot.be.requested.here')}
+          {copyText('olderRows')}
         </small>
       ) : null}
     </div>

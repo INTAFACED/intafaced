@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentEvalsCopy, hasEvalWords } from './agent-evals-copy';
 import {
@@ -13,15 +13,8 @@ import {
   type OwnAgentEvals,
 } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_EVALS_GET, AGENTS_OWN_EVALS_START } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * An own agent's Evaluations page (AG-testing-02). Every answer is svc-agents': the stored test set (a visible warning
- * while there is none), the runs and their results. A start runs on the service's test engine, never billed and never
- * near a balance; a blank threshold or repeats count is the service's refusal by name, and nothing runs. "Send again"
- * re-sends the latest run with its own request id, so the service answers with that run, never a second one.
- */
-
-/** The keys of one visit's starts: each new request is the next count; an unsettled one is sent again as itself. */
 type RequestKeys = { visit: string; presses: number; pending: string | null };
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -29,7 +22,6 @@ const REFUSAL_REASONS: ReadonlySet<Failed['reason']> = new Set(['error', 'forbid
 const refusalCode = (failed: Failed): string | null =>
   REFUSAL_REASONS.has(failed.reason) && /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : null;
 
-/** The refusals whose words name a limit, with the limit they name. */
 const LIMIT_OF = {
   'agents.eval.too_many_cases': OWN_AGENT_EVAL_LIMITS.cases,
   'agents.eval.repeats_invalid': OWN_AGENT_EVAL_LIMITS.repeats,
@@ -37,7 +29,6 @@ const LIMIT_OF = {
 } as const;
 type LimitKey = 'code_agents_eval_too_many_cases' | 'code_agents_eval_repeats_invalid' | 'code_agents_eval_case_too_long';
 
-/** A refusal as words with its code beside them, or the app's own account of a failure that is not one. */
 function Answer({ failed }: { failed: Failed }) {
   const { t } = agentEvalsCopy.useCopy();
   const code = refusalCode(failed);
@@ -59,8 +50,6 @@ export function EvaluationsPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentEvalsCopy.useCopy();
   const [version, setVersion] = useState(0);
-  // Kept here, not in the page body below, so the answer to "Send again" and the request keys survive the re-read a
-  // start causes.
   const again = useState<{ requestId: string } | null>(null);
   const keys = useRef<RequestKeys>({ visit: Date.now().toString(36), presses: 0, pending: null });
   const loaded = useResource(
@@ -94,7 +83,6 @@ function Evaluations({
 }) {
   const api = useApi();
   const { t } = agentEvalsCopy.useCopy();
-  // The saved test set is where the form starts, so it can be run again or changed; it is not run until Start.
   const [cases, setCases] = useState<OwnAgentEvalCase[]>(() => evals.testSet.map((entry) => ({ ...entry })));
   const [repeats, setRepeats] = useState('');
   const [threshold, setThreshold] = useState('');
@@ -102,7 +90,6 @@ function Evaluations({
   const [againRefused, setAgainRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = evals.latest;
-  /** Any change to the form makes the next Start a new request. */
   const edited = () => {
     keys.pending = null;
   };
@@ -119,8 +106,6 @@ function Evaluations({
     const requestId = keys.pending;
     const res = await api.call(AGENTS_OWN_EVALS_START, { id: agent.id, requestId, cases, repeats, threshold });
     setBusy(false);
-    // A clear answer settles the request. One whose outcome is unknown (a timeout, a gateway error) keeps its key, so
-    // pressing Start again is the same request and can never run the evaluation twice.
     if (res.ok || refusalCode(res)) keys.pending = null;
     if (!res.ok) return setRefused(res);
     onChanged();
@@ -154,7 +139,9 @@ function Evaluations({
         <p role="alert">{t('noTestSet')}</p>
       ) : (
         <section aria-label={t('testSetTitle')}>
-          <h3>{t('testSetTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('testSetTitle')}
+          </Text>
           <p className="lt-muted">{t('testSetCount', { count: String(evals.testSet.length) })}</p>
         </section>
       )}
@@ -166,7 +153,9 @@ function Evaluations({
           void start();
         }}
       >
-        <h3>{t('startTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('startTitle')}
+        </Text>
         {cases.length === 0 ? <p className="lt-muted">{t('noCases')}</p> : null}
         {cases.map((entry, index) => {
           const n = String(index + 1);
@@ -236,7 +225,9 @@ function Evaluations({
 
       {latest ? (
         <section aria-label={t('latestTitle')}>
-          <h3>{t('latestTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('latestTitle')}
+          </Text>
           <p>
             {t('score')}: <strong data-testid="eval-score">{latest.score}%</strong> · {t('verdict')}:{' '}
             <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong> · TEST
@@ -269,14 +260,16 @@ function Evaluations({
         </section>
       ) : null}
 
-      <h3>{t('runsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('runsTitle')}
+      </Text>
       <DataTable
         label={t('runsTitle')}
         headers={[t('colWhen'), t('colCases'), t('colRepeats'), t('colThreshold'), t('colScore'), t('colVerdict'), t('colLabel')]}
       >
         {evals.runs.map((run) => (
           <tr key={run.id}>
-            <td>{new Date(run.createdAt).toLocaleString()}</td>
+            <td>{localeDateTime(new Date(run.createdAt))}</td>
             <td>{run.cases}</td>
             <td>{run.repeats}</td>
             <td>{run.threshold}%</td>

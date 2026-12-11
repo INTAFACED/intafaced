@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf } from '@/lib/as-of';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { founderMutationHeaders } from '@/lib/founder-browser';
@@ -33,24 +34,13 @@ import {
 } from '@/lib/ledger/reconciliation';
 import './reconciliation-controls.css';
 
-/**
- * Reconciliation controls (J-ops-console-07 steps 1-4, OPS-reconciliation-01): the controls svc-ledger holds, a form to define
- * one or change one, and a two-founder request to run one now or at a past instant.
- *
- * The list is read as the signed-in founder. Define, change and run need the treasury transport; a console without it keeps
- * every form on screen with the missing setting named next to it, and sends nothing. The console never fills a blank policy
- * value: a blank stays blank, and svc-ledger's own refusal is what the founder reads.
- */
-
 type ListView =
   | { readonly kind: 'loading' }
-  /** `refreshing`: a new read is on its way. The last list stays on screen, so a form being filled in is not thrown away. */
   | {
       readonly kind: 'ready';
       readonly controls: readonly ReconciliationControlView[];
       readonly readAt: string;
       readonly refreshing?: boolean;
-      /** The last re-read was refused: the list above it is the earlier read, kept so nothing typed is lost. */
       readonly stale?: { readonly code: string | null; readonly status: number };
     }
   | { readonly kind: 'refused'; readonly code: string | null; readonly status: number };
@@ -62,9 +52,7 @@ type SaveView =
   | { readonly kind: 'refused'; readonly code: string | null; readonly status: number; readonly detail: string | null };
 
 export interface ReconciliationControlsProps {
-  /** Why define, change and run cannot be sent from this console (the treasury transport is missing), or null. */
   readonly treasuryParked: string | null;
-  /** The signed-in founder's identity user id: tells the requester from the second founder on the run desk. */
   readonly userId: string;
 }
 
@@ -102,12 +90,10 @@ export function ReconciliationControls({ treasuryParked, userId }: Reconciliatio
     );
   }, []);
 
-  useEffect(() => {
-    void read();
-    return () => {
-      sequence.current += 1;
-    };
-  }, [read]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (sequence.current += 1));
+    return read();
+  }, 'reconciliation-controls');
 
   return (
     <ReconciliationControlsView
@@ -121,28 +107,17 @@ export function ReconciliationControls({ treasuryParked, userId }: Reconciliatio
   );
 }
 
-export type { ListView as ReconciliationListView };
-
-export interface ReconciliationControlsViewProps extends ReconciliationControlsProps {
+interface ReconciliationControlsViewProps extends ReconciliationControlsProps {
   readonly list: ListView;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
   readonly onRead: () => void;
 }
 
-/** The section in each state it can hold, rendered without effects so every state is a test. */
-export function ReconciliationControlsView({
-  list,
-  selectedId,
-  onSelect,
-  onRead,
-  treasuryParked,
-  userId,
-}: ReconciliationControlsViewProps) {
+function ReconciliationControlsView({ list, selectedId, onSelect, onRead, treasuryParked, userId }: ReconciliationControlsViewProps) {
   const controls = list.kind === 'ready' ? list.controls : [];
   const selected = controls.find((control) => control.id === selectedId) ?? null;
   const reading = list.kind === 'loading' || (list.kind === 'ready' && list.refreshing === true);
-  // A run does not change the control's version, so each run the desk reports re-reads the evaluations panel.
   const [runsRead, setRunsRead] = useState(0);
 
   return (
@@ -689,12 +664,6 @@ function ControlEditor({
   );
 }
 
-/**
- * Pause, resume and retire (OPS-reconciliation-02), each a TWO-FOUNDER request like a run: one founder proposes the move bound
- * to the control's version and the reason, a different founder approves exactly that, and svc-ledger spends the approval once
- * under the control's row lock. A paused control runs nothing until it is resumed, and resuming checks the policy again; retired
- * is final and keeps its history. Only the moves svc-ledger accepts from the control's state are offered; it still refuses any other.
- */
 function LifecycleDesk({
   control,
   parked,
@@ -765,8 +734,6 @@ function LifecycleDesk({
           {hold}
         </p>
       )}
-      {/* One desk per control, not per move: after a move runs, the re-read changes the legal moves, and the service's answer
-          must stay on screen. The confirm phrase names the move, so switching the step cannot send the wrong one. */}
       <ControlDesk
         endpoint="/api/ledger-reconciliation/lifecycle"
         userId={userId}
@@ -823,8 +790,6 @@ function RunDesk({
             : chosenMargin === null
               ? 'A past instant needs a margin (ops.control_margin_unset): type one, or set it on the control. 0 is accepted.'
               : null;
-  // The form stays on screen whenever a control is chosen; `hold` keeps it from sending until the instant and margin are ones
-  // svc-ledger accepts, so the stand-in values below are only ever used to print the phrase, never sent.
   const action: ControlAction | null = control
     ? {
         heading: `Run control ${control.id.slice(0, 8)}`,
@@ -900,10 +865,6 @@ type RunsView =
     }
   | { readonly kind: 'refused'; readonly code: string | null; readonly status: number };
 
-/**
- * One control's evaluations, newest first (OPS-reconciliation-02). Read as the signed-in founder in every state: a paused or
- * retired control keeps every evaluation, and so does this panel.
- */
 function RunHistory({ control }: { control: ReconciliationControlView }) {
   const [view, setView] = useState<RunsView>({ kind: 'loading' });
   const sequence = useRef(0);
@@ -935,17 +896,15 @@ function RunHistory({ control }: { control: ReconciliationControlView }) {
     if (request === sequence.current) setView(next);
   }, [control.id]);
 
-  useEffect(() => {
-    void read();
-    return () => {
-      sequence.current += 1;
-    };
-  }, [read]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (sequence.current += 1));
+    return read();
+  }, `reconciliation-runs:${control.id}`);
 
   return <RunHistoryView control={control} view={view} onRead={() => void read()} />;
 }
 
-export function RunHistoryView({ control, view, onRead }: { control: ReconciliationControlView; view: RunsView; onRead: () => void }) {
+function RunHistoryView({ control, view, onRead }: { control: ReconciliationControlView; view: RunsView; onRead: () => void }) {
   return (
     <div className="rc-block" data-testid="rc-runs" data-control-id={control.id}>
       <div className="rc-head">

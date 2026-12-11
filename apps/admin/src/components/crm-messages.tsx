@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { CrmOpportunity, crmMessagePageSchema, crmQueueMessageReceiptSchema, crmMessageSchema } from '@intafaced/contracts';
 import { crmJson, crmWrite, workflowUrl, crmDate as date, crmLabel as label, type PendingCrmWrite } from '@/lib/crm-browser';
 import { founderName, type FounderOwner } from './founder-names';
@@ -16,7 +17,6 @@ export const statusText: Record<Message['status'], string> = {
   failed: 'Sending failed',
   unresolved: 'Unclear whether it was sent. It will not be resent automatically',
 };
-/** A sent or queued message as a founder reads it. The text is founder-only and null once it is no longer stored. */
 export function MessageItem({ message, owners }: { message: Message; owners: FounderOwner[] }) {
   return (
     <li>
@@ -49,17 +49,13 @@ export function CrmMessages({
 }: {
   csrf: string;
   opportunity: CrmOpportunity;
-  /** The revision the console's form is based on (see crm-base-revision); defaults to the record's own. */
   expectedRevision?: number;
-  /** The form is based on an older version, so queueing will be refused: the button stays neutral. */
   staleDraft?: boolean;
   originalRecipient: { name: string; email: string };
   owners: FounderOwner[];
   onSaved: () => Promise<boolean>;
   onDraftChange: (dirty: boolean) => void;
-  /** Text kept from before the session ended, put back when the form opens. The confirmation tick is never restored. */
   initialDraft?: { kind: string; staffText: string; reason: string };
-  /** Reports the typed fields, so the workspace can keep them if the session ends. */
   onDraftValues?: (values: { kind: string; staffText: string; reason: string }) => void;
 }) {
   const [page, setPage] = useState<Page | null>(null),
@@ -75,10 +71,8 @@ export function CrmMessages({
   const pending = useRef(new Map<string, PendingCrmWrite>()),
     generation = useRef(0);
   const [startOpen] = useState(Boolean(initialDraft?.staffText || initialDraft?.reason));
-  useEffect(() => {
-    onDraftValues?.({ kind, staffText, reason });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, staffText, reason]);
+  const report = (next: Partial<{ kind: string; staffText: string; reason: string }>) =>
+    onDraftValues?.({ kind, staffText, reason, ...next });
   const refresh = useCallback(async () => {
     const current = ++generation.current;
     setLoading(true);
@@ -93,12 +87,13 @@ export function CrmMessages({
       if (current === generation.current) setLoading(false);
     }
   }, [opportunity.id, cursor]);
-  useEffect(() => {
-    void refresh();
-    return () => {
-      generation.current++;
-    };
-  }, [refresh]);
+  useResource(
+    (signal) => {
+      signal.addEventListener('abort', () => generation.current++);
+      return refresh();
+    },
+    `crm-messages:${opportunity.id}:${cursor ?? ''}`,
+  );
   async function queue() {
     setBusy(true);
     setError('');
@@ -114,6 +109,7 @@ export function CrmMessages({
       });
       setStaffText('');
       setReason('');
+      report({ staffText: '', reason: '' });
       setConfirmed(false);
       onDraftChange(false);
       const recordFresh = await onSaved(),
@@ -185,7 +181,14 @@ export function CrmMessages({
         >
           <label>
             Message purpose
-            <select aria-label="Message purpose" value={kind} onChange={(event) => setKind(event.target.value)}>
+            <select
+              aria-label="Message purpose"
+              value={kind}
+              onChange={(event) => {
+                setKind(event.target.value);
+                report({ kind: event.target.value });
+              }}
+            >
               <option value="information_request">Request information</option>
               <option value="follow_up">Follow up</option>
               <option value="call_invitation" disabled={!inviteAllowed}>
@@ -205,6 +208,7 @@ export function CrmMessages({
               value={staffText}
               onChange={(event) => {
                 setStaffText(event.target.value);
+                report({ staffText: event.target.value });
                 onDraftChange(Boolean(event.target.value || reason || confirmed));
               }}
             />
@@ -218,6 +222,7 @@ export function CrmMessages({
               value={reason}
               onChange={(event) => {
                 setReason(event.target.value);
+                report({ reason: event.target.value });
                 onDraftChange(Boolean(staffText || event.target.value || confirmed));
               }}
             />

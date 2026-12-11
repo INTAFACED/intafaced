@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. A request from someone with no account (SP-tickets-01, J-support-public-03).
 export const guestCopy = defineCopy('support-guest', {
   intro: 'You are not signed in. Leave your email address and we send you a link; your request is opened when you use it.',
   emailField: 'Your email address',
@@ -19,6 +18,9 @@ export const guestCopy = defineCopy('support-guest', {
   categoryUnknown: 'That topic is not offered.',
   fraudUnset: 'Fraud reports cannot be sent now: the team has not named where they go.',
   failed: 'Couldn’t send your request. Try again.',
+  readFailed: 'Couldn’t load your request.',
+  openFailed: 'Couldn’t open your request. Press Open to try again.',
+  retry: 'Try again',
   verifyEyebrow: 'Support request',
   verifyTitle: 'Open your request',
   verifyIntro: 'Press Open to confirm your email address and open your request. Opening this page alone changes nothing.',

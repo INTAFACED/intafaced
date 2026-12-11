@@ -1,12 +1,3 @@
-//! `BusinessService` (`business/business-service.ts`) and the operator's queue (`ops/business-approvals.ts`): a company
-//! account, its team and dual control.
-//!
-//! Under the account's spend threshold a transfer is one move of the transfers slice (key space `own`, keyed by the
-//! client's id). At or above it the money is first held in a purposed hold (`business-approval:<id>`) so the maker cannot
-//! spend it while a checker decides; a different checker settles the hold to the destination, a rejection or a
-//! cancellation releases it back. Every row is claimed before its ledger key posts, so a retry with the same id resumes
-//! the same instruction and posts nothing new; a lost answer is reconciled by the key, never by a second post.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
@@ -29,7 +20,6 @@ use crate::transfers::moves::{
     self, MoveAsk, bank_transfer_key, post_refusal, resolve_for_credit, resolve_for_debit,
 };
 
-/// `floor(extract(epoch from <col>) * 1000)::int8`: a time column as JavaScript's `Date` reads it.
 fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
@@ -77,14 +67,12 @@ fn opt(s: Option<&str>) -> Json {
     s.map_or(Json::Null, Json::str)
 }
 
-/// `BusinessAccount`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub id: String,
     pub name: String,
     pub asset_id: String,
     pub spend_threshold: Amount,
-    /// `active` or `closed`.
     pub status: String,
     pub created_at: Instant,
 }
@@ -101,7 +89,6 @@ impl Account {
         })
     }
 
-    /// `businessAccountOutput`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -117,7 +104,6 @@ impl Account {
     }
 }
 
-/// `BusinessApproval`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Approval {
     pub id: String,
@@ -128,7 +114,6 @@ pub struct Approval {
     pub to_space_id: String,
     pub asset_id: String,
     pub amount: Amount,
-    /// `pending`, `approved`, `rejected` or `cancelled`.
     pub status: String,
     pub transfer_id: Option<String>,
     pub hold_ledger_tx_id: Option<String>,
@@ -159,7 +144,6 @@ impl Approval {
         })
     }
 
-    /// `businessApprovalOutput`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -179,7 +163,6 @@ impl Approval {
     }
 }
 
-/// What `proposeTransfer` answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Proposed {
     Posted {
@@ -190,7 +173,6 @@ pub enum Proposed {
 }
 
 impl Proposed {
-    /// The router's output: `posted` with its ids, or `pending` with the approval.
     pub fn json(&self) -> Json {
         match self {
             Proposed::Posted {
@@ -208,7 +190,6 @@ impl Proposed {
     }
 }
 
-/// What a proposal asks for.
 #[derive(Debug, Clone)]
 pub struct Propose<'a> {
     pub account_id: &'a str,
@@ -219,7 +200,6 @@ pub struct Propose<'a> {
     pub client_id: &'a str,
 }
 
-/// `BusinessPayrollRun`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayrollRun {
     pub payroll_id: String,
@@ -228,13 +208,11 @@ pub struct PayrollRun {
     pub from_space_id: String,
     pub asset_id: String,
     pub ledger_tx_id: String,
-    /// `(toSpaceId, amount)`, by space id.
     pub recipients: Vec<(String, Amount)>,
     pub created_at: Instant,
 }
 
 impl PayrollRun {
-    /// The router's output.
     pub fn json(&self) -> Json {
         Json::obj([
             ("payrollId", Json::str(self.payroll_id.clone())),
@@ -261,7 +239,6 @@ impl PayrollRun {
     }
 }
 
-/// What a payroll asks for.
 #[derive(Debug, Clone)]
 pub struct Payroll<'a> {
     pub payroll_id: &'a str,
@@ -271,7 +248,6 @@ pub struct Payroll<'a> {
     pub recipients: Vec<(String, Amount)>,
 }
 
-/// An account control's answer (`BusinessControlResult`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Control {
     pub status: &'static str,
@@ -288,9 +264,6 @@ impl Control {
         ])
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals
 
 fn closed() -> Refusal {
     refuse("bank.business_closed", "Business account is closed")
@@ -346,7 +319,6 @@ fn require_request_id(request_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `directoryError`: unset stays unset; anything else is unavailable; each says the directory's own sentence.
 fn directory_error(e: DirError) -> Refusal {
     let code = if e.unset() {
         "bank.business_directory_unset"
@@ -363,10 +335,6 @@ fn cursor_invalid() -> Refusal {
     )
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The ledger
-
-/// `businessApprovalHoldFor`: the purposed hold on the debit pot's own owner.
 pub fn hold_account(from: &LedgerAccount, approval_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: from.owner_type,
@@ -393,7 +361,6 @@ pub fn payroll_key(id: &str) -> String {
     format!("bank.business.payroll:{id}")
 }
 
-/// Why a post was not made: the custody switch refused it before svc-ledger was asked, or svc-ledger failed.
 #[derive(Debug)]
 enum PostError {
     Custody(Refusal),
@@ -416,8 +383,6 @@ fn no_partner_bank() -> Refusal {
     )
 }
 
-/// `custodyGuardedLedger`'s `post`: every business recipe moves a customer balance, so with the custodial layer off
-/// none reaches svc-ledger.
 fn post(d: &Deps<'_>, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostError> {
     if d.partner.custody_layer != "on" {
         return Err(PostError::Custody(no_partner_bank()));
@@ -435,7 +400,6 @@ fn receipt_unavailable() -> Refusal {
     Refusal::Other("Business transfer receipt is unavailable (ledger.unavailable)".to_owned())
 }
 
-/// `withEntries`: a receipt with no legs is read back by id; one the ledger then cannot show is unavailable.
 fn with_entries(d: &Deps<'_>, tx: LedgerTx) -> Result<LedgerTx, Refusal> {
     if !tx.entries.is_empty() {
         return Ok(tx);
@@ -446,8 +410,6 @@ fn with_entries(d: &Deps<'_>, tx: LedgerTx) -> Result<LedgerTx, Refusal> {
         .ok_or_else(receipt_unavailable)
 }
 
-/// `postedPayrollMatches`: the posted book is the instruction. One credit of the whole on the source, and one debit of
-/// each line's amount on each line's own account, none twice.
 fn posted_matches(
     d: &Deps<'_>,
     posted: &LedgerTx,
@@ -499,9 +461,6 @@ fn hold_input(id: &str, from: &LedgerAccount, amount: Amount) -> Json {
     ])
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reads the checks share
-
 fn account_in(c: &mut impl GenericClient, id: &str) -> Result<Account, Refusal> {
     let rows = c
         .query(
@@ -551,7 +510,6 @@ fn approval_exists(d: &Deps<'_>, id: &str) -> Result<bool, Refusal> {
     Ok(with(d.store, |c| approval_in(c, id))?.is_some())
 }
 
-/// `assertMember`: the caller's role on the account.
 fn member_role(
     c: &mut impl GenericClient,
     account_id: &str,
@@ -573,7 +531,6 @@ fn assert_member(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<String
     with(d.store, |c| member_role(c, account_id, user_id))
 }
 
-/// `assertRole`: the caller holds `capability` now; a removed member holds none.
 fn assert_role(
     d: &Deps<'_>,
     account_id: &str,
@@ -587,7 +544,6 @@ fn assert_role(
     Ok(())
 }
 
-/// `lockMembers`: `(user_id, role)` of every member, locked.
 fn lock_members(
     c: &mut impl GenericClient,
     account_id: &str,
@@ -620,10 +576,6 @@ fn managers(members: &[(String, String)]) -> usize {
         .count()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Accounts and members
-
-/// What `createAccount` asks for.
 pub struct NewAccount<'a> {
     pub account_id: &'a str,
     pub name: &'a str,
@@ -632,8 +584,6 @@ pub struct NewAccount<'a> {
     pub creator_user_id: &'a str,
 }
 
-/// `createAccount`: the account and its first administrator, once per caller's id; the same id on other terms
-/// refuses.
 pub fn create_account(d: &Deps<'_>, ask: &NewAccount<'_>) -> Result<Account, Refusal> {
     if ask.account_id.is_empty() {
         return Err(refuse(
@@ -704,7 +654,6 @@ pub fn create_account(d: &Deps<'_>, ask: &NewAccount<'_>) -> Result<Account, Ref
     Ok(account)
 }
 
-/// `addMember`: adds or re-roles a member; re-roling obeys the last-administrator rule.
 pub fn add_member(
     d: &Deps<'_>,
     account_id: &str,
@@ -742,7 +691,6 @@ pub fn add_member(
     })
 }
 
-/// `accountsOf`: the person's accounts, newest first; a closed account stays on the list.
 pub fn accounts_of(
     d: &Deps<'_>,
     user_id: &str,
@@ -764,7 +712,6 @@ pub fn accounts_of(
     })
 }
 
-/// `myRole`: the caller's role, or `bank.business_not_found` for a stranger and an unknown account alike.
 pub fn my_role(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<String, Refusal> {
     let role = with(d.store, |c| {
         let rows = c
@@ -786,7 +733,6 @@ pub fn my_role(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<String, 
     }
 }
 
-/// `approverEligibility`: whether a person's role may approve for an open account (svc-pay's question). A read.
 pub fn approver_eligibility(
     d: &Deps<'_>,
     account_id: &str,
@@ -830,9 +776,6 @@ pub fn approver_eligibility(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Proposals
-
 fn assert_same_terms(existing: &Approval, ask: &Propose<'_>) -> Result<(), Refusal> {
     if existing.account_id != ask.account_id
         || existing.maker_user_id != ask.maker_user_id
@@ -870,8 +813,6 @@ fn decide_existing(existing: Approval, ask: &Propose<'_>) -> Result<Proposed, Re
     )))
 }
 
-/// `proposeTransfer`: under the threshold one move; at or above it a held proposal for a different checker. The
-/// caller's id is the instruction's: a retry resumes it, other terms refuse.
 pub fn propose_transfer(d: &Deps<'_>, ask: &Propose<'_>) -> Result<Proposed, Refusal> {
     if ask.client_id.is_empty() {
         return Err(refuse(
@@ -918,7 +859,6 @@ pub fn propose_transfer(d: &Deps<'_>, ask: &Propose<'_>) -> Result<Proposed, Ref
     if let Some(existing) = with(d.store, |c| approval_in(c, client_id))? {
         return resume_proposal(d, existing, ask);
     }
-    // Pre-claim receipts: neither ledger key may be rebound to other terms or a second money path.
     let previous_transfer = tx_by_key(d, &bank_transfer_key("own", client_id, 0))?
         .map(|t| with_entries(d, t))
         .transpose()?;
@@ -986,7 +926,6 @@ pub fn propose_transfer(d: &Deps<'_>, ask: &Propose<'_>) -> Result<Proposed, Ref
     resume_proposal(d, row, ask)
 }
 
-/// `resumeProposal`: finishes a durable claim without changing its instruction or ledger key.
 fn resume_proposal(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Proposed, Refusal> {
     assert_same_terms(&a, ask)?;
     if a.status == "pending" && a.hold_ledger_tx_id.is_none() {
@@ -998,7 +937,6 @@ fn resume_proposal(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Propo
     if a.status != "approved" || a.ledger_tx_id.is_some() || a.hold_ledger_tx_id.is_some() {
         return decide_existing(a, ask);
     }
-    // An immediate transfer: the transfers slice's own move, through the same custody guard as every other post.
     let (from, to) = with(d.store, |c| {
         Ok((
             space::get(c, &a.from_space_id)?,
@@ -1062,8 +1000,6 @@ fn resume_proposal(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Propo
     })
 }
 
-/// `resumeHold`: posts the claimed hold under its key and records it; a cancellation that won meanwhile is compensated
-/// with the original release key.
 fn resume_hold(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Proposed, Refusal> {
     let from = with(d.store, |c| space::get(c, &a.from_space_id))?;
     let from_acct = from.ledger_account();
@@ -1109,9 +1045,6 @@ fn resume_hold(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Proposed,
     decide_existing(current, ask)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The checker's decision
-
 fn self_approval(a: &Approval, checker: &str) -> Result<(), Refusal> {
     if policy::duty_clash(Some(&a.maker_user_id), Some(checker), None).is_some() {
         return Err(self_approve("Maker cannot approve their own transfer"));
@@ -1119,8 +1052,6 @@ fn self_approval(a: &Approval, checker: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `approve`: a different checker settles the held transfer. A refusal from identity before the claim leaves the row
-/// pending, so reject and cancel can still release it.
 pub fn approve(
     d: &Deps<'_>,
     approval_id: &str,
@@ -1167,7 +1098,6 @@ pub fn approve(
     finish_settle(d, &a)
 }
 
-/// `resolveSettleTarget`: the destination, refusing a recipient who cannot receive unless this settle already posted.
 fn resolve_settle_target(d: &Deps<'_>, a: &Approval) -> Result<Space, Refusal> {
     let from = with(d.store, |c| space::get(c, &a.from_space_id))?;
     let key = settle_key(&a.id);
@@ -1181,13 +1111,11 @@ fn is_code(r: &Refusal, code: &str) -> bool {
     matches!(r, Refusal::Bank(e) if e.row.code == code)
 }
 
-/// `finishSettle`: reconciles the original settle key; an unknown outcome never releases its hold.
 fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal> {
     let from = with(d.store, |c| space::get(c, &a.from_space_id))?;
     let to = match resolve_settle_target(d, a) {
         Ok(to) => to,
         Err(refusal) => {
-            // A recipient who became unable to receive after the claim will not clear: close the row and return the hold.
             if !is_code(&refusal, "bank.recipient_cannot_receive") {
                 return Err(refusal);
             }
@@ -1203,7 +1131,6 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
             if !closed.is_empty()
                 && let Err(release_error) = release_hold(d, a)
             {
-                // A concurrent approve may have posted the settle after our check: the post is the fact.
                 let Some(posted) = tx_by_key(d, &settle_key(&a.id))? else {
                     return Err(release_error);
                 };
@@ -1222,7 +1149,6 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
     let settled = match post(d, "businessApprovalSettle", &input, &key) {
         Ok(tx) => tx,
         Err(error) => {
-            // A lost acknowledgement is not proof of a missing post.
             if let Some(committed) = tx_by_key(d, &key)? {
                 committed
             } else {
@@ -1259,7 +1185,6 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
     record_settled(d, a, &settled.id)
 }
 
-/// `recordSettled`: the posted settle is the fact; a row a concurrent approve closed for its recipient is set back.
 fn record_settled(
     d: &Deps<'_>,
     a: &Approval,
@@ -1281,8 +1206,6 @@ fn record_settled(
     Ok((a.id.clone(), ledger_tx_id.to_owned()))
 }
 
-/// `releaseHold`: the release key is the approval's, so a second call never pays the hold back twice. Nothing to
-/// release when no hold posted.
 fn release_hold(d: &Deps<'_>, a: &Approval) -> Result<(), Refusal> {
     if a.hold_ledger_tx_id.is_none() && tx_by_key(d, &hold_key(&a.id))?.is_none() {
         return Ok(());
@@ -1298,7 +1221,6 @@ fn release_hold(d: &Deps<'_>, a: &Approval) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `claimAndRelease`: claims the pending row, then releases its hold, so approve cannot settle after this won.
 fn claim_and_release(
     d: &Deps<'_>,
     a: &Approval,
@@ -1321,7 +1243,6 @@ fn claim_and_release(
     release_hold(d, a)
 }
 
-/// `reject`: a different checker refuses; a repeat on a closed row releases the hold again.
 pub fn reject(d: &Deps<'_>, approval_id: &str, checker: &str) -> Result<(), Refusal> {
     let a = approval(d, approval_id)?;
     let own = || {
@@ -1345,8 +1266,6 @@ pub fn reject(d: &Deps<'_>, approval_id: &str, checker: &str) -> Result<(), Refu
     claim_and_release(d, &a, checker, "rejected", "bank.business_rejected")
 }
 
-/// `cancel`: the maker cancels their own proposal without a current membership, so removing them cannot strand the
-/// hold; an administrator cancels anyone's. A repeat releases the hold again.
 pub fn cancel(d: &Deps<'_>, approval_id: &str, actor: &str) -> Result<(), Refusal> {
     let a = approval(d, approval_id)?;
     let own = a.maker_user_id == actor;
@@ -1365,10 +1284,6 @@ pub fn cancel(d: &Deps<'_>, approval_id: &str, actor: &str) -> Result<(), Refusa
     claim_and_release(d, &a, actor, "cancelled", "bank.business_cancelled")
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Handles
-
-/// `BusinessPartyView`.
 struct Party {
     handle: Option<String>,
     name: Option<String>,
@@ -1384,7 +1299,6 @@ fn unique_ids(ids: &[String]) -> Vec<String> {
     out
 }
 
-/// `partiesFor`: each person's handle, or none with its reason; a name only where the owner published one.
 fn parties_for(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, Party>, Refusal> {
     let unique = unique_ids(ids);
     let handles = d
@@ -1407,7 +1321,6 @@ fn parties_for(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, Party>, 
         .collect())
 }
 
-/// `handlesFor`: every id has a public handle, or the page is refused rather than show a raw id.
 fn handles_for(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
     let unique = unique_ids(ids);
     let found = d
@@ -1449,8 +1362,6 @@ fn space_owners(d: &Deps<'_>, space_ids: &[String]) -> Result<BTreeMap<String, S
     })
 }
 
-/// `withParties`: the maker and the receiving space's owner named by handle (`BusinessPendingView`), in the
-/// pending page's key order; `checker` adds the history page's two keys.
 fn with_parties(
     d: &Deps<'_>,
     rows: &[Approval],
@@ -1481,6 +1392,11 @@ fn with_parties(
             let mut f: Vec<(String, Json)> = vec![
                 ("id".to_owned(), Json::str(a.id.clone())),
                 ("accountId".to_owned(), Json::str(a.account_id.clone())),
+                ("makerUserId".to_owned(), Json::str(a.maker_user_id.clone())),
+                (
+                    "checkerUserId".to_owned(),
+                    opt(a.checker_user_id.as_deref()),
+                ),
                 ("makerHandle".to_owned(), maker),
                 ("makerHandleReason".to_owned(), maker_reason),
             ];
@@ -1519,10 +1435,6 @@ fn with_parties(
         .collect())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The team's reads
-
-/// `listPending`: the waiting queue, oldest first.
 pub fn list_pending(
     d: &Deps<'_>,
     account_id: &str,
@@ -1553,7 +1465,6 @@ pub fn list_pending(
     Ok(Json::Array(with_parties(d, &rows, None)?))
 }
 
-/// `team`: teammates and waiting account controls by handle; a missing handle refuses the page.
 pub fn team(d: &Deps<'_>, account_id: &str, actor: &str) -> Result<Json, Refusal> {
     assert_member(d, account_id, actor)?;
     let (members, controls) = with(d.store, |c| {
@@ -1626,7 +1537,6 @@ pub fn team(d: &Deps<'_>, account_id: &str, actor: &str) -> Result<Json, Refusal
     ]))
 }
 
-/// What a recipient lookup asks for.
 pub struct RecipientAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1635,8 +1545,6 @@ pub struct RecipientAsk<'a> {
     pub email: Option<&'a str>,
 }
 
-/// `resolveRecipientSpace`: the main space of an active person, never made here; one miss for unknown, frozen, closed
-/// and a badly shaped query.
 pub fn resolve_recipient_space(d: &Deps<'_>, ask: &RecipientAsk<'_>) -> Result<Json, Refusal> {
     assert_member(d, ask.account_id, ask.actor)?;
     if !d.spaces.lookups.try_take(ask.actor, d.now.0) {
@@ -1683,7 +1591,6 @@ fn base64url_json(j: &Json) -> String {
     URL_SAFE_NO_PAD.encode(j.compact())
 }
 
-/// `Buffer.from(cursor, 'base64url')` read as JSON: either alphabet, padding or not.
 fn decode_cursor(cursor: &str) -> Option<Json> {
     const LENIENT: GeneralPurpose = GeneralPurpose::new(
         &base64::alphabet::URL_SAFE,
@@ -1712,7 +1619,6 @@ fn is_uuid_text(s: &str) -> bool {
         })
 }
 
-/// What the history page asks for.
 pub struct ApprovalsAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1721,7 +1627,6 @@ pub struct ApprovalsAsk<'a> {
     pub cursor: Option<&'a str>,
 }
 
-/// `listApprovals`: the history, newest first, filtered by status, maker and checker named by handle.
 pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refusal> {
     assert_member(d, ask.account_id, ask.actor)?;
     let page = owner_list_limit(
@@ -1753,9 +1658,9 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
                     "SELECT {} FROM bank.business_approvals \
                      WHERE account_id = $1::text::uuid \
                        AND ($2::text IS NULL OR status::text = $2) \
-                       AND ($3::text IS NULL OR created_at < $3::text::timestamptz \
-                            OR (created_at = $3::text::timestamptz AND id < $4::text::uuid)) \
-                     ORDER BY created_at DESC, id DESC LIMIT $5",
+                       AND ($3::text IS NULL \
+                            OR (date_trunc('milliseconds', created_at), id) < ($3::text::timestamptz, $4::text::uuid)) \
+                     ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $5",
                     approval_cols("")
                 ),
                 &[&ask.account_id, &ask.status, &at_param, &id_param, &page],
@@ -1790,10 +1695,6 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Team changes
-
-/// A member command's stored terms.
 struct Command {
     account_id: String,
     actor: String,
@@ -1823,13 +1724,11 @@ fn member_command(c: &mut impl GenericClient, id: &str) -> Result<Option<Command
         .transpose()
 }
 
-/// What a team change asks for.
 pub struct MemberChange<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
     pub user_id: &'a str,
     pub request_id: &'a str,
-    /// `None` removes; `Some(role)` re-roles.
     pub role: Option<&'a str>,
 }
 
@@ -1857,7 +1756,6 @@ impl MemberChange<'_> {
         Ok(())
     }
 
-    /// The router's output for the change.
     pub fn answer(&self) -> Json {
         match self.role {
             None => Json::obj([
@@ -1874,8 +1772,6 @@ impl MemberChange<'_> {
     }
 }
 
-/// `removeMember` and `setMemberRole`: applied once with its command row; a retry reads the row and changes nothing.
-/// The last administrator stays, and a person with a payment still waiting is not removed.
 pub fn change_member(d: &Deps<'_>, ch: &MemberChange<'_>) -> Result<Json, Refusal> {
     require_request_id(ch.request_id)?;
     in_tx(d.store, |tx| {
@@ -1948,10 +1844,6 @@ pub fn change_member(d: &Deps<'_>, ch: &MemberChange<'_>) -> Result<Json, Refusa
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Account controls
-
-/// One control request's row.
 struct ControlRow {
     account_id: String,
     kind: String,
@@ -1981,12 +1873,10 @@ fn control_row(c: &mut impl GenericClient, id: &str) -> Result<Option<ControlRow
         .transpose()
 }
 
-/// A change to the account a second administrator confirms.
 pub struct ControlAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
     pub request_id: &'a str,
-    /// `set_threshold` or `close`.
     pub kind: &'static str,
     pub spend_threshold: Option<Amount>,
 }
@@ -2020,7 +1910,6 @@ fn change_pending() -> Refusal {
     )
 }
 
-/// `setThreshold`: one administrator records the new threshold, a different one confirms the same id and amount.
 pub fn set_threshold(
     d: &Deps<'_>,
     account_id: &str,
@@ -2047,7 +1936,6 @@ pub fn set_threshold(
     )
 }
 
-/// `closeAccount`: one administrator records the close, a different one confirms it.
 pub fn close_account(
     d: &Deps<'_>,
     account_id: &str,
@@ -2161,7 +2049,6 @@ fn control(d: &Deps<'_>, ask: &ControlAsk<'_>) -> Result<Control, Refusal> {
             return Err(change_pending());
         }
         let threshold = ask.spend_threshold.map(format_amount);
-        // A savepoint, so a racing insert's unique clash leaves the transaction usable for the read that follows.
         let mut sp = tx.transaction().map_err(|e| pg(&e))?;
         let inserted = sp.execute(
             "INSERT INTO bank.business_control_requests (id, account_id, kind, spend_threshold, proposed_by, status) \
@@ -2203,7 +2090,6 @@ fn control(d: &Deps<'_>, ask: &ControlAsk<'_>) -> Result<Control, Refusal> {
     })
 }
 
-/// `cancelControl`: any administrator, the proposer too, withdraws a pending control; a repeat answers the same.
 pub fn cancel_control(
     d: &Deps<'_>,
     account_id: &str,
@@ -2246,9 +2132,6 @@ pub fn cancel_control(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Payroll
-
 fn payroll_run_in(
     c: &mut impl GenericClient,
     id: &str,
@@ -2290,7 +2173,6 @@ fn payroll_run_in(
     }))
 }
 
-/// `assertPayrollVisibleTerms`: stored lines agree with the request; lines not yet stored are not a difference.
 fn assert_visible_terms(existing: &PayrollRun, ask: &Payroll<'_>) -> Result<(), Refusal> {
     if existing.account_id != ask.account_id || existing.from_space_id != ask.from_space_id {
         return Err(payroll_conflict(&existing.payroll_id));
@@ -2308,7 +2190,6 @@ fn assert_visible_terms(existing: &PayrollRun, ask: &Payroll<'_>) -> Result<(), 
     Ok(())
 }
 
-/// `assertPayrollSameTerms`: the stored run is this request, line for line.
 fn assert_same_payroll(existing: &PayrollRun, ask: &Payroll<'_>) -> Result<(), Refusal> {
     if existing.account_id != ask.account_id
         || existing.from_space_id != ask.from_space_id
@@ -2329,8 +2210,6 @@ fn assert_same_payroll(existing: &PayrollRun, ask: &Payroll<'_>) -> Result<(), R
     Ok(())
 }
 
-/// `runPayroll`: every recipient paid in one post, or none. Same asset only (a mix would invent a rate), and a total
-/// at or above the threshold refuses: one administrator or maker is not a different checker.
 pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusal> {
     if ask.recipients.is_empty() {
         return Err(refuse(
@@ -2424,7 +2303,6 @@ pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusa
         }
         _ => e.refusal(),
     })?;
-    // No entries: this client did not show the book, which is not a different instruction.
     if !posted.entries.is_empty() && !posted_matches(d, &posted, &from_acct, &resolved)? {
         return Err(payroll_conflict(ask.payroll_id));
     }
@@ -2462,7 +2340,6 @@ pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusa
         let locked = payroll_run_in(tx, ask.payroll_id, true)?
             .filter(|l| l.ledger_tx_id == posted.id)
             .ok_or_else(could_not)?;
-        // `completePayrollLines`.
         assert_visible_terms(&locked, ask)?;
         for (to, a) in &ask.recipients {
             if locked.recipients.iter().any(|(s, _)| s == to) {
@@ -2481,10 +2358,6 @@ pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusa
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The operator's queue
-
-/// `assertOperatorApprovalLimit`: 1 to 200, else `bank.ops_business_approvals_limit_unset`.
 pub fn operator_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     match limit {
         #[allow(
@@ -2511,8 +2384,6 @@ fn operator_stamp_ok(s: &str) -> bool {
         })
 }
 
-/// `operatorApprovals`: the queue across businesses, oldest first. Read-only; a missing directory refuses the page,
-/// a person with no handle is null with its reason.
 pub fn operator_approvals(
     d: &Deps<'_>,
     status: &str,

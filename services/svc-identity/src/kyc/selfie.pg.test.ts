@@ -1,8 +1,3 @@
-/**
- * Selfie against Postgres (I-kyc-compliance-09, J-identity-08 #3). With the face match not connected a selfie is kept
- * for a person to compare; a hand-off link works once, only for its own account, and not after it expires; an unset
- * link life refuses; a refused file stores nothing.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -157,7 +152,6 @@ if (!available) {
       ).rejects.toMatchObject({
         code: 'kyc.selfie_decided',
       });
-      // Nobody decides their own, whether as the reviewer or as a party to the approval.
       const mine = await desk.submit(reviewer, { contentType: 'image/jpeg', bytes: JPEG });
       await expect(
         desk.decide({ selfieId: mine.id, decision: 'accepted', reviewerId: userId, approvalParties: [reviewer] }),
@@ -171,14 +165,12 @@ if (!available) {
       const userId = await person();
       const old = await desk.startHandoff(userId);
       const fresh = await desk.startHandoff(userId);
-      // A replaced link is expired, so the phone holding it says so, and it cannot be used.
       expect(await desk.checkHandoff(userId, old.token)).toMatchObject({ state: 'expired' });
       await expect(desk.submit(userId, { contentType: 'image/jpeg', bytes: JPEG, handoff: old.token })).rejects.toMatchObject({
         code: 'kyc.handoff_expired',
       });
       expect(await desk.checkHandoff(userId, fresh.token)).toMatchObject({ state: 'open' });
       await desk.submit(userId, { contentType: 'image/jpeg', bytes: JPEG, handoff: fresh.token });
-      // A used link stays while its selfie does, so the phone can still say it was used.
       await desk.startHandoff(userId);
       expect(await desk.checkHandoff(userId, fresh.token)).toMatchObject({ state: 'used' });
       const [links] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM kyc_selfie_handoffs WHERE user_id = ${userId}`;
@@ -230,7 +222,6 @@ if (!available) {
       await expect(desk.submit(userId, { contentType: 'image/jpeg', bytes: JPEG, handoff: link.token })).rejects.toMatchObject({
         code: 'kyc.handoff_used',
       });
-      // The loser's frame is removed from the vault: one selfie, one stored file.
       expect(await docs(userId)).toBe(1);
       expect(await docs(other)).toBe(0);
       const [stored] = await db.sql<

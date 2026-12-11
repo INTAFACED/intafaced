@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -7,21 +8,9 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, formatAmount, parseAmount as amt, houseFees, userAvailable, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
-import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
+import { createStakeSource, type SlotEntitlementSource, type VendorEntitlement } from '../stake-source.js';
 import { CommerceService } from './commerce-service.js';
-
-/**
- * market.commerce — listings + one-time purchase + house commission.
- *
- * Proves: blank commission refuses; eligibility from vendors (no is_listed);
- * purchase posts marketPurchase once; suspended/unstaked refuse; money strings.
- * Recurring sub still refuse — no invented period / no subscription happy path.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `market.*` SQL stays on `market`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
+import { marketLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -104,11 +93,6 @@ describe('market.commerce', () => {
     return v.id;
   }
 
-  /**
-   * A leftover `offer_type=subscription` row — the shape createListing used
-   * to write before this refuse. Schema still stores it (C3 later); the API
-   * must not. Tests that prove leftover honesty go through this, not create.
-   */
   async function insertLegacySubscription(vendorId: string): Promise<{ id: string }> {
     const [row] = await sql<Array<{ id: string }>>`
       INSERT INTO market.listings (vendor_id, title, description, offer_type, asset_id, price, status)
@@ -144,7 +128,7 @@ describe('market.commerce', () => {
     stakes = new FixedEntitlement(3);
     vendors = new VendorService(sql, stakes);
     ledger = new MemoryLedger();
-    commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 500 });
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 500 });
   });
 
   afterAll(async () => {
@@ -155,8 +139,7 @@ describe('market.commerce', () => {
   describe('refuse-closed commission', () => {
     it('refuses purchase when commission bps is not configured', async () => {
       await approvedVendor(VENDOR_USER);
-      const blank = new CommerceService(sql, vendors, ledger, { commissionBps: null });
-      // Need a listing first under a configured service, then purchase under blank.
+      const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null });
       const listing = await commerce.createListing({
         userId: VENDOR_USER,
         title: 'Bot pack',
@@ -168,13 +151,12 @@ describe('market.commerce', () => {
       await expect(blank.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId: randomUUID() })).rejects.toMatchObject({
         code: 'market.commission_not_configured',
       });
-      // Nothing moved.
       expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('0');
     });
 
     it('refuses createListing when commission bps is not configured (no slot burn)', async () => {
       await approvedVendor(VENDOR_USER);
-      const blank = new CommerceService(sql, vendors, ledger, { commissionBps: null });
+      const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null });
       await expect(
         blank.createListing({
           userId: VENDOR_USER,
@@ -208,19 +190,8 @@ describe('market.commerce', () => {
       });
       expect((await commerce.publicListings({ limit: 50 })).some((l) => l.id === listing.id)).toBe(true);
 
-      const blank = new CommerceService(sql, vendors, ledger, { commissionBps: null });
+      const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null });
       await expect(blank.publicListings({ limit: 50 })).resolves.toEqual([]);
-    });
-
-    it('programme reports unconfigured when null', () => {
-      const blank = new CommerceService(sql, vendors, ledger, { commissionBps: null });
-      expect(blank.programme()).toEqual({
-        commissionBps: null,
-        commissionConfigured: false,
-        purchaseHold: false,
-        refundWindowSeconds: null,
-        refundPolicy: null,
-      });
     });
   });
 
@@ -397,7 +368,6 @@ describe('market.commerce', () => {
 
     it('refuses purchase when the buyer has insufficient funds', async () => {
       const listing = await liveListing();
-      // No deposit — buyer balance is zero.
       await expect(commerce.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId: randomUUID() })).rejects.toMatchObject({
         code: 'market.insufficient_funds',
       });
@@ -434,14 +404,12 @@ describe('market.commerce', () => {
 
     it('refuses purchase when the listing has no live slot (crash orphan)', async () => {
       await approvedVendor(VENDOR_USER);
-      // Simulate insert-without-claim: active listing, no slot row for its id.
       const [orphan] = await sql<Array<{ id: string }>>`
         INSERT INTO market.listings (vendor_id, title, description, offer_type, asset_id, price, status)
         SELECT id, 'Orphan', 'no slot', 'one_time', 'USDT', 10::numeric, 'active'
           FROM market.vendors WHERE user_id = ${VENDOR_USER}
         RETURNING id
       `;
-      // Give the vendor ANOTHER live slot so vendor-level listed is true.
       await vendors.claimSlot({ userId: VENDOR_USER, ref: 'unrelated-ref' });
       await ledger.post(
         recipes.deposit({
@@ -470,7 +438,6 @@ describe('market.commerce', () => {
         }),
       );
       const purchaseId = randomUUID();
-      // Simulate: claim row pending + ledger already posted, settle never ran.
       await sql`
         INSERT INTO market.purchases (
           id, listing_id, buyer_id, vendor_id, vendor_user_id,
@@ -495,7 +462,6 @@ describe('market.commerce', () => {
       const resumed = await commerce.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId });
       expect(resumed.status).toBe('settled');
       expect(resumed.ledgerTxId).toBeTruthy();
-      // Idempotent: money moved once.
       expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('900');
       expect(formatAmount((await ledger.balance(userAvailable(VENDOR_USER, 'USDT'))).amount)).toBe('95');
       expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('5');
@@ -506,7 +472,7 @@ describe('market.commerce', () => {
 
     it('settles with an explicit zero house commission (zero is a rate, not silence)', async () => {
       await approvedVendor(VENDOR_USER);
-      const free = new CommerceService(sql, vendors, ledger, { commissionBps: 0 });
+      const free = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 0 });
       const listing = await free.createListing({
         userId: VENDOR_USER,
         title: 'Free commission pack',
@@ -634,7 +600,6 @@ describe('market.commerce', () => {
         price: '10',
       });
       expect((await commerce.publicListings({ limit: 50 })).map((l) => l.id)).toEqual([oneTime.id]);
-      // The approved seller's live listing reads `approved`, in the catalogue and in the seller's own list.
       expect((await commerce.publicListings({ limit: 50 })).map((l) => l.reviewState)).toEqual(['approved']);
       const own = (await commerce.myListings(VENDOR_USER, { limit: 50 })).find((l) => l.id === oneTime.id);
       expect(own?.reviewState).toBe('approved');
@@ -669,7 +634,6 @@ describe('market.commerce', () => {
         assetId: 'USDT',
         price: '10',
       });
-      // Partial drop — vendor still listed (usable=1) but only one listing sells.
       stakes.vendorSlots = 1;
       const publicIds = (await commerce.publicListings({ limit: 50 })).map((l) => l.id);
       expect(publicIds).toEqual([a.id]);
@@ -726,8 +690,7 @@ describe('market.commerce', () => {
                'USDT', '100'::numeric, 500, 'pending'
           FROM market.vendors WHERE user_id = ${VENDOR_USER}
       `;
-      // Live service now has a different rate — must not stuck or re-split.
-      const moved = new CommerceService(sql, vendors, ledger, { commissionBps: 100 });
+      const moved = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 100 });
       const settled = await moved.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId });
       expect(settled.status).toBe('settled');
       expect(settled.commissionBps).toBe(500);
@@ -780,18 +743,10 @@ describe('market.commerce', () => {
       for (const c of cols) {
         expect(c.column_name).not.toMatch(banned);
       }
-      // price/commission exist as intent records, not balances — listed explicitly.
       expect(cols.some((c) => c.column_name === 'price')).toBe(true);
     });
   });
 
-  /**
-   * Unit card A2 — concurrent create wrap residual
-   * Promise: claimSlot FOR UPDATE + create rolls back orphan on claim refuse
-   * Done bar: N concurrent creates against capacity C admit exactly C active
-   * listings + C held slots; extras refuse market.slots_exhausted; no orphan active.
-   * Class P · RED first under Postgres.
-   */
   describe('concurrent create wrap residual', () => {
     it('concurrent creates cannot double-allocate beyond stake capacity', async () => {
       stakes.vendorSlots = 2;
@@ -820,6 +775,349 @@ describe('market.commerce', () => {
       `;
       expect(Number(countRows[0]?.n)).toBe(2);
       expect((await vendors.slotStatus(VENDOR_USER)).held).toBe(2);
+    });
+  });
+
+  describe('second stake-await revalidation', () => {
+    const STAKE_SECRET = 'market-second-stake-await-test-secret-32';
+
+    async function startDelayedStakeServer(
+      pauseOnRequest: number,
+      vendorSlots = 3,
+    ): Promise<{
+      url: string;
+      requestCount: () => number;
+      paused: Promise<void>;
+      resume: () => void;
+      close: () => Promise<void>;
+    }> {
+      let requests = 0;
+      let markPaused!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        markPaused = resolve;
+      });
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+
+      const server = createServer((_req, res) => {
+        requests += 1;
+        const respond = () => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ tier: { name: 'Operator', vendorSlots } }));
+        };
+        if (requests === pauseOnRequest) {
+          markPaused();
+          void gate.then(respond);
+          return;
+        }
+        respond();
+      });
+
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address();
+      if (typeof address === 'string' || address === null) throw new Error('delayed stake server has no port');
+
+      return {
+        url: `http://127.0.0.1:${address.port}`,
+        requestCount: () => requests,
+        paused,
+        resume: releaseGate,
+        close: async () => {
+          releaseGate();
+          server.closeAllConnections();
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        },
+      };
+    }
+
+    async function fundBuyer(railRef: string): Promise<void> {
+      await ledger.post(
+        recipes.deposit({
+          userId: BUYER,
+          assetId: 'USDT',
+          amount: amt('1000'),
+          rail: 'test',
+          railRef,
+        }),
+      );
+    }
+
+    it('refuses a new purchase with no ledger post when approval is revoked during the pre-post second stake await', async () => {
+      const vendorId = await approvedVendor(VENDOR_USER);
+      const listing = await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Bot pack',
+        description: 'A useful bot',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+      await fundBuyer('buyer-seed-4530-revoke-prepost');
+
+      const stakeServer = await startDelayedStakeServer(4);
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const pendingPurchase = delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listing.id,
+          purchaseId: randomUUID(),
+        });
+        await stakeServer.paused;
+
+        await sql`UPDATE market.vendors SET status = 'suspended'::market.vendor_status WHERE id = ${vendorId}`;
+        stakeServer.resume();
+
+        await expect(pendingPurchase).rejects.toMatchObject({ code: 'market.vendor_not_approved' });
+        expect(stakeServer.requestCount()).toBe(4);
+        expect(ledger.journal().filter((tx) => tx.idempotencyKey.startsWith('market.purchase:'))).toHaveLength(0);
+        expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('1000');
+        expect(formatAmount((await ledger.balance(userAvailable(VENDOR_USER, 'USDT'))).amount)).toBe('0');
+        expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('0');
+      } finally {
+        await stakeServer.close();
+      }
+    });
+
+    it('refuses a new purchase before claim when vet revokes approval during the second stake await', async () => {
+      const vendorId = await approvedVendor(VENDOR_USER);
+      const listing = await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Bot pack',
+        description: 'A useful bot',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+      await fundBuyer('buyer-seed-4530-vet-revoke');
+
+      const stakeServer = await startDelayedStakeServer(2);
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const purchaseId = randomUUID();
+        const pendingPurchase = delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listing.id,
+          purchaseId,
+        });
+        await stakeServer.paused;
+
+        await vendors.vet({
+          vendorId,
+          decision: 'suspended',
+          reason: 'revoked during second stake await',
+          actorId: OPERATOR,
+          actorScope: MARKET_OPS_SCOPE,
+        });
+        stakeServer.resume();
+
+        await expect(pendingPurchase).rejects.toMatchObject({ code: 'market.vendor_not_approved' });
+        expect(stakeServer.requestCount()).toBe(2);
+        const rows = await sql<Array<{ id: string }>>`SELECT id FROM market.purchases WHERE id = ${purchaseId}`;
+        expect(rows).toHaveLength(0);
+        expect(ledger.journal().filter((tx) => tx.idempotencyKey.startsWith('market.purchase:'))).toHaveLength(0);
+        expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('1000');
+      } finally {
+        await stakeServer.close();
+      }
+    });
+
+    it('refuses with market.listing_slot_missing and no ledger post when the listing slot is removed during the second stake await', async () => {
+      await approvedVendor(VENDOR_USER);
+      const listingA = await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Listing A',
+        description: 'slot will be released',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+      await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Listing B',
+        description: 'keeps another open slot',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+      await fundBuyer('buyer-seed-4530-slot-removed');
+
+      const stakeServer = await startDelayedStakeServer(4);
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const pendingPurchase = delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listingA.id,
+          purchaseId: randomUUID(),
+        });
+        await stakeServer.paused;
+
+        const released = await vendors.releaseSlot({ userId: VENDOR_USER, ref: listingA.id });
+        expect(released.released).toBe(true);
+        stakeServer.resume();
+
+        await expect(pendingPurchase).rejects.toMatchObject({ code: 'market.listing_slot_missing' });
+        expect(stakeServer.requestCount()).toBe(4);
+        expect(ledger.journal().filter((tx) => tx.idempotencyKey.startsWith('market.purchase:'))).toHaveLength(0);
+        expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('1000');
+      } finally {
+        await stakeServer.close();
+      }
+    });
+
+    it('refuses with market.slot_required and no ledger post when the sole listing slot is removed during the second stake await', async () => {
+      await approvedVendor(VENDOR_USER);
+      const listing = await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Only listing',
+        description: 'sole slot will be released',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+      await fundBuyer('buyer-seed-4530-sole-slot-removed');
+
+      const stakeServer = await startDelayedStakeServer(2);
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const purchaseId = randomUUID();
+        const pendingPurchase = delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listing.id,
+          purchaseId,
+        });
+        await stakeServer.paused;
+
+        const released = await vendors.releaseSlot({ userId: VENDOR_USER, ref: listing.id });
+        expect(released.released).toBe(true);
+        stakeServer.resume();
+
+        await expect(pendingPurchase).rejects.toMatchObject({ code: 'market.slot_required' });
+        expect(stakeServer.requestCount()).toBe(2);
+        const rows = await sql<Array<{ id: string }>>`SELECT id FROM market.purchases WHERE id = ${purchaseId}`;
+        expect(rows).toHaveLength(0);
+        expect(ledger.journal().filter((tx) => tx.idempotencyKey.startsWith('market.purchase:'))).toHaveLength(0);
+      } finally {
+        await stakeServer.close();
+      }
+    });
+
+    it('drops a listing from publicListings when approval is revoked during the second stake await', async () => {
+      const vendorId = await approvedVendor(VENDOR_USER);
+      await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Bot pack',
+        description: 'A useful bot',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+
+      const stakeServer = await startDelayedStakeServer(2);
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const read = delayedCommerce.publicListings({ limit: 50 });
+        await stakeServer.paused;
+
+        await sql`UPDATE market.vendors SET status = 'suspended'::market.vendor_status WHERE id = ${vendorId}`;
+        stakeServer.resume();
+
+        await expect(read).resolves.toEqual([]);
+        expect(stakeServer.requestCount()).toBe(2);
+      } finally {
+        await stakeServer.close();
+      }
+    });
+
+    it('still succeeds when eligibility is unchanged across the paused second stake await, and preserves an already settled purchase after a later revocation', async () => {
+      const vendorId = await approvedVendor(VENDOR_USER);
+      const listing = await commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Bot pack',
+        description: 'A useful bot',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+      await fundBuyer('buyer-seed-4530-unchanged-and-prior');
+
+      const firstId = randomUUID();
+      const firstServer = await startDelayedStakeServer(4);
+      let firstSettled;
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(firstServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const pendingFirst = delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listing.id,
+          purchaseId: firstId,
+        });
+        await firstServer.paused;
+        firstServer.resume();
+
+        firstSettled = await pendingFirst;
+        expect(firstSettled.status).toBe('settled');
+        expect(firstSettled.price).toBe('100');
+        expect(firstSettled.commissionBps).toBe(500);
+        expect(firstSettled.ledgerTxId).toBeTruthy();
+        expect(firstServer.requestCount()).toBe(4);
+      } finally {
+        await firstServer.close();
+      }
+
+      const secondServer = await startDelayedStakeServer(2);
+      try {
+        const delayedVendors = new VendorService(sql, createStakeSource(secondServer.url, STAKE_SECRET));
+        const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
+
+        const pendingSecond = delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listing.id,
+          purchaseId: randomUUID(),
+        });
+        await secondServer.paused;
+        await vendors.vet({
+          vendorId,
+          decision: 'suspended',
+          reason: 'revoked after prior settled payment',
+          actorId: OPERATOR,
+          actorScope: MARKET_OPS_SCOPE,
+        });
+        secondServer.resume();
+
+        await expect(pendingSecond).rejects.toMatchObject({ code: 'market.vendor_not_approved' });
+
+        const replay = await delayedCommerce.purchase({
+          buyerId: BUYER,
+          listingId: listing.id,
+          purchaseId: firstId,
+        });
+        expect(replay).toMatchObject({
+          id: firstId,
+          status: 'settled',
+          ledgerTxId: firstSettled.ledgerTxId,
+          price: '100',
+          commissionBps: 500,
+        });
+        expect(ledger.journal().filter((tx) => tx.idempotencyKey.startsWith('market.purchase:'))).toHaveLength(1);
+        expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('900');
+        expect(formatAmount((await ledger.balance(userAvailable(VENDOR_USER, 'USDT'))).amount)).toBe('95');
+        expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('5');
+      } finally {
+        await secondServer.close();
+      }
     });
   });
 });

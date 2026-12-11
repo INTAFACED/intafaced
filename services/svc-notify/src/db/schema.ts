@@ -2,18 +2,8 @@ import { bigint, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIn
 import { createdAt, pk } from '@intafaced/db';
 import type { GuestNotificationSendInput, GuestNotificationReceipt } from '@intafaced/contracts';
 
-/**
- * svc-notify schema — the inbox, who may be contacted, and what happened.
- *
- * Doctrine §2: this schema is the only one this service may touch. No balances,
- * no money columns, no references into another service's tables. In particular
- * `channel_targets` is NOT a mirror of `identity.users.email` — svc-notify may
- * not read that table, and a login address is not consent to be texted anyway.
- */
-
 export const schema = pgSchema('notify');
 
-/** Prospects remain separate from verified platform channel targets. */
 export const guestNotifications = schema.table('guest_notifications', {
   id: pk(),
   businessKey: text('business_key').notNull().unique(),
@@ -65,7 +55,6 @@ export const notifications = schema.table('notifications', {
   createdAt: createdAt(),
 });
 
-/** Audience-all notices (a posting freeze). Merged into every inbox read; the read mark is per user. */
 export const systemNotices = schema.table(
   'system_notices',
   {
@@ -95,13 +84,6 @@ export const systemNoticeReads = schema.table(
   (t) => [primaryKey({ columns: [t.noticeId, t.userId] })],
 );
 
-/**
- * An address the user gave us and confirmed.
- *
- * `verified_at IS NULL` means nothing is ever sent here. `verify_token_hash`
- * holds a SHA-256 of the code, never the code — a support engineer reading this
- * table must not be able to confirm somebody else's phone number.
- */
 export const channelTargets = schema.table(
   'channel_targets',
   {
@@ -118,7 +100,6 @@ export const channelTargets = schema.table(
   (t) => [primaryKey({ columns: [t.userId, t.channel] })],
 );
 
-/** Terminal send failures per recipient and the quarantine they can trigger. See 0017_notify_recipient_health.sql. */
 export const recipientHealth = schema.table(
   'recipient_health',
   {
@@ -135,7 +116,6 @@ export const recipientHealth = schema.table(
   (t) => [primaryKey({ columns: [t.userId, t.channel] })],
 );
 
-/** Append-only: every release names who, why and the request id that makes a replay a no-op. */
 export const recipientReleaseAudit = schema.table(
   'recipient_release_audit',
   {
@@ -178,7 +158,6 @@ export const deliveries = schema.table(
     attempts: integer('attempts').notNull().default(0),
     attemptedAt: timestamp('attempted_at', { withTimezone: true, mode: 'date' }),
     acceptedAt: timestamp('accepted_at', { withTimezone: true, mode: 'date' }),
-    /** Exclusive claim window — see 0004_notify_delivery_claim_lease.sql. */
     leaseUntil: timestamp('lease_until', { withTimezone: true, mode: 'date' }),
     refusalCode: text('refusal_code'),
     detail: text('detail'),
@@ -204,11 +183,6 @@ export const channelMutes = schema.table(
   (t) => [primaryKey({ columns: [t.userId, t.channel] })],
 );
 
-/**
- * Shared register/verify rate windows. One row per (user, channel, op).
- * `hit_count` is takes inside the open window; expired windows reset on take.
- * Production claim path: SELECT … FOR UPDATE (see PostgresTargetRateLimiter).
- */
 export const targetRateWindows = schema.table(
   'target_rate_windows',
   {
@@ -221,10 +195,6 @@ export const targetRateWindows = schema.table(
   (t) => [primaryKey({ columns: [t.userId, t.channel, t.op] })],
 );
 
-/**
- * Price-alert watchlists (v22.alerts MVP). target_price is text — decimal string.
- * See drizzle/0006_notify_price_alerts.sql.
- */
 export const priceAlerts = schema.table('price_alerts', {
   id: pk(),
   userId: text('user_id').notNull(),
@@ -254,14 +224,12 @@ export const priceAlerts = schema.table('price_alerts', {
   stopReason: text('stop_reason').$type<'burst'>(),
   burstStartedAt: timestamp('burst_started_at', { withTimezone: true, mode: 'date' }),
   burstCount: integer('burst_count').notNull().default(0),
-  /** Which price the alert is evaluated against. See drizzle/20261106031241_notify_alert_price_source.sql. */
   source: text('source').$type<'mark' | 'bid' | 'ask' | 'last'>().notNull().default('mark'),
-  /** Out-of-app channels chosen for this alert; null follows the person's settings. See drizzle/20261114033918_notify_alert_delivery.sql. */
   channels: jsonb('channels').$type<('email' | 'push')[]>(),
   webhookUrl: text('webhook_url'),
+  marketKind: text('market_kind').$type<'ours' | 'venue'>().notNull().default('ours'),
 });
 
-/** One row per alert firing with a webhook: the body, every attempt and the next one due. See drizzle/20261114033918_notify_alert_delivery.sql. */
 export const alertWebhookDeliveries = schema.table(
   'alert_webhook_deliveries',
   {
@@ -280,7 +248,6 @@ export const alertWebhookDeliveries = schema.table(
   (t) => [primaryKey({ columns: [t.alertId, t.seq] })],
 );
 
-/** A watchlist alert: one price rule on every market of a watchlist, picking up later additions. See drizzle/*_notify_watchlist_alerts.sql. */
 export const watchlistAlerts = schema.table('watchlist_alerts', {
   id: pk(),
   userId: text('user_id').notNull(),
@@ -297,7 +264,6 @@ export const watchlistAlerts = schema.table('watchlist_alerts', {
   lastSyncCode: text('last_sync_code'),
 });
 
-/** One row each time an alert fired, keyed by alert and fire number. See drizzle/0022_notify_alert_frequency.sql (it replaced alert_triggers). */
 export const alertTriggers = schema.table(
   'alert_fires',
   {

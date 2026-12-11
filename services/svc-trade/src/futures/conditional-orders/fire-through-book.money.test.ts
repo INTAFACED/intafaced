@@ -1,12 +1,3 @@
-/**
- * A fired futures conditional order closes through the book (J-derivatives-03 #6, D-orders-04), against real trade
- * schema, MemoryLedger and a scripted engine.
- *
- * While futures orders go through the book the at-mark close is retired, so a fired take-profit or stop-loss places
- * one reduce-only order there, on the trader's standing instruction. These tests pin: it fires once, it closes what
- * the position holds when it fires and never opens, the other leg of a position's pair is cancelled once one has
- * closed it, a crash at any step finds the same order again, and a refusal is either retried or written on the row.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,6 +21,7 @@ import { TradingControlError, type TradingAdmissionPort } from '../../controls/t
 import { MatchedFuturesOrders, MatchedOrderError, type PlaceMatchedOrderInput } from '../matched-orders.js';
 import { matchedOrderIdFor } from '../ids.js';
 import { createConditionalOrderService, type ConditionalOrderDeps, type ConditionalOrderService } from './service.js';
+import { tradeLedgerOver } from '../../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', '..', 'drizzle');
@@ -64,7 +56,6 @@ const SYMBOL = 'BTC/USDT:USDT';
 const NOW = new Date('2026-10-23T12:00:00.000Z');
 const PROOF = { stub: true } as unknown as LifecycleAdmissionProof;
 
-/** Scripted engine: each submit takes the next scripted answer, or rests the order untouched. */
 class FakeEngine {
   readonly submits: EngineSubmitRequest[] = [];
   readonly script: Array<EngineSubmitResult | Error> = [];
@@ -169,7 +160,7 @@ describe('futures conditional orders fire through the book', () => {
     admitStanding = vi.fn(async () => ({}));
     book = new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),
@@ -194,7 +185,6 @@ describe('futures conditional orders fire through the book', () => {
     return { userId, symbol: SYMBOL, side, type: 'limit', qty: A(qty), limitPrice: A(price), leverage: A('10'), clientOrderId };
   }
 
-  /** Alice long `qty` at 100 against Bob's short, both at 10x. */
   async function aliceLong(qty = '1'): Promise<string> {
     const a = await book.place(principal(ALICE), limit(ALICE, 'buy', qty, '100', `a-open-${seq}`));
     const b = await book.place(principal(BOB), limit(BOB, 'sell', qty, '100', `b-open-${seq}`));
@@ -204,14 +194,12 @@ describe('futures conditional orders fire through the book', () => {
     return pos!.id;
   }
 
-  /** Carol's resting buy at `price`, the liquidity a fired sell meets. */
   async function carolBid(qty: string, price: string): Promise<string> {
     const c = await book.place(principal(CAROL), limit(CAROL, 'buy', qty, price, `c-bid-${seq}`));
     seq += 1;
     return c.orderId;
   }
 
-  /** The engine fills a fired sell of `conditionalId` against `makerOrderId`, `qty` at `price`. */
   function scriptFill(conditionalId: string, makerOrderId: string, qty: string, price: string, left?: string, attempt = 0) {
     seq += 1;
     const takerOrderId = matchedOrderIdFor(ALICE, MARKET, attempt > 0 ? `cond:${conditionalId}:${attempt}` : `cond:${conditionalId}`);
@@ -243,7 +231,6 @@ describe('futures conditional orders fire through the book', () => {
     const pair = await orders.replaceProtection(ALICE, positionId, { takeProfit: '110', stopLoss: '90', clientRequestId: 'pair-1' });
     expect(pair.takeProfit).toMatchObject({ status: 'armed', triggerSource: 'mark', closeOrderId: null, firedQuantity: null });
 
-    // Not crossed yet: nothing is placed.
     mark = A('109');
     expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
     const bid = await carolBid('1', '110');
@@ -253,7 +240,6 @@ describe('futures conditional orders fire through the book', () => {
     const taker = scriptFill(pair.takeProfit!.id, bid, '1', '110');
     expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
 
-    // One order, sent once: a reduce-only IOC sell of the whole size, inside the band, admitted on the armed order.
     expect(engine.submits).toHaveLength(submitted + 1);
     expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, side: 'sell', qty: '1', tif: 'IOC' });
     expect(admitStanding).toHaveBeenCalledTimes(1);
@@ -273,15 +259,12 @@ describe('futures conditional orders fire through the book', () => {
     expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
     expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
     expect(await ledger.balance(positionCollateralAccount(ALICE, USDT, positionId))).toMatchObject({ amount: 0n });
-    // The margin is back, and the 10 of profit at 110 is owed through the same payout as a manual close: Bob's
-    // matching loss is still open, so the clearing pot has nothing to pay it from yet.
     expect((await ledger.balance(userAvailable(ALICE, USDT))).amount).toBe(A('1000'));
     const owed = await sql<{ amount: string; state: string }[]>`
       SELECT amount, state FROM trade.futures_payouts WHERE user_id = ${ALICE} AND position_id = ${positionId}
     `;
     expect(owed.map((p) => ({ amount: formatAmount(A(p.amount)), state: p.state }))).toEqual([{ amount: '10', state: 'pending' }]);
 
-    // It fires once: later ticks place nothing more.
     expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
     expect(engine.submits).toHaveLength(submitted + 1);
   });
@@ -326,7 +309,6 @@ describe('futures conditional orders fire through the book', () => {
     expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'armed' });
     expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '0.6' });
 
-    // The stop-loss then closes the 0.6 left, not the 1 it was armed beside (above the 10x long's bankruptcy price).
     mark = A('95');
     const low = await carolBid('1', '92');
     mark = A('92');
@@ -344,7 +326,6 @@ describe('futures conditional orders fire through the book', () => {
       clientRequestId: 'pair-wait',
     });
     const tpId = first.takeProfit!.id;
-    /** The book has nothing inside the band for the take-profit's attempt `n`: it comes off, and the next tick tries again. */
     const nothing = (n: number) => {
       const taker = matchedOrderIdFor(ALICE, MARKET, n > 0 ? `cond:${tpId}:${n}` : `cond:${tpId}`);
       engine.script.push({
@@ -357,19 +338,16 @@ describe('futures conditional orders fire through the book', () => {
         triggered: [],
       } as EngineSubmitResult);
     };
-    // The take-profit crosses with nothing inside the band: it stays triggered and keeps trying.
     nothing(0);
     mark = A('105');
     expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
     expect(await conditional(tpId)).toMatchObject({ status: 'triggered' });
 
-    // The mark swings through the stop-loss: it is not claimed while its linked take-profit is closing.
     nothing(1);
     mark = A('96');
     expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
     expect(await conditional(first.stopLoss!.id)).toMatchObject({ status: 'armed' });
 
-    // A new request arms a new part stop-loss: the old armed one is replaced, the triggered take-profit keeps working.
     mark = A('100');
     const second = await orders.replaceProtection(ALICE, positionId, {
       stopLoss: { price: '95', quantity: '0.4' },
@@ -378,7 +356,6 @@ describe('futures conditional orders fire through the book', () => {
     expect(await conditional(first.stopLoss!.id)).toMatchObject({ status: 'cancelled', cancelReason: 'replaced' });
     expect(await conditional(tpId)).toMatchObject({ status: 'triggered' });
 
-    // The take-profit's next attempt fills: the later request's stop-loss is not its sibling and stays armed.
     mark = A('105');
     const bid = await carolBid('1', '104');
     scriptFill(tpId, bid, '0.4', '104', undefined, 2);
@@ -395,8 +372,6 @@ describe('futures conditional orders fire through the book', () => {
       stopLoss: { price: '97', quantity: '0.4' },
       clientRequestId: 'pair-race',
     });
-    // One worker reads a mark through the take-profit, the other through the stop-loss. Admission stays out of
-    // reach, so whichever leg is claimed stays triggered (closing) and its sibling must wait.
     admitStanding.mockRejectedValue(new TradingControlError('authority.unavailable'));
     mark = A('105');
     const low = conditionalService(async () => '96');
@@ -463,7 +438,6 @@ describe('futures conditional orders fire through the book', () => {
     const positionId = await aliceLong();
     const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'crash-1' });
     const id = pair.stopLoss!.id;
-    // The claim committed and the process died.
     await sql`UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`book:${id}`} WHERE id = ${id}`;
     const bid = await carolBid('1', '96');
     mark = A('94');
@@ -480,7 +454,6 @@ describe('futures conditional orders fire through the book', () => {
     const bid = await carolBid('1', '96');
     mark = A('94');
     const taker = scriptFill(id, bid, '1', '96');
-    // The claim and the fixed quantity committed, the order was placed and filled, and the process died.
     await sql`
       UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`book:${id}`}, result = ${sql.json({ qty: '1' })}
        WHERE id = ${id}
@@ -525,7 +498,6 @@ describe('futures conditional orders fire through the book', () => {
     expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1', margin_current: '10' });
     expect((await ledger.balance(futuresOrderMarginAccount(ALICE, USDT, taker))).amount).toBe(0n);
 
-    // Liquidity comes back: the second attempt, a new order for what is left, closes the position.
     const bid = await carolBid('1', '96');
     const second = scriptFill(id, bid, '1', '96', undefined, 1);
     await orders.evaluate({ enabled: true });
@@ -567,7 +539,6 @@ describe('futures conditional orders fire through the book', () => {
     });
     const bid = await carolBid('3', '96');
     mark = A('94');
-    // Attempt 0 asks for 4. The engine fills 3 and cancels 1, but only 1 of the 3 has settled when the cancel is read.
     const taker = scriptFill(stop.id, bid, '1', '96', '1');
     await orders.evaluate({ enabled: true });
     expect(await conditional(stop.id)).toMatchObject({ status: 'triggered', closedQuantity: null });
@@ -576,7 +547,6 @@ describe('futures conditional orders fire through the book', () => {
     expect(engine.submits).toHaveLength(submitted);
     expect(await positionOf(positionId)).toMatchObject({ size: '9' });
 
-    // The rest of the engine's fill lands: the attempt counts 3, and the next one asks only for the 1 left.
     seq += 1;
     await book.settleFill({ marketId: MARKET, makerOrderId: bid, takerOrderId: taker, price: '96', qty: '2', sequence: seq });
     await orders.evaluate({ enabled: true });
@@ -592,7 +562,6 @@ describe('futures conditional orders fire through the book', () => {
   it('a position-wide stop closes what the position’s other reduce-only orders do not already claim', async () => {
     const positionId = await aliceLong('2');
     const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'room' });
-    // A resting reduce-only take-profit limit the trader placed by hand claims 1 of the 2.
     const resting = await book.place(principal(ALICE), {
       ...limit(ALICE, 'sell', '1', '104', 'manual-tp'),
       reduceOnly: true,
@@ -659,7 +628,6 @@ describe('futures conditional orders fire through the book', () => {
     const positionId = await aliceLong();
     const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'legacy' });
     const id = pair.stopLoss!.id;
-    // Claimed before matching was switched on; its at-mark close may already have run.
     await sql`UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`fire:${id}`} WHERE id = ${id}`;
     const submitted = engine.submits.length;
     await orders.evaluate({ enabled: true });
@@ -684,7 +652,6 @@ describe('futures conditional orders fire through the book', () => {
     expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
   });
 
-  // Identity's trading restriction and this service's own each refuse by their own code; neither is retried.
   it.each(['trade.account_restricted', 'trade.desk_restricted'] as const)(
     'a refusal that will not pass (%s) is written on the row, and nothing moves',
     async (code) => {
@@ -716,7 +683,6 @@ describe('futures conditional orders fire through the book', () => {
   });
 
   describe('the price a stop is judged on (J-derivatives-03 #5)', () => {
-    /** Bob sells 0.1 to Carol at `price`: the book's last trade. */
     async function tradeAt(price: string) {
       const sell = await book.place(principal(BOB), limit(BOB, 'sell', '0.1', price, `b-last-${seq}`));
       const buy = await book.place(principal(CAROL), limit(CAROL, 'buy', '0.1', price, `c-last-${seq}`));
@@ -791,7 +757,6 @@ describe('futures conditional orders fire through the book', () => {
       await expect(stopAt('101', 'mark', 'crossed-mark')).rejects.toMatchObject({ code: 'trade.conditional_already_crossed' });
       await expect(stopAt('101', 'last', 'crossed-last')).rejects.toMatchObject({ code: 'trade.conditional_already_crossed' });
       expect(await stopAt('95', 'last', 'below-last')).toMatchObject({ order: { status: 'armed' } });
-      // The book traded at 94, but that fill is parked behind a liquidation step: it is still the last trade.
       seq += 1;
       await sql`
         INSERT INTO trade.futures_fill_waits (market_id, engine_sequence, maker_order_id, taker_order_id, price, qty, reason)
@@ -841,7 +806,6 @@ describe('futures conditional orders fire through the book', () => {
   });
 
   describe('protection attached to an opening order (J-derivatives-03 #4)', () => {
-    /** Records the protection first, as the route does before it places the order. */
     async function entryWith(clientOrderId: string, legs: { takeProfit?: string; stopLoss?: string }, side: 'buy' | 'sell' = 'buy') {
       return orders.recordEntryProtection(ALICE, { symbol: SYMBOL, side, reduceOnly: false, clientOrderId, ...legs });
     }
@@ -862,7 +826,6 @@ describe('futures conditional orders fire through the book', () => {
     it('arms on what fills, grows as more fills, and is done when the order is', async () => {
       const recorded = await entryWith('entry-1', { takeProfit: '110', stopLoss: '90' });
       expect(recorded).toMatchObject({ status: 'waiting', takeProfit: '110', stopLoss: '90', armedQuantity: '0' });
-      // The same request recorded again is the same row.
       expect(await entryWith('entry-1', { takeProfit: '110', stopLoss: '90' })).toMatchObject({ id: recorded!.id });
       const entry = await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '100', 'entry-1'));
 
@@ -897,7 +860,6 @@ describe('futures conditional orders fire through the book', () => {
       expect((await legsOf())[sl]).toMatchObject({ status: 'armed', quantity: '1' });
       expect(await entryRow('entry-1')).toMatchObject({ status: 'done', armedQuantity: '1' });
 
-      // Its take-profit closes what the entry opened, and its linked stop-loss goes with it.
       mark = A('109');
       const bid = await carolBid('1', '110');
       mark = A('111');
@@ -919,7 +881,6 @@ describe('futures conditional orders fire through the book', () => {
       const sl = `entry:${positionId}:entry-refire:sl`;
       expect((await legsOf())[tp]).toMatchObject({ status: 'armed', quantity: '0.4' });
 
-      // The take profit fires on its 0.4; the position stays open on the earlier 1, and the linked stop loss goes.
       mark = A('109');
       const bid = await carolBid('0.4', '110');
       mark = A('111');
@@ -929,7 +890,6 @@ describe('futures conditional orders fire through the book', () => {
       expect((await legsOf())[sl]).toMatchObject({ status: 'cancelled', cancelReason: 'linked' });
       expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1' });
 
-      // The order fills on into the same position: those fills get a pair of their own, sized to them alone.
       mark = A('100');
       await fill(entry.orderId, bob.orderId, '0.3');
       await orders.evaluate({ enabled: true });
@@ -943,14 +903,11 @@ describe('futures conditional orders fire through the book', () => {
         takeProfitClientOrderId: tp1,
         stopLossClientOrderId: sl1,
       });
-      // The new pair grows with the fills after it, and the fired pair stays as it ended.
       await fill(entry.orderId, bob.orderId, '0.1');
       await orders.evaluate({ enabled: true });
       expect((await legsOf())[sl1]).toMatchObject({ status: 'armed', quantity: '0.4' });
       expect((await legsOf())[tp]).toMatchObject({ status: 'filled', quantity: '0.4' });
 
-      // The trader cancels the new stop loss and the new take profit fires: that was their choice, so the last fill
-      // gets no third pair.
       await orders.cancel(ALICE, (await legsOf())[sl1]!.id);
       mark = A('109');
       const bid2 = await carolBid('0.4', '110');
@@ -992,7 +949,6 @@ describe('futures conditional orders fire through the book', () => {
       const entry = await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '100', 'entry-late'));
       const bob = await book.place(principal(BOB), limit(BOB, 'sell', '1', '100', 'entry-late-bob'));
       await fill(entry.orderId, bob.orderId, '0.3');
-      // The engine filled 0.7 in all before the rest came off; 0.4 of it has not settled yet.
       await sql`UPDATE trade.futures_orders SET status = 'cancelled', engine_filled_qty = 0.7 WHERE id = ${entry.orderId}`;
       await orders.evaluate({ enabled: true });
       expect(await entryRow('entry-late')).toMatchObject({ status: 'armed', armedQuantity: '0.3' });
@@ -1022,7 +978,6 @@ describe('futures conditional orders fire through the book', () => {
       const first = await openLong();
       expect((await legsOf())[`entry:${first}:entry-again:tp`]).toMatchObject({ status: 'armed', quantity: '0.3' });
 
-      // The trader closes the position by hand (its legs go with it); the order is still working.
       await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${first}`;
       await sql`
         UPDATE trade.futures_conditional_orders SET status = 'cancelled', cancel_reason = 'position_closed'
@@ -1033,7 +988,6 @@ describe('futures conditional orders fire through the book', () => {
       expect(second).not.toBe(first);
       expect(await aliceLong('2')).toBe(second);
       await orders.evaluate({ enabled: true });
-      // The new position holds 0.2 of this order's fills (and 2 from another order): the new pair covers the 0.2.
       expect((await legsOf())[`entry:${second}:entry-again:tp`]).toMatchObject({ status: 'armed', quantity: '0.2' });
       expect((await legsOf())[`entry:${second}:entry-again:sl`]).toMatchObject({ status: 'armed', quantity: '0.2' });
       expect(await entryRow('entry-again')).toMatchObject({
@@ -1042,7 +996,6 @@ describe('futures conditional orders fire through the book', () => {
         takeProfitClientOrderId: `entry:${second}:entry-again:tp`,
       });
 
-      // Nothing open on its side while the order still works: the row is not final.
       await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${second}`;
       await fill(entry.orderId, bob.orderId, '0.1');
       await sql`UPDATE trade.positions SET status = 'closed' WHERE user_id = ${ALICE} AND status = 'open'`;
@@ -1056,7 +1009,6 @@ describe('futures conditional orders fire through the book', () => {
       await waiting.evaluate({ enabled: true });
       expect(await entryRow('entry-never')).toMatchObject({ status: 'not_placed' });
       expect(await entryWith('entry-never', { stopLoss: '90' })).toMatchObject({ status: 'waiting' });
-      // While it waits for an order being placed, the default wait keeps it open.
       await orders.evaluate({ enabled: true });
       expect(await entryRow('entry-never')).toMatchObject({ status: 'waiting' });
       const entry = await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '100', 'entry-never'));
@@ -1101,14 +1053,11 @@ describe('futures conditional orders fire through the book', () => {
       expect(await entryWith('none', {})).toBeNull();
       await entryWith('reused', { takeProfit: '110' });
       await expect(entryWith('reused', { takeProfit: '111' })).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
-      // The same request again is not checked against a mark that has moved since.
       mark = A('115');
       expect(await entryWith('reused', { takeProfit: '110' })).toMatchObject({ clientOrderId: 'reused' });
-      // An order already placed under the id without protection is not given protection by a later request.
       mark = A('100');
       await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '99', 'placed-bare'));
       await expect(entryWith('placed-bare', { stopLoss: '90' })).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
-      // Two different requests under one id at once: one is recorded, the other refused.
       const both = await Promise.allSettled([entryWith('race', { takeProfit: '110' }), entryWith('race', { takeProfit: '112' })]);
       expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(both.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'trade.client_order_id_conflict' } });

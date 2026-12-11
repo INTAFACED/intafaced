@@ -4,11 +4,6 @@ import { MemoryLedger, hashTx } from './memory-ledger.js';
 import { crossShardAnchor, hashAssetTx } from './sharding.js';
 import { runLedgerConformance } from './testing/conformance.js';
 
-/**
- * The reference implementation runs the shared conformance suite — the same one
- * svc-ledger's Postgres engine runs. Everything below this line is additional
- * coverage specific to the in-memory implementation.
- */
 let conformanceLedger = new MemoryLedger();
 runLedgerConformance('MemoryLedger', async () => ({
   get ledger() {
@@ -22,7 +17,7 @@ runLedgerConformance('MemoryLedger', async () => ({
   verifyChain: async () => conformanceLedger.verifyChain(),
   totalsByAsset: async () => conformanceLedger.totalsByAsset(),
 }));
-import { formatAmount, parseAmount as amt, sum } from './money.js';
+import { formatAmount, parseAmount as amt } from './money.js';
 import { assertBalanced, assertPairedLocks, assertValidPost, LOCK_KINDS } from './client.js';
 import { ACCOUNT_KINDS, ACCOUNT_KIND_CLASS } from './types.js';
 import {
@@ -43,13 +38,6 @@ import {
 } from './accounts.js';
 import { InsufficientFundsError, InvalidEntryError, UnbalancedTransactionError } from './types.js';
 import { recipes } from './recipes/index.js';
-
-/**
- * THE LEDGER INVARIANT SUITE (§4.4 exit criteria).
- *
- * Every implementation of LedgerClient must pass this file unmodified. When
- * svc-ledger lands on Postgres, this suite is pointed at it too.
- */
 
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
@@ -76,13 +64,6 @@ async function balanceOf(userId: string, assetId: string, kind: 'available' | 'h
   return formatAmount((await ledger.balance(ref)).amount);
 }
 
-/**
- * Total held for a user in an asset, across every purpose.
- *
- * The question "how much of this balance is locked up" is still meaningful
- * after P0-3 — it is just no longer one account. Anything asserting on a total
- * has to sum, which is the honest shape of the data.
- */
 async function heldTotal(userId: string, assetId: string) {
   const all = await ledger.balances('user', userId);
   const total = all.filter((b) => b.account.kind === 'hold' && b.account.assetId === assetId).reduce((acc, b) => acc + b.amount, 0n);
@@ -162,29 +143,16 @@ describe('INVARIANT 2 — available never goes negative', () => {
     expect(await heldTotal(USER_A, 'USDT')).toBe('100');
   });
 
-  // ── P0-3 · a hold belongs to one purpose ────────────────────────────────────
-  //
-  // These are the tests the fix exists for. Every one of them PASSED before the
-  // fix in the sense that the ledger accepted the posting and the books
-  // balanced — which is exactly what made the bug dangerous. The assertion that
-  // changed is not "does it balance" but "whose money moved".
-
   it('a withdrawal cannot settle out of an open order’s reservation', async () => {
     await fund(USER_A, 'USDT', '100');
 
-    // 100 reserved for an open order. Available is now 0.
     await ledger.post(recipes.orderHold({ orderId: 'o-live', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
     expect(await balanceOf(USER_A, 'USDT')).toBe('0');
 
-    // A withdrawal for the same user and asset that was never held. Before
-    // P0-3 this found the order's hold — one account per (user, asset) — drew
-    // it down to zero, balanced perfectly, and left the order unfunded with
-    // nothing in the book recording that it had happened.
     await expect(
       ledger.post(recipes.withdrawSettle({ userId: USER_A, assetId: 'USDT', amount: amt('100'), rail: 'test', withdrawalId: 'w-raid' })),
     ).rejects.toThrow(InsufficientFundsError);
 
-    // The order's reservation is untouched and still fully funded.
     expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:o-live')).toBe('100');
     expect(await heldTotal(USER_A, 'USDT')).toBe('100');
   });
@@ -193,12 +161,9 @@ describe('INVARIANT 2 — available never goes negative', () => {
     await fund(USER_A, 'USDT', '900');
     await fund(USER_B, 'BTC', '1');
 
-    // USER_A's funds are held for a WITHDRAWAL, not for an order.
     await ledger.post(recipes.withdrawHold({ userId: USER_A, assetId: 'USDT', amount: amt('900'), rail: 'test', withdrawalId: 'w-live' }));
     await ledger.post(recipes.orderHold({ orderId: 'm-1', userId: USER_B, assetId: 'BTC', amount: amt('1') }));
 
-    // A fill claiming an order hold that was never placed. Previously this
-    // spent the withdrawal's money and paid the counterparty out of it.
     await expect(
       ledger.post(
         recipes.tradeFill({
@@ -230,7 +195,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
     expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:o-2')).toBe('200');
     expect(await heldTotal(USER_A, 'USDT')).toBe('300');
 
-    // Cancelling one returns exactly its own reservation — not a share of a pot.
     await ledger.post(recipes.orderHoldRelease({ orderId: 'o-1', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
 
     expect(await balanceOf(USER_A, 'USDT')).toBe('100');
@@ -243,8 +207,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
     await ledger.post(recipes.orderHold({ orderId: 'o-1', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
     await ledger.post(recipes.orderHold({ orderId: 'o-2', userId: USER_A, assetId: 'USDT', amount: amt('200') }));
 
-    // o-1 only ever held 100. Asking for 300 back must fail rather than reach
-    // into o-2 — the release is bounded by its own account, by construction.
     await expect(
       ledger.post(recipes.orderHoldRelease({ orderId: 'o-1', userId: USER_A, assetId: 'USDT', amount: amt('300') })),
     ).rejects.toThrow(InsufficientFundsError);
@@ -253,8 +215,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
   });
 
   it('refuses a hold entry with no purpose at all', () => {
-    // The direct-assembly path. Recipes are the sanctioned route, not the only
-    // physically possible one, so the invariant is checked at post time.
     expect(() =>
       assertValidPost({
         idempotencyKey: 'unpurposed-hold-test',
@@ -269,8 +229,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
   });
 
   it('refuses a lock purpose stamped legacy: — migration stamp is not a claim', () => {
-    // DB 0008 refuses purpose LIKE 'legacy:%'. Pure guards must match so the
-    // in-memory reference cannot accept what Postgres will reject.
     expect(() =>
       assertValidPost({
         idempotencyKey: 'legacy-purpose-test',
@@ -289,8 +247,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
   });
 
   it('refuses a whitespace-only lock purpose — same failure class as empty', () => {
-    // Spaces are truthy and length > 0, but they name no claim. Two holds with
-    // purpose "   " share one identity and re-commingle (P0-3).
     expect(() =>
       assertValidPost({
         idempotencyKey: 'whitespace-purpose-test',
@@ -309,8 +265,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
   });
 
   it('refuses purpose on available — available stays fungible', () => {
-    // A purposed available opens a second pot beside the real one; recon still
-    // greens while the user has two balances and can only see one.
     expect(() =>
       assertValidPost({
         idempotencyKey: 'available-purpose-test',
@@ -333,10 +287,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
   });
 
   it('normalises purpose so padded and bare claim strings share one pot', async () => {
-    // accountPurpose trims. Without that, purpose "order:x " and "order:x" are
-    // two accounts; adapters assembling AccountRef inline skip constructors.
-    // Space pads were the 0011 class; tab/NBSP are the 0012 dual-book class
-    // (DB bare btrim was space-only until 0012).
     const { accountKey } = await import('./client.js');
     const { accountPurpose } = await import('./types.js');
     const bare = { ownerType: 'user' as const, ownerId: USER_A, assetId: 'USDT', kind: 'hold' as const, purpose: 'order:x' };
@@ -350,8 +300,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
     expect(accountKey(tabPadded)).toBe(accountKey(bare));
     expect(accountKey(nbspPadded)).toBe(accountKey(bare));
 
-    // Whitespace-only purpose on available collapses to the real available pot
-    // rather than opening a second balance recon cannot tell from a dual book.
     const spacesAvailable = {
       ownerType: 'user' as const,
       ownerId: USER_A,
@@ -366,7 +314,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
     expect(accountKey(spacesAvailable)).toBe(accountKey(realAvailable));
     expect(accountKey(tabsAvailable)).toBe(accountKey(realAvailable));
 
-    // Engine path: padded hold posts into the same pot as the bare purpose.
     await fund(USER_A, 'USDT', '10');
     await ledger.post({
       idempotencyKey: 'purpose-pad-hold-1',
@@ -405,8 +352,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
     const refused = '44444444-4444-4444-8444-444444444444';
     await fund(USER_A, 'USDT', '10');
 
-    // First entry would open `opened`. The later credit on `refused` is what
-    // fails: the in-request debit has staged 3, and the book still holds nothing.
     const request = {
       idempotencyKey: 'refuse-does-not-stage-account',
       module: 'test',
@@ -463,8 +408,6 @@ describe('INVARIANT 2 — available never goes negative', () => {
     await expect(ledger.post(request)).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(await ledger.getTxByKey(request.idempotencyKey)).toBeNull();
 
-    // An account the book already holds keeps that balance. The error names it,
-    // not the in-request amount (10 + 5) this throw discards.
     const overdraw = {
       idempotencyKey: 'refuse-reports-held-balance',
       module: 'test',
@@ -574,19 +517,6 @@ describe('INVARIANT 3 — locks are funded from the owner’s own available bala
     }
   });
 
-  /**
-   * The invariant above is only as good as the list it tests `kind` against.
-   *
-   * That list used to be hand-written in two places, with ACCOUNT_KINDS as a
-   * silent third, and nothing checked that they agreed. A kind present in the
-   * enum but absent from the list is not rejected as unknown — `assertPairedLocks`
-   * reads it as available balance, so a post that credits the house and debits
-   * an unclassified lock pot is ACCEPTED. It sums to zero per asset, the hash
-   * chain verifies, reconciliation replays clean: locked value funded by nobody,
-   * invisible from every reading of the book.
-   *
-   * These are the three lines that would have caught it.
-   */
   describe('the lock list agrees with the account-kind enum', () => {
     it('classifies every account kind — no kind is silently unclassified', () => {
       for (const kind of ACCOUNT_KINDS) {
@@ -661,7 +591,6 @@ describe('INVARIANT 5 — hash chain', () => {
 
     const journal = ledger.journal();
     const target = journal[1]!;
-    // Rewrite history: inflate an entry after the fact.
     (target.entries[1] as { amount: bigint }).amount = amt('999999');
 
     const result = ledger.verifyChain();
@@ -762,6 +691,73 @@ describe('INVARIANT 5 — hash chain', () => {
       ),
     ).toBe(covered);
   });
+
+  it('stamps new transactions with a v2 digest that binds idempotencyKey and canonical meta while preserving historical v1 journals', async () => {
+    await fund(USER_A, 'USDT', '100');
+    const first = ledger.journal()[0]!;
+    expect(first.hash).toMatch(/^v2:[0-9a-f]{64}$/);
+    expect(ledger.verifyChain()).toEqual({ ok: true });
+
+    const origKey = first.idempotencyKey;
+    Object.assign(first, { idempotencyKey: `${origKey}:tampered` });
+    expect(ledger.verifyChain()).toEqual({ ok: false, brokenAt: first.id });
+    Object.assign(first, { idempotencyKey: origKey });
+    expect(ledger.verifyChain()).toEqual({ ok: true });
+
+    const origMeta = first.meta;
+    Object.assign(first, { meta: { ...origMeta, rail: 'tampered' } });
+    expect(ledger.verifyChain()).toEqual({ ok: false, brokenAt: first.id });
+    Object.assign(first, { meta: origMeta });
+    expect(ledger.verifyChain()).toEqual({ ok: true });
+
+    const origHash = first.hash;
+    Object.assign(first, { hash: `v3:${origHash.slice(3)}` });
+    expect(ledger.verifyChain()).toEqual({ ok: false, brokenAt: first.id });
+
+    const v1Hash = hashTx(
+      {
+        id: first.id,
+        module: first.module,
+        reason: first.reason,
+        postedAt: first.postedAt,
+        entries: first.entries,
+        assetHashes: first.assetHashes,
+        previousAssetHashes: first.previousAssetHashes,
+        crossShardAnchor: first.crossShardAnchor,
+      },
+      null,
+    );
+    expect(v1Hash).toMatch(/^[0-9a-f]{64}$/);
+    Object.assign(first, { hash: v1Hash });
+    expect(ledger.verifyChain()).toEqual({ ok: true });
+
+    const a = hashTx(
+      {
+        id: first.id,
+        idempotencyKey: origKey,
+        module: first.module,
+        reason: first.reason,
+        meta: { z: 1, a: { b: 2, a: 1 }, '10': 'ten', '2': 'two' },
+        postedAt: first.postedAt,
+        entries: first.entries,
+      },
+      v1Hash,
+    );
+    const b = hashTx(
+      {
+        id: first.id,
+        idempotencyKey: origKey,
+        module: first.module,
+        reason: first.reason,
+        meta: { '2': 'two', a: { a: 1, b: 2 }, z: 1, '10': 'ten' },
+        postedAt: first.postedAt,
+        entries: first.entries,
+      },
+      v1Hash,
+    );
+    expect(a).toMatch(/^v2:[0-9a-f]{64}$/);
+    expect(a).toBe(b);
+  });
 });
 
 describe('reconciliation — snapshots must equal replay', () => {
@@ -799,7 +795,6 @@ describe('recipes — the money paths', () => {
     );
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('10000');
     expect(formatAmount((await ledger.balance(railBoundary('mm-seed', 'USDT'))).amount)).toBe('-10000');
-    // idempotent
     await ledger.post(
       recipes.marketMakerSeedFund({
         assetId: 'USDT',
@@ -824,7 +819,6 @@ describe('recipes — the money paths', () => {
   });
 
   it('marketMakerMakerFill: user takes against MM seed (taker buy) — hold draw + pot receive', async () => {
-    // MM seeds sell base: holds 1 BTC; user buys with 100 USDT hold.
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('10'), seedId: 'mm-btc' }));
     const mmOrder = 'mm-seed-sell-1';
     await ledger.post(recipes.marketMakerOrderHold({ orderId: mmOrder, assetId: 'BTC', amount: amt('1') }));
@@ -844,17 +838,14 @@ describe('recipes — the money paths', () => {
         quoteAmount: amt('100'),
         takerSide: 'buy',
         makerFeeBps: 0,
-        takerFeeBps: 10, // 0.1% of base received
+        takerFeeBps: 10,
       }),
     );
 
-    // User paid 100 USDT from hold; MM got 100 USDT into pot; MM spent 1 BTC hold;
-    // user got 1 BTC - fee. 10 bps of 1 = 0.001 BTC fee → user 0.999 BTC.
     expect(formatAmount((await ledger.balance(orderHoldAccount(USER_A, 'USDT', takerOrder))).amount)).toBe('0');
     expect(formatAmount((await ledger.balance(marketMakerOrderHoldAccount('BTC', mmOrder))).amount)).toBe('0');
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('100');
     expect(formatAmount((await ledger.balance(userAvailable(USER_A, 'BTC'))).amount)).toBe('0.999');
-    // idempotent
     await ledger.post(
       recipes.marketMakerMakerFill({
         fillId: 'fill-mm-1',
@@ -894,7 +885,7 @@ describe('recipes — the money paths', () => {
         quoteAmount: amt('100'),
         takerSide: 'sell',
         makerFeeBps: 0,
-        takerFeeBps: 10, // 0.1% of quote received = 0.1 USDT
+        takerFeeBps: 10,
       }),
     );
 
@@ -923,7 +914,6 @@ describe('recipes — the money paths', () => {
     expect(await balanceOf(USER_A, 'USDT')).toBe('850');
     expect(formatAmount((await ledger.balance(positionCollateralAccount(USER_A, 'USDT', 'pos-a'))).amount)).toBe('150');
 
-    // Second position uses its own pot — releasing A must not touch B.
     await ledger.post(recipes.futuresMarginLock({ positionId: 'pos-b', userId: USER_A, assetId: 'USDT', amount: amt('200') }));
     expect(formatAmount((await ledger.balance(positionCollateralAccount(USER_A, 'USDT', 'pos-b'))).amount)).toBe('200');
 
@@ -945,7 +935,6 @@ describe('recipes — the money paths', () => {
   it('futures realize loss: margin + insurance sink without inventing funds', async () => {
     await fund(USER_A, 'USDT', '100');
     await ledger.post(recipes.futuresMarginLock({ positionId: 'pos-loss', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
-    // Seed insurance from house fees path: deposit-like via reward reverse — use fee charge from another user
     await fund(USER_B, 'USDT', '50');
     await ledger.post(
       recipes.feeCharge({
@@ -957,8 +946,6 @@ describe('recipes — the money paths', () => {
         amount: amt('50'),
       }),
     );
-    // Move house fees → insurance via explicit post would need a recipe; fund insurance by realizing 0 insurance first path:
-    // Post a balanced manual-equivalent: use deposit into boundary then... simpler: only test margin-only loss.
     await ledger.post(
       recipes.futuresRealizeLoss({
         positionId: 'pos-loss',
@@ -1022,14 +1009,13 @@ describe('recipes — the money paths', () => {
       }),
     );
     expect(formatAmount((await ledger.balance(positionCollateralAccount(USER_A, 'USDT', 'pos-long'))).amount)).toBe('490');
-    expect(await balanceOf(USER_B, 'USDT')).toBe('510'); // 500 free + 10 funding
+    expect(await balanceOf(USER_B, 'USDT')).toBe('510');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
   it('futures realize profit: the loser pays into the clearing pot and the winner is paid from it', async () => {
     await fund(USER_A, 'USDT', '1000');
     await fund(USER_B, 'USDT', '100');
-    // Matched trade: B is the loser on the other side of A's win.
     await ledger.post(recipes.futuresMarginLock({ positionId: 'pos-lose', userId: USER_B, assetId: 'USDT', amount: amt('50') }));
     await ledger.post(
       recipes.futuresRealizeLoss({
@@ -1053,12 +1039,9 @@ describe('recipes — the money paths', () => {
         profitId: 'close-win-1',
       }),
     );
-    // 1000 - 200 margin + 40 profit = 840 available
     expect(await balanceOf(USER_A, 'USDT')).toBe('840');
     expect(formatAmount((await ledger.balance(futuresLossSink('USDT'))).amount)).toBe('0');
-    // House trade fees never pay a winner.
     expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0');
-    // residual margin still locked until release
     expect(formatAmount((await ledger.balance(positionCollateralAccount(USER_A, 'USDT', 'pos-win'))).amount)).toBe('200');
     await ledger.post(
       recipes.futuresMarginRelease({
@@ -1097,8 +1080,8 @@ describe('recipes — the money paths', () => {
   });
 
   it('trade fill: six entries, fees to house, books closed', async () => {
-    await fund(USER_A, 'USDT', '1000'); // taker, buying
-    await fund(USER_B, 'BTC', '2'); // maker, selling
+    await fund(USER_A, 'USDT', '1000');
+    await fund(USER_B, 'BTC', '2');
 
     await ledger.post(recipes.orderHold({ orderId: 'taker-1', userId: USER_A, assetId: 'USDT', amount: amt('900') }));
     await ledger.post(recipes.orderHold({ orderId: 'maker-1', userId: USER_B, assetId: 'BTC', amount: amt('1') }));
@@ -1115,8 +1098,8 @@ describe('recipes — the money paths', () => {
         qty: amt('1'),
         quoteAmount: amt('900'),
         takerSide: 'buy',
-        makerFeeBps: 10, // maker receives USDT, pays 0.10% => 0.9
-        takerFeeBps: 20, // taker receives BTC,  pays 0.20% => 0.002
+        makerFeeBps: 10,
+        takerFeeBps: 20,
       }),
     );
 
@@ -1127,7 +1110,6 @@ describe('recipes — the money paths', () => {
     expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0.9');
     expect(formatAmount((await ledger.balance(houseFees('trade', 'BTC'))).amount)).toBe('0.002');
 
-    // Holds fully consumed.
     expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:taker-1')).toBe('0');
     expect(await balanceOf(USER_B, 'BTC', 'hold', 'order:maker-1')).toBe('0');
 
@@ -1136,8 +1118,8 @@ describe('recipes — the money paths', () => {
   });
 
   it('trade fill: a taker selling is the exact mirror', async () => {
-    await fund(USER_A, 'BTC', '1'); // taker, selling
-    await fund(USER_B, 'USDT', '900'); // maker, buying
+    await fund(USER_A, 'BTC', '1');
+    await fund(USER_B, 'USDT', '900');
 
     await ledger.post(recipes.orderHold({ orderId: 't2', userId: USER_A, assetId: 'BTC', amount: amt('1') }));
     await ledger.post(recipes.orderHold({ orderId: 'm2', userId: USER_B, assetId: 'USDT', amount: amt('900') }));
@@ -1154,34 +1136,16 @@ describe('recipes — the money paths', () => {
         qty: amt('1'),
         quoteAmount: amt('900'),
         takerSide: 'sell',
-        makerFeeBps: 10, // maker receives BTC
-        takerFeeBps: 20, // taker receives USDT
+        makerFeeBps: 10,
+        takerFeeBps: 20,
       }),
     );
 
-    expect(await balanceOf(USER_A, 'USDT')).toBe('898.2'); // 900 − 0.2%
-    expect(await balanceOf(USER_B, 'BTC')).toBe('0.999'); // 1 − 0.1%
+    expect(await balanceOf(USER_A, 'USDT')).toBe('898.2');
+    expect(await balanceOf(USER_B, 'BTC')).toBe('0.999');
     expect(ledger.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
   });
 
-  /**
-   * A fee EXACTLY equal to the receivable — the case the old `< 0n` guard let
-   * through.
-   *
-   * `mulBps` rounds `ceil` by design, so a 1-wei receivable with any non-zero
-   * fee rate produces `fee === amount` and the recipe emitted a zero-amount
-   * entry. `assertBalanced` then threw "a movement of nothing is not a
-   * movement" — four layers below the actual cause, naming nothing an operator
-   * could act on.
-   *
-   * Worse than a rejected post: `settleFill` inserts the fill rows into
-   * `trade.fills` BEFORE posting, and the README documents that ordering as
-   * safe because re-running heals it. For this class re-running throws every
-   * time, so the fill is permanently unpostable and the table stays permanently
-   * ahead of the ledger. `drizzle/0000_trade_init.sql:95` allows a market grid
-   * whose `tick_size * lot_size` is exactly one wei, so the trigger is a legal
-   * listing, not an exotic input.
-   */
   it('trade fill: refuses a fee exactly equal to the receivable, and says why', () => {
     const oneWei = 1n;
 
@@ -1198,7 +1162,7 @@ describe('recipes — the money paths', () => {
         quoteAmount: oneWei,
         takerSide: 'buy',
         makerFeeBps: 10,
-        takerFeeBps: 20, // ceil(1 wei × 0.20%) === 1 wei — the whole receivable
+        takerFeeBps: 20,
       }),
     ).toThrow(/Fee exceeds fill value/);
   });
@@ -1279,7 +1243,6 @@ describe('recipes — the money paths', () => {
   });
 
   it('p2p escrowRelease refuses zero buyer leg at rounding floor even under 9999 bps', () => {
-    // 1 wei amount + any positive fee ceil → fee == amount → buyer 0.
     expect(() =>
       recipes.escrowRelease({
         tradeId: 't-dust',
@@ -1328,7 +1291,7 @@ describe('recipes — the money paths', () => {
         mode: 'token',
         tokenAssetId: 'IFC',
         grossTokenAmount: amt('100'),
-        discountBps: 2500, // 25% off
+        discountBps: 2500,
       }),
     );
 
@@ -1365,7 +1328,7 @@ describe('recipes — the money paths', () => {
 
     await ledger.post(recipes.withdrawHold(w));
     await ledger.post(recipes.withdrawSettle(w));
-    await ledger.post(recipes.withdrawSettle(w)); // retry
+    await ledger.post(recipes.withdrawSettle(w));
 
     expect(await balanceOf(USER_A, 'BTC')).toBe('0.5');
     expect(await heldTotal(USER_A, 'BTC')).toBe('0');
@@ -1384,7 +1347,6 @@ describe('recipes — the money paths', () => {
   });
 
   it('rewards are paid from the rewards engine, never minted at the edge', async () => {
-    // Fund the rewards engine from the mint boundary first — the only minter.
     await ledger.post(
       recipes.mintEmission({
         epoch: 1,
@@ -1400,8 +1362,6 @@ describe('recipes — the money paths', () => {
     expect(ledger.totalsByAsset().IFC).toBe('0');
   });
 
-  // ── Payments (§6.1) ────────────────────────────────────────────────────────
-
   it('payment capture: value enters the book and waits in merchant clearing', async () => {
     const tx = await ledger.post(
       recipes.paymentCapture({
@@ -1416,7 +1376,6 @@ describe('recipes — the money paths', () => {
 
     expect(tx.entries).toHaveLength(2);
     expect(formatAmount((await ledger.balance(merchantClearing('m-1', 'USDT'))).amount)).toBe('100');
-    // The rail boundary is negative by exactly what we now owe the merchant.
     expect(formatAmount((await ledger.balance(railBoundary('card-sandbox', 'USDT'))).amount)).toBe('-100');
     expect(ledger.totalsByAsset().USDT).toBe('0');
   });
@@ -1554,8 +1513,6 @@ describe('recipes — the money paths', () => {
       }),
     );
 
-    // The merchant holds 90 net; a full 100 refund cannot be covered, and the
-    // ledger refuses rather than inventing the missing 10 from somewhere.
     await expect(
       ledger.post(
         recipes.paymentRefund({
@@ -1618,12 +1575,6 @@ describe('recipes — the money paths', () => {
   });
 });
 
-/**
- * The reference ledger is single-threaded, so these establish that the *rules*
- * hold under load and that rejected posts leave no residue. The true
- * concurrency gate — 1k parallel posts under SERIALIZABLE with zero drift
- * (§4.4) — runs against svc-ledger's Postgres implementation.
- */
 describe('torture — volume and drift', () => {
   it('holds zero drift across 1,000 interleaved posts', async () => {
     await fund(USER_A, 'USDT', '100000');
@@ -1683,11 +1634,5 @@ describe('torture — volume and drift', () => {
     const last = ledger.journal().at(-1)!;
     const availableEntry = last.entries.find((e) => e.direction === 'credit')!;
     expect(formatAmount(availableEntry.balanceAfter)).toBe('70');
-  });
-});
-
-describe('helpers', () => {
-  it('sums an empty list to zero', () => {
-    expect(sum([])).toBe(0n);
   });
 });

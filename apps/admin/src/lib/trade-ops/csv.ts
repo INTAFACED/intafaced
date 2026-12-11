@@ -1,5 +1,5 @@
 /**
- * CSV writing for the desk's Exports room, in plain words: turn rows of text into a file an auditor can open.
+ * External: CSV writing for the desk's Exports room, in plain words: turn rows of text into a file an auditor can open.
  *
  *   · RFC 4180: comma separated, CRLF line ends, a cell is wrapped in double quotes when it holds a comma, a quote,
  *     a line break or a leading/trailing space; a quote inside is doubled.
@@ -17,33 +17,28 @@ import type { AdminOrderRow } from './reads';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const FORMULA_START = /^[=+\-@\t\r]/;
 
-/** The text of one cell, after the injection guard and before quoting. */
-export function neutraliseCell(value: string | null | undefined): string {
+function neutraliseCell(value: string | null | undefined): string {
   if (value === null || value === undefined) return '';
   if (DECIMAL.test(value)) return value;
   return FORMULA_START.test(value) ? `'${value}` : value;
 }
 
-/** One cell as it appears in the file: guarded, then quoted when RFC 4180 needs it. */
-export function csvCell(value: string | null | undefined): string {
+function csvCell(value: string | null | undefined): string {
   const text = neutraliseCell(value);
   return /[",\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** Header row plus one line per row, joined with CRLF, ending in one CRLF. No footer. */
 export function toCsv(columns: readonly string[], rows: readonly (readonly (string | null)[])[]): string {
   const lines = [columns.map((c) => csvCell(c)).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))];
   return `${lines.join('\r\n')}\r\n`;
 }
 
-/** Characters that are safe in a file name on every system; everything else becomes a dash. */
 const safeScope = (scope: string) =>
   scope
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'export';
 
-/** `intafaced-<scope>-<as-of UTC>.csv`, e.g. intafaced-open-orders-20261017T031500Z.csv. */
 export function exportFilename(scope: string, asOfIso: string): string {
   const t = new Date(asOfIso);
   const stamp = Number.isNaN(t.getTime())
@@ -54,8 +49,6 @@ export function exportFilename(scope: string, asOfIso: string): string {
         .replace(/\.\d+Z$/, 'Z');
   return `intafaced-${safeScope(scope)}-${stamp}.csv`;
 }
-
-// ── Datasets the desk can really export ─────────────────────────────────────
 
 export const EXPORT_DATASETS = ['open_orders', 'kill_switch_audit', 'restriction_history', 'chart_controls_audit'] as const;
 export type ExportDataset = (typeof EXPORT_DATASETS)[number];
@@ -97,7 +90,6 @@ export const DATASET_LABEL: Record<ExportDataset, string> = {
   chart_controls_audit: 'Chart controls audit',
 };
 
-/** Open orders as export rows. Seeded rows are dropped unless asked for. */
 export function orderRows(orders: readonly AdminOrderRow[], includeSeeded: boolean): string[][] {
   return orders
     .filter((o) => includeSeeded || !o.seeded)
@@ -130,18 +122,15 @@ export interface KillAuditLike {
 
 const stopped = (disabled: boolean) => (disabled ? 'stopped' : 'running');
 
-/** Kill-switch audit as export rows; `previous` and `next` are written as running / stopped. */
 export function killSwitchRows(audit: readonly KillAuditLike[]): string[][] {
   return audit.map((a) => [a.at, a.actor, a.confirmOperatorId ?? '', a.module, a.reason, stopped(a.previous), stopped(a.next)]);
 }
 
-/** What the Exports BFF hands the browser: the rows as text, the columns, the file name and the honest limits of this file. */
 export interface PreparedExport {
   readonly dataset: ExportDataset;
   readonly scope: string;
   readonly columns: readonly string[];
   readonly rows: readonly (readonly (string | null)[])[];
   readonly filename: string;
-  /** Limits worth knowing (cap reached, seeded excluded). Empty when none. */
   readonly notes: readonly string[];
 }

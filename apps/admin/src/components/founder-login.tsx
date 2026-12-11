@@ -9,7 +9,6 @@ import { signInChallengeSchema } from '@intafaced/contracts/identity-signin-chal
 import { solveSignInChallenge } from '@/lib/signin-challenge-browser';
 import { FounderDeviceApproval, postSession, SessionRefusal, type DeviceAuthorisation } from './founder-device-approval';
 
-/** After signing in: the page the sign-in link asked for (only a /crm path), else the enquiry whose edits this tab kept for the founder who just signed in, else /crm. */
 function returnTarget(session: unknown): string {
   const userId =
     session && typeof session === 'object' && 'userId' in session && typeof session.userId === 'string' ? session.userId : null;
@@ -32,7 +31,6 @@ export function FounderLogin() {
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState('');
-  // Tries so far while this browser solves a sign-in check; null when none is running.
   const [challengeTries, setChallengeTries] = useState<number | null>(null);
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [busy, setBusy] = useState(false);
@@ -69,7 +67,6 @@ export function FounderLogin() {
       noValidate
       onSubmit={async (event) => {
         event.preventDefault();
-        // The browser's own "Please fill out this field" bubbles are off (noValidate); each gap is explained under its field.
         const problems = loginFieldErrors({ identifier, password, totpCode });
         setFieldErrors(problems);
         const first = firstLoginError(problems);
@@ -86,8 +83,6 @@ export function FounderLogin() {
           try {
             session = await postSession('/api/session', input);
           } catch (first) {
-            // Too many failed sign-ins came from this console's address: this browser solves identity's check, then the
-            // same sign-in goes once more (I-signin-sessions-30).
             if (!(first instanceof SessionRefusal && first.upstream === 'auth.challenge_required')) throw first;
             setChallengeTries(0);
             const challenge = signInChallengeSchema.parse(await postSession('/api/session/challenge', {}));
@@ -96,7 +91,6 @@ export function FounderLogin() {
           }
           window.location.assign(returnTarget(session));
         } catch (failure) {
-          // The right password and code on a browser identity has not seen: approve this browser first.
           if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
             setWaiting(failure.deviceAuthorisation);
             return;
@@ -220,6 +214,10 @@ export function FounderLogin() {
             });
             window.location.assign(returnTarget(session));
           } catch (failure) {
+            if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
+              setWaiting(failure.deviceAuthorisation);
+              return;
+            }
             setError(failure instanceof Error ? failure.message : 'Passkey sign-in failed.');
           } finally {
             setBusy(false);

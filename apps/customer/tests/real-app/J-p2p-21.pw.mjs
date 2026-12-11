@@ -2,12 +2,13 @@
 import { createPublicClient, erc20Abi, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, fund, ORIGIN, tool } from './stack.mjs';
+import { randomUUID } from 'node:crypto';
+import { api, ORIGIN, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { acceptRepresentation, dexRun, testChain, TOKEN_USD } from './dex.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { METHOD, browserHoldsPasskey, confirmEmail, p2p, testInstrument, testPasskey } from './p2p.mjs';
+import { METHOD, browserHoldsPasskey, confirmEmail, p2p, refusalCode, testInstrument, testPasskey } from './p2p.mjs';
 
 // J-p2p-21, in the running app (docs/roadmap/journeys.json): a P2P order whose escrow is a contract on the TEST chain
 // instead of the ledger. One test per step, titled "J-p2p-21 #<n>", run in order. A verified TEST seller posts a TEST
@@ -15,6 +16,9 @@ import { METHOD, browserHoldsPasskey, confirmEmail, p2p, testInstrument, testPas
 // chain id 84532) the seller's TEST wallet opens and funds a SovereignEscrow deal in TEST USD, which carries the ad's
 // USDT there (tooling/scripts/local-stack-services/p2p.mjs). The coins sit in the contract; svc-p2p posts nothing to
 // the ledger for this order and reads the deal from the chain. Fiat never moves.
+// It runs custody off, as launch does (tooling/scripts/launch-custody.mjs): INTAFACED holds none of the seller's coins, so
+// the seller holds nothing in our ledger, and the ledger escrow is offered nowhere and refused by name
+// (`p2p.ledger_escrow_off`): the contract is the escrow.
 const J = 'J-p2p-21';
 const buyerRun = dexRun(J);
 const sellerRun = dexRun(`${J}-seller`);
@@ -150,11 +154,10 @@ async function markPaid(page, tradeId) {
 
 test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen at order time and labelled', async ({ page, browser }) => {
   test.setTimeout(300_000);
-  // The seller: verified, TEST USDT in the ledger (it stays there: the contract holds the order's coins), a TEST bank
-  // account, a sell ad, and a TEST wallet with TEST ETH and TEST USD on the TEST chain.
+  // The seller: verified, a TEST bank account, a sell ad, and a TEST wallet with TEST ETH and TEST USD on the TEST chain.
+  // Nothing in our ledger: custody off, INTAFACED holds none of their coins, and the ad is posted all the same.
   const seller = await signUp(page, 'p2p21s');
   await verify(page, seller);
-  expect(fund(seller.email, 'USDT', '100').tx).toBeTruthy();
   const s = p2p(await api(seller));
   await testInstrument(s, seller);
   const offer = await s.mutate('offers.create', {
@@ -189,16 +192,29 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
     timeout: 'refund_seller',
     mainnet: { available: false, blocker: 'audit.external' },
     audited: false,
+    ledgerEscrow: { available: false, blocker: 'p2p.ledger_escrow_off' },
   });
+  // The ledger escrow, asked for directly, is refused by name before anything is confirmed or locked: no order is made.
+  const ledgerTake = await b.bare.mutate('trades.take', { offerId: offer.id, tradeId: randomUUID(), amount: AD.min, method: METHOD });
+  expect(ledgerTake.status, JSON.stringify(ledgerTake.body).slice(0, 300)).toBe(412);
+  expect(refusalCode(ledgerTake)).toBe('p2p.ledger_escrow_off');
+  expect(await b.query('trades.list', { limit: 50 })).toEqual([]);
 
   const { context, page: buyerPage } = await personPage(browser, buyer, buyerRun.key());
   await buyerPage.goto(`/p2p?offerId=${offer.id}`);
   const escrow = buyerPage.getByTestId('take-offer').getByTestId('take-escrow-type');
   await expect(escrow).toContainText('Escrow type');
   await expect(escrow).toContainText('Chosen when you place the order, and fixed after.');
-  await expect(escrow.getByRole('radio', { name: /Ledger escrow/ })).toBeChecked();
+  // The ledger escrow is shown, switched off with its reason; the contract is the escrow chosen.
+  const ledger = escrow.getByRole('radio', { name: /Ledger escrow/ });
+  await expect(ledger).toBeDisabled({ timeout: 30_000 });
+  await expect(ledger).not.toBeChecked();
+  await expect(escrow.getByTestId('take-escrow-ledger-blocker')).toHaveText(
+    'Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s.',
+  );
   const contract = escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ });
   await expect(contract).toBeEnabled({ timeout: 30_000 });
+  await expect(contract).toBeChecked();
   await expect(escrow).toContainText('A contract on Base Sepolia testnet, not INTACHAIN holds the seller’s coins');
   await expect(escrow.getByTestId('take-escrow-networks')).toContainText('Base Sepolia testnet, not INTACHAIN');
   await expect(escrow.getByTestId('take-escrow-mainnet')).toContainText('audit.external');

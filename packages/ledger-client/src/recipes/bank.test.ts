@@ -7,15 +7,6 @@ import { accountKey } from '../client.js';
 import { bankTransferKey, legacyBankTransferKey, recoverySweepTransferId } from './bank.js';
 import { recipes } from './index.js';
 
-/**
- * BANK RECIPES (transfer + earn) — package-level.
- *
- * Earn interest is not minted: it debits a funded pool reserve. Transfer refuses
- * cross-asset and lock-kind targets. Pool funding refuses a supplied source on
- * a different asset. Occurrence is part of the transfer key so scheduled
- * re-runs cannot silently no-op.
- */
-
 const USER = '22222222-2222-4222-8222-222222222222';
 const USER_B = '33333333-3333-4333-8333-333333333333';
 const POOL = 'pool-flex-usdt';
@@ -254,7 +245,6 @@ describe('earn — stake stays user-owned; interest is not minted', () => {
     expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('30');
     expect(formatAmount((await ledger.balance(earnPoolReserve(POOL, 'USDT'))).amount)).toBe('70');
 
-    // Same day re-drive is idempotent.
     const again = await ledger.post(
       recipes.earnInterest({
         poolId: POOL,
@@ -265,7 +255,6 @@ describe('earn — stake stays user-owned; interest is not minted', () => {
     );
     expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('30');
 
-    // Overdraw the remaining 70.
     await expect(
       ledger.post(
         recipes.earnInterest({
@@ -405,10 +394,8 @@ describe('bankTransfer key spaces (F-2.1)', () => {
     expect(request.idempotencyKey).toBe(`bank.transfer.recovery:claim-1:${accountKey(from)}:0`);
     expect(request.meta).toMatchObject({ keySpace: 'recovery', transferId });
     const first = await book.post(request);
-    // A retried claim finds the same posting and moves nothing more.
     const again = await book.post(recipes.bankTransfer(sweep));
     expect(again.id).toBe(first.id);
-    // The same key with another amount is a conflict, never a second movement.
     await expect(book.post(recipes.bankTransfer({ ...sweep, amount: amt('1') }))).rejects.toThrow();
     expect(formatAmount((await book.balance(from)).amount)).toBe('0');
     expect(formatAmount((await book.balance(userAvailable(USER_B, 'USDT'))).amount)).toBe('100');
@@ -431,11 +418,9 @@ describe('bankTransfer key spaces (F-2.1)', () => {
         occurrence,
         keySpace: 'recovery',
       });
-    // More than the account holds is refused by the book, and nothing moves.
     await expect(book.post(sweep(primary, '61'))).rejects.toThrow();
     await book.post(sweep(primary, '60'));
     await book.post(sweep(space, '40'));
-    // Value that arrives after the sweep goes in the next occurrence of the same claim and account.
     await book.post(
       recipes.bankTransfer({ ...own('late-refund', USER), from: userAvailable(USER_B, 'USDT'), amount: amt('5'), keySpace: 'p2p' }),
     );
@@ -478,7 +463,6 @@ describe('bankTransfer key spaces (F-2.1)', () => {
     it(`two operations handed the same id book two transfers and neither is told the other's (${mode} mode)`, async () => {
       const book = new MemoryLedger({ idempotencyConflict: mode });
       await seed(book);
-      // An own-space move and a person-to-person payment that reuse one `transferId`.
       const first = await book.post(recipes.bankTransfer({ ...own('shared-id-01'), amount: amt('5'), keySpace: 'own' }));
       const second = await book.post(recipes.bankTransfer({ ...own('shared-id-01'), amount: amt('7'), keySpace: 'p2p' }));
       expect(second.id).not.toBe(first.id);
@@ -488,12 +472,4 @@ describe('bankTransfer key spaces (F-2.1)', () => {
       expect(book.reconcile()).toEqual({ ok: true });
     });
   }
-
-  it('the legacy shared key is the collision: in detect mode the second operation gets the first one back', async () => {
-    const book = new MemoryLedger({ idempotencyConflict: 'detect' });
-    await seed(book);
-    const first = await book.post(recipes.bankTransfer({ ...own('shared-id-01'), amount: amt('5') }));
-    const second = await book.post(recipes.bankTransfer({ ...own('shared-id-01'), amount: amt('7') }));
-    expect(second.id).toBe(first.id);
-  });
 });

@@ -1,5 +1,5 @@
 import { Failure, Loading } from '../../shared/ui';
-import { CopyButton } from '../../screens/account/CopyButton';
+import { CopyButton } from '../account';
 import { useSession } from '../session';
 import { AccountDetailsList } from './AccountDetails';
 import { IncomeSorter } from './spaces/IncomeSorter';
@@ -9,12 +9,6 @@ import { salaryCopy } from './salary-copy';
 import type { Space } from './client';
 import { BANK_SALARY_CREDITS, BANK_SALARY_DETAILS, BANK_SALARY_FORM } from '@intafaced/contracts/bank-salary-procedures';
 
-/**
- * `/bank/salary` (J-bank-30): salary paid in by direct deposit. The partner bank's account details the employer pays,
- * with Copy on each field and the employer form; the person's split, which is their income sorter for that currency; and
- * each salary credit as the bank recorded it: received, returned or reversed. Every figure and name is the bank's answer.
- * The money is the partner bank's, so nothing here is a ledger balance.
- */
 export function SalaryRoom({ open }: { open: (spec: ActionSpec) => void }) {
   const { t } = salaryCopy.useCopy();
   const { profiles } = useSession();

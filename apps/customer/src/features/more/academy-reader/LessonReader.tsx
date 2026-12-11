@@ -1,11 +1,5 @@
-/**
- * The signed-in lesson reader drawn with the kit (intafaced issue 9568): the lesson in the learner's language with its
- * place in the path, video, objectives, body, key terms, quiz, completion review and coach; the learning path beside it;
- * and the original completion left behind. The reads are the hub's (../academy-learning-state.ts); only the drawing is
- * the kit's.
- */
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
 import { currentPreferences } from '../../../shared/preferences';
@@ -27,8 +21,8 @@ import { KitLimit, KitRead, Section } from '../volt-parts';
 import type { ActionControls } from '../common';
 import { LessonBody } from './lesson-body';
 import { LessonVideo } from './LessonVideo';
+import { Stamp } from '../../../shared/Stamp';
 
-/** What the completion review shows: what it records, the lesson, and the certificate it counts for. */
 function ReviewContent({ lesson, certId }: { lesson: AcademyLocalizedItem; certId: string }) {
   const { Copy } = copy.useCopy();
   return (
@@ -46,7 +40,6 @@ function ReviewContent({ lesson, certId }: { lesson: AcademyLocalizedItem; certI
   );
 }
 
-/** A completion sent earlier whose outcome was never read back: what it was, and the way back to it. */
 function OriginalCompletion({ pending }: { pending: NonNullable<LearningState['pending']> }) {
   const { t, Copy } = copy.useCopy();
   return (
@@ -78,7 +71,6 @@ function OriginalCompletion({ pending }: { pending: NonNullable<LearningState['p
   );
 }
 
-/** The lesson itself, or why it cannot open. */
 export function LessonArticle({
   state,
   certId,
@@ -96,7 +88,6 @@ export function LessonArticle({
   return (
     <Section title={copyText('academy.learning.item')} data-testid="academy-lesson" className="lt-stack">
       {pending && <OriginalCompletion pending={pending} />}
-      {/* A lesson held by its course start or window is refused in words; the outline beside it says when it opens. */}
       {reader.resource.status === 'failed' && academyCodeOf(reader.resource.failure) === 'academy.prerequisite_unmet' ? (
         <LockedItemNotice
           missing={missingItems(reader.resource.failure.message)}
@@ -110,7 +101,9 @@ export function LessonArticle({
             lesson && (
               <div className="lt-stack">
                 <div className="lt-stack">
-                  <h2 lang="und">{lesson.title}</h2>
+                  <KitText as="h2" variant="heading" lang="und">
+                    {lesson.title}
+                  </KitText>
                   <div className="lt-actions lt-hint">
                     <span>
                       <Copy k="readingMinutes" params={{ minutes: lesson.estimatedMinutes }} />
@@ -130,9 +123,9 @@ export function LessonArticle({
                   </p>
                 )}
                 <section className="lt-stack">
-                  <h3>
+                  <KitText as="h3" variant="label">
                     <Text k="academy.learning.objectives" />
-                  </h3>
+                  </KitText>
                   <ul className="lt-stack" lang="und">
                     {lesson.objectives.map((o) => (
                       <li key={o}>{o}</li>
@@ -143,9 +136,9 @@ export function LessonArticle({
                   <LessonBody body={lesson.body} title={lesson.title} />
                 </article>
                 <section className="lt-stack">
-                  <h3>
+                  <KitText as="h3" variant="label">
                     <Text k="academy.key.terms" />
-                  </h3>
+                  </KitText>
                   <div lang="und">
                     <KitDetails items={lesson.keyTerms.map((term) => [term.term, term.definition])} />
                   </div>
@@ -153,9 +146,9 @@ export function LessonArticle({
                 <Assessment slug={lesson.slug} prompts={lesson.selfCheck} onFinished={onProgress} />
                 {receiptMatches && receipt?.success && (
                   <section className="lt-stack" aria-label={t('completionReceipt')}>
-                    <h3>
+                    <KitText as="h3" variant="label">
                       <Copy k="completionReceipt" />
-                    </h3>
+                    </KitText>
                     <p>
                       <Copy k="completionBoundary" />
                     </p>
@@ -164,11 +157,10 @@ export function LessonArticle({
                         [
                           t('recordedAt'),
                           <time dateTime={receipt.data.completedAt} lang="zxx">
-                            {receipt.data.completedAt}
+                            <Stamp at={receipt.data.completedAt} />
                           </time>,
                         ],
                         [t('originalLesson'), <span lang="und">{lesson.title}</span>],
-                        [copyText('common.acting.as.account'), <code lang="zxx">{receipt.data.userId}</code>],
                       ]}
                     />
                     <p className="lt-hint">
@@ -205,7 +197,6 @@ export function LessonArticle({
   );
 }
 
-/** The learning path beside the lesson: the certificate chosen, its progress, and each lesson it needs. */
 export function LearningPath({
   state,
   slug,
@@ -242,7 +233,9 @@ export function LearningPath({
           p &&
           selected && (
             <div className="lt-stack">
-              <h2 lang="und">{p.title}</h2>
+              <KitText as="h2" variant="heading" lang="und">
+                {p.title}
+              </KitText>
               <p role="status">
                 <Copy k="completedCount" params={{ completed: p.completedCount, required: p.requiredCount }} />
               </p>
@@ -254,9 +247,9 @@ export function LearningPath({
                   <Copy k="refreshProgress" />
                 </Button>
               </div>
-              <h3>
+              <KitText as="h3" variant="label">
                 <Copy k="requiredLessons" />
-              </h3>
+              </KitText>
               <KitRead resource={pathItems.resource} retry={pathItems.reload}>
                 {(rows) => (
                   <div className="lt-stack">
@@ -284,9 +277,9 @@ export function LearningPath({
                     </ul>
                     {p.missingItemSlugs.length > 0 ? (
                       <div className="lt-stack">
-                        <h3>
+                        <KitText as="h3" variant="label">
                           <Copy k="nextLesson" />
-                        </h3>
+                        </KitText>
                         <strong lang={rows.some((r) => r.slug === p.missingItemSlugs[0]) ? 'und' : 'zxx'}>
                           {rows.find((r) => r.slug === p.missingItemSlugs[0])?.title ?? p.missingItemSlugs[0]}
                         </strong>
@@ -314,10 +307,6 @@ export function LearningPath({
   );
 }
 
-/**
- * The outline, the lesson and the path one under another, for the hub's Learning tab when an old `?slug=` address names a
- * lesson there: the same reader as /academy/:slug, inside the hub's own frame and action.
- */
 export function LessonReaderStack({
   slug,
   initialPath,

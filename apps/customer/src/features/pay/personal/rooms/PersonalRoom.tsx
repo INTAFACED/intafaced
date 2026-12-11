@@ -2,12 +2,13 @@
 // volt-room: /pay/claim/:token
 // volt-room: /pay/scan
 // volt-room: /pay/l/:linkId
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { FileField, FlowTemplate, KeyValue, RefusalBox } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
-import { stamp } from '../../../../screens/money/time';
+import { stamp } from '../../../../shared/time';
+import { useCameraFrames } from '../../../../shared/camera-frames';
 import { useSession } from '../../../session';
 import { readRequests, removeRequest } from '../personal-model';
 import { cameraRefusal, payTarget, readCode, scanImage, ScanError, type ScanRefusal } from '../scan';
@@ -15,14 +16,14 @@ import { decodedSegment, type PersonalRoomMatch } from './rooms';
 import { roomsCopy } from './rooms-copy';
 import { SETTINGS_ROOM_IDS, SettingsRoom } from './SettingsRooms';
 import { isServerRequestId } from '../requests';
-import { ServerRequestRoom } from '../../../../screens/pay/ServerRequests';
-import { PersonalRecordRoom } from '../../../../screens/pay/PersonalRecordRooms';
+import { ServerRequestRoom } from '../../screen/ServerRequests';
+import { PersonalRecordRoom } from '../../screen/PersonalRecordRooms';
+import '../../pay-rooms.css';
 
-/** The room on the flow template: its title and line, the body in the flow's main slot, and the way back to Pay under it. */
 function Frame({ title, line, children }: { title: string; line: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
-    <div data-testid="pay-room">
+    <div data-testid="pay-room" data-lit-empty="inline">
       <FlowTemplate
         title={title}
         description={line}
@@ -40,7 +41,6 @@ function Frame({ title, line, children }: { title: string; line: string; childre
   );
 }
 
-/** Why a room has nothing behind it yet, always on screen. `slice` is the work that connects it. */
 function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
@@ -50,7 +50,6 @@ function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   );
 }
 
-/** Rows of a fact and its value. A value that is not known says so; it is never filled in. */
 function Rows({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) {
   return <KeyValue rows={rows.map(([label, value]) => ({ label, value }))} />;
 }
@@ -62,11 +61,9 @@ function RequestRoom({ id, slice }: { id: string | null; slice: string }) {
   const [gone, setGone] = useState(false);
   const [notAtBank, setNotAtBank] = useState(false);
   const entry = useMemo(() => (userId && id ? (readRequests(userId).find((row) => row.id === id) ?? null) : null), [userId, id, gone]);
-  // A request the bank keeps (PP-send-request-12): one this device did not make as a link, with a request id.
   if (id && !entry && !gone && !notAtBank && isServerRequestId(id))
     return (
       <Frame title={t('serverRequestTitle')} line={t('serverRequestLine')}>
-        {/* A payment link made on another device has an id like a request's: the bank does not know it, so this falls back. */}
         <ServerRequestRoom id={id} onMissing={() => setNotAtBank(true)} />
       </Frame>
     );
@@ -137,7 +134,6 @@ function ClaimRoom({ slice }: { slice: string }) {
   );
 }
 
-/** How often a camera frame is read for a code. */
 const FRAME_MS = 250;
 
 function ScanRoom({ slice }: { slice: string }) {
@@ -160,59 +156,31 @@ function ScanRoom({ slice }: { slice: string }) {
       setRefusal(err instanceof ScanError ? err.code : 'scan.unreadable');
     } finally {
       setReading(false);
-      // The same image chosen again after a refusal is read again.
       if (input) input.value = '';
     }
   };
 
-  useEffect(() => {
-    if (!camera) return;
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    const refuse = (code: ScanRefusal) => {
-      if (stopped) return;
+  const last = useRef('');
+  useCameraFrames(video, camera, {
+    everyMs: FRAME_MS,
+    onFailure: (error) => {
       setCamera(false);
-      setRefusal(code);
-    };
-    void (async () => {
-      if (typeof navigator.mediaDevices?.getUserMedia !== 'function') return refuse('scan.camera_unavailable');
-      let opened: MediaStream;
+      setRefusal(error === 'unavailable' ? 'scan.camera_unavailable' : cameraRefusal(error));
+    },
+    onFrame: async (frame, live) => {
+      const text = frame.videoWidth > 0 ? await readCode(frame, frame.videoWidth, frame.videoHeight).catch(() => null) : null;
+      if (!live()) return true;
+      if (!text || text === last.current) return false;
+      last.current = text;
       try {
-        opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      } catch (err) {
-        return refuse(cameraRefusal(err));
-      }
-      stream = opened;
-      // Stopped while the browser was still asking: release the camera it just gave.
-      if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
-      try {
-        video.current.srcObject = opened;
-        await video.current.play();
+        navigate(payTarget(text, window.location.origin));
+        return true;
       } catch {
-        return refuse('scan.camera_unavailable');
+        setRefusal('scan.not_pay_code');
+        return false;
       }
-      let last = '';
-      while (!stopped && video.current) {
-        const frame = video.current;
-        const text = frame.videoWidth > 0 ? await readCode(frame, frame.videoWidth, frame.videoHeight).catch(() => null) : null;
-        if (stopped) return;
-        if (text && text !== last) {
-          last = text;
-          try {
-            return navigate(payTarget(text, window.location.origin));
-          } catch {
-            // Another code in view: say so and keep looking for a pay code.
-            setRefusal('scan.not_pay_code');
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, FRAME_MS));
-      }
-    })();
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [camera]);
+    },
+  });
 
   return (
     <Frame title={t('scanTitle')} line={t('scanLine')}>
@@ -223,6 +191,7 @@ function ScanRoom({ slice }: { slice: string }) {
           disabled={reading}
           onClick={() => {
             setRefusal(null);
+            last.current = '';
             setCamera((on) => !on);
           }}
         >
@@ -286,23 +255,32 @@ function LinkRoom({ id, slice }: { id: string | null; slice: string }) {
   );
 }
 
-/** One personal Pay room, picked by the matched address. A signed-out visitor is sent to sign in and nothing is read. */
 export function PersonalRoom({ match }: { match: PersonalRoomMatch }) {
   const { t } = roomsCopy.useCopy();
   const { session } = useSession();
-  // The settings rooms are on their template, and say sign in there themselves.
-  if (SETTINGS_ROOM_IDS.has(match.room.id)) return <SettingsRoom match={match} />;
+  if (SETTINGS_ROOM_IDS.has(match.room.id))
+    return (
+      <div className="pay-personal">
+        <SettingsRoom match={match} />
+      </div>
+    );
   if (!session) {
     const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
     return (
-      <Frame title={t('pay')} line={t('signIn')}>
-        <a className="lt-button lt-button-primary" href={loginHref}>
-          {t('signInButton')}
-        </a>
-      </Frame>
+      <div className="pay-personal">
+        <Frame title={t('pay')} line={t('signIn')}>
+          <a className="lt-button lt-button-primary" href={loginHref}>
+            {t('signInButton')}
+          </a>
+        </Frame>
+      </div>
     );
   }
-  return <RoomBody match={match} />;
+  return (
+    <div className="pay-personal">
+      <RoomBody match={match} />
+    </div>
+  );
 }
 
 function RoomBody({ match }: { match: PersonalRoomMatch }) {

@@ -1,17 +1,12 @@
-/**
- * Customer-depth reads and writes the screens already have controls for.
- *
- * Offer edits, chat, follow/block, the party's dispute list, and a CSV of
- * the caller's own trades. Money stays in the ledger. This file does not
- * invent a handle, a fee, or a notification delivery.
- */
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { createHash } from 'node:crypto';
 import { ONGOING_TRADE_STATUSES } from './take-limits.js';
+import { takerRequirementsOf, type TakerRequirements } from './taker-requirements.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { P2P_BOARD_SORTS } from '@intafaced/contracts/p2p-procedures';
+import { METHOD_ID_PAD_SQL, methodIdKey } from './instruments.js';
 
 export interface BoardOffer {
   id: string;
@@ -27,21 +22,17 @@ export interface BoardOffer {
   remainingAmt: Amount;
   methods: JsonValue[];
   terms: string;
-  /** Maker verification tier at create. Null when the row never stored one. */
   makerTier: string | null;
-  /** P-disputes-security-09: the seller consented at post to non-instant methods. */
   acceptsNonInstant: boolean;
+  takerRequirements: TakerRequirements | null;
+  autoReply: string;
   status: 'active' | 'paused' | 'closed';
-  /** P-ads-merchant-18: the board lists active ads only, so this is null there unless a row says otherwise. */
-  pauseReason: 'method_removed' | null;
-  /** P-ads-merchant-06: null on the board, which lists active ads only. */
+  pauseReason: 'method_removed' | 'price_out_of_range' | null;
   closeReason: 'by_you' | 'sold_out' | null;
-  /** P-ads-merchant-07: public on the board, except a viewer's own private ads. */
   visibility: 'public' | 'private';
   statusSince: Date;
   relistedFrom: string | null;
   createdAt: Date;
-  /** Postgres `to_char` instant, microsecond precision. Cursor keyset uses this, not a JS Date. */
   createdAtExact: string;
 }
 
@@ -77,7 +68,6 @@ export interface WriteClaim {
   readonly subjectId: string | null;
 }
 
-/** Insert the key or report the earlier write. Caller inserts the subject after `claimed`. */
 export async function claimWriteKey(
   tx: Queryable,
   input: { actorId: string; scope: string; idempotencyKey: string; requestHash: string },
@@ -120,7 +110,6 @@ export function throwWriteClaim(claim: WriteClaim): void {
   }
 }
 
-/** Serialises a block and a take between the same two people (either order of the pair), for this transaction. */
 export async function lockContactPair(tx: Queryable, a: string, b: string): Promise<void> {
   const [low, high] = a < b ? [a, b] : [b, a];
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`p2p.contact_pair:${low}:${high}`}, 0))`;
@@ -146,13 +135,12 @@ export interface OfferCursor {
   id: string;
 }
 
-/** Opaque keyset position. It carries its sort, so a cursor read under another sort refuses instead of skipping rows. */
 export function encodeOfferCursor(offer: Pick<BoardOffer, 'priceType' | 'price' | 'createdAtExact' | 'id'>, sort: BoardSort): string {
   const parts = [sort, offer.priceType === 'float' ? '1' : '0', formatAmount(offer.price), offer.createdAtExact, offer.id];
   return Buffer.from(parts.join('\n'), 'utf8').toString('base64url');
 }
 
-export function decodeOfferCursor(cursor: string): OfferCursor {
+function decodeOfferCursor(cursor: string): OfferCursor {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -185,7 +173,6 @@ export interface BoardFilter {
   makerId?: string;
   methodId?: string;
   minFiat?: Amount | null;
-  /** A fiat amount the ad can take whole: fixed price, and within its limits and what is left. */
   fiatAmount?: Amount | null;
   sort?: BoardSort;
   viewerId?: string | null;
@@ -209,8 +196,10 @@ interface BoardRow {
   terms: string;
   maker_tier: string | null;
   accepts_non_instant?: boolean;
+  taker_requirements?: unknown;
+  auto_reply?: string;
   status: 'active' | 'paused' | 'closed';
-  pause_reason?: 'method_removed' | null;
+  pause_reason?: 'method_removed' | 'price_out_of_range' | null;
   close_reason?: 'by_you' | 'sold_out' | null;
   visibility?: 'public' | 'private';
   status_since?: Date;
@@ -236,6 +225,8 @@ export function boardRowToOffer(row: BoardRow): BoardOffer {
     terms: row.terms,
     makerTier: row.maker_tier ?? null,
     acceptsNonInstant: row.accepts_non_instant === true,
+    takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,
@@ -254,6 +245,7 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
   const minFiat = filter.minFiat == null ? null : formatAmount(filter.minFiat);
   const fiatAmount = filter.fiatAmount == null ? null : formatAmount(filter.fiatAmount);
   const desc = sort === 'price_desc';
+  const methodKey = filter.methodId == null ? null : methodIdKey(filter.methodId);
   return sql<BoardRow[]>`
     SELECT p2p.offers.*,
            to_char(p2p.offers.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') AS created_at_exact
@@ -269,11 +261,13 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
        AND (${filter.side ?? null}::text IS NULL OR side::text = ${filter.side ?? null})
        AND (${filter.makerId ?? null}::text IS NULL OR maker_id = ${filter.makerId ?? null})
        AND (
-         ${filter.methodId ?? null}::text IS NULL
+         ${methodKey}::text IS NULL
          OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(methods) elem
-            WHERE elem #>> '{}' = ${filter.methodId ?? null}
-               OR elem->>'id' = ${filter.methodId ?? null}
+            -- Case and padding are not meaning (README, Payment methods): each side is keyed as
+            -- \`methodIdKey\` trims it, of every Unicode whitespace, and both are lowercased by the same \`lower()\`.
+            WHERE lower(regexp_replace(elem #>> '{}', ${METHOD_ID_PAD_SQL}, '', 'g')) = lower(${methodKey}::text)
+               OR lower(regexp_replace(elem->>'id', ${METHOD_ID_PAD_SQL}, '', 'g')) = lower(${methodKey}::text)
          )
        )
        AND (
@@ -364,7 +358,7 @@ export interface ChatMessage {
   createdAt: Date;
 }
 
-export function toChatMessage(row: ChatMessageRow): ChatMessage {
+function toChatMessage(row: ChatMessageRow): ChatMessage {
   return {
     id: row.id,
     tradeId: row.trade_id,
@@ -463,11 +457,7 @@ export async function setContact(
     });
     if (claim.kind === 'replay') return;
     throwWriteClaim(claim);
-    // P-ads-merchant-22: a blocked pair cannot chat, so a block waits until no order between them is still open. Blocking
-    // in the middle of one would cut off the talk the order (and any dispute about it) depends on.
     if (input.kind === 'block' && input.present) {
-      // The same pair lock a take holds while it checks the block, so a block and a take between the two cannot both
-      // see the other as absent and commit an open order between a blocked pair.
       await lockContactPair(tx, input.ownerId, input.peerId);
       const open = await tx<Array<{ n: number }>>`
         SELECT 1 AS n FROM p2p.p2p_trades
@@ -509,8 +499,6 @@ export async function listContacts(sql: Sql, ownerId: string): Promise<{ followi
 }
 
 export function csvCell(value: string): string {
-  // Formula injection: a cell a spreadsheet would evaluate (= + - @ tab CR)
-  // is prefixed with ' so it opens as text, then quoted like any other.
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   if (/[",\n\r]/.test(safe) || safe !== value) return `"${safe.replace(/"/g, '""')}"`;
   return safe;

@@ -1,11 +1,3 @@
-/**
- * #8560: money held for an order is never released while the engine has matched part of that order and that fill is
- * not yet settled. The order of events is the one the OneHold model's checker printed (`model/OneHold.tla`): the
- * engine matches part of a resting order; a closer is handled before that fill is written; the fill then lands.
- *
- * Each closer below runs on the real trade service and a real Postgres. The engine is scripted (StubMatching), and the
- * taker's submit answer is held back by the test, which is exactly "the taker's settlement is still on its way".
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +10,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { EngineSubmitRequest, EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -56,16 +49,11 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
     await stop();
   }, 30_000);
 
-  /**
-   * Alice rests a buy of 1 BTC at 50 (a 50 USDT hold). Bob sells 0.4 into it: the engine matches 0.4 and leaves 0.6
-   * of Alice's order on the book, but the answer to Bob, and with it the settlement of that fill, is held back until
-   * `deliver()` is called.
-   */
   async function matchedButNotSettled() {
     await db.sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     const ledger = new MemoryLedger();
     const matching = new StubMatching();
-    const trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -96,7 +84,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
       clientOrderId: 'race-rest',
     });
 
-    // Bob's sell takes 0.4 of Alice's order. The engine's book moves at once; Bob's answer waits.
     matching.scriptFills([{ makerOrderId: resting.id, makerAccountId: ALICE, price: '50', qty: '0.4' }]);
     const engineSubmit = matching.submit.bind(matching);
     let deliver!: () => void;
@@ -108,7 +95,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
       const answer = await engineSubmit(marketId, request);
       if (held) {
         held = false;
-        // The book after the match: Bob's IOC-like sell filled in full, Alice's buy rests with 0.6.
         matching.scriptCancelMiss(request.orderId);
         matching.scriptLive(resting.id, market.id, '0.6', 1, ALICE);
         matched();
@@ -124,7 +110,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
       price: amt('50'),
       clientOrderId: 'race-take',
     });
-    // Keep an unhandled rejection from ending the run before the assertions read it.
     const takerSettled = taker.then(
       (order) => ({ ok: true as const, order }),
       (error: unknown) => ({ ok: false as const, error }),
@@ -148,8 +133,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
     expect(await t.hold()).toBe(amt('50'));
 
     await t.trade.massCancelOrders(alice, t.market.id);
-    // The fill the engine matched still needs 0.4 x 50 = 20 USDT of this hold.
-    // Soft, so a failing run also shows what then happens to the taker's fill.
     expect.soft(await t.hold()).toBeGreaterThanOrEqual(amt('20'));
     expect.soft(await t.status()).toBe('open');
 
@@ -158,7 +141,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
     expect(taken.ok, taken.ok ? '' : String((taken as { error: unknown }).error)).toBe(true);
     expect(await t.fillsOfResting()).toBe('0.400000000000000000');
 
-    // The engine's own cancel event for the mass cancel closes the order once the fill is written.
     await t.trade.releaseOnCancelEvent(t.resting.id, '0.6', 'requested');
     expect(await t.status()).toBe('cancelled');
     expect(await t.hold()).toBe(0n);
@@ -168,8 +150,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
     const t = await matchedButNotSettled();
     expect(await t.hold()).toBe(amt('50'));
 
-    // Alice now sells at her own bid: the engine pulls her resting buy (cancel resting, continue taker) and reports
-    // the pull as a cancellation in the same answer, with the 0.6 it took off the book.
     t.matching.scriptSelfTradePrevention(t.resting.id, ALICE, '0.6');
     await t.trade.placeOrder(alice, {
       marketId: t.market.id,
@@ -179,7 +159,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
       price: amt('50'),
       clientOrderId: 'race-self',
     });
-    // Soft, so a failing run also shows what then happens to the taker's fill.
     expect.soft(await t.hold()).toBeGreaterThanOrEqual(amt('20'));
     expect.soft(await t.status()).toBe('open');
 
@@ -188,7 +167,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
     expect(taken.ok, taken.ok ? '' : String((taken as { error: unknown }).error)).toBe(true);
     expect(await t.fillsOfResting()).toBe('0.400000000000000000');
 
-    // The engine published the pull as an order.cancelled too; that event closes the order once the fill is written.
     await t.trade.releaseOnCancelEvent(t.resting.id, '0.6', 'self_trade_prevention');
     expect(await t.status()).toBe('cancelled');
     expect(await t.hold()).toBe(0n);
@@ -200,7 +178,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
 
     const result = await t.trade.reconcileOrder(t.resting.id);
     expect.soft(result.action).not.toBe('released');
-    // Soft, so a failing run also shows what then happens to the taker's fill.
     expect.soft(await t.hold()).toBeGreaterThanOrEqual(amt('20'));
     expect.soft(await t.status()).toBe('open');
 
@@ -218,7 +195,6 @@ describe('#8560: no closer releases a hold a matched fill still needs (PG-hard)'
     const t = await matchedButNotSettled();
     expect(await t.hold()).toBe(amt('50'));
 
-    // Bob places again; the engine's answer also reports that Alice's resting buy reached its expiry, with 0.6 left.
     t.matching.script1((request, next) => {
       const sequence = next();
       return {

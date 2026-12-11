@@ -1,0 +1,69 @@
+import type { RefObject } from 'react';
+import type { VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
+import type { ChartOrderLine } from '../chart/PriceChart';
+import type { ChartOrderHost } from '../../../charts';
+import type { TicketFill } from './VenueTicket';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+
+export interface DeskParts {
+  kind: 'perpetual' | 'spot';
+  status: VenueUp;
+  market: VenueMarket;
+  perps: readonly VenueMarket[];
+  choose: (symbol: string) => void;
+  header: React.ReactNode;
+  ticker?: React.ReactNode;
+  alerts: React.ReactNode;
+  listing: VenueMarket[];
+  owner: string | null;
+  totals: React.ReactNode;
+  account?: (figures: React.ReactNode) => React.ReactNode;
+  spotChart?: SpotChart;
+  layersFor: (shown: VenueMarket, now: AccountNow) => ChartLayers;
+  toTicketOn: (shown: VenueMarket) => ChartLayers['toTicket'];
+  ticket: React.ReactNode;
+  nextStep: React.ReactNode;
+  openTicket: RefObject<(() => void) | null>;
+  keys: DeskKeys;
+  blotter: React.ReactNode;
+  orders: React.ReactNode;
+  recentOrders: React.ReactNode;
+  specs: React.ReactNode;
+  question: React.ReactNode;
+}
+
+export interface ChartLayers {
+  orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
+  lines: readonly ChartOrderLine[];
+  orderLines: readonly ChartOrderLine[];
+  owner: string | null;
+  position: VenuePosition | null;
+  positionUnread: boolean;
+  openOrders: number;
+  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  ticketSide?: 'buy' | 'sell';
+  limitTif: VenueTimeInForce;
+  flatten?: { hold: () => void; letGo: () => void };
+}
+
+export interface SpotChart {
+  tools?: React.ReactNode;
+  below?: React.ReactNode;
+  onPickPrice?: (price: string) => void;
+}
+
+export interface AccountNow {
+  positions: VenuePosition[];
+  positionsAnswered: boolean;
+  orders: VenueOrder[];
+  fills: VenueFill[];
+}
+
+export interface DeskKeys {
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
+  focusSize: () => void;
+  holdFlatten: (only?: string) => void;
+  letGoFlatten: () => void;
+}
+
+export type DeskFrame = (parts: DeskParts) => React.ReactNode;

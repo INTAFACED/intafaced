@@ -1,15 +1,3 @@
-//! The `ops` slice against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin
-//! database name ends in `_test`), each test in its own throwaway database migrated by the crate's own runner. Without a
-//! URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from the slice's TypeScript database tests: `ops/reads.db.test.ts` (`ops.sessions`, with the
-//! runtime's `session.mine` and `agent.catalogue` it checks beside them), `alerts/alerts.db.test.ts` and
-//! `fleet/control.db.test.ts`. Every call goes through the `AgentsDoor` with a signed principal; a case that calls a
-//! store function directly calls the Rust one. The bus is a fake that records, or refuses, every publish. The opsLog
-//! cases live with the runtime's in `tests/runtime_doors_pg.rs`, where the engine runs that their history needs.
-//!
-//! Owed by later slices: the fleet case that stops a background run (`own-runs`) and the `own.status` read in the
-//! quarantine case (`own-builder`) are checked here through `own_agent_switch`, the function both read.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -42,7 +30,6 @@ use svc_agents::runtime::Runtime;
 const SECRET: &str = "agents-ops-backend-edge-secret-32-chars";
 const SID: &str = "33333333-3333-4333-8333-333333333333";
 
-/// A bus that records every publish, or refuses every one, as one in an outage does.
 #[derive(Clone, Default)]
 struct FakeBus {
     sent: Arc<Mutex<Vec<(String, String, Json)>>>,
@@ -165,7 +152,6 @@ fn signed(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     ]
 }
 
-/// One call: a query by GET, a mutation by POST, as the door's record of the call says.
 fn call(door: &AgentsDoor, path: &str, input: &Json, who: &[(String, String)]) -> (u16, Json) {
     let query = svc_agents::door::call(path).unwrap().kind == svc_agents::door::Kind::Query;
     let mut headers = who.to_vec();
@@ -219,7 +205,6 @@ fn data(answer: &(u16, Json)) -> Json {
         .unwrap_or(Json::Null)
 }
 
-/// A refusal's message and tRPC code.
 fn refused(answer: &(u16, Json)) -> (String, String) {
     assert_ne!(answer.0, 200, "not refused: {}", answer.1.compact());
     let e = answer.1.get("error").unwrap();
@@ -272,13 +257,10 @@ fn n(v: i64) -> Json {
     Json::int(v)
 }
 
-// ── ops/reads.db.test.ts ─────────────────────────────────────────────────────
-
 const USER_A: &str = "11111111-1111-4111-8111-111111111111";
 const USER_B: &str = "22222222-2222-4222-8222-222222222222";
 const GUARDRAIL: &str = r#"{"limits":{"maxActionsPerSession":1},"tools":[]}"#;
 
-/// `insertSession`: one session opened at `opened_at`, closed then when closed, with `actions` executed actions.
 fn insert_session(
     w: &World,
     user: &str,
@@ -327,7 +309,6 @@ fn mine(door: &AgentsDoor, user: &str, input: &Json) -> (u16, Json) {
     call(door, "session.mine", input, &signed(user, &["agents:read"]))
 }
 
-/// reads.db.test.ts: "lists two users with exact per-asset spend, nulls an unsettled session, and pages".
 #[test]
 fn ops_sessions_lists_two_users_with_exact_per_asset_spend_nulls_an_unsettled_one_and_pages() {
     let w = world_or_skip!();
@@ -466,7 +447,6 @@ fn ops_sessions_lists_two_users_with_exact_per_asset_spend_nulls_an_unsettled_on
     );
 }
 
-/// reads.db.test.ts: "pages a caller past 500 of their own sessions and hides the other user".
 #[test]
 fn a_caller_pages_past_500_of_their_own_sessions_and_never_sees_another_users() {
     let w = world_or_skip!();
@@ -508,7 +488,6 @@ fn a_caller_pages_past_500_of_their_own_sessions_and_never_sees_another_users() 
     );
 }
 
-/// reads.db.test.ts: "returns every session that shares a millisecond, once, in opened_at DESC, id DESC order".
 #[test]
 fn sessions_sharing_a_millisecond_are_each_listed_once_newest_first_then_by_id() {
     let w = world_or_skip!();
@@ -588,7 +567,6 @@ fn sessions_sharing_a_millisecond_are_each_listed_once_newest_first_then_by_id()
     assert_eq!(page_all("ops.sessions", "admin:read"), expected);
 }
 
-/// reads.db.test.ts: "lists stored fields, keeps a null purpose null, and refuses a session without agents:read".
 #[test]
 fn the_catalogue_lists_stored_fields_keeps_a_null_purpose_and_needs_agents_read() {
     let w = world_or_skip!();
@@ -620,8 +598,6 @@ fn the_catalogue_lists_stored_fields_keeps_a_null_purpose_and_needs_agents_read(
     );
 }
 
-// ── alerts/alerts.db.test.ts ─────────────────────────────────────────────────
-
 const ALERT_OPERATOR: &str = "51515151-5151-4151-8151-515151515151";
 
 fn alert_ops() -> Ops {
@@ -643,7 +619,6 @@ fn desk(door: &AgentsDoor, path: &str, input: &Json) -> (u16, Json) {
     )
 }
 
-/// `actions(agentId, status, n, cost)`: `n` actions of `status` in a session of their own, now.
 fn actions(w: &World, agent: &str, status: &str, count: i32, cost: &str) {
     let mut c = w.db.client();
     let session: String = c
@@ -694,7 +669,6 @@ fn rule(
     obj(&f)
 }
 
-/// alerts.db.test.ts #1: "a blank threshold stores nothing; a threshold of 0 is stored as 0".
 #[test]
 fn alerts_a_blank_threshold_stores_nothing_and_zero_is_stored_as_zero() {
     let w = world_or_skip!();
@@ -736,8 +710,6 @@ fn alerts_a_blank_threshold_stores_nothing_and_zero_is_stored_as_zero() {
     );
 }
 
-/// alerts.db.test.ts #2: "two evaluations of a breached window keep one alert, handed to notifications once; an empty
-/// window fires nothing and has no rate".
 #[test]
 fn alerts_two_evaluations_keep_one_alert_handed_over_once_and_an_empty_window_has_no_rate() {
     let w = world_or_skip!();
@@ -836,8 +808,6 @@ fn alerts_two_evaluations_keep_one_alert_handed_over_once_and_an_empty_window_ha
     assert_eq!(w.count("SELECT count(*) FROM agents.agent_alerts"), 1);
 }
 
-/// alerts.db.test.ts #3: "with notifications down an alert is kept pending and nothing is sent; back on, it is handed
-/// over".
 #[test]
 fn alerts_with_notifications_down_an_alert_stays_pending_and_back_on_it_is_handed_over() {
     let w = world_or_skip!();
@@ -884,7 +854,6 @@ fn alerts_with_notifications_down_an_alert_stays_pending_and_back_on_it_is_hande
         )]
     );
     assert!(w.bus.alerts().is_empty());
-    // A publish that fails leaves it pending too.
     let broken = FakeBus {
         down: true,
         ..FakeBus::default()
@@ -915,7 +884,6 @@ fn alerts_with_notifications_down_an_alert_stays_pending_and_back_on_it_is_hande
     assert_eq!(w.bus.alerts().len(), 1);
 }
 
-/// alerts.db.test.ts: "failure rate and cost read their own columns; a value at the threshold is not above it".
 #[test]
 fn alerts_failure_rate_and_cost_read_their_own_columns_and_a_value_at_the_threshold_is_not_above_it()
  {
@@ -950,8 +918,6 @@ fn alerts_failure_rate_and_cost_read_their_own_columns_and_a_value_at_the_thresh
     );
 }
 
-/// alerts.db.test.ts #4: "the baseline is shown; an override looser than it is refused and not stored; a narrower one
-/// narrows the gate".
 #[test]
 fn alerts_an_override_looser_than_the_baseline_is_refused_and_a_narrower_one_narrows_the_gate() {
     let w = world_or_skip!();
@@ -1013,14 +979,12 @@ fn alerts_an_override_looser_than_the_baseline_is_refused_and_a_narrower_one_nar
             .as_deref(),
         Some("ask_before")
     );
-    // A blank baseline stays blank whatever the override says.
     assert_eq!(
         effective_requirement(pool, &PolicyBaseline::default(), "own_data").unwrap(),
         None
     );
 }
 
-/// alerts.db.test.ts #5: "a rule that loosens the baseline is refused; a write needs admin:write".
 #[test]
 fn alerts_a_rule_that_loosens_the_baseline_is_refused_and_a_write_needs_admin_write() {
     let w = world_or_skip!();
@@ -1068,15 +1032,11 @@ fn alerts_a_rule_that_loosens_the_baseline_is_refused_and_a_write_needs_admin_wr
     );
 }
 
-// ── fleet/control.db.test.ts ─────────────────────────────────────────────────
-
 const FOUNDER_A: &str = "44444444-4444-4444-8444-444444444444";
 const FOUNDER_B: &str = "66666666-6666-4666-8666-666666666666";
 const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
 const OWN: &str = "77777777-7777-4777-8777-777777777777";
 
-/// The suite's `beforeEach`: two product agents (navigator reads with a cap; support writes with none) and one
-/// person's agent.
 fn fleet_world(w: &World) {
     let guardrail = |tools: &str, cap: &str| {
         format!(
@@ -1122,7 +1082,6 @@ fn founder(door: &AgentsDoor, who: &str, path: &str, input: &Json) -> (u16, Json
     )
 }
 
-/// `audits(action)`: each row's operator, reason and row count, oldest first.
 fn audits(w: &World, action: &str) -> Vec<(String, Option<String>, Option<i32>)> {
     w.db.client()
         .query(
@@ -1146,8 +1105,6 @@ fn switch_of(w: &World) -> &'static str {
     own_agent_switch(&mut w.db.client(), OWN).unwrap()
 }
 
-/// control.db.test.ts: "lists every agent with owner, publisher, channels and risk signals, and counts total, ownerless
-/// and unmanaged".
 #[test]
 fn fleet_lists_every_agent_with_its_signals_and_counts_and_a_filter_narrows_only_the_rows() {
     let w = world_or_skip!();
@@ -1209,7 +1166,6 @@ fn fleet_lists_every_agent_with_its_signals_and_counts_and_a_filter_narrows_only
     assert_eq!(int(writers.get("counts").unwrap(), "total"), 3);
 }
 
-/// control.db.test.ts: "refuses a blank page size by its code, and a customer by scope".
 #[test]
 fn fleet_refuses_a_blank_page_size_by_its_code_and_a_customer_by_scope() {
     let w = world_or_skip!();
@@ -1236,8 +1192,6 @@ fn fleet_refuses_a_blank_page_size_by_its_code_and_a_customer_by_scope() {
     );
 }
 
-/// control.db.test.ts: "exports the filtered registry over the full range, not the page, with one audit row per request
-/// id".
 #[test]
 fn fleet_exports_the_filtered_registry_over_the_full_range_with_one_audit_row_per_request_id() {
     let w = world_or_skip!();
@@ -1265,15 +1219,12 @@ fn fleet_exports_the_filtered_registry_over_the_full_range_with_one_audit_row_pe
         refused(&founder(&paged, FOUNDER_A, "export", &input("write_tool"))).0,
         "agents.fleet_request_reused"
     );
-    // A value with a comma or a line break stays one cell on one line.
     let store = w.db.store();
     let mut first = read_fleet(store.pool().unwrap()).unwrap()[0].clone();
     first.name = Some("a,b\nc".to_owned());
     assert_eq!(fleet_csv(&[first]).trim().split('\n').count(), 2);
 }
 
-/// control.db.test.ts: "reads the audit log back: one row per export and per switch, naming the operator, the filter,
-/// the count and the request".
 #[test]
 fn fleet_reads_the_audit_log_back_newest_first_within_the_page_size() {
     let w = world_or_skip!();
@@ -1348,8 +1299,6 @@ fn fleet_reads_the_audit_log_back_newest_first_within_the_page_size() {
     );
 }
 
-/// control.db.test.ts: "quarantines with a reason, refuses new work as disabled, and restores only with two distinct
-/// founders". The person's own `own.status` read is `own_agent_switch`, which own-builder's door answers with.
 #[test]
 fn fleet_quarantines_with_a_reason_and_restores_only_with_two_distinct_founders() {
     let w = world_or_skip!();
@@ -1415,7 +1364,6 @@ fn fleet_quarantines_with_a_reason_and_restores_only_with_two_distinct_founders(
         restored
     );
     assert_eq!(switch_of(&w), "active");
-    // The second founder's same request again answers the same; a fresh one on an active agent is refused by name.
     assert_eq!(
         data(&restore(FOUNDER_B, "req-fleet-r3")).compact(),
         restored
@@ -1433,7 +1381,6 @@ fn fleet_quarantines_with_a_reason_and_restores_only_with_two_distinct_founders(
     );
 }
 
-/// control.db.test.ts: "quarantines a product agent through its own switch, which a boot re-register keeps".
 #[test]
 fn fleet_quarantines_a_product_agent_through_its_own_switch() {
     let w = world_or_skip!();
@@ -1462,8 +1409,6 @@ fn fleet_quarantines_a_product_agent_through_its_own_switch() {
     );
 }
 
-/// control.db.test.ts: "kills a whole kind in one audited action that a restart keeps, and restores it with two
-/// founders".
 #[test]
 fn fleet_kills_a_whole_kind_in_one_audited_action_and_restores_it_with_two_founders() {
     let w = world_or_skip!();
@@ -1488,7 +1433,6 @@ fn fleet_kills_a_whole_kind_in_one_audited_action_and_restores_it_with_two_found
             Some(1)
         )]
     );
-    // A fresh read, as after a restart, still reads it off.
     let store = w.db.store();
     let pool = store.pool().unwrap();
     let status = read_fleet(pool)
@@ -1519,7 +1463,6 @@ fn fleet_kills_a_whole_kind_in_one_audited_action_and_restores_it_with_two_found
     assert_eq!(switch_of(&w), "active");
 }
 
-/// control.db.test.ts: "gives an ownerless agent an owner, and never takes an agent from its owner".
 #[test]
 fn fleet_gives_an_ownerless_agent_an_owner_and_never_takes_one_from_its_owner() {
     let w = world_or_skip!();
@@ -1549,4 +1492,349 @@ fn fleet_gives_an_ownerless_agent_an_owner_and_never_takes_one_from_its_owner() 
         refused(&reassign(&format!("own:{OWN}"), FOUNDER_B, "req-fleet-o3")).0,
         "agents.fleet_owner_present"
     );
+}
+
+fn sign_principal(
+    user: &str,
+    scopes: &[&str],
+    mfa: bool,
+    kid: Option<&str>,
+    sub_account: Option<&str>,
+    region: &str,
+) -> Vec<(String, String)> {
+    let mut fields = vec![
+        ("sub", Json::str(user)),
+        ("userId", Json::str(user)),
+        ("sid", Json::str(SID)),
+        (
+            "scopes",
+            Json::Array(scopes.iter().map(|s| Json::str(*s)).collect()),
+        ),
+        ("tier", Json::str("none")),
+        ("mfa", Json::Bool(mfa)),
+        ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
+    ];
+    if let Some(k) = kid {
+        fields.push(("kid", Json::str(k)));
+    }
+    if let Some(sub) = sub_account {
+        fields.push(("sub_account", Json::str(sub)));
+    }
+    let raw = Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()).compact();
+    let sig = edge::sign(&raw, SECRET, region).unwrap();
+    vec![
+        ("x-intafaced-principal".to_owned(), raw),
+        ("x-intafaced-principal-sig".to_owned(), sig),
+        ("x-intafaced-region".to_owned(), region.to_owned()),
+    ]
+}
+
+fn post_reconcile(door: &AgentsDoor, headers: &[(String, String)], body: &str) -> (u16, Json) {
+    let mut h = headers.to_vec();
+    h.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = door.handle(&Request {
+        method: "POST",
+        url: "/trpc/ops.reconcileSpendHolds",
+        headers: &h,
+        body,
+    });
+    (
+        res.status,
+        service_kit::json::parse(&res.body).unwrap_or(Json::Null),
+    )
+}
+
+fn error_code(answer: &(u16, Json)) -> String {
+    let e = answer.1.get("error").unwrap();
+    let d = e.get("data").unwrap();
+    for c in [
+        d.get("cause").and_then(|c| c.get("code")),
+        d.get("intafacedCode"),
+    ] {
+        if let Some(Json::String(s)) = c {
+            return s.clone();
+        }
+    }
+    panic!("no error code in {}", answer.1.compact());
+}
+
+fn seed_spend_holds(w: &World, session: &str) {
+    w.exec(&format!(
+        "INSERT INTO agents.agent_definitions (agent_id, version, guardrail, enabled, name)
+         VALUES ('navigator', 1, '{GUARDRAIL}'::jsonb, true, 'Navigator')
+         ON CONFLICT (agent_id) DO NOTHING;
+         INSERT INTO agents.agent_sessions (id, agent_id, guardrail_version, user_id, guardrail)
+         VALUES ('{session}', 'navigator', 1, '{CUSTOMER}', '{GUARDRAIL}'::jsonb);
+         INSERT INTO agents.spend_reservations
+           (user_id, reservation_key, session_id, asset_id, amount, status, created_at, updated_at)
+         VALUES
+           ('{CUSTOMER}', 'stale-crashed', '{session}', 'FEE', 1, 'held',
+            '2026-10-23T10:00:00Z'::timestamptz, '2026-10-23T10:00:00Z'::timestamptz),
+           ('{CUSTOMER}', 'fresh-in-flight', '{session}', 'FEE', 1, 'held',
+            '2026-10-23T11:59:30Z'::timestamptz, '2026-10-23T11:59:30Z'::timestamptz),
+           ('{CUSTOMER}', 'stale-with-usage', '{session}', 'FEE', 1, 'held',
+            '2026-10-23T10:00:00Z'::timestamptz, '2026-10-23T10:00:00Z'::timestamptz);
+         INSERT INTO agents.think_claims (session_id, request_id)
+         VALUES ('{session}', 'stale-crashed'), ('{session}', 'fresh-in-flight'), ('{session}', 'stale-with-usage');
+         INSERT INTO agents.usage_windows (session_id, window_id)
+         VALUES ('{session}', 'w-reconcile');
+         INSERT INTO agents.usage_records
+           (session_id, window_id, request_id, task, provider_id, model,
+            input_tokens, output_tokens, input_price_per_million, output_price_per_million)
+         VALUES
+           ('{session}', 'w-reconcile', 'stale-with-usage', 'plan', 'primary', 'reasoning-lg', 1, 1, 1, 1);"
+    ));
+}
+
+fn hold_statuses(w: &World) -> Vec<(String, String)> {
+    w.db.client()
+        .query(
+            "SELECT reservation_key, status FROM agents.spend_reservations WHERE user_id = $1::text ORDER BY reservation_key",
+            &[&CUSTOMER],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
+}
+
+fn claim_keys(w: &World, session: &str) -> Vec<String> {
+    w.db.client()
+        .query(
+            "SELECT request_id FROM agents.think_claims WHERE session_id = $1::text::uuid ORDER BY request_id",
+            &[&session],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+fn reconcile_now() -> service_kit::time::Instant {
+    service_kit::time::Instant(1_792_756_800_000)
+}
+
+fn reconcile_door(
+    store: svc_agents::db::Store,
+    bus: &FakeBus,
+    max_age: Option<&str>,
+    blocked_region: Option<&str>,
+    service_secret: Option<&str>,
+) -> AgentsDoor {
+    let mut env: BTreeMap<String, String> = [
+        ("APP_ENV", "test"),
+        ("NODE_ENV", "test"),
+        ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+        ("INTAFACED_UNSIGNED_SANCTIONS_ROWS", "off"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    if let Some(region) = blocked_region {
+        env.insert("INTAFACED_SANCTIONS_REGIONS".to_owned(), region.to_owned());
+    }
+    let ops = Ops {
+        spend_hold_max_age_seconds: max_age.map(str::to_owned),
+        ..Ops::unwired()
+    };
+    let services = match service_secret {
+        Some(s) => ServiceAuth {
+            secret: Some(s.to_owned()),
+            keys: None,
+        },
+        None => ServiceAuth::unwired(),
+    };
+    AgentsDoor::new(DoorConfig {
+        edge_secret: SECRET.to_owned(),
+        services,
+        env,
+        now: reconcile_now,
+        store,
+        gateway: GatewaySlice::unwired("FEE"),
+        ready: ReadyInput::unwired(),
+        metering: metering(bus),
+        runtime: Runtime::unwired(),
+        ops,
+        background: svc_agents::background::Settings::default(),
+        advisors: svc_agents::advisors::Advisors::unwired(),
+        team: svc_agents::team::Team::unwired(),
+        own: svc_agents::own::Own::unwired(),
+    })
+    .unwrap()
+}
+
+#[test]
+fn ops_reconcile_spend_holds_enforces_admin_mfa_and_blank_owner_age() {
+    let w = world_or_skip!();
+    let session = "77777777-7777-4777-8777-777777777771";
+    seed_spend_holds(&w, session);
+
+    let s2s_secret = "agents-reconcile-s2s-secret-32-chars!!";
+    let door = reconcile_door(
+        w.db.store(),
+        &w.bus,
+        Some("3600"),
+        Some("KP"),
+        Some(s2s_secret),
+    );
+    let initial = vec![
+        ("fresh-in-flight".to_owned(), "held".to_owned()),
+        ("stale-crashed".to_owned(), "held".to_owned()),
+        ("stale-with-usage".to_owned(), "held".to_owned()),
+    ];
+
+    let anon = post_reconcile(&door, &[], "");
+    assert_eq!(anon.0, 401);
+    assert_eq!(refused(&anon).1, "UNAUTHORIZED");
+
+    let customer = sign_principal(
+        CUSTOMER,
+        &["agents:read", "agents:execute"],
+        true,
+        None,
+        None,
+        "DE",
+    );
+    let ans = post_reconcile(&door, &customer, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "scope.denied");
+
+    let reader = sign_principal(FOUNDER_A, &["admin:read"], true, None, None, "DE");
+    let ans = post_reconcile(&door, &reader, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "scope.denied");
+
+    let api_key = sign_principal(FOUNDER_A, &["admin:write"], true, Some("key-1"), None, "DE");
+    let ans = post_reconcile(&door, &api_key, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "scope.interactive_only");
+
+    let sub = sign_principal(
+        FOUNDER_A,
+        &["admin:write"],
+        true,
+        None,
+        Some("88888888-8888-4888-8888-888888888888"),
+        "DE",
+    );
+    let ans = post_reconcile(&door, &sub, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(refused(&ans).0, "A signed-in user session is required");
+
+    let mut svc_headers = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "DE");
+    svc_headers.extend(
+        service_kit::s2s::legacy_headers(
+            "svc-ops",
+            s2s_secret,
+            "",
+            reconcile_now().0.div_euclid(1000),
+        )
+        .unwrap(),
+    );
+    let ans = post_reconcile(&door, &svc_headers, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(refused(&ans).0, "A signed-in user session is required");
+
+    let no_mfa = sign_principal(FOUNDER_A, &["admin:write"], false, None, None, "DE");
+    let ans = post_reconcile(&door, &no_mfa, "");
+    assert_eq!(ans.0, 401);
+    assert_eq!(refused(&ans).1, "UNAUTHORIZED");
+    assert_eq!(error_code(&ans), "mfa.required");
+
+    let blocked = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "KP");
+    let ans = post_reconcile(&door, &blocked, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "denied.region_blocked");
+
+    assert_eq!(hold_statuses(&w), initial);
+
+    let operator_mfa = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "DE");
+    for cfg in [None, Some(""), Some("   ")] {
+        let blank_door = reconcile_door(w.db.store(), &w.bus, cfg, None, None);
+        let ans = post_reconcile(
+            &blank_door,
+            &operator_mfa,
+            r#"{"maxAge":"0","maxAgeSeconds":"0"}"#,
+        );
+        assert_eq!(ans.0, 412, "cfg={cfg:?}: {}", ans.1.compact());
+        assert_eq!(
+            refused(&ans),
+            (
+                "agents.refused.spend_hold_max_age_unset".to_owned(),
+                "PRECONDITION_FAILED".to_owned()
+            )
+        );
+        assert_eq!(error_code(&ans), "agents.spend_hold_max_age_unset");
+    }
+
+    let bad_door = reconcile_door(w.db.store(), &w.bus, Some("-10"), None, None);
+    let ans = post_reconcile(&bad_door, &operator_mfa, "");
+    assert_eq!(ans.0, 400);
+    assert_eq!(error_code(&ans), "agents.spend_limit_invalid");
+
+    let down_door = reconcile_door(
+        svc_agents::db::Store::Down("no db".to_owned()),
+        &w.bus,
+        Some("3600"),
+        None,
+        None,
+    );
+    let ans = post_reconcile(&down_door, &operator_mfa, "");
+    assert_eq!(ans.0, 503);
+    assert_eq!(
+        refused(&ans),
+        (
+            "agents.capability_unavailable".to_owned(),
+            "SERVICE_UNAVAILABLE".to_owned()
+        )
+    );
+
+    assert_eq!(hold_statuses(&w), initial);
+}
+
+#[test]
+fn ops_reconcile_spend_holds_releases_stale_holds_and_claims_and_honors_zero_age() {
+    let w = world_or_skip!();
+    let session = "77777777-7777-4777-8777-777777777772";
+    seed_spend_holds(&w, session);
+
+    let operator_mfa = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "DE");
+    let door = reconcile_door(w.db.store(), &w.bus, Some("3600"), None, None);
+
+    let first = data(&post_reconcile(&door, &operator_mfa, ""));
+    assert_eq!(int(&first, "released"), 1);
+    assert_eq!(text(&first, "maxAgeSeconds"), "3600");
+    assert_eq!(text(&first, "reconciledAt"), "2026-10-23T12:00:00.000Z");
+
+    assert_eq!(
+        hold_statuses(&w),
+        vec![
+            ("fresh-in-flight".to_owned(), "held".to_owned()),
+            ("stale-crashed".to_owned(), "released".to_owned()),
+            ("stale-with-usage".to_owned(), "held".to_owned()),
+        ]
+    );
+    assert_eq!(
+        claim_keys(&w, session),
+        vec!["fresh-in-flight".to_owned(), "stale-with-usage".to_owned()]
+    );
+
+    let second = data(&post_reconcile(&door, &operator_mfa, ""));
+    assert_eq!(int(&second, "released"), 0);
+    assert_eq!(text(&second, "maxAgeSeconds"), "3600");
+
+    let zero_door = reconcile_door(w.db.store(), &w.bus, Some("0"), None, None);
+    let zero = data(&post_reconcile(&zero_door, &operator_mfa, ""));
+    assert_eq!(int(&zero, "released"), 1);
+    assert_eq!(text(&zero, "maxAgeSeconds"), "0");
+
+    assert_eq!(
+        hold_statuses(&w),
+        vec![
+            ("fresh-in-flight".to_owned(), "released".to_owned()),
+            ("stale-crashed".to_owned(), "released".to_owned()),
+            ("stale-with-usage".to_owned(), "held".to_owned()),
+        ]
+    );
+    assert_eq!(claim_keys(&w, session), vec!["stale-with-usage".to_owned()]);
 }

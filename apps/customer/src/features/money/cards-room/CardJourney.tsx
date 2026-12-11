@@ -18,12 +18,7 @@ import { type cardSchema } from '../contracts';
 import { cardOrderCopy } from '../card-order-copy';
 import { StepUpInline } from '../bank-settings/StepUpInline';
 import { shownCode } from '../../../shared/reference';
-
-/**
- * Each card's own panels on /bank/cards for getting a card (J-bank-13): its status in words, how many payments a
- * single-use card has used, a physical card's delivery with the address change, activation behind a fresh confirmation,
- * and the lost or stolen report. Every figure and state is the bank's own answer; nothing here works one out.
- */
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Copy = ReturnType<typeof cardOrderCopy.useCopy>['t'];
@@ -45,7 +40,6 @@ export function Refusal({ failure }: { failure: Failed }) {
   );
 }
 
-/** A request id that is the same for the same card and the same report: retrying a report is the same report. */
 async function reportId(cardId: string, reason: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`card-report:${cardId}:${reason}`)));
   bytes[6] = (bytes[6]! & 0x0f) | 0x50;
@@ -61,7 +55,6 @@ function statusWord(t: Copy, status: CardRecord['status']): string {
   return t('statusActive');
 }
 
-/** How many payments a single-use or n-use card has used; read only for a card that has a limit. */
 function Uses({ card }: { card: CardRecord }) {
   return card.usesAllowed == null ? null : <UsesOf cardId={card.id} limit={card.usesAllowed} />;
 }
@@ -87,7 +80,7 @@ function UsesOf({ cardId, limit }: { cardId: string; limit: number }) {
 }
 
 const dateOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+  dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(new Date(iso));
 const addressLine = (a: { name: string; line1: string; line2: string | null; city: string; postalCode: string; country: string }) =>
   [a.name, a.line1, a.line2, a.city, a.postalCode, a.country].filter(Boolean).join(', ');
 
@@ -292,13 +285,10 @@ function Report({ card, onDone, onClose }: { card: CardRecord; onDone: (replacem
   );
 }
 
-/** The getting-a-card panels for one card in the list. */
 export function CardJourney({ card, reload }: { card: CardRecord; reload: () => void }) {
   const { t } = cardOrderCopy.useCopy();
   const [dialog, setDialog] = useState<'activate' | 'report' | null>(null);
   const [replaced, setReplaced] = useState<string | null>(null);
-  // The report's result comes from the bank's own record too (closed, with the card that replaced it), so it still shows
-  // after the list reloads and this panel is drawn again.
   const replacedBy = replaced ?? (card.status === 'closed' && card.cardType === 'physical' ? (card.replacedByCardId ?? null) : null);
   return (
     <div data-testid="card-journey">
@@ -351,7 +341,6 @@ export function CardJourney({ card, reload }: { card: CardRecord; reload: () => 
 
 const TIER_KEY = { none: 'tierNone', standard: 'tierStandard', metal: 'tierMetal', obsidian: 'tierObsidian' } as const;
 
-/** Basis points as a percentage, exactly: 125 is "1.25", 100 is "1". */
 function percentOf(bps: number): string {
   const whole = Math.floor(bps / 100);
   const part = String(bps % 100)
@@ -360,10 +349,6 @@ function percentOf(bps: number): string {
   return part ? `${whole}.${part}` : String(whole);
 }
 
-/**
- * Cashback on card spend (J-bank-13 #7, RC-bank-02): the person's rank card tier and its rate, every tier's rate, and
- * what their spend was paid, all from the bank (`cards.cashback`). Nothing here works a figure out but the percentage.
- */
 export function CardCashback() {
   const { t } = cardOrderCopy.useCopy();
   const read = useBankRecord(BANK_CARDS_CASHBACK, undefined);
@@ -430,27 +415,23 @@ const PAY_FROM_STATE = {
 const PAY_FROM_MODE = { partner_holds: 'payFromModePartner', wallet_pull: 'payFromModeWallet' } as const;
 
 const timeOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(new Date(iso));
+  dateTimeFormatter(
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+      timeZoneName: 'short',
+    },
+    'en',
+  ).format(new Date(iso));
 
 type PayFrom = ProcedureOutput<typeof BANK_CARDS_PAY_FROM>;
 
-/**
- * Pay from (J-bank-29 #1 and #2): which assets the card partner can spend from, and how it spends (it holds the crypto,
- * or the card pulls from the person's own wallet). For each asset the partner can spend from: the partner's balance, the
- * rate in the card's settlement asset and the rate's time. Then the person's pay-from order, saved by the bank, and the
- * accounts a card never pays from. Each figure is the bank's answer; an unknown reads "not known" and an asset the partner
- * cannot spend from reads "not offered by the partner".
- */
 export function CardPayFrom() {
   const { t } = cardOrderCopy.useCopy();
   const read = useBankRecord(BANK_CARDS_PAY_FROM, undefined);
@@ -470,7 +451,6 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
   const { t } = cardOrderCopy.useCopy();
   const { api } = useSession();
   const offered: string[] = p.assets.filter((a) => a.state === 'offered').map((a) => a.assetId);
-  // The saved order first (what is still offered), then every other offered asset, so none can be left out of reach.
   const [draft, setDraft] = useState<string[]>(() => {
     const saved = (p.order ?? []).filter((a) => offered.includes(a));
     return [...saved, ...offered.filter((a) => !saved.includes(a))];
@@ -494,6 +474,7 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
     reload();
   }
   const known = (value: string | null, render: (v: string) => string) => (value === null ? t('payFromNotKnown') : render(value));
+  const rateHead = p.settlementAssetId ? t('payFromRateHead', { asset: p.settlementAssetId }) : t('payFromRateHeadNone');
   return (
     <section data-testid="card-pay-from" data-mode={p.custodyMode ?? 'not_known'}>
       <h3>{t('payFromTitle')}</h3>
@@ -501,13 +482,13 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
       <p data-testid="card-pay-from-mode">
         {t('payFromHow')}: {t(p.custodyMode ? PAY_FROM_MODE[p.custodyMode] : 'payFromModeUnknown')}
       </p>
-      <table aria-label={t('payFromAssets')}>
+      <table className="lt-table" aria-label={t('payFromAssets')}>
         <thead>
           <tr>
             <th scope="col">{t('payFromAssetHead')}</th>
             <th scope="col">{t('payFromStateHead')}</th>
             <th scope="col">{t('payFromBalanceHead')}</th>
-            <th scope="col">{p.settlementAssetId ? t('payFromRateHead', { asset: p.settlementAssetId }) : t('payFromRateHeadNone')}</th>
+            <th scope="col">{rateHead}</th>
             <th scope="col">{t('payFromRateTimeHead')}</th>
           </tr>
         </thead>
@@ -516,12 +497,12 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
             const offeredRow = row.state === 'offered';
             return (
               <tr key={row.assetId} data-testid={`card-pay-from-${row.assetId}`} data-state={row.state}>
-                <td>{row.assetId}</td>
-                <td>{t(PAY_FROM_STATE[row.state])}</td>
-                <td data-testid={`card-pay-from-${row.assetId}-balance`}>
+                <td data-label={t('payFromAssetHead')}>{row.assetId}</td>
+                <td data-label={t('payFromStateHead')}>{t(PAY_FROM_STATE[row.state])}</td>
+                <td data-testid={`card-pay-from-${row.assetId}-balance`} data-label={t('payFromBalanceHead')}>
                   {offeredRow ? known(row.partnerBalance, (v) => `${v} ${row.assetId}`) : null}
                 </td>
-                <td data-testid={`card-pay-from-${row.assetId}-rate`}>
+                <td data-testid={`card-pay-from-${row.assetId}-rate`} data-label={rateHead}>
                   {offeredRow ? known(row.rate, (v) => `${v} ${p.settlementAssetId ?? ''}`.trim()) : null}
                   {offeredRow && row.rate !== null ? (
                     <span className="lt-hint" data-testid={`card-pay-from-${row.assetId}-rate-estimate`}>
@@ -530,7 +511,7 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
                     </span>
                   ) : null}
                 </td>
-                <td data-testid={`card-pay-from-${row.assetId}-rate-time`}>
+                <td data-testid={`card-pay-from-${row.assetId}-rate-time`} data-label={t('payFromRateTimeHead')}>
                   {offeredRow ? (
                     row.rateAsOf === null ? (
                       t('payFromNotKnown')
@@ -552,7 +533,6 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
         {p.order
           ? p.order
               .map((assetId) => {
-                // An asset saved earlier that the partner no longer spends from says so, rather than reading as usable.
                 const state = p.assets.find((a) => a.assetId === assetId)?.state ?? 'not_known';
                 return state === 'offered' ? assetId : `${assetId} (${t(PAY_FROM_STATE[state])})`;
               })

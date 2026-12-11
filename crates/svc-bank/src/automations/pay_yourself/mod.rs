@@ -1,19 +1,3 @@
-//! Part `pay_yourself` of the automations slice: pay yourself from your trading (`pay-yourself/`, J-bank-31).
-//!
-//! A move is ONE venue withdrawal, signed once in the person's own wallet, from their venue account to their own account
-//! at the partner bank (its pay-in: the partner slice's TEST rail, `partner::pay_in`, on a TEST stack). The venue holds
-//! the money until it pays the withdrawal, the partner from when it credits it; INTAFACED holds none of it and the ledger
-//! posts nothing. What is kept here is only what the person asked for:
-//!
-//! - `payYourself.summary`: what their trading realised since their last move, as the venue reports it (svc-trade's
-//!   read, [`realised`], never a figure of ours), the partner's pay-in route and fee ("not known" when it gives none),
-//!   their moves, the partner's pay-ins, their rule;
-//! - `payYourself.record`: a move the person signed and the venue took, by its business key and the venue's nonce, once;
-//! - `payYourself.setRule`: one weekly rule, "on <weekday>, the week's realised profit, up to <cap>";
-//! - `POST /internal/jobs/pay-yourself/run-due` ([`run_due`]): each rule whose day has come prepares ONE move for the
-//!   profit realised since it last ran (less what the person already paid themselves in that time), up to its cap,
-//!   waiting for their one signature. A prepared move moves nothing.
-
 pub mod realised;
 
 use postgres::GenericClient;
@@ -32,11 +16,8 @@ use crate::partner::refuse;
 use crate::spaces::space::{at, in_tx, pg, with};
 use realised::{Read, RealisedSource};
 
-/// What the binary hands this part: svc-trade's realised read (`createRealisedSource`). The pay-in rail is the partner
-/// slice's (`partner::router::Wiring::pay_in`).
 #[derive(Default)]
 pub struct Wiring {
-    /// Unset: the realised figure reads as not read, never 0.
     pub realised: Option<Box<dyn RealisedSource>>,
 }
 
@@ -46,7 +27,6 @@ impl Wiring {
     }
 }
 
-/// `WEEKDAYS`: ISO 1 Monday … 7 Sunday.
 pub const WEEKDAYS: [&str; 7] = [
     "monday",
     "tuesday",
@@ -56,16 +36,12 @@ pub const WEEKDAYS: [&str; 7] = [
     "saturday",
     "sunday",
 ];
-/// `BEGINNING`: profit is counted from here for a person who has never paid themselves (2020-01-01T00:00:00Z).
 pub const BEGINNING: Instant = Instant(1_577_836_800_000);
 const DAY_MS: i64 = 86_400_000;
-/// The path of the job door.
 pub const RUN_DUE: &str = "/internal/jobs/pay-yourself/run-due";
 
-/// `nextWeekday`: the start (00:00 UTC) of the next `weekday` (1 Monday … 7 Sunday) strictly after `now`.
 pub fn next_weekday(weekday: i64, now: Instant) -> Instant {
     let day = now.0.div_euclid(DAY_MS);
-    // 1970-01-01 was a Thursday (ISO 4).
     let today = (day + 3).rem_euclid(7) + 1;
     let mut ahead = (weekday - today).rem_euclid(7);
     if ahead == 0 {
@@ -74,7 +50,6 @@ pub fn next_weekday(weekday: i64, now: Instant) -> Instant {
     Instant((day + ahead) * DAY_MS)
 }
 
-/// `PayYourselfMove`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Move {
     pub id: String,
@@ -92,7 +67,6 @@ pub struct Move {
     pub sent_at: Option<Instant>,
 }
 
-/// `PayYourselfRule`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub id: String,
@@ -186,7 +160,6 @@ fn opt_str(s: Option<&String>) -> Json {
 }
 
 impl Move {
-    /// `moveView`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -206,7 +179,6 @@ impl Move {
 }
 
 impl Rule {
-    /// `ruleView`.
     pub fn json(&self) -> Json {
         let weekday = usize::try_from(self.weekday - 1)
             .ok()
@@ -224,7 +196,6 @@ impl Rule {
     }
 }
 
-/// `bank.pay_in_unset`.
 fn unset() -> Refusal {
     refuse(
         "bank.pay_in_unset",
@@ -236,7 +207,6 @@ fn validation(message: &str) -> Refusal {
     refuse("bank.validation_failed", message)
 }
 
-/// `moves`: the person's newest 50.
 pub fn moves(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Move>, Refusal> {
     c.query(
         &format!(
@@ -251,7 +221,6 @@ pub fn moves(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Move>, Ref
     .collect()
 }
 
-/// `rule`.
 pub fn rule(c: &mut impl GenericClient, user_id: &str) -> Result<Option<Rule>, Refusal> {
     c.query(
         &format!(
@@ -266,7 +235,6 @@ pub fn rule(c: &mut impl GenericClient, user_id: &str) -> Result<Option<Rule>, R
     .transpose()
 }
 
-/// `realisedSince`'s answer: the window's start, the venue's time, the amount and the account a move withdraws from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Since {
     Read {
@@ -278,7 +246,6 @@ pub enum Since {
     Unread(String),
 }
 
-/// `realisedSince`: what the person's trading realised from `since`, and from which main venue account.
 fn realised_since(
     d: &Deps<'_>,
     user_id: &str,
@@ -292,7 +259,6 @@ fn realised_since(
         match source.realised(user_id, PAY_IN_ASSET, since, until)? {
             Read::Unread(code) => Since::Unread(code),
             Read::Realised(r) => {
-                // The account the most was realised on is the one a move withdraws from (the first of equals).
                 let mut best: Option<&(String, Amount)> = None;
                 for a in &r.accounts {
                     if best.is_none_or(|b| a.1 > b.1) {
@@ -310,8 +276,6 @@ fn realised_since(
     )
 }
 
-/// `partnerFeeKnown`: the TEST partner charges nothing for a pay-in (TEST) when it says what a move costs; with its fee
-/// switch `unknown` it says nothing, "not known", never 0. Without the partner the fee is 0, as the TypeScript's is.
 pub fn partner_fee(d: &Deps<'_>, user_id: &str) -> Json {
     let known =
         d.t.partner
@@ -321,7 +285,6 @@ pub fn partner_fee(d: &Deps<'_>, user_id: &str) -> Json {
     if known { Json::str("0") } else { Json::Null }
 }
 
-/// `summary` through `summaryOut`.
 pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     let moves = with(d.store(), |c| moves(c, user_id))?;
     let since = moves
@@ -375,7 +338,6 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// The partner's pay-ins as it reports them now, newest first, each through `payInCreditView`.
 fn credits(d: &Deps<'_>, rail: &pay_in::PayInRail, user_id: &str) -> Vec<Json> {
     let (kept, head) = rail.credits(user_id);
     let held_switch =
@@ -419,7 +381,6 @@ fn credits(d: &Deps<'_>, rail: &pay_in::PayInRail, user_id: &str) -> Vec<Json> {
         .collect()
 }
 
-/// `^pay-yourself:[A-Za-z0-9:._-]{1,140}$`.
 fn move_key_shape(key: &str) -> bool {
     let Some(rest) = key.strip_prefix("pay-yourself:") else {
         return false;
@@ -430,7 +391,6 @@ fn move_key_shape(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'.' | b'_' | b'-'))
 }
 
-/// `^[A-Za-z0-9:_-]{1,80}$`.
 fn nonce_shape(nonce: &str) -> bool {
     (1..=80).contains(&nonce.len())
         && nonce
@@ -438,7 +398,6 @@ fn nonce_shape(nonce: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-'))
 }
 
-/// What `payYourself.record` is given.
 pub struct RecordInput<'a> {
     pub move_key: &'a str,
     pub owner: &'a str,
@@ -446,9 +405,6 @@ pub struct RecordInput<'a> {
     pub amount: Amount,
 }
 
-/// `record`: a move the person signed and the venue took, once per key. The same facts again answer the same move;
-/// other facts under the key refuse `bank.pay_yourself_conflict`. A key a rule prepared marks that move sent, for the
-/// amount it prepared only.
 pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Move, Refusal> {
     if d.t.partner.pay_in.is_none() {
         return Err(unset());
@@ -545,7 +501,6 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
     })
 }
 
-/// `setRule`: the person's weekly rule, set or changed: from now, it runs at the start of the next `weekday` (UTC).
 pub fn set_rule(d: &Deps<'_>, user_id: &str, weekday: &str, cap: Amount) -> Result<Rule, Refusal> {
     if d.t.partner.pay_in.is_none() {
         return Err(unset());
@@ -591,7 +546,6 @@ pub fn set_rule(d: &Deps<'_>, user_id: &str, weekday: &str, cap: Amount) -> Resu
     })
 }
 
-/// What one pass of the rules did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RunDue {
     pub prepared: i64,
@@ -609,10 +563,6 @@ impl RunDue {
     }
 }
 
-/// `runDue`: every rule whose day has come, once each: the profit realised since the rule last ran (or was set), less
-/// what the person paid themselves in that time, up to the cap, prepared as ONE move under
-/// `pay-yourself:rule:<rule>:<window end>`. Nothing above zero, or a read that failed, prepares nothing; a failed read
-/// leaves the rule due, so the next pass tries again. Nothing is sent.
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     let now = d.now();
     let due: Vec<Rule> = with(d.store(), |c| {
@@ -695,7 +645,6 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or_default()
 }
 
-/// This part's calls; `None` for any other call.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -704,7 +653,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     Some(match ctx.call.path {
         "payYourself.summary" => summary(d, user),
-        // `parseAmount(input.amount)` is made before the service runs: an amount it refuses is thrown first.
         "payYourself.record" => amount_of(text(input, "amount")).and_then(|amount| {
             record(
                 d,
@@ -725,7 +673,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// `z.object({ limit: z.number().int().min(1).max(500) }).strict()` on the job's body (`req.body ?? {}`).
 fn limit_of(body: &Value) -> Option<i64> {
     let fields = match body {
         Value::Object(f) => f.as_slice(),
@@ -751,14 +698,11 @@ fn limit_of(body: &Value) -> Option<i64> {
     Some(n as i64)
 }
 
-/// This part's job door past the signature: `POST /internal/jobs/pay-yourself/run-due` (`jobDoor`): the body, then one
-/// pass; a `BankError` is `sendBankJobRefuse`'s 400, anything else Fastify's 500.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     if path != RUN_DUE {
         return None;
     }
     let Some(limit) = limit_of(body) else {
-        // `{ error: 'body not in shape', code: 'bank.validation_failed' }`, 400.
         return Some(Response {
             status: 400,
             body: Json::obj([
@@ -787,10 +731,8 @@ mod tests {
         i64::try_from(WEEKDAYS.iter().position(|w| *w == weekday).unwrap() + 1).unwrap()
     }
 
-    /// `test-pay-in.test.ts`, "the weekly rule day": "is the start of the next such day, strictly after now".
     #[test]
     fn is_the_start_of_the_next_such_day_strictly_after_now() {
-        // 17 Nov 2026 is a Tuesday.
         let next = |w: &str, now: &str| next_weekday(day(w), at(now)).iso();
         assert_eq!(
             next("friday", "2026-11-17T10:00:00Z"),

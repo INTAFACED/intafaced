@@ -28,6 +28,7 @@ import { releaseDueHolds } from './preferences/release.js';
 import { NoticeBoard } from './notices/board.js';
 import { PostgresNoticeStore } from './notices/board.pg.js';
 import { SqlStatusPageBook } from './status-page/book.js';
+import { SqlSecurityCheckBook } from './security-page/book.js';
 import { statusBadge, statusBadgeCacheControl, statusBadgeSvg } from './status-page/badge.js';
 import { readStatusPage } from './status-page/router.js';
 import { registerPublicReadApi } from './public-api.js';
@@ -51,11 +52,15 @@ import { ContactPolicy } from './ops-config/contact-policy.js';
 import { PostgresContactPolicyStore } from './ops-config/contact-policy.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
+import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
+import { PostgresTelegramStore, ageTelegramLinkCode } from './telegram/store.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { createTradeDeskClient, telegramTestBotTransport, telegramTransportFromToken, webhookSecretMatches } from './telegram/wire.js';
 import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { subscribeNotificationEvents } from './events.js';
 import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { ALERT_SWEEP_INTERVAL_MS, AlertService, type AlertSweepReport } from './alerts/service.js';
-import { runAlertSweepPass } from './alerts/sweep-driver.js';
+import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
 import { AlertOpsReader } from './alerts/ops-health.js';
 import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
@@ -71,17 +76,13 @@ import {
   type AlertWebhookPolicy,
 } from './alerts/webhook.js';
 import { createTradeHttpMarkSource } from './alerts/trade-http-mark.js';
+import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { loadMatchingVenueIncident } from './matching-venue-incident.js';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -90,38 +91,6 @@ registerProcessHooks(
     environment: env.APP_ENV,
   }),
 );
-
-/**
- * svc-notify — event-driven fan-out (ops.notifications).
- *
- * Phase 5. In-app inbox, plus email / push / SMS behind one internal adapter
- * interface (§0.4). This process holds no balance (§0.6) and posts no ledger
- * transaction: it moves messages, not money.
- *
- * WHAT AN OPERATOR SHOULD READ ON BOOT
- *
- * `/ready` reports two things that are easy to get wrong and expensive to
- * discover late:
- *
- *   channels          which transports have credentials (`configured`), which
- *                     ones this deployment declared it DEPENDS ON, and the env
- *                     vars each missing one needs. URL+token is unprobed, not
- *                     available — this process does not POST at boot. A channel
- *                     with none is not "off" — it refuses every message with a
- *                     code that lands on the delivery record.
- *   pendingConsumers  subjects whose stream does not exist yet because the
- *                     producing service has not connected a bus. Nothing is
- *                     lost — the durable consumer attaches on a later boot and
- *                     JetStream replays the stream from the start — but it is
- *                     stated rather than left to be noticed.
- *
- * WHAT AN OPERATOR WILL NEVER READ HERE
- *
- * A required channel that is not wired. `env.ts` refuses to load in that state,
- * so this file is not reached — see NOTIFY_REQUIRED_CHANNELS. The unavailable
- * warnings below are therefore only ever about channels the operator chose not
- * to depend on.
- */
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -167,6 +136,11 @@ await sql`SELECT changelog FROM notify.notices LIMIT 1`.catch(() => {
 await sql`SELECT audience FROM notify.notices LIMIT 1`.catch(() => {
   throw new Error('notify.notices has no audience column — run migration 0034_notify_notice_audiences before starting svc-notify');
 });
+await sql`SELECT market_kind FROM notify.price_alerts LIMIT 1`.catch(() => {
+  throw new Error(
+    'notify.price_alerts has no market_kind column — run migration 20261201025955_notify_alert_venue_market before starting svc-notify',
+  );
+});
 await sql`SELECT webhook_url FROM notify.price_alerts LIMIT 1`.catch(() => {
   throw new Error(
     'notify.price_alerts has no webhook_url column — run migration 20261114033918_notify_alert_delivery before starting svc-notify',
@@ -178,10 +152,6 @@ await sql`SELECT source FROM notify.price_alerts LIMIT 1`.catch(() => {
   );
 });
 
-// Consumer only — trade / p2p / identity / token / bank own their streams.
-// `ownedStreams: []` matches svc-ws: we never create a stream for subjects we do
-// not publish, because a stream we created would accept publishes from nobody
-// and quietly look healthy.
 const bus = await JetStreamEventBus.connect({
   servers: env.NATS_URL,
   producer: env.SERVICE_NAME,
@@ -193,13 +163,9 @@ const store = new PostgresNotifyStore(sql);
 const targets = new PostgresTargetStore(sql);
 const recipientHealth = new PostgresRecipientHealthStore(sql);
 const quarantineThreshold = env.NOTIFY_QUARANTINE_FAILURE_THRESHOLD ?? null;
-// The claim lease has to outlast one gateway attempt and stay under the bus
-// `ack_wait`. `claimLeaseMsFromGatewayTimeout` keeps both bounds when an
-// operator raises NOTIFY_GATEWAY_TIMEOUT_MS toward MAX_GATEWAY_TIMEOUT_MS.
 const deliveries = new PostgresDeliveryStore(sql, {
   leaseMs: claimLeaseMsFromGatewayTimeout(env.NOTIFY_GATEWAY_TIMEOUT_MS),
 });
-/** Last sweep result — surface on /ready so "is the stuck-pending reaper running?" is observable without log diving. */
 let lastReapRetired = 0;
 let lastReapAt: string | null = null;
 const channels = channelsFromEnv(env);
@@ -223,7 +189,6 @@ const commandLog = new PostgresCommandLog(sql);
 const holdStore = new PostgresHoldStore(sql);
 const account = new AccountPrefs(topicStore, digestStore, commandLog, () => channels.status());
 const categories = new CategoryPrefs(new PostgresCategoryPrefStore(sql), commandLog, () => channels.status());
-// Per-service keys (S2S v3): with no S2S_AUTH_MODE the producer door and the approval call stay on the shared secrets alone.
 const s2s = s2sFromEnv(env, 'svc-notify');
 if (env.NOTIFY_SUPPORT_SERVICE_SECRET || s2s.s2sMode) {
   const shared = [env.EDGE_PRINCIPAL_SECRET, process.env.INTERNAL_SERVICE_SECRET, env.NOTIFY_OPS_SERVICE_SECRET];
@@ -235,7 +200,6 @@ if (env.NOTIFY_SUPPORT_SERVICE_SECRET || s2s.s2sMode) {
 }
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const statusBook = new SqlStatusPageBook(sql);
-// One email transport for status mail and the guest verification door: the owner's gateway, the LOCAL TEST outbox, or none.
 const mailer = openStatusMailer({
   appEnv: env.APP_ENV,
   transport: env.NOTIFY_STATUS_MAIL_TRANSPORT,
@@ -325,14 +289,6 @@ const notify = new NotifyService(
   },
 );
 
-/**
- * v22.alerts mark port.
- *
- * Dark when TRADE_URL is unset — refuse rather than invent. Live when TRADE_URL
- * points at svc-trade's public REST (same ticker bank already uses for loan
- * marks). The live claim is never written as a literal on this entrypoint —
- * only createTradeHttpMarkSource does that, and only when a base URL is set.
- */
 const darkMarks: MarkSource = {
   kind: 'dark',
   async quote() {
@@ -346,11 +302,6 @@ const darkMarks: MarkSource = {
 const alertMarks: MarkSource = env.TRADE_URL
   ? createTradeHttpMarkSource({ baseUrl: env.TRADE_URL, marketsLimit: env.NOTIFY_MARKETS_LIST_LIMIT })
   : darkMarks;
-/**
- * Whale flow mark. Dark unless TRADE_URL and a non-empty allow-list both exist.
- * Live claims live only inside createTradeHttpWhaleMarkSource — never here.
- * A live price print is not a volume.
- */
 const whaleAllow = parseWhaleFlowAllowlist(env.NOTIFY_WHALE_FLOW_ALLOWLIST);
 const whaleMarks: MarkSource =
   env.TRADE_URL && whaleAllow.length > 0
@@ -360,10 +311,6 @@ const whaleMarks: MarkSource =
         marketsLimit: env.NOTIFY_MARKETS_LIST_LIMIT,
       })
     : createDarkWhaleMarkSource();
-/**
- * Alert webhooks (J-charts-desk-10): the owner's ports and retry schedule, both blank by default (blank ports refuse every webhook
- * save; a blank schedule resends nothing), and the LOCAL TEST loopback switch, refused outside dev and test.
- */
 const webhookPolicy: AlertWebhookPolicy = {
   ports: parseNumberList(env.NOTIFY_ALERT_WEBHOOK_PORTS, 'NOTIFY_ALERT_WEBHOOK_PORTS', 1, 65535),
   retrySeconds: parseNumberList(env.NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS, 'NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS', 1, 86_400),
@@ -394,25 +341,19 @@ const alerts = new AlertService(
   new PostgresAlertTriggerLog(sql),
   { webhooks: alertWebhooks, policy: webhookPolicy },
 );
-/**
- * Watchlist alerts (J-charts-desk-09 #7): the person's lists come from identity (`preferences.watchlistsFor`, svc-notify only),
- * and the listed markets from the same trade market list the marks read. A blank IDENTITY_URL or service secret leaves the
- * client unwired: a create refuses `identity.watchlists_unavailable` and the sweep adds nothing, saying why on each rule.
- */
+alerts.attachVenueMarks(env.TRADE_URL ? createVenueHttpMarkSource({ baseUrl: env.TRADE_URL }) : darkVenueMarks);
 const watchRules = new WatchRuleService(
   alerts,
   new PostgresWatchRuleStore(sql),
   createIdentityWatchlistsClient({ identityUrl: process.env.IDENTITY_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
   async () => (alertMarks.marketIdsBySymbol ? alertMarks.marketIdsBySymbol() : null),
 );
-/** Last alert sweep — see the interval below. Null until the first pass completes. */
+let telegramSweepPasses = 0;
+let lastTelegramSweepAt: string | null = null;
+
 let lastAlertSweep: AlertSweepReport | null = null;
 let lastAlertSweepAt: string | null = null;
 
-/**
- * Matching GET /markets + incident-silence latch.
- * `ok` / `ready` stay process liveness — venue allFine lives on venueIncident.
- */
 const loadVenueIncident = async () =>
   presentVenueIncident({
     load: await loadMatchingVenueIncident({ matchingUrl: env.MATCHING_URL }),
@@ -433,9 +374,7 @@ const statusPageDeps = {
   maintenance,
   publicOrigin: env.NOTIFY_PUBLIC_ORIGIN ?? null,
 };
-// The founder console's alert engine read (J-charts-desk-18 #3 #4): counts of this service's own rows.
 alerts.attachOpsReader(new AlertOpsReader(sql));
-// The founder's alert values (J-charts-desk-18 #5 #6): a value never set on the page keeps the deployment's own setting.
 alerts.attachOwnerValues(
   new AlertOwnerValues(
     sql,
@@ -446,10 +385,18 @@ alerts.attachOwnerValues(
     parseAccountPlans(env.BANK_PLANS_JSON),
   ),
 );
-// The teams' reconciliation alert feed (OPS-reconciliation-04): svc-ops' alert transitions, one row per business key.
 const reconAlertFeed = new SqlReconAlertFeedStore(sql);
-// Set once the consumers attach below; until then, and if any of the four is pending, the feed reads as detached.
 let reconAlertFeedAttached = false;
+const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS });
+const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
+const telegramDesk = new TelegramDesk({
+  store: new PostgresTelegramStore(sql),
+  transport: telegramBot ?? telegramTestBot,
+  testBot: telegramTestBot !== null,
+  bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
+  outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
+  reader: createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
+});
 export const appRouter = createNotifyRouter(
   notify,
   alerts,
@@ -462,7 +409,6 @@ export const appRouter = createNotifyRouter(
   },
   statusPageDeps,
   new SqlNavMetricStore(sql),
-  // The guest verification door (ADR 2026-10-22 §3.5): links must open NOTIFY_PUBLIC_ORIGIN; blank refuses every send.
   new GuestVerificationService(
     sql,
     mailer.kind === 'local-outbox' ? outboxGuestMailSender(mailer) : channelGuestMailSender(channels.get('email')),
@@ -476,6 +422,8 @@ export const appRouter = createNotifyRouter(
   ),
   watchRules,
   { store: reconAlertFeed, attached: () => reconAlertFeedAttached },
+  telegramDesk,
+  { book: new SqlSecurityCheckBook(sql), on: env.NOTIFY_SECURITY_PAGE_ON },
 );
 export type AppRouter = typeof appRouter;
 
@@ -493,8 +441,6 @@ retainRawBody(app);
 const { subscriptions, pending } = await subscribeNotificationEvents(bus, notify, { reconAlertFeed });
 reconAlertFeedAttached = !pending.some((p) => p.durable.startsWith('notify-recon-alert-'));
 
-// The status badge as an image another page can show (SP-status-05). Public through Edge; no script, no personal data.
-// Hot-linked pages can ask often, so one page read serves every badge for a few seconds.
 let badgePage: { at: number; page: Promise<StatusPage> } | null = null;
 const badgeRead = () => {
   const at = Date.now();
@@ -526,8 +472,6 @@ app.get<{ Querystring: { component?: unknown } }>('/status/badge.svg', async (re
     .send(statusBadgeSvg(badge));
 });
 
-// The documented read API for status and notices (SP-api-01): what the site reads, as plain GETs under /v1.
-// Polled by unsigned callers, so it shares the badge's few-second read.
 registerPublicReadApi(app, { notices, statusPage: badgeRead });
 
 app.get('/health', async () => ({
@@ -548,26 +492,37 @@ app.get('/ready', async () => ({
     deliveryEvidence: 'gateway_acceptance_only',
   },
   consumers: subscriptions.length,
-  // Each entry carries its `socket` — the recorded reason it cannot attach, or
-  // null. Null is the one worth paging on, so it gets its own count rather than
-  // making a monitor parse the array to find out.
   pendingConsumers: pending,
   undeclaredPendingConsumers: pending.filter((c) => c.socket === null).length,
-  // Observability for the stuck-pending reaper (#1187): last tick's retired count
-  // and when it ran. Zero forever + null means the interval never completed.
   deliveryReap: { lastRetired: lastReapRetired, lastAt: lastReapAt },
-  // v22.alerts honesty, both halves. `markSource: dark` means every evaluation
-  // refuses rather than invents a price. `sweep` is the proof the evaluation job
-  // RUNS: a null `lastAt` means the driver never completed a pass, which is the
-  // state this service shipped in before the sweep was mounted — the surface
-  // promised evaluation and nothing evaluated.
   alerts: {
     ...alerts.evaluationStatus(),
     unpublishedKinds: UNPUBLISHED_ALERT_KINDS,
     unpublishedCode: ALERT_KIND_UNPUBLISHED,
     sweep: { lastAt: lastAlertSweepAt, ...(lastAlertSweep ?? { markets: 0, fired: 0, held: 0, refused: 0, refusals: {} }) },
   },
+  telegram: { on: telegramDesk.on, sweep: { passes: telegramSweepPasses, lastAt: lastTelegramSweepAt } },
 }));
+
+registerTestAgeDoor(app, {
+  open: testAgeDoorOpen(process.env),
+  internalSecret: process.env.INTERNAL_SERVICE_SECRET,
+  s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
+  subjects: { 'telegram-link-code': ageTelegramLinkCode(sql) },
+  installRawBody: false,
+});
+
+app.post('/telegram/webhook', async (request, reply) => {
+  if (!telegramDesk.on) return reply.code(404).send({ code: telegramDesk.offReason });
+  if (!webhookSecretMatches(env.NOTIFY_TELEGRAM_WEBHOOK_SECRET, request.headers['x-telegram-bot-api-secret-token']))
+    return reply.code(401).send({ code: 'notify.telegram_webhook_unauthenticated' });
+  try {
+    await telegramDesk.handleUpdate(request.body);
+  } catch (err) {
+    app.log.error({ err }, 'svc-notify telegram update failed — the chat got no answer');
+  }
+  return reply.code(200).send({ ok: true });
+});
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
@@ -577,19 +532,6 @@ await app.register(fastifyTRPCPlugin, {
   } satisfies FastifyTRPCPluginOptions<NotifyRouter>['trpcOptions'],
 });
 
-/**
- * The delivery sweep — see `DeliveryStore.reapExhausted`.
- *
- * The only writer of `abandoned` used to be `claim`, which needs a bus
- * redelivery to run. When the attempt ceiling and `max_deliver` are reached by
- * the same message, no redelivery follows and the row keeps saying `pending` on
- * a screen the user reads to find out whether their margin call went out.
- *
- * FAIL-SAFE, DELIBERATELY. A sweep that cannot run must never take the inbox
- * down with it: a database blip here costs a stale status line, and refusing to
- * serve notifications over it would be the larger outage. So it logs and waits
- * for the next tick. `unref` keeps it out of the way of shutdown.
- */
 const digestRelease = setInterval(() => {
   void releaseDueHolds(holdStore, dispatcher, new Date()).catch((err) => {
     app.log.error({ err }, 'svc-notify digest release failed — held notices stay held until the next tick');
@@ -601,8 +543,6 @@ const reaper = setInterval(() => {
   void deliveries
     .reapExhausted(maxAttempts)
     .then((retired) => {
-      // Always stamp the tick — zero is a successful run that found nothing, and
-      // is how an operator distinguishes "reaper healthy" from "reaper never ran".
       lastReapRetired = retired;
       lastReapAt = new Date().toISOString();
       if (retired > 0) {
@@ -618,25 +558,6 @@ const reaper = setInterval(() => {
 }, DELIVERY_REAP_INTERVAL_MS);
 reaper.unref();
 
-/**
- * THE ALERT SWEEP — the job path the alert surface always claimed to have.
- *
- * `AlertService.evaluateMarket` shipped complete, tested, and with NO CALLER.
- * `router.ts` described it as "an internal job path"; there was no job. A user
- * created a price watch, got `status: 'active'` back, and nothing in this process
- * would ever look at that row again. That is D-S-13's Class B — a promise with no
- * delivery — and it is the same failure as `bankMarginCalled`, whose consumer sat
- * finished and parked while the borrowers it was written for went untold.
- *
- * WHAT IT DOES WHILE THE MARK SOURCE IS DARK: nothing, loudly. Every evaluation
- * refuses `alert.price_unavailable`, no watch is marked fired, and no inbox row
- * is written — a price the platform cannot source is never treated as zero and
- * never invented. The counts land on `/ready` so "no alerts fired" is a number
- * with a reason next to it instead of an absence.
- *
- * FAIL-SAFE, like the reaper. A sweep that cannot run must not take the inbox
- * down with it, so it logs and waits for the next tick.
- */
 const alertSweepRecorder = {
   onComplete(report: AlertSweepReport) {
     lastAlertSweep = report;
@@ -650,19 +571,14 @@ const alertSweepRecorder = {
   },
 };
 
-// Boot pass — an interval-only driver made `/ready` read "never ran" and left
-// watches blind until the first tick.
-void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+const alertSweepOnce = serialSweep(() => runAlertSweepPass(alerts, alertSweepRecorder, watchRules));
+void alertSweepOnce();
 
 const alertSweep = setInterval(() => {
-  void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+  void alertSweepOnce();
 }, ALERT_SWEEP_INTERVAL_MS);
 alertSweep.unref();
 
-/**
- * THE ALERT WEBHOOK WORKER: posts each due webhook delivery and writes the attempt. Fail-safe like the sweeps above: a tick that
- * cannot run logs and waits for the next; a delivery it claimed and did not settle is claimed again when its lease runs out.
- */
 const postWebhook = httpPostWebhook(webhookPolicy);
 let webhookTickRunning = false;
 const alertWebhookWorker = setInterval(() => {
@@ -676,17 +592,29 @@ const alertWebhookWorker = setInterval(() => {
 }, ALERT_WEBHOOK_TICK_MS);
 alertWebhookWorker.unref();
 
-/**
- * THE MAINTENANCE REMINDER SWEEP (SP-status-03): makes each published window's reminder rows and sends the due ones.
- * Fail-safe like the sweeps above: a tick that cannot run logs and waits for the next; a reminder it took and did not
- * settle is taken again when its lease runs out, and its delivery rows keep anyone from getting it twice.
- */
 const maintenanceSweep = setInterval(() => {
   void maintenance.sweep().catch((err) => {
     app.log.error({ err }, 'svc-notify maintenance reminder sweep failed — due reminders wait for the next tick');
   });
 }, MAINTENANCE_SWEEP_INTERVAL_MS);
 maintenanceSweep.unref();
+
+let telegramSweepRunning = false;
+const telegramSweep = setInterval(() => {
+  if (telegramSweepRunning || !telegramDesk.on) return;
+  telegramSweepRunning = true;
+  void telegramDesk
+    .sweep()
+    .then(() => {
+      telegramSweepPasses += 1;
+      lastTelegramSweepAt = new Date().toISOString();
+    })
+    .catch((err) => app.log.error({ err }, 'svc-notify telegram desk sweep failed — alerts wait for the next tick'))
+    .finally(() => {
+      telegramSweepRunning = false;
+    });
+}, TELEGRAM_SWEEP_INTERVAL_MS);
+telegramSweep.unref();
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
@@ -703,11 +631,6 @@ app.log.info(
 );
 
 for (const consumer of pending) {
-  // A pending consumer is a DECLARED SOCKET or a DEFECT, and never both — see
-  // the `PendingConsumer` docstring in ./events.ts.
-  //
-  // Declared sockets log at info (known gap). Undeclared pending is an error —
-  // notifications for that subject are dark and nothing in WIRING_SOCKETS admits it.
   if (consumer.socket !== null) {
     app.log.info(
       { subject: consumer.subject, durable: consumer.durable, socket: consumer.socket },

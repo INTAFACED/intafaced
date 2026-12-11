@@ -14,23 +14,16 @@ import { useResource, type Resource } from '../../shared/resource';
 import { decimalSchema, displayAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button, DataTable, EmptyState } from '../../shared/ui';
-import { Details, Limit, Read } from './common';
+import { Button, Checkbox, Field, Radio, Text } from '@intafaced/ui/lit';
+import { Details, Limit } from './catalogue-parts';
+import { EmptyNote, KitRead, ScrollTable } from './volt-parts';
 import { tokenVotingCopy } from './token-voting-copy';
 
-/**
- * MC-token-03 in the proposal pane: the voting power fixed when a proposal was created, its history, who may vote,
- * and the ballot for the voting types other than for/against/abstain. Every vote is signed by a wallet linked to the
- * account: the service builds the message (`voteMessage`), the browser's wallet signs it, and identity checks the signer.
- */
-
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** The last cast's answer. Held by the proposal panel, so the refresh that follows a cast does not erase it. */
 export type BallotOutcome =
   { ok: true; weight: string } | { ok: false; failure: Refusal } | { ok: false; wallet: 'none' | 'rejected' | 'failed' } | null;
 type T = ReturnType<typeof tokenVotingCopy.forLocale>['t'];
 
-/** The service caps a history page at 200 and refuses a blank page size. */
 const HISTORY_PAGE = 20;
 const HISTORY_CAP = 200;
 
@@ -41,7 +34,6 @@ export const powerSchema = tokenProposalPowerSchema.extend({
   rule: tokenProposalPowerSchema.shape.rule.extend({ minPower: decimalSchema.nullable() }),
 });
 export type ProposalPower = z.infer<typeof powerSchema>;
-/** Read once per proposal view and shared, so the power, the ballot and the vote buttons agree. */
 export interface PowerRead {
   resource: Resource<ProposalPower>;
   reload: () => void;
@@ -66,7 +58,6 @@ export type VoteSigned =
   | { ok: false; wallet: 'none' | 'rejected' | 'failed' }
   | { ok: false; failure: Refusal };
 
-/** Ask the service for this vote's exact message, then have the browser's wallet sign it. Nothing is cast here. */
 export async function signVote(
   api: ReturnType<typeof useApi>,
   vote: { proposalId: string; choice?: 'for' | 'against' | 'abstain'; ballot?: BallotWire },
@@ -92,7 +83,6 @@ function ruleWords(rule: z.infer<typeof powerSchema>['rule'], t: T, hide: boolea
   return rule.code === 'token.vote_rule_unset' ? t('ruleUnset') : t('ruleUnreadable');
 }
 
-/** The signed account's power on one proposal, who may vote, and its stored power over time. */
 export function VotingPower({ power, version }: { power: PowerRead; version: number }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -104,9 +94,11 @@ export function VotingPower({ power, version }: { power: PowerRead; version: num
     `voting-power-history:${userId}:${limit}:${version}`,
   );
   return (
-    <section className="token-proposal-section" aria-label={t('power')}>
-      <h3>{t('power')}</h3>
-      <Read resource={power.resource} retry={power.reload}>
+    <section className="lt-stack" aria-label={t('power')}>
+      <Text as="h3" variant="label">
+        {t('power')}
+      </Text>
+      <KitRead resource={power.resource} retry={power.reload}>
         {(p) => (
           <>
             <Details
@@ -124,16 +116,18 @@ export function VotingPower({ power, version }: { power: PowerRead; version: num
             </p>
           </>
         )}
-      </Read>
-      <h4>{t('history')}</h4>
-      <Read resource={history.resource} retry={history.reload}>
+      </KitRead>
+      <Text as="h4" variant="label">
+        {t('history')}
+      </Text>
+      <KitRead resource={history.resource} retry={history.reload}>
         {(rows) =>
           rows.length === 0 ? (
-            <EmptyState title={t('historyEmpty')} />
+            <EmptyNote title={t('historyEmpty')} />
           ) : (
             <>
               <p className="lt-muted">{t('historyNote')}</p>
-              <DataTable label={t('history')} headers={[t('hProposal'), t('hFixed'), t('hPower')]}>
+              <ScrollTable label={t('history')} headers={[t('hProposal'), t('hFixed'), t('hPower')]}>
                 {rows.map((row) => (
                   <tr key={row.proposalId} data-proposal-id={row.proposalId}>
                     <td lang={row.title ? 'und' : undefined}>{row.title ?? t('untitled')}</td>
@@ -145,18 +139,17 @@ export function VotingPower({ power, version }: { power: PowerRead; version: num
                     <td>{hideBalances ? t('hidden') : displayAmount(row.power)}</td>
                   </tr>
                 ))}
-              </DataTable>
+              </ScrollTable>
               <Limit count={rows.length} limit={limit} cap={HISTORY_CAP} onChange={setLimit} />
             </>
           )
         }
-      </Read>
+      </KitRead>
     </section>
   );
 }
 
-/** Whole percent with up to two decimals, as basis points. Anything else is not a weight. */
-export function percentToBps(raw: string): number | null {
+function percentToBps(raw: string): number | null {
   const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(raw.trim());
   if (!match) return null;
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
@@ -168,10 +161,6 @@ function bpsText(bps: number): string {
   return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, '0').replace(/0$/, '')}`;
 }
 
-/**
- * The ballot a reader fills in, as the wire form. A split keeps every filled weight, even one that does not add up to
- * 100: the service is the one that refuses it, with its typed code.
- */
 function ballotOf(
   type: TokenVotingType,
   choices: readonly string[],
@@ -222,7 +211,6 @@ function refusalWords(failure: Refusal, t: T): string {
   }
 }
 
-/** The ballot of an approval, weighted, quadratic, ranked or single-choice proposal. */
 export function ChoiceBallot({
   proposalId,
   votingType,
@@ -289,44 +277,48 @@ export function ChoiceBallot({
             ? t('splitQuadratic')
             : t('splitWeights');
   return (
-    <form aria-label={t('ballot')} onSubmit={submit} className="token-proposal-section">
-      <h3>{t('ballot')}</h3>
+    <form aria-label={t('ballot')} onSubmit={submit} className="lt-stack">
+      <Text as="h3" variant="label">
+        {t('ballot')}
+      </Text>
       <p>
         {t('ballotIntro', { type: t(votingType) })} {intro}
       </p>
-      <fieldset className="token-ballot-choices" disabled={!open || busy}>
+      <fieldset className="lt-group lt-stack" disabled={!open || busy}>
         <legend>{t(votingType)}</legend>
         {choices.map((choice, index) =>
-          votingType === 'single_choice' || votingType === 'approval' ? (
-            <label key={index} className="token-ballot-choice">
-              <input
-                type={votingType === 'single_choice' ? 'radio' : 'checkbox'}
-                name={`ballot-${proposalId}`}
-                checked={picked.has(index)}
-                onChange={(e) =>
-                  setPicked((before) => {
-                    const next = votingType === 'single_choice' ? new Set<number>() : new Set(before);
-                    if (e.target.checked) next.add(index);
-                    else next.delete(index);
-                    return next;
-                  })
-                }
-              />
+          votingType === 'single_choice' ? (
+            <Radio key={index} name={`ballot-${proposalId}`} checked={picked.has(index)} onSelect={() => setPicked(new Set([index]))}>
               <span lang="und">{choice}</span>
-            </label>
+            </Radio>
+          ) : votingType === 'approval' ? (
+            <Checkbox
+              key={index}
+              name={`ballot-${proposalId}`}
+              checked={picked.has(index)}
+              onCheckedChange={(checked) =>
+                setPicked((before) => {
+                  const next = new Set(before);
+                  if (checked) next.add(index);
+                  else next.delete(index);
+                  return next;
+                })
+              }
+            >
+              <span lang="und">{choice}</span>
+            </Checkbox>
           ) : (
-            <label key={index} className="token-ballot-choice">
-              <span>{split ? t('weightOf', { choice }) : t('rankOf', { choice })}</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={split ? 0 : 1}
-                max={split ? 100 : choices.length}
-                step={split ? 0.01 : 1}
-                value={inputs[index] ?? ''}
-                onChange={(e) => setInputs((before) => before.map((value, at) => (at === index ? e.target.value : value)))}
-              />
-            </label>
+            <Field
+              key={index}
+              label={split ? t('weightOf', { choice }) : t('rankOf', { choice })}
+              type="number"
+              inputMode="decimal"
+              min={split ? 0 : 1}
+              max={split ? 100 : choices.length}
+              step={split ? 0.01 : 1}
+              value={inputs[index] ?? ''}
+              onChange={(e) => setInputs((before) => before.map((value, at) => (at === index ? e.target.value : value)))}
+            />
           ),
         )}
       </fieldset>
@@ -335,11 +327,13 @@ export function ChoiceBallot({
           {sum === 10_000 ? t('sum', { sum: bpsText(sum) }) : t('sumBad', { sum: bpsText(sum) })}
         </p>
       )}
-      <section className="token-ballot-sign" aria-label={t('message')}>
-        <h4>{t('message')}</h4>
+      <section className="lt-stack" aria-label={t('message')}>
+        <Text as="h4" variant="label">
+          {t('message')}
+        </Text>
         {message ? <pre lang="zxx">{message}</pre> : <p className="lt-muted">{t('messagePending')}</p>}
         <p className="lt-muted">{t('messageNote')}</p>
-        <Read resource={power.resource} retry={power.reload}>
+        <KitRead resource={power.resource} retry={power.reload}>
           {(p) =>
             p.signing.code ? (
               <p role="note" data-testid="signed-vote-reply">
@@ -347,13 +341,13 @@ export function ChoiceBallot({
               </p>
             ) : null
           }
-        </Read>
+        </KitRead>
       </section>
       <div className="lt-actions">
-        <Button type="submit" disabled={!open || busy || !ballot}>
+        <Button tone="primary" type="submit" disabled={!open || busy || !ballot}>
           {t('sign')}
         </Button>
-        <Button variant="secondary" disabled={!open || busy} onClick={() => void cast({ kind: 'abstain' })}>
+        <Button tone="secondary" disabled={!open || busy} onClick={() => void cast({ kind: 'abstain' })}>
           {t('abstain')}
         </Button>
       </div>
@@ -369,7 +363,6 @@ export function ChoiceBallot({
   );
 }
 
-/** Totals per choice, best first by the service's ranking. Quadratic totals are square roots of whole tokens. */
 export function ChoiceTallyView({
   choices,
   tally,
@@ -384,9 +377,11 @@ export function ChoiceTallyView({
   const amount = (value: string) => (hideBalances ? t('hidden') : displayAmount(value));
   const rankOf = new Map(tally.ranking.map((choice, position) => [choice, position + 1]));
   return (
-    <section className="token-proposal-section" aria-label={t('choiceTally')}>
-      <h3>{t('choiceTally')}</h3>
-      <DataTable label={t('choiceTally')} headers={[t('hChoice'), t('hTotal'), t('hRank')]}>
+    <section className="lt-stack" aria-label={t('choiceTally')}>
+      <Text as="h3" variant="label">
+        {t('choiceTally')}
+      </Text>
+      <ScrollTable label={t('choiceTally')} headers={[t('hChoice'), t('hTotal'), t('hRank')]}>
         {choices.map((choice, index) => (
           <tr key={index}>
             <td lang="und">{choice}</td>
@@ -394,7 +389,7 @@ export function ChoiceTallyView({
             <td>{rankOf.get(index) ?? '–'}</td>
           </tr>
         ))}
-      </DataTable>
+      </ScrollTable>
       <Details
         items={[
           [t('abstainWeight'), amount(tally.abstainWeight)],

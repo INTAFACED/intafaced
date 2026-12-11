@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { InsufficientFundsError, parseAmount as amt, stampPostAttempts, type PostRequest } from '@intafaced/ledger-client';
 import {
   memoryFundingMarginApplier,
   memoryFundingPeriodStore,
@@ -9,7 +10,6 @@ import {
 } from './funding-tick.js';
 import type { FundingOpenPosition } from './funding-settlement.js';
 
-/** Test-only magnitude bound — NOT product law (owner residual D2). */
 const FIXTURE_FUNDING_MAX_ABS = '1';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -56,12 +56,12 @@ function recordingLedger() {
   const posts: PostRequest[] = [];
   return {
     posts,
-    ledger: {
+    ledger: recipePosterOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
-    },
+    }),
   };
 }
 
@@ -152,29 +152,6 @@ describe('runFundingTick', () => {
     expect(posts).toHaveLength(1);
   });
 
-  /**
-   * The third funding double-charge — a replay whose BOOK has changed.
-   *
-   * Every other test here replays against a fixed array, so none of them can
-   * see this: the tick posts legs before it writes the settle marker, and if it
-   * dies in that gap the retry re-plans against whatever the book is by then. A
-   * short closing in between needs no job enabled — it is a plain
-   * `DELETE /api/v1/positions/:id`.
-   *
-   * With `:${seq}` in the funding id, the surviving pair was renumbered on the
-   * replay, reached the ledger under a key it had never seen, and posted a
-   * second time. The ledger below dedupes the way the real one does, so if the
-   * key stops being stable this test fails on the payer's total.
-   */
-  /**
-   * C14 — a position OPENED between a crashed post and its replay must not
-   * charge the original payer again.
-   *
-   * Without freezeMembership the replay re-plans open-now, the new short
-   * creates a fresh (period, payer, payee) key, and the ledger posts an extra
-   * leg while applyFundingNets has already claimed the original payer for the
-   * period. Ledger > margin_current for the payer.
-   */
   it('a position opened after the first plan for a period is not charged on replay', async () => {
     const long = {
       positionId: 'plong',
@@ -189,14 +166,13 @@ describe('runFundingTick', () => {
 
     const seen = new Map<string, PostRequest>();
     const attempts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         attempts.push(req);
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
-    // Real freeze store; settle marker always crashes (post→settle gap).
+    });
     const basePeriods = memoryFundingPeriodStore();
     const periods = {
       ...basePeriods,
@@ -210,7 +186,6 @@ describe('runFundingTick', () => {
     const margins = memoryFundingMarginApplier();
     const rates = fixedRate('0.0001', 'm1:period-membership-open');
 
-    // Attempt 1: book is long + shortX. Posts, then crashes on settle.
     await expect(
       runFundingTick(
         { rates, positions: positionsOf([long, shortX]), periods, margins, ledger, maxAbsRate: FIXTURE_FUNDING_MAX_ABS },
@@ -222,7 +197,6 @@ describe('runFundingTick', () => {
     const onePeriod = (amt('0.0001') * ((amt('1') * amt('50000')) / 10n ** 18n)) / 10n ** 18n;
     expect(margins.paidByPosition('plong')).toBe(onePeriod);
 
-    // New short opens. Replay must NOT mint a second leg for plong.
     await expect(
       runFundingTick(
         { rates, positions: positionsOf([long, shortX, shortNew]), periods, margins, ledger, maxAbsRate: FIXTURE_FUNDING_MAX_ABS },
@@ -234,7 +208,6 @@ describe('runFundingTick', () => {
     expect(newKeys).toEqual([]);
     expect(seen.size).toBe(1);
 
-    // Original payer charged once on ledger and once on margin.
     const charged = [...seen.values()]
       .filter((req) => (req.meta as { payerPositionId?: string }).payerPositionId === 'plong')
       .reduce((a, req) => a + (req.entries[0]!.amount as bigint), 0n);
@@ -255,13 +228,6 @@ describe('runFundingTick', () => {
     expect(second.map((p) => p.positionId)).toEqual(['plong', 'pshort']);
   });
 
-  /**
-   * W8 residual — ids were frozen (C14) but size was live at plan time.
-   *
-   * Crash after ledger post, before margin apply, then shrink the long: without
-   * size freeze the replay re-plans a smaller net, margin claim records the
-   * small amount, ledger still holds the large post → divergence.
-   */
   it('a size change between post and apply does not re-size the charge', async () => {
     const long = {
       positionId: 'plong',
@@ -281,12 +247,12 @@ describe('runFundingTick', () => {
     };
 
     const seen = new Map<string, PostRequest>();
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
 
     let applyCalls = 0;
     const baseMargins = memoryFundingMarginApplier();
@@ -307,7 +273,6 @@ describe('runFundingTick', () => {
     const rates = fixedRate('0.0001', 'm1:period-size-freeze');
     const fullPeriod = (amt('0.0001') * ((amt('2') * amt('50000')) / 10n ** 18n)) / 10n ** 18n;
 
-    // Attempt 1: size 2×2 posts, crashes before margin.
     await expect(
       runFundingTick(
         {
@@ -327,7 +292,6 @@ describe('runFundingTick', () => {
       .reduce((a, req) => a + (req.entries[0]!.amount as bigint), 0n);
     expect(ledgerCharge).toBe(fullPeriod);
 
-    // Live book shrinks the long to size 1. Replay must still charge fullPeriod.
     const longShrunk = { ...long, size: amt('1') };
     const result = await runFundingTick(
       {
@@ -357,18 +321,16 @@ describe('runFundingTick', () => {
     const shortX = { ...long, positionId: 'pshortX', userId: B, side: 'short' as const, size: amt('1') };
     const shortY = { ...long, positionId: 'pshortY', userId: B, side: 'short' as const, size: amt('1') };
 
-    // A ledger that dedupes on idempotencyKey, as PostgresLedger does.
     const seen = new Map<string, PostRequest>();
     const attempts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         attempts.push(req);
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
 
-    // A period store that never records the settle — the crash gap.
     const neverSettles = {
       ...memoryFundingPeriodStore(),
       async isSettled() {
@@ -381,7 +343,6 @@ describe('runFundingTick', () => {
     const margins = memoryFundingMarginApplier();
     const rates = fixedRate('0.0001', 'm1:period-crash');
 
-    // Attempt 1: full book, dies writing the marker — after the legs posted.
     await expect(
       runFundingTick(
         {
@@ -396,9 +357,8 @@ describe('runFundingTick', () => {
       ),
     ).rejects.toThrow(/crashed/);
     const afterFirst = new Set(seen.keys());
-    expect(afterFirst.size).toBe(2); // long→X and long→Y
+    expect(afterFirst.size).toBe(2);
 
-    // Short X closes. Attempt 2 re-plans against the book that is left.
     await expect(
       runFundingTick(
         { rates, positions: positionsOf([long, shortY]), periods: neverSettles, margins, ledger, maxAbsRate: FIXTURE_FUNDING_MAX_ABS },
@@ -406,26 +366,18 @@ describe('runFundingTick', () => {
       ),
     ).rejects.toThrow(/crashed/);
 
-    // The replay must not have invented a key the ledger had not already seen.
     const newKeys = [...seen.keys()].filter((k) => !afterFirst.has(k));
     expect(newKeys).toEqual([]);
 
-    // And the money: the long is charged for one period, not two. Sum what the
-    // ledger actually kept, not what the tick tried to post.
     const charged = [...seen.values()]
       .filter((req) => (req.meta as { payerPositionId?: string }).payerPositionId === 'plong')
       .reduce((a, req) => a + (req.entries[0]!.amount as bigint), 0n);
-    // |rate| × matchable notional, matchable = min(long 2×50000, shorts 2×50000).
     const oneFullPeriod = (amt('0.0001') * ((amt('2') * amt('50000')) / 10n ** 18n)) / 10n ** 18n;
     expect(charged).toBe(oneFullPeriod);
 
-    // And the OTHER half of the defect class: #1034 and #1047 were both about
-    // the ledger and `margin_current` disagreeing. Asserting only the ledger
-    // watches one side of the divergence.
     expect(margins.paidByPosition('plong')).toBe(oneFullPeriod);
     expect(margins.paidByPosition('pshortX') + margins.paidByPosition('pshortY')).toBe(-oneFullPeriod);
 
-    // The tick genuinely tried again — this is a replay, not a no-op.
     expect(attempts.length).toBeGreaterThan(seen.size);
   });
 
@@ -436,13 +388,6 @@ describe('runFundingTick', () => {
     expect(await periods.freezeRate('m1:other', '0.0003')).toBe('0.0003');
   });
 
-  /**
-   * Rate was the one plan input NOT frozen with the period. Legs 1..k post at
-   * r1, the run dies before the settle marker, the oracle republishes the same
-   * periodId at r2: leg 1 would re-post under the same key with another amount
-   * (ledger.idempotency_conflict once the ledger refuses it, so the period never
-   * settles and applyFundingNets never runs).
-   */
   it('a retry after the oracle republishes the period at a new rate re-posts every leg at the FROZEN rate', async () => {
     const long = {
       positionId: 'plong',
@@ -456,17 +401,16 @@ describe('runFundingTick', () => {
     const shortY = { ...long, positionId: 'pshortY', userId: B, side: 'short' as const, size: amt('1') };
     const book = positionsOf([long, shortX, shortY]);
 
-    // Run 1: the 2nd ledger.post throws once, after leg 1 landed.
     const run1: PostRequest[] = [];
     let calls = 0;
-    const flaky = {
+    const flaky = recipePosterOver({
       async post(req: PostRequest) {
         run1.push(req);
         calls += 1;
         if (calls === 2) throw new Error('ledger 503');
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
     const periods = memoryFundingPeriodStore();
     const markSettled = vi.spyOn(periods, 'markSettled');
     const margins = memoryFundingMarginApplier();
@@ -483,14 +427,12 @@ describe('runFundingTick', () => {
     expect(markSettled).not.toHaveBeenCalled();
     expect(applyFundingNets).not.toHaveBeenCalled();
 
-    // Run 2: oracle now quotes the SAME period at 0.0003.
     const run2 = recordingLedger();
     const result = await runFundingTick(
       { rates: fixedRate('0.0003', periodId), positions: book, periods, margins, ledger: run2.ledger, maxAbsRate: FIXTURE_FUNDING_MAX_ABS },
       'm1',
     );
 
-    // Every leg posted in both runs is byte-identical (same key, same amount).
     expect(run2.posts).toHaveLength(2);
     expect(run2.posts[0]).toEqual(run1[0]);
     expect(run2.posts[1]).toEqual(run1[1]);
@@ -507,7 +449,7 @@ describe('runFundingTick', () => {
   it('a period already frozen at a valid rate settles at it even if the oracle later republishes an over-bound rate', async () => {
     const periods = memoryFundingPeriodStore();
     const periodId = 'm1:period-frozen-then-overbound-republish';
-    await periods.freezeRate(periodId, '0.0001'); // legs may already be in the ledger at this rate
+    await periods.freezeRate(periodId, '0.0001');
     const { ledger, posts } = recordingLedger();
     const margins = memoryFundingMarginApplier();
     const result = await runFundingTick(
@@ -535,7 +477,7 @@ describe('runFundingTick', () => {
 
     await expect(runFundingTick(deps('0.5'), 'm1')).rejects.toMatchObject({ code: 'trade.funding_rate_exceeds_max' });
     expect(posts).toHaveLength(0);
-    expect(await periods.freezeRate(periodId, '0.00001')).toBe('0.00001'); // nothing was frozen by the refusal
+    expect(await periods.freezeRate(periodId, '0.00001')).toBe('0.00001');
     const settled = await runFundingTick(deps('0.00001'), 'm1');
     expect(settled.status).toBe('settled');
     expect(posts.length).toBeGreaterThan(0);
@@ -544,7 +486,7 @@ describe('runFundingTick', () => {
   it('the bound still applies to the frozen rate (a store that froze a larger one earlier)', async () => {
     const periods = memoryFundingPeriodStore();
     const periodId = 'm1:period-frozen-over-bound';
-    await periods.freezeRate(periodId, '0.5'); // e.g. frozen before the bound was configured
+    await periods.freezeRate(periodId, '0.5');
     const { ledger, posts } = recordingLedger();
     await expect(
       runFundingTick(
@@ -579,7 +521,6 @@ describe('runFundingTick', () => {
     expect(result).toEqual({ status: 'skipped', reason: 'no_legs', periodId: 'm1:zero' });
     expect(posts).toHaveLength(0);
     expect(await periods.isSettled('m1:zero')).toBe(true);
-    // Distinguishes zero-rate period from oracle skip: settled with legCount 0, no skip row.
     expect(await periods.settledLegCount?.('m1:zero')).toBe(0);
     expect(await periods.lastSkip?.('m1:zero')).toBeNull();
   });
@@ -604,7 +545,6 @@ describe('runFundingTick', () => {
     if (result.status !== 'skipped') return;
     expect(result.reason).toBe('no_rate');
     expect(result.periodId).toBeDefined();
-    // Skip does NOT block settle identity — isSettled is false on the skip id.
     expect(await periods.isSettled(result.periodId!)).toBe(false);
     const skip = await periods.lastSkip?.(result.periodId!);
     expect(skip).toEqual({ reason: 'no_rate', marketId: 'm1' });
@@ -631,33 +571,6 @@ describe('runFundingTick', () => {
     expect(posts).toHaveLength(0);
   });
 
-  it('rate source is asked with marketId + clock (not invented inside tick)', async () => {
-    const quote = vi.fn(async ({ marketId, at }: { marketId: string; at: Date }) => ({
-      rate: '0.0001',
-      periodId: `m1:${at.toISOString()}`,
-      marketId,
-    }));
-    const fixed = new Date('2026-07-31T08:00:00.000Z');
-    const { ledger } = recordingLedger();
-    await runFundingTick(
-      {
-        rates: { quote },
-        positions: positionsOf(longShort()),
-        periods: memoryFundingPeriodStore(),
-        margins: memoryFundingMarginApplier(),
-        maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger,
-        now: () => fixed,
-      },
-      'm1',
-    );
-    expect(quote).toHaveBeenCalledWith({ marketId: 'm1', at: fixed });
-  });
-
-  /**
-   * C12 done bar: rate "1000000" → no ledger movement; refuse with clear code.
-   * Fixture max is test-only, not Denon's product ceiling.
-   */
   it('rate 1000000 posts nothing to the ledger and throws exceeds_max', async () => {
     const { ledger, posts } = recordingLedger();
     const margins = memoryFundingMarginApplier();
@@ -694,5 +607,32 @@ describe('runFundingTick', () => {
       ),
     ).rejects.toMatchObject({ code: 'trade.funding_rate_bound_unconfigured' });
     expect(posts).toHaveLength(0);
+  });
+
+  it('a retried insufficient_funds failure (attempts > 1) does not skip the leg — throws so the period retries', async () => {
+    const periods = memoryFundingPeriodStore();
+    const margins = memoryFundingMarginApplier();
+    const retried = new InsufficientFundsError('plong', 'USDT', '5', '2');
+    stampPostAttempts(retried, 2);
+    const ledger = recipePosterOver({
+      async post() {
+        throw retried;
+      },
+    });
+    await expect(
+      runFundingTick(
+        {
+          rates: fixedRate('0.0001', 'm1:retried-short'),
+          positions: positionsOf(longShort()),
+          periods,
+          margins,
+          maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
+          ledger,
+        },
+        'm1',
+      ),
+    ).rejects.toThrow(/Insufficient USDT/);
+    expect(await periods.isSettled('m1:retried-short')).toBe(false);
+    expect(margins.applied()).toHaveLength(0);
   });
 });

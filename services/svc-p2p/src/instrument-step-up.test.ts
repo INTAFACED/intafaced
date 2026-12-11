@@ -28,14 +28,7 @@ import {
   type InstrumentChange,
   type InstrumentStepUp,
 } from './instrument-step-up.js';
-
-/**
- * P-ads-merchant-18 (J-p2p-04 #3): adding, changing or removing a payment method is confirmed with a fresh passkey or
- * authenticator code, every time. Identity's single-use same-person approval names the method, the kind of change and
- * the digest of the details, so it lets exactly that change through once. Without it, with an API key, in another
- * session, for other details, or with a spent approval, nothing is stored; one confirmation never covers the next change.
- * With no instrument key, nothing is saved and no confirmation is spent.
- */
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -50,7 +43,6 @@ const SECRET = 'p2p-instrument-step-up-edge-secret-long';
 const DETAILS = { account_reference: 'ref-owner' };
 const OTHER_DETAILS = { account_reference: 'ref-someone-else' };
 
-/** What identity's consume does for a same-person row: hash, target, user and session must all match the mint. */
 function identity() {
   const minted = new Map<string, { userId: string; sessionId: string; payloadHash: string }>();
   const consumed = new Map<string, string>();
@@ -97,7 +89,6 @@ function identity() {
   return {
     consumer,
     calls,
-    /** Identity's `stepUp.complete` for `change` of `instrumentId` saving `details`, as `userId` in `sessionId`. */
     async mint(
       instrumentId: string,
       change: InstrumentChange,
@@ -136,7 +127,7 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
       label: 'Test rail',
       fields: [{ key: 'account_reference', label: 'Account reference', required: true }],
     });
-    p2p = new P2pService(sql, new MemoryLedger(), new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       deadlines: {
@@ -236,14 +227,10 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
       requestId: `p2p:instrument-step-up:create:${first}`,
     });
 
-    // No window: the same session's next change needs its own confirmation.
     await expect(c.instruments.remove({ instrumentId: first })).rejects.toMatchObject({ cause: { code: 'auth.step_up_required' } });
     await expect(c.instruments.create(add(crypto.randomUUID()))).rejects.toMatchObject({ cause: { code: 'auth.step_up_required' } });
-    // Resending the very same change with the same approval (a lost answer) is not refused for the confirmation, and
-    // identity is not asked again: the save itself answers, here that the slot is taken.
     await expect(c.instruments.create(add(first, approvalId))).rejects.toMatchObject({ cause: { code: 'p2p.instrument_slot_taken' } });
     expect(id.calls).toHaveLength(1);
-    // Another session, or an API key, cannot use it.
     await expect(caller(stepUp, { sid: OTHER_SESSION }).instruments.create(add(first, approvalId))).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });
@@ -255,11 +242,9 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
     const id = identity();
     const c = caller(createInstrumentStepUp({ sql, approvals: id.consumer }));
     const instrumentId = crypto.randomUUID();
-    // Confirmed for DETAILS, sent with someone else's account: identity's hash does not match.
     await expect(c.instruments.create(add(instrumentId, await id.mint(instrumentId, 'create'), OTHER_DETAILS))).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });
-    // A spent approval, resent for other details, is refused before identity is asked.
     const spent = await id.mint(instrumentId, 'create');
     expect(await c.instruments.create(add(instrumentId, spent))).toMatchObject({ status: 'active' });
     const before = id.calls.length;
@@ -267,7 +252,6 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
       cause: { code: 'auth.step_up_failed' },
     });
     expect(id.calls).toHaveLength(before);
-    // An approval for removing a method does not add one, and one for a label change does not change the details.
     const other = crypto.randomUUID();
     await expect(c.instruments.create(add(other, await id.mint(other, 'remove')))).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },

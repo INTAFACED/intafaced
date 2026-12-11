@@ -699,7 +699,9 @@
       { "n": 1, "slices": ["RC-agents-02"], "noSlice": false },
       { "n": 2, "slices": ["RC-agents-02"], "noSlice": false },
       { "n": 3, "slices": ["RC-agents-02"], "noSlice": false },
-      { "n": 4, "slices": ["RC-agents-02"], "noSlice": false }
+      { "n": 4, "slices": ["RC-agents-02"], "noSlice": false },
+      { "n": 5, "slices": ["RC-agents-02"], "noSlice": false },
+      { "n": 6, "slices": ["RC-agents-02"], "noSlice": false }
     ]
   },
   {
@@ -808,7 +810,9 @@
       { "n": 4, "slices": ["AL-backtest-04"], "noSlice": false },
       { "n": 5, "slices": ["AL-backtest-02"], "noSlice": false },
       { "n": 6, "slices": ["AL-report-03"], "noSlice": false },
-      { "n": 7, "slices": ["AL-report-03"], "noSlice": false }
+      { "n": 7, "slices": ["AL-report-03"], "noSlice": false },
+      { "n": 8, "slices": ["AL-backtest-04"], "noSlice": false },
+      { "n": 9, "slices": ["AL-backtest-04"], "noSlice": false }
     ]
   },
   {
@@ -863,7 +867,8 @@
       { "n": 5, "slices": ["AL-orders-02"], "noSlice": false },
       { "n": 6, "slices": ["AL-orders-03"], "noSlice": false },
       { "n": 7, "slices": ["AL-risk-01"], "noSlice": false },
-      { "n": 8, "slices": ["AL-orders-03", "AL-risk-01"], "noSlice": false }
+      { "n": 8, "slices": ["AL-orders-03", "AL-risk-01"], "noSlice": false },
+      { "n": 9, "slices": ["AL-orders-03", "AL-risk-01"], "noSlice": false }
     ]
   },
   {
@@ -882,7 +887,8 @@
       { "n": 6, "slices": ["AL-live-02"], "noSlice": false },
       { "n": 7, "slices": ["AL-live-02"], "noSlice": false },
       { "n": 8, "slices": ["AL-live-02"], "noSlice": false },
-      { "n": 9, "slices": ["AL-live-05"], "noSlice": false }
+      { "n": 9, "slices": ["AL-live-05"], "noSlice": false },
+      { "n": 10, "slices": ["AL-lifecycle-01"], "noSlice": false }
     ]
   },
   {
@@ -1074,7 +1080,8 @@
       { "n": 5, "slices": ["BK-ord-01"], "noSlice": false },
       { "n": 6, "slices": ["BK-acct-02"], "noSlice": false },
       { "n": 7, "slices": ["BK-acct-02"], "noSlice": false },
-      { "n": 8, "slices": ["BK-xfer-05"], "noSlice": false }
+      { "n": 8, "slices": ["BK-xfer-05"], "noSlice": false },
+      { "n": 9, "slices": ["BK-ord-01"], "noSlice": false }
     ]
   },
   {
@@ -1510,7 +1517,8 @@
       { "n": 5, "slices": ["BK-ccrypto-02"], "noSlice": false },
       { "n": 6, "slices": ["BK-ccrypto-03"], "noSlice": false },
       { "n": 7, "slices": ["BK-ccrypto-03"], "noSlice": false },
-      { "n": 8, "slices": ["BK-ccrypto-03"], "noSlice": false }
+      { "n": 8, "slices": ["BK-ccrypto-03"], "noSlice": false },
+      { "n": 9, "slices": ["BK-ccrypto-03"], "noSlice": false }
     ]
   },
   {
@@ -2242,25 +2250,6 @@
     ]
   },
   {
-    "id": "J-cex-spot-20",
-    "title": "I see the venue's health: matching, FIX, seeded liquidity and the published rulebook",
-    "module": "cex-spot",
-    "persona": "operator:founder",
-    "tier": "core",
-    "order": 2,
-    "steps": [
-      { "n": 1, "slices": ["SP-order-02"], "noSlice": false },
-      { "n": 2, "slices": ["SP-order-02", "SP-ops-03"], "noSlice": false },
-      { "n": 3, "slices": ["SP-order-02"], "noSlice": false },
-      { "n": 4, "slices": ["SP-order-02"], "noSlice": false },
-      { "n": 5, "slices": ["RC-cex-spot-17"], "noSlice": false },
-      { "n": 6, "slices": ["RC-cex-spot-08"], "noSlice": false },
-      { "n": 7, "slices": ["RC-cex-spot-07"], "noSlice": false },
-      { "n": 8, "slices": ["RC-cex-spot-09", "RC-cex-spot-06"], "noSlice": false }
-    ],
-    "later": "custody"
-  },
-  {
     "id": "J-cex-spot-21",
     "title": "I stake HYPE with a validator, see my trading-fee discount, and unstake",
     "module": "cex-spot",
@@ -2294,7 +2283,9 @@
       { "n": 5, "slices": ["C-chart-core-03"], "noSlice": false },
       { "n": 6, "slices": ["C-chart-core-02"], "noSlice": false },
       { "n": 7, "slices": ["C-embed-feed-ops-01"], "noSlice": false },
-      { "n": 8, "slices": ["C-embed-feed-ops-01"], "noSlice": false }
+      { "n": 8, "slices": ["C-embed-feed-ops-01"], "noSlice": false },
+      { "n": 9, "slices": ["C-ops-02"], "noSlice": false },
+      { "n": 10, "slices": ["C-ops-02"], "noSlice": false }
     ]
   },
   {
@@ -2328,7 +2319,8 @@
       { "n": 5, "slices": ["C-chart-core-04", "C-drawings-indicators-04"], "noSlice": false },
       { "n": 6, "slices": ["C-chart-core-04"], "noSlice": false },
       { "n": 7, "slices": ["C-chart-core-04"], "noSlice": false },
-      { "n": 8, "slices": ["C-chart-core-04"], "noSlice": false }
+      { "n": 8, "slices": ["C-chart-core-04"], "noSlice": false },
+      { "n": 9, "slices": ["C-drawings-indicators-01"], "noSlice": false }
     ]
   },
   {
@@ -2508,7 +2500,8 @@
       { "n": 5, "slices": ["C-trade-dom-02"], "noSlice": false },
       { "n": 6, "slices": ["C-trade-dom-02"], "noSlice": false },
       { "n": 7, "slices": ["C-trade-dom-02"], "noSlice": false },
-      { "n": 8, "slices": ["RC-charts-desk-01"], "noSlice": false }
+      { "n": 8, "slices": ["RC-charts-desk-01"], "noSlice": false },
+      { "n": 9, "slices": ["C-trade-dom-01"], "noSlice": false }
     ]
   },
   {
@@ -2618,6 +2611,75 @@
       { "n": 4, "slices": [], "noSlice": true },
       { "n": 5, "slices": [], "noSlice": true },
       { "n": 6, "slices": [], "noSlice": true }
+    ]
+  },
+  {
+    "id": "J-charts-desk-22",
+    "title": "I pop the chart, order book and positions out into their own windows, and they follow the desk",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
+    "id": "J-charts-desk-23",
+    "title": "I see a countdown to the next big economic event on the desk, and nothing invented when no calendar is connected",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
+    "id": "J-charts-desk-24",
+    "title": "I arrange the futures desk from a gallery of panels, use its ready-made layouts, and find them on another device",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 1,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true }
+    ]
+  },
+  {
+    "id": "J-charts-desk-25",
+    "title": "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown, size in dollars and sounds",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 1,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true }
     ]
   },
   {
@@ -2856,7 +2918,8 @@
       { "n": 4, "slices": ["CB-bots-02"], "noSlice": false },
       { "n": 5, "slices": ["CB-bots-02"], "noSlice": false },
       { "n": 6, "slices": ["CB-bots-05"], "noSlice": false },
-      { "n": 7, "slices": ["CB-bots-05"], "noSlice": false }
+      { "n": 7, "slices": ["CB-bots-05"], "noSlice": false },
+      { "n": 8, "slices": ["CB-bots-10"], "noSlice": false }
     ]
   },
   {
@@ -3141,6 +3204,25 @@
     ]
   },
   {
+    "id": "J-copy-bots-otc-31",
+    "title": "I trade a perpetual from a TradingView alert",
+    "module": "copy-bots-otc",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
     "id": "J-derivatives-01",
     "title": "I open my first futures position with isolated margin, watch it, and close it",
     "module": "derivatives",
@@ -3195,7 +3277,8 @@
       { "n": 6, "slices": ["D-orders-04"], "noSlice": false },
       { "n": 7, "slices": ["D-orders-04"], "noSlice": false },
       { "n": 8, "slices": ["D-orders-01", "D-orders-05"], "noSlice": false },
-      { "n": 9, "slices": ["D-account-03"], "noSlice": false }
+      { "n": 9, "slices": ["D-account-03"], "noSlice": false },
+      { "n": 10, "slices": ["D-orders-05"], "noSlice": false }
     ]
   },
   {
@@ -3371,26 +3454,6 @@
       { "n": 7, "slices": ["D-account-08"], "noSlice": false },
       { "n": 8, "slices": ["D-account-09"], "noSlice": false },
       { "n": 9, "slices": ["D-account-07"], "noSlice": false, "deferred": true }
-    ]
-  },
-  {
-    "id": "J-derivatives-14",
-    "title": "I build against the derivatives API and FIX",
-    "module": "derivatives",
-    "persona": "developer",
-    "tier": "advanced",
-    "order": 2,
-    "steps": [
-      { "n": 1, "slices": ["D-data-01"], "noSlice": false },
-      { "n": 2, "slices": ["D-data-02"], "noSlice": false },
-      { "n": 3, "slices": ["D-data-03"], "noSlice": false },
-      { "n": 4, "slices": ["D-data-04"], "noSlice": false },
-      { "n": 5, "slices": ["D-data-05"], "noSlice": false },
-      { "n": 6, "slices": ["D-data-06"], "noSlice": false },
-      { "n": 7, "slices": ["D-orders-07"], "noSlice": false },
-      { "n": 8, "slices": ["D-orders-08"], "noSlice": false },
-      { "n": 9, "slices": ["D-margin-11"], "noSlice": false, "later": "custody" },
-      { "n": 10, "slices": ["D-ops-08"], "noSlice": false, "later": "custody" }
     ]
   },
   {
@@ -3634,7 +3697,8 @@
       { "n": 5, "slices": ["D-venue-03"], "noSlice": false },
       { "n": 6, "slices": ["D-venue-05", "D-venue-07"], "noSlice": false },
       { "n": 7, "slices": ["D-venue-08"], "noSlice": false, "later": "custody" },
-      { "n": 8, "slices": ["D-venue-06"], "noSlice": false }
+      { "n": 8, "slices": ["D-venue-06"], "noSlice": false },
+      { "n": 9, "slices": ["D-venue-06"], "noSlice": false }
     ]
   },
   {
@@ -3750,7 +3814,11 @@
       { "n": 3, "slices": [], "noSlice": true },
       { "n": 4, "slices": [], "noSlice": true },
       { "n": 5, "slices": [], "noSlice": true },
-      { "n": 6, "slices": [], "noSlice": true }
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true },
+      { "n": 8, "slices": [], "noSlice": true },
+      { "n": 9, "slices": [], "noSlice": true },
+      { "n": 10, "slices": [], "noSlice": true }
     ]
   },
   {
@@ -3970,24 +4038,6 @@
     ]
   },
   {
-    "id": "J-developer-14",
-    "title": "Connect over FIX",
-    "module": "developer",
-    "persona": "developer",
-    "tier": "advanced",
-    "order": 3,
-    "steps": [
-      { "n": 1, "slices": ["DV-fix-01"], "noSlice": false },
-      { "n": 2, "slices": ["DV-auth-02"], "noSlice": false },
-      { "n": 3, "slices": ["DV-fix-01"], "noSlice": false },
-      { "n": 4, "slices": ["DV-fix-01"], "noSlice": false },
-      { "n": 5, "slices": ["DV-fix-01"], "noSlice": false },
-      { "n": 6, "slices": ["RC-developer-01"], "noSlice": false },
-      { "n": 7, "slices": ["RC-developer-02"], "noSlice": false }
-    ],
-    "later": "custody"
-  },
-  {
     "id": "J-developer-15",
     "title": "Run keys for sub-accounts, teams and agents",
     "module": "developer",
@@ -4087,7 +4137,9 @@
       { "n": 8, "slices": ["D-swap-01", "D-swap-03"], "noSlice": false },
       { "n": 9, "slices": ["D-swap-01"], "noSlice": false },
       { "n": 10, "slices": ["D-swap-04"], "noSlice": false },
-      { "n": 11, "slices": ["RC-dex-protocol-02"], "noSlice": false }
+      { "n": 11, "slices": ["RC-dex-protocol-02"], "noSlice": false },
+      { "n": 12, "slices": ["D-swap-11"], "noSlice": false },
+      { "n": 13, "slices": ["D-swap-05"], "noSlice": false }
     ]
   },
   {
@@ -4919,6 +4971,21 @@
     ]
   },
   {
+    "id": "J-home-ia-13",
+    "title": "I reach a parked or blocked room and read its blocker",
+    "module": "home-ia",
+    "persona": "retail",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["HM-navigation-02"], "noSlice": false },
+      { "n": 2, "slices": ["HM-navigation-03"], "noSlice": false },
+      { "n": 3, "slices": ["HM-navigation-04"], "noSlice": false },
+      { "n": 4, "slices": ["HM-navigation-04"], "noSlice": false },
+      { "n": 5, "slices": ["HM-navigation-04", "HM-navigation-01"], "noSlice": false }
+    ]
+  },
+  {
     "id": "J-identity-01",
     "title": "I sign up with my email or phone and get into the app",
     "module": "identity",
@@ -4968,7 +5035,8 @@
       { "n": 3, "slices": ["I-signin-sessions-04"], "noSlice": false },
       { "n": 4, "slices": ["I-signin-sessions-04", "I-signin-sessions-05"], "noSlice": false },
       { "n": 5, "slices": ["I-signin-sessions-03"], "noSlice": false },
-      { "n": 6, "slices": ["I-signin-sessions-08", "I-signin-sessions-25"], "noSlice": false }
+      { "n": 6, "slices": ["I-signin-sessions-08", "I-signin-sessions-25"], "noSlice": false },
+      { "n": 7, "slices": ["I-signin-sessions-03"], "noSlice": false }
     ]
   },
   {
@@ -5323,7 +5391,8 @@
       { "n": 3, "slices": ["M-catalogue-02", "M-adv-payments-core-20"], "noSlice": false },
       { "n": 4, "slices": ["M-adv-payments-core-20", "M-catalogue-01"], "noSlice": false },
       { "n": 5, "slices": ["M-catalogue-01", "M-adv-payments-core-21"], "noSlice": false },
-      { "n": 6, "slices": ["M-adv-payments-core-21"], "noSlice": false }
+      { "n": 6, "slices": ["M-adv-payments-core-21"], "noSlice": false },
+      { "n": 7, "slices": ["M-catalogue-02"], "noSlice": false }
     ]
   },
   {
@@ -5620,7 +5689,8 @@
       { "n": 5, "slices": ["M-disp-08"], "noSlice": false },
       { "n": 6, "slices": ["M-adv-disputes-risk-06"], "noSlice": false },
       { "n": 7, "slices": ["M-adv-disputes-risk-07", "M-adv-payments-core-18"], "noSlice": false },
-      { "n": 8, "slices": ["M-adv-payments-core-08"], "noSlice": false }
+      { "n": 8, "slices": ["M-adv-payments-core-08"], "noSlice": false },
+      { "n": 9, "slices": ["M-disp-06"], "noSlice": false }
     ]
   },
   {
@@ -6265,7 +6335,8 @@
       { "n": 4, "slices": ["MC-predict-02"], "noSlice": false },
       { "n": 5, "slices": ["MC-predict-03"], "noSlice": false },
       { "n": 6, "slices": ["MC-predict-03"], "noSlice": false },
-      { "n": 7, "slices": ["RC-more-catalogue-02", "RC-more-catalogue-03"], "noSlice": false }
+      { "n": 7, "slices": ["RC-more-catalogue-02", "RC-more-catalogue-03"], "noSlice": false },
+      { "n": 8, "slices": ["MC-predict-02"], "noSlice": false }
     ],
     "parked": true,
     "parkedUntil": "the core (the 67 spine journeys) passes (OWNER 183 (3): Predict)"
@@ -6918,7 +6989,8 @@
     "steps": [
       { "n": 1, "slices": [], "noSlice": true },
       { "n": 2, "slices": [], "noSlice": true },
-      { "n": 3, "slices": [], "noSlice": true }
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true }
     ]
   },
   {
@@ -7889,7 +7961,8 @@
       { "n": 4, "slices": [], "noSlice": true },
       { "n": 5, "slices": [], "noSlice": true },
       { "n": 6, "slices": [], "noSlice": true },
-      { "n": 7, "slices": [], "noSlice": true }
+      { "n": 7, "slices": [], "noSlice": true },
+      { "n": 8, "slices": [], "noSlice": true }
     ]
   },
   {
@@ -7904,8 +7977,47 @@
       { "n": 2, "slices": [], "noSlice": true },
       { "n": 3, "slices": [], "noSlice": true },
       { "n": 4, "slices": [], "noSlice": true },
-      { "n": 5, "slices": [], "noSlice": true }
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true },
+      { "n": 8, "slices": [], "noSlice": true }
     ]
+  },
+  {
+    "id": "J-portfolio-20",
+    "title": "I see where my trading makes money and where it leaks it, by market, session, hour and setup",
+    "module": "portfolio",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
+    "id": "J-portfolio-21",
+    "title": "I read a briefing before I trade and a review when my session ends",
+    "module": "portfolio",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
   },
   {
     "id": "J-support-public-01",
@@ -8313,7 +8425,8 @@
       { "n": 3, "slices": ["W-withdraw-13"], "noSlice": false },
       { "n": 4, "slices": ["W-balances-01"], "noSlice": false },
       { "n": 5, "slices": ["W-balances-05"], "noSlice": false },
-      { "n": 6, "slices": ["W-balances-04"], "noSlice": false }
+      { "n": 6, "slices": ["W-balances-04"], "noSlice": false },
+      { "n": 7, "slices": ["W-balances-01"], "noSlice": false }
     ]
   },
   {
@@ -8710,6 +8823,25 @@
       { "n": 4, "slices": [], "noSlice": true },
       { "n": 5, "slices": [], "noSlice": true },
       { "n": 6, "slices": [], "noSlice": true }
+    ]
+  },
+  {
+    "id": "J-wallet-27",
+    "title": "I turn on a post-quantum account, so only my post-quantum signature can move my money out",
+    "module": "wallet",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true },
+      { "n": 8, "slices": [], "noSlice": true },
+      { "n": 9, "slices": [], "noSlice": true }
     ]
   }
 ]

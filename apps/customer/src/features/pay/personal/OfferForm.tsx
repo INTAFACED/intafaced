@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
+import { Button, Checkbox, Field, Radio, Select, TextArea } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
-import { EmptyState } from '../ui-kit';
 import type { ApiResult } from '../../../shared/api';
-import { PayDetails, PayFailure, PayState, PayTime } from '../components';
+import { EmptyState, PayDetails, PayFailure, PayState, PayTime } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import { id, type Offer, type OfferUpdateInput } from '../schemas';
 import { myAdsCopy } from './p2p-my-ads-copy';
@@ -10,6 +10,7 @@ import { p2pDepth } from './p2p-depth-copy';
 import {
   checkOfferForm,
   emptyOffer,
+  requirementProblems,
   offerChanges,
   offerToForm,
   type OfferFormField,
@@ -17,19 +18,18 @@ import {
   type OfferFormValues,
 } from './p2p-model';
 import { settlementCopy } from './settlement-copy';
-import { P2PReason } from './P2PDepth';
-import { Button } from '@intafaced/ui/lit';
-import { AdvertiserTermsSheet, LevelLimits, OfferReceipt, OfferSummary, PostingChecklist, SellAvailability, postInput } from './p2p-post';
+import {
+  AdvertiserTermsSheet,
+  LevelLimits,
+  OfferReceipt,
+  OfferSummary,
+  PostingChecklist,
+  RequirementFields,
+  SellAvailability,
+  postInput,
+} from './p2p-post';
 import { postCopy } from './p2p-post-copy';
-import './p2p-depth.css';
 
-/**
- * Create offer (/uc/ad/create) and edit offer (/uc/ad/update?offerId=…).
- * Create (P-ads-merchant-01): the form, a summary of every field, the advertiser terms when they are not yet accepted,
- * then one ad, posted under a business key made once per form so a second press or a retry answers the same ad. Edit
- * keeps its exact-decimal checks and the list of what changed, and saves only the changed fields (P-ads-merchant-06),
- * counted once against the day's edit cap; open orders keep the terms they were taken on.
- */
 export function OfferForm({
   pay,
   userId,
@@ -43,10 +43,9 @@ export function OfferForm({
 }) {
   const { t, languageFor, directionFor } = p2pDepth.useCopy();
   const valid = offerId !== null && id.safeParse(offerId).success;
-  // An edit with no offer chosen shows no form at all: there is nothing to edit and nothing to type into.
   if (mode === 'edit' && !valid)
     return (
-      <div className="p2p-form" lang={languageFor('formCreateTitle')} dir={directionFor('formCreateTitle')} data-testid="offer-pick">
+      <div className="lt-stack" lang={languageFor('formCreateTitle')} dir={directionFor('formCreateTitle')} data-testid="offer-pick">
         <EmptyState
           title={t('editPickTitle')}
           action={
@@ -60,7 +59,7 @@ export function OfferForm({
       </div>
     );
   return (
-    <div className="p2p-form" lang={languageFor('formCreateTitle')} dir={directionFor('formCreateTitle')}>
+    <div className="lt-stack" lang={languageFor('formCreateTitle')} dir={directionFor('formCreateTitle')}>
       {mode === 'create' ? (
         <CreateOffer pay={pay} userId={userId} />
       ) : (
@@ -72,10 +71,6 @@ export function OfferForm({
   );
 }
 
-/**
- * The ad this form posts: its id is chosen once per form, and the post's key is that id, so every press and retry of
- * this ad names the same ad and a new form names a new one.
- */
 const newAd = () => {
   const offerId = crypto.randomUUID();
   return { offerId, key: `p2p:offer-create:${offerId}` };
@@ -83,7 +78,6 @@ const newAd = () => {
 
 type Stage = { kind: 'form' } | { kind: 'summary' } | { kind: 'posted'; offer: Offer };
 
-/** P-ads-merchant-01: fill the form, check the summary, accept the advertiser terms if asked, post once. */
 function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { t } = postCopy.useCopy();
   const [values, setValues] = useState<OfferFormValues>(emptyOffer);
@@ -92,13 +86,11 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
   const terms = useResource((signal) => pay.advertiserTerms(signal), `pay:p2p-advertiser-terms:${userId}`);
   const methods = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
   const health = useResource((signal) => pay.health(signal), 'pay:p2p-health');
-  // The version last seen or accepted, so a Post pressed while the terms are re-read still sends it.
   const [knownVersion, setKnownVersion] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [posting, setPosting] = useState(false);
-  // A double tap sends one post: the second press finds this set before React has re-rendered the button.
   const inFlight = useRef(false);
   const version = terms.resource.status === 'ready' ? terms.resource.data.version : knownVersion;
   const keyOff = health.resource.status === 'ready' && health.resource.data.instrumentKeyProvider !== 'local-test';
@@ -120,7 +112,6 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
     inFlight.current = true;
     setPosting(true);
     setFailure(null);
-    // No published version to send yet (still loading, unreadable or unset): read it again; the note says which.
     if (!version) {
       inFlight.current = false;
       setPosting(false);
@@ -166,8 +157,13 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
   return (
     <>
       {stage.kind === 'form' ? (
-        <div data-testid="offer-form">
-          {keyOff ? <P2PReason title={t('keyOffTitle')}>{t('keyOff')}</P2PReason> : null}
+        <div className="lt-stack" data-testid="offer-form">
+          {keyOff ? (
+            <section className="lt-region" role="note" aria-label={t('keyOffTitle')}>
+              <h3>{t('keyOffTitle')}</h3>
+              <p>{t('keyOff')}</p>
+            </section>
+          ) : null}
           {acceptedNote ? <p className="lt-muted">{acceptedNote}</p> : null}
           <Fields
             pay={pay}
@@ -211,7 +207,6 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
   );
 }
 
-/** The live offer, read from the service, as the starting point of the edit form. */
 function EditLive({ pay, userId, offerId }: { pay: PersonalPayApi; userId: string | null; offerId: string }) {
   const { t } = p2pDepth.useCopy();
   const offer = useResource((signal) => pay.offer(offerId, signal), `pay:offer-form:${userId}:${offerId}`);
@@ -220,7 +215,7 @@ function EditLive({ pay, userId, offerId }: { pay: PersonalPayApi; userId: strin
       {(live) => (
         <>
           {live.makerId !== userId ? (
-            <p className="error-text" data-testid="offer-not-yours">
+            <p className="lt-error" data-testid="offer-not-yours">
               {t('editNotYours')}
             </p>
           ) : (
@@ -232,7 +227,6 @@ function EditLive({ pay, userId, offerId }: { pay: PersonalPayApi; userId: strin
   );
 }
 
-/** The changed editable fields of an ad, as `offers.update` takes them. Side, coin, currency and price type stay as posted. */
 function updateInput(before: OfferFormValues, after: OfferFormValues): OfferUpdateInput | 'pairFixed' | null {
   const changed = offerChanges(before, after);
   if (changed.includes('asset') || changed.includes('fiatCurrency') || before.side !== after.side || before.priceType !== after.priceType)
@@ -249,17 +243,11 @@ function updateInput(before: OfferFormValues, after: OfferFormValues): OfferUpda
   };
 }
 
-/**
- * One edit's key: the ad and this edit's own id, made when the form opens and again after each save. A second press or a
- * retry of the same edit sends the same key, so svc-p2p applies and counts it once. An edit moves no value.
- */
 const editKey = (offerId: string) => `p2p:offer-edit:${offerId}:${crypto.randomUUID()}`;
 
-/** P-ads-merchant-06: edit a published ad and save it, once per press, under one key per edit. */
 function EditSave({ pay, live }: { pay: PersonalPayApi; live: Offer }) {
   const { t } = p2pDepth.useCopy();
   const myAds = myAdsCopy.useCopy();
-  // After a save the saved ad is the new starting point, and the next save is a new edit under a new key.
   const [baseline, setBaseline] = useState(() => offerToForm(live));
   const [key, setKey] = useState(() => editKey(live.id));
   const [saving, setSaving] = useState(false);
@@ -284,12 +272,12 @@ function EditSave({ pay, live }: { pay: PersonalPayApi; live: Offer }) {
     }
   };
   return (
-    <>
+    <div className="lt-stack">
       {live.status === 'closed' ? <p className="lt-muted">{t('editClosed')}</p> : null}
       <Fields key={live.id} pay={pay} baseline={baseline} mode="edit" onReview={(values) => void save(values)} />
       {saving ? <p className="lt-muted">{myAds.t('editSaving')}</p> : null}
       {result === 'pairFixed' ? (
-        <p className="error-text" role="status">
+        <p className="lt-error" role="status">
           {myAds.t('editPairFixed')}
         </p>
       ) : result === 'unchanged' ? (
@@ -304,13 +292,13 @@ function EditSave({ pay, live }: { pay: PersonalPayApi; live: Offer }) {
           </a>
         </p>
       ) : result && result.code === 'p2p.edit_quota_reached' && result.p2pLimit?.until ? (
-        <p className="error-text" role="status" data-testid="offer-edit-spent">
+        <p className="lt-error" role="status" data-testid="offer-edit-spent">
           {myAds.t('editSpentAt', { limit: result.p2pLimit.cap ?? '' })} <PayTime value={result.p2pLimit.until} />
         </p>
       ) : result ? (
         <PayFailure result={result} />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -343,14 +331,12 @@ function Fields({
   pay: PersonalPayApi;
   baseline: OfferFormValues;
   mode: 'create' | 'edit';
-  /** Create only: the complete form goes to the summary. */
   onReview?: (values: OfferFormValues) => void;
 }) {
   const { t } = p2pDepth.useCopy();
   const [values, setValues] = useState<OfferFormValues>(baseline);
   const fiat = useResource((signal) => pay.fiat(signal), 'pay:fiat');
   const methods = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
-  // P-disputes-security-09: the registry's methods that are not instant in some market.
   const nonInstant = useMemo(
     () =>
       new Set(
@@ -366,30 +352,27 @@ function Fields({
     setValues((previous) => ({ ...previous, [key]: value }));
   const shown = (field: OfferFormField) => {
     const problem = problems[field];
-    // "Required" is not shown while a field is still blank; everything else is shown at once.
     if (!problem || problem === 'required') return undefined;
-    // An edit keeps the consent the ad was posted with, so the way out is a new ad, not a tick.
     return problem === 'nonInstantConsent' && mode === 'edit' ? t('problemNonInstantEdit') : t(PROBLEM_KEY[problem]);
   };
-  const complete = Object.keys(problems).length === 0;
+  const complete = Object.keys(problems).length === 0 && (mode === 'edit' || Object.keys(requirementProblems(values)).length === 0);
   const changed = mode === 'edit' ? offerChanges(baseline, values) : [];
   const text = (
     field: 'asset' | 'price' | 'minAmount' | 'maxAmount' | 'totalAmount',
     label: string,
     extra?: { upper?: boolean; mode?: 'decimal' },
   ) => (
-    <label className="lt-field" key={field}>
-      <span>{label}</span>
-      <input
-        value={values[field]}
-        inputMode={extra?.mode}
-        autoComplete="off"
-        maxLength={field === 'asset' ? 16 : 40}
-        aria-invalid={Boolean(shown(field))}
-        onChange={(event) => set(field, extra?.upper ? event.target.value.toUpperCase() : event.target.value)}
-      />
-      {shown(field) ? <small className="error-text">{shown(field)}</small> : null}
-    </label>
+    <Field
+      key={field}
+      label={label}
+      value={values[field]}
+      inputMode={extra?.mode}
+      autoComplete="off"
+      maxLength={field === 'asset' ? 16 : 40}
+      aria-invalid={Boolean(shown(field))}
+      error={shown(field)}
+      onChange={(event) => set(field, extra?.upper ? event.target.value.toUpperCase() : event.target.value)}
+    />
   );
   return (
     <form
@@ -400,75 +383,58 @@ function Fields({
         if (complete && onReview) onReview(values);
       }}
     >
-      <fieldset className="p2p-form">
-        <div>
-          <span className="p2p-legend">{t('sideLabel')}</span>
-          <div className="p2p-radio-row" role="radiogroup" aria-label={t('sideLabel')}>
-            <label>
-              <input type="radio" name="offer-side" checked={values.side === 'sell'} onChange={() => set('side', 'sell')} />
+      <fieldset className="lt-group lt-stack">
+        <div className="lt-stack-tight">
+          <span className="lt-label">{t('sideLabel')}</span>
+          <div className="lt-actions" role="radiogroup" aria-label={t('sideLabel')}>
+            <Radio name="offer-side" checked={values.side === 'sell'} onSelect={() => set('side', 'sell')}>
               {t('sideSell')}
-            </label>
-            <label>
-              <input type="radio" name="offer-side" checked={values.side === 'buy'} onChange={() => set('side', 'buy')} />
+            </Radio>
+            <Radio name="offer-side" checked={values.side === 'buy'} onSelect={() => set('side', 'buy')}>
               {t('sideBuy')}
-            </label>
+            </Radio>
           </div>
         </div>
-        <div className="form-row">
+        <div className="lt-field-row">
           {text('asset', t('fieldAsset'), { upper: true })}
-          <label className="lt-field">
-            <span>{t('fieldFiat')}</span>
-            {fiat.resource.status === 'ready' ? (
-              <select
-                value={values.fiatCurrency}
-                onChange={(event) => set('fiatCurrency', event.target.value)}
-                aria-invalid={Boolean(shown('fiatCurrency'))}
-              >
-                <option value="">{t('fieldFiatPick')}</option>
-                {fiat.resource.data.map((currency) => (
-                  <option key={currency.code} value={currency.code}>
-                    {currency.code} · {currency.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                value={values.fiatCurrency}
-                maxLength={3}
-                autoComplete="off"
-                onChange={(event) => set('fiatCurrency', event.target.value.toUpperCase())}
-                aria-invalid={Boolean(shown('fiatCurrency'))}
-              />
-            )}
-            {shown('fiatCurrency') ? <small className="error-text">{shown('fiatCurrency')}</small> : null}
-          </label>
+          {fiat.resource.status === 'ready' ? (
+            <Select
+              label={t('fieldFiat')}
+              value={values.fiatCurrency}
+              onChange={(value) => set('fiatCurrency', value)}
+              aria-invalid={Boolean(shown('fiatCurrency'))}
+              hint={shown('fiatCurrency')}
+              options={[
+                { value: '', label: t('fieldFiatPick') },
+                ...fiat.resource.data.map((currency) => ({ value: currency.code, label: `${currency.code} · ${currency.name}` })),
+              ]}
+            />
+          ) : (
+            <Field
+              label={t('fieldFiat')}
+              value={values.fiatCurrency}
+              maxLength={3}
+              autoComplete="off"
+              onChange={(event) => set('fiatCurrency', event.target.value.toUpperCase())}
+              aria-invalid={Boolean(shown('fiatCurrency'))}
+              error={shown('fiatCurrency')}
+            />
+          )}
         </div>
         {mode === 'create' ? <PostingChecklist pay={pay} fiatCurrency={problems.fiatCurrency ? '' : values.fiatCurrency.trim()} /> : null}
-        <div>
-          <span className="p2p-legend">{t('fieldPriceType')}</span>
-          <div className="p2p-radio-row" role="radiogroup" aria-label={t('fieldPriceType')}>
-            <label>
-              <input
-                type="radio"
-                name="offer-price-type"
-                checked={values.priceType === 'fixed'}
-                onChange={() => set('priceType', 'fixed')}
-              />
+        <div className="lt-stack-tight">
+          <span className="lt-label">{t('fieldPriceType')}</span>
+          <div className="lt-actions" role="radiogroup" aria-label={t('fieldPriceType')}>
+            <Radio name="offer-price-type" checked={values.priceType === 'fixed'} onSelect={() => set('priceType', 'fixed')}>
               {t('priceFixed')}
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="offer-price-type"
-                checked={values.priceType === 'float'}
-                onChange={() => set('priceType', 'float')}
-              />
+            </Radio>
+            <Radio name="offer-price-type" checked={values.priceType === 'float'} onSelect={() => set('priceType', 'float')}>
               {t('priceFloat')}
-            </label>
+            </Radio>
           </div>
         </div>
         {text('price', values.priceType === 'float' ? t('fieldMultiplier') : t('fieldPrice'), { mode: 'decimal' })}
-        <div className="form-row">
+        <div className="lt-field-row">
           {text('minAmount', t('fieldMin'), { mode: 'decimal' })}
           {text('maxAmount', t('fieldMax'), { mode: 'decimal' })}
         </div>
@@ -477,60 +443,55 @@ function Fields({
           <SellAvailability pay={pay} asset={values.asset.trim().toUpperCase()} />
         ) : null}
         {mode === 'create' ? <LevelLimits pay={pay} side={values.side} /> : null}
-        <div>
-          <span className="p2p-legend">{t('fieldMethods')}</span>
+        <div className="lt-stack-tight">
+          <span className="lt-label">{t('fieldMethods')}</span>
           {methods.resource.status === 'loading' ? <p className="lt-muted">{t('methodsLoading')}</p> : null}
           {methods.resource.status === 'failed' ? <PayFailure result={methods.resource.failure} retry={methods.reload} /> : null}
           {methods.resource.status === 'ready' && methods.resource.data.filter((method) => method.enabled).length === 0 ? (
             <p className="lt-muted">{t('methodsNone')}</p>
           ) : null}
           {methods.resource.status === 'ready' ? (
-            <div className="p2p-check-list">
+            <div className="lt-stack-tight">
               {methods.resource.data
                 .filter((method) => method.enabled || values.methods.includes(method.methodId))
                 .map((method) => (
-                  <label key={`${method.methodId}:${method.country}`}>
-                    <input
-                      type="checkbox"
-                      checked={values.methods.includes(method.methodId)}
-                      onChange={(event) =>
-                        set(
-                          'methods',
-                          event.target.checked
-                            ? [...values.methods, method.methodId]
-                            : values.methods.filter((item) => item !== method.methodId),
-                        )
-                      }
-                    />
+                  <Checkbox
+                    key={`${method.methodId}:${method.country}`}
+                    checked={values.methods.includes(method.methodId)}
+                    onCheckedChange={(checked) =>
+                      set(
+                        'methods',
+                        checked ? [...values.methods, method.methodId] : values.methods.filter((item) => item !== method.methodId),
+                      )
+                    }
+                  >
                     <span lang="und">{method.label}</span>
-                  </label>
+                  </Checkbox>
                 ))}
             </div>
           ) : null}
           {choseNonInstant ? (
-            <label className="p2p-check-list" data-testid="offer-non-instant-consent">
-              <input
-                type="checkbox"
+            <div className="lt-stack-tight" data-testid="offer-non-instant-consent">
+              <Checkbox
                 checked={values.acceptsNonInstant}
-                // The consent is given at post; an edit keeps what the ad was posted with.
                 disabled={mode === 'edit'}
-                onChange={(event) => set('acceptsNonInstant', event.target.checked)}
-              />
-              <span>{settlementCopy.t('consentLabel')}</span>
-            </label>
+                onCheckedChange={(checked) => set('acceptsNonInstant', checked)}
+              >
+                {settlementCopy.t('consentLabel')}
+              </Checkbox>
+            </div>
           ) : null}
-          {shown('methods') ? <small className="error-text">{shown('methods')}</small> : null}
+          {shown('methods') ? <small className="lt-error">{shown('methods')}</small> : null}
         </div>
-        <label className="lt-field">
-          <span>{t('fieldTerms')}</span>
-          <textarea
-            value={values.terms}
-            maxLength={4100}
-            onChange={(event) => set('terms', event.target.value)}
-            aria-invalid={Boolean(shown('terms'))}
-          />
-          {shown('terms') ? <small className="error-text">{shown('terms')}</small> : null}
-        </label>
+        <TextArea
+          label={t('fieldTerms')}
+          value={values.terms}
+          maxLength={4100}
+          onChange={(value) => set('terms', value)}
+          aria-invalid={Boolean(shown('terms'))}
+          hint={shown('terms')}
+        />
+        {mode === 'create' ? <RequirementFields values={values} onChange={(key, value) => set(key, value as never)} /> : null}
       </fieldset>
       {mode === 'edit' ? (
         <PayDetails

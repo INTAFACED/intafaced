@@ -1,15 +1,10 @@
-/**
- * The shared screen kit, one section per part, in every state. Mounted by Gallery.tsx.
- * `?only=table` (or input, page, figures) shows one section, which is how the screenshot script
- * takes one picture per part. All figures are TEST DATA.
- */
 import * as React from 'react';
 import { FiguresSection } from './sections/FiguresSection.js';
 import { InputSection } from './sections/InputSection.js';
 import { PageSection } from './sections/PageSection.js';
 import { TableSection } from './sections/TableSection.js';
 
-export const KIT_SECTIONS = [
+const KIT_SECTIONS = [
   { id: 'table', label: 'Table', Component: TableSection },
   { id: 'input', label: 'Input and Field', Component: InputSection },
   { id: 'page', label: 'Page and EmptyState', Component: PageSection },

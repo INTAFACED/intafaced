@@ -1,17 +1,10 @@
-/**
- * Help-article authoring on the desk (SP-kb-01, SP-kb-02): what a founder can send, checked before the network.
- *
- * A draft is typed text saved from the newest revision read. Submit, approve, send back and publish each name one draft
- * revision. The strict reader below turns anything that is not exactly a known shape into null, so nothing malformed is
- * sent. Browser safe.
- */
 import type { SupportKbDraft, SupportKbHistory, SupportKbLibrary, SupportKbTemplate } from '@intafaced/contracts';
 
 export const KB_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const KB_LANGUAGE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/;
-export const KB_TITLE_MAX = 200;
-export const KB_BODY_MAX = 20_000;
-export const KB_REASON_MAX = 500;
+const KB_LANGUAGE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/;
+const KB_TITLE_MAX = 200;
+const KB_BODY_MAX = 20_000;
+const KB_REASON_MAX = 500;
 
 export type KbAuthoringRequest =
   | {
@@ -42,7 +35,6 @@ const isCount = (v: unknown, min: number): v is number => typeof v === 'number' 
 const keysAre = (raw: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(raw).every((k) => keys.includes(k)) && keys.every((k) => k in raw);
 
-/** Labels typed in one field, separated by commas: trimmed, blanks dropped, at most 20. */
 export function labelsFrom(value: string): string[] {
   return value
     .split(',')
@@ -105,25 +97,20 @@ export function readKbAuthoringRequest(raw: Record<string, unknown>): KbAuthorin
   }
 }
 
-/** What the editor reads: each part svc-support's own answer, or the reason it is missing. */
 export type KbPart<T> = { readonly kind: 'ok'; readonly data: T } | { readonly kind: 'failed'; readonly why: string };
 
 export interface KbAuthoringView {
   readonly asOf: string;
   readonly library: KbPart<SupportKbLibrary>;
   readonly templates: KbPart<SupportKbTemplate[]>;
-  /** Only when an article id was asked for. */
   readonly history: KbPart<SupportKbHistory> | null;
-  /** The newest draft of that article, when its newest version is a draft. */
   readonly draft: KbPart<SupportKbDraft> | null;
 }
 
-/** The revision a new draft is saved from: the newest version of the article, 0 for an article with none. */
 export function baseRevisionOf(history: SupportKbHistory | null): number {
   return history?.versions.reduce((max, v) => Math.max(max, v.revision), 0) ?? 0;
 }
 
-/** The paragraphs a reader will see, exactly as typed: the preview never renders markup. */
 export function previewParagraphs(body: string): string[] {
   return body
     .split(/\n\s*\n/)

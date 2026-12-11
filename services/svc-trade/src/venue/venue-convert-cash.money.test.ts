@@ -15,12 +15,6 @@ import { MemoryConvertQuoteStore, VenueConverts, cashLegKey, presentConversion, 
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-/**
- * J-cex-spot-11 #11: a cash currency converts to a coin as two linked legs shown as one record, where the partner offers
- * the cash leg; otherwise it is refused by name. The partner (svc-bank) is a fake port that pays the coin into the TEST venue
- * once per key, as the TEST partner does. Money invariants: one accepted quote is one cash leg and one venue order however
- * often it is accepted; a price past its window takes nothing; the venue order never spends more coin than the leg paid.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
 const principal = {
@@ -61,7 +55,6 @@ async function sign(prepared: PreparedVenueAction) {
   return { digest: prepared.digest, signature, signedBy: owner };
 }
 
-/** The partner as svc-bank answers for it: 100 TEST EUR held, 1.08 USDC a euro, paid into the venue once per key. */
 function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number; unreadable?: boolean } = {}) {
   const legs = new Map<string, BankCashLeg>();
   const asked: string[] = [];
@@ -78,7 +71,6 @@ function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number
     async carry(forwarded, ask) {
       expect(forwarded).toEqual(FWD);
       asked.push(ask.legKey);
-      // A request lost before the partner recorded it: nothing moved and nothing is held under the key.
       if (drop > 0) {
         drop -= 1;
         return { state: 'unknown' };
@@ -130,6 +122,7 @@ function desk(cashLeg: CashLegPort, opts: { now?: () => Date } = {}) {
     stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
     builder: { address: '0x00000000000000000000000000000000000000c1', feeBps: a('1') },
     slippageCapBps: 50,
+    closeSlippageBps: 1000,
     spreadLimitBps: 100,
     now,
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
@@ -162,10 +155,8 @@ describe('venue Convert: cash through a coin (#11)', () => {
     const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('20'), quoteKey: nextKey() });
     expect(q.cashLeg).toMatchObject({ asset: 'EUR', coin: 'USDC', coinSpend: a('21.6'), acceptedAt: null });
     expect(q).toMatchObject({ from: 'EUR', to: 'BTC', spend: a('20'), side: 'buy' });
-    // The venue order never spends more coin than the cash leg pays.
     expect(mul(q.size, q.limitPrice, 'ceil')).toBeLessThanOrEqual(a('21.6'));
     expect(presentConvertQuote(q).cashLeg).toMatchObject({ cash: 'EUR', coin: 'USDC', coinSpend: '21.6' });
-    // A quote holds nothing: the partner was not asked to carry anything.
     expect(p.asked).toEqual([]);
     const before = await usdc();
 
@@ -202,7 +193,6 @@ describe('venue Convert: cash through a coin (#11)', () => {
     await expect(converts.accept(door, principal, { owner, quoteId: q.quoteId })).rejects.toMatchObject({
       code: 'trade.convert_cash_leg_unknown',
     });
-    // Listed already, as one record with its cash leg, before its venue order is signed.
     const listed = (await converts.history(door, principal, owner)).conversions.filter((c) => c.quoteId === q.quoteId);
     expect(listed).toHaveLength(1);
     expect(listed[0]!.venueLeg).toBeNull();
@@ -226,7 +216,6 @@ describe('venue Convert: cash through a coin (#11)', () => {
     const late = converts.accept(door, principal, input);
     await expect(late).rejects.toMatchObject({ code: 'trade.convert_quote_expired' });
     await expect(late).rejects.toThrow(/cash leg was carried: 10 EUR became 10\.8 USDC/);
-    // Read back, not carried: the partner was asked to carry once, inside the window.
     expect(p.asked).toEqual([cashLegKey(owner, q.quoteId)]);
     expect(p.legs.size).toBe(1);
     expect(p.held()).toBe(a('90'));

@@ -1,8 +1,12 @@
 import { CounterpartyLink, p2pReturn } from './p2p-return';
 import { SellerReminder } from './p2p-remind';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useFocusOn } from '../../shared/focus-on';
+import { useJournalRestore } from '../../shared/journal-restore';
+import { useLifetime } from '../../shared/lifetime';
+import { keyOf } from '../../shared/object-key';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../shared/money';
 import { type PersonalPayApi } from './pay-api';
@@ -10,27 +14,20 @@ import { id, type Trade } from './schemas';
 import { payCopy, PayCopy, payRefusal } from './copy';
 import { orderCopy } from './p2p-order-copy';
 import { OrderRefund } from './p2p-cancel';
-import { PayAmount, PayDetails, PayFailure, PayState, PayTime } from './components';
+import { PayAmount, PayDetails, PayFailure, PayState, PayTime } from './volt/parts';
 import { shareCopy } from './personal/p2p-share-copy';
 import { TradeStatus } from './personal/P2PDepth';
 import { OrderSettlement } from './personal/Settlement';
 import { percentOf } from './portal/payments/payment-model';
 import { ContactActions } from './personal/ContactActions';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
-import './p2p-order.css';
 
-/** The other side of the order by their handle (J-p2p-02 #2), never their account id. */
 function OrderCounterparty({ pay, userId }: { pay: PersonalPayApi; userId: string }) {
   const reputation = useResource((signal) => pay.reputation(userId, signal), `pay:reputation:${userId}`);
   return <CounterpartyName resource={reputation.resource} />;
 }
 
-/**
- * What a released order came to, from the order record alone. "Released" is the recorded decision; the ledger pays out
- * after it, so nothing is called received until the record carries the settlement time. The order read carries the fee
- * frozen at take and, once released, the buyer's share after it; a record without them says the fee is not on it.
- */
-export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
+function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
   const { t } = orderCopy.useCopy();
   const fiat = `${displayAmount(trade.fiatAmount)} ${trade.fiatCurrency}`;
   const quantity = { amount: displayAmount(trade.amount), asset: trade.asset };
@@ -48,7 +45,6 @@ export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }
               ? [
                   [t('youSent'), t('sentValue', quantity)],
                   [t('youReceivedExternal'), fiat],
-                  // J-p2p-02 #6: the fee this release took, at the rate frozen at take, off the released amount.
                   ...(trade.fee && trade.feeBps !== undefined
                     ? ([
                         [
@@ -105,31 +101,21 @@ export function P2POrder({
   const [recovery, setRecovery] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [arrival, setArrival] = useState(0);
-  const mounted = useRef(true),
-    heading = useRef<HTMLHeadingElement>(null),
-    attempt = useRef<object | null>(null);
-  const locked = Boolean(pay.guard.status(key));
-  useLayoutEffect(() => {
-    mounted.current = true;
-    void pay.guard.restore(key).then(() => {
-      if (mounted.current) notify((value) => value + 1);
-    });
-    return () => {
-      mounted.current = false;
+  const attempt = useRef<object | null>(null);
+  const mounted = useLifetime(
+    () => {
       attempt.current = null;
-    };
-  }, [pay, key]);
-  useLayoutEffect(() => {
-    if (!arrival || !locked || document.querySelector('[role="dialog"]')) return;
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'start' });
-  }, [arrival]);
+    },
+    `${keyOf(pay)}:${key}`,
+  );
+  const locked = Boolean(pay.guard.status(key));
+  useJournalRestore(pay.guard, key);
+  const heading = useFocusOn<HTMLHeadingElement>(arrival, { unlessDialog: true });
   const outcome = (result: Outcome) => {
     if (!mounted.current || (!result.ok && result.reason === 'aborted')) return;
     setActionResult(result);
     notify((value) => value + 1);
     if (pay.guard.status(key)) setArrival((value) => value + 1);
-    // A readback can retire stale facts, but cannot settle the original.
     query.reload();
   };
   async function checkOriginal() {
@@ -166,13 +152,13 @@ export function P2POrder({
     if (result.ok) query.reload();
   }
   return (
-    <div className="p2p-order" lang={languageFor('seller')} dir={directionFor('seller')}>
+    <div className="lt-stack" lang={languageFor('seller')} dir={directionFor('seller')}>
       {locked && (
-        <section className="p2p-original" aria-labelledby="p2p-original-heading">
+        <section className="lt-panel lt-stack" aria-labelledby="p2p-original-heading">
           <h2 id="p2p-original-heading" ref={heading} tabIndex={-1}>
             <Copy k="original" />
           </h2>
-          <p className="p2p-order-reference" lang="zxx" dir="ltr">
+          <p className="lt-wrap" lang="zxx" dir="ltr">
             {reference}
           </p>
           <p className="lt-muted">
@@ -182,7 +168,7 @@ export function P2POrder({
             <PayCopy k={busy ? 'waitingForConfirmation' : 'checkOriginalOrderAction'} />
           </Button>
           {actionResult && !actionResult.ok && (
-            <details className="p2p-outcome-details">
+            <details className="lt-stack">
               <summary>
                 <PayCopy k="orderStatus" />
               </summary>
@@ -193,7 +179,7 @@ export function P2POrder({
       )}
       {recovery &&
         (recovery.ok ? (
-          <section className="p2p-original-result" role="status">
+          <section className="lt-panel lt-stack" role="status">
             <h2>
               <Copy k="checked" />
             </h2>
@@ -217,10 +203,10 @@ export function P2POrder({
           const seller = trade.sellerId === userId;
           const held = ['escrowed', 'fiat_sent', 'disputed'].includes(trade.status);
           return (
-            <div className="p2p-order-columns">
-              <div className="p2p-order-core">
-                <header data-testid="p2p-order-identity" className="p2p-order-identity">
-                  <div className="p2p-order-role">
+            <div className="lt-grid lt-grid-main-side">
+              <div className="lt-col-main lt-stack">
+                <header data-testid="p2p-order-identity" className="lt-stack lt-stack-tight">
+                  <div className="lt-row lt-row-between">
                     <strong>
                       <Copy k={seller ? 'seller' : 'buyer'} />
                     </strong>
@@ -228,7 +214,7 @@ export function P2POrder({
                       <PayCopy k="refreshStatus" />
                     </Button>
                   </div>
-                  <p className="p2p-order-reference" lang="zxx" dir="ltr">
+                  <p className="lt-wrap" lang="zxx" dir="ltr">
                     {trade.id}
                   </p>
                   <p className="lt-muted">
@@ -240,14 +226,14 @@ export function P2POrder({
                     </p>
                   ) : null}
                 </header>
-                <div data-testid="p2p-order-quantities" className="p2p-order-quantities">
-                  <div>
+                <div data-testid="p2p-order-quantities" className="lt-figures" data-count={2}>
+                  <div className="lt-figure-cell">
                     <p className="lt-muted">
                       <Copy k={held ? 'escrow' : 'quantity'} />
                     </p>
                     <PayAmount value={trade.amount} unit={trade.asset} label={t(held ? 'escrow' : 'quantity')} />
                   </div>
-                  <div>
+                  <div className="lt-figure-cell">
                     <p className="lt-muted">
                       <Copy k="payment" />
                     </p>
@@ -266,7 +252,7 @@ export function P2POrder({
                     <Copy k="escrowHeld" /> <PayAmount value={trade.escrowHeld} unit={trade.asset} label={t('escrowHeld')} />
                   </p>
                 ) : null}
-                <p className="muted p2p-order-instruction">
+                <p className="lt-muted">
                   <Copy
                     k={
                       seller && trade.status === 'fiat_sent'
@@ -287,8 +273,8 @@ export function P2POrder({
                 </p>
                 {renderActions(trade, query.reload, locked, outcome)}
               </div>
-              <div className="p2p-order-secondary">
-                <details className="p2p-order-facts">
+              <div className="lt-col-side lt-stack">
+                <details className="lt-stack" data-testid="p2p-order-facts">
                   <summary>
                     <Copy k="details" />
                   </summary>

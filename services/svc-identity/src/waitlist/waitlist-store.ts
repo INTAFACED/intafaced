@@ -1,14 +1,3 @@
-/**
- * Durable waitlist + referral queue (drop 0 tease).
- *
- * Email capture, join order, the referral rank and released waves. No IFC, no token rewards, no ledger.
- * Distinct from `referral_edges` (account affiliate tree).
- *
- * Rank (RC-campaigns-03) is computed on read from the stored `referred_count` and join order, among the entries still
- * waiting, so a referral moves its referrer up at once and no job can drift. A wave releases the top N waiting entries:
- * one release row per entry, written with the wave row in one transaction.
- */
-
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
@@ -25,22 +14,10 @@ export type WaitlistEntry = {
 
 export type WaitlistEnrollResult = {
   readonly entry: WaitlistEntry;
-  /**
-   * false = this email was already on the list. Position does not move.
-   * A referral may still be attached on that call when the row had none.
-   */
   readonly created: boolean;
 };
 
-/**
- * What a repeat enroll does with a referral code.
- *
- * Returning the existing row and ignoring the code is a silent queue: the
- * caller thinks the code was accepted. Own-code is not an attribution (the
- * row already is that code). A different code on a row that already has one
- * refuses. A code on a row that has none attaches once.
- */
-export function lateReferralDecision(
+function lateReferralDecision(
   existing: { readonly referralCode: string; readonly referredBy: string | null },
   referredBy: string | null,
 ):
@@ -60,7 +37,6 @@ export function lateReferralDecision(
   return { kind: 'attach' };
 }
 
-/** One released wave. `size` is the owner's wave size at release; `releasedCount` may be lower when fewer were waiting. */
 export type WaitlistWave = {
   readonly id: string;
   readonly waveNumber: number;
@@ -72,7 +48,6 @@ export type WaitlistWave = {
   readonly releasedAt: Date;
 };
 
-/** Where one entry stands: its rank among those still waiting (null once released) and the wave that released it. */
 export type WaitlistStanding = {
   readonly rank: number | null;
   readonly waiting: number;
@@ -87,13 +62,11 @@ export type WaveReleaseInput = {
   readonly approvedBy: string;
 };
 
-/** Queue order: more referrals first, ties by join order. */
-export function byRank(a: Pick<WaitlistEntry, 'referredCount' | 'position'>, b: Pick<WaitlistEntry, 'referredCount' | 'position'>): number {
+function byRank(a: Pick<WaitlistEntry, 'referredCount' | 'position'>, b: Pick<WaitlistEntry, 'referredCount' | 'position'>): number {
   return b.referredCount - a.referredCount || a.position - b.position;
 }
 
-/** The business key of one entry's release. */
-export const releaseKey = (waveNumber: number, entryId: string) => `wave:${waveNumber}:${entryId}`;
+const releaseKey = (waveNumber: number, entryId: string) => `wave:${waveNumber}:${entryId}`;
 
 export interface WaitlistStore {
   enroll(input: { email: string; referredBy?: string | null }): Promise<WaitlistEnrollResult>;
@@ -104,12 +77,6 @@ export interface WaitlistStore {
   standing(entry: WaitlistEntry): Promise<WaitlistStanding>;
   waitingCount(): Promise<number>;
   waves(): Promise<readonly WaitlistWave[]>;
-  /**
-   * Releases wave `waveNumber`: the top `size` waiting entries, once. The same wave number again returns the stored wave
-   * (`created: false`) and writes nothing. Refuses a number that is not the next one (`waitlist.wave_unknown`) and a
-   * queue with nobody waiting (`waitlist.wave_empty`). The caller has already spent the second person's approval; this
-   * call makes no other database call while it holds its connection and lock.
-   */
   releaseWave(input: WaveReleaseInput): Promise<{ wave: WaitlistWave; created: boolean }>;
 }
 
@@ -131,7 +98,7 @@ export class WaitlistStoreError extends Error {
 
 const CODE_RE = /^[a-f0-9]{12}$/;
 
-export function normalizeWaitlistEmail(raw: string): string {
+function normalizeWaitlistEmail(raw: string): string {
   const email = raw.trim().toLowerCase();
   if (!email || !email.includes('@') || email.length > 320) {
     throw new WaitlistStoreError('Waitlist email is invalid', 'waitlist.invalid');
@@ -139,7 +106,7 @@ export function normalizeWaitlistEmail(raw: string): string {
   return email;
 }
 
-export function normalizeReferralCode(raw: string): string {
+function normalizeReferralCode(raw: string): string {
   const code = raw.trim().toLowerCase();
   if (!CODE_RE.test(code)) {
     throw new WaitlistStoreError('Referral code is invalid', 'waitlist.invalid');
@@ -147,7 +114,7 @@ export function normalizeReferralCode(raw: string): string {
   return code;
 }
 
-export function newReferralCode(): string {
+function newReferralCode(): string {
   return randomBytes(6).toString('hex');
 }
 
@@ -171,7 +138,6 @@ function toEntry(row: {
   };
 }
 
-/** In-memory store for unit / router tests. */
 export class MemoryWaitlistStore implements WaitlistStore {
   private readonly byEmail = new Map<string, WaitlistEntry>();
   private readonly byCode = new Map<string, WaitlistEntry>();
@@ -220,7 +186,6 @@ export class MemoryWaitlistStore implements WaitlistStore {
     return { entry, created: true };
   }
 
-  /** Repeat enroll. A new code on an unattributed row attaches once. */
   private attachIfOpen(existing: WaitlistEntry, referredBy: string | null): WaitlistEnrollResult {
     const decision = lateReferralDecision(existing, referredBy);
     if (decision.kind === 'return') return { entry: existing, created: false };
@@ -409,7 +374,6 @@ export class SqlWaitlistStore implements WaitlistStore {
             LIMIT 1
           `;
           if (raced[0]) return settleExisting(raced[0]);
-          // Unique on referral_code — retry a new code.
         }
       }
       if (!inserted) throw new WaitlistStoreError('Could not allocate a referral code', 'waitlist.invalid');
@@ -509,8 +473,6 @@ export class SqlWaitlistStore implements WaitlistStore {
     return transaction(
       this.sql,
       async (tx) => {
-        // One release at a time, so two operators pressing at once cannot both pick the same top N. Read committed, so
-        // the second one, once it holds the lock, sees the wave the first one wrote and returns it.
         await tx`SELECT pg_advisory_xact_lock(hashtext('identity.waitlist_waves'))`;
         const existing = await tx<WaveRow[]>`
           SELECT id, wave_number, size, released_count, flag_key, released_by, approved_by, released_at
@@ -520,7 +482,6 @@ export class SqlWaitlistStore implements WaitlistStore {
         const last = await tx<Array<{ n: number }>>`SELECT coalesce(max(wave_number), 0)::int AS n FROM waitlist_waves`;
         const next = (last[0]?.n ?? 0) + 1;
         if (input.waveNumber !== next) throw new WaitlistStoreError(`The next wave is ${next}`, 'waitlist.wave_unknown');
-        // One snapshot decides the wave: a referral that commits after this read counts toward the next wave.
         const picks = await tx<Array<{ id: string }>>`
           SELECT e.id FROM waitlist_entries e
           WHERE NOT EXISTS (SELECT 1 FROM waitlist_releases r WHERE r.entry_id = e.id)

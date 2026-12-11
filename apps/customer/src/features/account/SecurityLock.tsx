@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { securityLockCopy as copy } from './security-lock-copy';
 import { lockStage, securityLockRefusal, unlockStepUp, type SecurityLockRefusal } from './security-lock';
@@ -14,14 +14,10 @@ import {
   IDENTITY_SECURITY_LOCK_SET,
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 } from '@intafaced/contracts/identity-security-lock-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'lock' | 'unlock';
 
-/**
- * The security lock card in Security (W-withdraw-09): the lock's state, turn it on at once, ask to unlock with a fresh
- * 6-digit code or a passkey, and keep it locked while an unlock waits. The end time is identity's, fixed when the unlock
- * was asked for; nothing here can bring it closer.
- */
 export function SecurityLock() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -31,14 +27,8 @@ export function SecurityLock() {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidOtp' | SecurityLockRefusal | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_SECURITY_LOCK_READ, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),
@@ -60,7 +50,6 @@ export function SecurityLock() {
     return true;
   }
 
-  /** Turns the lock on, or keeps it on and withdraws a waiting unlock. No confirmation of who you are: it only stops things. */
   async function lock(keep: boolean) {
     if (busy) return;
     setBusy(true);

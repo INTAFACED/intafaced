@@ -24,17 +24,10 @@ import { strategyPageCopy } from './strategy-page-copy';
 import { Button } from '@intafaced/ui/lit';
 import { CheckField, ReadingTemplate } from '@intafaced/ui/lit/templates';
 
-/** How many of this strategy's recent runs the page reads. A page size, not a product limit. */
 const RUN_PAGE = 20;
 
-/** An ISO instant as its UTC minute, "2026-10-23 03:40". */
 const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/**
- * One saved strategy's page (AL-editor-01): every version with the note written when it was saved and its source,
- * read only; two versions compared line by line; and the account's recent runs of it, each with the code it ran. On the
- * reading template.
- */
 export function StrategyPage({ strategyId, paper }: { strategyId: string; paper: boolean }) {
   const api = useApi();
   const { t } = strategyPageCopy.useCopy();
@@ -136,7 +129,6 @@ function StrategyVersions({ strategy }: { strategy: QuantStrategyDetail }) {
   );
 }
 
-/** A version's source, read only: an older version is never edited in place; Studio saves a new version instead. */
 function VersionSource({ version }: { version: QuantStrategyVersion }) {
   const { t } = strategyPageCopy.useCopy();
   return (
@@ -175,7 +167,6 @@ function DiffParts({ diff }: { diff: QuantVersionDiff }) {
     ['sourcePart', diff.source],
   ] as const;
   const changed = parts.filter(([, lines]) => lines.some((line) => line.op !== 'same'));
-  // The source is built from the blocks and rules, so when they show the change its line diff only repeats it.
   const fold = changed.some(([part]) => part !== 'sourcePart');
   return (
     <>
@@ -206,7 +197,6 @@ function DiffParts({ diff }: { diff: QuantVersionDiff }) {
   );
 }
 
-/** The account's recent runs of this strategy, each with the version it ran and that version's code. */
 function RunsOfStrategy({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = strategyPageCopy.useCopy();

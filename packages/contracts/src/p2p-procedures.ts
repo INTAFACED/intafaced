@@ -5,15 +5,6 @@ import { defineProcedure, NO_INPUT, type ProcedureRecord, type Refusals, type Re
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { unsignedAmountSchema } from './wire-amount.js';
 
-/**
- * svc-p2p's calls that are mounted from records, one record per call. The service mounts each from here
- * (`mountRecords`), so its path, guard, input, output and named refusals are this file, not its router. The rest of
- * svc-p2p's calls move here area by area, each with every caller, so no call has two ways at once.
- *
- * Calls guarded `merchantApi` also refuse an API key whose account is not an approved merchant (FORBIDDEN, no code):
- * standing is a live fact the service reads on each call, so the record names only the scope.
- */
-
 const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'p2p:read', module: 'p2p' } as const;
 const WRITE = { caller: 'scope', scope: 'p2p:write', module: 'p2p' } as const;
@@ -22,13 +13,8 @@ const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals =
 
 const PEER = '22222222-2222-4222-8222-222222222222';
 
-/** Amounts on the wire: unsigned decimal strings with at most 18 decimals. */
 const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18dp');
 
-/**
- * Health, a dispute and the backlog never probe a human moderator: named moderators are `configured` and unprobed,
- * none is `absent`.
- */
 export const P2P_MODERATION = z.discriminatedUnion('status', [
   z.object({ status: z.literal('absent'), code: z.literal('p2p.moderation_unreachable') }),
   z.object({ status: z.literal('configured'), code: z.literal('p2p.moderation_unprobed') }),
@@ -45,21 +31,16 @@ export const P2P_HEALTH = defineProcedure({
   output: z.object({
     ok: z.boolean(),
     service: z.literal('svc-p2p'),
-    /** True when `P2P_MODERATOR_USER_IDS` names at least one person. Config, not a live probe. */
     moderationConfigured: z.boolean(),
     moderation: P2P_MODERATION,
-    /** False until an offer ceiling is set: the merchant badge buys no higher limit while none is. */
     offerLimitsConfigured: z.boolean(),
     offerLimitsPosture: z.enum(['unset', 'unlimited', 'configured']),
-    /** Always false until the owner's key service seals instruments. */
     instrumentKmsConfigured: z.literal(false),
-    /** `local-test` is a test seal, not a configured key service. */
     instrumentKeyProvider: z.enum(['none', 'local-test']),
   }),
   samples: [{ verdict: 'accept' }],
 });
 
-/** The enabled fiat currencies, from configuration: svc-p2p holds no currency table. */
 export const P2P_FIAT_LIST = defineProcedure({
   ...base,
   name: 'p2p.fiat.list',
@@ -72,7 +53,6 @@ export const P2P_FIAT_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The published house fee, charged once on release off the released amount. Signed-out callers read it too. */
 export const P2P_FEES_SCHEDULE = defineProcedure({
   ...base,
   name: 'p2p.fees.schedule',
@@ -88,7 +68,6 @@ export const P2P_FEES_SCHEDULE = defineProcedure({
 export const P2P_ELIGIBILITY_CHECK_IDS = ['verification', 'contact', 'jurisdiction', 'deposit'] as const;
 export const P2P_ELIGIBILITY_STATES = ['met', 'not_met', 'unknown'] as const;
 
-/** Each check before a take, in the service's order. `fix` is an app path, or null. */
 export const P2P_ACCESS_ELIGIBILITY = defineProcedure({
   ...base,
   name: 'p2p.access.eligibility',
@@ -115,10 +94,6 @@ export const P2P_ACCESS_ELIGIBILITY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * How many of the caller's cancels count now, out of how many pause buying, when the earliest stops counting, and
- * until when buying is paused. A blank limit refuses `p2p.config_unset`. guard: merchantApi.
- */
 export const P2P_ACCESS_LIMITS = defineProcedure({
   ...base,
   name: 'p2p.access.limits',
@@ -139,7 +114,6 @@ export const P2P_ACCESS_LIMITS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's own verification cap, in the table's one fiat. Neither invents a number. guard: merchantApi. */
 export const P2P_LIMITS_VERIFICATION = defineProcedure({
   ...base,
   name: 'p2p.limits.verification',
@@ -167,10 +141,6 @@ export const P2P_LIMITS_VERIFICATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Unpublished refuses `p2p.security_change_lock_unset`; published refuses `p2p.security_change_lock_unwired`, because
- * the change time is not on this principal. There is no `locked: false`. guard: merchantApi.
- */
 export const P2P_LIMITS_SECURITY_CHANGE = defineProcedure({
   ...base,
   name: 'p2p.limits.securityChange',
@@ -187,9 +157,7 @@ export const P2P_LIMITS_SECURITY_CHANGE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The account ids the caller follows and blocks: every contacts call answers with both whole lists. */
 const contactsOutput = z.object({ following: z.array(z.string()), blocking: z.array(z.string()) });
-/** `idempotencyKey` makes a repeat of the same change harmless. */
 const contactChange = z.object({ peerId: z.string().guid(), idempotencyKey: z.string().min(8).max(128) });
 const contactRefusals = refuse({
   'p2p.contact_self': 'FORBIDDEN',
@@ -204,7 +172,6 @@ const contactSamples = [
   { verdict: 'refuse', input: {} },
 ] as const;
 
-/** guard: merchantApi. */
 export const P2P_CONTACTS_LIST = defineProcedure({
   ...base,
   name: 'p2p.contacts.list',
@@ -217,7 +184,6 @@ export const P2P_CONTACTS_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** guard: merchantApi. */
 export const P2P_CONTACTS_FOLLOW = defineProcedure({
   ...base,
   name: 'p2p.contacts.follow',
@@ -230,7 +196,6 @@ export const P2P_CONTACTS_FOLLOW = defineProcedure({
   samples: contactSamples,
 });
 
-/** guard: merchantApi. */
 export const P2P_CONTACTS_UNFOLLOW = defineProcedure({
   ...base,
   name: 'p2p.contacts.unfollow',
@@ -243,7 +208,6 @@ export const P2P_CONTACTS_UNFOLLOW = defineProcedure({
   samples: contactSamples,
 });
 
-/** Blocking someone with an open order between you refuses `p2p.block_open_order`. guard: merchantApi. */
 export const P2P_CONTACTS_BLOCK = defineProcedure({
   ...base,
   name: 'p2p.contacts.block',
@@ -256,7 +220,6 @@ export const P2P_CONTACTS_BLOCK = defineProcedure({
   samples: contactSamples,
 });
 
-/** guard: merchantApi. */
 export const P2P_CONTACTS_UNBLOCK = defineProcedure({
   ...base,
   name: 'p2p.contacts.unblock',
@@ -271,10 +234,8 @@ export const P2P_CONTACTS_UNBLOCK = defineProcedure({
 
 const TRADE = '44444444-4444-4444-8444-444444444444';
 const tradeId = z.object({ tradeId: z.string().guid() });
-/** A trade the caller is not a party to reads as missing, so a probe cannot tell the two apart. */
 const TRADE_NOT_FOUND = { 'p2p.trade_not_found': 'NOT_FOUND' } as const;
 
-/** One message in a trade chat, oldest first. `clientId` is the sender's idempotency key. */
 const chatMessage = z.object({
   id: z.string().guid(),
   tradeId: z.string().guid(),
@@ -284,11 +245,6 @@ const chatMessage = z.object({
   createdAt: z.string(),
 });
 
-/**
- * A page of one trade's chat after `cursor`. A page that ends the thread marks it read for the caller. A blank page
- * size refuses `p2p.chat_list_limit_unset`. The parties read it, and a moderator while a dispute is open. guard:
- * merchantApi.
- */
 export const P2P_CHAT_MESSAGES_LIST = defineProcedure({
   ...base,
   name: 'p2p.chat.messages.list',
@@ -309,19 +265,9 @@ export const P2P_CHAT_MESSAGES_LIST = defineProcedure({
   ],
 });
 
-/**
- * Any attachment a caller may send: an object, a list of plain values or objects, or a plain value. All of them refuse
- * `p2p.chat_attachment_unwired`, because no object store is wired; the shape is named only so the record exports.
- */
 const plain = [z.string(), z.number(), z.boolean(), z.null()] as const;
 const attachmentShape = z.union([z.object({}), z.array(z.union([z.object({}), ...plain])), ...plain]);
 
-/**
- * Sends one message. The same `clientId` from the same sender stores it once (`created: false` the second time). It
- * needs `p2p:write`, except a moderator's on a trade whose dispute is open (FORBIDDEN, no code). No object store is
- * wired, so any attachment refuses before a row is written. `notify` says whether the other side was told. guard:
- * merchantApi.
- */
 export const P2P_CHAT_MESSAGES_SEND = defineProcedure({
   ...base,
   name: 'p2p.chat.messages.send',
@@ -356,7 +302,6 @@ export const P2P_CHAT_MESSAGES_SEND = defineProcedure({
   ],
 });
 
-/** Messages from the other side the caller has not read, for one trade. guard: merchantApi. */
 export const P2P_CHAT_UNREAD = defineProcedure({
   ...base,
   name: 'p2p.chat.unread',
@@ -372,10 +317,6 @@ export const P2P_CHAT_UNREAD = defineProcedure({
   ],
 });
 
-/**
- * One good or bad review per party of a released trade. Someone who is neither its author nor its subject reads no
- * trade id, author or hide reason (`reviews.list`).
- */
 export const P2P_REVIEW = z.object({
   id: z.string().guid(),
   tradeId: z.string().guid().nullable(),
@@ -393,7 +334,6 @@ export const P2P_REVIEW = z.object({
 });
 const reviewText = z.string().max(2000);
 
-/** A second leave returns the first, unchanged. A bad review needs an explanation. guard: merchantApi. */
 export const P2P_REVIEWS_LEAVE = defineProcedure({
   ...base,
   name: 'p2p.reviews.leave',
@@ -420,10 +360,6 @@ export const P2P_REVIEWS_LEAVE = defineProcedure({
   ],
 });
 
-/**
- * Rewrites one's own review inside the owner's edit window: a blank window refuses `p2p.config_unset`; one with a reply
- * or a hide, or past the window, refuses `p2p.review_not_eligible`. guard: merchantApi.
- */
 export const P2P_REVIEWS_EDIT = defineProcedure({
   ...base,
   name: 'p2p.reviews.edit',
@@ -448,7 +384,6 @@ export const P2P_REVIEWS_EDIT = defineProcedure({
   ],
 });
 
-/** One reply from the person a review is about. guard: merchantApi. */
 export const P2P_REVIEWS_REPLY = defineProcedure({
   ...base,
   name: 'p2p.reviews.reply',
@@ -464,10 +399,6 @@ export const P2P_REVIEWS_REPLY = defineProcedure({
   ],
 });
 
-/**
- * Reviews about one person, newest first. A blocked pair reads neither the reviews nor the card (`p2p.blocked`). The
- * page size is never invented: a missing one refuses `p2p.review_list_limit_unset`. guard: merchantApi.
- */
 export const P2P_REVIEWS_LIST = defineProcedure({
   ...base,
   name: 'p2p.reviews.list',
@@ -492,7 +423,6 @@ export const P2P_REVIEWS_LIST = defineProcedure({
   ],
 });
 
-/** The order page's review panel: the caller's own review of this trade and the visible one about them. guard: merchantApi. */
 export const P2P_REVIEWS_FOR_TRADE = defineProcedure({
   ...base,
   name: 'p2p.reviews.forTrade',
@@ -508,7 +438,6 @@ export const P2P_REVIEWS_FOR_TRADE = defineProcedure({
   ],
 });
 
-/** A moderator hides a review, and the audit row commits with the hide. A person rules, never a key. guard: merchantApi. */
 export const P2P_REVIEWS_MODERATE = defineProcedure({
   ...base,
   name: 'p2p.reviews.moderate',
@@ -530,7 +459,6 @@ export const P2P_REVIEWS_MODERATE = defineProcedure({
   ],
 });
 
-/** A person's one completion appeal: one escrowed order that ended cancelled or disputed, decided once by support. */
 export const P2P_COMPLETION_APPEAL = z.object({
   id: z.string().guid(),
   userId: z.string(),
@@ -544,7 +472,6 @@ export const P2P_COMPLETION_APPEAL = z.object({
   decisionReason: z.string().nullable(),
 });
 
-/** The caller's one completion appeal, or null while it is still available. guard: merchantApi. */
 export const P2P_REPUTATION_MY_APPEAL = defineProcedure({
   ...base,
   name: 'p2p.reputation.myAppeal',
@@ -557,10 +484,6 @@ export const P2P_REPUTATION_MY_APPEAL = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Appeals one cancelled or disputed escrowed order, once ever. The same appeal sent again returns it; any other second
- * one refuses `p2p.appeal_used`. A blank review window refuses `p2p.config_unset`. guard: merchantApi.
- */
 export const P2P_REPUTATION_APPEAL = defineProcedure({
   ...base,
   name: 'p2p.reputation.appeal',
@@ -582,10 +505,6 @@ export const P2P_REPUTATION_APPEAL = defineProcedure({
   ],
 });
 
-/**
- * Support decides one submitted appeal, once, with MFA (UNAUTHORIZED `mfa.required` without it). The actor is the
- * principal, never the body, so the audit row names who decided. Nobody decides their own.
- */
 export const P2P_REPUTATION_DECIDE_APPEAL = defineProcedure({
   ...base,
   name: 'p2p.reputation.decideAppeal',
@@ -607,7 +526,6 @@ export const P2P_REPUTATION_DECIDE_APPEAL = defineProcedure({
 });
 
 const int4 = z.number().int().nonnegative().max(2147483647);
-/** The reputation card's counts as a caller holds them: Postgres integers, never negative, and a rate from 0 to 1. */
 const reputationCounts = z.object({
   tradesTotal: int4,
   completed: int4,
@@ -622,11 +540,6 @@ const percent = z
   .regex(/^\d{1,3}\.\d{2}$/)
   .nullable();
 
-/**
- * The numbers a counterparty sees before they trade with someone, the same ones that raise limits elsewhere. A blocked
- * pair reads no card (`p2p.blocked`); someone identity does not know and this service never traded with refuses
- * `p2p.user_not_found`. guard: merchantApi.
- */
 export const P2P_REPUTATION_GET = defineProcedure({
   ...base,
   name: 'p2p.reputation.get',
@@ -648,30 +561,19 @@ export const P2P_REPUTATION_GET = defineProcedure({
     completionRate: z.number(),
     avgReleaseSecs: z.number().int(),
     badges: z.array(z.string()),
-    /** Null when identity has not published a public profile to this service. */
     handle: z.string().nullable(),
-    /** ISO timestamp from identity. Null when that read is unwired or absent. */
     memberSince: z.string().nullable(),
     profile: z.object({
       status: z.enum(['unwired', 'found', 'absent']),
       code: z.enum(['p2p.public_profile_unwired', 'p2p.public_profile_found', 'p2p.public_profile_absent']),
     }),
-    /** Released trades this person was a party to in the last 30 days. */
     trades30d: z.number().int().nonnegative(),
-    /** Decimal-string percents ("95.24"); null when nothing is counted. What they count is `completionDefinition`. */
     completionRate30d: percent,
     completionRateTotal: percent,
     completionDefinition: z.object({ numerator: z.string(), denominator: z.string(), window30d: z.string(), noHistory: z.string() }),
-    /** Buyer side: average seconds from escrow lock to "marked paid". Null with no sample, never 0-as-fast. */
     avgPaySecs: z.number().int().nonnegative().nullable(),
-    /** Visible good and bad reviews about this person. Null when none is visible: a hidden review is not a zero. */
     rating: z.object({ good: z.number().int().nonnegative(), bad: z.number().int().nonnegative() }).nullable(),
-    /** Identity verification level only (no documents). Null when identity has not published it. */
     verification: z.object({ level: z.string().min(1) }).nullable(),
-    /**
-     * True only for an approved merchant: an application, a suspension and a withdrawal read false, because the badge
-     * is a claim to a stranger about to send money. Null when the programme is not enabled here.
-     */
     merchant: z.boolean().nullable(),
   }),
   accept: {
@@ -693,23 +595,14 @@ export const P2P_REPUTATION_GET = defineProcedure({
   ],
 });
 
-/** P-ads-merchant-08: how a merchant is on the board: always, never, or in their weekly windows. */
 export const PRESENCE_MODES = ['online', 'offline', 'scheduled'] as const;
-/** The most weekly windows one schedule holds. */
 export const MAX_PRESENCE_WINDOWS = 28;
-/** What an open order waits on: the buyer's payment, the seller's release, the other side, or a dispute. */
 export const TODO_KINDS = ['payment_required', 'release_required', 'counterparty_action', 'dispute_open'] as const;
-/** P-ads-merchant-12: the checks posting an ad in one fiat makes, and their states. */
-export const POSTING_CHECK_IDS = ['kyc_tier', 'completed_orders', 'completion_rate'] as const;
+export const POSTING_CHECK_IDS = ['kyc_tier', 'completed_orders', 'completion_rate', 'online_ads', 'jurisdiction'] as const;
 export const POSTING_CHECK_STATES = ['met', 'not_met', 'unknown'] as const;
-/** What compliance published for a fiat: thresholds, none at all, nothing yet, or a list that does not parse. */
 export const POSTING_POLICIES = ['thresholds', 'none', 'unset', 'invalid'] as const;
 const MERCHANT_STATUSES = ['applied', 'approved', 'rejected', 'suspended', 'withdrawn'] as const;
 
-/**
- * The merchant programme's calls. When the deployment has no programme wired, each call that reads standing refuses
- * PRECONDITION_FAILED with no code: not wired is not an empty programme.
- */
 const ADMIN = { caller: 'scope', scope: 'admin:compliance', module: 'p2p' } as const;
 const APPROVAL_REFUSALS = {
   'action_approval.identity_unwired': 'PRECONDITION_FAILED',
@@ -723,13 +616,10 @@ const TRANSITION_REFUSALS = {
   'p2p.merchant_ineligible': 'BAD_REQUEST',
 } as const;
 
-/** A person's presence, as the console shows it. `nextChangeAt` is when a schedule next puts them on or off the board. */
-/** What every caller checks of a presence: its times are real ISO date-times. */
 const presenceTimes = z.object({
   nextChangeAt: z.iso.datetime({ offset: true }).nullable(),
   updatedAt: z.iso.datetime({ offset: true }).nullable(),
 });
-/** What every caller checks of a to-do: a real deadline, and a link to one order's page. */
 const todoLinks = z.object({
   items: z.array(
     z.object({
@@ -747,7 +637,6 @@ const presence = z.object({
   updatedAt: z.string().nullable(),
 });
 
-/** One person's standing in the merchant programme, with the reputation it was applied on. */
 export const P2P_MERCHANT = z.object({
   userId: z.string(),
   status: z.enum(MERCHANT_STATUSES),
@@ -757,7 +646,6 @@ export const P2P_MERCHANT = z.object({
   decidedAt: z.string().nullable(),
 });
 
-/** Offline, or scheduled outside every window, takes the caller's ads off the board; open orders carry on. guard: merchantApi. */
 export const P2P_MERCHANTS_PRESENCE = defineProcedure({
   ...base,
   name: 'p2p.merchants.presence',
@@ -776,7 +664,6 @@ export const P2P_MERCHANTS_PRESENCE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** A schedule that is not a valid week refuses `p2p.schedule_invalid`. guard: merchantApi. */
 export const P2P_MERCHANTS_SET_PRESENCE = defineProcedure({
   ...base,
   name: 'p2p.merchants.setPresence',
@@ -806,7 +693,6 @@ export const P2P_MERCHANTS_SET_PRESENCE = defineProcedure({
   ],
 });
 
-/** The caller's open orders that wait on someone, soonest deadline first, each linking to its order. guard: merchantApi. */
 export const P2P_MERCHANTS_TODOS = defineProcedure({
   ...base,
   name: 'p2p.merchants.todos',
@@ -843,10 +729,6 @@ export const P2P_MERCHANTS_TODOS = defineProcedure({
   ],
 });
 
-/**
- * The caller's own P2P performance, merchant or not, recomputed from trades. Volume is decimal strings per asset and
- * fiat. guard: merchantApi.
- */
 export const P2P_MERCHANTS_STATS = defineProcedure({
   ...base,
   name: 'p2p.merchants.stats',
@@ -869,10 +751,6 @@ export const P2P_MERCHANTS_STATS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Whether current standing unlocks the merchant API. It has no merchantApi guard, so a suspended key can learn why it
- * was refused. Keys come from identity and throttling from the edge; disputes are only ever ruled by a person.
- */
 export const P2P_MERCHANTS_API_ACCESS = defineProcedure({
   ...base,
   name: 'p2p.merchants.apiAccess',
@@ -892,7 +770,6 @@ export const P2P_MERCHANTS_API_ACCESS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The owner-published advertiser terms version and when the caller accepted it. A blank version refuses `p2p.config_unset`. guard: merchantApi. */
 export const P2P_MERCHANTS_ADVERTISER_TERMS = defineProcedure({
   ...base,
   name: 'p2p.merchants.advertiserTerms',
@@ -905,10 +782,6 @@ export const P2P_MERCHANTS_ADVERTISER_TERMS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Accepts exactly the version shown; another refuses `p2p.terms_version_stale`, and accepting again returns the first
- * acceptance. A person's own act: an API key refuses (FORBIDDEN, no code), and so does a forwarded principal.
- */
 export const P2P_MERCHANTS_ACCEPT_ADVERTISER_TERMS = defineProcedure({
   ...base,
   name: 'p2p.merchants.acceptAdvertiserTerms',
@@ -924,10 +797,6 @@ export const P2P_MERCHANTS_ACCEPT_ADVERTISER_TERMS = defineProcedure({
   ],
 });
 
-/**
- * The posting checklist for one fiat: the policy compliance published for it and every check, with the caller's value
- * and the target as strings. Posting in that fiat refuses on the same checks. guard: merchantApi.
- */
 export const P2P_MERCHANTS_POSTING_ELIGIBILITY = defineProcedure({
   ...base,
   name: 'p2p.merchants.postingEligibility',
@@ -955,7 +824,6 @@ export const P2P_MERCHANTS_POSTING_ELIGIBILITY = defineProcedure({
   ],
 });
 
-/** The caller's own standing. Null means never applied, not rejected. guard: merchantApi. */
 export const P2P_MERCHANTS_ME = defineProcedure({
   ...base,
   name: 'p2p.merchants.me',
@@ -970,10 +838,6 @@ export const P2P_MERCHANTS_ME = defineProcedure({
 
 const limitMode = z.enum(['unset', 'unlimited', 'capped']);
 
-/**
- * The deployment's offer ceilings: policy, not standing. A null max is no numeric cap; magnitudes are never invented.
- * guard: merchantApi.
- */
 export const P2P_MERCHANTS_OFFER_LIMITS = defineProcedure({
   ...base,
   name: 'p2p.merchants.offerLimits',
@@ -989,13 +853,11 @@ export const P2P_MERCHANTS_OFFER_LIMITS = defineProcedure({
     posture: z.enum(['unset', 'unlimited', 'configured']),
     standardMode: limitMode,
     merchantMode: limitMode,
-    /** The same sentence the boot log prints. */
     summary: z.string(),
   }),
   samples: [{ verdict: 'accept' }],
 });
 
-/** The ceiling that binds the caller now: the standard band, or the merchant band once approved. guard: merchantApi. */
 export const P2P_MERCHANTS_MY_OFFER_CEILING = defineProcedure({
   ...base,
   name: 'p2p.merchants.myOfferCeiling',
@@ -1013,7 +875,6 @@ export const P2P_MERCHANTS_MY_OFFER_CEILING = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Applies on the caller's own behalf: the account is the principal's, never the input's. guard: merchantApi. */
 export const P2P_MERCHANTS_SUBMIT_APPLICATION = defineProcedure({
   ...base,
   name: 'p2p.merchants.submitApplication',
@@ -1026,7 +887,6 @@ export const P2P_MERCHANTS_SUBMIT_APPLICATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Leaves the programme, for good: coming back is a new application. guard: merchantApi. */
 export const P2P_MERCHANTS_WITHDRAW = defineProcedure({
   ...base,
   name: 'p2p.merchants.withdraw',
@@ -1042,10 +902,6 @@ export const P2P_MERCHANTS_WITHDRAW = defineProcedure({
   ],
 });
 
-/**
- * An operator approves, rejects or suspends a merchant, with MFA (UNAUTHORIZED `mfa.required` without it) and an
- * approval identity consumed from a second person: a typed-in operator id is not a second person.
- */
 export const P2P_MERCHANTS_DECIDE = defineProcedure({
   ...base,
   name: 'p2p.merchants.decide',
@@ -1068,7 +924,6 @@ export const P2P_MERCHANTS_DECIDE = defineProcedure({
   ],
 });
 
-/** Why a merchant stands where they do, newest first. A missing page size refuses `p2p.merchant_history_limit_unset`. */
 export const P2P_MERCHANTS_HISTORY = defineProcedure({
   ...base,
   name: 'p2p.merchants.history',
@@ -1094,10 +949,6 @@ export const P2P_MERCHANTS_HISTORY = defineProcedure({
   ],
 });
 
-/**
- * The trade calls' named refusals, read from each handler and the service methods it calls (statuses from svc-p2p's
- * `toTrpcError`). Internal failures (a ledger or database error) are not listed: they are not refusals.
- */
 const STEP_UP = {
   'auth.step_up_required': 'FORBIDDEN',
   'auth.step_up_expired': 'FORBIDDEN',
@@ -1111,7 +962,6 @@ const ESCROW_HELD = {
   'p2p.escrow_missing': 'CONFLICT',
   'p2p.escrow_terms_unproven': 'PRECONDITION_FAILED',
 } as const;
-/** Everything a quote checks of the ad, the taker and the figures, before anything is reserved; a take checks it again. */
 const QUOTE_CHECKS = {
   'p2p.trading_disabled': 'FORBIDDEN',
   'p2p.offer_not_found': 'NOT_FOUND',
@@ -1122,6 +972,7 @@ const QUOTE_CHECKS = {
   'p2p.offer_not_active': 'BAD_REQUEST',
   'p2p.self_trade': 'FORBIDDEN',
   'p2p.blocked': 'FORBIDDEN',
+  'p2p.requirement_not_met': 'FORBIDDEN',
   'p2p.invalid_security_change_lock': 'PRECONDITION_FAILED',
   'p2p.security_change_lock_unwired': 'PRECONDITION_FAILED',
   'p2p.take_refused': 'BAD_REQUEST',
@@ -1146,7 +997,6 @@ const QUOTE_CHECKS = {
   'p2p.verification_daily_limit': 'BAD_REQUEST',
   'p2p.verification_lifetime_limit': 'BAD_REQUEST',
 } as const;
-/** An API key is refused a confirmation window: it never confirms a take or a release. */
 const REFUSALS_STEP_UP_WINDOW = { 'auth.step_up_required': 'FORBIDDEN' } as const;
 const REFUSALS_TAKE = {
   ...QUOTE_CHECKS,
@@ -1155,6 +1005,7 @@ const REFUSALS_TAKE = {
   'p2p.contact_unverifiable': 'PRECONDITION_FAILED',
   'p2p.take_gate_unwired': 'PRECONDITION_FAILED',
   'p2p.contract_escrow_unavailable': 'PRECONDITION_FAILED',
+  'p2p.ledger_escrow_off': 'PRECONDITION_FAILED',
   'p2p.counterparty_unverifiable': 'PRECONDITION_FAILED',
   'p2p.counterparty_unavailable': 'CONFLICT',
   'p2p.quote_not_found': 'NOT_FOUND',
@@ -1170,7 +1021,6 @@ const REFUSALS_TAKE = {
   'p2p.insufficient_balance': 'CONFLICT',
   'p2p.offer_unfunded': 'CONFLICT',
 } as const;
-/** An unconfigured escrow is answered as data (`available: false` with its blocker), never refused. */
 const REFUSALS_CONTRACT_ESCROW = {} as const;
 const REFUSALS_ATTACH_CONTRACT_DEAL = {
   ...TRADE_MOVE,
@@ -1265,16 +1115,13 @@ const REFUSALS_RECEIPT = {
   'p2p.receipt_not_available': 'BAD_REQUEST',
   'p2p.receipt_quota_reached': 'TOO_MANY_REQUESTS',
 } as const;
-/** Every reason a stranger may not read the destination is one not found, whatever the real reason. */
 const REFUSALS_PAYMENT_INSTRUMENT = {
   'p2p.instrument_not_found': 'NOT_FOUND',
   'p2p.escrow_terms_unproven': 'PRECONDITION_FAILED',
   'p2p.instrument_kms_required': 'PRECONDITION_FAILED',
 } as const;
 
-/** The readable tabs of the order list, and which state machine statuses each holds (svc-p2p `order-list.ts`). */
 export const ORDER_TABS = ['in_progress', 'in_dispute', 'completed', 'cancelled'] as const;
-/** An order's readable status, derived on the server from its state, resolution and how it got there. */
 export const DISPLAY_STATUSES = [
   'waiting_for_escrow',
   'waiting_for_buyer_to_pay',
@@ -1286,30 +1133,23 @@ export const DISPLAY_STATUSES = [
   'cancelled_by_timeout',
   'cancelled_by_dispute_ruling',
 ] as const;
-/** What the seller found in their bank: less, more, or only part of the order's fiat. */
 export const MISMATCH_KINDS = ['under', 'over', 'partial'] as const;
-/** How the owner's band classified a mismatch report; `reported` while the band is blank. */
 export const MISMATCH_CLASSIFICATIONS = ['within_tolerance', 'outside_tolerance', 'reported'] as const;
-/** The export formats a caller may ask for. Only CSV is built; the others refuse `p2p.export_format_unbuilt`. */
 export const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf'] as const;
 const TRADE_STATUSES = ['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed'] as const;
 
 const OFFER = '33333333-3333-4333-8333-333333333333';
 const QUOTE = '55555555-5555-4555-8555-555555555555';
 
-/** How money on a method arrives in one market: at once, or within a window (null when the market leaves it blank). */
 export const P2P_SETTLEMENT = z.union([
   z.object({ instant: z.literal(true) }),
   z.object({ instant: z.literal(false), windowSeconds: z.number().int().positive().nullable() }),
 ]);
 
-/** One order on the wire, as every trade call returns it. */
 export const P2P_TRADE = z.object({
   id: z.string().guid(),
   offerId: z.string().guid(),
-  /** The order was taken through a share link. */
   sharedFrom: z.boolean(),
-  /** The ad's own release window copied at take, or null when the published release clock applies. */
   releaseWindowSeconds: z.number().int().positive().nullable(),
   sellerId: z.string(),
   buyerId: z.string(),
@@ -1326,9 +1166,7 @@ export const P2P_TRADE = z.object({
   escrowedAt: z.string().nullable(),
   resolvedAt: z.string().nullable(),
   settledAt: z.string().nullable(),
-  /** Who holds the coins: the ledger, or the escrow contract (no ledger entry at all). Fixed at take. */
   escrowKind: z.enum(['ledger', 'contract']),
-  /** The contract deal's terms (fixed at take) and, once the seller attached it, the deal. Null on a ledger order. Base units. */
   contract: z
     .object({
       chainId: z.number().int().positive(),
@@ -1343,7 +1181,6 @@ export const P2P_TRADE = z.object({
     .nullable(),
 });
 
-/** The buyer's reminders: how many went, the last, when the next may go (null when none can), and the owner's count. */
 export const P2P_TRADE_REMINDERS = z.object({
   count: z.number().int().nonnegative(),
   lastAt: z.string().datetime().nullable(),
@@ -1351,7 +1188,6 @@ export const P2P_TRADE_REMINDERS = z.object({
   max: z.number().int().positive().nullable(),
 });
 
-/** The seller's report of what arrived in their bank, and how the owner's band classified it (`toleranceBps`, the band used). */
 export const P2P_TRADE_MISMATCH = z.object({
   kind: z.enum(MISMATCH_KINDS),
   amountReceived: amountString,
@@ -1361,7 +1197,6 @@ export const P2P_TRADE_MISMATCH = z.object({
   reportedAt: z.string().datetime(),
 });
 
-/** A case a party's report of a payment-note remark opened. */
 export const P2P_REMARK_CASE = z.object({
   id: z.string(),
   tradeId: z.string(),
@@ -1373,37 +1208,25 @@ export const P2P_REMARK_CASE = z.object({
   openedAt: z.string(),
 });
 
-/**
- * One order as its page reads it: the ad's terms when it was placed (null before terms were copied), the readable
- * status, the fee rate frozen at take and, for a released order, the split the ledger posted from it. A refund or a
- * void takes no fee, so those carry no split.
- */
 export const P2P_TRADE_DETAIL = P2P_TRADE.extend({
   terms: z.string().nullable(),
   displayStatus: z.enum(DISPLAY_STATUSES),
   feeBps: z.number().int(),
   fee: amountString.nullable(),
   netAmount: amountString.nullable(),
-  /** The method's profile in the market the buyer pays into, copied at take. */
   settlement: P2P_SETTLEMENT,
-  /** While the escrow is held, the split a release would post; null once it is not held. */
   releasePreview: z.object({ fee: amountString, netAmount: amountString }).nullable(),
-  /** What is still in escrow: zero once posted and for a void, null while `created` (the lock is not provably done). */
   escrowHeld: amountString.nullable(),
   reminders: P2P_TRADE_REMINDERS,
   mismatch: P2P_TRADE_MISMATCH.nullable(),
-  /** What stops the bank rail checking this order's payment, or null when it can be checked. */
   paymentValidation: z.object({ blocker: z.enum(['rail.bank', 'p2p.method_not_rail_validated']).nullable() }),
-  /** On a cancelled order, who cancelled it and the reason code they chose; null otherwise. */
   cancelReason: z.object({ by: z.enum(P2P_CANCELLED_BY), code: z.enum(P2P_CANCEL_REASONS).nullable() }).nullable(),
 });
 
 const stepUpApprovalId = z.string().min(1).max(128);
-/** What every caller checks of a remark case: its own id and its order's are UUIDs. */
 const remarkCaseIds = z.object({ id: z.string().guid(), tradeId: z.string().guid() });
 const shareToken = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
 const stepUpWindow = z.object({ confirmedUntil: z.string().datetime().nullable() });
-/** What every caller checks of a confirmation window: a real ISO date-time with its offset, or null. */
 const stepUpWindowTimes = z.object({ confirmedUntil: z.iso.datetime({ offset: true }).nullable() });
 const stepUpWindowAccept = {
   times: {
@@ -1416,7 +1239,6 @@ const TRADE_ID_SAMPLES = [
   { verdict: 'refuse', input: { tradeId: 'not-an-id' } },
 ] as const;
 
-/** Until when this session's takes need no new confirmation, or null when the next take does. guard: merchantApi. */
 export const P2P_TRADES_STEP_UP_WINDOW = defineProcedure({
   ...base,
   name: 'p2p.trades.stepUpWindow',
@@ -1430,10 +1252,6 @@ export const P2P_TRADES_STEP_UP_WINDOW = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Until when this session's releases need no new confirmation, or null when the next one does. A take's confirmation
- * never counts here. guard: merchantApi.
- */
 export const P2P_TRADES_RELEASE_STEP_UP_WINDOW = defineProcedure({
   ...base,
   name: 'p2p.trades.releaseStepUpWindow',
@@ -1447,11 +1265,6 @@ export const P2P_TRADES_RELEASE_STEP_UP_WINDOW = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Take an ad: the seller's coins lock in escrow (the ledger's, or a contract deal paying the buyer's own wallet). The
- * eligibility checks run before anything is reserved, then the fresh confirmation of exactly this take, unless the
- * session's window is live. guard: merchantApi.
- */
 export const P2P_TRADES_TAKE = defineProcedure({
   ...base,
   name: 'p2p.trades.take',
@@ -1464,13 +1277,9 @@ export const P2P_TRADES_TAKE = defineProcedure({
     tradeId: z.string().guid(),
     amount: amountString,
     method: z.string().min(1).max(64),
-    /** The locked quote (`trades.lockQuote`) this take places, inside its window. */
     quoteId: z.string().guid().optional(),
-    /** Identity's single-use confirmation of exactly this take. Optional inside a live window. */
     stepUpApprovalId: stepUpApprovalId.optional(),
-    /** The share link the taker came by; required for a private ad, and marks the order shared. */
     shareToken: shareToken.optional(),
-    /** Who holds the coins: `ledger` by default; `contract`, for the buyer of a sell ad, pays `buyerWallet`. */
     escrowKind: z.enum(['ledger', 'contract']).default('ledger'),
     buyerWallet: z
       .string()
@@ -1485,10 +1294,6 @@ export const P2P_TRADES_TAKE = defineProcedure({
   ],
 });
 
-/**
- * The contract escrow as a person choosing it sees it for one asset: offered, or not with its blocker named; the
- * testnet's plain label; and mainnet, always off in this build (`audit.external`). Reads only. guard: merchantApi.
- */
 export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
   ...base,
   name: 'p2p.trades.contractEscrow',
@@ -1507,6 +1312,10 @@ export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
     timeout: z.literal('refund_seller'),
     mainnet: z.object({ available: z.literal(false), blocker: z.literal('audit.external') }),
     audited: z.literal(false),
+    ledgerEscrow: z.union([
+      z.object({ available: z.literal(true), blocker: z.null() }),
+      z.object({ available: z.literal(false), blocker: z.literal('p2p.ledger_escrow_off') }),
+    ]),
   }),
   samples: [
     { verdict: 'accept', input: { asset: 'USDC' } },
@@ -1514,11 +1323,6 @@ export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
   ],
 });
 
-/**
- * The seller attaches the deal they opened and funded from their own wallet. The deal is read from the chain, never
- * taken from the caller, and must match the order exactly and be locked; the order is then escrowed. The same deal
- * again returns the order. No ledger call. guard: merchantApi.
- */
 export const P2P_TRADES_ATTACH_CONTRACT_DEAL = defineProcedure({
   ...base,
   name: 'p2p.trades.attachContractDeal',
@@ -1534,10 +1338,6 @@ export const P2P_TRADES_ATTACH_CONTRACT_DEAL = defineProcedure({
   ],
 });
 
-/**
- * Either party brings a contract order to its deal's chain state (released, refunded, disputed), read from the chain;
- * the same state twice changes the order once. No ledger call. guard: merchantApi.
- */
 export const P2P_TRADES_SYNC_CONTRACT_DEAL = defineProcedure({
   ...base,
   name: 'p2p.trades.syncContractDeal',
@@ -1550,7 +1350,6 @@ export const P2P_TRADES_SYNC_CONTRACT_DEAL = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/** The buyer says the fiat is sent. guard: merchantApi. */
 export const P2P_TRADES_MARK_FIAT_SENT = defineProcedure({
   ...base,
   name: 'p2p.trades.markFiatSent',
@@ -1563,11 +1362,6 @@ export const P2P_TRADES_MARK_FIAT_SENT = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/**
- * The seller confirms the fiat landed and the escrow releases, confirmed with identity's single-use approval of this
- * release or inside the session's release window. A second press on an order this seller already released returns it
- * and asks for nothing. guard: merchantApi.
- */
 export const P2P_TRADES_CONFIRM_RECEIVED = defineProcedure({
   ...base,
   name: 'p2p.trades.confirmReceived',
@@ -1583,10 +1377,6 @@ export const P2P_TRADES_CONFIRM_RECEIVED = defineProcedure({
   ],
 });
 
-/**
- * The buyer of a paid order reminds the seller to check the payment and release. Too early names when it may go; the
- * owner's count spent, or either owner figure blank, refuses. Nothing moves. guard: merchantApi.
- */
 export const P2P_TRADES_REMIND = defineProcedure({
   ...base,
   name: 'p2p.trades.remind',
@@ -1599,13 +1389,8 @@ export const P2P_TRADES_REMIND = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/** The longest remark a report quotes. */
 export const REMARK_MAX = 280;
 
-/**
- * The seller reports a sensitive remark the buyer wrote in the payment note; a case opens against the buyer, who is
- * told. One per order: the same report again returns the first. guard: merchantApi.
- */
 export const P2P_TRADES_REPORT_SENSITIVE_REMARK = defineProcedure({
   ...base,
   name: 'p2p.trades.reportSensitiveRemark',
@@ -1614,10 +1399,8 @@ export const P2P_TRADES_REPORT_SENSITIVE_REMARK = defineProcedure({
   access: WRITE,
   refusals: refuse(REFUSALS_REPORT_SENSITIVE_REMARK),
   input: z.object({
-    /** The client's id for this report, made once per form: a lost reply sent again returns the same case. */
     caseId: z.string().guid(),
     tradeId: z.string().guid(),
-    /** The remark as written in the payment note. Staff read it; the reported party is told a case opened. */
     remark: z.string().trim().min(1).max(REMARK_MAX),
   }),
   output: P2P_REMARK_CASE,
@@ -1628,10 +1411,6 @@ export const P2P_TRADES_REPORT_SENSITIVE_REMARK = defineProcedure({
   ],
 });
 
-/**
- * The remark cases on this order as the caller may see them: their own report (or null), and whether the other party
- * reported them, with the case id and when, never the quote. A non-party gets not found. guard: merchantApi.
- */
 export const P2P_TRADES_REMARK_CASE = defineProcedure({
   ...base,
   name: 'p2p.trades.remarkCase',
@@ -1655,10 +1434,6 @@ export const P2P_TRADES_REMARK_CASE = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/**
- * The seller of a paid order reports an under-, over- or part payment found in their own bank. Answers the
- * classification; the order stays paid either way and nothing moves. guard: merchantApi.
- */
 export const P2P_TRADES_REPORT_MISMATCH = defineProcedure({
   ...base,
   name: 'p2p.trades.reportMismatch',
@@ -1674,11 +1449,6 @@ export const P2P_TRADES_REPORT_MISMATCH = defineProcedure({
   ],
 });
 
-/**
- * The seller of a paid order has the bank rail check the payment: an exact match releases once (`released`), nothing
- * arrived yet answers `pending`. A check that can release asks for the same confirmation as a release by hand.
- * guard: merchantApi.
- */
 export const P2P_TRADES_VALIDATE_PAYMENT = defineProcedure({
   ...base,
   name: 'p2p.trades.validatePayment',
@@ -1694,7 +1464,6 @@ export const P2P_TRADES_VALIDATE_PAYMENT = defineProcedure({
   ],
 });
 
-/** Cancel: the escrow refunds the seller in full. A reason code from the caller's side's list wins over free text. guard: merchantApi. */
 export const P2P_TRADES_CANCEL = defineProcedure({
   ...base,
   name: 'p2p.trades.cancel',
@@ -1714,10 +1483,6 @@ export const P2P_TRADES_CANCEL = defineProcedure({
   ],
 });
 
-/**
- * The seller's cancellation request on a paid order, parked until the founders choose how a paid order may be
- * cancelled: the seller of a paid order is refused `p2p.owner_decision_pending`, and nothing is written. guard: merchantApi.
- */
 export const P2P_TRADES_REQUEST_CANCEL = defineProcedure({
   ...base,
   name: 'p2p.trades.requestCancel',
@@ -1730,7 +1495,6 @@ export const P2P_TRADES_REQUEST_CANCEL = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/** One order, to its parties only: anyone else gets not found. guard: merchantApi. */
 export const P2P_TRADES_GET = defineProcedure({
   ...base,
   name: 'p2p.trades.get',
@@ -1749,7 +1513,6 @@ export const P2P_TRADES_GET = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/** The caller's orders. A missing page size refuses `p2p.trade_list_limit_unset`: blank is not 50. guard: merchantApi. */
 export const P2P_TRADES_LIST = defineProcedure({
   ...base,
   name: 'p2p.trades.list',
@@ -1765,11 +1528,6 @@ export const P2P_TRADES_LIST = defineProcedure({
   ],
 });
 
-/**
- * The order list: keyset pages newest first, filtered by tab, asset, side, dates and an order id prefix, with true
- * per-tab counts and the server's tab and readable status on each row. A missing page size refuses
- * `p2p.trade_list_limit_unset`. guard: merchantApi.
- */
 export const P2P_TRADES_PAGE = defineProcedure({
   ...base,
   name: 'p2p.trades.page',
@@ -1803,13 +1561,11 @@ export const P2P_TRADES_PAGE = defineProcedure({
   ],
 });
 
-/** A take sized in the coin (`amount`) or in the ad's fiat (`fiatAmount`): exactly one. */
 const takeAmountShape = {
   offerId: z.string().guid(),
   amount: amountString.optional(),
   fiatAmount: amountString.optional(),
   method: z.string().min(1).max(64),
-  /** The share link the taker came by; required for a private ad. */
   shareToken: shareToken.optional(),
 };
 const oneTakeAmount = (value: { amount?: string; fiatAmount?: string }) =>
@@ -1818,12 +1574,10 @@ const ONE_TAKE_AMOUNT = { message: 'p2p.invalid_amount: give the amount in the c
 const oneTakeAmountCheck = {
   'p2p.one_take_amount': { at: 'input', says: 'exactly one of amount (the coin) and fiatAmount (the fiat) is given' },
 };
-/** What every caller checks of a quote: an amount above zero, a fee rate below 100%, and a real end time with its offset. */
 const quoteFigures = z.object({ amount: z.string().regex(/[1-9]/), feeBps: z.number().max(9_999) });
 const previewFigures = quoteFigures.extend({ reservationExpiresAt: z.iso.datetime({ offset: true }) });
 const lockedFigures = quoteFigures.extend({ expiresAt: z.iso.datetime({ offset: true }) });
 
-/** What a take would lock, before it locks anything: exact decimals from the ad and the published fee. No row is written. guard: merchantApi. */
 export const P2P_TRADES_QUOTE = defineProcedure({
   ...base,
   name: 'p2p.trades.quote',
@@ -1856,10 +1610,6 @@ export const P2P_TRADES_QUOTE = defineProcedure({
   ],
 });
 
-/**
- * Lock the quote for its window: `trades.take` with this `quoteId` places exactly these terms, or refuses before
- * anything is reserved. A client-chosen `quoteId`: a retry returns the same quote. guard: merchantApi.
- */
 export const P2P_TRADES_LOCK_QUOTE = defineProcedure({
   ...base,
   name: 'p2p.trades.lockQuote',
@@ -1878,7 +1628,6 @@ export const P2P_TRADES_LOCK_QUOTE = defineProcedure({
     fee: amountString,
     netAmount: amountString,
     expiresAt: z.string(),
-    /** Time left by the service's clock when answered: count down from receipt, not from the device clock. */
     expiresInMs: z.number().int().nonnegative(),
   }),
   accept: {
@@ -1894,11 +1643,6 @@ export const P2P_TRADES_LOCK_QUOTE = defineProcedure({
   ],
 });
 
-/**
- * The caller's orders in a date range as CSV, under the owner's range and row caps and a daily quota per person (past
- * it TOO_MANY_REQUESTS, naming the next UTC midnight), with totals as decimal strings. One audit row per export.
- * guard: merchantApi.
- */
 export const P2P_TRADES_EXPORT = defineProcedure({
   ...base,
   name: 'p2p.trades.export',
@@ -1919,7 +1663,6 @@ export const P2P_TRADES_EXPORT = defineProcedure({
   ],
 });
 
-/** A receipt for one released order, the caller's own side only, under the owner's quotas: each call spends one. guard: merchantApi. */
 export const P2P_TRADES_RECEIPT = defineProcedure({
   ...base,
   name: 'p2p.trades.receipt',
@@ -1951,11 +1694,6 @@ export const P2P_TRADES_RECEIPT = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
-/**
- * Where to send the money: the only path to a seller's account details, its own call so every disclosure is one
- * access-log row. A party, or a moderator of a live dispute on the order, reads it; anyone else gets not found.
- * `p2p:read`, since a moderator holds no `p2p:write`. guard: merchantApi.
- */
 export const P2P_TRADES_PAYMENT_INSTRUMENT = defineProcedure({
   ...base,
   name: 'p2p.trades.paymentInstrument',
@@ -1971,25 +1709,32 @@ export const P2P_TRADES_PAYMENT_INSTRUMENT = defineProcedure({
     fiatCurrency: z.string(),
     label: z.string(),
     details: z.record(z.string(), z.string()),
-    /** Each detail's label from the method schema, in its order. */
     fields: z.array(z.object({ key: z.string(), label: z.string() })),
     attachedAt: z.string(),
-    /** The seller changed or removed this destination after the order was placed. The order still pays the details above. */
     payeeChange: z.object({ kind: z.enum(['changed', 'removed']) }).nullable(),
   }),
   samples: TRADE_ID_SAMPLES,
 });
 
-/** Every svc-p2p call mounted from a record. */
-/** Board order (P-trade-orders-01): fixed-price ads by price, then floating ads, which have no fiat price to rank by. */
 export const P2P_BOARD_SORTS = ['price_asc', 'price_desc'] as const;
-/** P-ads-merchant-08: what one bulk action does to each ad it names. */
 export const P2P_BULK_ACTIONS = ['pause', 'resume', 'remove'] as const;
-/** Most ads one bulk action may name, or reach with `all`. */
 export const P2P_MAX_BULK_OFFERS = 100;
 export const P2P_OFFER_STATUSES = ['active', 'paused', 'closed'] as const;
 
-/** One ad as svc-p2p answers it. `methods` are the method ids or `{ id }` objects the ad was posted with, kept as sent. */
+export const P2P_TAKER_REQUIREMENTS = z
+  .object({
+    minKycTier: z.enum(['basic', 'full', 'institutional']).optional(),
+    minCompletedOrders: z
+      .string()
+      .regex(/^\d{1,9}$/)
+      .optional(),
+    minCompletionRatePct: z
+      .string()
+      .regex(/^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/)
+      .optional(),
+  })
+  .strict();
+
 export const P2P_OFFER = z.object({
   id: z.string().guid(),
   makerId: z.string(),
@@ -2004,40 +1749,25 @@ export const P2P_OFFER = z.object({
   totalAmount: amountString,
   filledAmount: amountString,
   tradesCompleted: z.number().int().nonnegative(),
-  /**
-   * Board reads only, floating ads only: the market reference the multiplier applies to, or null when no market feed
-   * prices this pair (the ad then cannot be priced or taken). Absent on fixed-price ads and on single-offer reads.
-   */
   referencePrice: amountString.nullable().optional(),
+  resolvedPrice: amountString.nullable().optional(),
   methods: z.array(jsonValueSchema),
-  /**
-   * P-disputes-security-09: the listed methods whose money arrives within a settlement window, with the longest window
-   * any market sets (null when a market leaves it blank and the published payment deadline applies). Instant methods
-   * are not listed. The order carries the exact profile of the market it pays into.
-   */
   nonInstantMethods: z.array(z.object({ methodId: z.string(), windowSeconds: z.number().int().positive().nullable() })),
-  /** P-disputes-security-09: the seller consented at post to non-instant methods. */
   acceptsNonInstant: z.boolean(),
-  /** P-trade-orders-15: the ad's own release window in seconds, or null when it keeps the published release clock. */
   releaseWindowSeconds: z.number().int().positive().nullable(),
+  takerRequirements: P2P_TAKER_REQUIREMENTS.nullable(),
+  autoReply: z.string(),
   terms: z.string(),
   status: z.enum(P2P_OFFER_STATUSES),
-  /** P-ads-merchant-18: why the service paused the ad (`method_removed`); null when active, closed or paused by hand. */
-  pauseReason: z.enum(['method_removed']).nullable(),
-  /** P-ads-merchant-06: why the ad is closed (`by_you`, `sold_out`); null when not closed or closed before reasons. */
+  pauseReason: z.enum(['method_removed', 'price_out_of_range']).nullable(),
   closeReason: z.enum(['by_you', 'sold_out']).nullable(),
-  /** P-ads-merchant-07: `public` (on the board) or `private` (by share link only). */
   visibility: z.enum(['public', 'private']),
-  /** P-ads-merchant-06: when the ad came into its present status. */
   statusSince: z.string(),
-  /** P-ads-merchant-06: the closed ad this one relisted, or null. */
   relistedFrom: z.string().guid().nullable(),
-  /** P-ads-merchant-06: `offers.mine` only, the ad a closed one was relisted as, or null. Absent elsewhere. */
   relistedAs: z.string().guid().nullable().optional(),
   createdAt: z.string(),
 });
 
-/** What every caller checks of an ad: a coin code of 1 to 16 characters and every figure an amount it can read. */
 const offerFigures = z.object({
   asset: z.string().min(1).max(16),
   price: unsignedAmountSchema,
@@ -2045,10 +1775,11 @@ const offerFigures = z.object({
   maxAmount: unsignedAmountSchema,
   remainingAmount: unsignedAmountSchema,
   referencePrice: unsignedAmountSchema.nullable().optional(),
+  resolvedPrice: unsignedAmountSchema.nullable().optional(),
 });
 const offerAccept = {
   figures: {
-    says: 'the asset is 1 to 16 characters and price, minAmount, maxAmount, remainingAmount and referencePrice are unsigned amounts',
+    says: 'the asset is 1 to 16 characters and price, minAmount, maxAmount, remainingAmount referencePrice and resolvedPrice are unsigned amounts',
     holds: (reply: unknown) => offerFigures.safeParse(reply).success,
   },
 };
@@ -2059,7 +1790,6 @@ const offersAccept = {
   },
 };
 
-/** P-ads-merchant-07: one share link, as its maker reads it (never its token). */
 export const P2P_SHARE_LINK = z.object({
   id: z.string().guid(),
   offerId: z.string().guid(),
@@ -2075,10 +1805,8 @@ const shareLinkAccept = {
   },
 };
 
-/** P-ads-merchant-07: a share token as `offers.shareLinks.create` makes it (32 base64url characters). */
 export const P2P_SHARE_TOKEN = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
 
-/** A method an ad lists: its id, or `{ id }`. `methodAllowed` matches only those shapes. */
 const offerMethod = z.union([z.string().min(1).max(64), z.object({ id: z.string().min(1).max(64) })]);
 const offerId = z.object({ offerId: z.string().guid() });
 const OFFER_ID_SAMPLES = [
@@ -2091,27 +1819,18 @@ const offerBoardShape = {
   asset: z.string().optional(),
   fiatCurrency: z.string().length(3).optional(),
   side: z.enum(['buy', 'sell']).optional(),
-  /**
-   * Page size. Optional here so omit reaches the service named refuse (`p2p.offer_list_limit_unset`) instead of a Zod
-   * "Required" that looks like a typo. Blank is not 50; pass 50 explicitly when that is the page you want.
-   */
   limit: z.number().int().min(1).max(200).optional(),
   methodId: z.string().min(1).max(64).optional(),
   makerId: z.string().min(1).max(128).optional(),
-  /** Minimum fiat the offer can still trade, as an exact decimal. Float offers are left out: no reference is invented. */
   minFiat: amountString.optional(),
-  /** P-trade-orders-01: a fiat amount the ad can take whole (within its limits and what is left). Fixed price only. */
   fiatAmount: amountString.optional(),
-  /** P-trade-orders-01: fixed-price ads by price, cheapest or dearest first, then floating ads. Default cheapest. */
   sort: z.enum(P2P_BOARD_SORTS).optional(),
 };
 
-/** A sell ad's maker must not be inside a security-change lock; a lock the owner left unset or unwired refuses. */
 const SELL_LOCK = {
   'p2p.invalid_security_change_lock': 'PRECONDITION_FAILED',
   'p2p.security_change_lock_unwired': 'PRECONDITION_FAILED',
 } as const;
-/** A buy ad's per-order band must sit inside the maker's verification level. */
 const BUY_RANGE = {
   'p2p.verification_limits_invalid': 'PRECONDITION_FAILED',
   'p2p.verification_level_unwired': 'PRECONDITION_FAILED',
@@ -2119,13 +1838,11 @@ const BUY_RANGE = {
   'p2p.verification_order_min': 'BAD_REQUEST',
   'p2p.verification_order_max': 'BAD_REQUEST',
 } as const;
-/** P-ads-merchant-05: the owner's content rules on an ad's terms. */
 const CONTENT = { 'p2p.content_rules_invalid': 'PRECONDITION_FAILED', 'p2p.content_rule_violation': 'BAD_REQUEST' } as const;
 const IDEMPOTENT = { 'p2p.idempotency_conflict': 'CONFLICT', 'p2p.idempotency_in_progress': 'CONFLICT' } as const;
 const OFFER_NOT_FOUND = { 'p2p.offer_not_found': 'NOT_FOUND' } as const;
 const OWN_ACTIVE_OFFER = { ...OFFER_NOT_FOUND, 'p2p.not_a_party': 'FORBIDDEN', 'p2p.offer_not_active': 'BAD_REQUEST' } as const;
 const LIST_LIMIT = { 'p2p.offer_list_limit_unset': 'PRECONDITION_FAILED' } as const;
-/** Every check posting an ad makes; a relist makes them all again. */
 const REFUSALS_POST = {
   'p2p.instrument_kms_required': 'PRECONDITION_FAILED',
   'p2p.trading_disabled': 'FORBIDDEN',
@@ -2134,6 +1851,7 @@ const REFUSALS_POST = {
   'p2p.buying_restricted': 'CONFLICT',
   'p2p.unsupported_fiat': 'BAD_REQUEST',
   'p2p.offer_methods_required': 'BAD_REQUEST',
+  'p2p.methods_over_cap': 'BAD_REQUEST',
   'p2p.instrument_method_unknown': 'BAD_REQUEST',
   'p2p.floating_not_allowed_for_method': 'BAD_REQUEST',
   'p2p.offer_method_no_destination': 'BAD_REQUEST',
@@ -2152,10 +1870,6 @@ const REFUSALS_POST = {
   ...OFFER_NOT_FOUND,
 } as const;
 
-/**
- * Post an ad. A client-chosen `offerId` or `idempotencyKey` (at least one): a retry publishes no second ad. A live key
- * service is not wired, so outside the local test seal this refuses `p2p.instrument_kms_required`. guard: merchantApi.
- */
 export const P2P_OFFERS_CREATE = defineProcedure({
   ...base,
   name: 'p2p.offers.create',
@@ -2174,22 +1888,15 @@ export const P2P_OFFERS_CREATE = defineProcedure({
       minAmount: amountString,
       maxAmount: amountString,
       totalAmount: amountString.optional(),
-      /**
-       * Required, at least one. An offer with no declared methods accepts anything, so the only thing that could refuse
-       * a take on it is the seller's instrument set, a clean per-method probe of the maker.
-       */
       methods: z.array(offerMethod).min(1),
       terms: z.string().max(4000).optional(),
-      /** P-disputes-security-09: a sell ad listing a non-instant method without this refuses `p2p.non_instant_not_accepted`. */
       acceptsNonInstant: z.boolean().optional(),
-      /** Client-chosen id. A retry with the same id must not publish a second offer. */
       offerId: z.string().guid().optional(),
-      /** Client-chosen key. Required together with offerId: at least one. */
       idempotencyKey: z.string().min(8).max(128).optional(),
-      /** P-ads-merchant-01: the advertiser terms version the form showed; when sent, it must be the published version. */
       advertiserTermsVersion: z.string().min(1).max(64).optional(),
-      /** P-trade-orders-15: this ad's release window in seconds; outside 60 s and the release clock it refuses. */
       releaseWindowSeconds: z.number().int().positive().optional(),
+      takerRequirements: P2P_TAKER_REQUIREMENTS.optional(),
+      autoReply: z.string().max(500).optional(),
     })
     .refine((value) => value.offerId !== undefined || value.idempotencyKey !== undefined, {
       message: 'p2p.idempotency_key_required',
@@ -2243,10 +1950,6 @@ export const P2P_OFFERS_CREATE = defineProcedure({
   ],
 });
 
-/**
- * P-ads-merchant-01: the caller's own free balance of a coin, which a new sell ad's total may not exceed. Signed in only:
- * an API key's P2P scope covers ads and orders, not balances (FORBIDDEN, no code). guard: merchantApi.
- */
 export const P2P_OFFERS_SELL_BALANCE = defineProcedure({
   ...base,
   name: 'p2p.offers.sellBalance',
@@ -2268,7 +1971,6 @@ export const P2P_OFFERS_SELL_BALANCE = defineProcedure({
   ],
 });
 
-/** The board as one array, filtered and sorted here. A missing page size refuses: blank is not 50. guard: merchantApi. */
 export const P2P_OFFERS_LIST = defineProcedure({
   ...base,
   name: 'p2p.offers.list',
@@ -2285,7 +1987,6 @@ export const P2P_OFFERS_LIST = defineProcedure({
   ],
 });
 
-/** One board page, filtered and sorted here; continue with `nextCursor` under the same filters and sort. guard: merchantApi. */
 export const P2P_OFFERS_PAGE = defineProcedure({
   ...base,
   name: 'p2p.offers.page',
@@ -2307,10 +2008,6 @@ export const P2P_OFFERS_PAGE = defineProcedure({
   ],
 });
 
-/**
- * One ad. P-ads-merchant-07: a private ad reads as not there to everyone but its maker unless the caller sends a live
- * share token for it; an ended or withdrawn link says so. guard: merchantApi.
- */
 export const P2P_OFFERS_GET = defineProcedure({
   ...base,
   name: 'p2p.offers.get',
@@ -2322,6 +2019,7 @@ export const P2P_OFFERS_GET = defineProcedure({
     'p2p.offer_private': 'NOT_FOUND',
     'p2p.share_link_revoked': 'CONFLICT',
     'p2p.share_link_expired': 'CONFLICT',
+    'p2p.blocked': 'FORBIDDEN',
   }),
   input: z.object({ offerId: z.string().guid(), shareToken: P2P_SHARE_TOKEN.optional() }),
   output: P2P_OFFER,
@@ -2332,7 +2030,6 @@ export const P2P_OFFERS_GET = defineProcedure({
   ],
 });
 
-/** P-ads-merchant-18: the caller's own ads in one status, newest first; the board lists active ads only. guard: merchantApi. */
 export const P2P_OFFERS_MINE = defineProcedure({
   ...base,
   name: 'p2p.offers.mine',
@@ -2349,7 +2046,6 @@ export const P2P_OFFERS_MINE = defineProcedure({
   ],
 });
 
-/** P-ads-merchant-06: the caller's ad edits today against the owner's daily cap, and when the count starts again. guard: merchantApi. */
 export const P2P_OFFERS_EDIT_QUOTA = defineProcedure({
   ...base,
   name: 'p2p.offers.editQuota',
@@ -2367,10 +2063,6 @@ export const P2P_OFFERS_EDIT_QUOTA = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * P-ads-merchant-06: post a closed ad again, as a new ad that names it, through every check posting makes. One relist per
- * closed ad; asking again returns the same new ad. guard: merchantApi.
- */
 export const P2P_OFFERS_RELIST = defineProcedure({
   ...base,
   name: 'p2p.offers.relist',
@@ -2384,11 +2076,6 @@ export const P2P_OFFERS_RELIST = defineProcedure({
   samples: OFFER_ID_SAMPLES,
 });
 
-/**
- * P-ads-merchant-08: pause, resume or remove (close) several of the caller's ads at once: named ads, or `all` that the
- * action applies to. Each ad answers for itself (`ok`, its status, or the code that refused it, such as
- * `p2p.offer_closed`). The key is answered once: a repeat returns the same results and changes nothing. guard: merchantApi.
- */
 export const P2P_OFFERS_BULK = defineProcedure({
   ...base,
   name: 'p2p.offers.bulk',
@@ -2424,7 +2111,6 @@ export const P2P_OFFERS_BULK = defineProcedure({
   ],
 });
 
-/** P-ads-merchant-07: public (on the board) or private (by share link only). Open orders are unaffected. guard: merchantApi. */
 export const P2P_OFFERS_SET_VISIBILITY = defineProcedure({
   ...base,
   name: 'p2p.offers.setVisibility',
@@ -2441,10 +2127,6 @@ export const P2P_OFFERS_SET_VISIBILITY = defineProcedure({
   ],
 });
 
-/**
- * P-ads-merchant-07: a link to the caller's own ad. The token comes back once (only its hash is kept), living `seconds`
- * or the owner's longest (`P2P_SHARE_LINK_MAX_SECONDS`; blank refuses `p2p.config_unset`). guard: merchantApi.
- */
 export const P2P_OFFERS_SHARE_LINKS_CREATE = defineProcedure({
   ...base,
   name: 'p2p.offers.shareLinks.create',
@@ -2461,7 +2143,6 @@ export const P2P_OFFERS_SHARE_LINKS_CREATE = defineProcedure({
   ],
 });
 
-/** P-ads-merchant-07: the links to the caller's own ad, newest first, never their tokens. guard: merchantApi. */
 export const P2P_OFFERS_SHARE_LINKS_LIST = defineProcedure({
   ...base,
   name: 'p2p.offers.shareLinks.list',
@@ -2480,7 +2161,6 @@ export const P2P_OFFERS_SHARE_LINKS_LIST = defineProcedure({
   samples: OFFER_ID_SAMPLES,
 });
 
-/** P-ads-merchant-07: end a link at once. A link that is unknown or not the caller's reads as `p2p.offer_not_found`. guard: merchantApi. */
 export const P2P_OFFERS_SHARE_LINKS_REVOKE = defineProcedure({
   ...base,
   name: 'p2p.offers.shareLinks.revoke',
@@ -2497,7 +2177,6 @@ export const P2P_OFFERS_SHARE_LINKS_REVOKE = defineProcedure({
   ],
 });
 
-/** P-ads-merchant-06: close the caller's own ad. An ad with open orders closes once they finish. guard: merchantApi. */
 export const P2P_OFFERS_CLOSE = defineProcedure({
   ...base,
   name: 'p2p.offers.close',
@@ -2511,7 +2190,6 @@ export const P2P_OFFERS_CLOSE = defineProcedure({
   samples: OFFER_ID_SAMPLES,
 });
 
-/** Take the caller's own active ad off the board. guard: merchantApi. */
 export const P2P_OFFERS_PAUSE = defineProcedure({
   ...base,
   name: 'p2p.offers.pause',
@@ -2525,7 +2203,6 @@ export const P2P_OFFERS_PAUSE = defineProcedure({
   samples: OFFER_ID_SAMPLES,
 });
 
-/** Put the caller's own paused ad back on the board, through the checks a live ad must still pass. guard: merchantApi. */
 export const P2P_OFFERS_RESUME = defineProcedure({
   ...base,
   name: 'p2p.offers.resume',
@@ -2537,6 +2214,7 @@ export const P2P_OFFERS_RESUME = defineProcedure({
     ...OWN_ACTIVE_OFFER,
     ...SELL_LOCK,
     'p2p.reference_price_unavailable': 'BAD_REQUEST',
+    'p2p.price_out_of_range': 'BAD_REQUEST',
     'p2p.floating_not_allowed_for_method': 'BAD_REQUEST',
     'p2p.offer_method_no_destination': 'BAD_REQUEST',
   }),
@@ -2546,10 +2224,6 @@ export const P2P_OFFERS_RESUME = defineProcedure({
   samples: OFFER_ID_SAMPLES,
 });
 
-/**
- * Edit a live ad, only the fields sent. Open orders keep the price, size, method, fee and terms copied onto them at
- * take. Each edit counts once against the owner's daily cap. guard: merchantApi.
- */
 export const P2P_OFFERS_UPDATE = defineProcedure({
   ...base,
   name: 'p2p.offers.update',
@@ -2609,27 +2283,17 @@ export const P2P_OFFERS_UPDATE = defineProcedure({
   ],
 });
 
-/**
- * Payment instruments (§6.2): the registry of what each method needs per market, and the owner's own destinations. Who
- * may see a seller's account details is stated once in svc-p2p's router: nobody but the owner and, while escrow is held,
- * the counterparty (plus a moderator during an open dispute). Nothing here returns a field value except `reveal` and
- * `revealMasked`, and each writes an access-log row in the same statement. Refusals were read from each handler and the
- * service methods it calls, with statuses from svc-p2p's `toTrpcError`; internal failures are not listed.
- */
 const INSTRUMENT = '66666666-6666-4666-8666-666666666666';
 
-/** Bounds of the rule texts and the cash release window; the service and the database check the same. */
 export const NOTE_GUIDANCE_MAX = 500;
 export const NOTE_FORBIDDEN_MAX_WORDS = 20;
 export const NOTE_FORBIDDEN_WORD_MAX = 80;
 export const CASH_TEXT_MAX = 1000;
 export const CASH_RELEASE_MIN_SECONDS = 300;
 export const CASH_RELEASE_MAX_SECONDS = 24 * 60 * 60;
-/** The bounds of a settlement window, in seconds (one minute to thirty days); the database checks the same. */
 export const SETTLEMENT_WINDOW_MIN_SECONDS = 60;
 export const SETTLEMENT_WINDOW_MAX_SECONDS = 30 * 24 * 60 * 60;
 
-/** One field a method asks for, as the "add a payment method" screen needs it. About methods, never about people. */
 export const P2P_METHOD_FIELD = z.object({
   key: z.string(),
   label: z.string(),
@@ -2637,14 +2301,11 @@ export const P2P_METHOD_FIELD = z.object({
   pattern: z.string().optional(),
   minLength: z.number().int().optional(),
   maxLength: z.number().int().optional(),
-  /** A hint for the input control. Not an access-control decision. */
   sensitive: z.boolean().optional(),
   help: z.string().optional(),
-  /** P-ads-merchant-18: the account holder's name, checked against the person's verified legal name. */
   holderName: z.boolean().optional(),
 });
 
-/** What a method needs in one market, as the operator registered it. */
 export const P2P_METHOD_SCHEMA = z.object({
   methodId: z.string(),
   country: z.string(),
@@ -2652,9 +2313,7 @@ export const P2P_METHOD_SCHEMA = z.object({
   fields: z.array(P2P_METHOD_FIELD),
   enabled: z.boolean(),
   settlement: P2P_SETTLEMENT,
-  /** P-ads-merchant-19: cash in person when the row carries cash rules; the rules themselves, or null. */
   kind: z.enum(['transfer', 'cash_in_person']),
-  // Unbounded on the way out: the bounds judge what an operator registers, never a stored row on a read.
   noteRules: z.object({ guidance: z.string(), forbidden: z.array(z.string()).readonly() }).nullable(),
   cashRules: z.object({ meetingGuidance: z.string(), proof: z.string(), releaseWindowSeconds: z.number() }).nullable(),
 });
@@ -2668,10 +2327,6 @@ const methodSchemaAccept = {
   },
 };
 
-/**
- * An instrument without its values: the only shape any list returns. No mask, no last four and no fingerprint: a mask
- * is still the data on a path that is not logged, and a fingerprint is an oracle for a guessed account number.
- */
 export const P2P_INSTRUMENT = z.object({
   id: z.string().guid(),
   methodId: z.string(),
@@ -2683,7 +2338,6 @@ export const P2P_INSTRUMENT = z.object({
   updatedAt: z.string(),
   removedAt: z.string().nullable(),
 });
-/** The owner's own instrument with its values, only ever produced by a call that wrote an access-log row. */
 export const P2P_REVEALED_INSTRUMENT = P2P_INSTRUMENT.extend({ details: z.record(z.string(), z.string()) });
 
 const instrumentId = z.object({ instrumentId: z.string().guid() });
@@ -2695,7 +2349,6 @@ const operatorApproval = {
 };
 const NOT_FOUND_INSTRUMENT = { 'p2p.instrument_not_found': 'NOT_FOUND' } as const;
 const INSTRUMENT_KMS = { 'p2p.instrument_kms_required': 'PRECONDITION_FAILED' } as const;
-/** What a method's registered schema says of the details given for it, and the own-name rule. */
 const DETAILS_REFUSALS = {
   'p2p.instrument_method_unknown': 'BAD_REQUEST',
   'p2p.instrument_method_disabled': 'BAD_REQUEST',
@@ -2723,11 +2376,6 @@ const cashRulesInput = z.object({
   releaseWindowSeconds: z.number().int().min(CASH_RELEASE_MIN_SECONDS).max(CASH_RELEASE_MAX_SECONDS),
 });
 
-/**
- * The registry: what each method needs, per market. Ships empty; until an operator registers a market it refuses
- * instruments, and an empty registry refuses `p2p.instrument_method_unknown`. A missing page size refuses
- * `p2p.method_schema_list_limit_unset`: blank is not 50.
- */
 export const P2P_INSTRUMENTS_METHODS_LIST = defineProcedure({
   ...base,
   name: 'p2p.instruments.methods.list',
@@ -2755,10 +2403,6 @@ export const P2P_INSTRUMENTS_METHODS_LIST = defineProcedure({
   ],
 });
 
-/**
- * OPERATOR ONLY, `admin:compliance`: what a market's rails require is researched, jurisdictional content, like a
- * sanctions list. MFA and an identity-consumed approval from a second operator; missing approval ids refuse.
- */
 export const P2P_INSTRUMENTS_METHODS_REGISTER = defineProcedure({
   ...base,
   name: 'p2p.instruments.methods.register',
@@ -2773,16 +2417,10 @@ export const P2P_INSTRUMENTS_METHODS_REGISTER = defineProcedure({
   }),
   input: z.object({
     methodId: z.string().min(1).max(64),
-    /** ISO 3166-1 alpha-2, or `*` for "the same everywhere". */
     country: z.string().min(1).max(2),
     label: z.string().min(1).max(120),
-    /** The field list, checked whole by the service (`parseFieldSpecs`), which names the field it refuses. */
     fields: z.array(jsonValueSchema).min(1),
     enabled: z.boolean().optional(),
-    /**
-     * P-disputes-security-09: whether money on the method arrives at once here, or within `windowSeconds` (null: the
-     * published payment deadline applies). Omitted keeps a row's profile; a new row is instant.
-     */
     settlement: z
       .discriminatedUnion('instant', [
         z.object({ instant: z.literal(true) }),
@@ -2792,9 +2430,7 @@ export const P2P_INSTRUMENTS_METHODS_REGISTER = defineProcedure({
         }),
       ])
       .optional(),
-    /** P-ads-merchant-19: payment-note rules. Omitted keeps the row's; null clears them. */
     noteRules: noteRulesInput.nullable().optional(),
-    /** P-ads-merchant-19: rules make the method cash in person; null makes it a transfer; omitted keeps. */
     cashRules: cashRulesInput.nullable().optional(),
     ...operatorApproval,
   }),
@@ -2816,10 +2452,6 @@ export const P2P_INSTRUMENTS_METHODS_REGISTER = defineProcedure({
   ],
 });
 
-/**
- * OPERATOR ONLY. Retiring a rail is the same class of change as registering one: MFA and a second operator's approval.
- * Retiring needs a reason (`p2p.delist_reason_required`), which a take on it is then told; switching on takes none.
- */
 export const P2P_INSTRUMENTS_METHODS_SET_ENABLED = defineProcedure({
   ...base,
   name: 'p2p.instruments.methods.setEnabled',
@@ -2837,7 +2469,6 @@ export const P2P_INSTRUMENTS_METHODS_SET_ENABLED = defineProcedure({
     methodId: z.string().min(1).max(64),
     country: z.string().min(1).max(2),
     enabled: z.boolean(),
-    /** Required when retiring (`enabled: false`); the customer is told it on a take. */
     reason: z.enum(P2P_DELIST_REASONS).optional(),
     ...operatorApproval,
   }),
@@ -2849,11 +2480,6 @@ export const P2P_INSTRUMENTS_METHODS_SET_ENABLED = defineProcedure({
   ],
 });
 
-/**
- * Add a destination. The caller names its id (adding does not mint one), the details are exactly the fields the
- * method's schema declares, and identity's approval of exactly this change and these details comes with it
- * (P-ads-merchant-18). Saved details are sealed with the instrument key: without it nothing is saved.
- */
 export const P2P_INSTRUMENTS_CREATE = defineProcedure({
   ...base,
   name: 'p2p.instruments.create',
@@ -2874,9 +2500,7 @@ export const P2P_INSTRUMENTS_CREATE = defineProcedure({
     country: z.string().length(2),
     fiatCurrency: z.string().length(3),
     label: z.string().max(120).optional(),
-    /** Exactly the fields the method schema declared. An extra key is refused. */
     details: instrumentDetails,
-    /** Identity's approval of exactly this change and these details (P-ads-merchant-18). Without it, refused. */
     stepUpApprovalId: z.string().min(1).max(200).optional(),
   }),
   output: P2P_INSTRUMENT,
@@ -2896,7 +2520,6 @@ export const P2P_INSTRUMENTS_CREATE = defineProcedure({
   ],
 });
 
-/** Edit a destination. A trade already holding a snapshot of it keeps that snapshot: that is the snapshot's point. */
 export const P2P_INSTRUMENTS_UPDATE = defineProcedure({
   ...base,
   name: 'p2p.instruments.update',
@@ -2917,10 +2540,6 @@ export const P2P_INSTRUMENTS_UPDATE = defineProcedure({
   ],
 });
 
-/**
- * P-ads-merchant-18: the caller's active sell ads that list this method, and which of them it is the last payable
- * method for (`pauses`). Read before removing, so the warning names the ads. Ad ids and coins only.
- */
 export const P2P_INSTRUMENTS_REMOVAL_IMPACT = defineProcedure({
   ...base,
   name: 'p2p.instruments.removalImpact',
@@ -2953,11 +2572,6 @@ export const P2P_INSTRUMENTS_REMOVAL_IMPACT = defineProcedure({
   ],
 });
 
-/**
- * Remove a destination: a state change that drops its values in the same statement. An in-flight trade keeps its own
- * snapshot. When the method is the last payable one of an active sell ad, the removal refuses `p2p.method_in_use`
- * unless `pauseOfferIds` names each of those ads, and is refused before the person's confirmation is spent.
- */
 export const P2P_INSTRUMENTS_REMOVE = defineProcedure({
   ...base,
   name: 'p2p.instruments.remove',
@@ -2968,7 +2582,6 @@ export const P2P_INSTRUMENTS_REMOVE = defineProcedure({
   input: z.object({
     instrumentId: z.string().guid(),
     stepUpApprovalId: z.string().min(1).max(200).optional(),
-    /** The ads `removalImpact` marked `pauses`, which the person agreed to pause with the method. */
     pauseOfferIds: z.array(z.string().guid()).max(1000).optional(),
   }),
   output: P2P_INSTRUMENT,
@@ -2978,7 +2591,6 @@ export const P2P_INSTRUMENTS_REMOVE = defineProcedure({
   ],
 });
 
-/** The caller's own instruments, headers only. A missing page size refuses `p2p.instrument_list_limit_unset`. */
 export const P2P_INSTRUMENTS_LIST = defineProcedure({
   ...base,
   name: 'p2p.instruments.list',
@@ -2999,10 +2611,6 @@ export const P2P_INSTRUMENTS_LIST = defineProcedure({
   ],
 });
 
-/**
- * The owner reads their own account details, logged like anyone else's read: an account takeover holds the session too.
- * `p2p:write`, so a read-only API key cannot dump a person's stored bank details.
- */
 export const P2P_INSTRUMENTS_REVEAL = defineProcedure({
   ...base,
   name: 'p2p.instruments.reveal',
@@ -3018,10 +2626,6 @@ export const P2P_INSTRUMENTS_REVEAL = defineProcedure({
   ],
 });
 
-/**
- * The owner's own details masked (J-p2p-04 #3): the account holder whole, every other value as its last four. Logged
- * like `reveal`, and `p2p:write` for the same reason; the whole values stay behind `reveal`.
- */
 export const P2P_INSTRUMENTS_REVEAL_MASKED = defineProcedure({
   ...base,
   name: 'p2p.instruments.revealMasked',
@@ -3037,10 +2641,6 @@ export const P2P_INSTRUMENTS_REVEAL_MASKED = defineProcedure({
   ],
 });
 
-/**
- * "Who has looked at my account details, and when", the owner's own log, refusals included. A missing page size refuses
- * `p2p.access_log_limit_unset`: blank is not 100.
- */
 export const P2P_INSTRUMENTS_ACCESS_LOG = defineProcedure({
   ...base,
   name: 'p2p.instruments.accessLog',

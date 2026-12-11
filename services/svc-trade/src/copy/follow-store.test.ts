@@ -33,7 +33,7 @@ function follow(followId: string, leaderId = LEADER): CopyFollow {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: parseAmount('100'),
       maxAggregateExposure: parseAmount('1000'),
-      expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+      expiresAt: new Date('2099-12-01T00:00:00.000Z'),
     },
     region: 'SG',
     createdAt: new Date('2026-08-14T00:00:00.000Z'),
@@ -558,7 +558,6 @@ type SettledRow = {
   settled: boolean;
 };
 
-/** Tagged-template stand-in — records INSERT vs run() order without Postgres. */
 function mockSettleSql(opts?: {
   uniqueOther?: { followId: string; fillId: string };
   uniqueMissingRow?: boolean;
@@ -918,7 +917,6 @@ describe('SqlCopyFollowStore runFeeShareSettleOnce (order, no Postgres)', () => 
 
 type PeriodRow = { earningsPaid: string; roundTrips: number };
 
-/** postgres `reserve()` — tagged sql + `.release`, no `.begin` (postgres@3.4.9). */
 function mockReservedSql() {
   const period = new Map<string, PeriodRow>();
   const byFill = new Map<string, SettledRow>();
@@ -1008,10 +1006,6 @@ function mockReservedSql() {
   }
 
   function attach(kind: 'pool' | 'reserved'): Sql {
-    // Loose bag, then one `as unknown as Sql`. Intersecting with Sql first
-    // makes unsafe/reserve/begin fail TS2322/TS2352 — postgres PendingQuery,
-    // ReservedSql, and begin's TransactionSql overloads. ReservedSql extends
-    // Sql so .d.ts has begin; runtime reserved clients do not (postgres@3.4.9).
     type MockSql = {
       (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]>;
       unsafe: (s: string, args?: unknown[]) => Promise<unknown[]>;

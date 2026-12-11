@@ -1,9 +1,3 @@
-/**
- * COPYRESULT acceptance. Amounts below are worked by hand, not copied from
- * the implementation: 0.1+0.2+0.3 = 0.6, 0.01+0.02+0.03 = 0.06,
- * average (100+110)/2 = 105, realised (120−105)×1 − 0.3 = 14.7,
- * unrealised (55−50)×2 = 10.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -117,7 +111,6 @@ describe('copy follow result, trail and export', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. The harness reset skips that table.
     await truncateTradeExceptOrderEvents(db!.sql);
   });
 
@@ -197,7 +190,6 @@ describe('copy follow result, trail and export', () => {
       inspectMarket: async () => ({ paper: false }),
       store: new SqlCopyFollowStore(db!.sql),
       sql: db!.sql,
-      // Every leader fill is planned before any copy fills here, so the sell is given the copied BTC it closes.
       copiedPositions: async () => [
         {
           orderId: O1,
@@ -254,7 +246,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT', 'ETH-USDC'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     followId = followed.followId;
     await copy.grantSessionKey(principal(), { followId });
@@ -379,7 +371,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await copy.planMirrorForFollow(principal(), { ...planInput('lf-pause'), followId: pausedFollow.followId });
     await copy.pause(principal(), { followId: pausedFollow.followId });
@@ -403,7 +395,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await copy.planMirrorForFollow(principal(OTHER), { ...planInput('lf-other'), followId: other.followId });
 
@@ -473,7 +465,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const empty = await copy.result(principal(), bare.followId);
     expect(empty).toMatchObject({
@@ -583,7 +575,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const followId = followed.followId;
     const foreignPlan = {

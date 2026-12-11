@@ -1,13 +1,3 @@
-//! THE ADD-MONEY PAY-IN STAND-IN, A TEST FIXTURE (`ramps/payin-sim.ts`, `ramp-partner-book.ts`,
-//! `test-ramp-partner-record.ts`; J-bank-02 #3, #5, J-bank-28 #3).
-//!
-//! `BANK_ONRAMP_PARTNER=payin-sim` opens a TEST payment page served by this service for the hosted ways to pay its
-//! catalogue lists (`BANK_PAYIN_SIM_JSON`), and answers a bank transfer with its own TEST reference and account when the
-//! catalogue names one. It takes no money: "paid" is the partner's signed job call, and the credit moves value only
-//! through the ledger's deposit recipe from its own TEST rail boundary (`payin-sim`). It keeps its own book of the
-//! orders it opened, which it reports to the finance desk and on loopback. Outside an explicit dev or test process, over
-//! a blank or unreadable catalogue, or without loopback page and return addresses, the service refuses to start.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -21,20 +11,14 @@ use super::ports::{BankInstruction, Instruction, OpenAsk, PaymentPort};
 use super::shape::{field, hex0x, js_len, strict, string, test_label};
 use crate::errors::Refusal;
 
-/// `ONRAMP_PARTNER_SETTINGS`.
-pub const SETTINGS: [&str; 2] = ["none", "payin-sim"];
-
-/// `PAYIN_SIM_RAIL`: the ledger rail boundary the stand-in's pay-ins arrive from.
 pub const PAYIN_SIM_RAIL: &str = "payin-sim";
 
 const HOSTED_METHODS: [&str; 3] = ["pay_by_bank", "card", "wallet_pay"];
 
-/// The typed catalogue (`PayinSimCatalogue`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalogue {
     pub label: String,
     pub methods: Vec<String>,
-    /// The TEST account a bank transfer is paid to: its name and reference.
     pub bank_transfer: Option<(String, String)>,
 }
 
@@ -80,18 +64,15 @@ pub fn parse(raw: Option<&str>) -> Option<Catalogue> {
     })
 }
 
-/// `payinSimReference`: the stand-in's own reference for one bank transfer, from the payment's id.
 pub fn reference(onramp_id: &str) -> String {
     let compact: String = onramp_id.chars().filter(|c| *c != '-').take(12).collect();
     format!("TEST-{}", compact.to_uppercase())
 }
 
-/// `isLoopbackHost`: the one list of loopback names the stand-in and the hosted-page check share.
 pub fn is_loopback_host(url: &url::Url) -> bool {
     matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
-/// `loopbackBase`: a loopback http(s) base address with no query, fragment or credentials.
 fn loopback_base(raw: Option<&str>) -> Option<url::Url> {
     let raw = js_trim(raw?);
     if raw.is_empty() {
@@ -107,15 +88,9 @@ fn loopback_base(raw: Option<&str>) -> Option<url::Url> {
     ok.then_some(url)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The partner's own book (`ramp-partner-book.ts`)
-
-/// `RAMP_PARTNER_ORDER_STATES`.
 pub const ORDER_STATES: [&str; 5] = ["opened", "approved", "paid", "returned", "expired"];
 
-/// The most orders the book keeps (`MAX_ORDERS`); past it the oldest is dropped.
 const MAX_ORDERS: usize = 100_000;
-/// How many of the newest quote expiries the report lists (`LATEST_EXPIRIES`).
 const LATEST_EXPIRIES: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,21 +116,17 @@ fn state_of(o: &Order, now: Instant) -> &'static str {
     }
 }
 
-/// What the partner reports of its orders (`RampPartnerReport`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub label: String,
     pub as_of: Instant,
     pub last_opened_at: Option<Instant>,
     pub last_paid_at: Option<Instant>,
-    /// Every state in `ORDER_STATES`' order, with its count.
     pub orders: Vec<(&'static str, i64)>,
     pub expiries: i64,
-    /// The newest expiries first: order id and when its quote ran out.
     pub latest: Vec<(String, Instant)>,
 }
 
-/// The stand-in's book (`rampPartnerBook`), kept in its process, in the order each order was opened.
 #[derive(Debug, Default)]
 pub struct Book {
     next: u64,
@@ -221,7 +192,6 @@ impl Book {
         }
     }
 
-    /// LOCAL TEST age door: the partner's clock passes `ms` for one order. False for one it never opened.
     pub fn age(&mut self, id: &str, ms: i64) -> bool {
         let Some(o) = self.at(id) else {
             return false;
@@ -277,7 +247,6 @@ impl Book {
     }
 }
 
-/// `rampMetricsView(report).partner`: the desk's view of the partner's report, `null` with no partner.
 pub fn metrics_view(report: Option<&Report>) -> Json {
     let Some(r) = report else {
         return Json::Null;
@@ -321,15 +290,10 @@ pub fn metrics_view(report: Option<&Report>) -> Json {
     ])
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The partner
-
-/// The TEST partner's delivery of a purchase to the buyer's own wallet: the transfer's hash, or why not.
 pub trait Deliver: Send + Sync {
     fn deliver(&self, to: &str, asset_id: &str, amount: &str) -> Result<String, String>;
 }
 
-/// `payinSimDelivery`: one POST to the TEST partner on the stack, its hash back, or a failure.
 pub struct HttpDeliver {
     pub url: url::Url,
     pub fetch: Box<dyn Fetch>,
@@ -374,7 +338,6 @@ impl Deliver for HttpDeliver {
     }
 }
 
-/// The stand-in (`payinSim`): the partner that opens hosted pay-ins, says each was paid, and keeps its own book.
 pub struct PayinSim {
     pub catalogue: Catalogue,
     page_base: url::Url,
@@ -407,18 +370,15 @@ impl PayinSim {
         PAYIN_SIM_RAIL
     }
 
-    /// Whether it opens payments for this way to pay.
     pub fn covers(&self, method: &str) -> bool {
         self.catalogue.methods.iter().any(|m| m == method)
             || (method == "bank_transfer" && self.catalogue.bank_transfer.is_some())
     }
 
-    /// The partner's own book.
     pub fn book(&self) -> MutexGuard<'_, Book> {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The page the payer goes to.
     pub fn page(&self, onramp_id: &str) -> String {
         let id: String = url::form_urlencoded::byte_serialize(onramp_id.as_bytes())
             .collect::<String>()
@@ -428,14 +388,12 @@ impl PayinSim {
             .map_or_else(|_| String::new(), |u| u.to_string())
     }
 
-    /// Where the payer is sent back to, with the request id.
     pub fn return_url(&self, request_id: &str) -> String {
         let mut back = self.return_to.clone();
         back.query_pairs_mut().append_pair("request", request_id);
         back.to_string()
     }
 
-    /// The app's origin, a target of the approve form.
     pub fn return_origin(&self) -> String {
         self.return_to.origin().ascii_serialization()
     }
@@ -473,7 +431,6 @@ impl PaymentPort for PayinSim {
     }
 }
 
-/// What the binary reads for the stand-in.
 pub struct Config<'a> {
     pub catalogue: Option<&'a str>,
     pub page_url: Option<&'a str>,
@@ -481,8 +438,6 @@ pub struct Config<'a> {
     pub deliver_url: Option<&'a str>,
 }
 
-/// `onrampPartnerFor`: `none` is no partner; `payin-sim` is the stand-in only in an explicit dev or test process with a
-/// readable TEST catalogue and loopback addresses. The refusal is its code and words (`PayinSimRefusedError`).
 pub fn partner_for(
     setting: Option<&str>,
     config: &Config<'_>,
@@ -528,13 +483,8 @@ pub fn partner_for(
     Ok(Some(PayinSim::new(catalogue, page, back, deliver)))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The loopback record doors (`test-ramp-partner-record.ts`)
-
-/// `TEST_RAMP_PARTNER_RECORD_BASE`, `TEST_RAMP_PARTNER_RECORD_ID`.
 pub const RECORD_BASE: &str = "/test-ramp-partner";
 pub const RECORD_ID: &str = "test-ramp-partner";
-/// The routes Fastify mounts, with their methods.
 pub const RECORD_ROUTES: [(&str, &str); 3] =
     [("GET", "/venue"), ("POST", "/report"), ("POST", "/age")];
 
@@ -542,7 +492,6 @@ fn error(status: u16, message: &str) -> (u16, Json) {
     (status, Json::obj([("error", Json::str(message))]))
 }
 
-/// JavaScript's `Math.round(n * 1000)`, as a whole number of milliseconds when it is one.
 #[allow(
     clippy::float_arithmetic,
     clippy::cast_possible_truncation,
@@ -553,7 +502,6 @@ fn js_round_ms(seconds: f64) -> Option<i64> {
     (ms.is_finite() && ms.abs() < 9.0e15).then_some(ms as i64)
 }
 
-/// `answerTestRampPartnerRecord`: one request below the base.
 pub fn record_answer(
     p: &PayinSim,
     method: &str,

@@ -1,8 +1,3 @@
-//! The action log (\`services/svc-agents/src/fleet/audit.ts\`, \`AuditLog\`): every action a session takes is one row of
-//! \`agent_actions\`, append-only (the migration's trigger) and tamper-evident: each row's
-//! \`hash = SHA-256(prev_hash ‖ canonical row)\`, chained per session. Refusals are appended with the same ceremony as
-//! successes. The reads are the user-visible log: keys and parameters, never sentences, and always one person's own.
-
 use postgres::GenericClient;
 use sha2::{Digest, Sha256};
 
@@ -13,7 +8,6 @@ use service_kit::time::Instant;
 
 use crate::db::{self, StoreError};
 
-/// One action to append (\`AuditEntry\`); a field left at its default is the TypeScript's default (null, 0, \`{}\`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Entry<'a> {
     pub session_id: &'a str,
@@ -30,23 +24,19 @@ pub struct Entry<'a> {
     pub cost: Amount,
     pub refusal_code: Option<&'a str>,
     pub user_message_key: &'a str,
-    /// \`userMessageParams\`: each value a string or a number, as the TypeScript stores it.
     pub user_message_params: Vec<(String, Json)>,
     pub input_digest: Option<&'a str>,
     pub output_digest: Option<&'a str>,
 }
 
-/// A string parameter.
 pub fn param(key: &str, value: impl Into<String>) -> (String, Json) {
     (key.to_owned(), Json::String(value.into()))
 }
 
-/// A number parameter.
 pub fn num(key: &str, value: i64) -> (String, Json) {
     (key.to_owned(), Json::int(value))
 }
 
-/// \`String(v)\` of a parameter, as the hash takes it.
 fn js_string(v: &Json) -> String {
     match v {
         Json::String(s) => s.clone(),
@@ -55,7 +45,6 @@ fn js_string(v: &Json) -> String {
     }
 }
 
-/// One stored action (\`AuditedAction\`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Action {
     pub id: String,
@@ -74,7 +63,6 @@ pub struct Action {
     pub cost: Amount,
     pub refusal_code: Option<String>,
     pub user_message_key: String,
-    /// The stored \`{}\` of parameters, in the order Postgres keeps it.
     pub user_message_params: Json,
     pub input_digest: Option<String>,
     pub output_digest: Option<String>,
@@ -88,7 +76,6 @@ fn opt(v: Option<&String>) -> Json {
 }
 
 impl Action {
-    /// \`toActionOutput\`: the row as every log read answers it.
     pub fn to_output(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -111,8 +98,6 @@ impl Action {
     }
 }
 
-/// The columns every read selects, in [\`action_of\`]'s order. The time is read at the millisecond, as a JavaScript
-/// \`Date\` holds it.
 pub const ACTION_COLUMNS: &str = "id::text, session_id::text, user_id, agent_id, sequence, kind::text, status::text, \
     tool, task, provider_id, model, input_tokens::text, output_tokens::text, cost::text, refusal_code, \
     user_message_key, user_message_params::text, input_digest, output_digest, prev_hash, hash, \
@@ -125,7 +110,6 @@ fn stored(what: &str, e: impl std::fmt::Display) -> StoreError {
     )
 }
 
-/// One row of [\`ACTION_COLUMNS\`].
 pub fn action_of(r: &postgres::Row) -> Result<Action, StoreError> {
     let int = |i: usize| -> Result<i64, StoreError> {
         let t: String = r.try_get(i)?;
@@ -159,7 +143,6 @@ pub fn action_of(r: &postgres::Row) -> Result<Action, StoreError> {
     })
 }
 
-/// What \`hashAction\` hashes: the row's fields, in their fixed order.
 #[derive(Debug, Clone, Copy)]
 pub struct Hashable<'a> {
     pub session_id: &'a str,
@@ -183,8 +166,6 @@ pub struct Hashable<'a> {
     pub occurred_at: Instant,
 }
 
-/// \`hashAction\`: \`SHA-256(prev_hash ‖ canonical)\`, the canonical row a fixed-order array, never an object; the
-/// parameters sorted by key, each value as \`String(v)\`.
 pub fn hash_action(a: &Hashable<'_>, prev_hash: Option<&str>) -> String {
     let s = |v: Option<&str>| v.map_or(Json::Null, Json::str);
     let mut sorted: Vec<&(String, Json)> = a.params.iter().collect();
@@ -220,8 +201,6 @@ pub fn hash_action(a: &Hashable<'_>, prev_hash: Option<&str>) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// \`append(tx, entry)\`: inside the caller's transaction, with the session row locked so two actions on one session
-/// queue for the next sequence instead of racing to it.
 pub fn append(
     tx: &mut impl GenericClient,
     entry: &Entry<'_>,
@@ -232,16 +211,21 @@ pub fn append(
         &[&entry.session_id],
     )?;
     let tip = tx.query(
-        "SELECT sequence, hash FROM agents.agent_actions WHERE session_id = $1::text::uuid
+        "SELECT sequence, hash, floor(extract(epoch FROM occurred_at) * 1000)::bigint
+           FROM agents.agent_actions WHERE session_id = $1::text::uuid
           ORDER BY sequence DESC LIMIT 1",
         &[&entry.session_id],
     )?;
-    let (sequence, prev_hash) = match tip.first() {
-        Some(r) => (
-            i64::from(r.try_get::<_, i32>(0)?) + 1,
-            Some(r.try_get::<_, String>(1)?),
-        ),
-        None => (0, None),
+    let (sequence, prev_hash, occurred_at) = match tip.first() {
+        Some(r) => {
+            let prev_at: i64 = r.try_get(2)?;
+            (
+                i64::from(r.try_get::<_, i32>(0)?) + 1,
+                Some(r.try_get::<_, String>(1)?),
+                Instant(occurred_at.0.max(prev_at)),
+            )
+        }
+        None => (0, None, occurred_at),
     };
     let hash = hash_action(
         &Hashable {
@@ -317,7 +301,6 @@ fn many(rows: &[postgres::Row]) -> Result<Vec<Action>, StoreError> {
     rows.iter().map(action_of).collect()
 }
 
-/// \`byId\`.
 pub fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Action>, StoreError> {
     c.query(
         &format!(
@@ -330,7 +313,6 @@ pub fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Action>, Sto
     .transpose()
 }
 
-/// \`forSession\`: one session's log, sequence ascending, \`page\` rows (already held to 1..=500).
 pub fn for_session(pool: &Pool, session_id: &str, page: i64) -> Result<Vec<Action>, StoreError> {
     db::with_client(pool, |c| {
         many(&c.query(
@@ -343,7 +325,6 @@ pub fn for_session(pool: &Pool, session_id: &str, page: i64) -> Result<Vec<Actio
     })
 }
 
-/// \`forSessionAfter\`: the session's actions after sequence \`after\` (none: from the open at 0).
 pub fn for_session_after(
     pool: &Pool,
     session_id: &str,
@@ -366,7 +347,6 @@ pub fn for_session_after(
     })
 }
 
-/// \`forSessionChain\`: the whole chain, for \`verifyChain\`; never paged, so no break is hidden.
 pub fn for_session_chain(pool: &Pool, session_id: &str) -> Result<Vec<Action>, StoreError> {
     db::with_client(pool, |c| {
         many(&c.query(
@@ -379,7 +359,6 @@ pub fn for_session_chain(pool: &Pool, session_id: &str) -> Result<Vec<Action>, S
     })
 }
 
-/// \`forUser\`: THE USER-VISIBLE LOG, newest first, optionally one outcome only.
 pub fn for_user(
     pool: &Pool,
     user_id: &str,
@@ -391,7 +370,7 @@ pub fn for_user(
             &format!(
                 "SELECT {ACTION_COLUMNS} FROM agents.agent_actions
                   WHERE user_id = $1::text AND ($2::text IS NULL OR status = $2::text::agents.action_status)
-                  ORDER BY occurred_at DESC, sequence DESC
+                  ORDER BY occurred_at DESC, session_id DESC, sequence DESC
                   LIMIT $3::text::bigint"
             ),
             &[&user_id, &status, &page.to_string()],
@@ -399,7 +378,6 @@ pub fn for_user(
     })
 }
 
-/// A position in the exported log: the previous page's last row by time (whole microseconds), session and sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct After {
     pub at_us: String,
@@ -407,8 +385,6 @@ pub struct After {
     pub sequence: i64,
 }
 
-/// \`forUserAfter\`: the person's whole log a page at a time, newest first, compared at the stored microsecond so a
-/// row in the cursor's own millisecond is never skipped. Returns the rows and the last row's microseconds.
 pub fn for_user_after(
     pool: &Pool,
     user_id: &str,
@@ -447,7 +423,6 @@ pub fn for_user_after(
     })
 }
 
-/// \`countForUser\`.
 pub fn count_for_user(pool: &Pool, user_id: &str, status: Option<&str>) -> Result<i64, StoreError> {
     db::with_client(pool, |c| {
         let row = c.query_one(
@@ -459,7 +434,6 @@ pub fn count_for_user(pool: &Pool, user_id: &str, status: Option<&str>) -> Resul
     })
 }
 
-/// \`verifyChain\`'s verdict: whole, or the first sequence that disagrees and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Chain {
     Ok,
@@ -469,15 +443,23 @@ pub enum Chain {
     },
 }
 
-/// \`verifyChain\`: recompute a session's chain; a rewrite made around the service is found here.
 pub fn verify_chain(pool: &Pool, session_id: &str) -> Result<Chain, StoreError> {
     let actions = for_session_chain(pool, session_id)?;
     let mut previous: Option<String> = None;
+    let mut previous_at: Option<i64> = None;
     for (index, a) in actions.iter().enumerate() {
         if usize::try_from(a.sequence).ok() != Some(index) {
             return Ok(Chain::Broken {
                 at_sequence: a.sequence,
                 reason: "sequence is not dense — an action is missing",
+            });
+        }
+        if let Some(prev_at) = previous_at
+            && a.occurred_at.0 < prev_at
+        {
+            return Ok(Chain::Broken {
+                at_sequence: a.sequence,
+                reason: "occurred_at moves backwards relative to the preceding action",
             });
         }
         if a.prev_hash != previous {
@@ -521,6 +503,7 @@ pub fn verify_chain(pool: &Pool, session_id: &str) -> Result<Chain, StoreError> 
             });
         }
         previous = Some(a.hash.clone());
+        previous_at = Some(a.occurred_at.0);
     }
     Ok(Chain::Ok)
 }

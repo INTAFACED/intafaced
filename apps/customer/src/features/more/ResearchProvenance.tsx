@@ -1,24 +1,21 @@
+import { Text } from '@intafaced/ui/lit';
 import type { ResearchProvenance as Provenance } from '@intafaced/contracts/agents-research';
 import { usePreferences } from '../../shared/preferences';
 import { Details } from './catalogue-parts';
 import { researchProvenanceCopy } from './research-provenance-copy';
-
-/**
- * Where a Navigator research answer's facts came from (RC-agents-09; J-agents-10 #4), as svc-agents built it: the
- * sources the platform read itself, the venue's observation time, the data's environment, the assumptions, the
- * uncertainty level on the published scale, and every sentence that cites no source. This only shows it; the service
- * decides every part, and the block is shown whole even when a part is empty.
- */
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 function observed(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return new Intl.DateTimeFormat(preferences.language, {
-    dateStyle: 'medium',
-    timeStyle: 'medium',
-    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-  }).format(new Date(at));
+  return dateTimeFormatter(
+    {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+    },
+    preferences.language,
+  ).format(new Date(at));
 }
 
-/** The reply, sentence by sentence as the service read it, with each unsupported sentence marked. */
 export function ResearchReply({ text, provenance }: { text: string; provenance: Provenance }) {
   const { t } = researchProvenanceCopy.useCopy();
   const unsupported = new Set(provenance.unsupported);
@@ -50,7 +47,9 @@ export function ResearchProvenance({ provenance }: { provenance: Provenance }) {
   const { uncertainty } = provenance;
   return (
     <section role="region" aria-label={t('title')}>
-      <h3>{t('title')}</h3>
+      <Text as="h3" variant="label">
+        {t('title')}
+      </Text>
       <p>{t('intro')}</p>
       <Details
         items={[

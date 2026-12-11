@@ -360,7 +360,6 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
       delivery: { attempts: number; status: string };
     };
     expect(retried.retried).toBe(true);
-    // A resend keeps the attempt count: every attempt stays in the delivery's history (J-developer-10 #10).
     expect(retried.delivery).toMatchObject({ status: 'pending', attempts: 3 });
     const replay = (await dev.merchantOps.webhooks.deliveries.retry({
       requestId: (
@@ -414,8 +413,6 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
     ]);
     const deadline = Date.now() + 5_000;
     for (;;) {
-      // A second waiter blocks on the first waiter's transaction, so only one
-      // pg_locks row names the merchant table. Count sessions in a lock wait.
       const waiting = await sql<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM pg_stat_activity
          WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
@@ -552,7 +549,6 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
   });
 
   it('J-developer-10 #10: resend inside the window, refused outside it or blank; recover missed events; attempts read', async () => {
-    // Its own rate budget: the earlier tests spend the shared one (2 a minute).
     const dev = as(developerId, {}, { webhookRetry: { maxPerWindow: 50, windowMs: 60_000 } });
     const created = (await dev.merchantOps.webhooks.create({
       url: 'http://localhost:9/resend-hook',

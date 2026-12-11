@@ -1,53 +1,10 @@
 #!/usr/bin/env node
-/**
- * ROADMAP. The slice and journey records, built from the Operation Zero specs, and what is left to build.
- *
- *   node tooling/scripts/roadmap.mjs --index <operation-zero dir>   rebuild docs/roadmap/slices.json and journeys.json from the specs
- *   node tooling/scripts/roadmap.mjs --check <operation-zero dir>   fail when either file differs from what --index would write
- *   node tooling/scripts/roadmap.mjs --lane "<lane>"                 print one lane's queue, deepest dependency last
- *   node tooling/scripts/roadmap.mjs --journey trader                print one journey's queue
- *   node tooling/scripts/roadmap.mjs --progress [git ref] [--results <playwright json>]
- *                                                                   print progress: journeys passing in the real app
- *                                                                   (from the real-app run's JSON report), then slices
- *   node tooling/scripts/roadmap.mjs --finish-line [--results <playwright json>]
- *                                                                   print every live journey in the order to build it:
- *                                                                   launch first, then the journeys marked later
- *
- * Why: the specs are written per module (21 modules, about 1,240 slices) but the work is done per lane (one
- * service or app area per PR, AGENTS.md) and judged per journey. Build threads were picking rows from their own
- * lists, so nothing showed how much was left or what a slice waits on. This turns the specs into lanes,
- * dependencies and journeys mechanically; nobody types the tables.
- *
- * Sources:
- *   0. `modules/<module>/acceptance/journeys.md`: the journey map, the executable definition of done (goal agreed
- *      2026-10-20). Each `## J-<module>-NN: <title>` journey has Persona, Tier and Order lines and a step table whose
- *      Slices cell names slice ids or NO-SLICE. `--index` writes it to docs/roadmap/journeys.json and gives each slice
- *      the lowest Order of the journeys that need it, so lane queues take the first usable journeys first. The
- *      real-app browser run names each test `J-<module>-NN #<step> ...`; a journey passes when all its steps pass.
- *      A `Later: custody` line marks a journey that works only while INTAFACED holds customer money (OWNER 226): it
- *      stays live and in "finished", ranks after every launch journey, and is never Order 1, the launch wedge
- *      (customer-first order, OWNER 223 (3)); `--index` refuses a list that breaks this (finishLineProblems).
- *      A step whose "The person does" cell starts `Later (OWNER 226):` is a later step (`"later": "custody"` on the
- *      step): the custodial branch of a launch journey. It stays live and in "finished", but the launch count skips it
- *      (project-state tooling/truth/finish-line.mjs), the finish line's open count leaves it out, and a slice only later
- *      steps need is queued with the later journeys. A cell that starts with "Later" in any other form is refused.
- *   1. `modules/<module>/specs/*.md` and `specs/merchant-*.md` in the Operation Zero folder: each `### <ID>. <title>`
- *      heading and its `| IDs |`, `| Module |`, `| Split |`, `| Depends |`, `| NotConnected |`, `| Size |` rows.
- *      The folder lives in the private project repository, not in this public one, so `--index` is run by whoever
- *      has it and the result is committed as docs/roadmap/slices.json and journeys.json. Nobody has to remember: the
- *      Journey words workflow (.github/workflows/journey-words.yml) runs `--check` against the words on main every
- *      hour and after each change here, and opens one `bug` issue naming the command while the lists are behind.
- *   2. docs/roadmap/slices.json: the committed index everything else reads. docs/roadmap/lane-overrides.json places
- *      slices whose spec names no service, or the wrong one; it is applied by `--index`.
- *
- * "Depends" is prose. A slice id counts as a dependency only when it appears before words that point the other
- * way ("Blocks", "Unblocks", "feeds", ...). Slices that still depend on each other in a loop are listed as
- * "untangle first" rather than guessed at.
- */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const PROGRESS_LOG_MAX_BYTES = 64 * 1024 * 1024;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const INDEX = join(ROOT, 'docs', 'roadmap', 'slices.json');
@@ -55,17 +12,8 @@ const OVERRIDES = join(ROOT, 'docs', 'roadmap', 'lane-overrides.json');
 const JOURNEY_INDEX = join(ROOT, 'docs', 'roadmap', 'journeys.json');
 
 const HEADING = /^###\s+([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+[a-z]?)\.?\s+(.*)$/;
-// A slice id as its heading writes it (HEADING): upper-case segments too (OPS-ORD-01), and one segment before the number
-// (LOAN-03). That shape also fits the specs' requirement ids (TRD-0082, ORD-001) and runs on into a joined range
-// ("CB-bots-02-CB-bots-19"), so every start yields its shortest and its longest candidate (zero-width, so they may overlap)
-// and only the ids that are slice headings are kept: parseJourneys' `known`, dependsOn's and the PR subjects' known slices.
-// An id may touch punctuation, `_` or a hyphen, never another letter or digit.
 const SLICE_ID =
   /(?<![A-Za-z0-9])(?=([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*?-\d+[a-z]?)(?![A-Za-z0-9]))(?=([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+[a-z]?)(?![A-Za-z0-9]))/g;
-/**
- * Every slice-id candidate in `text`: each start's shortest and longest, for callers that keep the known ones. With
- * `longest`, only each start's longest that no earlier candidate contains (one id per id-shaped run, as a plain match).
- */
 export function sliceIdCandidates(text, { longest = false } = {}) {
   const found = [...String(text).matchAll(SLICE_ID)].map((m) => ({ at: m.index, short: m[1], long: m[2] }));
   if (!longest) return [...new Set(found.flatMap((f) => [f.short, f.long]))];
@@ -86,11 +34,6 @@ const PACKAGE = /\bpackages\/([a-z0-9-]+)/g;
 const APP_AREA = /\bapps\/(customer|admin)\/src\/(?:app\/)?(?:features|screens|pages|routes|components|lib)\/([a-zA-Z0-9_-]+)/g;
 const APP = /\bapps\/(customer|admin)\b/g;
 
-/**
- * Journeys from the Operation Zero platform gate, keyed by spec file (module/group). The trader journey is the first
- * milestone (owner decision 2026-10-20): sign up, verify, fund, trade, see results, take money out, and the ops side
- * of the same path.
- */
 export const JOURNEYS = {
   trader: [
     'cex-spot/*',
@@ -132,7 +75,6 @@ function cell(line) {
   return parts.length >= 3 ? [parts[1].trim(), parts.slice(2).join('|').trim()] : null;
 }
 
-/** Every slice in one spec file. */
 export function parseSpec(text, module, group, file) {
   const slices = [];
   let cur = null;
@@ -154,7 +96,6 @@ const JOURNEY_HEADING = /^##\s+(J-[a-z0-9-]+-\d+):\s+(.*)$/;
 const JOURNEY_FIELD = /^-\s+(Persona|Tier|Order|Deferred|Parked|Later):\s*(.*)$/;
 const STEP_ROW = /^\|\s*(\d+)\s*\|/;
 
-/** Every journey in one module's acceptance/journeys.md: its fields and, per step, the slice ids it needs. */
 export function parseJourneys(text, module, known = null) {
   const journeys = [];
   let cur = null;
@@ -175,19 +116,15 @@ export function parseJourneys(text, module, known = null) {
     if (f) {
       if (f[1] === 'Order') cur.order = Number.parseInt(f[2], 10) || 0;
       else if (f[1] === 'Deferred') {
-        // Only "until <when>" defers, so a "Deferred: no" never drops a journey quietly.
         if (!/^until\b/i.test(f[2].trim()))
           throw new Error(`roadmap: ${cur.id} has "Deferred: ${f[2].trim()}"; write "Deferred: until <when>"`);
         cur.deferred = true;
       } else if (f[1] === 'Parked') {
-        // Parked (owner decision 2026-11-06, OWNER 183): kept in the plan and visible, built later, not counted. Like
-        // Deferred, only "until <when>" parks, so a "Parked: no" never drops a journey quietly.
         const until = /^until\s+(.+)$/i.exec(f[2].trim());
         if (!until) throw new Error(`roadmap: ${cur.id} has "Parked: ${f[2].trim()}"; write "Parked: until <when>"`);
         cur.parked = true;
         cur.parkedUntil = until[1];
       } else if (f[1] === 'Later') {
-        // Later (OWNER 226): only "custody" is a reason, so a "Later: no" or a typo never moves a journey quietly.
         if (!/^custody\b/i.test(f[2].trim()))
           throw new Error(`roadmap: ${cur.id} has "Later: ${f[2].trim()}"; the only later reason is "Later: custody"`);
         cur.later = 'custody';
@@ -199,14 +136,11 @@ export function parseJourneys(text, module, known = null) {
       const cells = line.split('|').map((c) => c.trim());
       const sliceCell = cells[4] ?? '';
       const does = cells[2] ?? '';
-      // DEFERRED inside brackets ("D-ops-01 (eligibility reasons: D-account-07, DEFERRED until launch prep)") defers only
-      // the slices it names, and the step stays live; DEFERRED outside brackets defers the whole step.
       const deferredParts = [...sliceCell.matchAll(/\([^()]*\)/g)].map((m) => m[0]).filter((part) => /\bDEFERRED\b/.test(part));
       const outside = sliceCell.replace(/\([^()]*\)/g, '');
       const stepDeferred = /\bDEFERRED\b/.test(outside);
       const liveCell = stepDeferred ? sliceCell : deferredParts.reduce((cell, part) => cell.replace(part, ''), sliceCell);
       const slices = known ? sliceIdCandidates(liveCell).filter((id) => known.has(id)) : sliceIdCandidates(liveCell, { longest: true });
-      // An empty cell names nothing to build either, so it counts as a step no slice covers yet.
       const step = { n: Number(row[1]), slices, noSlice: /\bNO-SLICE\b/.test(sliceCell) || !slices.length };
       if (LATER_STEP.test(does)) step.later = 'custody';
       else if (LOOKS_LATER_STEP.test(does))
@@ -215,7 +149,6 @@ export function parseJourneys(text, module, known = null) {
       if (/\bPARKED\b/.test(sliceCell)) {
         if (!/\bPARKED until\s+\S/.test(sliceCell)) throw new Error(`roadmap: ${cur.id} #${row[1]} says PARKED with no "until <when>"`);
         step.parked = true;
-        // "PARKED until <when> (<why>; was <slice ids>)": keep "<when> (<why>)" for the page, without the slice ids.
         step.parkedUntil = /\bPARKED until\s+(.*)$/
           .exec(sliceCell)[1]
           .replace(/;\s*was\b[^)]*\)/, ')')
@@ -227,7 +160,6 @@ export function parseJourneys(text, module, known = null) {
   return journeys;
 }
 
-/** The journey map of every module that has one, in module order. */
 export function buildJourneys(ozDir, known = new Set(specSlices(ozDir).map((s) => s.id))) {
   const modulesDir = join(ozDir, 'modules');
   const out = [];
@@ -245,28 +177,15 @@ export function buildJourneys(ozDir, known = new Set(specSlices(ozDir).map((s) =
   return out;
 }
 
-/** The one reason a journey moves later (OWNER 226); the finish line ranks it after every launch journey. */
 export const LATER_REASONS = ['custody'];
-/** The Order a later journey takes in the slice order: after Orders 1 to 3, so lane queues reach it last. */
 export const LATER_ORDER = 4;
 export const isLater = (j) => LATER_REASONS.includes(j.later);
-/** The one way a step is marked later, at the start of its "The person does" cell (OWNER 226; #1865 A4). */
 export const LATER_STEP = /^Later \(OWNER 226\):/;
-/** A later step: the custodial branch inside a launch journey. Live and in "finished", never in the launch count. */
 export const isLaterStep = (st) => LATER_REASONS.includes(st.later);
-/** A cell that looks like a later mark but isn't LATER_STEP ("Later:", "Later (OWNER 223):", "**Later (...):**"). */
 const LOOKS_LATER_STEP = /^\W*later\s*[(:]/i;
-/** A journey's launch steps: all of them for a later journey, else the steps that aren't later steps. */
 export const launchSteps = (j) => (isLater(j) ? j.steps : j.steps.filter((st) => !isLaterStep(st)));
-/** Later as a whole: marked `Later: custody`, or every live step a later step (no launch work left in it). */
 export const isLaterJourney = (j) => isLater(j) || (j.steps.length > 0 && j.steps.every(isLaterStep));
 
-/**
- * Why the finish line's order is wrong: a `later` that isn't a known reason, or a later journey at Order 1. Order 1 is
- * the launch wedge, what a self-custody active trader walks in the first week (customer-first order, OWNER 223 (3);
- * the factory plan of 8 Nov, R5 §2), so a journey that needs INTAFACED to hold customer money can't be in it.
- * Parked and deferred journeys are checked too: they come back with their Order.
- */
 export function finishLineProblems(journeys) {
   const out = [];
   for (const j of journeys) {
@@ -283,17 +202,10 @@ export function finishLineProblems(journeys) {
   return out;
 }
 
-/**
- * Every live journey in the order to build it (the factory plan of 8 Nov, R5 §2 rules 1 to 5): launch journeys before
- * later ones; then by Order; within an Order, customer journeys before operator ones, then the journeys whose slices
- * the most other live launch journeys share (they unblock the most), then the fewest steps not yet passing (all of a
- * journey's steps when no real-app report is given), then id. Each entry is { j, rank, later, unblocks, open }.
- */
 export function finishLine(journeys, passed = null) {
   const live = liveJourneys(journeys);
   const launch = live.filter((j) => !isLaterJourney(j));
   const users = new Map();
-  // Only launch steps share launch work: a slice two journeys need only in later steps unblocks nothing at launch.
   for (const j of launch)
     for (const id of new Set(launchSteps(j).flatMap((st) => st.slices))) {
       if (!users.has(id)) users.set(id, new Set());
@@ -304,7 +216,6 @@ export function finishLine(journeys, passed = null) {
     for (const id of new Set(launchSteps(j).flatMap((st) => st.slices))) for (const o of users.get(id) ?? []) if (o !== j.id) others.add(o);
     return others.size;
   };
-  // A launch journey's later steps aren't its launch work, so they don't count as open.
   const open = (j) => (isLaterJourney(j) ? j.steps : launchSteps(j)).filter((st) => !passed?.has(`${j.id}#${st.n}`)).length;
   const operator = (j) => (String(j.persona).startsWith('operator') ? 1 : 0);
   return live
@@ -340,14 +251,6 @@ export function finishLineLines(entries, passed) {
   return lines;
 }
 
-/**
- * The journeys still to build: a journey with a `Deferred:` line, and a step whose Slices cell says DEFERRED, leave the
- * count and the slice order. Most wait for launch prep (legal and compliance work, owner decision 2026-10-27); a few are
- * set aside by another owner decision, which their Slices cell names (J-agents-12 #2, OWNER 107). A journey with a
- * `Parked:` line, and a step whose Slices cell says PARKED, leave them too (OWNER 183, 6 Nov 2026): they stay in the
- * plan and on the page, and come back the moment the line or the word is removed. A slice a live step still names keeps
- * its place, so a capability another journey needs is never parked with it.
- */
 export const isLiveJourney = (j) => !j.deferred && !j.parked;
 export const isLiveStep = (st) => !st.deferred && !st.parked;
 export function liveJourneys(journeys) {
@@ -357,11 +260,6 @@ export function liveJourneys(journeys) {
     .filter((j) => j.steps.length);
 }
 
-/**
- * What the owner parked (OWNER 183): `whole`, the journeys out of the count because of parking (a `Parked:` line, or
- * every step that isn't deferred parked one by one); `steps`, the parked steps of journeys still live; `stepCount`, the
- * steps that leave the count by parking.
- */
 export function parkedJourneys(journeys) {
   const liveIds = new Set(liveJourneys(journeys).map((j) => j.id));
   const whole = journeys.filter((j) => !j.deferred && !liveIds.has(j.id) && (j.parked || j.steps.some((st) => !st.deferred && st.parked)));
@@ -372,15 +270,12 @@ export function parkedJourneys(journeys) {
   return { whole, steps, stepCount };
 }
 
-/** Each slice's lowest journey Order (1 is a module's first usable journey); 0 when no journey names it. */
 export function journeyOrder(journeys) {
   const order = new Map();
   for (const j of liveJourneys(journeys)) {
     if (!j.order) continue;
-    // A later journey (OWNER 226) ranks after every launch journey, so a slice only it needs is queued last.
     const o = isLater(j) ? LATER_ORDER : j.order;
     for (const step of j.steps) {
-      // A later step's slices are queued like a later journey's, unless a launch step also needs them.
       const so = isLaterStep(step) ? LATER_ORDER : o;
       for (const id of step.slices) order.set(id, Math.min(order.get(id) ?? 9, so));
     }
@@ -389,10 +284,8 @@ export function journeyOrder(journeys) {
 }
 
 const SAME_GROUP = /\bslices?\s+(\d{1,3}(?:\s*(?:,|and|or|&)\s*\d{1,3})*)(?!\s*(?:is |are )?not (?:needed|required))/gi;
-// "Slice xfer-07": a slice of the same module named without its module letters.
 const SAME_MODULE = /\b[Ss]lices?\s+([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+[a-z]?)\b(?!\s*(?:is |are )?not (?:needed|required))/g;
 
-/** The ids a Depends cell names as things this slice needs. "Slice 03" means slice 03 of the same group. */
 export function dependsOn(text, known, self) {
   const cut = text.search(REVERSE);
   const needs = cut === -1 ? text : text.slice(0, cut);
@@ -407,7 +300,6 @@ export function dependsOn(text, known, self) {
 
 const uniq = (re, text, pick) => [...new Set([...text.matchAll(re)].map(pick))];
 
-/** The lane a slice is built in: its back-end service when it has one, else its app area. */
 export function laneFor({ module, services, packages, areas, apps }) {
   const svc = services.filter((s) => s !== 'svc-ledger');
   if (svc.length) {
@@ -431,8 +323,6 @@ function journeysFor(module, group) {
   return out;
 }
 
-/** Read the Operation Zero folder and return the committed index. `overrides` (docs/roadmap/lane-overrides.json) places slices by hand. */
-/** Every slice heading in the Operation Zero specs, as parseSpec reads them, before duplicates are resolved. */
 export function specSlices(ozDir) {
   const files = [];
   const modulesDir = join(ozDir, 'modules');
@@ -465,7 +355,6 @@ export function buildIndex(
   const slices = [];
   const order = journeyOrder(journeys);
   for (const s of raw) {
-    // Two specs giving one id to different slices would silently drop one of them; the spec id has to change.
     if (seen.has(s.id)) throw new Error(`roadmap: slice id ${s.id} is used in both ${seen.get(s.id)} and ${s.file}`);
     seen.set(s.id, s.file);
     const where = `${s.fields.Module ?? ''} ${s.fields.Split ?? ''} ${s.fields.Routes ?? ''}`;
@@ -493,12 +382,6 @@ export function buildIndex(
   return keepParkedNeeds(untangle(pullLaterDepsForward(slices)), journeys);
 }
 
-/**
- * Keep what a live journey needs (OWNER 183: "any capability other journeys need stays"). A slice that only parked
- * steps name has no journey order, so it would sink to the end of its lane. Every slice a live step names is walked
- * down its dependencies, through any slice that isn't itself live; each parked-only slice reached is marked `keptFor`
- * (the slices that need it directly) and takes the lowest order of the live slices that reach it, if they have one.
- */
 export function keepParkedNeeds(slices, journeys) {
   const live = new Set(liveJourneys(journeys).flatMap((j) => j.steps.flatMap((st) => st.slices)));
   const parkedOnly = new Set(
@@ -532,16 +415,6 @@ export function keepParkedNeeds(slices, journeys) {
   return slices.map((s) => (keptFor.has(s.id) ? { ...s, order: order.get(s.id) ?? s.order, keptFor: [...keptFor.get(s.id)].sort() } : s));
 }
 
-/**
- * Two slices whose specs each say they need the other cannot both go first. The one that comes first keeps its
- * place: the earlier slice in the same spec, else the one with fewer dependencies, else the lower id. Its edge to
- * the other moves to `later`, so the builder knows the spec named it and refuses with a typed code where it is
- * reached. Longer loops are left alone and listed as "untangle first".
- */
-/**
- * A slice queued later (LATER_ORDER: only later journeys or later steps name it) that an earlier slice depends on takes
- * that slice's Order, so a launch slice never waits on a prerequisite queued after every launch Order.
- */
 export function pullLaterDepsForward(slices) {
   const byId = new Map(slices.map((s) => [s.id, s]));
   const queuedLater = new Set(slices.filter((s) => s.order === LATER_ORDER).map((s) => s.id));
@@ -577,7 +450,6 @@ export function untangle(slices) {
   });
 }
 
-/** Strongly connected groups (Tarjan, iterative) and a dependency depth per slice. */
 export function analyse(slices) {
   const deps = new Map(slices.map((s) => [s.id, s.depends]));
   let counter = 0;
@@ -635,10 +507,6 @@ export function analyse(slices) {
   return { depth, tangled };
 }
 
-/**
- * Order a queue: slices that need nothing first, then the lowest journey Order (a module's first usable journey
- * before the rest; no journey last), then by dependency depth; slices in a loop after the rest of their depth.
- */
 export function queue(slices, analysis) {
   const rank = (s) => (s.depends.length === 0 && !analysis.tangled.has(s.id) ? 0 : 1);
   const loop = (s) => (analysis.tangled.has(s.id) ? 1 : 0);
@@ -667,7 +535,7 @@ function queueLines(slices, analysis) {
 }
 
 /**
- * Journey steps that passed in a Playwright JSON report, as "J-<module>-NN#<step>". Test titles start "J-x-NN #n".
+ * External: Journey steps that passed in a Playwright JSON report, as "J-<module>-NN#<step>". Test titles start "J-x-NN #n".
  * A step passes only when every test under every spec with its key ran and ended expected: Playwright marks a skipped
  * spec `ok`, a failing duplicate title must not hide behind a passing one, and a test that passed only on its retry
  * ("flaky", on main since JOURNEY_RETRIES) is not a pass (CI review on #7363, 1fbf031).
@@ -690,23 +558,15 @@ export function passedSteps(report) {
   return new Set([...seen].filter((key) => !failed.has(key)));
 }
 
-/**
- * Progress. The scoreboard is journeys passing in the real app: `passed` holds the steps the real-app browser run on
- * main passed (from its JSON report), or is null when no report was given. Under it, slices from commit subjects on main. A merged PR whose title names a slice id counts toward that slice; reverts
- * do not count. Most slices take two or more PRs, so a named slice is started, not done: the slice's gap check on
- * main is the proof and is not automated yet. Rates are PRs and newly named slices per day, over the last 3 hours
- * (the live pace) and the last 7 days. `commits` is [{ at: ISO time, subject }], newest first; `now` is an ISO time.
- */
 export function progress(slices, commits, now, allJourneys = [], passed = null) {
   const journeys = liveJourneys(allJourneys);
-  // Every journey and step out of the count is either parked (OWNER 183) or deferred, so the three figures add up.
   const parked = parkedJourneys(allJourneys);
   const parkedSteps = parked.stepCount;
   const deferredJourneys = allJourneys.length - journeys.length - parked.whole.length;
   const deferredSteps =
     allJourneys.reduce((c, j) => c + j.steps.length, 0) - journeys.reduce((c, j) => c + j.steps.length, 0) - parkedSteps;
   const known = new Set(slices.map((s) => s.id));
-  const prs = new Map(); // slice id -> merge times, oldest last
+  const prs = new Map();
   const sliceCommits = [];
   for (const { at, subject } of commits) {
     if (/^revert\b/i.test(subject)) continue;
@@ -719,7 +579,6 @@ export function progress(slices, commits, now, allJourneys = [], passed = null) 
   const HOUR = 3_600_000;
   const DAY = 24 * HOUR;
   const firstSeen = [...prs.values()].map((times) => Math.min(...times));
-  // Inclusive start, so a window that begins at the first named merge counts that merge.
   const window = (ms) => ({
     prs: sliceCommits.filter((at) => at >= t - ms).length,
     started: firstSeen.filter((at) => at >= t - ms).length,
@@ -739,7 +598,6 @@ export function progress(slices, commits, now, allJourneys = [], passed = null) 
     return `- Forecast at the ${label} pace: about ${n(Math.ceil(days), 'day')} for the ${n(left, 'unstarted slice')} at ${Math.max(perSlice, 2).toFixed(1)} PRs each, about ${new Date(t + days * DAY).toISOString().slice(0, 10)}.`;
   };
   const h3 = window(3 * HOUR);
-  // Before the first named merge nothing was tracked, so a 7-day window that reaches back past it would dilute the pace.
   const tracked = sliceCommits.length ? t - Math.min(...sliceCommits) : 7 * DAY;
   const d7 = window(Math.max(Math.min(7 * DAY, tracked), 3 * HOUR));
   const long = d7.days < 7 ? `${(d7.days * 24).toFixed(0)}-hour` : '7-day';
@@ -800,11 +658,6 @@ export function progress(slices, commits, now, allJourneys = [], passed = null) 
   return `${lines.join('\n')}\n`;
 }
 
-/**
- * Where the committed lists differ from what `--index` builds from the words in `ozDir`: the ids of the journeys and of
- * the slices whose record differs, is new or is gone, and whether anything differs at all (a record moved counts too).
- * Read as JSON, so layout alone never counts and no formatter is needed: CI runs it with plain node (journey-words.yml).
- */
 export function listDrift(ozDir, { journeysFile = JOURNEY_INDEX, slicesFile = INDEX } = {}) {
   const journeys = buildJourneys(ozDir);
   const slices = buildIndex(ozDir, undefined, journeys);
@@ -820,7 +673,6 @@ export function listDrift(ozDir, { journeysFile = JOURNEY_INDEX, slicesFile = IN
   return { journeys: j.ids, slices: s.ids, behind: j.differs || s.differs };
 }
 
-/** The one line `--check` prints when the lists are behind the words, naming what differs and the command that fixes it. */
 export function driftLine(drift) {
   const name = (ids, what) => {
     if (!ids.length) return [];
@@ -876,6 +728,7 @@ async function main(argv) {
     const log = execFileSync('git', ['log', ref || 'origin/main', '--since=120 days ago', '--format=%cI%x09%s'], {
       cwd: ROOT,
       encoding: 'utf8',
+      maxBuffer: PROGRESS_LOG_MAX_BYTES,
     });
     const commits = log
       .split('\n')

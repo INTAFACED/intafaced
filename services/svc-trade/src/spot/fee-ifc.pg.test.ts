@@ -1,10 +1,13 @@
-/**
- * Paying a spot fee in the platform token, on Postgres (RC-cex-spot-11, J-cex-spot-10 #9): what placement keeps and
- * refuses before anything is held, a retry that changes the choice, and two settles of the same fill at once.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import { InsufficientFundsError, MemoryLedger, houseFees, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
+import {
+  InsufficientFundsError,
+  stampPostAttempts,
+  MemoryLedger,
+  houseFees,
+  parseAmount as amt,
+  userAvailable,
+} from '@intafaced/ledger-client';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import { UNWIRED_IFC_DISCOUNT, type IfcDiscountSource } from './fee-ifc.js';
 import { principalFor, StubMatching } from './testing.js';
@@ -20,6 +23,11 @@ import {
   resetAndListMarket,
   tradeOver,
 } from './__tests__/saga-trade-fixture.js';
+
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 const schedule = (ifcFee: unknown) =>
   parseFeeScheduleJson(
@@ -133,7 +141,6 @@ describe('placing an order that pays its fees in the token', () => {
     const trade = tradeOver(database(), ledger, matching, WITH_TERMS, { ifcDiscount });
     await trade.placeOrder(principalFor(ALICE), buy('p-3', { feeCurrency: 'IFC' }));
     expect(await refusal(() => trade.placeOrder(principalFor(ALICE), buy('p-3')))).toBe('trade.client_order_id_conflict');
-    // The same request again returns the order it placed.
     expect((await trade.placeOrder(principalFor(ALICE), buy('p-3', { feeCurrency: 'ifc' }))).feeCurrency).toBe('IFC');
   });
 });
@@ -167,8 +174,6 @@ describe('settling a fill whose taker pays in the token', () => {
   });
 
   it('decides each leg once: a settle refused for funds is not overtaken by one that runs while it decides', async () => {
-    // The first token charge waits, then is refused for funds; a second settle of the same fill starts meanwhile, when
-    // the balance would cover it. Unserialized, the second would charge IFC while the first writes "paid in BTC".
     let reached!: () => void;
     const firstCharge = new Promise<void>((resolve) => (reached = resolve));
     let release!: () => void;
@@ -179,7 +184,7 @@ describe('settling a fill whose taker pays in the token', () => {
         if (req.reason === 'trade.fill.fee_ifc' && ++charges === 1) {
           reached();
           await gate;
-          throw new InsufficientFundsError('user:test', 'IFC', '80', '0');
+          throw firstAttempt(new InsufficientFundsError('user:test', 'IFC', '80', '0'));
         }
         return ledger.post(req);
       },

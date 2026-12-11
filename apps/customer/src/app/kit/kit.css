@@ -83,6 +83,13 @@
 }
 
 /* Colour roles */
+/* A palette scope draws on its own page colour, so its swatches are seen where they will sit. */
+:root .vk-palette {
+  padding: 1rem;
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-page);
+  color: var(--lit-text-1);
+}
 :root .vk-swatches {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
@@ -509,6 +516,7 @@
   block-size: 22rem;
 }
 :root .vk-book {
+  background: var(--lit-solid-bg);
   max-inline-size: 24rem;
   block-size: 34rem;
 }

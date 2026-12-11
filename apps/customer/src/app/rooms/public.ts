@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The public area's room labels, in English and as written in each other language: every title and description of a row
- * in `publicRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const publicCopy = areaCopy({
   en: {
     Intafaced: 'Intafaced',
@@ -68,6 +64,11 @@ export const publicCopy = areaCopy({
     'Breaking changes and retired endpoints': 'Breaking changes and retired endpoints',
     'Authentication and permission errors': 'Authentication and permission errors',
     'Codes a refused key or token carries': 'Codes a refused key or token carries',
+    'API permissions': 'API permissions',
+    'Every permission a key may hold and the endpoints it reaches': 'Every permission a key may hold and the endpoints it reaches',
+    'Idempotent order placement': 'Idempotent order placement',
+    'Safe API order retries with Idempotency-Key and cursor pagination':
+      'Safe API order retries with Idempotency-Key and cursor pagination',
     'Hosts per protocol, environment and region': 'Hosts per protocol, environment and region',
     'Developer section': 'Developer section',
     'One section of the developer portal': 'One section of the developer portal',
@@ -82,6 +83,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Maker and taker rates by pair group and tier',
     'Trading rulebook': 'Trading rulebook',
     'The published trading rules, by version': 'The published trading rules, by version',
+    'Post-quantum protections, each listed while its live check passes':
+      'Post-quantum protections, each listed while its live check passes',
     'My fee tier': 'My fee tier',
     'Your tier, the volume counted toward the next one, and the snapshots':
       'Your tier, the volume counted toward the next one, and the snapshots',
@@ -96,6 +99,12 @@ export const publicCopy = areaCopy({
   es: {
     'Authentication and permission errors': 'Errores de autenticación y de permisos',
     'Codes a refused key or token carries': 'Los códigos que lleva una clave o un token rechazado',
+    'API permissions': 'Permisos de la API',
+    'Every permission a key may hold and the endpoints it reaches':
+      'Cada permiso que puede tener una clave y los puntos finales que alcanza',
+    'Idempotent order placement': 'Colocación de órdenes idempotente',
+    'Safe API order retries with Idempotency-Key and cursor pagination':
+      'Reintentos seguros de órdenes por API con Idempotency-Key y paginación por cursor',
     Intafaced: 'Intafaced',
     'Sign in': 'Iniciar sesión',
     'Access your account': 'Accede a tu cuenta',
@@ -155,6 +164,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Comisiones maker y taker por grupo de pares y nivel',
     'Trading rulebook': 'Reglamento de trading',
     'The published trading rules, by version': 'Las normas de trading publicadas, por versión',
+    'Post-quantum protections, each listed while its live check passes':
+      'Protecciones poscuánticas, cada una mostrada mientras su comprobación en vivo se cumple',
     'My fee tier': 'Mi nivel de comisiones',
     'Your tier, the volume counted toward the next one, and the snapshots':
       'Tu nivel, el volumen contado para el siguiente y las instantáneas',
@@ -169,6 +180,12 @@ export const publicCopy = areaCopy({
   fr: {
     'Authentication and permission errors': 'Erreurs d’authentification et d’autorisation',
     'Codes a refused key or token carries': 'Les codes que porte une clé ou un jeton refusé',
+    'API permissions': 'Autorisations de l’API',
+    'Every permission a key may hold and the endpoints it reaches':
+      'Chaque autorisation qu’une clé peut détenir et les points d’accès qu’elle atteint',
+    'Idempotent order placement': 'Passage d’ordres idempotent',
+    'Safe API order retries with Idempotency-Key and cursor pagination':
+      'Nouvelles tentatives sûres d’ordres API avec Idempotency-Key et pagination par curseur',
     Intafaced: 'Intafaced',
     'Sign in': 'Se connecter',
     'Access your account': 'Accédez à votre compte',
@@ -228,6 +245,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Frais maker et taker par groupe de paires et niveau',
     'Trading rulebook': 'Règlement de trading',
     'The published trading rules, by version': 'Les règles de trading publiées, par version',
+    'Post-quantum protections, each listed while its live check passes':
+      'Protections post-quantiques, chacune affichée tant que sa vérification en direct réussit',
     'My fee tier': 'Mon niveau de frais',
     'Your tier, the volume counted toward the next one, and the snapshots': 'Votre niveau, le volume compté pour le suivant et les relevés',
     'Money mule policy': 'Politique sur les mules financières',
@@ -240,7 +259,6 @@ export const publicCopy = areaCopy({
   },
 });
 
-/** The public area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/', title: 'Home', description: 'Intafaced', area: 'public', hidden: true, publicFrame: true },
   { path: '/index', title: 'Home', description: 'Intafaced', area: 'public', alias: '/' },
@@ -360,7 +378,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
     hidden: true,
     publicFrame: true,
   },
-  // The links in a guest's support mail (SP-tickets-01): open the request, then read and reply on it. Neither is a sign-in.
   {
     path: '/support/guest/verify',
     title: 'Open your request',
@@ -379,7 +396,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
   },
   { path: '/notice', title: 'Notices', description: 'Product announcements', area: 'public' },
   { path: '/notice/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
-  // A backtest result shared by link (AL-report-03): public, as the service returns only the simulated result.
   { path: '/quant/share/:token', title: 'Shared backtest', description: 'A backtest result shared by link', area: 'public', hidden: true },
   { path: '/announcement', title: 'Notices', description: 'Product announcements', area: 'public', alias: '/notice' },
   { path: '/announcement/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
@@ -401,6 +417,25 @@ export const publicRooms = areaRooms('public', publicCopy, [
     path: '/developers/errors/auth',
     title: 'Authentication and permission errors',
     description: 'Codes a refused key or token carries',
+    area: 'public',
+  },
+  {
+    path: '/developers/permissions',
+    title: 'API permissions',
+    description: 'Every permission a key may hold and the endpoints it reaches',
+    area: 'public',
+  },
+  {
+    path: '/developers/idempotency',
+    title: 'Idempotent order placement',
+    description: 'Safe API order retries with Idempotency-Key and cursor pagination',
+    area: 'public',
+  },
+  {
+    path: '/developers/downloads',
+    kit: true,
+    title: 'Data downloads',
+    description: 'Historical tick, book and trade files with checksums',
     area: 'public',
   },
   {
@@ -427,6 +462,12 @@ export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/lab', title: 'Lab', description: 'Entries the owner publishes', area: 'public' },
   { path: '/fees', title: 'Trading fees', description: 'Maker and taker rates by pair group and tier', area: 'public' },
   { path: '/rulebook', title: 'Trading rulebook', description: 'The published trading rules, by version', area: 'public' },
+  {
+    path: '/security',
+    title: 'Security',
+    description: 'Post-quantum protections, each listed while its live check passes',
+    area: 'public',
+  },
   {
     path: '/fees/my-tier',
     title: 'My fee tier',

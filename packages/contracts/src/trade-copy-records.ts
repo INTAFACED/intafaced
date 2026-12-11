@@ -19,14 +19,22 @@ import {
   myLeadAnswer,
   myLeadApplicationAnswer,
   platformPausesAnswer,
+  copyDeskStatusOutput,
+  copyListMyFollowsAnswer,
+  copyPauseOutput,
+  copyStopOutput,
+  copyDetachOutput,
+  copyResumeOutput,
+  copyListLeadersAnswer,
+  copyLeaderProfileAnswer,
+  copyFollowPositionsAnswer,
+  copyCopiedPositionsAnswer,
+  copyFlattenOutput,
+  refusedAlwaysAnswer,
 } from './trade-call-schemas.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `copy.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
-/** The caller's newest lead application, or null. */
 export const TRADE_COPY_MY_LEAD_APPLICATION = defineProcedure({
   ...base,
   name: 'trade.copy.myLeadApplication',
@@ -39,7 +47,6 @@ export const TRADE_COPY_MY_LEAD_APPLICATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** What applying to lead is measured by for the caller: whom they follow, the threshold and their venue USDC. */
 export const TRADE_COPY_LEAD_ELIGIBILITY = defineProcedure({
   ...base,
   name: 'trade.copy.leadEligibility',
@@ -52,7 +59,6 @@ export const TRADE_COPY_LEAD_ELIGIBILITY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Apply to lead (CB-copy-12). One open application per person; the same submit again answers it. */
 export const TRADE_COPY_APPLY_TO_LEAD = defineProcedure({
   ...base,
   name: 'trade.copy.applyToLead',
@@ -68,7 +74,6 @@ export const TRADE_COPY_APPLY_TO_LEAD = defineProcedure({
   ],
 });
 
-/** The caller's lead account once approved, or null (CB-copy-18, J-copy-bots-otc-04 #4). */
 export const TRADE_COPY_MY_LEAD = defineProcedure({
   ...base,
   name: 'trade.copy.myLead',
@@ -81,7 +86,6 @@ export const TRADE_COPY_MY_LEAD = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** One listed leader's own spot trades, newest first. Limit is required. */
 export const TRADE_COPY_LEADER_TRADES = defineProcedure({
   ...base,
   name: 'trade.copy.leaderTrades',
@@ -126,10 +130,6 @@ export const TRADE_COPY_FOLLOW = defineProcedure({
   ],
 });
 
-/**
- * Start copying on the venue, checked and not written (J-copy-bots-otc-01 #5 #7): the wizard asks this before the
- * follower's wallet opens an agent account for the follow, so a refused gate or term writes and signs nothing.
- */
 export const TRADE_COPY_CHECK_VENUE_FOLLOW = defineProcedure({
   ...base,
   name: 'trade.copy.checkVenueFollow',
@@ -155,7 +155,6 @@ export const TRADE_COPY_CHECK_VENUE_FOLLOW = defineProcedure({
   ],
 });
 
-/** Edit limits on a follow (J-copy-bots-otc-02): the sizing mode is locked; a blank cap clears it. */
 export const TRADE_COPY_AMEND_FOLLOW = defineProcedure({
   ...base,
   name: 'trade.copy.amendFollow',
@@ -206,7 +205,6 @@ export const TRADE_COPY_KILL_SESSION_KEY = defineProcedure({
   ],
 });
 
-/** Close one copied position, whole or by an amount (CB-copy-10). Once per close. */
 export const TRADE_COPY_CLOSE_COPIED_POSITION = defineProcedure({
   ...base,
   name: 'trade.copy.closeCopiedPosition',
@@ -216,8 +214,6 @@ export const TRADE_COPY_CLOSE_COPIED_POSITION = defineProcedure({
   refusals: {},
   input: z.object({
     followId: z.string().min(1).max(64),
-    // A venue follow's position id is its copy's venue order key (`copy-mirror:<followId>:<client order id>`),
-    // up to the door's 200-character business key.
     positionId: z.string().min(1).max(200),
     qty: z.string().min(1).max(64).optional(),
   }),
@@ -228,7 +224,6 @@ export const TRADE_COPY_CLOSE_COPIED_POSITION = defineProcedure({
   ],
 });
 
-/** Leader fills this follow did not copy, with the reason id, newest first (CB-copy-11). */
 export const TRADE_COPY_SKIP_LOG = defineProcedure({
   ...base,
   name: 'trade.copy.skipLog',
@@ -244,7 +239,6 @@ export const TRADE_COPY_SKIP_LOG = defineProcedure({
   ],
 });
 
-/** The caller's own lead earnings: settled fee-share rows and their sum per asset; never a profit figure (J-copy-bots-otc-06 #3). */
 export const TRADE_COPY_LEAD_EARNINGS = defineProcedure({
   ...base,
   name: 'trade.copy.leadEarnings',
@@ -260,7 +254,6 @@ export const TRADE_COPY_LEAD_EARNINGS = defineProcedure({
   ],
 });
 
-/** The caller's own lead level: not set while the owner's thresholds are blank; the maximum ratio is never set (J-copy-bots-otc-06 #5). */
 export const TRADE_COPY_LEAD_LEVEL = defineProcedure({
   ...base,
   name: 'trade.copy.leadLevel',
@@ -273,7 +266,6 @@ export const TRADE_COPY_LEAD_LEVEL = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's new-trader missions and how far each has come (CB-copy-12, J-copy-bots-otc-04 #3). */
 export const TRADE_COPY_LEAD_MISSIONS = defineProcedure({
   ...base,
   name: 'trade.copy.leadMissions',
@@ -286,7 +278,6 @@ export const TRADE_COPY_LEAD_MISSIONS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's own lead trades, ongoing and history, with counts (CB-copy-15, J-copy-bots-otc-04 #8). */
 export const TRADE_COPY_LEAD_TRADES = defineProcedure({
   ...base,
   name: 'trade.copy.leadTrades',
@@ -299,7 +290,6 @@ export const TRADE_COPY_LEAD_TRADES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's copiers and each one's state (CB-copy-15, J-copy-bots-otc-04 #8). */
 export const TRADE_COPY_LEAD_COPIERS = defineProcedure({
   ...base,
   name: 'trade.copy.leadCopiers',
@@ -312,7 +302,6 @@ export const TRADE_COPY_LEAD_COPIERS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The scopes the platform has paused now (CB-ops-03): leads by listing ref, bot types and symbols. */
 export const TRADE_COPY_PLATFORM_PAUSES = defineProcedure({
   ...base,
   name: 'trade.copy.platformPauses',
@@ -322,5 +311,211 @@ export const TRADE_COPY_PLATFORM_PAUSES = defineProcedure({
   refusals: {},
   input: NO_INPUT,
   output: platformPausesAnswer,
+  samples: [{ verdict: 'accept' }],
+});
+
+export const TRADE_COPY_DESK_STATUS = defineProcedure({
+  ...base,
+  name: 'trade.copy.deskStatus',
+  kind: 'query',
+  path: 'copy.deskStatus',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
+  output: copyDeskStatusOutput,
+  samples: [{ verdict: 'accept' }],
+});
+
+export const TRADE_COPY_LIST_MY_FOLLOWS = defineProcedure({
+  ...base,
+  name: 'trade.copy.listMyFollows',
+  kind: 'query',
+  path: 'copy.listMyFollows',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: z.object({ limit: z.number().optional() }).optional(),
+  output: copyListMyFollowsAnswer,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_PAUSE = defineProcedure({
+  ...base,
+  name: 'trade.copy.pause',
+  kind: 'mutation',
+  path: 'copy.pause',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
+  input: z.object({ followId: z.string().min(1).max(64) }),
+  output: copyPauseOutput,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_STOP = defineProcedure({
+  ...base,
+  name: 'trade.copy.stop',
+  kind: 'mutation',
+  path: 'copy.stop',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
+  input: z.object({ followId: z.string().min(1).max(64), closeOnly: z.boolean().optional() }),
+  output: copyStopOutput,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_DETACH = defineProcedure({
+  ...base,
+  name: 'trade.copy.detach',
+  kind: 'mutation',
+  path: 'copy.detach',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
+  input: z.object({ followId: z.string().min(1).max(64) }),
+  output: copyDetachOutput,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_RESUME = defineProcedure({
+  ...base,
+  name: 'trade.copy.resume',
+  kind: 'mutation',
+  path: 'copy.resume',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
+  input: z.object({ followId: z.string().min(1).max(64) }),
+  output: copyResumeOutput,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_LIST_LEADERS = defineProcedure({
+  ...base,
+  name: 'trade.copy.listLeaders',
+  kind: 'query',
+  path: 'copy.listLeaders',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: z
+    .object({
+      limit: z.number().optional(),
+      cursor: z.string().max(500).optional(),
+      sort: z.string().max(64).optional(),
+      order: z.string().max(64).optional(),
+      orderBy: z.string().max(64).optional(),
+      return: z.string().max(64).optional(),
+      profit: z.string().max(64).optional(),
+      copiers: z.string().max(64).optional(),
+      rank: z.string().max(64).optional(),
+      category: z.string().max(64).optional(),
+      trending: z.boolean().optional(),
+      marketMode: z.string().max(16).optional(),
+      q: z.string().max(200).optional(),
+    })
+    .optional(),
+  output: copyListLeadersAnswer,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_LEADER_PROFILE = defineProcedure({
+  ...base,
+  name: 'trade.copy.leaderProfile',
+  kind: 'query',
+  path: 'copy.leaderProfile',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: z.object({ leaderRef: z.string().min(1).max(80) }),
+  output: copyLeaderProfileAnswer,
+  samples: [
+    { verdict: 'accept', input: { leaderRef: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_FOLLOW_POSITIONS = defineProcedure({
+  ...base,
+  name: 'trade.copy.followPositions',
+  kind: 'query',
+  path: 'copy.followPositions',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: z.object({ followId: z.string().min(1).max(64) }),
+  output: copyFollowPositionsAnswer,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_COPIED_POSITIONS = defineProcedure({
+  ...base,
+  name: 'trade.copy.copiedPositions',
+  kind: 'query',
+  path: 'copy.copiedPositions',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: z.object({ followId: z.string().min(1).max(64) }),
+  output: copyCopiedPositionsAnswer,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_FLATTEN = defineProcedure({
+  ...base,
+  name: 'trade.copy.flatten',
+  kind: 'mutation',
+  path: 'copy.flatten',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
+  input: z.object({
+    followId: z.string().min(1).max(64),
+    requestId: z.string().max(64).nullable().optional(),
+    stepUpApprovalId: z.string().max(128).nullable().optional(),
+  }),
+  output: copyFlattenOutput,
+  samples: [
+    { verdict: 'accept', input: { followId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const TRADE_COPY_SET_PROFIT_SHARE = defineProcedure({
+  ...base,
+  name: 'trade.copy.setProfitShare',
+  kind: 'mutation',
+  path: 'copy.setProfitShare',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: { 'trade.copy_pnl_fee_forbidden': 'FORBIDDEN' },
+  input: NO_INPUT,
+  output: refusedAlwaysAnswer,
+  samples: [{ verdict: 'accept' }],
+});
+
+export const TRADE_COPY_SET_MAX_RATIO = defineProcedure({
+  ...base,
+  name: 'trade.copy.setMaxRatio',
+  kind: 'mutation',
+  path: 'copy.setMaxRatio',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: { 'trade.copy_pnl_fee_forbidden': 'FORBIDDEN' },
+  input: NO_INPUT,
+  output: refusedAlwaysAnswer,
   samples: [{ verdict: 'accept' }],
 });

@@ -18,8 +18,6 @@ import {
   OPS_INCIDENTS_RESOLVE,
 } from '@intafaced/contracts/ops-incidents-procedures';
 
-/** svc-ops' staff incidents (OPS-oncall-02), read and changed as the signed-in person. Nothing is cached. */
-
 const parse =
   <T>(schema: { safeParse(raw: unknown): { success: true; data: T } | { success: false } }) =>
   (raw: unknown): T | null => {
@@ -27,7 +25,7 @@ const parse =
     return parsed.success ? parsed.data : null;
   };
 
-export const INCIDENT_LIST_PAGE = 50;
+const INCIDENT_LIST_PAGE = 50;
 
 export async function loadIncidents(ctx: FounderCallContext) {
   const [list, metrics] = await Promise.all([

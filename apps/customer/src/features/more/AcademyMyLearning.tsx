@@ -17,7 +17,6 @@ const SECTIONS = [
   ['future_start', 'myFutureStart', 'myNothingFuture'],
 ] as const;
 
-/** My learning on the Learning tab (AC-catalogue-02), drawn with the kit: the caller's enrolled courses, by state, with real progress. */
 export function AcademyMyLearning() {
   const api = useApi();
   const { userId } = useSession();
@@ -36,8 +35,7 @@ export function AcademyMyLearning() {
   );
 }
 
-/** Pure: the sections as data says them. Continue appears only once something in the course was opened or completed. */
-export function MyLearningView({ courses }: { courses: readonly AcademyMyCourse[] }) {
+function MyLearningView({ courses }: { courses: readonly AcademyMyCourse[] }) {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();
   if (courses.length === 0) return <EmptyNote title={t('myNoCourses')} />;

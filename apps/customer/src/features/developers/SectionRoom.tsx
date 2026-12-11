@@ -1,6 +1,9 @@
+// volt-room: /developers/permissions
+// volt-room: /developers/idempotency
 // volt-room: /developers/:section
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { type JSX } from 'react';
+import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { BackLink } from './DocPage';
 import {
@@ -33,7 +36,6 @@ type BlockerKey = Extract<Parameters<PortalCopy>[0], `blocker_${string}`>;
 const sectionKey = (id: string) => `section_${key(id)}` as SectionKey;
 const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
 
-/** One page per section the model marks `page: true`: a section id without a component here does not compile. */
 const PAGES: Record<PageSectionId, (props: { title: string }) => JSX.Element> = {
   permissions: PermissionsPage,
   rest: RestPage,
@@ -56,7 +58,6 @@ const PAGES: Record<PageSectionId, (props: { title: string }) => JSX.Element> = 
   support: DeveloperSupportPage,
 };
 
-/** /developers/:section: the section's written page, or, for a section with no page here, where it is published or what it waits for. */
 export function SectionPage({ id }: { id: string }) {
   const { t } = developersCopy.useCopy();
   const section = sectionById(id)!;
@@ -74,7 +75,9 @@ export function SectionPage({ id }: { id: string }) {
         state={{ kind: 'ready' }}
         body={
           <section className="lt-stack" role="status" data-waits-for={section.waitsFor}>
-            {section.published ? (
+            {section.published && betaDropsLink(section.published.href) ? (
+              <p>{t('notInBetaBody')}</p>
+            ) : section.published ? (
               <a className="lt-button lt-button-primary" href={section.published.href}>
                 {t('sectionOpenPublished')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
               </a>
@@ -89,7 +92,6 @@ export function SectionPage({ id }: { id: string }) {
   );
 }
 
-/** An address under /developers that names no section: said plainly, with the way back to the list. */
 export function UnknownSection() {
   const { t } = developersCopy.useCopy();
   return (

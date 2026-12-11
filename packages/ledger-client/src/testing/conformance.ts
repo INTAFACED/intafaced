@@ -26,31 +26,15 @@ import {
   recipes,
   rewardOwedAccount,
 } from '../recipes/index.js';
-import type { LedgerClient } from '../client.js';
-
-/**
- * THE LEDGER CONFORMANCE SUITE.
- *
- * §4.4 exit criteria. Every implementation of `LedgerClient` runs this file
- * unmodified — the in-memory reference and svc-ledger's Postgres engine alike.
- * If the two disagree about anything in here, one of them is wrong, and the
- * suite says which behaviour is correct.
- *
- * Optional capabilities (journal, reconcile, verifyChain, totalsByAsset) are
- * skipped when a harness does not provide them, so a partial implementation can
- * still prove the parts it does support.
- */
+import type { MemoryLedgerBook } from '../memory-ledger.js';
 
 export interface LedgerHarness {
-  readonly ledger: LedgerClient;
-  /** Return the book to empty between tests. */
+  readonly ledger: MemoryLedgerBook;
   reset(): Promise<void>;
-  /** Commit order. Enables the hash-chain and reconciliation sections. */
   journal?(): Promise<LedgerTx[]>;
   reconcile?(): Promise<{ ok: boolean }>;
   verifyChain?(): Promise<{ ok: boolean }>;
   totalsByAsset?(): Promise<Record<string, string>>;
-  /** Called once when the suite finishes. */
   teardown?(): Promise<void>;
 }
 
@@ -60,7 +44,7 @@ const USER_B = '22222222-2222-4222-8222-222222222222';
 export function runLedgerConformance(name: string, createHarness: () => Promise<LedgerHarness>): void {
   describe(`ledger conformance — ${name}`, () => {
     let harness: LedgerHarness | undefined;
-    let ledger: LedgerClient;
+    let ledger: MemoryLedgerBook;
 
     beforeEach(async () => {
       harness ??= await createHarness();
@@ -68,8 +52,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       ledger = harness.ledger;
     });
 
-    // Once, when this suite finishes. reset stays in beforeEach.
-    // A harness that omits teardown is left alone.
     afterAll(async () => {
       await harness?.teardown?.();
     });
@@ -85,8 +67,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         }),
       );
 
-    // `purpose` is required for a lock pot (P0-3) — there is no such thing as "the"
-    // hold or collateral balance, only the balance held for a named reason.
     const balanceOf = async (userId: string, assetId: string, kind: AccountKind = 'available', purpose = 'test') => {
       const ref = (() => {
         switch (kind) {
@@ -105,20 +85,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       return formatAmount((await ledger.balance(ref)).amount);
     };
 
-    /**
-     * Total held for a user in an asset, summed across purposes (P0-3).
-     *
-     * Part of the conformance contract: an implementation that ignores
-     * `purpose` and keeps one hold row per (user, asset) still passes the
-     * per-purpose reads, but fails here the moment two purposes coexist.
-     */
     const heldTotal = async (userId: string, assetId: string) => {
       const all = await ledger.balances('user', userId);
       const total = all.filter((b) => b.account.kind === 'hold' && b.account.assetId === assetId).reduce((acc, b) => acc + b.amount, 0n);
       return formatAmount(total);
     };
-
-    // ── INVARIANT 1 · sum to zero ─────────────────────────────────────────────
 
     describe('sum-to-zero per asset', () => {
       it('refuses an unbalanced transaction', async () => {
@@ -160,8 +131,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         ).rejects.toThrow();
       });
     });
-
-    // ── INVARIANT 2 · available never negative ────────────────────────────────
 
     describe('available never goes negative', () => {
       it('refuses to overdraw', async () => {
@@ -206,7 +175,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       });
 
       it('never lets an own-funds place show less than nothing of ours', async () => {
-        // Collect 5 into our builder account at the venue: the place holds 5 (balance -5).
         await ledger.post(
           recipes.builderFeeEarn({
             venueId: 'conf',
@@ -226,15 +194,12 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
             amount: amt(amount),
             reference,
           });
-        // More than the place holds: refused, and nothing moves.
         await expect(ledger.post(move('0xover', '6'))).rejects.toThrow(InsufficientFundsError);
         expect(formatAmount((await ledger.balance(venueBuilderAccount('conf', 'USDT'))).amount)).toBe('-5');
         expect(formatAmount((await ledger.balance(treasuryWallet('conf', 'USDT'))).amount)).toBe('0');
-        // Exactly what it holds: allowed.
         await ledger.post(move('0xall', '5'));
         expect(formatAmount((await ledger.balance(venueBuilderAccount('conf', 'USDT'))).amount)).toBe('0');
         expect(formatAmount((await ledger.balance(treasuryWallet('conf', 'USDT'))).amount)).toBe('-5');
-        // A place that never held anything cannot pay out of it, even into another boundary.
         await expect(
           ledger.post({
             idempotencyKey: 'own-funds-empty-place-test',
@@ -273,7 +238,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
               { kind: 'network-fee', paidTo: 'conf-chain', amount: amt('0.25') },
             ],
           });
-        // 4 arriving plus 1.25 of costs is more than the 5 there: refused whole.
         await expect(ledger.post(sweep('0xc-over', '4'))).rejects.toThrow(InsufficientFundsError);
         expect(formatAmount((await ledger.balance(ownFundsCostAccount('network-fee', 'conf-chain', 'USDC'))).amount)).toBe('0');
         const tx = await ledger.post(sweep('0xc-ok', '3.75'));
@@ -285,7 +249,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       });
 
       it('never pays a reward past what the paying place holds or past what is owed for it', async () => {
-        // 10 USDC earned and collected into our builder account; 6 swept to the rewards engine, set aside, and owed.
         await ledger.post(
           recipes.builderFeeEarn({
             venueId: 'conf',
@@ -300,7 +263,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         await ledger.post(recipes.sweepFeesToRewards({ windowId: 'w1', sourceModule: 'builder', assetId: 'USDC', amount: amt('6') }));
         await ledger.post(recipes.campaignBudgetFund({ campaignId: 'conf', decisionId: 'd1', assetId: 'USDC', amount: amt('6') }));
         const rewardId = `campaign:conf:${USER_A}:task`;
-        // TEST ceiling: the owner's ceiling is unset, and Owe refuses without one.
         await ledger.post(
           recipes.rewardOwe({
             campaignId: 'conf',
@@ -322,13 +284,10 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
             assetId: 'USDC',
             amount: amt(amount),
           });
-        // Out of a place that holds nothing: refused, nothing moves.
         await expect(ledger.post(pay('0xempty', '1', 'empty'))).rejects.toThrow(InsufficientFundsError);
-        // More than is owed (the place holds 10, 6 is owed): refused, nothing moves.
         await expect(ledger.post(pay('0xover', '7', 'conf'))).rejects.toThrow(InsufficientFundsError);
         expect(formatAmount((await ledger.balance(rewardOwedAccount(rewardId))).amount)).toBe('6');
         expect(formatAmount((await ledger.balance(venueBuilderAccount('conf', 'USDC'))).amount)).toBe('-10');
-        // Exactly what is owed: paid, and the place holds 4.
         await ledger.post(pay('0xpaid', '6', 'conf'));
         expect(formatAmount((await ledger.balance(rewardOwedAccount(rewardId))).amount)).toBe('0');
         expect(formatAmount((await ledger.balance(venueBuilderAccount('conf', 'USDC'))).amount)).toBe('-4');
@@ -336,7 +295,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
       it('never owes a fee share past its budget, nor pays one past the paying place or what is owed', async () => {
         const recipient = { kind: 'lead-trader' as const, userId: USER_A };
-        // TEST rate: the owner's share rate is unset, and Owe refuses without one.
         const owe = (fillId: string, amount: string) =>
           recipes.feeShareOwe({
             venueId: 'conf',
@@ -359,7 +317,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
             userId: USER_A,
           }),
         );
-        // Earned and not collected: nothing is set aside, so Owe is refused.
         await expect(ledger.post(owe('f1', '1'))).rejects.toThrow(InsufficientFundsError);
         await ledger.post(recipes.builderFeeReceive({ venueId: 'conf', claimId: 'c1', assetId: 'USDC', amount: amt('10') }));
         await ledger.post(
@@ -391,9 +348,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         const wallet = { kind: 'treasury-wallet' as const, walletId: 'conf' };
         const collect = (paymentId: string, amount: string) =>
           recipes.chargeCollect({ module: 'agents', userId: USER_A, to: wallet, paymentId, assetId: 'USDC', amount: amt(amount) });
-        // Nothing earned: nothing is owed, so Collect is refused.
         await expect(ledger.post(collect('0xnone', '1'))).rejects.toThrow(InsufficientFundsError);
-        // TEST price: the owner's price is unset, and Earn refuses without one.
         await ledger.post(
           recipes.chargeEarn({ module: 'agents', saleId: 's1', userId: USER_A, assetId: 'USDC', price: { perUnit: amt('2') }, units: 3n }),
         );
@@ -418,9 +373,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
             assetId: 'USDC',
             amount: amt(amount),
           });
-        // Nothing earned: the partner owes nothing, so Settle is refused.
         await expect(ledger.post(settle('line-none', '1'))).rejects.toThrow(InsufficientFundsError);
-        // TEST rate (250 bps): the owner's rate is unset, and Earn refuses without one.
         await ledger.post(
           recipes.partnerFeeEarn({
             partnerId: 'conf-partner',
@@ -454,7 +407,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
             assetId: 'USDC',
             amount: amt(amount),
           });
-        // A 5 USDC builder fee on one fill, collected into our builder account at the venue (TEST amounts).
         await ledger.post(
           recipes.builderFeeEarn({
             venueId: 'conf-gb',
@@ -466,7 +418,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
           }),
         );
         await ledger.post(recipes.builderFeeReceive({ venueId: 'conf-gb', claimId: 'c1', assetId: 'USDC', amount: amt('5') }));
-        // TEST approvers.
         await ledger.post(
           recipes.feeGiveBackOwe({
             venueId: 'conf-gb',
@@ -490,12 +441,8 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       });
     });
 
-    // ── INVARIANT 3 · locks are funded ────────────────────────────────────────
-
     describe('locks are funded from the owner’s own available balance', () => {
       it('refuses collateral conjured from elsewhere', async () => {
-        // USER_B can pay. The credit is theirs; the collateral pot is USER_A's.
-        // An engine that accepts the post funds that pot, and the read is then '1'.
         await fund(USER_B, 'BTC', '1');
         const pot = userCollateral(USER_A, 'BTC', 'loan:elsewhere');
         await expect(
@@ -514,57 +461,20 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(await balanceOf(USER_B, 'BTC')).toBe('1');
       });
 
-      /**
-       * ONE CLAIM CANNOT SPEND ANOTHER CLAIM'S RESERVATION.
-       *
-       * This is the bug purposed holds exist to prevent, and until now the suite
-       * only asserted half of it. `two purposes in one asset are two distinct
-       * accounts` proves the two pots READ separately. Nothing proved you cannot
-       * DRAW ONE DOWN PAST ITS OWN BALANCE — which is the half where the money
-       * goes.
-       *
-       * `client.ts` states the consequence: "`withdrawSettle` could draw down value
-       * an open order was relying on: both postings balance, the journal
-       * reconciles, and the order is quietly unfunded. Nothing in the books could
-       * tell you it had happened."
-       *
-       * An implementation that stored `purpose` as a label beside one shared row
-       * per (user, asset) passes every existing case in this file — the reads look
-       * right because the label round-trips — and fails here on the first
-       * over-release. That is the whole point of putting it in the conformance
-       * suite rather than in one engine's tests.
-       */
       it('refuses to release more from one purpose than that purpose holds', async () => {
         await fund(USER_A, 'USDT', '200');
         await ledger.post(recipes.orderHold({ orderId: 'x-one', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
         await ledger.post(recipes.orderHold({ orderId: 'x-two', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
 
-        // 200 is available across the two pots combined, and 100 in this one.
         await expect(
           ledger.post(recipes.orderHoldRelease({ orderId: 'x-one', userId: USER_A, assetId: 'USDT', amount: amt('200') })),
         ).rejects.toThrow(InsufficientFundsError);
 
-        // Both reservations intact, and nothing landed in available.
         expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:x-one')).toBe('100');
         expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:x-two')).toBe('100');
         expect(await balanceOf(USER_A, 'USDT')).toBe('0');
       });
 
-      /**
-       * A LOCK RELEASED TWICE.
-       *
-       * `assertPairedLocks` constrains locks on the way IN and deliberately leaves
-       * release unconstrained, on the stated grounds that sum-to-zero already
-       * governs where released value lands. That is true and it is not sufficient
-       * on its own: a second release of the same lock balances perfectly and
-       * would hand the user their reservation a second time. What stops it is the
-       * non-negative rule on the lock pot, one layer down.
-       *
-       * So the invariant holds by composition, across two guards that live in
-       * different functions — which is exactly the kind of property that survives
-       * a refactor by luck. Two distinct `sequence` values, so the idempotency key
-       * differs and this is a genuine second post rather than a deduplicated retry.
-       */
       it('refuses a second release of a lock already returned', async () => {
         await fund(USER_A, 'USDT', '100');
         await ledger.post(recipes.orderHold({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
@@ -574,25 +484,10 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
           ledger.post(recipes.orderHoldRelease({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100'), sequence: 1 })),
         ).rejects.toThrow(InsufficientFundsError);
 
-        // Released once, not twice — and the pot is empty rather than negative.
         expect(await balanceOf(USER_A, 'USDT')).toBe('100');
         expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:twice')).toBe('0');
       });
 
-      /**
-       * A PARTIAL FAILURE LEAVES NOTHING APPLIED.
-       *
-       * `leaves the book untouched when a post is rejected` already exists, and it
-       * rejects on a TWO-entry recipe whose only debit is the one that fails —
-       * which an implementation that applied entries one at a time would also
-       * pass, because there is nothing to have applied first.
-       *
-       * This one fails on the THIRD of four entries, after two that are
-       * individually legal and would have moved value. `MemoryLedger` stages into
-       * a map and commits at the end; `PostgresLedger` relies on the transaction.
-       * Those are different mechanisms for one contract, and this is the case that
-       * tells them apart.
-       */
       it('applies nothing when a later entry in the same post is refused', async () => {
         await fund(USER_A, 'USDT', '100');
 
@@ -602,28 +497,21 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
             module: 'test',
             reason: 'third entry overdraws an empty account',
             entries: [
-              // Legal on its own: A has 100.
               { account: userAvailable(USER_A, 'USDT'), direction: 'credit', amount: amt('50') },
               { account: houseFees('test', 'USDT'), direction: 'debit', amount: amt('50') },
-              // B has nothing. This is the one that must refuse the whole post.
               { account: userAvailable(USER_B, 'USDT'), direction: 'credit', amount: amt('50') },
               { account: houseFees('test', 'USDT'), direction: 'debit', amount: amt('50') },
             ],
           }),
         ).rejects.toThrow(InsufficientFundsError);
 
-        // Every account exactly as it was, including the two the earlier entries
-        // would have moved.
         expect(await balanceOf(USER_A, 'USDT')).toBe('100');
         expect(await balanceOf(USER_B, 'USDT')).toBe('0');
         expect(formatAmount((await ledger.balance(houseFees('test', 'USDT'))).amount)).toBe('0');
 
-        // And the failed key is not recorded, so a corrected retry can reuse it.
         expect(await ledger.getTxByKey('partial-failure-test')).toBeNull();
       });
     });
-
-    // ── INVARIANT 4 · idempotency ─────────────────────────────────────────────
 
     describe('idempotency', () => {
       it('returns the original transaction and does not double the money', async () => {
@@ -657,22 +545,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(await balanceOf(USER_A, 'USDT')).toBe('50');
       });
 
-      /**
-       * A REUSED KEY WITH A DIFFERENT BODY IS A CONFLICT, NOT A RETRY.
-       *
-       * This case used to assert the opposite: a key that had already committed,
-       * replayed with a body that validation refuses, returned the original
-       * transaction ("the value moved; a caller told 'invalid' about a completed
-       * movement retries forever"). That reasoning holds for the SAME body that
-       * validation later tightened, and it still does: the same-body replay above
-       * keeps returning the transaction in both engines. What it wrongly covered
-       * was a DIFFERENT body, which is not a retry at all. Answering it with the
-       * old booking told the caller its new movement had happened (#4414: a key
-       * collision silently dropped a movement while the caller recorded success).
-       *
-       * Both engines must refuse it with `ledger.idempotency_conflict`, before
-       * validation, and the book must be untouched.
-       */
       it('refuses a reused key whose body moves different money, and the book is untouched', async () => {
         const request = recipes.deposit({
           userId: USER_A,
@@ -683,7 +555,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         });
         const first = await ledger.post(request);
 
-        // Same key, different amount.
         const bigger = recipes.deposit({
           userId: USER_A,
           assetId: 'USDT',
@@ -694,7 +565,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(bigger.idempotencyKey).toBe(request.idempotencyKey);
         await expect(ledger.post(bigger)).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
 
-        // Same key, a body that cannot even validate (one leg).
         await expect(
           ledger.post({
             idempotencyKey: request.idempotencyKey,
@@ -704,7 +574,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
           }),
         ).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
 
-        // Same key, a different account.
         const elsewhere = recipes.deposit({
           userId: USER_B,
           assetId: 'USDT',
@@ -714,7 +583,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         });
         await expect(ledger.post(elsewhere)).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
 
-        // The original, once.
         expect((await ledger.getTxByKey(request.idempotencyKey))?.id).toBe(first.id);
         expect(await balanceOf(USER_A, 'USDT')).toBe('50');
         expect(await balanceOf(USER_B, 'USDT')).toBe('0');
@@ -739,11 +607,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(await balanceOf(USER_A, 'USDT')).toBe('50');
       });
 
-      /**
-       * The other half of the same order: a key that is not a key is refused
-       * BEFORE anything is looked up by it, in both engines. Without this,
-       * "validate the key first" is an unasserted comment.
-       */
       it('refuses an unusable key even when no transaction could match it', async () => {
         await expect(
           ledger.post({
@@ -778,8 +641,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(found?.id).toBe(tx.id);
       });
     });
-
-    // ── Money paths ───────────────────────────────────────────────────────────
 
     describe('recipes', () => {
       it('trade fill: six entries, fees to house, books closed', async () => {
@@ -835,7 +696,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
           makerRebateBps: 5,
         };
 
-        // Before the fill there is no taker fee to pay it from.
         await expect(ledger.post(recipes.tradeFillMakerRebate(input))).rejects.toBeInstanceOf(InsufficientFundsError);
         await ledger.post(recipes.tradeFill(input));
         const rebate = await ledger.post(recipes.tradeFillMakerRebate(input));
@@ -917,7 +777,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
         await ledger.post(recipes.withdrawHold(w));
         await ledger.post(recipes.withdrawSettle(w));
-        await ledger.post(recipes.withdrawSettle(w)); // retry
+        await ledger.post(recipes.withdrawSettle(w));
 
         expect(await balanceOf(USER_A, 'BTC')).toBe('0.5');
         expect(await heldTotal(USER_A, 'BTC')).toBe('0');
@@ -930,7 +790,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         await ledger.post(recipes.withdrawHold(w));
         await ledger.post(recipes.withdrawSettle(w));
         await ledger.post(recipes.withdrawReturned({ ...w, amount: amt('0.2') }));
-        await ledger.post(recipes.withdrawReturned({ ...w, amount: amt('0.2') })); // retry
+        await ledger.post(recipes.withdrawReturned({ ...w, amount: amt('0.2') }));
 
         expect(await balanceOf(USER_A, 'BTC')).toBe('0.7');
         expect(await heldTotal(USER_A, 'BTC')).toBe('0');
@@ -961,8 +821,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(await balanceOf(USER_A, 'IFC')).toBe('10000');
       });
     });
-
-    // ── Balance projection ────────────────────────────────────────────────────
 
     describe('balances', () => {
       it('lists every balance an owner holds', async () => {
@@ -1003,36 +861,19 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
         const read = await ledger.balance(userAvailable(USER_B, 'DOGE'));
         expect(formatAmount(read.amount)).toBe('0');
-        // No row exists, so there is no id to report. An engine that minted one
-        // would have a uuid to hand back here.
         expect(read.accountId).toBe('');
 
         await ledger.balance(userHold(USER_B, 'DOGE', 'order:never-placed'));
         await ledger.balance(userEscrow(USER_B, 'DOGE', 'trade:never-opened'));
 
-        // The projection is what an operator and the reconciliation job read.
-        // If any read above created something, it surfaces here.
         expect(await ledger.balances('user', USER_B)).toHaveLength(before);
       });
 
-      /**
-       * The same property for the transaction lookups: a miss is a miss, and
-       * `getTx` / `getTxByKey` must agree on `null` rather than one throwing and
-       * the other returning. Idempotency is built on this answer — a caller that
-       * gets an exception where it expected `null` retries a post it should not.
-       */
       it('looking up a transaction that does not exist returns null', async () => {
         expect(await ledger.getTx('00000000-0000-4000-8000-000000000000')).toBeNull();
         expect(await ledger.getTxByKey('no-such-idempotency-key-conformance')).toBeNull();
       });
 
-      /**
-       * `purpose` is part of identity, not a label on a shared row (P0-3). Two
-       * holds in one asset must be two accounts with two ids — an engine that
-       * kept one bucket per (user, asset) and stored the purpose beside it would
-       * pass every per-purpose read in this file by handing back the same row
-       * twice, and would be exactly the commingled-hold bug 0001 exists to kill.
-       */
       it('two purposes in one asset are two distinct accounts', async () => {
         await fund(USER_A, 'USDT', '100');
         await ledger.post(recipes.orderHold({ orderId: 'c-id-1', userId: USER_A, assetId: 'USDT', amount: amt('30') }));
@@ -1046,14 +887,10 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(one.accountId).not.toBe(two.accountId);
         expect(one.accountId).not.toBe('');
 
-        // And the purpose survives the round trip, so a caller listing balances
-        // can tell an order's reservation from a withdrawal's.
         const holds = (await ledger.balances('user', USER_A)).filter((b) => b.account.kind === 'hold');
         expect(new Set(holds.map((b) => b.account.purpose))).toEqual(new Set(['order:c-id-1', 'order:c-id-2']));
       });
     });
-
-    // ── Optional capabilities ─────────────────────────────────────────────────
 
     describe('journal and hash chain', () => {
       it('chains every transaction to its predecessor', async () => {
@@ -1095,8 +932,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(totals.BTC).toBe('0');
       });
     });
-
-    // ── Concurrency ───────────────────────────────────────────────────────────
 
     describe('concurrency', () => {
       it('never lets parallel spending exceed the balance', async () => {

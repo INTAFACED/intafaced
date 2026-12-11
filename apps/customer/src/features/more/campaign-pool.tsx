@@ -3,16 +3,12 @@ import { type CampaignView, type PoolBoard } from '@intafaced/contracts/campaign
 import { CAMPAIGNS_POOL_BOARD } from '@intafaced/contracts/campaigns-procedures';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
+import { Text } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignPoolCopy } from './campaign-pool-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * A reward pool paying daily (CM-airdrop-campaigns-02, J-campaigns-13 #4 #5): its slice, the per-user cap and the minimum
- * balance; today, with the caller's venue balance read from the venue with its as-of time ("nothing today" below the
- * minimum); and for each settled day the caller's activity, share and payment. Everything shown is read from
- * svc-campaigns. `version` changes after a join, so the board is read again.
- */
 export function CampaignPool({ campaign, version }: { campaign: CampaignView; version: string }) {
   const api = useApi();
   const { t, renderedLocale } = campaignPoolCopy.useCopy();
@@ -21,14 +17,17 @@ export function CampaignPool({ campaign, version }: { campaign: CampaignView; ve
     `pool-${campaign.id}-${version}`,
   );
   const when = useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (iso: string) => format.format(new Date(iso));
   }, [renderedLocale]);
   if (board.resource.status === 'loading') {
@@ -90,7 +89,9 @@ export function CampaignPool({ campaign, version }: { campaign: CampaignView; ve
             },
           ]}
         />
-        <h3>{t('howTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('howTitle')}
+        </Text>
         <p className="lt-hint">{t('how', { asset: b.activityAsset })}</p>
       </Section>
       <Section title={t('todayTitle')}>

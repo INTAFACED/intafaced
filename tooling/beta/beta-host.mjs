@@ -1,44 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE BETA LINK — the Customer app on main, always on, on TEST funds only (#9346).
- *
- * One long-lived copy of the local test stack (tooling/scripts/local-test-stack.mjs) on the machine that runs it, in
- * its own checkout of origin/main, its own state folder and its own fixed slot, so the link never moves. A person
- * reaches it from their phone through T3 Connect's preview tunnel: the box's `localhost` pages open on a signed-in,
- * approved T3 device and nowhere else (docs/runbooks/beta-link.md says how, step by step).
- *
- *   node tooling/beta/beta-host.mjs serve     the supervisor: a round now and every BETA_EVERY_MIN minutes (30), and the
- *                                             TEST mailbox page; after each round it restarts the public front when the
- *                                             checkout's beta-front.mjs changed (syncFront); it exits after a round that
- *                                             changed this file, so systemd starts the new copy
- *   node tooling/beta/beta-host.mjs round     one round: fetch main, move the checkout to it (at most every 2 hours, or now
- *                                             when main holds a merge that closed a `beta` issue), launch
- *                                             or update the stack, run the TEST funds check, wait until it is readied,
- *                                             write status.json: `updating` from before the checkout moves until then,
- *                                             so the front shows its updating page, never a half-built app (#10299)
- *   node tooling/beta/beta-host.mjs check [--state <dir>]   the TEST funds check alone, on the beta stack (or another
- *                                             stack's state folder); exit 1 on any finding. `--hosted <beta-host>`
- *                                             also passes the exact hosted allow list: the test networks' hosts and the
- *                                             beta's own, nothing else (hostedAllowList)
- *   node tooling/beta/beta-host.mjs status    what the last round found
- *   node tooling/beta/beta-host.mjs stop      stop the beta stack (the supervisor's next round starts it again)
- *   node tooling/beta/beta-host.mjs install   write and start the systemd user service that runs `serve`
- *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
- *                                             the journey-style test of invited testers (beta-invited.journey.mjs)
- *
- * What it keeps (AGENTS.md floor 1, 7 and 8):
- *   - It moves no money and posts nothing: the stack's own start readies it (TEST gates, TEST market maker, TEST
- *     content), exactly as `verify launch` readies a journeys shard.
- *   - TEST funds only, shown by a check, not by a name: every process the stack started is read for every address in
- *     its environment, and one that names anything but this machine (127.0.0.1, localhost, ::1) or the beta's own
- *     public host (BETA_OWN_HOSTS: the tunnel brings it back to this stack) is a finding. The one route off the
- *     machine is the trade desks' venue, Hyperliquid's test network (BETA_USER_VENUE; its host is fixed in the adapter,
- *     never set by the environment); no service can reach a real chain, venue, bank or card rail. The page must carry the
- *     stack's TEST banner. A failed check stops the stack: it fails closed, never open.
- *   - It never sets or invents a sanctions screening list. Without the owner's TEST screening file in the beta state
- *     folder (screening.local.json, the file local-test-stack.mjs reads), Edge refuses every call; the round then
- *     builds nothing and says so in status.json.
- */
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -46,28 +6,42 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PUBLIC_ORIGIN } from './beta-front.mjs';
-import { invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
+import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
+import {
+  AGENTS_INVITE_PREFIX,
+  agentsInvite,
+  INVITED_RECENT_MS,
+  TOKEN_RE,
+  invitedPaths,
+  readInvited,
+  readRevoked,
+  recordInvited,
+} from './beta-invited.mjs';
+import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
+import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
+import { liveDeps } from './beta-testnet.mjs';
+import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
+import { downIssuePath, downPass } from './beta-down.mjs';
+import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
+import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
+import { HISTORY_ARTIFACT, HISTORY_FILE, missingArtifact, moneyGuardAt } from '../ci/journey-verdict.mjs';
+import { runJobsSync } from '../ci/run-jobs.mjs';
+import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
+import { BETA_SLOT } from '../scripts/stack-rule.mjs';
+import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
+import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
+const LAUNCH_CUSTODY_FILE = fileURLToPath(new URL('../scripts/launch-custody.mjs', import.meta.url));
+const selfHash = () => `${fileHash(SELF)}:${fileHash(LAUNCH_CUSTODY_FILE)}`;
 
-/** The beta's fixed slot. Slot n adds 1000 × n to every stack port (local-test-facts.mjs), so the link is stable. */
-export const BETA_SLOT = 3;
-/** The Customer app on the beta slot. `localhost`, not 127.0.0.1: passkeys and T3's "Open on this device" need a name. */
+export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
-/** The TEST mailbox page: the codes and links the beta stack "mails" into its LOCAL-TEST outbox file. */
 export const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
-/** The TEST banner's words (apps/customer/deployment/test-banner.mjs BANNER_TEXT); the page must carry them. */
 const BANNER_MARK = 'TEST FUNDS';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
-/**
- * Names reserved so that they never reach a real service: the documentation networks (RFC 5737: 192.0.2.0/24,
- * 198.51.100.0/24, 203.0.113.0/24), the reserved top-level names (RFC 2606, RFC 6761: .example, .invalid, .test,
- * .localhost) and example.com, .net and .org. The stack uses them for settings a test must fill but nothing may reach
- * (svc-pay's terms page, svc-mining-pool's TLS door, svc-ops's restore archive). A real chain, venue or bank is none.
- */
 export function reservedHost(host) {
   if (/^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}$/.test(host)) return true;
   if (/(^|\.)(example|invalid|test|localhost)$/.test(host)) return true;
@@ -86,98 +60,177 @@ export function betaPaths(home = os.homedir()) {
     ...invitedPaths(root),
     unit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta.service'),
     frontUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-front.service'),
-    /** The hash of the beta-front.mjs the front service was last started on. */
+    tunnelUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service'),
+    tunnelDropIn: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service.d', '50-beta-priority.conf'),
     front: path.join(root, 'front.json'),
-    /** The beta's anvil launcher (anvilLauncher): present only once its pinned image is on the box. */
     anvil: path.join(root, 'anvil'),
-    /** The stack settings the running stack was last launched with (BETA_STACK_SETTINGS); others, or none, restart it once. */
     settings: path.join(root, 'stack-settings'),
+    served: path.join(root, 'served.json'),
+    moveNow: path.join(root, 'move-now'),
+    backTo: path.join(root, 'back-to.json'),
+    keep: path.join(root, 'keep.json'),
+    ownerWalk: path.join(root, 'owner-walk'),
   };
 }
 
-/**
- * Seconds between the beta's TEST market cycles, and between its lake captures: its book stays quoted and its price
- * moves, without the journeys' 8 s and 2 s churn.
- */
 const BETA_CADENCE_SECONDS = 300;
 
-/**
- * The venue the beta's trade desks run on: Hyperliquid's test network, live, with TEST funds only (#10603, the beta
- * posture #10217), behind the same HTTP venue protocol as every venue (local-test-venue.mjs serveHyperliquidVenue). The
- * customer's own wallet signs; the venue holds no key. Without it the desks ran on the stack's stand-in venue.
- */
 const BETA_USER_VENUE = 'hl-testnet';
 
+export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
+
+export const BETA_WALLET_PROVIDER = walletProviderFor(BETA_PAID_SIGNATURES_PER_MONTH);
+
+function walletProviderFor(ceiling) {
+  return ceiling === null ? 'test' : 'turnkey';
+}
+
+export function invitesRefused(provider = BETA_WALLET_PROVIDER) {
+  return provider === 'turnkey'
+    ? null
+    : 'the beta is not open to new testers yet: its wallets are on the TEST wallet provider until the owner opens the invites (#11092)';
+}
+
+const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet provider" };
+
 /**
- * The beta's own stack settings, which a running stack takes only when started whole (settingsChanged): its venue,
- * no TEST listings on svc-trade's board, and svc-ops' labelled TEST valuation price list. The journeys' TEST markets
+ * The beta's own stack settings, which a running stack takes only when started whole (settingsChanged): its public
+ * name as the origin of what testers sign, its venue, no TEST listings on svc-trade's board, and svc-ops' labelled TEST
+ * valuation price list. A passkey or wallet message signed on https://beta.intafaced.com names that origin, which the
+ * front cannot rewrite; with only the stack's localhost origins every sign-in passkey, every TEST wallet approval and
+ * Connect to the venue (protocol.wallet_session_origin_unlisted) failed there. The journeys' TEST markets
  * (an untraded book, a shut session, a delisting, a new listing no one quotes) are fixtures for a step, not markets a
  * tester can use; the beta showed TWIN/USDC's empty coin page from its markets list (#10599). The rows stay in the
  * database; the beta's markets are the quoted ones. Without `LOCAL_STACK_VALUATION_PRICES=test`, svc-ops leaves
  * `valuation.prices` unpublished (`valuation.prices_unset`), so Home and Money show "No total" even after an invited
- * tester's 1,000 TEST USDT sits in their TEST partner account (#10632); with it, svc-ops publishes the ops profile's
+ * tester's 1,000 TEST USDC sits in their TEST partner account (#10632); with it, svc-ops publishes the ops profile's
  * labelled TEST price list (`test: true`, refused outside dev/test) so Home and Money total the partner balance.
+ * `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET` is BETA_WALLET_PROVIDER, below.
+ * `LOCAL_STACK_CUSTODY_LAYER=off` starts svc-ledger, svc-bank, svc-pay, svc-trade and svc-matching with the custody layer
+ * off together, as the launch build runs them (docs/adr/2026-11-10-launch-money-model.md): our own order book is off, the
+ * ledger holds no tester's money, and a tester's money is where launch keeps it, at the TEST partner and in their own
+ * wallet on the venue's test network (#11019). The TEST funds check fails a process that runs it otherwise (BETA_CUSTODY).
+ * The value is launch's, read from its one home, which CI's launch-desk journeys read too (launch-custody.mjs, #11077).
+ * `LOCAL_STACK_PROFILE=launch-desk` starts only the launch desk's services (tooling/scripts/local-stack-profile.mjs), not
+ * every service of the stack: each is a failure point while testers are on and takes memory on a box shared with
+ * builders. A room whose service is off says it is not connected here (#11075).
+ * `LOCAL_STACK_CHAIN_HISTORY=3600` keeps the TEST chain's last hour of block states (it mines one a second) instead of
+ * every block's: unbounded, the chain held 26 GB of the box's memory after 21 hours (local-test-chain.mjs anvilArgs).
+ * `LOCAL_STACK_WS_MAX_CONNECTIONS` and `LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS` size svc-ws for a room (#12400): 50
+ * testers on one network, 4 tabs each, at most 2 sockets a tab (a desk tab on the venue opens none, measured 2 Dec; a
+ * chart on one of our own markets opens its trades and candle streams) is 400 sockets from one address, and a reconnect
+ * wave opens them all again before the old ones close: 800. The TEST profile's 64 per address and 200 per hub refused
+ * the room's 65th socket, and its storm ban then shut the whole network out for 20 s. Both are BETA_WS_SOCKETS; the
+ * ban stays on, since the room never reaches the cap (beta-sockets.test.mjs).
+ * `LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS` is BETA_VENUE_CONNECTION_TTL_SECONDS, below.
  */
-const BETA_STACK_SETTINGS = Object.freeze({
-  LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
-  LOCAL_STACK_TEST_MARKETS: 'off',
-  LOCAL_STACK_VALUATION_PRICES: 'test',
-});
-const settingsLine = () =>
-  Object.entries(BETA_STACK_SETTINGS)
+const BETA_WS_SOCKETS = '1000';
+const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
+const betaStackSettings = (ceiling) =>
+  Object.freeze({
+    LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
+    LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
+    LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+    LOCAL_STACK_DESK_OUTSIDE_SOURCES: 'on',
+    LOCAL_STACK_TEST_MARKETS: 'off',
+    LOCAL_STACK_VALUATION_PRICES: 'test',
+    LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
+    LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
+    ...(ceiling === null ? {} : { LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(ceiling) }),
+    LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
+    LOCAL_STACK_PROFILE: 'launch-desk',
+    LOCAL_STACK_CHAIN_HISTORY: '3600',
+    LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
+    LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
+    LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
+  });
+const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
+export const BETA_CUSTODY = BETA_STACK_SETTINGS.LOCAL_STACK_CUSTODY_LAYER;
+export function ownerWalkEmail(paths) {
+  let raw;
+  try {
+    raw = fs.readFileSync(paths.ownerWalk, 'utf8');
+  } catch {
+    return null;
+  }
+  return walkerEmail(raw);
+}
+
+function walkerEmail(raw) {
+  const email = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  return email.startsWith(AGENTS_INVITE_PREFIX) && /^[a-z0-9._-]{1,120}@local-test\.invalid$/.test(email) ? email : null;
+}
+
+export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
+  const settings = betaStackSettings(ceiling);
+  const email = ownerWalkEmail(paths);
+  return email ? { ...settings, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : settings;
+}
+
+const settingsLine = (paths, ceiling) =>
+  Object.entries(stackSettings(paths, ceiling))
     .map(([k, v]) => `${k}=${v}`)
     .join(' ');
 
-/**
- * The environment every stack command of the beta runs with: its slot and its state folder, and the settings of a
- * stack no journey runs on (project-state #3857: idle, the beta used about 1.6 cores): its services record no code
- * reach, and its TEST market re-quotes and its lake captures every BETA_CADENCE_SECONDS. Its database keeps crash
- * durability, so a box restart keeps the testers' accounts (#10352).
- */
-export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil)) => ({
+export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil), ceiling = BETA_PAID_SIGNATURES_PER_MONTH) => ({
   ...env,
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
   LOCAL_STACK_STATE: paths.state,
   LOCAL_STACK_CODE_REACH: 'off',
+  LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
   LOCAL_STACK_PG_DURABLE: '1',
   LOCAL_STACK_MARKET_INTERVAL: String(BETA_CADENCE_SECONDS),
   LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS: String(BETA_CADENCE_SECONDS),
-  // The beta's Customer build shows only rooms finished in Volt (apps/customer/src/app/beta-volt.ts).
   INTAFACED_BETA_VOLT_ONLY: '1',
-  ...BETA_STACK_SETTINGS,
+  LOCAL_STACK_BUILD_SCOPE: 'low',
+  ...stackSettings(paths, ceiling),
 });
 
-/**
- * Whether the running stack must restart whole onto BETA_STACK_SETTINGS: its marker (paths.settings, written after a
- * launch that exits 0) names other settings or none. A stack update restarts svc-trade only when backend source moved,
- * so a changed setting alone would never reach it.
- */
-function settingsChanged(paths) {
+function settingsChanged(paths, ceiling) {
   try {
-    return fs.readFileSync(paths.settings, 'utf8').trim() !== settingsLine();
+    return fs.readFileSync(paths.settings, 'utf8').trim() !== settingsLine(paths, ceiling);
   } catch {
     return true;
   }
 }
 
-/**
- * The TEST chain's anvil on the beta: the same pinned foundry image and `docker run` launcher the journeys use
- * (.github/workflows/real-app-journeys.yml, "Get an anvil launcher"). The box has no anvil of its own, and without one the
- * stack starts no TEST chain: svc-indexer is not started and svc-protocol keeps no node, so /dex, /chain, /protocol and
- * /dex/pools only ever said "didn't answer" or "Checking network…" (#10305). Host network, so anvil binds the loopback
- * port the stack names; the stack's stop signals the client, which passes it to the container (--init, --rm).
- */
-export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.5.1';
-export const anvilLauncher = (image = ANVIL_IMAGE) => `#!/bin/sh\nexec docker run --rm --init --network host ${image} "anvil $*"\n`;
+function bookOnOtherCustody(paths, custody = BETA_CUSTODY) {
+  const ledger = readJson(path.join(paths.state, 'run', 'processes.json'), {})?.ledger;
+  if (!ledger || !fs.existsSync(path.join(paths.state, 'data', 'postgres'))) return null;
+  const layer = ledger.custodyLayer ?? 'on';
+  return layer === custody ? null : layer;
+}
 
-/**
- * Puts the launcher in place once its image is on the box (pulled when missing), and returns the round.log line and
- * whether the launcher is new (`fresh`): a stack already running with no chain has started svc-protocol, svc-indexer's
- * absence and every other service's chain settings without one, so the round restarts it once onto the chain. With no
- * docker or a failed pull the launcher is removed, so the stack starts as before, with no TEST chain, rather than failing
- * its launch on a chain that cannot start.
- */
+function moveBookAside(paths, layer, now = new Date()) {
+  const from = path.join(paths.state, 'data');
+  const to = path.join(
+    paths.state,
+    `data-custody-${layer}-${now
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d+Z$/, 'Z')}`,
+  );
+  fs.renameSync(from, to);
+  return `custody: the database was served custody ${layer}, so it is kept at ${to} and the stack starts on a fresh one (custody ${BETA_CUSTODY})`;
+}
+
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
+export const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
+export const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
+
+const shQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
+
+export const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
+  const dir = path.resolve(path.dirname(paths.anvil));
+  return (
+    '#!/bin/sh\n' +
+    `exec docker run --rm --init --network host --label ${shQuote(`${ANVIL_DIR_LABEL}=${dir}`)} --label ${shQuote(`${ANVIL_SLOT_LABEL}=${slot}`)} ${image} "anvil $*"\n`
+  );
+};
+
 export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 15 * 60_000 })) {
   const have = sh('docker', ['image', 'inspect', '--format', '{{.Id}}', ANVIL_IMAGE]).status === 0;
   const pulled = have || sh('docker', ['pull', '--quiet', ANVIL_IMAGE]).status === 0;
@@ -185,36 +238,68 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
     fs.rmSync(paths.anvil, { force: true });
     return { line: `anvil: no ${ANVIL_IMAGE} (docker missing or the pull failed); the stack starts with no TEST chain`, fresh: false };
   }
-  const fresh = !fs.existsSync(paths.anvil);
-  const text = anvilLauncher();
-  if (fresh || fs.readFileSync(paths.anvil, 'utf8') !== text) fs.writeFileSync(paths.anvil, text);
+  const text = anvilLauncher(paths);
+  const fresh = !fs.existsSync(paths.anvil) || fs.readFileSync(paths.anvil, 'utf8') !== text;
+  if (fresh) fs.writeFileSync(paths.anvil, text);
   fs.chmodSync(paths.anvil, 0o755);
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
 }
 
-// ── The TEST funds check ────────────────────────────────────────────────────
+export function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
+  const rec = readRecord(path.join(paths.state, 'run', 'processes.json'), null)?.chain;
+  return Boolean(rec && processRecordMatches(rec, readIdentity(rec.pid)));
+}
+
+export function stopLeftoverAnvils(
+  paths,
+  {
+    sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000 }),
+    alive = () => chainAlive(paths),
+    slot = BETA_SLOT,
+  } = {},
+) {
+  if (alive()) return { stopped: [], line: null };
+  const dir = path.resolve(path.dirname(paths.anvil));
+  const listed = sh('docker', [
+    'ps',
+    '-aq',
+    '--filter',
+    `label=${ANVIL_DIR_LABEL}=${dir}`,
+    '--filter',
+    `label=${ANVIL_SLOT_LABEL}=${slot}`,
+  ]);
+  if (listed.status !== 0) return { stopped: [], line: null };
+  const ids = String(listed.stdout ?? '')
+    .split(/\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (ids.length === 0) return { stopped: [], line: null };
+  const rm = sh('docker', ['rm', '-f', ...ids]);
+  if (rm.status !== 0) {
+    const removed = String(rm.stdout ?? '')
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const err = String(rm.stderr ?? '').trim();
+    return {
+      stopped: removed,
+      line: `anvil: could not stop leftover TEST chain container(s) on slot ${slot} (${ids.join(', ')})${err ? `: ${err}` : ''}`,
+    };
+  }
+  return {
+    stopped: ids,
+    line: `anvil: stopped ${ids.length} leftover TEST chain container(s) on slot ${slot} (${ids.join(', ')})`,
+  };
+}
 
 const NO_HOSTS = new Set();
 
-/**
- * The beta's own public host, the one host off loopback this box's beta passes: the tunnel brings it back to this stack's
- * own loopback, so an address on it reaches nothing else. The stack's TEST owner values name it (the help centre on the
- * official-channel list, J-identity-13 #1). Any other host, a sibling name on the same domain included, still fails.
- */
 export const BETA_OWN_HOSTS = Object.freeze(new Set([new URL(PUBLIC_ORIGIN).host]));
 
-/**
- * The public test networks' hosts a hosted beta may reach (#10208), each exactly: the Hyperliquid test network's API
- * (packages/venue-hyperliquid HL_TESTNET_API_URL) and the Base Sepolia RPC. A host is allowed only by an exact match,
- * never a suffix, so `sepolia.base.org.attacker.net` is a finding. Adding a test network here is the only way to open
- * one; a mainnet, a bank or a card rail never goes on it.
- */
-export const HOSTED_TEST_NETWORK_HOSTS = Object.freeze(['api.hyperliquid-testnet.xyz', 'sepolia.base.org']);
+export const BETA_ROUND_HOSTS = Object.freeze(new Set([...BETA_OWN_HOSTS, new URL(HL_TESTNET_WALLET_NODE.url).host]));
 
-/**
- * The exact allow list for a hosted beta: the test networks' hosts and the beta's own host, nothing else. `betaHost`
- * must be one plain DNS name (no scheme, port, path or wildcard); anything else throws, so the check never runs open.
- */
+export const HOSTED_TEST_NETWORK_HOSTS = Object.freeze(['api.hyperliquid-testnet.xyz', 'sepolia.base.org', 'sepolia-rollup.arbitrum.io']);
+
 export function hostedAllowList(betaHost) {
   const host = String(betaHost ?? '')
     .trim()
@@ -225,12 +310,6 @@ export function hostedAllowList(betaHost) {
   return new Set([...HOSTED_TEST_NETWORK_HOSTS, host]);
 }
 
-/**
- * Every address in one process environment that names a host other than this machine, as `{ key, scheme, host }`. A
- * value is read for every `scheme://[user@]host` in it (a list of URLs counts each one). `allow` (a hosted beta's
- * `hostedAllowList`) adds hosts that pass by exact match; without it only this machine and reserved names pass. The
- * value itself is never returned: environments hold the stack's secrets.
- */
 export function outsideAddresses(entries, allow = NO_HOSTS) {
   const out = [];
   for (const [key, value] of entries) {
@@ -242,7 +321,6 @@ export function outsideAddresses(entries, allow = NO_HOSTS) {
   return out;
 }
 
-/** A /proc environ file's NUL-separated `KEY=value` list as entries. */
 export const environEntries = (text) =>
   text
     .split('\0')
@@ -252,7 +330,6 @@ export const environEntries = (text) =>
       return i < 0 ? [kv, ''] : [kv.slice(0, i), kv.slice(i + 1)];
     });
 
-/** A /proc/net/tcp or tcp6 address (hex, the kernel's byte order) as text: `0.0.0.0`, `127.0.0.1`, `::`, `::ffff:…`. */
 export function procHost(hex) {
   const words = hex.match(/.{8}/g).map((w) => w.match(/../g).reverse().join(''));
   if (words.length === 1)
@@ -267,7 +344,6 @@ export function procHost(hex) {
   return all.match(/.{4}/g).join(':');
 }
 
-/** One /proc/net/tcp or tcp6 table's listening sockets (state 0A), as `{ inode, host, port }`. */
 export function listeningSockets(text) {
   const out = [];
   for (const line of String(text).split('\n').slice(1)) {
@@ -279,27 +355,21 @@ export function listeningSockets(text) {
   return out;
 }
 
-/** Is a listen address this machine only? */
 const loopbackListen = (host) => host.startsWith('127.') || host === '::1' || host.startsWith('::ffff:127.');
 
-/**
- * The TEST funds check on one stack. `records` are the stack's processes ({ name: { pid } }, run/processes.json);
- * `readEnviron(pid)` gives a process's environ text or null; `readListeners(pid)` its listening sockets
- * (`{ host, port }`) or null; `page` is the Customer page's HTML or null. A listener on any address but loopback is a
- * finding: the home network could reach it (#10244). Returns `{ ok, lines }`, one line per finding or pass, naming
- * keys and hosts, never a value.
- */
-export function fundsCheck({ records, readEnviron, readListeners = () => null, page, allow = NO_HOSTS }) {
+export function fundsCheck({ records, readEnviron, readListeners = () => null, page, allow = NO_HOSTS, custody = null }) {
   const findings = [];
   const passes = [];
   const named = Object.entries(records ?? {}).filter(([, r]) => Number.isInteger(r?.pid));
   if (named.length === 0) findings.push('no process: the stack is not running, so nothing could be read');
   let read = 0;
   let clean = 0;
+  const running = [];
   for (const [name, r] of named) {
     const text = readEnviron(r.pid);
-    if (text == null) continue; // a process that has ended holds no route
+    if (text == null) continue;
     read++;
+    running.push(name);
     const outside = outsideAddresses(environEntries(text), allow);
     if (outside.length === 0) clean++;
     const off = allow.size ? 'off this machine and the hosted allow list' : 'off this machine';
@@ -309,8 +379,20 @@ export function fundsCheck({ records, readEnviron, readListeners = () => null, p
     }
   }
   if (named.length && read === 0) findings.push('no running process could be read');
+  if (custody && named.length) {
+    const carriers = named.filter(([name, r]) => name === 'ledger' || r.custodyLayer !== undefined);
+    const unlike = carriers.filter(([, r]) => (r.custodyLayer ?? 'on') !== custody);
+    for (const [name, r] of unlike)
+      findings.push(
+        `${name} (pid ${r.pid}): runs LEDGER_CUSTODY_LAYER ${r.custodyLayer ?? 'unrecorded (on)'}, not ${custody} as launch does`,
+      );
+    if (!carriers.some(([name]) => name === 'ledger')) findings.push('no svc-ledger record: its custody switch could not be read');
+    else if (unlike.length === 0)
+      passes.push(`${carriers.map(([name]) => name).join(', ')}: LEDGER_CUSTODY_LAYER ${custody}, as launch runs it`);
+  }
   const where = allow.size ? 'this machine, a reserved name or the hosted allow list' : 'this machine or a reserved name';
   if (clean) passes.push(`${clean} of ${read} running processes: every address in their environments is ${where}`);
+  if (read) passes.push(`the ${read} running processes: ${running.join(', ')}`);
   if (page == null) findings.push('the Customer page did not answer');
   else if (!page.includes(BANNER_MARK)) findings.push(`the Customer page lacks the TEST banner ("${BANNER_MARK}")`);
   else passes.push(`the Customer page carries the TEST banner ("${BANNER_MARK}")`);
@@ -331,7 +413,6 @@ const readEnviron = (pid) => {
     return null;
   }
 };
-/** One process's listening TCP sockets, from its socket fds and the kernel's tables, or null once it has ended. */
 export const readListeners = (pid) => {
   let inodes;
   try {
@@ -342,7 +423,7 @@ export const readListeners = (pid) => {
           try {
             return /^socket:\[(\d+)\]$/.exec(fs.readlinkSync(`/proc/${pid}/fd/${fd}`))?.[1];
           } catch {
-            return undefined; // an fd closed while it was read
+            return undefined;
           }
         })
         .filter(Boolean),
@@ -359,31 +440,24 @@ export const readListeners = (pid) => {
   });
   return tables.flatMap(listeningSockets).filter((l) => inodes.has(l.inode));
 };
-function getText(url) {
+function getText(url, { refusals = false } = {}) {
   return new Promise((resolve) => {
     const req = http.get(url, { timeout: 10_000 }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (c) => (body += c));
-      res.on('end', () => resolve(res.statusCode === 200 ? body : null));
+      res.on('end', () => resolve(res.statusCode === 200 || refusals ? body : null));
     });
     req.on('error', () => resolve(null));
     req.on('timeout', () => req.destroy());
   });
 }
 
-async function checkStack(state, link, allow = NO_HOSTS) {
+async function checkStack(state, link, allow = NO_HOSTS, custody = null) {
   const records = readJson(path.join(state, 'run', 'processes.json'), {});
-  return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow });
+  return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow, custody });
 }
 
-// ── Readied: what a tester sees first ───────────────────────────────────────
-
-/**
- * Is the stack readied for a tester, from the two public reads Home and Markets make (`/api/v1/markets`, `/api/v1/tickers`,
- * either text or null)? Right after a restart the stack answered while it listed only the TEST pairs with blank prices and
- * Home showed "Prices can't be loaded" (#10299). Readied: a market that is not a TEST pair has a last price.
- */
 export function readied({ markets, tickers }) {
   let list;
   let prices;
@@ -401,19 +475,38 @@ export function readied({ markets, tickers }) {
     : { ok: false, why: `none of ${list.length} markets that are not TEST pairs has a price yet` };
 }
 
-async function readiedNow(link) {
+export function venueReadied(text) {
+  let read;
+  try {
+    read = JSON.parse(text ?? '');
+  } catch {
+    return { ok: false, answered: false, why: "the venue's prices did not answer" };
+  }
+  if (!read || typeof read !== 'object') return { ok: false, answered: false, why: "the venue's prices did not answer" };
+  const rows = typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
+  const code = read.intafacedCode ?? read.code ?? null;
+  if (!rows)
+    return {
+      ok: false,
+      answered: String(code ?? '').startsWith('trade.') && code !== 'trade.user_venue_off',
+      why: `the venue's prices did not answer (${code ?? 'no value'})`,
+    };
+  const priced = rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last)));
+  return priced.length
+    ? { ok: true, answered: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
+    : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
+}
+
+export async function readiedNow(link, custody = BETA_CUSTODY) {
+  if (custody === 'off') return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
   const [markets, tickers] = await Promise.all([getText(`${link}api/v1/markets?limit=500`), getText(`${link}api/v1/tickers?limit=500`)]);
   return readied({ markets, tickers });
 }
 
-/** How long a round waits, after the launch and the TEST funds check pass, for the stack to be readied. */
 export const READY_WAIT_MS = 5 * 60_000;
 const READY_EVERY_MS = 10_000;
 
-// ── The TEST mailbox page ───────────────────────────────────────────────────
-
-/** The outbox file's rows of the last `hours`, newest first, at most `max`: `{ purpose, email, expires, code, link }`. */
-export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60 } = {}) {
+export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60, viewer } = {}) {
   const rows = [];
   for (const line of text.split('\n')) {
     if (!line.startsWith('LOCAL-TEST ')) continue;
@@ -423,11 +516,9 @@ export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60 } = {
     if (Number.isFinite(at) && at < now - hours * 3600_000) continue;
     rows.push({ purpose: field('purpose'), email: field('email'), expires, code: field('code'), link: field('link') ?? field('freeze') });
   }
-  return rows.reverse().slice(0, max);
+  return (viewer === undefined ? rows : viewerRows(rows, viewer)).reverse().slice(0, max);
 }
 
-/** The rows a viewer may see: mail to TEST addresses whose local part is their token, or it, a dot and more. A token
- * holds no dot (beta-front.mjs viewerToken), so one viewer's token is never the start of another's addresses. */
 export function viewerRows(rows, token) {
   if (!token) return [];
   return rows.filter((r) => {
@@ -438,7 +529,46 @@ export function viewerRows(rows, token) {
   });
 }
 
+const TOUR_CODE_PURPOSES = Object.freeze(['signup-code', 'login-code', 'new-device-code']);
+
+function tourCode(text, viewer, purposes, now = Date.now()) {
+  const wanted = [].concat(purposes).filter((p) => TOUR_CODE_PURPOSES.includes(p));
+  if (!viewer || wanted.length === 0) return null;
+  const row = mailboxRows(text, { now, hours: 0, max: Infinity, viewer }).find(
+    (r) => wanted.includes(r.purpose) && /^\d{4,12}$/.test(r.code ?? '') && Date.parse(r.expires) > now,
+  );
+  return row ? { purpose: row.purpose, email: row.email, code: row.code, expires: row.expires } : null;
+}
+
+function ownCode(text, email, purposes, now = Date.now()) {
+  const wanted = [].concat(purposes).filter((p) => TOUR_CODE_PURPOSES.includes(p));
+  if (!email || wanted.length === 0) return null;
+  const row = mailboxRows(text, { now, hours: 0, max: Infinity }).find(
+    (r) =>
+      String(r.email ?? '').toLowerCase() === email &&
+      wanted.includes(r.purpose) &&
+      /^\d{4,12}$/.test(r.code ?? '') &&
+      Date.parse(r.expires) > now,
+  );
+  return row ? { purpose: row.purpose, code: row.code, expires: row.expires } : null;
+}
+
+function ownEmailOf(header, viewer) {
+  const email = String(header ?? '')
+    .trim()
+    .toLowerCase();
+  return email && viewer !== undefined && viewerToken(email) === String(viewer) ? email : null;
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function signUpLead(viewer, link) {
+  const address = `${String(viewer).replace(/[^a-z0-9-]/g, '')}.1@local-test.invalid`;
+  return `<section class="lead"><p class="big">Sign up with <code id="signup-address">${esc(address)}</code></p>
+<p><button type="button" id="copy-address">Copy</button> <a href="${esc(link)}">Back to the beta</a></p>
+<p>Use it on the beta's Sign up page; its code appears below. Or sign up with the email you signed in to the beta with: its code is filled in for you, and never shows here.</p></section>
+<script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
+}
 
 export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
   const body = rows.length
@@ -450,37 +580,71 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
         .join('\n')
     : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
   const state = status
-    ? `<p>Beta: ${esc(status.state)}${status.sha ? ` on main ${esc(status.sha.slice(0, 9))}` : ''}${status.mainAt && status.sha && status.mainAt !== status.sha ? ` (main is at ${esc(status.mainAt.slice(0, 9))}; the beta updates at most every 2 hours)` : ''}${status.reason ? `: ${esc(status.reason)}` : ''}</p>`
+    ? `<p>Beta: ${esc(status.state)}${status.sha ? ` on main ${esc(status.sha.slice(0, 9))}` : ''}${status.mainAt && status.sha && status.mainAt !== status.sha ? ` (main is at ${esc(status.mainAt.slice(0, 9))}${status.why ? '' : '; the beta moves to it in its next round'})` : ''}${status.why ? `: ${esc(status.why)}` : ''}${status.reason ? `: ${esc(status.reason)}` : ''}</p>`
     : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="10"><title>TEST mailbox</title>
 <style>body{background:#0b0b0b;color:#eee;font:16px/1.4 system-ui,sans-serif;margin:0;padding:1rem}h1{font-size:1.2rem}
 .test{background:#F5A915;color:#0b0b0b;font-weight:600;padding:.3rem .6rem;display:inline-block}table{border-collapse:collapse;width:100%}
-td,th{border-bottom:1px solid #333;padding:.4rem;text-align:start;word-break:break-all}.code{font:600 1.3rem ui-monospace,monospace}a{color:#9cf}</style></head>
-<body><p class="test">TEST MAILBOX: test accounts only, not real mail</p><h1>Codes and links the beta app sent</h1>${state}
-${viewer ? `<p>You see only mail to TEST addresses that start with <b>${esc(viewer)}</b>. Sign up with one, for example <b>${esc(viewer)}.1@local-test.invalid</b>.</p>` : ''}
+td,th{border-bottom:1px solid #333;padding:.4rem;text-align:start;word-break:break-all}.code{font:600 1.3rem ui-monospace,monospace}a{color:#9cf}.lead{border:1px solid #F5A915;padding:.6rem 1rem;margin:1rem 0}.big{font-size:1.2rem}.lead code{font:600 1.1rem ui-monospace,monospace;word-break:break-all}button{font:inherit;padding:.3rem .9rem;margin-inline-end:1rem}</style></head>
+<body><p class="test">TEST MAILBOX: test accounts only, not real mail</p>
+${viewer ? signUpLead(viewer, link) : ''}<h1>Codes and links the beta app sent</h1>${state}
+${viewer ? `<p>You see only mail to TEST addresses that start with <b>${esc(viewer)}</b>: that one, or it, a dot and anything, at local-test.invalid. Mail to any other address, your own email included, never arrives here.</p>` : ''}
 <p><a href="${esc(link)}">Open the beta app</a>. This page reloads every 10 seconds.</p>
 <table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>
 ${body}
 </tbody></table></body></html>`;
 }
 
-/** The TEST mailbox page's server, on `port` (MAILBOX_PORT on the beta). */
-export function serveMailbox(paths, port = MAILBOX_PORT) {
+export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA_WALLET_PROVIDER } = {}) {
+  const closed = invitesRefused(walletProvider);
   const server = http.createServer((req, res) => {
+    const viewer = req.headers['x-beta-viewer'];
+    if (viewer !== undefined && readRevoked(paths.invited).has(String(viewer))) {
+      const body = 'Your beta invite was removed.\n';
+      res.writeHead(403, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
+    if (closed && viewer !== undefined && !readInvited(paths.invited).has(String(viewer))) {
+      const body = `${closed}\n`;
+      res.writeHead(403, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
     let text = '';
     try {
       text = fs.readFileSync(path.join(paths.state, 'email-outbox.log'), 'utf8');
     } catch {}
+    const own = ownEmailOf(req.headers[OWN_EMAIL_HEADER], viewer);
+    if (viewer !== undefined && recordInvited(paths.invited, String(viewer), new Date(), own))
+      log(paths, `mailbox: a new invited viewer, ${viewer}`);
+    const url = new URL(req.url ?? '/', 'http://mailbox.invalid');
+    if (url.pathname === '/code') {
+      const purposes = (url.searchParams.get('purpose') ?? '').split(',');
+      const found =
+        viewer === undefined
+          ? null
+          : url.searchParams.get('own') === '1'
+            ? ownCode(text, own, purposes)
+            : tourCode(text, String(viewer), purposes);
+      const body = JSON.stringify(found ?? { code: null });
+      res.writeHead(viewer === undefined ? 403 : found ? 200 : 404, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
-    // Through the public front, each viewer sees only their own addresses' mail (beta-front.mjs VIEWER_HEADER); on the
-    // box's own loopback, without the header, every row.
-    const viewer = req.headers['x-beta-viewer'];
-    // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
-    if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
-    const rows = mailboxRows(text);
     res.end(
-      mailboxPage(viewer === undefined ? rows : viewerRows(rows, String(viewer)), {
+      mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
         status: readJson(paths.status),
         viewer: viewer ?? null,
       }),
@@ -491,7 +655,9 @@ export function serveMailbox(paths, port = MAILBOX_PORT) {
   return server;
 }
 
-// ── One round ───────────────────────────────────────────────────────────────
+export function testersOn(paths, now = Date.now()) {
+  return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
+}
 
 function log(paths, line) {
   const stamped = `${new Date().toISOString()} ${line}`;
@@ -502,19 +668,45 @@ function log(paths, line) {
   } catch {}
 }
 
-function writeStatus(paths, status) {
+function writeStatus(paths, status, provider = BETA_WALLET_PROVIDER) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
   const tmp = `${paths.status}.${process.pid}.tmp`;
   fs.writeFileSync(
     tmp,
-    `${JSON.stringify({ link: BETA_LINK, mailbox: MAILBOX_LINK, at: new Date().toISOString(), ...status }, null, 2)}\n`,
+    `${JSON.stringify({ link: BETA_LINK, mailbox: MAILBOX_LINK, at: new Date().toISOString(), walletProvider: provider, invitesRefused: invitesRefused(provider), ...status }, null, 2)}\n`,
   );
   fs.renameSync(tmp, paths.status);
 }
 
+const limitPaths = (paths) => ({
+  testnet: paths.testnet,
+  invited: paths.invited,
+  venueLog: path.join(paths.state, 'logs', 'test-venue.log'),
+  protocolLog: path.join(paths.state, 'logs', 'protocol.log'),
+  backupRecord: backupPaths(paths.root).record,
+});
+
+export async function recordLimits(paths, deps = {}) {
+  const limits = await readLimits(limitPaths(paths), {
+    spotFree: liveDeps().spotFree,
+    walletProvider: BETA_WALLET_PROVIDER,
+    paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
+    ...deps,
+  });
+  const s = readJson(paths.status, null);
+  if (s) {
+    const said = new Set((s.limits ?? []).filter((l) => l.state === 'warn').map((l) => l.line));
+    for (const l of limits) if (l.state === 'warn' && !said.has(l.line)) log(paths, `limit: warn: ${l.line}`);
+    const tmp = `${paths.status}.${process.pid}.tmp`;
+    const next = { ...s, limits, limitsLine: limitsLine(limits), limitsAt: new Date().toISOString() };
+    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
+    fs.renameSync(tmp, paths.status);
+  }
+  return limits;
+}
+
 const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
 
-/** Run a command to its end, its output appended to the round log; resolves to its exit code. */
 function run(paths, cmd, args, { cwd, env }) {
   return new Promise((resolve) => {
     const out = fs.openSync(paths.log, 'a');
@@ -527,81 +719,206 @@ function run(paths, cmd, args, { cwd, env }) {
   });
 }
 
-/**
- * What a round does, decided from what it found: 'blocked' (no screening file: build nothing), 'update' (main moved:
- * check out, install, launch) or 'launch' (same commit: launch, which restarts only what is down).
- */
-export function decide({ screening, head, target, updatedAt = null, now = Date.now(), betaFix = false }) {
+export const BETA_MOVE_AT = '20:00';
+
+export function slotStart(now, at = BETA_MOVE_AT) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(at));
+  if (!m) throw new Error(`beta: BETA_MOVE_AT must be HH:MM in UTC, not "${at}"`);
+  const d = new Date(now);
+  const slot = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Number(m[1]), Number(m[2]));
+  return slot > now ? slot - 86_400_000 : slot;
+}
+
+export function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_MOVE_AT, asked = false }) {
+  const last = slotStart(now, at);
+  if (asked) return { due: true, why: 'on demand (beta-host.mjs move)' };
+  if (!testers)
+    return {
+      due: true,
+      why: invited ? `with each merge: ${invited} invited, none seen in the last 24 hours` : 'with each merge: nobody is invited yet',
+    };
+  const moved = Date.parse(updatedAt ?? '');
+  if (!Number.isFinite(moved) || moved < last) return { due: true, why: `at the daily slot, ${at} UTC` };
+  const who = `${testers} invited tester${testers === 1 ? '' : 's'} seen in the last 24 hours`;
+  return { due: false, why: `${who}: main waits for the daily slot at ${at} UTC (beta-host.mjs move moves it now)` };
+}
+
+export function decide({ screening, head, target, due = true, refused = null }) {
   if (!screening) return 'blocked';
-  if (head === target) return 'launch';
-  return betaFix || nextUpdateAt(updatedAt) <= now ? 'update' : 'launch';
+  if (head === target || !due || target === refused) return 'launch';
+  return 'update';
 }
 
-/** The issues a commit message says it closes, in GitHub's closing words ("Closes #10603", "Fixes #10300"). */
-export function closedIssues(message) {
-  return [...new Set([...message.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi)].map((m) => Number(m[1])))];
-}
-
-/** The repository whose `beta` issues move the beta early. Public: its issues are read without a token. */
-const BETA_REPO = 'INTAFACED/intafaced';
-
-/** An issue's state and labels from GitHub, or null when it can't be read (the round then waits for the 2-hour bound). */
-async function issueOf(n) {
-  try {
-    const res = await fetch(`https://api.github.com/repos/${BETA_REPO}/issues/${n}`, {
-      headers: { accept: 'application/vnd.github+json', 'user-agent': 'intafaced-beta-host' },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return null;
-    const j = await res.json();
-    return { closed: j.state === 'closed', pull: Boolean(j.pull_request), labels: (j.labels ?? []).map((l) => l.name) };
-  } catch {
-    return null;
+export function provenHead(runs, reportsOf, gate = () => ({ ok: true })) {
+  const done = runs.filter((r) => r.status === 'completed' && ['success', 'failure'].includes(r.conclusion)).slice(0, 5);
+  for (const r of done) {
+    const { jobs, artifacts } = reportsOf(r.id);
+    if (!(jobs && artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)) continue;
+    const found = { sha: r.head_sha, run: r.run_number, why: `the head of run ${r.run_number}, main's newest finished journeys run` };
+    const money = gate(r.head_sha);
+    if (money.ok) return found;
+    return { ...found, stay: true, why: `main's newest finished journeys run, ${r.run_number}, is refused: ${money.why}` };
   }
+  return { sha: null, why: `none of main's ${done.length} newest finished journeys runs holds every report, so the beta stays` };
 }
 
-/** Closed issues already read, so a round reads each one once while the beta stays behind main. */
-const closedSeen = new Map();
+export function moneyLost(servedPassed, targetPassed, money) {
+  const now = new Set(targetPassed);
+  return [...new Set(servedPassed)]
+    .filter((s) => (money[s] ?? true) && !now.has(s))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
 
-/**
- * The first merge on main after the checkout that closed a `beta` issue (#10612), as { sha, issue }, else null. A fix
- * for the beta reaches it in the next round instead of waiting out UPDATE_EVERY_MS; everything else keeps the bound.
- */
-async function betaFixOnMain({ git, checkout, head, target, issue = issueOf, seen = closedSeen }) {
-  const r = git(checkout, 'log', '--format=%H%x00%B%x1e', `${head}..${target}`);
-  if (r.status !== 0) return null;
-  for (const entry of r.stdout.split('\x1e')) {
-    const [sha, message] = entry.trim().split('\x00');
-    if (!sha || message === undefined) continue;
-    for (const n of closedIssues(message)) {
-      let found = seen.get(n);
-      if (!found) {
-        found = await issue(n);
-        if (found?.closed) seen.set(n, found);
-      }
-      if (found?.closed && !found.pull && found.labels.includes('beta')) return { sha, issue: n };
+export function moneyGate({ sha, served, runOf, historyOf, money }) {
+  const short = (s) => String(s).slice(0, 9);
+  if (!served || sha === served) return { ok: true, why: `${short(sha)} is the build served` };
+  const t = runOf(sha);
+  if (!t) return { ok: false, why: `${short(sha)} has no finished journeys run on main, so nothing judged its money steps` };
+  const th = historyOf(t);
+  const passed = th?.runs?.[t.id]?.passed;
+  if (!Array.isArray(passed)) return { ok: false, why: `run ${t.run_number} on ${short(sha)} stored no passes (${HISTORY_FILE})` };
+  const s = runOf(served);
+  if (!s) return { ok: true, why: `the build served, ${short(served)}, has no finished journeys run to compare its money steps with` };
+  const before = th.runs[s.id]?.passed ?? historyOf(s)?.runs?.[s.id]?.passed;
+  if (!Array.isArray(before))
+    return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
+  const lost = moneyLost(before, passed, money);
+  if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
+  const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
+  return {
+    ok: false,
+    lost,
+    why: `${lost.length} money step${lost.length === 1 ? '' : 's'} that passed on run ${s.run_number} (the build served, ${short(served)}) did not pass on run ${t.run_number} (${short(sha)}): ${named}; the beta stays on ${short(served)}`,
+  };
+}
+
+function ghApi(...args) {
+  const r = spawnSync('gh', ['api', ...args], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26 });
+  if (r.status !== 0)
+    throw new Error(
+      String(r.stderr || r.error?.message || '')
+        .trim()
+        .slice(0, 200),
+    );
+  return r.stdout;
+}
+const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
+
+function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
+  const runs = new Map();
+  const runOf = (s) => {
+    if (!runs.has(s)) {
+      const list = JSON.parse(
+        ghApi(actionsAt(`workflows/real-app-journeys.yml/runs?branch=main&status=completed&head_sha=${s}&per_page=20`)),
+      ).workflow_runs;
+      runs.set(s, list.find((r) => ['success', 'failure'].includes(r.conclusion)) ?? null);
     }
+    return runs.get(s);
+  };
+  const historyOf = (run) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-passes-'));
+    try {
+      const r = spawnSync('gh', ['run', 'download', String(run.id), '--repo', REPORT_REPO, '--name', HISTORY_ARTIFACT, '--dir', dir], {
+        encoding: 'utf8',
+        timeout: 5 * 60_000,
+      });
+      if (r.status !== 0) {
+        if (missingArtifact(r.stderr)) return null;
+        throw new Error(
+          String(r.stderr || r.error?.message || '')
+            .trim()
+            .slice(0, 200),
+        );
+      }
+      const f = path.join(dir, HISTORY_FILE);
+      return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  try {
+    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout) });
+  } catch (e) {
+    return { ok: false, why: `the money steps of ${String(sha).slice(0, 9)} are unread (${e.message})` };
   }
-  return null;
 }
 
-/**
- * The beta moves to main at most once every UPDATE_EVERY_MS. An update (checkout, install, rebuild) cost 10 CPU-minutes in
- * one measured round, and main moves nearly every half hour; between updates a round only launches what is down. A merge
- * that closed a `beta` issue moves it in the next round all the same (betaFixOnMain, #10612).
- */
-export const UPDATE_EVERY_MS = 2 * 3600_000;
-/** When the next update may run: UPDATE_EVERY_MS after the last one, or now when none is recorded. */
-const nextUpdateAt = (updatedAt) => {
-  const at = Date.parse(updatedAt ?? '');
-  return Number.isFinite(at) ? at + UPDATE_EVERY_MS : 0;
-};
+function provenNow(served = null, gate = moneyGateNow) {
+  try {
+    const runs = JSON.parse(
+      ghApi(actionsAt('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30')),
+    ).workflow_runs;
+    return provenHead(
+      runs,
+      (id) => ({
+        jobs: runJobsSync(actionsAt(`runs/${id}/jobs?filter=latest`), (p) => JSON.parse(ghApi(p))),
+        artifacts: ghApi('--paginate', '--jq', '.artifacts[].name', actionsAt(`runs/${id}/artifacts?per_page=100`))
+          .split('\n')
+          .filter(Boolean),
+      }),
+      (sha) => gate(sha, served),
+    );
+  } catch (e) {
+    return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };
+  }
+}
 
-/**
- * The beta's stop: the TEST market maker's own stop, then the stack's, as `verify stop` runs them, without its gate.
- * `verify stop` stops only a stack that the latest `verify launch` started, and every round's launch after the first
- * finds the stack running, so it left every process up, team-tls included. The beta owns its whole stack.
- */
+export function statusLine(s) {
+  const short = (sha) => String(sha ?? '').slice(0, 9);
+  const parts = [`${s.state}: serves ${s.sha ? short(s.sha) : 'no commit yet'}`];
+  if (s.mainAt && s.mainAt !== s.sha) parts.push(`main is at ${short(s.mainAt)}`);
+  if (s.reason) parts.push(s.reason);
+  if (s.why) parts.push(s.why);
+  if (s.notice) parts.push(s.notice);
+  if (s.walletProvider) {
+    parts.push(`new wallets at ${PROVIDER_WORDS[s.walletProvider] ?? s.walletProvider}`);
+    if (invitesRefused(s.walletProvider)) parts.push('invites refused');
+  }
+  return parts.join('; ');
+}
+
+export function askMove(paths, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.moveNow, `${now.toISOString()}\n`);
+}
+
+export function askBack(paths, { sha, bad }, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
+}
+
+export const KEEP_MAX_H = 30;
+
+export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.keep, `${JSON.stringify({ sha, until, by, at: now.toISOString() })}\n`);
+}
+
+function keptFor(keep, refused, now) {
+  if (!keep?.sha || keep.sha === refused) return null;
+  const until = Math.min(Date.parse(keep.until ?? ''), Date.parse(keep.at ?? '') + KEEP_MAX_H * 3_600_000);
+  if (!Number.isFinite(until) || until <= now) return null;
+  return { sha: keep.sha, until: new Date(until).toISOString(), by: keep.by ?? null };
+}
+
+function holdFor({ held = null, ask = null, asked = false, main, served }) {
+  if (ask?.sha) {
+    const bad = ask.bad ?? served ?? null;
+    return {
+      held: { sha: ask.sha, bad, mainAt: main, at: ask.at ?? null },
+      line: `back: asked to ${ask.sha.slice(0, 9)}, held until main moves past ${main.slice(0, 9)}`,
+    };
+  }
+  if (!held) return { held: null, line: null };
+  if (asked) return { held: null, line: `back: the hold on ${held.sha.slice(0, 9)} ends on demand (beta-host.mjs move)` };
+  if (main !== held.mainAt && main !== held.bad)
+    return {
+      held: null,
+      line: `back: main moved past ${held.mainAt.slice(0, 9)} to ${main.slice(0, 9)}, so the hold on ${held.sha.slice(0, 9)} ends`,
+    };
+  return { held, line: null };
+}
+
 export function stopCommands(paths) {
   const scripts = path.join(paths.checkout, 'tooling', 'scripts');
   return [
@@ -610,24 +927,23 @@ export function stopCommands(paths) {
   ];
 }
 
-/** Run stopCommands in the beta checkout on its slot; resolves to the first failing exit code, else 0. */
-async function stopStack(paths, runWith = run) {
+async function stopStack(paths, runWith = run, reapWith = stopLeftoverAnvils) {
   let code = 0;
   for (const args of stopCommands(paths)) {
     const c = await runWith(paths, 'node', args, { cwd: paths.checkout, env: stackEnv(paths) });
     if (c !== 0 && code === 0) code = c;
   }
+  const reaped = reapWith(paths);
+  if (reaped?.line) log(paths, reaped.line);
   return code;
 }
 
-/** The repository the beta checkout is a worktree of: the one holding this script's own checkout. */
 function mainRepo() {
   const r = spawnSync('git', ['-C', HERE, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error('beta: this script is not inside a git checkout');
   return path.dirname(r.stdout.trim());
 }
 
-/** The beta's own checkout, a detached worktree of origin/main, made when missing; null when it is there, else why not. */
 function ensureCheckout(paths) {
   if (fs.existsSync(path.join(paths.checkout, '.git'))) return null;
   const repo = mainRepo();
@@ -636,136 +952,256 @@ function ensureCheckout(paths) {
   return add.status === 0 ? null : `could not make the checkout: ${add.stderr.trim()}`;
 }
 
-/** What a round reaches outside itself: git, commands, the TEST funds check, the readied probe, the clock. A test replaces them. */
 const roundIo = {
   git,
   run,
-  check: (state, link) => checkStack(state, link, BETA_OWN_HOSTS),
+  check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
   readied: readiedNow,
+  proven: provenNow,
+  gate: (sha, served) => moneyGateNow(sha, served),
   anvil: ensureAnvil,
-  issue: issueOf,
+  reapAnvil: stopLeftoverAnvils,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
+  paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
+  newer: (paths) => SELF.startsWith(paths.checkout + path.sep) && selfHash() !== LOADED,
 };
 
 export async function round(paths = betaPaths(), io = {}) {
-  const { git, run, check: checkWith, readied: readiedWith, anvil, sleep, now, issue } = { ...roundIo, ...io };
+  const {
+    git,
+    run,
+    check: checkWith,
+    readied: readiedWith,
+    proven: provenWith,
+    gate: gateWith,
+    anvil,
+    reapAnvil,
+    sleep,
+    now,
+    newer,
+    paidCeiling,
+  } = {
+    ...roundIo,
+    ...io,
+  };
+  const provider = walletProviderFor(paidCeiling);
+  const finish = (p, status) => finishRound(p, status, provider);
   fs.mkdirSync(paths.state, { recursive: true, mode: 0o700 });
   const noCheckout = ensureCheckout(paths);
   if (noCheckout) return finish(paths, { state: 'down', reason: noCheckout });
   const fetched = git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
   if (fetched.status !== 0) log(paths, `fetch failed (${fetched.stderr.trim()}); the round goes on with the last main it has`);
-  const target = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
+  const mainAt = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
+  const proven = provenWith(head);
+  const judged = proven.sha ?? head;
+  const mainTarget = proven.stay ? head : judged;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
-  // Within the bound, a merge that closed a `beta` issue still moves the beta now (#10612).
-  const fix =
-    screening && head !== target && nextUpdateAt(prev.updatedAt) > now()
-      ? await betaFixOnMain({ git, checkout: paths.checkout, head, target, issue })
-      : null;
-  const step = decide({ screening, head, target, updatedAt: prev.updatedAt, now: now(), betaFix: Boolean(fix) });
-  const held = step === 'launch' && head !== target;
-  const why = fix
-    ? `; main holds ${fix.sha.slice(0, 9)}, which closed beta issue #${fix.issue}`
-    : held
-      ? `; the next update is after ${new Date(nextUpdateAt(prev.updatedAt)).toISOString()}`
-      : '';
-  log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)}${why})`);
+  const served = readJson(paths.served, {}) ?? {};
+  let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
+  let refused = served.refused?.sha === judged || !proven.sha ? (served.refused ?? null) : null;
+  const resumed = served.handover === head;
+  let handover = null;
+  const asked = fs.existsSync(paths.moveNow);
+  const backAsk = readJson(paths.backTo, null);
+  const hold = proven.sha
+    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: judged, served: prev.sha ?? head })
+    : { held: served.held ?? null, line: null };
+  if (hold.line) log(paths, hold.line);
+  let held = hold.held;
+  const keepAsk = readJson(paths.keep, null);
+  let kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
+  const askedTo = held?.sha ?? kept?.sha ?? null;
+  const askMoney = askedTo && askedTo !== head ? gateWith(askedTo, head) : null;
+  const stayWhy = askMoney && !askMoney.ok ? `${held ? 'back' : 'keep'} to ${askedTo.slice(0, 9)} is refused: ${askMoney.why}` : null;
+  if (stayWhy) {
+    log(paths, stayWhy);
+    held = null;
+    kept = null;
+  }
+  if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
+  const target = stayWhy ? head : held ? held.sha : kept ? kept.sha : mainTarget;
+  const keptWhy = kept
+    ? `kept on ${kept.sha.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
+    : null;
+  const heldWhy = held
+    ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
+    : null;
+  const due = moveDue({
+    testers: testersOn(paths, now()),
+    invited: readInvited(paths.invited).size,
+    now: now(),
+    updatedAt: prev.updatedAt,
+    at: process.env.BETA_MOVE_AT ?? BETA_MOVE_AT,
+    asked,
+  });
+  const slot = held ? { due: true, why: heldWhy } : kept ? { due: head !== kept.sha, why: keptWhy } : due;
+  const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
+  log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
     return finish(paths, {
       state: 'blocked',
       reason: `no TEST screening file at ${paths.screening}: Edge would refuse every call, so nothing is built (docs/runbooks/beta-link.md)`,
       sha: head,
     });
+  if (asked) fs.rmSync(paths.moveNow, { force: true });
+  if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
+  let why = stayWhy
+    ? stayWhy
+    : held
+      ? heldWhy
+      : kept
+        ? keptWhy
+        : step === 'update'
+          ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
+          : head === target
+            ? proven.stay
+              ? proven.why
+              : `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
+            : refused
+              ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
+              : slot.why;
+  const record = () =>
+    fs.writeFileSync(
+      paths.served,
+      `${JSON.stringify({ good, refused, ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
+    );
+  const end = (status) => {
+    if (status.state === 'up') good = status.sha;
+    record();
+    return finish(paths, { ...status, why, ...(refused ? { refused } : {}), ...(held ? { held } : {}), ...(kept ? { kept } : {}) });
+  };
   const chain = anvil(paths);
   log(paths, chain.line);
-  const settingsNew = settingsChanged(paths);
-  const env = stackEnv(paths);
-  // The commit the stack serves after this round, and when the checkout last moved: the next update waits on it.
-  const sha = step === 'update' ? target : head;
-  const updatedAt = step === 'update' ? new Date(now()).toISOString() : prev.updatedAt;
-  const mainAt = target;
-  // A tester never meets the stack half-built (#10299): from before the checkout moves until the stack is readied, the
-  // status reads `updating`, and the front shows its updating page instead of the app. A launch on a stack that was up and
-  // readied restarts nothing (same commit), so it stays `up`.
-  const warm = !chain.fresh && !settingsNew && step === 'launch' && prev.state === 'up' && (await readiedWith(BETA_LINK)).ok;
+  const settingsNew = settingsChanged(paths, paidCeiling);
+  const otherCustody = bookOnOtherCustody(paths);
+  const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
+  const before =
+    !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' ? await readiedWith(BETA_LINK) : null;
+  const warm = Boolean(before && (before.ok || before.answered));
+  const updating = (reason, from, to) =>
+    writeStatus(
+      paths,
+      {
+        state: 'updating',
+        reason,
+        sha: from,
+        target: to,
+        since: new Date(now()).toISOString(),
+        updatedAt: prev.updatedAt,
+        mainAt,
+      },
+      provider,
+    );
   if (!warm)
-    writeStatus(paths, {
-      state: 'updating',
-      reason: step === 'update' ? `moving to main ${target.slice(0, 9)}` : 'starting what is down',
-      sha: head,
-      target: sha,
-      since: new Date(now()).toISOString(),
-      updatedAt: prev.updatedAt,
-      mainAt,
-    });
+    updating(
+      step !== 'update' ? 'starting what is down' : held ? `going back to ${target.slice(0, 9)}` : `moving to main ${target.slice(0, 9)}`,
+      head,
+      step === 'update' ? target : head,
+    );
+
+  const bring = async (sha, { move, updatedAt }) => {
+    const base = { sha, updatedAt, mainAt };
+    if (move) {
+      const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
+      if (co.status !== 0)
+        return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, sha: target, updatedAt, mainAt };
+      if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
+        return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
+    }
+    const reaped = reapAnvil(paths);
+    if (reaped?.line) log(paths, reaped.line);
+    const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
+    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
+    if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
+    const check = await checkWith(paths.state, BETA_LINK);
+    for (const l of check.lines) log(paths, `check: ${l}`);
+    if (!check.ok) {
+      await stopStack(paths, run, reapAnvil);
+      return { state: 'refused', reason: 'the TEST funds check failed, so the stack was stopped', check: check.lines, ...base };
+    }
+    if (launched !== 0) return { state: 'down', reason: `verify launch exited ${launched} (round.log)`, check: check.lines, ...base };
+    let ready = await readiedWith(BETA_LINK);
+    for (const until = now() + READY_WAIT_MS; !ready.ok && now() < until;) {
+      await sleep(READY_EVERY_MS);
+      ready = await readiedWith(BETA_LINK);
+    }
+    log(paths, `readied: ${ready.ok ? 'ok' : 'not yet'}: ${ready.why}`);
+    if (!ready.ok && ready.answered)
+      return {
+        state: 'up',
+        ...base,
+        upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(),
+        notice: `the venue's prices are missing (${ready.why}); the desk shows its own notice and everything else serves`,
+        check: check.lines,
+      };
+    if (!ready.ok)
+      return {
+        state: 'down',
+        reason: `not readied ${READY_WAIT_MS / 60_000} minutes after the launch: ${ready.why}`,
+        check: check.lines,
+        ...base,
+      };
+    return { state: 'up', ...base, upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(), check: check.lines };
+  };
+
+  if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
+  else if (settingsNew || otherCustody)
+    log(paths, `settings: ${settingsLine(paths, paidCeiling)} are new, so the stack is stopped and started whole on them`);
+  const whole = chain.fresh || settingsNew || Boolean(otherCustody);
   if (step === 'update') {
     const co = git(paths.checkout, 'checkout', '--quiet', '--detach', target);
-    if (co.status !== 0) return finish(paths, { state: 'down', reason: `checkout of ${target} failed: ${co.stderr.trim()}`, sha: head });
-    if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
-      return finish(paths, { state: 'down', reason: 'pnpm install failed (round.log)', sha, updatedAt, mainAt });
+    if (co.status !== 0) {
+      const back = good ?? head;
+      const failed = `checkout of main ${target.slice(0, 9)} failed: ${co.stderr.trim()}`;
+      log(paths, `${failed}; launching ${back.slice(0, 9)}, the commit that works`);
+      why = `${failed}; the beta stays on ${back.slice(0, 9)} and the next round tries main again`;
+      return end(await bring(back, { move: back !== head, updatedAt: prev.updatedAt }));
+    }
+    const updatedAt = new Date(now()).toISOString();
+    if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0) {
+      const failed = { state: 'down', reason: 'pnpm install failed (round.log)', sha: target, updatedAt, mainAt };
+      return end(await goBack(failed, updatedAt));
+    }
+    if (newer(paths)) {
+      handover = target;
+      record();
+      log(paths, `serve: main ${target.slice(0, 9)} changes beta-host.mjs; the new copy launches it with its own settings`);
+      return { state: 'updating', sha: target, handover: true };
+    }
+    if (whole) await stopStack(paths, run, reapAnvil);
+    if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
+    return end(await goBack(await bring(target, { move: false, updatedAt }), updatedAt));
   }
-  if (chain.fresh) {
-    log(paths, 'anvil: new, so the stack is stopped and started whole on its TEST chain');
-    await stopStack(paths, run);
-  } else if (settingsNew) {
-    log(paths, `settings: ${settingsLine()} are new, so the stack is stopped and started whole on them`);
-    await stopStack(paths, run);
+  if (whole) await stopStack(paths, run, reapAnvil);
+  if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
+  if (resumed && head === target) {
+    const updatedAt = new Date(now()).toISOString();
+    return end(await goBack(await bring(head, { move: false, updatedAt }), updatedAt));
   }
-  const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
-  const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
-  if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine()}\n`);
-  const check = await checkWith(paths.state, BETA_LINK);
-  for (const l of check.lines) log(paths, `check: ${l}`);
-  if (!check.ok) {
-    await stopStack(paths, run);
-    return finish(paths, {
-      state: 'refused',
-      reason: 'the TEST funds check failed, so the stack was stopped',
-      check: check.lines,
-      sha,
-      updatedAt,
-      mainAt,
-    });
+  return end(await bring(head, { move: false, updatedAt: prev.updatedAt }));
+
+  async function goBack(failed, updatedAt) {
+    if (failed.state === 'up' || held || !good || good === target) return failed;
+    const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
+    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
+    record();
+    log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
+    updating(`main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`, target, good);
+    await stopStack(paths, run, reapAnvil);
+    const back = await bring(good, { move: true, updatedAt });
+    why =
+      back.state === 'up'
+        ? `back on the last good commit ${good.slice(0, 9)}: main ${target.slice(0, 9)} failed its check (${failed.reason}) and is refused until main moves past it`
+        : `main ${target.slice(0, 9)} failed its check (${failed.reason}), and going back to ${good.slice(0, 9)} failed too`;
+    return back;
   }
-  if (launched !== 0)
-    return finish(paths, {
-      state: 'down',
-      reason: `verify launch exited ${launched} (round.log)`,
-      check: check.lines,
-      sha,
-      updatedAt,
-      mainAt,
-    });
-  // Readied: still `updating` until Markets lists priced markets, so Home and Markets open full.
-  let ready = await readiedWith(BETA_LINK);
-  for (const until = now() + READY_WAIT_MS; !ready.ok && now() < until;) {
-    await sleep(READY_EVERY_MS);
-    ready = await readiedWith(BETA_LINK);
-  }
-  log(paths, `readied: ${ready.ok ? 'ok' : 'not yet'}: ${ready.why}`);
-  if (!ready.ok)
-    return finish(paths, {
-      state: 'down',
-      reason: `not readied ${READY_WAIT_MS / 60_000} minutes after the launch: ${ready.why}`,
-      check: check.lines,
-      sha,
-      updatedAt,
-      mainAt,
-    });
-  return finish(paths, {
-    state: 'up',
-    sha,
-    updatedAt,
-    mainAt,
-    upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(),
-    check: check.lines,
-  });
 }
 
-function finish(paths, status) {
-  writeStatus(paths, status);
+function finishRound(paths, status, provider) {
+  writeStatus(paths, status, provider);
   log(paths, `round: ${status.state}${status.reason ? `: ${status.reason}` : ''}`);
   return status;
 }
@@ -777,21 +1213,43 @@ const fileHash = (file) => {
     return null;
   }
 };
+const LOADED = selfHash();
 
-/** How often the invited testers' pass runs (beta-invited.mjs): a Full request is approved and funded within a minute. */
+const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
+
+export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
+  let names;
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.log'));
+  } catch {
+    return [];
+  }
+  const rotated = [];
+  for (const name of names) {
+    const file = path.join(dir, name);
+    if (fs.statSync(file).size <= maxBytes) continue;
+    fs.copyFileSync(file, `${file}.1`);
+    fs.truncateSync(file, 0);
+    rotated.push(name);
+  }
+  return rotated;
+}
+
 const INVITED_EVERY_MS = 15_000;
 
-/**
- * Whether the invited pass runs now: the stack is up, someone invited has opened the mailbox, and no pass is running.
- * Idle (no invited viewer yet) it starts nothing.
- */
 export const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
 
-/**
- * One invited pass at a time, from the checkout's own copy, its lines in the round log; never longer than 2 minutes. A
- * failed pass waits a minute before the next, so a stack that refuses fills the log once a minute, not every 15 s.
- */
 export function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-invited.mjs') } = {}) {
+  return passLoop(paths, { script, args: ['pass', '--root', paths.root, '--checkout', paths.checkout], every: INVITED_EVERY_MS });
+}
+
+const REPORTS_EVERY_MS = 5 * 60_000;
+
+function reportsLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-reports.mjs') } = {}) {
+  return passLoop(paths, { script, args: ['pass', '--root', paths.root], every: REPORTS_EVERY_MS });
+}
+
+function passLoop(paths, { script, args, every }) {
   let running = false;
   let nextAt = 0;
   const tick = () => {
@@ -799,8 +1257,7 @@ export function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling
     if (!invitedPassDue({ state: readJson(paths.status, {})?.state, invited: readInvited(paths.invited).size, running })) return;
     running = true;
     const out = fs.openSync(paths.log, 'a');
-    const args = [script, 'pass', '--root', paths.root, '--checkout', paths.checkout];
-    const child = spawn('node', args, { cwd: paths.checkout, env: stackEnv(paths), stdio: ['ignore', out, out] });
+    const child = spawn('node', [script, ...args], { cwd: paths.checkout, env: stackEnv(paths), stdio: ['ignore', out, out] });
     const timer = setTimeout(() => child.kill('SIGTERM'), 120_000);
     let ended = false;
     const end = (code) => {
@@ -814,37 +1271,141 @@ export function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling
     child.on('close', (code) => end(code ?? 1));
     child.on('error', () => end(127));
   };
-  const every = setInterval(tick, INVITED_EVERY_MS);
-  return () => clearInterval(every);
+  const timer = setInterval(tick, every);
+  return () => clearInterval(timer);
+}
+
+export const DOWN_RETRY_MS = 60_000;
+
+export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+
+const DOWN_PASS_EVERY_MS = 60_000;
+
+export function downTick(paths, { deps = ghDeps(), now = Date.now() } = {}) {
+  return downPass({ status: readJson(paths.status, null), file: downIssuePath(paths.root), deps, now });
+}
+
+export { DOWN_ISSUE_AFTER_MS } from './beta-down.mjs';
+
+function downLoop(paths) {
+  const tick = () => {
+    try {
+      for (const line of downTick(paths)) log(paths, line);
+    } catch (err) {
+      log(paths, `down issue: ${err.message}`);
+    }
+  };
+  tick();
+  const timer = setInterval(tick, DOWN_PASS_EVERY_MS);
+  return () => clearInterval(timer);
+}
+
+async function backupIfDue(paths, now = Date.now()) {
+  const record = readJson(backupPaths(paths.root).record, null);
+  if (!backupDue({ record, now, at: process.env.BETA_BACKUP_AT ?? BETA_BACKUP_AT })) return;
+  const code = await run(paths, 'node', [path.join(paths.checkout, 'tooling', 'beta', 'beta-backup.mjs'), 'run', '--root', paths.root], {
+    cwd: paths.checkout,
+    env: process.env,
+  });
+  if (code !== 0) log(paths, `backup: exited ${code}; see the line above and backup.json`);
+}
+
+const ASK_POLL_MS = 15_000;
+
+function askWaiting(paths, since) {
+  if (fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo)) return true;
+  try {
+    return fs.statSync(paths.keep).mtimeMs >= since - 1000;
+  } catch {
+    return false;
+  }
+}
+
+export async function waitForRound(paths, { ms, since, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) }) {
+  for (const until = clock() + ms; clock() < until && !askWaiting(paths, since);) await sleep(ASK_POLL_MS);
 }
 
 async function serve(paths) {
   const everyMin = Number(process.env.BETA_EVERY_MIN ?? 30);
   if (!Number.isFinite(everyMin) || everyMin < 5 || everyMin > 55) throw new Error('BETA_EVERY_MIN must be 5 to 55');
-  const mine = fileHash(SELF);
+  const mine = selfHash();
   serveMailbox(paths);
   invitedLoop(paths);
+  reportsLoop(paths);
+  downLoop(paths);
   for (;;) {
+    const roundStart = Date.now();
     try {
       await round(paths);
     } catch (err) {
-      finish(paths, { state: 'down', reason: `round threw: ${err.message}` });
+      finishRound(paths, { state: 'down', reason: `round threw: ${err.message}` });
+    }
+    try {
+      for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: ghDeps() }))
+        log(paths, line);
+    } catch (err) {
+      log(paths, `refused issue: ${err.message}`);
+    }
+    try {
+      await backupIfDue(paths);
+    } catch (err) {
+      log(paths, `backup: ${err.message}`);
+    }
+    try {
+      await recordLimits(paths);
+    } catch (err) {
+      log(paths, `limits: ${err.message}`);
+    }
+    try {
+      for (const name of rotateLogs(path.join(paths.state, 'logs'))) log(paths, `logs: ${name} rotated to ${name}.1`);
+    } catch (err) {
+      log(paths, `logs: ${err.message}`);
     }
     try {
       syncFront(paths);
     } catch (err) {
       log(paths, `front: ${err.message}`);
     }
-    // The checkout's copy of this file moved with main: exit, and systemd (Restart=always) starts the new one.
-    if (SELF.startsWith(paths.checkout + path.sep) && fileHash(SELF) !== mine) {
-      log(paths, 'serve: beta-host.mjs changed on main; exiting so the new copy starts');
+    try {
+      syncPriority(paths);
+    } catch (err) {
+      log(paths, `priority: ${err.message}`);
+    }
+    if (SELF.startsWith(paths.checkout + path.sep) && selfHash() !== mine) {
+      if (selfRestart() === 'restart') {
+        log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; systemd starts the new copy now');
+        await new Promise((r) => setTimeout(r, 30_000));
+      } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
-    await new Promise((r) => setTimeout(r, everyMin * 60_000));
+    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart });
   }
 }
 
-/** The systemd user service that keeps `serve` running. KillMode=process: a restart of the supervisor leaves the stack up. */
+const BETA_SERVICE = 'intafaced-beta.service';
+
+export function selfRestart({
+  pid = process.pid,
+  systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
+} = {}) {
+  const show = systemctl('show', BETA_SERVICE, '-p', 'MainPID');
+  if (show.status !== 0 || Number(/MainPID=(\d+)/.exec(show.stdout ?? '')?.[1]) !== pid) return 'exit';
+  return systemctl('restart', '--no-block', BETA_SERVICE).status === 0 ? 'restart' : 'exit';
+}
+
+export const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
+const PRIORITY_LINES = Object.entries(BETA_PRIORITY)
+  .map(([k, v]) => `${k}=${v}\n`)
+  .join('');
+const BETA_MEMORY_LOW = '2G';
+const BETA_OOM_SCORE_ADJUST = '-500';
+
+export function tunnelDropInText() {
+  return `# Written by intafaced tooling/beta/beta-host.mjs (#11062): the beta's public door runs ahead of builders.
+[Service]
+${PRIORITY_LINES}`;
+}
+
 export function unitText(paths) {
   return `[Unit]
 Description=INTAFACED beta link: the Customer app on main, TEST funds only (intafaced tooling/beta/beta-host.mjs, #9346)
@@ -857,6 +1418,8 @@ ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-host.mjs serve'
 Restart=always
 RestartSec=60
 KillMode=process
+${PRIORITY_LINES}MemoryLow=${BETA_MEMORY_LOW}
+OOMScoreAdjust=${BETA_OOM_SCORE_ADJUST}
 
 [Install]
 WantedBy=default.target
@@ -865,13 +1428,9 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 
-/**
- * The public front's systemd user service (beta-front.mjs), run from the beta checkout, so a merged change to the front
- * reaches the link with the round that moves the checkout (#10294), not by a copy placed by hand.
- */
 export function frontUnitText(paths) {
   return `[Unit]
-Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, for https://beta.intafaced.com (cloudflared)
+Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
 
 [Service]
@@ -880,17 +1439,12 @@ WorkingDirectory=${paths.checkout}
 ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-front.mjs'
 Restart=always
 RestartSec=5
-
+${PRIORITY_LINES}
 [Install]
 WantedBy=default.target
 `;
 }
 
-/**
- * What the supervisor does to the front after a round: 'none' where no front is installed (it is installed with the
- * tunnel, docs/runbooks/beta-link.md), 'install' when its unit is not the one above (write it, reload, restart),
- * 'restart' when the checkout's beta-front.mjs is not the file it last started on, else 'keep'.
- */
 export function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
   if (unitOnDisk == null || now == null) return 'none';
   if (unitOnDisk !== unitWanted) return 'install';
@@ -916,6 +1470,31 @@ export function syncFront(paths, systemctl = (...args) => spawnSync('systemctl',
   return action;
 }
 
+export function syncPriority(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
+  const read = (file) => {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  const wanted = [];
+  if (read(paths.unit) != null) wanted.push([paths.unit, unitText(paths)]);
+  if (read(paths.tunnelUnit) != null) wanted.push([paths.tunnelDropIn, tunnelDropInText()]);
+  const written = [];
+  for (const [file, text] of wanted) {
+    if (read(file) === text) continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    written.push(file);
+  }
+  if (written.length) {
+    const r = systemctl('daemon-reload');
+    log(paths, `priority: wrote ${written.join(', ')}${r.status === 0 ? '' : `; daemon-reload exited ${r.status}`}`);
+  }
+  return written;
+}
+
 async function main(argv) {
   const [cmd, ...rest] = argv;
   const paths = betaPaths();
@@ -930,18 +1509,98 @@ async function main(argv) {
     const marker = readJson(path.join(state, 'LOCAL-TEST-STACK.json'), {});
     const link = state === paths.state || !marker.ports?.customer ? BETA_LINK : `http://127.0.0.1:${marker.ports.customer}/`;
     const h = rest.indexOf('--hosted');
-    const allow = h >= 0 ? hostedAllowList(rest[h + 1]) : state === paths.state ? BETA_OWN_HOSTS : NO_HOSTS;
-    const c = await checkStack(state, link, allow);
+    const allow = h >= 0 ? hostedAllowList(rest[h + 1]) : state === paths.state ? BETA_ROUND_HOSTS : NO_HOSTS;
+    const c = await checkStack(state, link, allow, state === paths.state ? BETA_CUSTODY : null);
     for (const l of c.lines) console.log(l);
     process.exit(c.ok ? 0 : 1);
   }
   if (cmd === 'status') {
     const s = readJson(paths.status);
-    console.log(s ? JSON.stringify(s, null, 2) : `no round yet (${paths.status})`);
+    const limits = await readLimits(limitPaths(paths), {
+      spotFree: liveDeps().spotFree,
+      walletProvider: BETA_WALLET_PROVIDER,
+      paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
+    });
+    console.log(`${limitsLine(limits)}\n${limitsReport(limits)}`);
+    console.log(s ? `${statusLine(s)}\n${JSON.stringify(s, null, 2)}` : `no round yet (${paths.status})`);
     return;
   }
+  if (cmd === 'testers') {
+    const r = spawnSync(process.execPath, [path.join(HERE, 'beta-testers.mjs'), '--root', paths.root, ...rest], {
+      env: stackEnv(paths),
+      stdio: 'inherit',
+    });
+    process.exit(r.status ?? 1);
+  }
+  if (cmd === 'move') {
+    askMove(paths);
+    console.log(`asked: the supervisor moves the beta to main within 15 seconds (${paths.moveNow}); status: beta-host.mjs status`);
+    return;
+  }
+  if (cmd === 'keep') {
+    const s = readJson(paths.status, {}) ?? {};
+    const [want, when, by] = rest;
+    if (!want || !when) throw new Error('keep <sha> <until> [<by>]: name a commit on main and an ISO time (or now)');
+    if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
+    const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
+    const sha = r.stdout.trim();
+    if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
+    if (sha !== s.sha && git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
+      throw new Error(`${sha.slice(0, 9)} is not on main: the beta keeps only a commit main has had`);
+    const until = when === 'now' ? new Date().toISOString() : when;
+    if (!Number.isFinite(Date.parse(until))) throw new Error(`${until} is not a time`);
+    askKeep(paths, { sha, until, by: by ?? null });
+    console.log(
+      `asked: the beta keeps ${sha.slice(0, 9)} until ${until} (at most ${KEEP_MAX_H} h; ${paths.keep}); status: beta-host.mjs status`,
+    );
+    return;
+  }
+  if (cmd === 'back') {
+    const s = readJson(paths.status, {}) ?? {};
+    const current = s.sha ?? git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
+    if (!current) throw new Error(`no commit served yet (${paths.status})`);
+    const want = rest[0] ?? `${current}^`;
+    if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
+    const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
+    const sha = r.stdout.trim();
+    if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
+    if (sha === current) throw new Error(`the beta already serves ${sha.slice(0, 9)}`);
+    if (git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
+      throw new Error(`${sha.slice(0, 9)} is not on main: the beta goes back only to a commit main has had`);
+    askBack(paths, { sha, bad: current });
+    console.log(
+      `asked: the supervisor moves the beta back to ${sha.slice(0, 9)} within 15 seconds and holds it until main moves past its current commit (${paths.backTo}); status: beta-host.mjs status`,
+    );
+    return;
+  }
+  if (cmd === 'backup') {
+    const r = spawnSync(process.execPath, [path.join(HERE, 'beta-backup.mjs'), 'run', '--root', paths.root], { stdio: 'inherit' });
+    process.exit(r.status ?? 1);
+  }
   if (cmd === 'stop') process.exit(await stopStack(paths));
-  // The journey-style test of the invited testers' approval and funds (#10243); it reads its own flags.
+  if (cmd === 'owner-walk') {
+    if (rest[0] === '--clear') {
+      fs.rmSync(paths.ownerWalk, { force: true });
+      console.log('owner-walk: cleared; walkers get the TEST provider again from the next round');
+      return;
+    }
+    const email = walkerEmail(rest[0]);
+    if (!email) throw new Error(`owner-walk needs a walker's TEST email: ${AGENTS_INVITE_PREFIX}…@local-test.invalid`);
+    fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(paths.ownerWalk, `${email}\n`);
+    console.log(`owner-walk: ${email} gets its wallet at the owner's provider from the next round, which restarts the stack`);
+    return;
+  }
+  if (cmd === 'revoke') {
+    const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
+    if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
+    const r = spawnSync(
+      process.execPath,
+      [path.join(HERE, 'beta-invited.mjs'), 'revoke', token, '--root', paths.root, '--checkout', paths.checkout],
+      { env: stackEnv(paths), stdio: 'inherit' },
+    );
+    process.exit(r.status ?? 1);
+  }
   if (cmd === 'invited-test') return void (await import('./beta-invited.journey.mjs'));
   if (cmd === 'install') {
     if (process.platform !== 'linux') throw new Error('install writes a systemd user service: Linux only');
@@ -951,6 +1610,10 @@ async function main(argv) {
       throw new Error(`the beta checkout (${paths.checkout}) has no tooling/beta/beta-host.mjs: install once it is on main`);
     fs.mkdirSync(path.dirname(paths.unit), { recursive: true });
     fs.writeFileSync(paths.unit, unitText(paths));
+    if (fs.existsSync(paths.tunnelUnit)) {
+      fs.mkdirSync(path.dirname(paths.tunnelDropIn), { recursive: true });
+      fs.writeFileSync(paths.tunnelDropIn, tunnelDropInText());
+    }
     for (const args of [['daemon-reload'], ['enable', '--now', 'intafaced-beta.service']]) {
       const r = spawnSync('systemctl', ['--user', ...args], { stdio: 'inherit' });
       if (r.status !== 0) process.exit(r.status ?? 1);
@@ -959,7 +1622,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | check [--state <dir>] [--hosted <beta-host>] | status | stop | install | invited-test [--watch]',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | revoke <email>',
   );
   process.exit(2);
 }

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   CUSTOMER_DETAIL_KEYS,
   type CustomerDetailKey,
@@ -9,13 +9,8 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { DETAIL_LABEL, historyOutcome, isProtectedDetail } from '@/lib/accounts/details';
+import { useResource } from '@/lib/hooks/use-resource';
 
-/**
- * A customer's personal details (J-ops-console-04 #9). One founder changes contact, address, occupation, income and
- * business details at once, with a reason. A change of name, date of birth or tax number opens a compliance review: the
- * record keeps the old value, and the other founder passes or rejects it here. Identity keeps the details encrypted, and
- * the history names fields, never values.
- */
 export function AccountDetails({
   userId,
   founderId,
@@ -23,11 +18,9 @@ export function AccountDetails({
 }: {
   userId: string;
   founderId: string;
-  /** Why nothing may change (an archived record), or null. */
   readOnly?: string | null;
 }) {
   const [state, setState] = useState<CustomerDetailsState | null | undefined>(undefined);
-  /** null when the history could not be read: no edit is offered then, since its request key names the newest entry. */
   const [history, setHistory] = useState<CustomerDetailsResult[] | null>(null);
   const [error, setError] = useState('');
   const [field, setField] = useState<CustomerDetailKey | ''>('');
@@ -62,9 +55,10 @@ export function AccountDetails({
     setHistory(historyResponse.ok ? ((await historyResponse.json()) as CustomerDetailsResult[]) : null);
   }, [id]);
 
-  useEffect(() => {
-    void load().catch(() => setError('Identity (svc-identity) did not answer for this customer’s details.'));
-  }, [load]);
+  useResource(
+    () => load().catch(() => setError('Identity (svc-identity) did not answer for this customer’s details.')),
+    `account-details:${id}`,
+  );
 
   async function post(path: string, body: unknown) {
     setBusy(true);

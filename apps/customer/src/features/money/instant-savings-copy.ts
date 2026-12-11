@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Instant-access savings on the Spaces page (BK-pots-03, J-bank-07 #5). */
 const en = {
   title: 'Instant-access savings',
   description:

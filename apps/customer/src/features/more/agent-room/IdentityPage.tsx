@@ -1,4 +1,3 @@
-// The Identity page of one of the person's own agents, on the kit (the room is OwnAgentRoom.tsx).
 import { useState } from 'react';
 import { useApi } from '../../session';
 import { useResource } from '../../../shared/resource';
@@ -8,16 +7,11 @@ import { Failure, Panel, Read } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import { type OwnAgent, type OwnAgentToken } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_IDENTITY_GET, AGENTS_OWN_IDENTITY_ISSUE, AGENTS_OWN_IDENTITY_REVOKE } from '@intafaced/contracts/agents-own-procedures';
-
-/**
- * An own agent's Identity page (AG-identity-01; J-agents-03 #5). Every answer is svc-agents' own: the token's owner,
- * scopes and expiry as it holds them; a refusal with its code. Nothing here moves money.
- */
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentBuilderCopy.useCopy>['t'];
 
-/** The codes this page words; any other failure is the app's own account of it. */
 const CODE_WORDS = {
   'owner.decision': 'code_owner_decision',
   'agents.assistant.engine_unavailable': 'code_assistant_engine_unavailable',
@@ -34,7 +28,6 @@ const CODE_WORDS = {
   'agents.own.not_found': 'code_own_not_found',
 } as const;
 
-/** The words key for a code this page words, or null. */
 export const identityWordsKey = (code: string) => (Object.hasOwn(CODE_WORDS, code) ? CODE_WORDS[code as keyof typeof CODE_WORDS] : null);
 
 function Answer({ failed, t }: { failed: Failed; t: Words }) {
@@ -48,12 +41,10 @@ function Answer({ failed, t }: { failed: Failed; t: Words }) {
   );
 }
 
-/** The Identity page: the agent's token as svc-agents holds it, issued once and revocable. */
 export function IdentityPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
   const loaded = useResource((signal) => api.call(AGENTS_OWN_IDENTITY_GET, { id: agent.id }, { signal }), `own-identity:${agent.id}`);
-  // The token after this visit's issue or revoke; undefined until one, so the read is shown.
   const [changed, setChanged] = useState<OwnAgentToken | undefined>(undefined);
   const [secret, setSecret] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -110,12 +101,12 @@ export function IdentityPage({ agent }: { agent: OwnAgent }) {
                   </dd>
                   <dt>{t('identityIssued')}</dt>
                   <dd>
-                    <time dateTime={token.issuedAt}>{new Date(token.issuedAt).toLocaleString()}</time>
+                    <time dateTime={token.issuedAt}>{localeDateTime(new Date(token.issuedAt))}</time>
                   </dd>
                   <dt>{t('identityExpires')}</dt>
                   <dd>
                     <time data-testid="token-expires" dateTime={token.expiresAt}>
-                      {new Date(token.expiresAt).toLocaleString()}
+                      {localeDateTime(new Date(token.expiresAt))}
                     </time>
                   </dd>
                   <dt>{t('identityState')}</dt>

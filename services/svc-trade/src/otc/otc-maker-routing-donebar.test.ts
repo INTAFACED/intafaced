@@ -1,11 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
-/**
- * Done bar — SOCKET §13 `socket.otc-maker-routing`.
- *
- * Platform-principal RFQ settle is real. Maker-routed settle must refuse by
- * name on the public desk door and in planOtcSettle — never invent a maker
- * ledger path. Closing the socket needs owner routing recipe + ledger posts.
- */
+import { tradeLedgerOver } from '../ledger-client.js';
 
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
@@ -26,13 +20,12 @@ const platformLaw: OtcDeskLaw = {
   counterparty: 'platform',
   quoteTtlMs: 30_000,
   maxMidAgeSeconds: 60,
-  // A zero desk minimum is an owner value: these quotes are not held by the CB-otc-07 minimum.
   minNotional: { USDT: 0n },
 };
 
 describe('socket.otc-maker-routing Done bar', () => {
   it('deskStatus names the socket refuse-closed (never published)', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')), {
       law: platformLaw,
     });
     const status = svc.deskStatus();

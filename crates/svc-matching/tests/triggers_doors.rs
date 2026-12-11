@@ -34,16 +34,12 @@ use svc_matching::journal::record::JournalCommand;
 use svc_matching::journal::replay::MemorySnapshotSink;
 
 const MARKET: &str = "BTC-USDT";
-/// The door's clock and the signatures' time: 2026-11-19T00:00:00.000Z.
 const NOW_SECONDS: i64 = 1_795_046_400;
 
 fn now_ms() -> i64 {
     NOW_SECONDS * 1000
 }
 
-// ── the engine and the door ─────────────────────────────────────────────
-
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus('svc-matching'), snapshotEvery: 0 })`.
 fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal: Box::new(journal),
@@ -57,7 +53,6 @@ fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn door_on(engine: MatchingEngine, secret: &str) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -75,15 +70,13 @@ fn door_on(engine: MatchingEngine, secret: &str) -> MatchingDoor {
     .unwrap()
 }
 
-/// `mount()`: a fresh engine on a fresh journal.
 fn mount(secret: &str) -> MatchingDoor {
     door_on(engine_on(MemoryJournal::new()), secret)
 }
 
-/// The door's journal, copied record for record.
 fn copy_journal(door: &MatchingDoor) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in door.engine().journal().read() {
+    for r in door.engine().journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -97,21 +90,18 @@ fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
 }
 
-// ── requests ────────────────────────────────────────────────────────────
-
-/// One answer: its status, its exact body, and the body read.
 struct Answer {
     status: u16,
     body: String,
     json: Json,
 }
 
-/// `app.inject({ method: 'POST', url, headers, payload: JSON.stringify(body) })`, signed by svc-trade when `signed`.
 fn post_to(door: &MatchingDoor, secret: &str, url: &str, body: &Json, signed: bool) -> Answer {
     let payload = body.compact();
     let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
@@ -134,7 +124,6 @@ fn post_to(door: &MatchingDoor, secret: &str, url: &str, body: &Json, signed: bo
     }
 }
 
-/// `{ ...base, ...over }`: a field set to `None` is `undefined`, left out of the body.
 fn with(base: &Json, over: &[(&str, Option<Json>)]) -> Json {
     let Json::Object(mut fields) = base.clone() else {
         panic!("a body is an object")
@@ -161,7 +150,6 @@ fn null() -> Option<Json> {
     Some(Json::Null)
 }
 
-/// `createMarketLifecycleAdmissionProof({ ... BTC-USDT OPEN ... }, 'PLACE')` observed at `observed_at`.
 fn proof_for(observed_at: &str) -> Json {
     let snapshot = Json::obj([
         ("marketId", Json::str(MARKET)),
@@ -204,8 +192,6 @@ fn proof_for(observed_at: &str) -> Json {
         ("snapshot", snapshot),
     ])
 }
-
-// ── reads ───────────────────────────────────────────────────────────────
 
 fn field<'a>(j: &'a Json, path: &[&str]) -> &'a Json {
     let mut at = j;
@@ -259,7 +245,6 @@ fn stops(door: &MatchingDoor) -> Vec<Json> {
     arr(&state(door), "stops")
 }
 
-/// `engine.depth(MARKET, 50)!.<side>`: the depth must exist.
 fn depth_side(door: &MatchingDoor, bids: bool) -> usize {
     let depth = door
         .engine()
@@ -272,14 +257,11 @@ fn depth_side(door: &MatchingDoor, bids: bool) -> usize {
     }
 }
 
-/// `engine.depth(MARKET, 50)?.<side> ?? []`.
 fn depth_side_or_empty(door: &MatchingDoor, bids: bool) -> usize {
     door.engine()
         .depth(MARKET, 50)
         .map_or(0, |d| if bids { d.bids.len() } else { d.asks.len() })
 }
-
-// ── stop-limit.router.test.ts ───────────────────────────────────────────
 
 mod stop_limit {
     use super::*;
@@ -401,8 +383,6 @@ mod stop_limit {
     }
 }
 
-// ── trailing-stop.router.test.ts ────────────────────────────────────────
-
 mod trailing_stop {
     use super::*;
 
@@ -464,8 +444,6 @@ mod trailing_stop {
         assert_eq!(stops(&door).len(), 0);
     }
 }
-
-// ── trailing-mark.router.test.ts ────────────────────────────────────────
 
 mod trailing_mark {
     use super::*;
@@ -585,10 +563,8 @@ mod trailing_mark {
         engine.recover().unwrap();
         let second = door_on(engine, SECRET);
         assert_eq!(stop_of(&second, SELL), "115");
-        // The peak survived: a lower mark after the restart still does not walk it back.
         assert!(!boolean(&mark(&second, "100").json, &["applied"]));
         assert_eq!(stop_of(&second, SELL), "115");
-        // And a higher one still ratchets from the replayed peak.
         assert!(boolean(&mark(&second, "130").json, &["applied"]));
         assert_eq!(stop_of(&second, SELL), "125");
     }
@@ -610,7 +586,6 @@ mod trailing_mark {
         }
         let zero = mark(&door, "0");
         assert_eq!(zero.status, 200, "{}", zero.body);
-        // toMatchObject({ accepted: false, applied: false, rejected: { code: 'missing_mark' } }).
         assert!(!boolean(&zero.json, &["accepted"]), "{}", zero.body);
         assert!(!boolean(&zero.json, &["applied"]), "{}", zero.body);
         assert_eq!(text(&zero.json, &["rejected", "code"]), "missing_mark");
@@ -699,8 +674,6 @@ mod trailing_mark {
         assert_eq!(jlen(&door), 0);
     }
 }
-
-// ── oco.router.test.ts ──────────────────────────────────────────────────
 
 mod oco {
     use super::*;

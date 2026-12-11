@@ -3,16 +3,7 @@ import { adminBffSession } from '@/lib/admin-bff-gate';
 import { explainRefusal } from '@/lib/refusal-copy';
 import { handleStep } from '@/lib/desk/step-route';
 import { decodeMetadataDelete } from '@/lib/ledger/account-metadata-delete';
-import { postTreasury, treasuryParked } from '@/lib/ledger/reconciliation-server';
-
-/**
- * Delete one metadata key on a ledger account (J-ops-console-03 #6, #7, OPS-ledger-desk-01).
- *
- * A TWO-FOUNDER request like a reconciliation run: one founder proposes the delete bound to the account, the key, the
- * reason and the key's revision; a different founder approves exactly that; the delete step goes to svc-edge on the
- * treasury transport and svc-ledger spends the approval once. Under the posting freeze svc-ledger refuses
- * `ledger.frozen` before identity spends anything, so the same approval deletes the key after the unfreeze.
- */
+import { postTreasury, treasuryStepCheck } from '@/lib/ledger/reconciliation-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,14 +15,10 @@ export async function POST(request: Request) {
 
   return handleStep(request, session, {
     kinds: ['ledger.account_metadata.delete'],
-    check() {
-      const parked = treasuryParked();
-      if (!parked) return null;
-      return { refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: parked }, status: 503 };
-    },
+    check: (body) => treasuryStepCheck(session.session.userId, body.step),
     async execute(req, ids) {
       if (req.kind !== 'ledger.account_metadata.delete') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
-      const answer = await postTreasury(`/admin/ledger/accounts/${req.accountId}/metadata/delete`, {
+      const answer = await postTreasury(session.session.userId, `/admin/ledger/accounts/${req.accountId}/metadata/delete`, {
         key: req.key,
         reason: req.reason,
         revision: Number(req.version),

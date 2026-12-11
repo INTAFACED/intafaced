@@ -1,22 +1,5 @@
-//! Slice `ops-desk`: the operator desk's calls (`router/ops.router.ts`: `heldSends`, `releaseHeldSend`,
-//! `rejectHeldSend`, `limitRequests`, `decideLimitRequest`, `publishTransferTerms`, `transferHealth`, `failedTransfers`,
-//! `transferDetail`, `customerTransfers`, `customerBalances`, `customerPartnerBalances`, `customerBalanceEntries`, `assetPauses`, `setAssetPause`, `partnerStops`,
-//! `setPartnerStop`, `partnerRefusals`), each checked as the TypeScript checks it.
-//!
-//! - `pauses`: the per-asset pause of new borrow and new supply, read and changed (`ops/asset-pause.ts`).
-//! - `stops`: the partner stop as the desk reads and changes it, and the refusals counted (`partner/partner-stops.ts`,
-//!   `partner-refusals.ts`).
-//! - `transfer_reads`: health, the failed list, one transfer and one customer's sends (`ops/transfer-*.ts`,
-//!   `failed-transfers.ts`, `customer-transfers.ts`).
-//! - `balances`: a customer's balances and the entries behind one (`ops/customer-balances.ts`), and the spending balances
-//!   the partner holding their money reports (`ops/customer-partner-balances.ts`).
-//!
-//! The held sends, the limit requests and the published terms are slice `transfers`' own functions
-//! (`personal::held_for_review`, `release_held`, `reject_held`, `limits::queue`, `decide`, `terms::publish`); this slice
-//! is their desk. Every change of an owner value consumes the second person's approval (`ops_approval::consume`) after
-//! the form's checks, so a wrong form never spends it.
-
 pub mod balances;
+pub mod partner_recon;
 pub mod pauses;
 pub mod stops;
 pub mod transfer_reads;
@@ -24,6 +7,7 @@ pub mod transfer_reads;
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 use service_kit::schema::Value;
+use service_kit::time::js_date;
 use service_kit::trpc::TrpcError;
 
 use crate::db::Store;
@@ -49,7 +33,6 @@ fn bool_of(v: &Value, key: &str) -> bool {
     matches!(v.get(key), Value::Bool(true))
 }
 
-/// A whole number the schema let through, saturating (a revision beyond a safe integer is refused by its check).
 fn int_of(v: &Value, key: &str) -> Option<i64> {
     #[allow(
         clippy::cast_possible_truncation,
@@ -66,7 +49,6 @@ fn f(k: &str, v: impl Into<String>) -> (String, String) {
     (k.to_owned(), v.into())
 }
 
-/// `historyLimit is required with historyFor; blank is not 50`.
 fn history_limit(input: &Value) -> Result<Option<(&str, i64)>, Refusal> {
     match (opt_text(input, "historyFor"), int_of(input, "historyLimit")) {
         (None, _) => Ok(None),
@@ -97,7 +79,6 @@ fn publish_transfer_terms(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> 
     let per = amount(text(input, "perTransferLimit"))?;
     let daily = amount(text(input, "dailyLimit"))?;
     let fee = amount(text(input, "fee"))?;
-    // Checked before the approval is consumed, so a wrong form does not spend the second person.
     terms::assert_transfer_terms(per, daily)?;
     let asset = text(input, "assetId");
     let approved = ops_approval::consume(
@@ -131,7 +112,6 @@ fn decide_limit_request(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json,
         note: text(input, "note"),
         decider_id: user,
     };
-    // The decision's own checks come before any read, as the TypeScript makes them.
     limits::check_decision(&decision)?;
     let (r, replayed) = with(d.store, |c| limits::decide(c, &decision))?;
     Ok(r.json_replayed(replayed))
@@ -304,7 +284,6 @@ fn partner_refusals(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -327,7 +306,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             personal::reject_held(d, text(input, "transferId"), user).map(|v| v.json())
         }
         "ops.limitRequests" => (|| {
-            // The page size refuses before any read, as `queue` does.
             let limit = int_of(input, "limit").ok_or_else(limits::list_limit_unset)?;
             let rows = with(d.store, |c| limits::queue(c, Some(limit)))?;
             Ok(Json::Array(
@@ -402,6 +380,24 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         }
         "ops.assetPauses" => asset_pauses(d, input),
         "ops.setAssetPause" => set_asset_pause(d, input),
+        "ops.partnerPayInRecon" => (|| {
+            let from = js_date(text(input, "from")).ok_or_else(|| {
+                refuse(
+                    "bank.validation_failed",
+                    "from is not a valid ISO timestamp",
+                )
+            })?;
+            let to = js_date(text(input, "to")).ok_or_else(|| {
+                refuse("bank.validation_failed", "to is not a valid ISO timestamp")
+            })?;
+            partner_recon::recon(
+                d.partner.partner.as_ref(),
+                d.partner.pay_in.as_ref(),
+                from,
+                to,
+                d.now,
+            )
+        })(),
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),
         "ops.partnerRefusals" => partner_refusals(d, input),
@@ -409,7 +405,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// The slice's answer at the door; `None` for a path outside it.
 pub fn answer(
     w: &Wiring,
     spaces: &crate::spaces::Wiring,

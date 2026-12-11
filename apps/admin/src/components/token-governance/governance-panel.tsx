@@ -17,12 +17,6 @@ import {
 import type { GovernanceRead } from '@/lib/token-governance/server';
 import '@/components/desk.css';
 
-/**
- * Token governance (J-more-catalogue-10). The voting delay and period a proposal takes when it gives no time of its own, and
- * who holds a governance role, as svc-token holds them. Every change needs two founders: one asks, the other approves the
- * same packet on their own console, then the first runs it. Moderators cancel proposals in the customer governance room.
- */
-
 function Failed({ part }: { part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
     <p role="alert" className="dk-muted">
@@ -40,8 +34,6 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
   const settings = read.settings.kind === 'ok' ? read.settings.data : null;
   const roles = read.roles.kind === 'ok' ? read.roles.data : [];
 
-  // Settings: hours in the form, milliseconds in the request. Blank is "not set", so the form starts from what is stored:
-  // changing one figure never clears the other.
   const [delay, setDelay] = useState(() => msToHours(settings?.votingDelayMs ?? null));
   const [period, setPeriod] = useState(() => msToHours(settings?.votingPeriodMs ?? null));
   const d = hoursToMs(delay, 'delay');
@@ -60,7 +52,6 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
     }),
   };
 
-  // Roles: one account at a time; an account never in the list starts at revision 0.
   const [account, setAccount] = useState('');
   const [role, setRole] = useState('');
   const target = account.trim();
@@ -158,14 +149,26 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Voting delay (hours, blank for not set)
-            <input inputMode="numeric" value={delay} onChange={(e) => setDelay(e.target.value)} />
-          </label>
-          <label>
-            Voting period (hours, blank for not set)
-            <input inputMode="numeric" value={period} onChange={(e) => setPeriod(e.target.value)} />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="tg-voting-delay">Voting delay (hours, blank for not set)</label>
+            <input
+              id="tg-voting-delay"
+              className="adm-input"
+              inputMode="numeric"
+              value={delay}
+              onChange={(e) => setDelay(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="tg-voting-period">Voting period (hours, blank for not set)</label>
+            <input
+              id="tg-voting-period"
+              className="adm-input"
+              inputMode="numeric"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+            />
+          </div>
         </div>
         <ControlDesk
           key="governance-settings"
@@ -214,13 +217,13 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Account id
-            <input value={account} onChange={(e) => setAccount(e.target.value)} />
-          </label>
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <div className="adm-field">
+            <label htmlFor="tg-account-id">Account id</label>
+            <input id="tg-account-id" className="adm-input" value={account} onChange={(e) => setAccount(e.target.value)} />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="tg-role">Role</label>
+            <select id="tg-role" className="adm-select" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="">Choose</option>
               {GOVERNANCE_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -229,7 +232,7 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
               ))}
               <option value="none">No role (remove it)</option>
             </select>
-          </label>
+          </div>
         </div>
         <ControlDesk
           key="governance-role"

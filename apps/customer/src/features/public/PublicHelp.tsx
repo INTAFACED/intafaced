@@ -1,13 +1,16 @@
 // volt-room: /help
 // volt-room: /helpdetail
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { SUPPORT_GET_KB, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
-import { useResource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
+import { useMounted } from '../../shared/outside';
+import { useFocusStep } from '../../shared/focus-step';
 import { useSession } from '../session';
 import { helpCopy as copy } from './help-copy';
 import { exactHelpArticle, helpHref, helpSelection, helpVersion, helpWindow, missingHelpVersion, type HelpArticle } from './help-guards';
@@ -18,6 +21,7 @@ import { ActionRequired, RequestEntry } from './HelpFrontDoor';
 import { helpCentreSwitchedOff, useHelpCentre } from './help-centre';
 import { HelpLibraryNav } from './HelpLibrary';
 import { kbArticleText } from './kb-text';
+import { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../shared/locale';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { FailureNote, Waiting } from '../more';
@@ -25,13 +29,9 @@ import { FailureNote, Waiting } from '../more';
 type Actor = { client: ApiClient; owner: string | null; token: string | null };
 type Context = { actor: Actor; url: string };
 type FailureResult = Extract<ApiResult<unknown>, { ok: false }>;
+type ReadValue = { kind: 'browse'; articles: HelpArticle[]; limit: number } | { kind: 'article'; article: HelpArticle | null };
 type Read = { context: Context } & (
-  | { status: 'loading' | 'invalid' }
-  | { status: 'failed'; failure: FailureResult }
-  | {
-      status: 'ready';
-      value: { kind: 'browse'; articles: HelpArticle[]; limit: number } | { kind: 'article'; article: HelpArticle | null };
-    }
+  { status: 'loading' | 'invalid' } | { status: 'failed'; failure: FailureResult } | { status: 'ready'; value: ReadValue }
 );
 
 export function PublicHelp() {
@@ -47,19 +47,14 @@ export function PublicHelp() {
   if (contextRef.current.actor !== actor || contextRef.current.url !== location.href) contextRef.current = { actor, url: location.href };
   const context = contextRef.current;
   const selection = helpSelection(location.pathname, location.search);
-  const mounted = useRef(true),
+  const mounted = useMounted(),
     heading = useRef<HTMLHeadingElement | null>(null);
   const [query, setQuery] = useState({ actor, text: '' }),
     [submitted, setSubmitted] = useState({ actor, text: '' });
-  const [window, setWindow] = useState({ actor, limit: 100 }),
-    [retry, setRetry] = useState(0);
-  const [read, setRead] = useState<Read | null>(null);
-  // A reader's pick holds for the answer it was made on; another answer opens in the reader's own language again.
+  const [window, setWindow] = useState({ actor, limit: 100 });
   const [picked, setPicked] = useState<{ id: string; code: string } | null>(null);
   const helpCentre = useHelpCentre();
   const settings = helpCentre.status === 'ready' ? helpCentre.data : null;
-  // The owner's offered languages, compared by canonical code (an owner's `pt-br` is the catalogue's `pt-BR`). None offered
-  // (blank) draws no picker: the reader reads in the site language.
   const offered = settings?.languages?.length ? settings.languages.map((tag) => ({ tag, code: canonicalLanguage(tag) })) : null;
   const pickedHere = picked && selection.kind === 'article' && picked.id === selection.id ? picked.code : null;
   const offers = (code: string | null | undefined) => Boolean(code && offered?.some((row) => row.code === code));
@@ -77,63 +72,43 @@ export function PublicHelp() {
   const limit = window.actor === actor ? window.limit : 100;
   const queryText = query.actor === actor ? query.text : '';
   const filterText = submitted.actor === actor ? submitted.text : '';
-  const visible = read?.context === context && location.href === context.url ? read : null;
-  const switchedOff = helpCentreSwitchedOff(helpCentre, visible?.status === 'failed' ? visible.failure : null);
-  // The switch is read before any answer is drawn, so a switched-off help centre never flashes its answers first.
-  const settingsLoading = helpCentre.status === 'loading';
+  const browseLimit = selection.kind === 'browse' ? limit : 0;
   const same = (captured: Context) => mounted.current && contextRef.current === captured && location.href === captured.url;
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    setQuery({ actor, text: '' });
-    setSubmitted({ actor, text: '' });
-    setWindow({ actor, limit: 100 });
-  }, [actor]);
-  useEffect(() => {
-    const captured = context,
-      controller = new AbortController();
-    setRead({ context: captured, status: selection.kind === 'invalid' ? 'invalid' : 'loading' });
-    async function load() {
-      if (!same(captured) || selection.kind === 'invalid') return;
-      if (selection.kind === 'article') {
-        const answer = await captured.actor.client.call(
-          SUPPORT_GET_KB,
-          { id: selection.id, ...(selection.version === undefined ? {} : { version: selection.version }) },
-          { signal: controller.signal, accept: parsesAs(exactHelpArticle(selection)) },
-        );
-        if (!same(captured)) return;
-        setRead(
-          answer.ok
-            ? { context: captured, status: 'ready', value: { kind: 'article', article: answer.data } }
-            : { context: captured, status: 'failed', failure: answer },
-        );
-      } else {
-        const answer = await captured.actor.client.call(
-          SUPPORT_SEARCH_KB,
-          { q: '', limit },
-          { signal: controller.signal, accept: parsesAs(helpWindow(limit)) },
-        );
-        if (!same(captured)) return;
-        setRead(
-          answer.ok
-            ? { context: captured, status: 'ready', value: { kind: 'browse', articles: answer.data, limit } }
-            : { context: captured, status: 'failed', failure: answer },
-        );
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [context, selection.kind === 'browse' ? limit : 0, retry]);
-  useEffect(() => {
-    if (visible && (selection.kind !== 'browse' || visible.status === 'failed')) heading.current?.focus();
-  }, [context, read]);
+  const { resource, reload: retry } = useResource(
+    (signal): Promise<ApiResult<ReadValue>> => {
+      const captured = context;
+      if (!same(captured) || selection.kind === 'invalid') return held();
+      if (selection.kind === 'article')
+        return captured.actor.client
+          .call(
+            SUPPORT_GET_KB,
+            { id: selection.id, ...(selection.version === undefined ? {} : { version: selection.version }) },
+            { signal, accept: parsesAs(exactHelpArticle(selection)) },
+          )
+          .then((answer) => (answer.ok ? { ok: true, data: { kind: 'article', article: answer.data } } : answer));
+      return captured.actor.client
+        .call(SUPPORT_SEARCH_KB, { q: '', limit }, { signal, accept: parsesAs(helpWindow(limit)) })
+        .then((answer) => (answer.ok ? { ok: true, data: { kind: 'browse', articles: answer.data, limit } } : answer));
+    },
+    `public-help:${keyOf(context, selection.kind, browseLimit)}`,
+  );
+  const read = useMemo<Read>(
+    () =>
+      selection.kind === 'invalid'
+        ? { context, status: 'invalid' }
+        : resource.status === 'loading'
+          ? { context, status: 'loading' }
+          : resource.status === 'ready'
+            ? { context, status: 'ready', value: resource.data }
+            : { context, status: 'failed', failure: resource.failure },
+    [context, selection.kind, resource],
+  );
+  const visible = location.href === context.url ? read : null;
+  const switchedOff = helpCentreSwitchedOff(helpCentre, visible?.status === 'failed' ? visible.failure : null);
+  const settingsLoading = helpCentre.status === 'loading';
+  useFocusStep([context, read], () => (visible && (selection.kind !== 'browse' || visible.status === 'failed') ? heading.current : null));
 
   const rendered = (article: HelpArticle) => kbArticleText(article, readingLocale);
-  /** Paragraphs as the reader sees them: a stored body by its blank lines, a catalogue body by its sentences. */
   const paragraphs = (article: HelpArticle) => {
     const text = rendered(article);
     if (!text.body) return [];
@@ -144,7 +119,6 @@ export function PublicHelp() {
     if (text.stored) return false;
     return Boolean((text.title && text.titleLanguage !== requestedLocale) || (text.body && text.bodyLanguage !== requestedLocale));
   };
-  /** The language the reader actually sees, when it is not the one they asked for: the body's, or else the title's. */
   const shownInstead = (article: HelpArticle) => {
     if (!reading) return null;
     const text = rendered(article);
@@ -153,8 +127,6 @@ export function PublicHelp() {
   };
   const loaded = visible?.status === 'ready' && visible.value.kind === 'browse' ? visible.value : null;
   const typed = filterText.trim();
-  // The service ranks a search: a labelled answer comes before one that only mentions the words. Answers on this page whose
-  // translated text matches follow, so a catalogue answer found by its words in the reader's language is never lost.
   const ranked = useResource(
     (signal): Promise<ApiResult<HelpArticle[]>> =>
       typed && loaded && !switchedOff
@@ -170,7 +142,6 @@ export function PublicHelp() {
       .includes(typed.toLocaleLowerCase(requestedLocale));
   };
   const rankedRows = ranked.resource.status === 'ready' ? ranked.resource.data : [];
-  // Until the ranking answers, no count or "no matches" is said: the labelled answer may only be found by the service.
   const ranking = Boolean(typed) && ranked.resource.status === 'loading';
   const rankedIds = new Set(rankedRows.map((row) => row.id));
   const articles = !loaded
@@ -221,7 +192,6 @@ export function PublicHelp() {
   const support = (articleRecovery = false) => (
     <div className="lt-stack">
       <ContactSupport />
-      {/* The deployment's host check sits under the Help room itself, never under each answer. */}
       {!articleRecovery && <HostDispatch />}
       {articleRecovery && (
         <a href="/findPwd" className="lt-link lt-link-alone" data-testid="help-link">
@@ -231,12 +201,10 @@ export function PublicHelp() {
     </div>
   );
   const retryButton = (
-    <Button tone="primary" onClick={() => setRetry((value) => value + 1)}>
+    <Button tone="secondary" onClick={retry}>
       {t('retry')}
     </Button>
   );
-  // The room's state: the switch is read first (nothing drawn until it answers), and a switched-off help centre is the
-  // template's refusal, with the way to a person still under it.
   const state: RoomState = settingsLoading
     ? { kind: 'loading' }
     : switchedOff
@@ -354,7 +322,8 @@ export function PublicHelp() {
     <div className="lt-stack">
       <ActionRequired />
       <form
-        className="lt-stack"
+        className="lt-field-row"
+        role="search"
         data-testid="help-search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -369,25 +338,25 @@ export function PublicHelp() {
           value={queryText}
           onChange={(text) => setQuery({ actor, text })}
         />
-        <div className="lt-actions">
-          <Button type="submit" tone="primary">
-            {t('search')}
-          </Button>
-        </div>
+        <Button type="submit" tone="primary">
+          {t('search')}
+        </Button>
       </form>
       <div className="lt-stack" data-testid="help-request">
         <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
       </div>
       <HelpLibraryNav />
-      <p className="lt-hint" role="status">
-        {loaded ? (
-          <>
-            <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
-          </>
-        ) : (
-          t('loadingCatalogue')
-        )}
-      </p>
+      {visible?.status !== 'failed' && (
+        <p className="lt-hint" role="status">
+          {loaded ? (
+            <>
+              <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
+            </>
+          ) : (
+            t('loadingCatalogue')
+          )}
+        </p>
+      )}
       {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
       {visible?.status === 'failed' && (
         <div className="lt-stack">
@@ -413,6 +382,7 @@ export function PublicHelp() {
               <p>{t('bodyUnavailable')}</p>
             )}
           </article>
+          {article.id === MONEY_ARTICLE_ID && <MoneyTerms />}
           {selection.version !== undefined && (
             <div className="lt-stack">
               <a href={helpHref(selection.id)} className="lt-link lt-link-alone" data-testid="help-link">
@@ -476,8 +446,6 @@ export function PublicHelp() {
       )}
     </div>
   );
-  // Where a person is reached from: under every answer and refusal, the contact card and the hosts' check; under a
-  // switched-off help centre the request entry first; none while the switch or the answer is still on its way.
   const contact = settingsLoading ? undefined : switchedOff ? (
     <div className="lt-stack">
       <div className="lt-stack" data-testid="help-request">
@@ -512,12 +480,10 @@ export function PublicHelp() {
   );
 }
 
-/** A tag in the catalogue's canonical spelling where the catalogue knows it (`pt-br` → `pt-BR`), else as the owner wrote it. */
 function canonicalLanguage(tag: string): string {
   return canonicalUiLocale(tag) ?? tag;
 }
 
-/** A language by its name, written in the given language; the app's own name for a catalogue language, else the tag. */
 function languageName(code: string, inLanguage: string): string {
   const known = canonicalUiLocale(code);
   if (known && known === inLanguage) return uiLocaleDescriptor(known).nativeName;

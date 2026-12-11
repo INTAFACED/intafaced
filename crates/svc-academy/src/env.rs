@@ -1,12 +1,3 @@
-//! svc-academy's environment (`services/svc-academy/src/env.ts`): `serviceEnvSchema` (base, postgres, redis, nats,
-//! otel, http), `edgeEnvSchema`, `internalServiceEnvSchema` and `s2sEnvSchema` from `@intafaced/config` (the kit's
-//! slices, `service_kit::env`), merged with the Academy's own fields, loaded by `loadEnv` (which first refuses
-//! development material in production posture). Same defaults, same blank-as-unset owner values, same refusals; every
-//! problem is listed at once, in the schema's order.
-//!
-//! The loaded values are kept as the TypeScript's `env` object (`AcademyEnv::json`, in its key order), which
-//! `tests/env_parity.rs` holds to the TypeScript's own answers; the typed accessors read from it.
-
 use std::collections::BTreeMap;
 
 use service_kit::env::{EnvError, Fields, ServiceName, js_number, one_of};
@@ -14,18 +5,13 @@ use service_kit::json::Json;
 use service_kit::jsregex::Regex;
 use service_kit::schema::js_trim;
 
-/// `ACADEMY_DISCUSSION_IMAGE_MAX_BYTES`.
 pub const DISCUSSION_IMAGE_MAX_BYTES: i64 = 524_288;
 
-/// The service's default port: 4000 to 4015 are taken in `docker-compose.apps.yml`.
 pub const DEFAULT_PORT: i64 = 4016;
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AcademyEnv {
-    /// The TypeScript's `env`, key for key.
     pub json: Json,
-    /// The whole process environment, for the jurisdiction guard's switches and lists.
     pub raw: BTreeMap<String, String>,
 }
 
@@ -34,7 +20,6 @@ impl AcademyEnv {
         self.json.get(key)
     }
 
-    /// A string value (`None` when unset).
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.get(key) {
             Some(Json::String(s)) => Some(s),
@@ -42,7 +27,6 @@ impl AcademyEnv {
         }
     }
 
-    /// An integer value (`None` when unset: an owner value not yet published).
     pub fn int(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Json::Number(n)) => format!("{n}").parse().ok(),
@@ -53,30 +37,12 @@ impl AcademyEnv {
     pub fn flag(&self, key: &str) -> bool {
         matches!(self.get(key), Some(Json::Bool(true)))
     }
-
-    /// A list value (the upload types).
-    pub fn list(&self, key: &str) -> Option<Vec<String>> {
-        match self.get(key) {
-            Some(Json::Array(a)) => Some(
-                a.iter()
-                    .filter_map(|v| match v {
-                        Json::String(s) => Some(s.clone()),
-                        _ => None,
-                    })
-                    .collect(),
-            ),
-            _ => None,
-        }
-    }
 }
 
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 const MIN_SAFE: f64 = -9_007_199_254_740_991.0;
 
-/// `z.coerce.number().int().min(min).max(max)` on one string, with every issue zod raises, in its order. The first
-/// flag says whether an issue aborts (a union then reports only "Invalid input").
 fn int_issues(raw: Option<&str>, min: i64, max: i64) -> Result<i64, (bool, Vec<String>)> {
-    // `Number(undefined)` is NaN.
     let Some(n) = raw.and_then(js_number) else {
         return Err((
             true,
@@ -120,7 +86,6 @@ fn int_issues(raw: Option<&str>, min: i64, max: i64) -> Result<i64, (bool, Vec<S
     Ok(n as i64)
 }
 
-/// `z.string().url()`: the value is trimmed and loses its tabs and newlines, as zod's check writes it back.
 fn url_value(raw: &str) -> Result<String, String> {
     let t = js_trim(raw);
     match url::Url::parse(t) {
@@ -149,13 +114,11 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// `z.string().optional().default(default)`.
     fn string(&mut self, key: &str, default: &str) {
         let v = self.f.get(key).unwrap_or(default).to_owned();
         self.set(key, Json::String(v));
     }
 
-    /// `z.string().url().default(default)`.
     fn url(&mut self, key: &str, default: &str) {
         match self.f.get(key).map_or(Ok(default.to_owned()), url_value) {
             Ok(v) => self.set(key, Json::String(v)),
@@ -163,7 +126,6 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// `z.coerce.number().int().min().max().default(default)`: blank reads as 0.
     fn int(&mut self, key: &str, min: i64, max: i64, default: i64) {
         match self.f.get(key) {
             None => self.set(key, Json::int(default)),
@@ -174,7 +136,6 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// An owner value: `z.preprocess(blank → undefined, z.union([z.undefined(), int]))`. Unset is unpublished.
     fn owner_int(&mut self, key: &str, min: i64, max: i64) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -186,7 +147,6 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// `blankAsUnset(z.coerce.number().int().min().max())`.
     fn blank_int(&mut self, key: &str, min: i64, max: i64) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -197,7 +157,6 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// `blankAsUnset(z.string().url())`.
     fn blank_url(&mut self, key: &str) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -208,7 +167,6 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// `blankAsUnset(z.string().trim().regex(pattern, message))`.
     fn blank_pattern(&mut self, key: &str, pattern: &str, message: &str) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -221,7 +179,6 @@ impl<'a> Out<'a, '_> {
         }
     }
 
-    /// A kill switch: `z.union([z.boolean(), z.string()]).default(true)`, off only for 0, false, off or no.
     fn switch(&mut self, key: &str) {
         let on = self
             .f
@@ -230,7 +187,6 @@ impl<'a> Out<'a, '_> {
         self.set(key, Json::Bool(on));
     }
 
-    /// A comma-separated list of MIME types (`mimeList`), at least one; blank is unset.
     fn mime_list(&mut self, key: &str) {
         let Some(raw) = self.f.blank(key) else {
             return;
@@ -266,11 +222,10 @@ impl<'a> Out<'a, '_> {
     }
 }
 
-/// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<AcademyEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
+    service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
-    // The Academy's own SERVICE_NAME replaces the base one in its place: any string, default svc-academy.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-academy"));
     let pg = service_kit::env::postgres(&mut f);
     let redis = service_kit::env::redis(&mut f);
@@ -296,7 +251,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AcademyEnv, EnvError> {
         ("OTEL_ENABLED".into(), Json::Bool(otel.enabled)),
         ("HTTP_HOST".into(), Json::str(host)),
     ];
-    // The Academy's own HTTP_PORT, in httpEnvSchema's place: any integer, default 4016.
     let mut out = Out {
         f: &mut f,
         json: Vec::new(),
@@ -443,4 +397,28 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AcademyEnv, EnvError> {
         json,
         raw: source.clone(),
     })
+}
+
+#[cfg(test)]
+mod local_test_guard_tests {
+    use super::*;
+    use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+            }
+        }
+    }
 }

@@ -83,9 +83,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book (`bankTransfer` only), the directory, the freeze.
-
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
@@ -119,7 +116,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit`: money in to the person's main balance.
     fn fund(&self, user: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -262,9 +258,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls.
-
 struct Bank {
     door: BankDoor,
     db: TestDb,
@@ -272,8 +265,7 @@ struct Bank {
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -285,7 +277,6 @@ fn bank() -> Option<Bank> {
     transfers.extras = Box::new(MemoryIdentity::default());
     transfers.handles = Some(Box::new(MemoryIdentity::default()));
     transfers.settings = Settings {
-        // TEST cutoff, as the TypeScript's `scheduleEditCutoffMinutes: '60'`.
         schedule_edit_cutoff: Some("60".to_owned()),
         scheduled_transfers: true,
         batch_size: Some(200),
@@ -306,7 +297,8 @@ fn bank() -> Option<Bank> {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        // The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
+        custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -432,7 +424,6 @@ fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }
 
-/// `runDueTransfers({ now, limit })`, as svc-bank's own job calls it.
 fn run_at(b: &Bank, now: &str) {
     set_now(at(now));
     let input = r#"{"limit":10}"#;
@@ -441,7 +432,6 @@ fn run_at(b: &Bank, now: &str) {
     ok(send(&b.door, "ops.runDueTransfers", input, headers));
 }
 
-/// A weekly order of `amount` from the person's main space into a new "Rent" space, starting 2 Nov at 08:00.
 fn weekly(b: &Bank, amount: &str) -> Json {
     set_now(at("2026-11-01T00:00:00.000Z"));
     let from = space::with(&b.db.store(), |c| space::ensure_primary(c, USER, "USDT"))
@@ -467,7 +457,6 @@ fn weekly(b: &Bank, amount: &str) -> Json {
     )
 }
 
-/// `directDebits.setUpMandate` and `present` (slice not ported): the rows they write, with the TEST stand-in scheme.
 fn direct_debit(b: &Bank, due: i64) {
     b.db.client()
         .execute(
@@ -485,7 +474,6 @@ fn direct_debit(b: &Bank, due: i64) {
         .unwrap();
 }
 
-/// A fixed 10-day TEST pool and an active position of 50 opened at `NOW`, as `earn.deposit` leaves it. Its id.
 fn fixed_position(b: &Bank) -> String {
     let pool: String = b
         .db
@@ -508,7 +496,6 @@ fn fixed_position(b: &Bank) -> String {
         .get(0)
 }
 
-/// `calendar.window` for `[1 Nov, 1 Dec)`, page size 50, at `NOW`.
 fn window(b: &Bank, user: &str) -> Json {
     set_now(at(NOW));
     call(
@@ -537,7 +524,6 @@ fn shows_a_settled_run_as_done_a_run_with_too_little_money_as_failed_by_name_and
     b.ledger.fund(USER, "30");
     let order = weekly(&b, "20");
     let id = text(&order, "id");
-    // 2 Nov posts 20; 9 Nov finds 10 left and fails; 16, 23 and 30 Nov are still to come.
     run_at(&b, "2026-11-02T08:05:00.000Z");
     run_at(&b, "2026-11-09T08:05:00.000Z");
     direct_debit(&b, at(NOW) + 3 * DAY);
@@ -615,7 +601,6 @@ fn shows_a_settled_run_as_done_a_run_with_too_little_money_as_failed_by_name_and
         )
     );
 
-    // A paused order keeps its future dates on the calendar, marked paused.
     call(
         &b,
         USER,
@@ -632,10 +617,8 @@ fn shows_a_settled_run_as_done_a_run_with_too_little_money_as_failed_by_name_and
         ["done", "failed", "paused", "paused", "paused"]
     );
 
-    // The calendar posted nothing.
     assert_eq!(b.ledger.posts(), posts);
 
-    // Another person's calendar holds none of it.
     assert!(items(&window(&b, OTHER)).is_empty());
 }
 
@@ -682,13 +665,10 @@ fn shows_a_run_that_already_happened_at_the_amount_it_booked_after_the_order_amo
     );
 }
 
-// describe('the customer door')
-
 #[test]
 fn answers_the_signed_person_with_their_own_window_and_refuses_a_window_without_a_page_size_or_over_two_months()
  {
     let Some(b) = bank() else { return };
-    // The TypeScript reads the real clock; this pins it, a day after the window opens.
     let now = at(NOW);
     direct_debit(&b, now + 2 * DAY);
     set_now(now);

@@ -1,26 +1,20 @@
-import { createL1ActionHash, signUserSignedAction } from '@nktkas/hyperliquid/signing';
+import { canonicalize, createL1ActionHash, signUserSignedAction } from '@nktkas/hyperliquid/signing';
 import {
   ApproveAgentTypes,
   ApproveBuilderFeeTypes,
+  CreateSubAccountRequest,
   SendAssetTypes,
   SpotSendTypes,
+  SubAccountTransferRequest,
+  UpdateIsolatedMarginRequest,
   UsdClassTransferTypes,
   UsdSendTypes,
+  UserSetAbstractionTypes,
   Withdraw3Types,
 } from '@nktkas/hyperliquid/api/exchange';
 import type { Hex } from 'viem';
 import type { HlTypedData, L1TypedData, UserSignedTypedData } from './signing.js';
 
-/**
- * Two independent builds of every signed action, compared before anything reaches the customer's wallet and again
- * before submit (project-state #1789, the owner's B1 condition on #1906 A2).
- *
- * The adapter builds each action with its own msgpack and hashing, which is proven against the Hyperliquid Python SDK's
- * vectors. `@nktkas/hyperliquid`, pinned exactly, builds the same action a second time. An L1 action (order, cancel,
- * leverage) is signed as a phantom-agent hash, so the wallet shows only that hash and never the order: a poisoned
- * release of either side could change an order and no wallet would show it. A user-signed action (withdraw, approvals)
- * is shown decoded by the wallet, and is compared here too. Any disagreement refuses, typed, and nothing is signed.
- */
 export class SigningCrossCheckError extends Error {
   readonly code = 'signing_cross_check_failed' as const;
   constructor(detail: string) {
@@ -29,7 +23,6 @@ export class SigningCrossCheckError extends Error {
   }
 }
 
-/** The library's own EIP-712 types for each user-signed action the adapter builds. */
 const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: string; type: string }[]>>> = {
   'HyperliquidTransaction:Withdraw': Withdraw3Types,
   'HyperliquidTransaction:UsdSend': UsdSendTypes,
@@ -38,9 +31,30 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
   'HyperliquidTransaction:UsdClassTransfer': UsdClassTransferTypes,
   'HyperliquidTransaction:ApproveAgent': ApproveAgentTypes,
   'HyperliquidTransaction:ApproveBuilderFee': ApproveBuilderFeeTypes,
+  'HyperliquidTransaction:UserSetAbstraction': UserSetAbstractionTypes,
 };
 
-// A well-formed placeholder the capturing wallet answers with: the library parses it, nothing ever submits it.
+const L1_ACTION_SCHEMAS: Readonly<Record<string, Parameters<typeof canonicalize>[0]>> = {
+  updateIsolatedMargin: UpdateIsolatedMarginRequest.entries.action,
+  createSubAccount: CreateSubAccountRequest.entries.action,
+  subAccountTransfer: SubAccountTransferRequest.entries.action,
+};
+
+function libraryRebuilt(action: Record<string, unknown>): Record<string, unknown> {
+  const type = String(action.type);
+  const schema = L1_ACTION_SCHEMAS[type];
+  if (!schema) return action;
+  let rebuilt: Record<string, unknown>;
+  try {
+    rebuilt = canonicalize(schema, action);
+  } catch (error) {
+    throw new SigningCrossCheckError(`${type} fields: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if ('ntli' in rebuilt && !Number.isSafeInteger(rebuilt.ntli)) throw new SigningCrossCheckError(`${type} ntli is not a whole number`);
+  if ('usd' in rebuilt && !Number.isSafeInteger(action.usd)) throw new SigningCrossCheckError(`${type} usd is not a whole number`);
+  return rebuilt;
+}
+
 const PLACEHOLDER_SIGNATURE = `0x${'11'.repeat(64)}1b` as const;
 
 export interface CrossCheckInput {
@@ -54,7 +68,7 @@ export async function assertSigningAgrees(built: CrossCheckInput): Promise<void>
   if (built.typedData.primaryType === 'Agent') {
     const ours = (built.typedData as L1TypedData).message.connectionId.toLowerCase();
     const theirs = createL1ActionHash({
-      action: built.action,
+      action: libraryRebuilt(built.action),
       nonce: Number(built.nonce),
       ...(built.vaultAddress ? { vaultAddress: built.vaultAddress as Hex } : {}),
     }).toLowerCase();
@@ -69,7 +83,7 @@ export async function assertSigningAgrees(built: CrossCheckInput): Promise<void>
   const theirFields = JSON.stringify(libraryTypes[user.primaryType]);
   if (ourFields !== theirFields) throw new SigningCrossCheckError(`${user.primaryType} fields ${ourFields} against ${theirFields}`);
 
-  // The library builds the typed data inside its signer, so a wallet that only records what it was asked to sign
+  // External: The library builds the typed data inside its signer, so a wallet that only records what it was asked to sign
   // captures it. No key is involved. The two are compared field by field: viem's own hasher refuses a type name with a
   // colon, and hashing the capture with our encoder would not be a second opinion.
   type Captured = { domain: unknown; types: Record<string, unknown>; primaryType: string; message: Record<string, unknown> };
@@ -87,8 +101,6 @@ export async function assertSigningAgrees(built: CrossCheckInput): Promise<void>
   });
   const got = box.captured;
   if (!got) throw new SigningCrossCheckError(`the library built no typed data for ${user.primaryType}`);
-  // The same value however each side types it: a uint64 as a bigint (ours) or a number (the library's), an address in
-  // any letter case.
   const plain = (v: unknown) =>
     JSON.stringify(v, (_k, x) =>
       typeof x === 'bigint' || typeof x === 'number' ? String(x) : typeof x === 'string' ? x.toLowerCase() : x,

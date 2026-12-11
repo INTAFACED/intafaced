@@ -1,11 +1,3 @@
-//! The TEST partner's USDC pay-in (`pay-yourself/test-pay-in.ts`, J-bank-31): each person gets a TEST address on a
-//! loopback TEST chain, and the partner watches its token's transfers to those addresses. A transfer it has seen is
-//! credited once, under `bank.pay-in:usdc:<chain>:<tx>:<log>`, after `CONFIRMATIONS` blocks, as one pay-in on the
-//! partner's book (`State::receive`); with the person's `payIn: 'held'` it waits. Nothing is posted to our ledger.
-//!
-//! On only with the TEST partner and all three of `BANK_TEST_PAY_IN_RPC_URL`, `_CHAIN_ID` and `_TOKEN`; the binary
-//! polls it once a second, one pass at a time (`main.rs`).
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -15,16 +7,13 @@ use service_kit::money::{Amount, parse_amount};
 use service_kit::time::Instant;
 use sha2::{Digest, Sha256};
 
-use super::{AccountRef, TestPartner};
+use super::{AccountRef, Move, TestPartner};
 
-/// How many blocks a pay-in waits before it is credited (`TEST_PAY_IN_CONFIRMATIONS`). TEST value.
 pub const CONFIRMATIONS: u64 = 12;
-/// The asset a pay-in credits (`PAY_IN_ASSET`).
 pub const ASSET: &str = "USDC";
 const TRANSFER_TOPIC: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const MAX_CREDITS: usize = 100_000;
 
-/// One pay-in the partner has seen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     pub key: String,
@@ -41,16 +30,26 @@ pub struct Kept {
 
 #[derive(Debug, Default)]
 struct Watch {
-    /// address → person.
     owners: HashMap<String, String>,
     kept: Vec<Kept>,
     at: HashMap<String, usize>,
     from: Option<u64>,
     head: u64,
     rpc_id: u64,
+    last_poll_ok_at: Option<Instant>,
+    last_poll_error: Option<String>,
 }
 
-/// The rail (`PayInRail`).
+pub struct ReconSnapshot {
+    pub last_poll_ok_at: Option<Instant>,
+    pub last_poll_error: Option<String>,
+    pub app_confirmed_in_period: Vec<Kept>,
+    pub partner_in_period: Vec<Move>,
+    pub partner_by_key: HashMap<String, Move>,
+    pub app_by_key: HashMap<String, Kept>,
+    pub partner_down: bool,
+}
+
 pub struct PayInRail {
     pub rpc_url: String,
     pub chain_id: u64,
@@ -60,7 +59,6 @@ pub struct PayInRail {
     watch: Mutex<Watch>,
 }
 
-/// `testPayInAddress`: the last 20 bytes of `sha256("INTAFACED TEST partner pay-in:<user>")`.
 pub fn address(user_id: &str) -> String {
     let hex: String = Sha256::digest(format!("INTAFACED TEST partner pay-in:{user_id}").as_bytes())
         .iter()
@@ -83,7 +81,6 @@ pub fn units_to_amount(units: u128, decimals: u32) -> Result<Amount, String> {
     })
 }
 
-/// `BigInt(<hex or decimal>)`.
 fn big(text: &str) -> Result<u128, String> {
     match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
         Some("") => Ok(0),
@@ -99,7 +96,6 @@ fn str_of<'a>(v: &'a Json, key: &str) -> Result<&'a str, String> {
     }
 }
 
-/// `testPayInRailFor`: none unless the TEST partner and all three settings are given.
 pub fn for_stack(
     partner: bool,
     rpc_url: Option<&str>,
@@ -186,14 +182,12 @@ impl PayInRail {
         Ok(answer.get("result").cloned().unwrap_or(Json::Null))
     }
 
-    /// `route`: the person's TEST pay-in address, watched from now on.
     pub fn route(&self, user_id: &str) -> String {
         let a = address(user_id);
         self.watch().owners.insert(a.clone(), user_id.to_owned());
         a
     }
 
-    /// The person's pay-ins, newest first, and the chain's head.
     pub fn credits(&self, user_id: &str) -> (Vec<Kept>, u64) {
         let w = self.watch();
         (
@@ -207,8 +201,72 @@ impl PayInRail {
         )
     }
 
-    /// One pass: read the head, take every new transfer to a watched address, and credit each that is due.
+    pub fn recon_snapshot(
+        &self,
+        partner: &TestPartner,
+        key_prefix: &str,
+        from: Instant,
+        to: Instant,
+    ) -> ReconSnapshot {
+        let w = self.watch();
+        let state = partner.lock();
+        let is_confirmed = |k: &Kept| {
+            k.available_at.is_some()
+                || (w.head >= k.block
+                    && w.head.saturating_sub(k.block).saturating_add(1) >= CONFIRMATIONS)
+        };
+        let app_confirmed_in_period: Vec<Kept> = w
+            .kept
+            .iter()
+            .filter(|k| is_confirmed(k) && k.seen_at >= from && k.seen_at < to)
+            .cloned()
+            .collect();
+        let partner_in_period = state.book.moves_with_prefix_in_period(key_prefix, from, to);
+
+        let partner_down = w.owners.values().any(|u| state.down(u))
+            || app_confirmed_in_period
+                .iter()
+                .any(|k| state.down(&k.user_id))
+            || partner_in_period.iter().any(|m| state.down(&m.to.user_id));
+
+        let mut partner_by_key = HashMap::new();
+        for k in &app_confirmed_in_period {
+            if let Some(m) = state.book.by_key(&k.key) {
+                partner_by_key.insert(k.key.clone(), m.clone());
+            }
+        }
+        let mut app_by_key = HashMap::new();
+        for m in &partner_in_period {
+            if let Some(&idx) = w.at.get(&m.key)
+                && let Some(k) = w.kept.get(idx)
+                && is_confirmed(k)
+            {
+                app_by_key.insert(m.key.clone(), k.clone());
+            }
+        }
+
+        ReconSnapshot {
+            last_poll_ok_at: w.last_poll_ok_at,
+            last_poll_error: w.last_poll_error.clone(),
+            app_confirmed_in_period,
+            partner_in_period,
+            partner_by_key,
+            app_by_key,
+            partner_down,
+        }
+    }
+
     pub fn poll(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
+        match self.poll_inner(partner, now) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.watch().last_poll_error = Some(e.clone());
+                Err(e)
+            }
+        }
+    }
+
+    fn poll_inner(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
         let head_json = self.rpc("eth_blockNumber", Json::Array(Vec::new()))?;
         let head_text = match &head_json {
             Json::String(s) => s.clone(),
@@ -307,8 +365,9 @@ impl PayInRail {
             }
             w.from = Some(head.saturating_add(1));
         }
-        // A refusal of one credit (the partner down, an account closing) leaves it pending for the next pass.
         let mut w = self.watch();
+        w.last_poll_ok_at = Some(now());
+        w.last_poll_error = None;
         for k in w.kept.iter_mut().filter(|k| k.available_at.is_none()) {
             if partner
                 .lock()

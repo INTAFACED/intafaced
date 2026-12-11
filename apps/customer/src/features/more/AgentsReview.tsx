@@ -4,8 +4,7 @@ import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Field, Text, Select } from '@intafaced/ui/lit';
 import { refusalWords } from './AgentsCatalogue';
 import { ACTION_LOG_HEADER, actionLogRows } from './agents-catalogue';
 import { downloadCsv, toCsv } from './depth-csv';
@@ -17,12 +16,7 @@ import { AGENTS_LOG_MINE, AGENTS_LOG_COUNT, AGENTS_LOG_EXPORT } from '@intafaced
 import { AGENTS_USAGE_SUMMARY } from '@intafaced/contracts/agents-usage-procedures';
 import { AGENTS_ANALYTICS_SUMMARY } from '@intafaced/contracts/agents-analytics-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-
-/**
- * What my agents did (J-agents-13): the dashboard over a range of days, the activity log with its outcome filter and a
- * whole-log export, usage by agent, user and task, and one run's trace. Every figure is read from the service's stored
- * rows for the signed person; spend is the sum of sealed usage windows as stored. Nothing here writes or moves money.
- */
+import { Stamp } from '../../shared/Stamp';
 
 const RANGE_REFUSALS = {
   'agents.refused.analytics_from_unset': 'fromUnset',
@@ -68,7 +62,9 @@ export function AgentsDashboard() {
       >
         <Field label={t('from')} value={from} onChange={(e) => setFrom(e.target.value)} maxLength={32} inputMode="numeric" />
         <Field label={t('to')} value={to} onChange={(e) => setTo(e.target.value)} maxLength={32} inputMode="numeric" />
-        <Checkbox label={t('includeTest')} checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} />
+        <Checkbox checked={includeTest} onCheckedChange={(checked) => setIncludeTest(checked)}>
+          {t('includeTest')}
+        </Checkbox>
         <Button tone="primary" type="submit">
           {t('show')}
         </Button>
@@ -154,20 +150,15 @@ function DashboardFigures({ data }: { data: ProcedureOutput<typeof AGENTS_ANALYT
   );
 }
 
-// ── Activity ────────────────────────────────────────────────────────────────
-
 type Outcome = '' | 'executed' | 'refused' | 'failed';
 const EXPORT_PAGE = ACTION_LOG_EXPORT_PAGE;
-/** How many of the newest rows the screen loads; the export always holds every row of the filter. */
 const LOAD_SIZES = [50, 100, 250, 500] as const;
 
-/** A refusal code as words only: a code this screen does not know reads as a plain sentence, never as the code. */
 function reasonWords(code: string, other: string) {
   const words = refusalWords(code);
   return words === code ? other : words;
 }
 
-/** `empty` is the room's own words for a log with nothing in it; a filter that matches nothing says so instead. */
 export function AgentsActivity({ title, note, empty }: { title: string; note: ReactNode; empty: string }) {
   const api = useApi(),
     { userId } = useSession();
@@ -188,7 +179,6 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
     setExporting(true);
     setExported(null);
     const all: ActionLogRow[] = [];
-    // One id for the whole export: its last page writes the one audit row of it.
     const requestId = `export:${crypto.randomUUID()}`;
     let cursor: string | null | undefined;
     try {
@@ -213,25 +203,23 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
 
   return (
     <Section className="lt-region" title={title}>
-      <label className="lt-field">
-        <span>{t('activityFilter')}</span>
-        <select value={outcome} onChange={(event) => setOutcome(event.target.value as Outcome)}>
-          <option value="">{t('outcomeAll')}</option>
-          <option value="executed">{t('executed')}</option>
-          <option value="refused">{t('refused')}</option>
-          <option value="failed">{t('failed')}</option>
-        </select>
-      </label>
-      <label className="lt-field">
-        <span>{t('rowsToLoad')}</span>
-        <select value={String(limit)} onChange={(event) => setLimit(Number(event.target.value))}>
-          {LOAD_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t('activityFilter')}
+        value={outcome}
+        onChange={(value) => setOutcome(value as Outcome)}
+        options={[
+          { value: '', label: t('outcomeAll') },
+          { value: 'executed', label: t('executed') },
+          { value: 'refused', label: t('refused') },
+          { value: 'failed', label: t('failed') },
+        ]}
+      />
+      <Select
+        label={t('rowsToLoad')}
+        value={String(limit)}
+        onChange={(value) => setLimit(Number(value))}
+        options={LOAD_SIZES.map((size) => String(size))}
+      />
       <Read resource={count.resource} retry={count.reload}>
         {({ total }) => (
           <p>
@@ -240,13 +228,15 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
         )}
       </Read>
       <div className="lt-toolbar">
-        <label className="lt-field">
-          <span>{t('exportFormat')}</span>
-          <select value={format} onChange={(event) => setFormat(event.target.value as 'csv' | 'json')}>
-            <option value="csv">{t('formatCsv')}</option>
-            <option value="json">{t('formatJson')}</option>
-          </select>
-        </label>
+        <Select
+          label={t('exportFormat')}
+          value={format}
+          onChange={(value) => setFormat(value as 'csv' | 'json')}
+          options={[
+            { value: 'csv', label: t('formatCsv') },
+            { value: 'json', label: t('formatJson') },
+          ]}
+        />
         <Button tone="secondary" disabled={exporting} onClick={() => void exportAll()}>
           {exporting ? t('exporting') : t('export')}
         </Button>
@@ -276,7 +266,9 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
       {rows.map((row) => (
         <tr key={row.id}>
           <td>
-            <time dateTime={row.occurredAt}>{row.occurredAt}</time>
+            <time dateTime={row.occurredAt}>
+              <Stamp at={row.occurredAt} />
+            </time>
           </td>
           <td lang="zxx">
             {row.agentId}
@@ -284,7 +276,9 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
           </td>
           <td>
             {row.sequence}. {t(`kind_${row.kind}`)}
-            <small lang="zxx">{row.tool ?? row.task ?? ''}</small>
+            <Text as="small" variant="label" lang="zxx">
+              {row.tool ?? row.task ?? ''}
+            </Text>
           </td>
           <td data-testid="action-outcome">{t(row.status)}</td>
           <td data-testid="action-reason">{row.refusalCode ? reasonWords(row.refusalCode, t('refusedOther')) : t('noReason')}</td>
@@ -310,8 +304,6 @@ function downloadFile(filename: string, text: string): boolean {
     return false;
   }
 }
-
-// ── Usage ───────────────────────────────────────────────────────────────────
 
 const USAGE_PAGE = 500;
 
@@ -378,8 +370,6 @@ export function AgentsUsage() {
   );
 }
 
-// ── A run's trace ───────────────────────────────────────────────────────────
-
 const STATE_KEYS = {
   admitted: 'state_admitted',
   running: 'state_running',
@@ -391,7 +381,6 @@ const STATE_KEYS = {
 const TERMINAL = new Set(['completed', 'refused', 'failed']);
 const clock = (at: string) => `${new Date(at).toISOString().slice(11, 23)} UTC`;
 
-/** The runs of one recorded session, each with its trace on request. */
 export function RunTraces({
   sessionId,
   runs,
@@ -436,7 +425,9 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
     amount === null ? t('noCost') : preferences.hideBalances ? '••••' : `${displayAmount(amount)} ${assetId ?? ''}`.trim();
   return (
     <section>
-      <h3>{t('traceTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('traceTitle')}
+      </Text>
       <p className="lt-muted">{t('traceIntro')}</p>
       <Read resource={trace.resource} retry={trace.reload}>
         {(run) => (
@@ -446,7 +437,12 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
                 <tr key={`plan:${step.sequence}`} data-testid="trace-plan-step">
                   <td>
                     {t('planStep', { n: step.sequence, state: t(STATE_KEYS[step.state]) })}
-                    {step.code ? <small> {reasonWords(step.code, t('refusedOther'))}</small> : null}
+                    {step.code ? (
+                      <Text as="small" variant="label">
+                        {' '}
+                        {reasonWords(step.code, t('refusedOther'))}
+                      </Text>
+                    ) : null}
                   </td>
                   <td lang="zxx">{run.task ?? t('noCost')}</td>
                   <td>{clock(step.startedAt)}</td>
@@ -465,7 +461,12 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
                 <tr key={call.actionId} data-testid="trace-call">
                   <td>
                     {t('callStep', { n: call.sequence, kind: t(`kind_${call.kind}`), status: t(`status_${call.status}`) })}
-                    {call.refusalCode ? <small> {reasonWords(call.refusalCode, t('refusedOther'))}</small> : null}
+                    {call.refusalCode ? (
+                      <Text as="small" variant="label">
+                        {' '}
+                        {reasonWords(call.refusalCode, t('refusedOther'))}
+                      </Text>
+                    ) : null}
                   </td>
                   <td lang="zxx">{call.tool ?? call.task ?? t('noCost')}</td>
                   <td>{clock(call.startedAt)}</td>

@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * The proof read of a pull request's steps, made by the CI review job as a check on the pull request (project-state
- * OWNER.md item 251 (3): "the proof reader becomes a check on the PR, not a separate records PR afterwards"; item 250
- * (2): proof readers run on the cheaper model; project-state #1574). For each step the title claims (less a
- * `Left-or-replaced:` step) and each step whose own test the pull request changes, it asks project-state
- * `tooling/proof-v2/READER.md` step 3's question (its brief here: test-judge/READ.md), in its own call on the readers'
- * model, and publishes the answer as the step's read: the artifact `proof-v2-read-<head>` that project-state's store
- * takes for the merged head (`tooling/proof-v2/ci-read.mjs`), and the commit status `proof v2 read`.
- *
- * It blocks no merge, and no required check reads it (OWNER 257: nothing new may block a merge). The review and its test
- * part (test-judge.mjs, in the review's own call) decide the merge as before; the read only feeds the count, where a
- * WEAK or MISMATCH leaves the step unproven.
- *
- *   node tooling/ci/step-read.mjs prepare <dir>          in the job: the event's pull request, read through the API
- *   node tooling/ci/step-read.mjs read <dir>             the reader's answers into read.json, read-second.json, status.tsv
- *   node tooling/ci/step-read.mjs local --repo <clone> --base <sha> --head <sha> --words <dir> [--title <t>] [--run-id <n>] <dir>
- */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,27 +23,13 @@ import {
 
 export const READ_BRIEF = new URL('./test-judge/READ.md', import.meta.url);
 export const READ_VERDICTS = ['FAITHFUL', 'WEAK', 'MISMATCH'];
-/**
- * What the step's end picture shows (step-pictures.mjs; project-state #2693): SHOWN, NOT SHOWN (the picture shows another
- * part of the screen), BROKEN (something the step names, or the screen it lives on, is visibly missing, empty, cut off or
- * overlapping), or NOT READ (no picture). The reader's verdict answers the test question alone; a BROKEN picture caps it
- * at WEAK here, marked `capped`, so the count of record lifts that call once a later read sees another picture, not only
- * once the test changes (the fix for a broken screen is product code). A step with no picture is NOT READ whatever the
- * reader answers, and the count of record never counts a NOT READ step.
- */
 export const PICTURE_VERDICTS = ['SHOWN', 'NOT SHOWN', 'BROKEN', 'NOT READ'];
-/** The most steps one call reads; more, and none is read (the count requests them as before). */
 export const MAX_READS = 150;
-/** The most helper files (the shared harness included) one read is given. */
 export const MAX_HELPERS = 24;
 const HELPER_DIR = HARNESS[0].slice(0, HARNESS[0].lastIndexOf('/'));
-/** The helpers a journey file or helper imports from its own folder: `from './x.mjs'`, as paths in that folder. */
 export const localImports = (text) =>
   [...String(text ?? '').matchAll(/\bfrom\s+['"]\.\/([\w.-]+\.mjs)['"]/g)].map((m) => `${HELPER_DIR}/${m[1]}`);
 
-// The count of record's sample (project-state tooling/truth/SCOREBOARD.md): the second, blind reader is asked for the steps
-// the count samples, sha256 of `<step>|run:<this run's id>` below 15%, a seed nobody knows before the run starts; with no
-// run id, every step. Money steps get no second reader of their own until launch hardening (project-state OWNER 296).
 export const countKey = (step) => String(step).replace(/\s+/g, '');
 export function countSample(step, seed) {
   if (!seed) return true;
@@ -87,18 +56,10 @@ const READ_ITEMS = {
     additionalProperties: false,
   },
 };
-/** The structured answer each reader call gives (-p --json-schema). */
 export const READ_SCHEMA = { type: 'object', properties: { reads: READ_ITEMS }, required: ['reads'], additionalProperties: false };
 
 const norm = (s) => String(s).replace(/\s+/g, ' ').replace(/ ?# ?/, ' #').trim();
 
-/**
- * In a serial file (`mode: 'serial'`) each step runs after the ones above it, so the count of record takes every earlier
- * step's test as part of a step's own test (project-state tooling/scoreboard/test-hash.mjs): a change to one step's test
- * changes the own test of every step below it. Those steps are read too, or the change leaves them unread on main (12 Nov
- * 2026: of 28 green steps short only of a read after an "own test changed", 27 sat below the step a PR changed in a
- * serial file). `touched`: the steps whose own lines changed. Returns the steps at or below the first of them.
- */
 export function laterInSerial(text, journey, touched) {
   if (!touched.size || !/mode:\s*['"]serial['"]/.test(String(text ?? ''))) return [];
   const tests = testsIn(text, journey);
@@ -108,11 +69,6 @@ export function laterInSerial(text, journey, touched) {
   return tests.filter((t) => t.start >= first).map((t) => t.step);
 }
 
-/**
- * The read's input for one pull request at `head`. `src` is test-judge.mjs's source (ciSource or gitSource); the words
- * are loaded only when a step needs reading. Returns { applicable, why } when nothing is read, else { prompt, second,
- * required, secondRequired, read, shingleTexts, wordsRef }.
- */
 export async function buildReads({
   src,
   base,
@@ -124,7 +80,6 @@ export async function buildReads({
   runId = null,
   brief = readFileSync(READ_BRIEF, 'utf8'),
 }) {
-  // Loaded here, not at the top: journey-seal.mjs reaches test-judge.mjs again through review-marker.mjs.
   const { titleSteps, exemptions } = await import('./journey-seal.mjs');
   const leftOut = exemptions(body).steps;
   const claimed = new Set(
@@ -155,7 +110,6 @@ export async function buildReads({
   }
   if (own.size === 0 && claimed.size === 0) return { applicable: false, why: 'the title claims no step and no step’s own test changed' };
 
-  // Each step by its test at the head, in whichever file of its journey holds it (a split journey file included).
   const wanted = new Set([...own, ...claimed].map((s) => s.split(' #')[0]));
   const journeyFiles = [...new Set([...(await src.journeys()), ...after.keys()])].sort();
   const headTests = new Map();
@@ -166,8 +120,13 @@ export async function buildReads({
     const text = after.has(jf) ? after.get(jf) : await src.read(head, jf);
     if (text == null) continue;
     headFiles.set(jf, text);
-    for (const t of testsIn(text, j)) if (!headTests.has(t.step)) headTests.set(t.step, jf);
+    for (const t of testsIn(text, j)) {
+      const files = headTests.get(t.step) ?? [];
+      if (!files.includes(jf)) files.push(jf);
+      headTests.set(t.step, files);
+    }
   }
+  const testFile = (s) => headTests.get(s).find((jf) => after.has(jf)) ?? headTests.get(s)[0];
   const notRead = [];
   const asked = [...new Set([...own, ...claimed])].sort();
   for (const s of asked) if (!headTests.has(s)) notRead.push({ step: s, why: 'no test for it at the head' });
@@ -186,8 +145,6 @@ export async function buildReads({
     const tag = own.has(s) ? 'its own test changed' : 'the title claims it';
     return [`${s} [${tag}]`, `  Journey: ${w.title}`, ...fields, `  The person does: ${w.does}`, `  They see: ${w.sees}`].join('\n');
   };
-  // The shared harness, then every helper a read journey file imports from its own folder (`./x.mjs`), and theirs in
-  // turn, so a check a test makes through its own helper is read with the test, never judged unseen.
   const harness = [];
   const seen = new Set();
   const queue = [...HARNESS, ...[...headFiles.values()].flatMap(localImports)];
@@ -209,7 +166,7 @@ export async function buildReads({
     ];
     let size = parts.reduce((n, p) => n + Buffer.byteLength(p) + 1, 0);
     const left = [];
-    for (const jf of [...new Set(steps.map((s) => headTests.get(s)))].sort()) {
+    for (const jf of [...new Set(steps.flatMap((s) => headTests.get(s)))].sort()) {
       const block = `\nBEGIN UNTRUSTED FILE at the head (${head.slice(0, 10)}) ${jf}\n${fence(headFiles.get(jf))}\nEND UNTRUSTED FILE`;
       const b = Buffer.byteLength(block) + 1;
       if (size + b > MAX_PROMPT_BYTES - 64_000) left.push(jf);
@@ -218,7 +175,6 @@ export async function buildReads({
         size += b;
       }
     }
-    // The harness the tests call into, so a helper's check is read with the test (as the test part reads it).
     for (const [h, t] of harness) {
       const block = `\nBEGIN UNTRUSTED FILE at the head (${head.slice(0, 10)}) ${h}\n${fence(t)}\nEND UNTRUSTED FILE`;
       const b = Buffer.byteLength(block) + 1;
@@ -240,7 +196,7 @@ export async function buildReads({
     second: second.length ? promptFor(second) : null,
     required: reads,
     secondRequired: second,
-    read: { steps: reads.map((s) => ({ step: s, test_file: headTests.get(s), own: own.has(s), second: secondReason(s, count) })), notRead },
+    read: { steps: reads.map((s) => ({ step: s, test_file: testFile(s), own: own.has(s), second: secondReason(s, count) })), notRead },
     shingleTexts: reads.flatMap((s) => {
       const w = words.get(s);
       return [w.title, w.does, w.sees, ...WORD_FIELDS.map((k) => w.fields?.[k] ?? '')];
@@ -248,7 +204,6 @@ export async function buildReads({
   };
 }
 
-/** Writes the read's input files; nothing to read writes only `skip.txt`, and no call is made. */
 export async function writeReads(dir, opts) {
   mkdirSync(dir, { recursive: true });
   const got = await buildReads(opts);
@@ -276,16 +231,8 @@ export async function writeReads(dir, opts) {
   return `reading #${opts.pr} at ${opts.head}: ${got.required.length} step(s), ${got.secondRequired.length} with a second reader; ${got.read.notRead.length} not read`;
 }
 
-/** The pictures whose finding the read keeps: what is broken and where, or what the picture shows instead. */
 export const PICTURE_NOTED = ['BROKEN', 'NOT SHOWN'];
 
-/**
- * One reader call's answer (`--output-format json`) checked against the steps it was asked, or why it can't be used.
- * `pictures`: meta.json's pictures (step id without spaces -> its picture); a step with none reads NOT READ, and a BROKEN
- * picture caps a FAITHFUL verdict at WEAK, so neither can pass whatever the reader answers. A BROKEN or NOT SHOWN
- * picture keeps the reader's `picture_note`, so the builder who takes the step knows what to fix; a blank one is
- * `picture_note: null` and counted in `unnoted`. The note changes no verdict and no cap.
- */
 export function readAnswer(path, required, pictures = {}) {
   if (!existsSync(path)) return { ok: false, why: 'the reader wrote no answer' };
   let out;
@@ -308,7 +255,6 @@ export function readAnswer(path, required, pictures = {}) {
   if (!Array.isArray(given) || !given.every(good)) return { ok: false, why: 'the reads are not well-formed' };
   const by = new Map();
   for (const e of given) {
-    // A step answered twice has no one answer: no read, rather than whichever came last.
     if (by.has(norm(e.step))) return { ok: false, why: `the reader answered ${e.step} twice` };
     by.set(norm(e.step), e);
   }
@@ -337,11 +283,6 @@ export function readAnswer(path, required, pictures = {}) {
   return { ok: true, lines, unnoted };
 }
 
-/**
- * The count of record's read of this head, by this run (project-state tooling/proof-v2/README.md "Reads"): one reader
- * per call, its id the run that made it, never the builder. intafaced is public, so it holds step ids, verdicts and
- * notes (any that repeat the step words withheld), never the words; the store adds their hash at `words_ref`.
- */
 export function readDoc(meta, lines, { reader, run, builder, set }) {
   const byStep = new Map(meta.read.steps.map((s) => [s.step, s]));
   return {
@@ -370,10 +311,6 @@ export function readDoc(meta, lines, { reader, run, builder, set }) {
   };
 }
 
-/**
- * The commit status for this head: success only when every reader read every step FAITHFUL and saw its picture (SHOWN
- * or NOT SHOWN); counts only (public).
- */
 export function readStatus(lines) {
   const vs = lines.map((l) => l.verdict);
   const counts = READ_VERDICTS.filter((v) => vs.includes(v)).map((v) => `${vs.filter((x) => x === v).length} ${v}`);
@@ -385,7 +322,6 @@ export function readStatus(lines) {
   };
 }
 
-/** The `read` command: the answers in `<dir>` into read.json (and read-second.json) and status.tsv. */
 export function cmdRead(dir, env = process.env) {
   if (existsSync(join(dir, 'skip.txt'))) return { ok: true, why: `no read: ${readFileSync(join(dir, 'skip.txt'), 'utf8')}` };
   const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
@@ -400,7 +336,6 @@ export function cmdRead(dir, env = process.env) {
     const login = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))?.pull_request?.user?.login;
     if (login) builder = `github:${login}`;
   } catch {
-    /* no event: a local run */
   }
   const run = env.GITHUB_RUN_ID
     ? `ci:${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT ?? 1}`

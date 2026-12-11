@@ -6,6 +6,7 @@ import { MemoryCopyFollowStore } from './follow-store.js';
 import { UNPUBLISHED_COPY_FEE_SHARE_LAW, type CopyFeeShareLaw, type CopyJurisdictionLaw } from './fee-share-law.js';
 import { CopyError } from './errors.js';
 import type { CopiedPosition } from './copied-positions.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
 const LEADER = '00000000-0000-4000-8000-000000000002';
@@ -25,7 +26,7 @@ const publishedJur: CopyJurisdictionLaw = {
   allowedRegions: ['SG'],
 };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
   return async (fillId) => ({
@@ -75,7 +76,6 @@ function leaderLookup(
   return async (fillId) => m.get(fillId) ?? m.get(fillId.toLowerCase()) ?? null;
 }
 
-/** One copied buy still open in a market, as the copied-positions read answers it. */
 function copiedOpen(symbol: string, open: string): CopiedPosition {
   const qty = parseAmount(open);
   return {
@@ -490,7 +490,7 @@ describe('CopyService', () => {
       }),
     ).rejects.toMatchObject({ code: 'trade.copy_market_not_permitted' });
 
-    now = new Date('2027-01-01T00:00:00.000Z');
+    now = new Date('2100-01-01T00:00:00.000Z');
     await expect(
       svc.planMirrorForFollow(principal, {
         followId: follow.followId,
@@ -755,6 +755,7 @@ describe('CopyService', () => {
     );
 
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupFollowerFillFee: lookupFillFee('1'),
@@ -782,9 +783,49 @@ describe('CopyService', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
+  it('settleFeeShare with no ledger door refuses before reserving, books nothing, and the fill settles once a door is wired', async () => {
+    const ledger = new MemoryLedger();
+    await ledger.post(recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('100'), rail: 'test', railRef: 'no-door' }));
+    await ledger.post(
+      recipes.feeCharge({
+        mode: 'asset',
+        chargeId: 'no-door',
+        userId: FOLLOWER,
+        module: 'trade',
+        assetId: 'USDT',
+        amount: parseAmount('10'),
+      }),
+    );
+    const store = new MemoryCopyFollowStore();
+    const opts = {
+      store,
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      lookupFollowerFillFee: lookupFillFee('1'),
+      lookupLeaderFill: anyLeaderFill(),
+    };
+    const doorless = new CopyService(ledger, opts);
+    const follow = await doorless.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(doorless, follow.followId, 'fill-no-door');
+    const settle = { followId: follow.followId, fillId: 'fill-no-door', assetId: 'USDT', followerFillNotional: '1000', protocolFeeBps: 10 };
+    await expect(doorless.settleFeeShare(principal, settle)).rejects.toMatchObject({ code: 'trade.copy_settle_refused' });
+    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(0n);
+
+    const wired = new CopyService(ledger, { ...opts, feeSharePoster: tradeLedgerOver(ledger) });
+    const settled = await wired.settleFeeShare(principal, settle);
+    expect(settled.settled).toBe(true);
+    expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.5');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
   it('settleFeeShare omitted fillFeeAmount uses fills.fee_amount — never notional×bps', async () => {
-    // 10000 bps of notional 1000 would invent protocolFee=1000 (share 500, cap 100).
-    // Fill charged 0.7 — payout must be share of 0.7.
     const ledger = new MemoryLedger();
     await ledger.post(
       recipes.deposit({
@@ -808,6 +849,7 @@ describe('CopyService', () => {
 
     const fillId = 'fill-actual-fee';
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: anyLeaderFill(),
@@ -900,6 +942,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: async (fillId) => {
@@ -979,6 +1022,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: async (fillId) => {
@@ -1048,6 +1092,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: anyLeaderFill(),
@@ -1110,6 +1155,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -1173,7 +1219,6 @@ describe('CopyService', () => {
   });
 
   it('follow + exposure survive a process restart (shared durable store)', async () => {
-    // Two CopyService instances share one store — models restart with SqlCopyFollowStore.
     const store = new MemoryCopyFollowStore();
     const restartFills = leaderLookup([
       { fillId: 'fill-restart-1', qty: '0.01', notional: '40' },
@@ -1202,7 +1247,6 @@ describe('CopyService', () => {
       notional: '40',
     });
 
-    // "Restart": new service, same store — no in-process Maps left.
     const second = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
@@ -1214,7 +1258,6 @@ describe('CopyService', () => {
     expect(reloaded!.leaderId).toBe(LEADER);
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('40');
 
-    // Cap still enforced against durable exposure.
     await expect(
       second.planMirrorForFollow(principal, {
         followId: follow.followId,
@@ -1227,19 +1270,6 @@ describe('CopyService', () => {
     ).rejects.toMatchObject({ code: 'trade.copy_cap_exceeded' });
   });
 
-  /**
-   * Exposure is a cumulative session BUDGET, not a net position.
-   *
-   * The real bug was two expressions that disagreed about the same number:
-   * `planMirror` checked `currentExposure + observation.notional` while
-   * `CopyService` separately wrote `current + plan.notional`. They happened to
-   * agree; nothing made them. The approved value now rides on the plan.
-   *
-   * The arithmetic itself is deliberately unchanged, and this test says why:
-   * the envelope mirrors `SessionKeyLib`'s `uint128 spendLimitWei`, documented
-   * as the cumulative cap on what a session may EVER move. Netting a sell
-   * against a buy here would approve mirrors the on-chain account rejects.
-   */
   it('a sell spends budget like a buy — the cap is cumulative, not net', async () => {
     const store = new MemoryCopyFollowStore();
     const rows: Array<{ fillId: string; qty?: string; notional: string; side?: 'buy' | 'sell'; marketId?: string }> = [];
@@ -1248,7 +1278,6 @@ describe('CopyService', () => {
       jurisdictionLaw: publishedJur,
       store,
       lookupLeaderFill: async (fillId) => leaderLookup(rows)(fillId),
-      // The copied buy below is open, so the leader's sell has copied coin to close.
       copiedPositions: async () => [copiedOpen('BTC-USDT', '0.01')],
     });
     const follow = await svc.follow(principal, {
@@ -1276,23 +1305,13 @@ describe('CopyService', () => {
     const bought = await mirror('buy', '100');
     expect(bought.nextExposure).toBe('100');
 
-    // A closing sell does NOT hand budget back.
     const sold = await mirror('sell', '100');
     expect(sold.nextExposure).toBe('200');
     expect(await store.getExposure(follow.followId)).toBe(parseAmount('200'));
 
-    // And alternating sides across permitted markets cannot evade the cap —
-    // a net-position model would let this run forever.
     await expect(mirror('buy', '100', 'ETH-USDT')).rejects.toMatchObject({ code: 'trade.copy_cap_exceeded' });
   });
 
-  /**
-   * Redelivered leader fills must not double-count exposure.
-   *
-   * Every other money path in svc-trade keys on fillId (ledger trade.fill,
-   * fee-share settle). Mirror used to plan from qty/notional alone — a journal
-   * redelivery of the same leader fill would spend the session budget twice.
-   */
   it('a redelivered leader fill returns the prior plan and does not bump exposure twice', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -1328,17 +1347,14 @@ describe('CopyService', () => {
     expect(first.nextExposure).toBe('80');
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('80');
 
-    // Same fillId again (redelivery) — prior plan, exposure unchanged.
     const second = await svc.planMirrorForFollow(principal, input);
     expect(second).toEqual(first);
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('80');
 
-    // Stored claim is the durable source of truth across restarts.
     const claimed = await store.getMirroredFill(follow.followId, 'leader-fill-abc');
     expect(claimed).not.toBeNull();
     expect(formatAmount(claimed!.notional)).toBe('80');
 
-    // A different fill still spends budget (not a blanket freeze).
     const third = await svc.planMirrorForFollow(principal, {
       ...input,
       fillId: 'leader-fill-def',
@@ -1412,14 +1428,6 @@ describe('CopyService', () => {
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('75');
   });
 
-  /**
-   * The churn counters must survive an unfollow.
-   *
-   * They are keyed `leader:follower` because the spec's unit is the pair and
-   * the period, not the envelope. `unfollow` is unilateral, needs no law and is
-   * always allowed — so clearing them there would make the abuse brake resettable
-   * for the price of two API calls: farm to the cap, unfollow, re-follow, repeat.
-   */
   it('re-following does not reset a spent earnings cap', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -1445,14 +1453,6 @@ describe('CopyService', () => {
     expect(await store.getPeriodStats(key)).toEqual({ earningsPaid: parseAmount('100'), roundTrips: 42 });
   });
 
-  /**
-   * CONCURRENT settleFeeShare must not breach earningsCapPerFollower.
-   *
-   * Reachable break (pre-fix): two settlers both read earningsPaid=0, both
-   * attribute a full share under cap, both post (different fillIds → different
-   * ledger business keys → both move money), both write counters. Cap breached;
-   * ledger records the over-payment. Assertions are BALANCES, not response codes.
-   */
   it('concurrent settleFeeShare never pays more than earningsCapPerFollower', async () => {
     const cap = '1';
     const tightCap: CopyFeeShareLaw = {
@@ -1463,9 +1463,6 @@ describe('CopyService', () => {
       decayShareBps: 1_000,
     };
     const ledger = new MemoryLedger();
-    // Seed enough house trade fees that a double-pay would succeed in the ledger
-    // if the counter race let both through (each intended share ≈ 5 under this
-    // notional; cap only admits 1 total).
     await ledger.post(
       recipes.deposit({
         userId: FOLLOWER,
@@ -1488,6 +1485,7 @@ describe('CopyService', () => {
 
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -1505,8 +1503,6 @@ describe('CopyService', () => {
     await planOneMirror(svc, follow.followId, 'fill-race-a');
     await planOneMirror(svc, follow.followId, 'fill-race-b');
 
-    // notional 10000, fee 10 bps → protocol fee 10; share 50% → 5 intended each.
-    // Cap is 1 — without atomic reserve both concurrent settlers pay 1 → total 2.
     const settle = (fillId: string) =>
       svc.settleFeeShare(principal, {
         followId: follow.followId,
@@ -1527,7 +1523,6 @@ describe('CopyService', () => {
 
     const stats = await store.getPeriodStats(`${LEADER}:${FOLLOWER}`);
     expect(stats.earningsPaid).toBe(parseAmount(cap));
-    // Both attempts count as round-trips (decay still advances on the skip).
     expect(stats.roundTrips).toBe(2);
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
@@ -1563,6 +1558,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -1607,11 +1603,10 @@ describe('CopyService', () => {
       decayRoundTrips: 100,
       decayShareBps: 1_000,
     };
-    // Empty house fees → sweep/payout fails. Unique fill_id is kept, so the
-    // reserved slot stays consumed (releasing would let fill B over-pay).
     const ledger = new MemoryLedger();
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: feeLaw,
       jurisdictionLaw: publishedJur,
       store,
@@ -1648,11 +1643,6 @@ describe('CopyService', () => {
     expect(leftover?.cappedLeaderShare).toBe(parseAmount('5'));
   });
 
-  /**
-   * Concurrent mirrors near the aggregate cap must not both clear a stale read.
-   * maxAggregate=150; two concurrent notionals of 100 would overshoot to 200
-   * under read-modify-write setExposure — atomic add admits only one.
-   */
   it('concurrent planMirrorForFollow never exceeds maxAggregateExposure', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -1703,11 +1693,6 @@ describe('CopyService', () => {
     expect(exposure <= parseAmount('150')).toBe(true);
   });
 
-  /**
-   * Same fillId redelivery must not re-reserve earnings / re-bump round-trips.
-   * Mirror path already claims fillId (#1199); settle had only ledger keys —
-   * redelivery re-ran reserveEarnings and poisoned the period counters.
-   */
   it('redelivered settleFeeShare does not re-bump period stats or double-pay', async () => {
     const ledger = new MemoryLedger();
     await ledger.post(
@@ -1732,6 +1717,7 @@ describe('CopyService', () => {
 
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -1766,7 +1752,6 @@ describe('CopyService', () => {
 
     const leaderAfterFirst = (await ledger.balance(userAvailable(LEADER, 'USDT'))).amount;
 
-    // Redeliver the same fill — must be a no-op on counters and balances.
     const second = await svc.settleFeeShare(principal, input);
     expect(second.settled).toBe(true);
     expect(second.cappedLeaderShare).toBe(first.cappedLeaderShare);
@@ -1780,7 +1765,6 @@ describe('CopyService', () => {
     expect(leaderAfterSecond).toBe(leaderAfterFirst);
     expect(ledger.reconcile()).toEqual({ ok: true });
 
-    // Concurrent redelivery of the same fill must still hold.
     const concurrent = await Promise.all([
       svc.settleFeeShare(principal, input),
       svc.settleFeeShare(principal, input),
@@ -1839,6 +1823,7 @@ describe('CopyService', () => {
     const ledger = new MemoryLedger();
     await seedHouseFees(ledger, 'copy-expired-follow');
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       now: () => now,
@@ -1869,7 +1854,6 @@ describe('CopyService', () => {
   it('settleFeeShare refuses a second leader on the same fill — one fill one share', async () => {
     const ledger = new MemoryLedger();
     await seedHouseFees(ledger, 'copy-two-leaders', '100');
-    // Extra rewards so a second payout would succeed if the once-key leaked.
     await ledger.post(
       recipes.sweepFeesToRewards({
         windowId: 'two-leader-seed',
@@ -1879,6 +1863,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupFollowerFillFee: lookupFillFee('1'),
@@ -1926,6 +1911,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -1952,6 +1938,7 @@ describe('CopyService', () => {
     const ledger = new MemoryLedger();
     await seedHouseFees(ledger, 'copy-pre-follow');
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       now: () => followedAt,
@@ -2003,6 +1990,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2063,6 +2051,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2130,6 +2119,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2204,6 +2194,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-pending-no-double-reserve', '100');
     const store = new CrashAfterPostStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2267,6 +2258,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-reserve-before-stamp', '100');
     const store = new CrashAfterReserveStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2327,6 +2319,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-stamp0-no-rereserve', '100');
     const store = new CrashAfterReserveStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2377,6 +2370,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-stamp-zero-row', '100');
     const store = new ZeroRowStampStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2421,6 +2415,7 @@ describe('CopyService', () => {
     );
     const store = new ZeroRowStampStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2464,6 +2459,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'cap-retry-release', '100');
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2519,6 +2515,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'cap-retry-no-gross', '100');
     const store = new CrashAfterPostStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2582,6 +2579,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'cap-retry-no-zero-skip', '100');
     const store = new CrashAfterPostStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: decayToZero,
       jurisdictionLaw: publishedJur,
       store,
@@ -2626,6 +2624,7 @@ describe('CopyService', () => {
     const fills = new Map<string, FollowerFillFee>();
     const owners = new Map<string, string>([['fill-late-row', LEADER]]);
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2683,6 +2682,7 @@ describe('CopyService', () => {
     const store = new MemoryCopyFollowStore();
     const owners = new Map<string, string>([['fill-killed-unclaim', LEADER]]);
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,

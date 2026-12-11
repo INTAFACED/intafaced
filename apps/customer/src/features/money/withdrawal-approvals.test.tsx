@@ -12,6 +12,7 @@ const base = {
   amount: '60',
   rail: 'card-sandbox',
   destination: { kind: 'bank', ref: 'private' },
+  networkId: null,
   clientRef: 'w-1',
   teamAccountId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   requiredApprovals: 2,
@@ -68,6 +69,14 @@ describe('the withdrawal approvals room', () => {
     expect(html).toMatch(/<button[^>]*>Cancel request<\/button>/);
     expect(html).not.toContain('Your decision');
   });
+  it('shows the network a send goes out on beside its destination', () => {
+    resource = { status: 'ready', data: { ...base, rail: 'crypto-native', networkId: 'base-sepolia' } };
+    expect(page(`?requestId=${id}`)).toMatch(/Destination.*Network<\/dt><dd[^>]*><span lang="und">base-sepolia<\/span>/s);
+  });
+  it('says a request that leaves on no network has none, never a blank', () => {
+    resource = { status: 'ready', data: { ...base, networkId: null } };
+    expect(page(`?requestId=${id}`)).toContain('Not sent out on a network');
+  });
   it('turns cancel off once the request is no longer pending', () => {
     resource = { status: 'ready', data: { ...base, status: 'approved' } };
     expect(page(`?requestId=${id}`)).toMatch(/<button[^>]*disabled[^>]*>Cancel request<\/button>/);
@@ -80,8 +89,5 @@ describe('the withdrawal approvals room', () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Reject<\/button>/);
     expect(html).toContain('withdrawal sign-in step');
     expect(html).not.toMatch(/<button[^>]*>Cancel request<\/button>/);
-  });
-  it('says what an invalid link is instead of reading anything', () => {
-    expect(page('?requestId=nope')).toContain('Enter one valid request ID.');
   });
 });

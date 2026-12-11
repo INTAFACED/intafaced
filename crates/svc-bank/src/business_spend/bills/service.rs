@@ -1,23 +1,3 @@
-//! `BusinessBillsService` (`business/business-bills.ts`): a business pays its suppliers' bills (J-bank-20; BK-bill-01
-//! to BK-bill-03).
-//!
-//! The business's money is the partner bank's, in its own account at the partner, `business:<account id>`.
-//! INTAFACED's ledger posts nothing for any of this.
-//!
-//! - inbox: a bill is uploaded under its own id, the intake's business key: the same upload sent again is the same
-//!   bill. The bill reader (`BANK_BILL_READER`, handed only with the TEST partner on) fills what it read, labelled;
-//!   with no reader every field is typed by hand. A person reviews it before it goes anywhere.
-//! - duplicates: the same file, the same vendor and reference, or the same amount and due date as an earlier bill is
-//!   flagged; it goes nowhere until someone who manages the team clears it (`bank.bill_duplicate_uncleared`).
-//! - approval: a pre-approved vendor's bill at or under its cap is approved at once; any other goes to approvers, as
-//!   the team's rules say, never fewer than one; the sender never approves it, and approvers are distinct.
-//! - limits: per payment, per day and per month; a blank limit refuses every payment (`bank.bill_limit_unset`).
-//! - paying: one instruction to the partner per attempt, `bank.business.bill-pay:<bill id>:<attempt>`, stored before
-//!   it is sent and sent once; a lost answer is read back by its key, never sent again blind. A split is our record
-//!   beside that one payment, adding up to it exactly.
-//! - scheduled: waits for its day and is cancelled until it is sent; declined: back in the inbox with the partner's
-//!   reason; returned: given back to the business's account once, under `bank.business.bill-return:<payment id>`.
-
 use std::collections::BTreeMap;
 
 use postgres::{GenericClient, Row};
@@ -34,16 +14,11 @@ use crate::partner::{MoveRequest, payouts_account, refuse};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
 
-/// The only bill reader there is: a TEST stand-in that reads a TEST bill's labelled lines.
 pub const TEST_BILL_READER: &str = "test-lines";
-/// `BILL_READER_LABEL`.
 pub const BILL_READER_LABEL: &str = "Preview \u{b7} sample data";
-/// `MAX_BILL_BYTES`: 1 MiB.
 pub const MAX_BILL_BYTES: usize = 1_048_576;
-/// `MAX_SPLIT_LINES`.
 pub const MAX_SPLIT_LINES: usize = 10;
 
-/// `BILL_RETURN_REASONS`.
 pub const BILL_RETURN_REASONS: [&str; 4] = [
     "account_closed",
     "account_not_found",
@@ -60,7 +35,6 @@ fn return_words(reason: &str) -> &'static str {
     }
 }
 
-/// Partner refusals that say nothing moved: the payment is declined with the partner's reason and never sent again.
 const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.partner_insufficient_funds",
     "bank.partner_move_conflict",
@@ -69,32 +43,24 @@ const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.account_restricted",
 ];
 
-/// `billPayKey`.
 pub fn bill_pay_key(bill_id: &str, attempt: i32) -> String {
     format!("bank.business.bill-pay:{bill_id}:{attempt}")
 }
 
-/// `billReturnKey`.
 pub fn bill_return_key(payment_id: &str) -> String {
     format!("bank.business.bill-return:{payment_id}")
 }
 
-/// `parseBillReader`: `test-lines`, or none while no reader is set.
 pub fn parse_bill_reader(raw: Option<&str>) -> Option<&'static str> {
     raw.filter(|r| js_trim(r) == TEST_BILL_READER)
         .map(|_| TEST_BILL_READER)
 }
 
-/// `BANK_BILL_READER` as `index.ts` hands it: only while the TEST partner is on.
 fn reader(d: &Deps<'_>) -> Option<&'static str> {
     d.partner.partner.as_ref()?;
     parse_bill_reader(d.w.settings.bill_reader.as_deref())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The TEST reader
-
-/// What the reader read (`BillExtraction`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Extraction {
     pub reader: String,
@@ -106,7 +72,6 @@ pub struct Extraction {
 }
 
 impl Extraction {
-    /// In the contract's key order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("reader", Json::str(self.reader.clone())),
@@ -134,13 +99,10 @@ impl Extraction {
     }
 }
 
-/// JavaScript's line terminators, where a multiline `^` and `$` hold and `.` stops.
 fn line_end(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `new RegExp('^\\s*<name>\\s*:\\s*(.+?)\\s*$', 'im').exec(text)?.[1]`, with JavaScript's `\s`, line terminators and
-/// ASCII-only case folding (no `u` flag).
 fn labelled(text: &[char], name: &str) -> Option<String> {
     let name: Vec<char> = name.chars().collect();
     let ws = |i: usize| text.get(i).copied().is_some_and(is_js_whitespace);
@@ -171,7 +133,6 @@ fn labelled(text: &[char], name: &str) -> Option<String> {
         while ws(q) {
             q += 1;
         }
-        // `\s*` greedy, giving back one at a time; then `.+?` lazy; then `\s*$`.
         for s1 in (i..=q).rev() {
             let mut e = s1;
             while text.get(e).is_some_and(|c| !line_end(*c)) {
@@ -196,20 +157,17 @@ fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `s.slice(0, n)` by UTF-16 units.
 fn js_slice(s: &str, n: usize) -> String {
     let units: Vec<u16> = s.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
 }
 
-/// `/^\d{1,18}(\.\d{1,18})?$/`.
 fn reader_amount_text(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     let digits = |p: &str| (1..=18).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
     digits(whole) && frac.is_none_or(digits)
 }
 
-/// `isDate`: `YYYY-MM-DD` and a real calendar day.
 pub fn is_date(raw: &str) -> bool {
     let b = raw.as_bytes();
     if b.len() != 10
@@ -237,8 +195,6 @@ pub fn is_date(raw: &str) -> bool {
     (1..=days).contains(&d)
 }
 
-/// `readTestBill`: a TEST bill is plain text with labelled lines (`Vendor: …`, `Reference: …`, `Amount: 150.00`,
-/// `Due: 2026-12-01`). What it cannot read is none. It never guesses.
 pub fn read_test_bill(file: &[u8]) -> Extraction {
     let text: Vec<char> = String::from_utf8_lossy(file).chars().collect();
     let vendor = labelled(&text, "Vendor");
@@ -259,7 +215,6 @@ pub fn read_test_bill(file: &[u8]) -> Extraction {
     }
 }
 
-/// `Buffer.from(s, 'base64')` for the door's base64 (`^[A-Za-z0-9+/]+={0,2}$`): a dangling character decodes nothing.
 pub fn decode_base64(s: &str) -> Vec<u8> {
     let val = |c: u8| -> Option<u32> {
         Some(u32::from(match c {
@@ -285,9 +240,6 @@ pub fn decode_base64(s: &str) -> Vec<u8> {
     }
     out
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Helpers
 
 fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
@@ -331,7 +283,6 @@ fn f(v: Option<Amount>) -> Json {
     v.map_or(Json::Null, |a| Json::str(format_amount(a)))
 }
 
-/// `status.replace('_', ' ')`: the first underscore only.
 fn words(status: &str) -> String {
     status.replacen('_', " ", 1)
 }
@@ -362,7 +313,6 @@ fn closed() -> Refusal {
     refuse("bank.business_closed", "This business account is closed.")
 }
 
-/// `need`: the caller's role on the business holds `permission`.
 fn need(seat: &Seat<'_>, permission: &str) -> Result<(), Refusal> {
     if seat.holds(permission) {
         return Ok(());
@@ -376,13 +326,9 @@ fn need(seat: &Seat<'_>, permission: &str) -> Result<(), Refusal> {
     ))
 }
 
-/// `moneyMayMove`: refuses `bank.posting_frozen` while posting is frozen, counted.
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
     assert_posting_enabled(d.partner.freeze.as_ref(), d.store, "bank_move", true)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Rows
 
 struct BillRow {
     id: String,
@@ -455,7 +401,6 @@ impl BillRow {
         })
     }
 
-    /// `BillSummary`'s view.
     fn summary(&self) -> Vec<(String, Json)> {
         vec![
             ("id".to_owned(), Json::str(self.id.clone())),
@@ -584,7 +529,6 @@ fn payment_row<C: GenericClient>(
     payment_row_or_none(c, payment_id, lock)?.ok_or_else(payment_not_found)
 }
 
-/// Bill Pay limits, each none while not set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Limits {
     pub per_payment: Option<Amount>,
@@ -632,7 +576,6 @@ fn limits<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Limits, Refus
     })
 }
 
-/// `flagDuplicate`: flags the earliest other bill of this business that looks the same.
 fn flag_duplicate<C: GenericClient>(c: &mut C, bill_id: &str) -> Result<(), Refusal> {
     c.execute(
         "UPDATE bank.business_bills b \
@@ -661,7 +604,6 @@ fn assert_not_duplicate(row: &BillRow) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `backToInbox`: the bill comes back with the partner's reason; its approvals start again in a new round.
 fn back_to_inbox<C: GenericClient>(
     c: &mut C,
     bill_id: &str,
@@ -679,8 +621,6 @@ fn back_to_inbox<C: GenericClient>(
     Ok(())
 }
 
-/// `assertWithinLimits`: per payment, per day and per month, on the database clock; a blank limit refuses. Payments
-/// still live count.
 fn assert_within_limits<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -727,7 +667,6 @@ fn assert_within_limits<C: GenericClient>(
     Ok(())
 }
 
-/// `partnerOfAccount`: the partner that holds the business owner's money, through the owner's own seat.
 fn partner_of_account<'a>(d: &Deps<'a>, account_id: &str) -> Result<Held<'a>, Refusal> {
     let owner: Option<String> = with(d.store, |c| {
         Ok(c.query(
@@ -746,10 +685,6 @@ fn partner_of_account<'a>(d: &Deps<'a>, account_id: &str) -> Result<Held<'a>, Re
     seat(d, account_id, &owner)?.partner.ok_or_else(no_partner)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Views
-
-/// `views` with `billView`: each bill with its payments, splits, this round's approvals, duplicate and rule.
 fn views(d: &Deps<'_>, rows: &[BillRow]) -> Result<Vec<Json>, Refusal> {
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -998,16 +933,11 @@ fn one(d: &Deps<'_>, row: BillRow) -> Result<Json, Refusal> {
         .ok_or_else(|| Refusal::Other("a bill's view vanished".to_owned()))
 }
 
-/// `billAsSystem`: a bill read for a job's answer, with no member's seat.
 fn bill_as_system(d: &Deps<'_>, bill_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| bill_row(c, bill_id, false))?;
     one(d, row)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reads
-
-/// `bills`: the inbox, by approval status and then due date.
 pub fn bills(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat(d, account_id, user_id)?;
     let rows = with(d.store, |c| {
@@ -1029,7 +959,6 @@ pub fn bills(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
     Ok(Json::Array(views(d, &rows)?))
 }
 
-/// `bill`.
 pub fn bill(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| bill_row(c, bill_id, false))?;
     seat(d, &row.account_id, user_id)?;
@@ -1044,7 +973,6 @@ fn vendor_json(name: String, cap: Amount, created_at: Instant) -> Json {
     ])
 }
 
-/// `settings`: the business's asset, the reader (if one is set), its vendors and its limits.
 pub fn settings(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let s = seat(d, account_id, user_id)?;
     let (vendors, lim) = with(d.store, |c| {
@@ -1084,10 +1012,6 @@ pub fn settings(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The inbox
-
-/// One upload (`upload`'s input past the router).
 pub struct UploadAsk<'a> {
     pub account_id: &'a str,
     pub user_id: &'a str,
@@ -1101,7 +1025,6 @@ fn file_invalid(message: &str) -> Refusal {
     refuse("bank.bill_file_invalid", message)
 }
 
-/// `upload` (BK-bill-01): a bill into the inbox. The same id sent again with the same file is the same bill.
 pub fn upload(d: &Deps<'_>, ask: &UploadAsk<'_>) -> Result<Json, Refusal> {
     let file_name = js_trim(ask.file_name);
     if file_name.is_empty() || js_len(file_name) > 128 {
@@ -1171,7 +1094,6 @@ pub fn upload(d: &Deps<'_>, ask: &UploadAsk<'_>) -> Result<Json, Refusal> {
     bill(d, &row.id, ask.user_id)
 }
 
-/// A person's review of what the bill says.
 pub struct ReviewAsk<'a> {
     pub bill_id: &'a str,
     pub user_id: &'a str,
@@ -1181,7 +1103,6 @@ pub struct ReviewAsk<'a> {
     pub due_date: Option<&'a str>,
 }
 
-/// `review`: only a bill in the inbox is edited; the duplicate check runs again unless it was cleared.
 pub fn review(d: &Deps<'_>, ask: &ReviewAsk<'_>) -> Result<Json, Refusal> {
     let vendor = ask.vendor.map(js_trim).filter(|v| !v.is_empty());
     let reference = ask.reference.map(js_trim).filter(|v| !v.is_empty());
@@ -1231,7 +1152,6 @@ pub fn review(d: &Deps<'_>, ask: &ReviewAsk<'_>) -> Result<Json, Refusal> {
     bill(d, ask.bill_id, ask.user_id)
 }
 
-/// `clearDuplicate`: someone who manages the team says the flagged bill is not a duplicate.
 pub fn clear_duplicate(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let row = bill_row(tx, bill_id, true)?;
@@ -1251,10 +1171,6 @@ pub fn clear_duplicate(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Jso
     bill(d, bill_id, user_id)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Vendors and limits
-
-/// `setVendor` (BK-bill-02): a pre-approved vendor and its cap, set again under the same name.
 pub fn set_vendor(
     d: &Deps<'_>,
     account_id: &str,
@@ -1294,7 +1210,6 @@ pub fn set_vendor(
     })
 }
 
-/// `setLimits` (BK-bill-02): a blank limit stays not set, and every payment refuses until all are.
 pub fn set_limits(
     d: &Deps<'_>,
     account_id: &str,
@@ -1330,11 +1245,6 @@ pub fn set_limits(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Approval
-
-/// `submit`: approved at once from a pre-approved vendor at or under its cap, otherwise to approvers. The rule and the
-/// count are fixed now.
 pub fn submit(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let row = bill_row(tx, bill_id, true)?;
@@ -1403,7 +1313,6 @@ pub fn submit(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Json, Refusa
     bill(d, bill_id, user_id)
 }
 
-/// `approve`: one approval by one distinct approver, never the person who sent the bill on. The last one approves it.
 pub fn approve(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let row = bill_row(tx, bill_id, true)?;
@@ -1458,17 +1367,12 @@ pub fn approve(d: &Deps<'_>, bill_id: &str, user_id: &str) -> Result<Json, Refus
     bill(d, bill_id, user_id)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Paying
-
-/// One split line, as the router parsed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitLine {
     pub category: String,
     pub amount: Amount,
 }
 
-/// `pay`'s input past the router.
 pub struct PayAsk<'a> {
     pub bill_id: &'a str,
     pub user_id: &'a str,
@@ -1477,9 +1381,6 @@ pub struct PayAsk<'a> {
     pub splits: &'a [SplitLine],
 }
 
-/// `pay` (BK-bill-02, BK-bill-03): pays an approved bill now, or schedules it for a later date. One instruction to the
-/// partner under `bank.business.bill-pay:<bill id>:<attempt>`, written before it is sent. The same payment id again
-/// is the same payment.
 pub fn pay(d: &Deps<'_>, ask: &PayAsk<'_>) -> Result<Json, Refusal> {
     if let Some(prior) = with(d.store, |c| payment_row_or_none(c, ask.payment_id, false))? {
         if prior.bill_id != ask.bill_id || prior.scheduled_for.as_deref() != ask.scheduled_for {
@@ -1517,7 +1418,6 @@ pub fn pay(d: &Deps<'_>, ask: &PayAsk<'_>) -> Result<Json, Refusal> {
             "A payment date is a calendar date.",
         ));
     }
-    // Paid now, money leaves at once: while posting is frozen nothing is recorded or sent.
     if ask.scheduled_for.is_none() {
         money_may_move(d)?;
     }
@@ -1655,7 +1555,6 @@ pub fn pay(d: &Deps<'_>, ask: &PayAsk<'_>) -> Result<Json, Refusal> {
     bill(d, ask.bill_id, ask.user_id)
 }
 
-/// `resend`: a sending payment whose partner answer was not definite, sent again under the same key.
 pub fn resend(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| payment_row(c, payment_id, false))?;
     let s = seat(d, &row.account_id, user_id)?;
@@ -1667,8 +1566,6 @@ pub fn resend(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Ref
     bill(d, &row.bill_id, user_id)
 }
 
-/// `cancel` (BK-bill-03): a scheduled payment stopped before it is sent; the bill is approved again. A second cancel
-/// changes nothing; once sent it cannot be cancelled here.
 pub fn cancel(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let row = payment_row(tx, payment_id, true)?;
@@ -1700,7 +1597,6 @@ pub fn cancel(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Ref
     bill(d, &row.bill_id, user_id)
 }
 
-/// What one pass of the due run did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RunDue {
     pub sent: i64,
@@ -1718,8 +1614,6 @@ impl RunDue {
     }
 }
 
-/// `runDue`: the scheduled payments whose day has come, sent once each. A payment cancelled first is never picked up:
-/// the cancel and this pick change the same row's status, one at a time.
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     money_may_move(d)?;
     let picked = in_tx(d.store, |tx| {
@@ -1762,8 +1656,6 @@ pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     Ok(out)
 }
 
-/// `returned`: the partner reports the payee's bank sent a payment back. The amount is given back to the business's
-/// account once, under its return key; the same report again answers the same.
 pub fn returned(d: &Deps<'_>, payment_id: &str, reason: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| payment_row(c, payment_id, false))?;
     if row.status == "returned" {
@@ -1814,8 +1706,6 @@ enum Sent {
     Declined,
 }
 
-/// `send`: one payment's instruction. A retry first asks the partner for the move under this key: an answer that was
-/// lost is never sent again blind. A definite refusal declines it and puts the bill back; any other failure stands.
 fn send(d: &Deps<'_>, row: &PaymentRow, partner: Option<&Held<'_>>) -> Result<Sent, Refusal> {
     let partner = partner.ok_or_else(no_partner)?;
     let moved = match partner.move_by_key(&row.partner_key) {
@@ -1885,7 +1775,6 @@ fn send(d: &Deps<'_>, row: &PaymentRow, partner: Option<&Held<'_>>) -> Result<Se
 mod tests {
     use super::*;
 
-    /// `the TEST reader reads only labelled lines, and never guesses`.
     #[test]
     fn the_test_reader_reads_only_labelled_lines_and_never_guesses() {
         let read = read_test_bill(

@@ -1,11 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
 import { newlyEnrolledPasskeyRotates, rotateApiKeyAfterNewlyEnrolledPasskey } from './enroll-after-last-rotate.js';
+
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
 
 function fakeSql(queue: unknown[][]) {
   let i = 0;
@@ -73,7 +75,6 @@ describe('newlyEnrolledPasskeyRotates — enroll after last unenroll', () => {
       prefix: 'ifk_live',
       mode: 'live',
       revokedKeyId: 'old',
-      // No overlap: the old key ends now.
       endsAt: expect.any(Date),
       signingSecret: null,
     });
@@ -114,14 +115,5 @@ describe('newlyEnrolledPasskeyRotates — enroll after last unenroll', () => {
     });
     expect(created).toEqual([]);
     expect(revoked).toEqual([]);
-  });
-
-  it('source reuses requireVerifiedPasskey and rotateApiKeyAfterPasskey; no invented challenge', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'enroll-after-last-rotate.ts'), 'utf8');
-    expect(src).toMatch(/requireVerifiedPasskey/);
-    expect(src).toMatch(/rotateApiKeyAfterPasskey/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT\s+challenges/i);
   });
 });

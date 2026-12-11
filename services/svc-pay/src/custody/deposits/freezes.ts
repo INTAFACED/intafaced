@@ -2,12 +2,7 @@ import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import {
-  depositFreezeResultSchema,
-  depositFreezeViewSchema,
-  depositUnfreezeResultSchema,
-  type DepositFreezeView,
-} from '@intafaced/contracts/pay-deposit-freezes';
+import { type DepositFreezeView } from '@intafaced/contracts/pay-deposit-freezes';
 import {
   consumePayApproval,
   payActionPayloadHash,
@@ -17,27 +12,16 @@ import {
 import { requireDualControl, DualControlError } from '../../dual-control.js';
 import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { reasonSchema } from '../../registries/schemas.js';
 import {
-  userIdSchema,
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_ADDRESSES,
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_HISTORY,
+  depositFreezeInputSchema,
+  depositUnfreezeInputSchema,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
-
-/**
- * Compliance freezes on customer deposit addresses (W-compliance-notices-03, J-wallet-03 #4). Founder-only and audited: every
- * freeze is a row in `custody_deposit_address_freezes`, so the table is also the history.
- *
- * A FREEZE POSTS NOTHING. While an address has an open freeze, a deposit to it that is not yet credited is `on_hold` (reason
- * `address_frozen`) and is never credited (`custody/deposits/book.ts`). Freezing needs one founder and a reason. Unfreezing
- * needs a SECOND founder: an identity approval bound to this freeze, consumed before the freeze is lifted, and the founder who
- * lifts it is not its approver. Then the held deposits are judged again and each is credited once under its usual key.
- *
- * A deposit already credited is not touched by a freeze; stopping an account's money is the account freeze, which belongs to
- * svc-identity (Account controls). The reply says how many credited deposits the freeze leaves as they are.
- */
 
 export const DEPOSIT_ADDRESS_UNFREEZE_ACTION = 'pay.deposit_address_unfreeze';
 
@@ -51,7 +35,7 @@ const KIND: Record<DepositFreezeErrorCode, TRPCError['code']> = {
   'deposit_freeze.freeze_changed': 'CONFLICT',
 };
 
-export class DepositFreezeError extends Error {
+class DepositFreezeError extends Error {
   constructor(
     readonly code: DepositFreezeErrorCode,
     message: string,
@@ -61,30 +45,11 @@ export class DepositFreezeError extends Error {
   }
 }
 
-const networkIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
-const addressSchema = z.string().min(1).max(256).regex(/^\S+$/);
-
-const depositFreezeInputSchema = z
-  .object({ userId: userIdSchema, networkId: networkIdSchema, address: addressSchema, reason: reasonSchema })
-  .strict();
 export type DepositFreezeInput = z.infer<typeof depositFreezeInputSchema>;
 
-const depositUnfreezeInputSchema = z
-  .object({
-    userId: userIdSchema,
-    networkId: networkIdSchema,
-    address: addressSchema,
-    /** The open freeze this unfreeze lifts; a freeze lifted and placed again since needs a new approval. */
-    freezeId: z.string().uuid(),
-    reason: reasonSchema,
-    approvalId: z.string().max(128).nullish(),
-    operationId: z.string().max(128).nullish(),
-  })
-  .strict();
 export type DepositUnfreezeInput = z.infer<typeof depositUnfreezeInputSchema>;
 
-// The output shapes live in contracts, so the admin console reads what this declares (one file, no copy).
-export { depositFreezeViewSchema, depositFreezeResultSchema, depositUnfreezeResultSchema, type DepositFreezeView };
+export { type DepositFreezeView };
 
 const depositUnfreezePreviewSchema = z.object({ actionType: z.string(), payloadHash: z.string() }).strict();
 
@@ -116,7 +81,6 @@ const viewOf = (row: FreezeRow): DepositFreezeView => ({
   unfrozenAt: row.unfrozen_at ? row.unfrozen_at.toISOString() : null,
 });
 
-/** The fields the second founder's approval binds: this freeze, this address, this reason. */
 export function unfreezeApprovalFields(input: Pick<DepositUnfreezeInput, 'userId' | 'networkId' | 'address' | 'freezeId' | 'reason'>) {
   return {
     freezeId: input.freezeId.toLowerCase(),
@@ -127,10 +91,8 @@ export function unfreezeApprovalFields(input: Pick<DepositUnfreezeInput, 'userId
   };
 }
 
-/** What the deposit record does when a freeze is placed or lifted (`CustodyDepositBook`). */
 export interface DepositFreezeBook {
   holdAddress(networkId: string, address: string): Promise<number>;
-  /** Runs `lift` and puts the address's held deposits back to be judged in one transaction, then credits each that is due. */
   release<T>(
     networkId: string,
     address: string,
@@ -144,10 +106,9 @@ export interface DepositFreezesMountDeps {
   readonly book: DepositFreezeBook;
 }
 
-export class DepositFreezeService {
+class DepositFreezeService {
   constructor(private readonly deps: DepositFreezesMountDeps) {}
 
-  /** The customer's deposit addresses (each unique per network), with its open freeze and how many deposits it holds. */
   async addresses(userId: string) {
     const rows = await this.deps.sql<
       Array<{ asset_id: string; network_id: string; address: string; expires_at: Date | null; held: string }>
@@ -179,7 +140,6 @@ export class DepositFreezeService {
     });
   }
 
-  /** Every freeze on the customer's addresses, open and lifted, newest first. */
   async history(userId: string, limit: number): Promise<DepositFreezeView[]> {
     const rows = await this.deps.sql<FreezeRow[]>`
       SELECT * FROM pay.custody_deposit_address_freezes WHERE user_id = ${userId} ORDER BY frozen_at DESC, id LIMIT ${limit}`;
@@ -204,7 +164,6 @@ export class DepositFreezeService {
       throw error;
     }
     const held = await this.deps.book.holdAddress(input.networkId, address);
-    // Credited, or with a credit already started (it may be in the ledger, so it is finished): a freeze does not undo either.
     const [credited] = await sql<Array<{ n: string }>>`
       SELECT count(*)::text AS n FROM pay.custody_deposits
        WHERE network_id = ${input.networkId} AND lower(address) = ${address} AND status <> 'reversed'
@@ -212,7 +171,6 @@ export class DepositFreezeService {
     return { freeze: viewOf(row), held, creditedUntouched: Number(credited?.n ?? '0') };
   }
 
-  /** The action type and payload hash the proposing founder files with identity for this unfreeze. */
   previewUnfreeze(input: DepositUnfreezeInput) {
     return {
       actionType: DEPOSIT_ADDRESS_UNFREEZE_ACTION,
@@ -253,7 +211,6 @@ export class DepositFreezeService {
     return rows[0] ?? null;
   }
 
-  /** The address, lower-cased, when it is one of this customer's deposit addresses on this network. */
   private async ownedAddress(input: { userId: string; networkId: string; address: string }): Promise<string> {
     const rows = await this.deps.sql<Array<{ address: string }>>`
       SELECT address FROM pay.custody_deposit_addresses
@@ -290,7 +247,6 @@ function actorOf(ctx: unknown): string {
   return id;
 }
 
-/** `founderAdmin.depositFreezes.*`: every procedure is founder-only. */
 export function createDepositFreezesRouter(deps: DepositFreezesMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new DepositFreezeService(deps);
@@ -303,17 +259,18 @@ export function createDepositFreezesRouter(deps: DepositFreezesMountDeps & { fou
       refusalOf: payRefusal,
       founder,
     }),
-    freeze: founder
-      .input(depositFreezeInputSchema)
-      .output(depositFreezeResultSchema)
-      .mutation(({ ctx, input }) => wrap(() => service.freeze(actorOf(ctx), input))),
+    freeze: mountRecord(PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE, ({ ctx, input }) => wrap(() => service.freeze(actorOf(ctx), input)), {
+      refusalOf: payRefusal,
+      founder,
+    }),
     previewUnfreeze: founder
       .input(depositUnfreezeInputSchema)
       .output(depositUnfreezePreviewSchema)
       .query(({ input }) => wrap(async () => service.previewUnfreeze(input))),
-    unfreeze: founder
-      .input(depositUnfreezeInputSchema)
-      .output(depositUnfreezeResultSchema)
-      .mutation(({ ctx, input }) => wrap(() => service.unfreeze(actorOf(ctx), input))),
+    unfreeze: mountRecord(
+      PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
+      ({ ctx, input }) => wrap(() => service.unfreeze(actorOf(ctx), input)),
+      { refusalOf: payRefusal, founder },
+    ),
   });
 }

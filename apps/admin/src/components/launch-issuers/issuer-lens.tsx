@@ -17,12 +17,6 @@ import {
 import type { IssuerLensRead } from '@/lib/launch-issuers/server';
 import '@/components/desk.css';
 
-/**
- * The launch issuer lens (J-more-catalogue-14). Issuers and their review state, every launch with drafts included, and the
- * audited moves of each, as svc-token holds them. Every change needs two founders: one asks, the other approves the same
- * packet on their own console, then the first runs it.
- */
-
 const STATE_LABEL: Record<LaunchIssuerState, string> = {
   applied: 'Applied',
   reviewing: 'In review',
@@ -65,7 +59,6 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
   const issuers = read.issuers.kind === 'ok' ? read.issuers.data : [];
   const events = read.events.kind === 'ok' ? read.events.data : [];
 
-  // Issuer review: an existing issuer's next step, or a new issuer, which starts as applied.
   const [issuerId, setIssuerId] = useState('');
   const [newId, setNewId] = useState('');
   const [newName, setNewName] = useState('');
@@ -102,7 +95,6 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
     danger: !adding && state === 'suspended',
   };
 
-  // Launch moves: one step forward, or cancel. svc-token checks the period and the issuer.
   const [eventId, setEventId] = useState('');
   const [to, setTo] = useState('');
   const event = events.find((e) => e.id === eventId) ?? null;
@@ -176,9 +168,9 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Issuer
-            <select value={issuerId} onChange={(e) => (setIssuerId(e.target.value), setState(''))}>
+          <div className="adm-field">
+            <label htmlFor="il-issuer">Issuer</label>
+            <select id="il-issuer" className="adm-select" value={issuerId} onChange={(e) => (setIssuerId(e.target.value), setState(''))}>
               <option value="">Choose</option>
               {issuers.map((i) => (
                 <option key={i.id} value={i.id}>
@@ -187,22 +179,22 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
               ))}
               <option value="+">A new issuer</option>
             </select>
-          </label>
+          </div>
           {adding ? (
             <>
-              <label>
-                New issuer id
-                <input value={newId} onChange={(e) => setNewId(e.target.value)} />
-              </label>
-              <label>
-                New issuer name
-                <input value={newName} onChange={(e) => setNewName(e.target.value)} />
-              </label>
+              <div className="adm-field">
+                <label htmlFor="il-new-issuer-id">New issuer id</label>
+                <input id="il-new-issuer-id" className="adm-input" value={newId} onChange={(e) => setNewId(e.target.value)} />
+              </div>
+              <div className="adm-field">
+                <label htmlFor="il-new-issuer-name">New issuer name</label>
+                <input id="il-new-issuer-name" className="adm-input" value={newName} onChange={(e) => setNewName(e.target.value)} />
+              </div>
             </>
           ) : (
-            <label>
-              Next state
-              <select value={state} onChange={(e) => setState(e.target.value)} disabled={!chosen}>
+            <div className="adm-field">
+              <label htmlFor="il-next-state">Next state</label>
+              <select id="il-next-state" className="adm-select" value={state} onChange={(e) => setState(e.target.value)} disabled={!chosen}>
                 <option value="">Choose</option>
                 {nextStates.map((s) => (
                   <option key={s} value={s}>
@@ -210,7 +202,7 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
           )}
         </div>
         <ControlDesk
@@ -270,9 +262,9 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Launch
-            <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+          <div className="adm-field">
+            <label htmlFor="il-launch">Launch</label>
+            <select id="il-launch" className="adm-select" value={eventId} onChange={(e) => setEventId(e.target.value)}>
               <option value="">Choose</option>
               {events.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -280,10 +272,10 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Move to
-            <select value={to} onChange={(e) => setTo(e.target.value)}>
+          </div>
+          <div className="adm-field">
+            <label htmlFor="il-move-to">Move to</label>
+            <select id="il-move-to" className="adm-select" value={to} onChange={(e) => setTo(e.target.value)}>
               <option value="">Choose</option>
               {LAUNCH_MOVE_TARGETS.map((s) => (
                 <option key={s} value={s}>
@@ -291,7 +283,7 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
         <ControlDesk
           key="launch-move"
@@ -320,7 +312,6 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
   );
 }
 
-/** The parts of a launch this lens cannot show yet, each with what blocks it. Nothing here is read or estimated. */
 const PARKED: readonly (readonly [string, string])[] = [
   [
     'Commits and refunds per launch',

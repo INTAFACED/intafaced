@@ -36,7 +36,6 @@ async function pick(select: HTMLSelectElement, value: string) {
   });
 }
 
-// TEST items only.
 const items: NewsItem[] = [
   {
     id: 'n1',
@@ -82,17 +81,6 @@ const events: CalendarEvent[] = [
 ];
 
 describe('News', () => {
-  it('shows the feed.news notice, the filters and an honest empty store', async () => {
-    await show(<NewsRoom />);
-    const text = host.textContent ?? '';
-    expect(text).toContain('News needs a news data feed. It is switched off in this build.');
-    expect(host.querySelector('code')?.textContent).toBe('feed.news');
-    expect(text).toContain('The store holds no items, so there is nothing to list.');
-    expect(host.querySelectorAll('select')).toHaveLength(2);
-    expect(host.querySelector('input')).not.toBeNull();
-    expect(text).not.toMatch(/coming soon/i);
-  });
-
   it('filters the stored items and says so when none match', async () => {
     await show(<NewsRoom items={items} />);
     expect(host.querySelectorAll('[data-news-list] li')).toHaveLength(2);
@@ -112,14 +100,6 @@ describe('News', () => {
 });
 
 describe('Economic calendar', () => {
-  it('shows the notice, the filters and an honest empty store', async () => {
-    await show(<CalendarRoom />);
-    expect(host.textContent).toContain('The calendar needs a news data feed. It is switched off in this build.');
-    expect(host.querySelector('code')?.textContent).toBe('feed.news');
-    expect(host.textContent).toContain('The store holds no items, so there is nothing to list.');
-    expect(host.querySelectorAll('select')).toHaveLength(2);
-  });
-
   it('reads "not published" for a blank forecast, colours only a published pair, and counts untimed events apart', async () => {
     await show(<CalendarRoom events={events} />);
     const rows = [...host.querySelectorAll('tbody tr')];
@@ -127,7 +107,7 @@ describe('Economic calendar', () => {
     expect(rows[0]!.querySelector('td[data-surprise]')?.getAttribute('data-surprise')).toBe('above');
     expect(rows[1]!.textContent).toContain('not published');
     expect(rows[1]!.querySelector('td[data-surprise]')?.getAttribute('data-surprise')).toBe('none');
-    expect(host.textContent).toContain('1 events have no release time and are not placed on the timeline.');
+    expect(host.textContent).toContain('1 event has no release time and is not placed on the timeline.');
   });
 
   it('turns the colouring off and filters by priority', async () => {

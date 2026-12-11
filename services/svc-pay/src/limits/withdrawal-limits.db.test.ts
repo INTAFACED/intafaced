@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +39,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
 }
 
-// TEST figures, illustrative only. The guard has no defaults of its own.
 const LIMITS = JSON.stringify({ basic: { USDT: { perTx: '10', rolling24h: '15' } } });
 const REQUIRED = { PAY_WITHDRAWAL_LIMITS: 'required', PAY_WITHDRAWAL_LIMITS_BY_TIER: LIMITS };
 const basic: KycTierOf = async () => 'basic';
@@ -69,9 +69,8 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
     await adminStop();
   }, 30_000);
 
-  /** `null` leaves the override read unwired. */
   const money = (env: Record<string, string>, tierOf?: KycTierOf, overrideOf: LimitOverrideOf | null = noOverride) =>
-    new UserMoneyService(sql, ledger, rails, {
+    new UserMoneyService(sql, payLedgerOver(ledger), rails, {
       operatorCreditRails: ['card-sandbox'],
       guards: composeGuards(createWithdrawalLimitGuards({ sql, env, tierOf, overrideOf: overrideOf ?? undefined })),
     });

@@ -1,4 +1,4 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,17 +7,26 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
-import './oco-place.js';
-// The inner installers run after the bracket wrapper in production (index.ts), so they load first here.
-import './post-only-place.js';
-import './iceberg-place.js';
-import './stop-limit-place.js';
-import './bracket-place.js';
-import './oco-cancel.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { type Market } from './types.js';
 import { carryPlacementBody } from './placement-extras.js';
 import { readOrderLinks } from './order-links.js';
+import { withOcoPlace } from './oco-place.js';
+import { withPostOnlyPlace } from './post-only-place.js';
+import { withIcebergPlace } from './iceberg-place.js';
+import { withStopLimitPlace } from './stop-limit-place.js';
+import { withBracketPlace } from './bracket-place.js';
+import { withOcoCancel } from './oco-cancel.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+const LayeredTradeService = layeredTradeService(
+  withOcoPlace,
+  withPostOnlyPlace,
+  withIcebergPlace,
+  withStopLimitPlace,
+  withBracketPlace,
+  withOcoCancel,
+);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -57,9 +66,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
-const tpOf = (id: string) => `${id}:tp`;
-const slOf = (id: string) => `${id}:sl`;
-
 describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -94,7 +100,7 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     await sql`TRUNCATE trade.order_bracket_intent, trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
     matching = new StubMatching();
-    trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -114,7 +120,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     });
   });
 
-  /** Bob rests a sell of 1 BTC at 100; Alice has quote to buy it. */
   async function setup() {
     await fund(BOB, 'BTC', '1');
     await fund(ALICE, 'USDT', '1000');
@@ -157,7 +162,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     expect(req.side).toBe('sell');
     expect(req.takeProfit).toBe('110');
     expect(req.stopLoss).toBe('90');
-    // received = filled qty minus the base-side fee; never more than the account actually holds
     expect(Number(req.qty)).toBeLessThanOrEqual(1);
     expect(Number(req.qty)).toBeGreaterThan(0.99);
     const held = await sql<Array<{ id: string }>>`SELECT id FROM trade.orders WHERE user_id = ${ALICE} AND side = 'sell'`;
@@ -201,7 +205,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     expect(await avail(ALICE, 'USDT')).toBe('1000');
   });
 
-  /** Bob sells `qty` BTC into Alice's resting entry at 100: the engine prints the fill against her order id. */
   async function bobSellsInto(entryId: string, qty: string, clientOrderId: string) {
     await fund(BOB, 'BTC', '1');
     matching.script1((request, next) => {
@@ -245,13 +248,9 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     )[0];
   const sweepable = (service: TradeService) =>
     service as unknown as { sweepBracketExits: (graceMs: number) => Promise<Record<string, number>> };
-  /**
-   * The next exit placement fails before any order exists (the ledger or the database refused it), so the fill that
-   * ended the entry places nothing and the sweep must.
-   */
   function failNextExitPlace() {
     const own = trade as { placeOrder: TradeService['placeOrder'] };
-    const real = TradeService.prototype.placeOrder;
+    const real = LayeredTradeService.prototype.placeOrder;
     own.placeOrder = async function (this: TradeService, principal, input) {
       if (/^(bracket:.+:exit|oto:.+:close)$/.test(input.clientOrderId ?? '')) {
         delete (own as { placeOrder?: unknown }).placeOrder;
@@ -260,7 +259,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
       return real.call(this, principal, input);
     };
   }
-  /** The next exit submit fails (matching unreachable): the exit order exists, held, in its recovery state. */
   function failNextExitSubmit(isExit: (request: Record<string, unknown>) => boolean = (r) => r.oco === true) {
     const realSubmit = matching.submit.bind(matching);
     let armed = true;
@@ -281,7 +279,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     expect(row?.grant_claims).toMatchObject({ scopes: ['trade:write'] });
     expect(row?.exit_order_id).toBeNull();
     expect(exitSubmits()).toHaveLength(0);
-    // Far from lapsing: the sweep leaves it alone.
     const swept = await sweepable(trade).sweepBracketExits(1_000);
     expect(swept).toMatchObject({ placed: 0, cancelledEntries: 0 });
   });
@@ -323,7 +320,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     await bobSellsInto(entry.id, '1', 'bob-into-entry');
     expect((await trade.findOrder(entry.id))?.status).toBe('filled');
     expect((await grantRow(entry.id))?.exit_order_id).toBeNull();
-    // The replay of the same key returns the order still in its recovery state: not on the book, so not placed.
     expect(await sweepable(trade).sweepBracketExits(1_000)).toMatchObject({ placed: 0, failed: 1 });
     expect((await grantRow(entry.id))?.exit_order_id).toBeNull();
   });
@@ -334,10 +330,8 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
       await trade.placeOrder(principalFor(ALICE), bracketReq({ tif: 'GTC', clientOrderId: `br-rest-${i}`, qty: amt('0.1') }));
     }
     const entry = await trade.placeOrder(principalFor(ALICE), bracketReq({ tif: 'GTC', clientOrderId: 'br-filled' }));
-    // The fill's own placement fails, so only the sweep can protect this entry.
     failNextExitPlace();
     await bobSellsInto(entry.id, '1', 'bob-into-entry');
-    // A window of 2 rows: the three resting entries must not occupy it.
     const swept = await (
       trade as unknown as { sweepBracketExits: (g: number, l: number) => Promise<Record<string, number>> }
     ).sweepBracketExits(1_000, 2);
@@ -352,7 +346,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     await bobSellsInto(entry.id, '0.4', 'bob-into-entry');
     expect((await trade.findOrder(entry.id))?.status).toBe('open');
 
-    // The credential lapses within the grace window (the test credential lives one hour).
     expect(await sweepable(trade).sweepBracketExits(2 * 3_600_000)).toMatchObject({ cancelledEntries: 1, placed: 1 });
     expect(matching.cancelledOrders).toContain(entry.id);
     expect((await trade.findOrder(entry.id))?.status).toBe('cancelled');
@@ -365,11 +358,9 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
   it('a fill still settling when the sweep cancels the entry: no exit yet, and no entry counted as cancelled', async () => {
     await fund(ALICE, 'USDT', '1000');
     const entry = await trade.placeOrder(principalFor(ALICE), bracketReq({ tif: 'GTC' }));
-    // The engine matched 0.4 a moment ago; the taker's settlement has not written that fill yet.
     matching.scriptLive(entry.id, entry.marketId, '0.6');
     expect(await sweepable(trade).sweepBracketExits(2 * 3_600_000)).toMatchObject({ cancelledEntries: 0, placed: 0 });
     expect(matching.cancelledOrders).toContain(entry.id);
-    // The entry keeps its hold until the fill lands; an exit sized now would leave that 0.4 unprotected.
     expect((await trade.findOrder(entry.id))?.status).toBe('open');
     expect(exitSubmits()).toHaveLength(0);
   });
@@ -378,12 +369,10 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     await fund(ALICE, 'USDT', '1000');
     const entry = await trade.placeOrder(principalFor(ALICE), bracketReq({ tif: 'GTC' }));
     await sql`UPDATE trade.order_bracket_intent SET grant_expires_at = now() - interval '1 minute' WHERE order_id = ${entry.id}`;
-    // The fill finds no authority: it places nothing and leaves the row for the sweep to count.
     await bobSellsInto(entry.id, '1', 'bob-into-entry');
     expect(exitSubmits()).toHaveLength(0);
     expect(await sweepable(trade).sweepBracketExits(1_000)).toMatchObject({ placed: 0, unavailable: 1 });
     expect(exitSubmits()).toHaveLength(0);
-    // Counted once, then no longer swept.
     expect(await sweepable(trade).sweepBracketExits(1_000)).toMatchObject({ unavailable: 0 });
   });
 
@@ -473,8 +462,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
       return realSubmit(marketId, request);
     };
     await expect(trade.placeOrder(principalFor(ALICE), bracketReq())).rejects.toBeDefined();
-    // The failed submit leaves the exit in the existing recovery state: the retry finds it by its key, opens no second
-    // one, and says the exit is still not placed, since an order whose submit is unknown is not on the book.
     await expect(trade.placeOrder(principalFor(ALICE), bracketReq())).rejects.toMatchObject({ code: 'trade.bracket_exit_failed' });
     const sells = await sql<
       Array<{ id: string; status: string }>
@@ -484,7 +471,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     expect(await heldFor(ALICE, 'BTC', sells[0]!.id)).not.toBe('0');
     const intent = await sql<Array<{ exit_order_id: string | null }>>`SELECT exit_order_id FROM trade.order_bracket_intent`;
     expect(intent[0]?.exit_order_id).toBeNull();
-    // Once the exit is proven live, the same retry records it.
     await sql`UPDATE trade.orders SET status = 'open' WHERE id = ${sells[0]!.id}`;
     const retried = await trade.placeOrder(principalFor(ALICE), bracketReq());
     expect(retried.status).toBe('filled');
@@ -503,7 +489,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     expect(exitSubmits()).toHaveLength(1);
   });
 
-  // ── OTO: one attached close (J-cex-spot-08 #10) ──────────────────────────────────────────────────────────────────
   const otoReq = (extra: Record<string, unknown> = {}) =>
     ({
       marketId: btcusdt.id,
@@ -517,7 +502,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
       close: { price: '110' },
       ...extra,
     }) as Parameters<TradeService['placeOrder']>[1];
-  /** The engine never sees client ids: an OTO close is Alice's sell limit that is not an OCO pair. */
   const closeSubmits = () =>
     matching.submitted.filter(
       (s) =>
@@ -556,7 +540,6 @@ describe('svc-trade bracket: entry, then one sell OCO for what was received (H8a
     const links = await readOrderLinks(sql, [entry.id, close!.exit_order_id!]);
     expect(links.get(entry.id)).toEqual({ role: 'entry', closePrice: '110', closeOrderId: close!.exit_order_id });
     expect(links.get(close!.exit_order_id!)).toEqual({ role: 'close', entryOrderId: entry.id });
-    // Nothing left for the sweep.
     expect(await sweepable(trade).sweepBracketExits(1_000)).toMatchObject({ placed: 0 });
     expect(closeSubmits()).toHaveLength(1);
   });

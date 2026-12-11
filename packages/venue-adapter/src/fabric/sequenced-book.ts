@@ -14,9 +14,7 @@ import {
 /**
  * THE SEQUENCED BOOK TRACKER — §27's "WS-first, sequenced books, gap-detected".
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS FILE EXISTS TO MAKE IMPOSSIBLE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A websocket depth stream that silently drops one update leaves a book that
  * answers every question instantly, renders perfectly, and is WRONG. There is
@@ -33,9 +31,7 @@ import {
  * Serving a desynced book "because it is probably still close" is the same bug
  * as not checking at all, only deliberate.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE JOIN — the window a gap detector cannot see
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The subtle failure is not the gap mid-stream. It is the join: you fetch a
  * snapshot over REST and you subscribe over WS, and updates that land between
@@ -52,9 +48,7 @@ import {
  * fetch a newer one. This tracker refuses to go live until that holds, which is
  * why `onSnapshot` can answer `snapshot-stale` and why a caller must loop.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY SEQUENCES ARE RANGES
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Venues coalesce several updates into one frame under load, and publish the
  * range they cover. A tracker that assumed one update per message would call
@@ -64,9 +58,7 @@ import {
  * levels are absolute totals and re-applying one is idempotent. Only a batch
  * that starts strictly beyond `sequence + 1` is a gap.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS DELEGATED
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The mutation itself is `@intafaced/market-data`'s `applyDelta` — this repo's
  * prior art, already property-tested against `diffDepth` over generated books.
@@ -78,9 +70,7 @@ import {
  * translation from venue ranges to `market-data`'s single-step model is right,
  * and it fires in tests rather than in production.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MONEY
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Every wire level is read through `readDecimal` before it reaches the book, so
  * a venue that starts emitting JSON numbers is refused at the boundary rather
@@ -91,46 +81,20 @@ import {
  */
 
 export type DesyncReason =
-  /** A delta started beyond `sequence + 1`. Updates were lost. */
   | 'gap'
-  /** `applyDelta` refused a delta this file believed contiguous. A translation bug. */
   | 'internal-inconsistency'
-  /**
-   * Best bid landed at or above best ask. Impossible on one venue, so our copy
-   * is wrong — usually a missed removal. Catches what sequence numbers cannot:
-   * a venue whose own numbering is correct and whose payload is not.
-   */
   | 'crossed';
 
 export type TrackerOutcome =
-  /** Applied and contiguous. The book is servable. */
   | { readonly kind: 'applied'; readonly state: 'live'; readonly sequence: number }
-  /** Held until a snapshot lands. Not an error — this is the join working. */
   | { readonly kind: 'buffered'; readonly state: BookSyncState; readonly buffered: number }
-  /** Already contained in the book. Normal on a reconnect; NOT a gap. */
   | { readonly kind: 'ignored'; readonly reason: 'already-applied' | 'wrong-market'; readonly state: BookSyncState }
-  /**
-   * The snapshot is older than the deltas already buffered. Fetch a newer one;
-   * do NOT go live. See "the join" above.
-   */
   | { readonly kind: 'snapshot-stale'; readonly state: BookSyncState; readonly detail: string }
-  /** The book must not be served until a fresh snapshot lands. */
   | { readonly kind: 'desynced'; readonly state: 'desynced'; readonly reason: DesyncReason; readonly detail: string }
-  /** The venue declares itself unsequenced; a delta from it cannot be gap-checked. */
   | { readonly kind: 'refused'; readonly detail: string; readonly state: BookSyncState };
 
 export interface TrackerOptions {
-  /**
-   * How many deltas may be held while waiting for a snapshot.
-   *
-   * Bounded because an unbounded buffer is a memory leak with a market-shaped
-   * trigger: the busiest moment is exactly when the snapshot fetch is slowest.
-   * On overflow the OLDEST is dropped, which is safe only because the join
-   * condition still runs afterwards — a dropped-but-needed delta shows up as a
-   * `snapshot-stale`, never as a silently-joined book.
-   */
   readonly maxBufferedDeltas?: number;
-  /** Treat a crossed book as a desync. On by default; see `DesyncReason`. */
   readonly rejectCrossedBook?: boolean;
 }
 
@@ -155,14 +119,6 @@ export class SequencedBookTracker {
   #droppedFromBuffer = 0;
   #lastDesync: DesyncEvent | null = null;
   #observedAt: Date | null = null;
-  /**
-   * False for a venue that publishes no update numbering (an AMM read at a block
-   * height, an OTC desk quoting on request). Its book is servable but CANNOT be
-   * gap-checked, and a consumer that requires gap detection filters on this.
-   * Synthesising a counter of our own would be the worst option available — it
-   * would let a consumer believe it could detect a gap on a feed that gives it
-   * no way to.
-   */
   #gapDetectable = true;
 
   constructor(venueId: string, symbol: string, options: TrackerOptions = {}) {
@@ -175,22 +131,18 @@ export class SequencedBookTracker {
     return this.#state;
   }
 
-  /** True while `state` is `live`. The one question a consumer should ask. */
   get servable(): boolean {
     return this.#state === 'live';
   }
 
-  /** False on an unsequenced venue. See `#gapDetectable`. */
   get gapDetectable(): boolean {
     return this.#gapDetectable;
   }
 
-  /** `-1` until a snapshot lands. Not `0` — zero is a real first sequence. */
   get sequence(): number {
     return this.#book?.sequence ?? -1;
   }
 
-  /** How many times this tracker has had to rebuild from a snapshot after a gap. */
   get resyncCount(): number {
     return this.#resyncs;
   }
@@ -199,7 +151,6 @@ export class SequencedBookTracker {
     return this.#buffer.length;
   }
 
-  /** Deltas discarded to keep the buffer bounded. Non-zero means a slow snapshot fetch. */
   get droppedFromBuffer(): number {
     return this.#droppedFromBuffer;
   }
@@ -208,34 +159,23 @@ export class SequencedBookTracker {
     return this.#lastDesync;
   }
 
-  /** When the last accepted message was observed by THIS process. Our clock, not theirs. */
   get observedAt(): Date | null {
     return this.#observedAt;
   }
 
-  /** True while a fresh snapshot is required — at startup and after a gap alike. */
   needsSnapshot(): boolean {
     return this.#state !== 'live';
   }
 
-  /**
-   * The book, or `null`.
-   *
-   * `null` whenever the book is not proven current. This is the property the
-   * whole file exists for; a caller cannot opt out of it, because there is no
-   * other accessor.
-   */
   book(): DepthBook | null {
     return this.#state === 'live' ? this.#book : null;
   }
 
-  /** Top of book, or `null` when the book is not servable. */
   top(): BookTop | null {
     const book = this.book();
     return book ? topOfBook(this.levels('bids'), this.levels('asks')) : null;
   }
 
-  /** Sorted levels away from the spread. `[]` when the book is not servable. */
   levels(side: 'bids' | 'asks'): PriceLevel[] {
     const book = this.book();
     if (!book) return [];
@@ -247,15 +187,6 @@ export class SequencedBookTracker {
     return out;
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Seed or re-seed from a full book.
-   *
-   * Answers `snapshot-stale` when the snapshot is older than the deltas already
-   * buffered. A caller MUST loop on that rather than going live — that is the
-   * join, and it is the one failure a gap detector cannot catch afterwards.
-   */
   onSnapshot(snapshot: VenueBookSnapshot): TrackerOutcome {
     if (snapshot.venueId !== this.venueId || snapshot.symbol !== this.symbol) {
       return { kind: 'ignored', reason: 'wrong-market', state: this.#state };
@@ -264,8 +195,6 @@ export class SequencedBookTracker {
     this.#observedAt = snapshot.observedAt;
 
     if (!snapshot.sequenced) {
-      // Unsequenced venue: each snapshot replaces the book wholesale. Servable,
-      // but `gapDetectable` is false and stays false — the honest statement.
       this.#gapDetectable = false;
       this.#buffer = [];
       this.#book = this.#bookFrom(snapshot);
@@ -276,13 +205,10 @@ export class SequencedBookTracker {
     this.#gapDetectable = true;
     const seeded = this.#bookFrom(snapshot);
 
-    // Anything the snapshot already contains is not a gap and not needed.
     const pending = this.#buffer.filter((delta) => delta.sequence.lastSequence > snapshot.sequence);
     const first = pending[0];
 
     if (first && first.sequence.firstSequence > snapshot.sequence + 1) {
-      // The snapshot predates buffered updates. Going live here would join a
-      // book to a stream across a hole that nothing downstream could ever see.
       return {
         kind: 'snapshot-stale',
         state: this.#state,
@@ -292,8 +218,6 @@ export class SequencedBookTracker {
       };
     }
 
-    // While the tracker is live the buffer is empty, so the check above never
-    // sees the book already held. Equal sequence is a re-seed, not a rewind.
     const held = this.#book?.sequence ?? -1;
     if (snapshot.sequence < held) {
       return {
@@ -307,10 +231,6 @@ export class SequencedBookTracker {
     this.#state = 'live';
     this.#buffer = [];
 
-    // Drain what was held during the fetch, through the ordinary path so the
-    // contiguity rules are applied exactly once, in one place. The tail of
-    // `pending` already arrived: a desync or a throw must not discard it, and
-    // a throw must not leave this tracker servable on a drain that did not finish.
     const keepPendingFrom = (from: number): void => {
       for (const later of pending.slice(from)) this.#bufferDelta(later);
     };
@@ -327,7 +247,6 @@ export class SequencedBookTracker {
         throw error;
       }
       if (outcome.kind === 'desynced') {
-        // `#desync` kept only the delta that failed. Append every later one.
         keepPendingFrom(index + 1);
         return outcome;
       }
@@ -336,13 +255,6 @@ export class SequencedBookTracker {
     return { kind: 'applied', state: 'live', sequence: this.sequence };
   }
 
-  /**
-   * Apply one incremental update, or refuse it and say why.
-   *
-   * A result rather than a throw: a gap is an expected condition on a lossy
-   * transport, not an exception. A caller that must handle it is more likely to
-   * than one that may catch it.
-   */
   onDelta(delta: VenueBookDelta): TrackerOutcome {
     if (delta.venueId !== this.venueId || delta.symbol !== this.symbol) {
       return { kind: 'ignored', reason: 'wrong-market', state: this.#state };
@@ -368,8 +280,6 @@ export class SequencedBookTracker {
     const { firstSequence, lastSequence } = delta.sequence;
     const current = this.#book.sequence;
 
-    // Re-delivery is normal on a reconnect. Calling it a gap would send the
-    // tracker into a resnapshot loop against a perfectly healthy venue.
     if (lastSequence <= current) {
       return { kind: 'ignored', reason: 'already-applied', state: 'live' };
     }
@@ -378,8 +288,6 @@ export class SequencedBookTracker {
       return this.#desync('gap', `expected the next update at ${current + 1}, got a batch starting at ${firstSequence}`, delta);
     }
 
-    // Contiguous or overlapping. Translate the venue's range into the
-    // single-step model `market-data` verifies, and let it check us again.
     const applied = applyDelta(this.#book, {
       type: 'delta',
       marketId: this.#book.marketId,
@@ -415,16 +323,6 @@ export class SequencedBookTracker {
     return { kind: 'applied', state: 'live', sequence: this.#book.sequence };
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Best price on one side, in a single pass.
-   *
-   * Deliberately not `levels()` + `topOfBook`: the crossed check runs on EVERY
-   * delta, and sorting a thousand-level book a hundred times a second to read
-   * two numbers off the front is the kind of cost that gets a safety check
-   * switched off later. One pass, no allocation, no sort.
-   */
   #best(side: 'bids' | 'asks'): Amount | null {
     const book = this.#book;
     if (!book) return null;
@@ -446,15 +344,6 @@ export class SequencedBookTracker {
     });
   }
 
-  /**
-   * Validate and canonicalise wire levels.
-   *
-   * `readDecimal` refuses a JSON number here rather than downstream, and
-   * `formatAmount` makes the price key canonical so `"30000"` and `"30000.0"`
-   * cannot become two levels at one price. Quantity `'0'` is preserved: in a
-   * delta it is the ONLY encoding of removal, and dropping it would leave
-   * phantom liquidity behind.
-   */
   #wire(levels: readonly (readonly [string, string])[], side: 'bids' | 'asks'): WireLevel[] {
     return levels.map(([price, quantity]) => {
       const parsedPrice = readDecimal(price, this.venueId, `${side}.price`);
@@ -478,8 +367,6 @@ export class SequencedBookTracker {
     this.#state = 'desynced';
     this.#resyncs += 1;
     this.#lastDesync = { reason, detail, at: delta.observedAt, sequence: this.sequence };
-    // The book is withheld from here on, but the stream keeps arriving. Buffer
-    // it so the fresh snapshot can join without a second round trip.
     this.#buffer = [];
     this.#bufferDelta(delta);
     return { kind: 'desynced', state: 'desynced', reason, detail };

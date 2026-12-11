@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Issue 10314: a signed-in person on help, status, notices, fees or the developer pages saw the signed-out website header
-// ("Open your account") instead of the app header.
 const state = vi.hoisted(() => ({ signedIn: true }));
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
@@ -65,7 +63,6 @@ async function open(path: string) {
   });
 }
 
-// Every public room the 2026-11-23 beta sweep found, and the two the issue's done-line names.
 const INFORMATION = [
   '/help',
   '/help/mule-policy',
@@ -94,6 +91,15 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     });
   }
 
+  for (const path of INFORMATION) {
+    it(`${path} renders in the app's main with no older wrapper (#13990)`, async () => {
+      await open(path);
+      const main = host.querySelector('main');
+      expect(main?.querySelector('.public-shell')).not.toBeNull();
+      expect(main?.querySelector('.legacy-room, .if-business')).toBeNull();
+    });
+  }
+
   it('keeps the website frame on a sign-in step', async () => {
     await open('/login');
     expect(host.querySelector('.public-header')).not.toBeNull();
@@ -106,7 +112,20 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     expect(host.querySelector('.if-app')).toBeNull();
     const menu = host.querySelector('.public-header details.public-menu');
     expect(menu?.querySelector('summary')?.textContent).toBe('Menu');
-    expect([...(menu?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/exchange', '/help', '/about-us']);
+    expect([...(menu?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/trade', '/fees', '/help']);
+    expect(host.querySelectorAll('main')).toHaveLength(1);
+  });
+});
+
+describe('the public Security page', () => {
+  it('opens /security as its own room for a signed-out visitor, not as an unpublished address', async () => {
+    state.signedIn = false;
+    await open('/security');
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('[data-room="security"]')).not.toBeNull());
+    });
+    expect(host.textContent).toContain('Security');
+    expect(host.textContent).not.toContain('Page unavailable');
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 });

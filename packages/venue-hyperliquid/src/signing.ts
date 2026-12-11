@@ -2,7 +2,7 @@ import { concat, encodeAbiParameters, hashTypedData, keccak256, recoverAddress, 
 import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
 
 /**
- * Hyperliquid's two signing schemes, TESTNET ONLY.
+ * External: Hyperliquid's two signing schemes, TESTNET ONLY.
  *
  * 1. L1 actions (order, cancelByCloid, updateLeverage): the "phantom agent".
  *    `connectionId = keccak256(msgpack(action) ‖ nonce:u64be ‖ vaultFlag
@@ -10,7 +10,8 @@ import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
  *    EIP-712 `Agent { source, connectionId }` in the `Exchange` domain
  *    (chain id 1337). `source` is "b" on testnet ("a" is mainnet and is refused
  *    here).
- * 2. User-signed actions (withdraw3, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee): EIP-712
+ * 2. User-signed actions (withdraw3, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee,
+ *    userSetAbstraction): EIP-712
  *    `HyperliquidTransaction:<Name>` in the `HyperliquidSignTransaction`
  *    domain, whose chain id is `signatureChainId`; the message carries
  *    `hyperliquidChain: "Testnet"` ("Mainnet" is refused here).
@@ -22,16 +23,10 @@ import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
 export const HL_TESTNET_API_URL = 'https://api.hyperliquid-testnet.xyz';
 export const HL_TESTNET_SOURCE = 'b';
 export const HL_TESTNET_CHAIN = 'Testnet';
-/**
- * The chain id the SDK's examples and vectors sign user-signed actions under (Arbitrum Sepolia, 421614), kept by the
- * standalone builders here, whose key-held signers sign any chain. The venue adapter signs under the wallet's own chain
- * instead (`walletChainId`): a wallet refuses a domain off its active chain.
- */
 export const HL_SIGNATURE_CHAIN_ID = '0x66eee';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as const;
 
-/** Raised when anything would point a signature or a request at mainnet. This piece is testnet only. */
 export class HyperliquidNetworkRefusedError extends Error {
   readonly code = 'mainnet_refused' as const;
   constructor(detail: string) {
@@ -40,7 +35,6 @@ export class HyperliquidNetworkRefusedError extends Error {
   }
 }
 
-/** Refuse any base URL but the testnet's. Trailing slashes are tolerated; nothing else is. */
 export function assertTestnetUrl(baseUrl: string): string {
   const trimmed = baseUrl.replace(/\/+$/, '');
   if (trimmed !== HL_TESTNET_API_URL) throw new HyperliquidNetworkRefusedError(`base URL ${baseUrl} is not ${HL_TESTNET_API_URL}`);
@@ -61,7 +55,6 @@ function u64(value: bigint): Hex {
   return toHex(value, { size: 8 });
 }
 
-/** The SDK's `action_hash`: the L1 action's connection id. */
 export function actionHash(action: MsgpackValue, vaultAddress: string | null, nonce: bigint, expiresAfter: bigint | null = null): Hex {
   const parts: Hex[] = [toHex(encodeMsgpack(action)), u64(nonce)];
   if (vaultAddress === null) parts.push('0x00');
@@ -85,7 +78,6 @@ export interface L1TypedData {
   readonly message: { readonly source: string; readonly connectionId: Hex };
 }
 
-/** What the wallet signs for an L1 action on testnet. */
 export function l1TypedData(connectionId: Hex, source: string = HL_TESTNET_SOURCE): L1TypedData {
   if (source !== HL_TESTNET_SOURCE) throw new HyperliquidNetworkRefusedError(`phantom agent source "${source}" is not the testnet's "b"`);
   return { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source, connectionId } };
@@ -106,10 +98,6 @@ export const USER_SIGNED_TYPES = {
     { name: 'amount', type: 'string' },
     { name: 'time', type: 'uint64' },
   ],
-  /**
-   * The SDK's `SPOT_TRANSFER_SIGN_TYPES` (`hyperliquid/utils/signing.py`). No vector for it in the SDK's tests at the
-   * pinned commit: `signing.test.ts` proves its digest against an independent EIP-712 encoding instead.
-   */
   'HyperliquidTransaction:SpotSend': [
     { name: 'hyperliquidChain', type: 'string' },
     { name: 'destination', type: 'string' },
@@ -117,7 +105,6 @@ export const USER_SIGNED_TYPES = {
     { name: 'amount', type: 'string' },
     { name: 'time', type: 'uint64' },
   ],
-  /** The SDK's `SEND_ASSET_SIGN_TYPES`. No vector at the pinned commit either; proven as SpotSend is. */
   'HyperliquidTransaction:SendAsset': [
     { name: 'hyperliquidChain', type: 'string' },
     { name: 'destination', type: 'string' },
@@ -128,10 +115,6 @@ export const USER_SIGNED_TYPES = {
     { name: 'fromSubAccount', type: 'string' },
     { name: 'nonce', type: 'uint64' },
   ],
-  /**
-   * The SDK's `USD_CLASS_TRANSFER_SIGN_TYPES` (`hyperliquid/utils/signing.py`). The SDK's tests at the pinned commit
-   * hold no vector for it, so `signing.test.ts` proves its digest against an independent EIP-712 encoding instead.
-   */
   'HyperliquidTransaction:UsdClassTransfer': [
     { name: 'hyperliquidChain', type: 'string' },
     { name: 'amount', type: 'string' },
@@ -150,6 +133,12 @@ export const USER_SIGNED_TYPES = {
     { name: 'builder', type: 'address' },
     { name: 'nonce', type: 'uint64' },
   ],
+  'HyperliquidTransaction:UserSetAbstraction': [
+    { name: 'hyperliquidChain', type: 'string' },
+    { name: 'user', type: 'address' },
+    { name: 'abstraction', type: 'string' },
+    { name: 'nonce', type: 'uint64' },
+  ],
 } as const satisfies Record<string, readonly Eip712Field[]>;
 
 export type UserSignedPrimaryType = keyof typeof USER_SIGNED_TYPES;
@@ -163,11 +152,9 @@ export interface UserSignedTypedData {
   };
   readonly types: { readonly [primaryType: string]: readonly Eip712Field[] };
   readonly primaryType: string;
-  /** Typed fields only; `uint64` fields as bigint, `bool` fields as boolean. */
   readonly message: Readonly<Record<string, string | bigint | boolean>>;
 }
 
-/** The SDK's `user_signed_payload`. `message` must carry `hyperliquidChain`, which must be "Testnet". */
 export function userSignedTypedData(
   primaryType: string,
   types: readonly Eip712Field[],
@@ -196,10 +183,6 @@ export function userSignedTypedData(
 
 export type HlTypedData = L1TypedData | UserSignedTypedData;
 
-/**
- * The SDK's `usd_transfer`: move perpetual-account USDC to another address on the TESTNET. `amount` is the
- * venue's decimal string; `time` is the nonce. Returns the wire action and what the wallet signs.
- */
 export function usdSendAction(
   destination: string,
   amount: string,
@@ -224,12 +207,6 @@ export function usdSendAction(
   return { action, typedData };
 }
 
-/**
- * The SDK's `usd_class_transfer`: move USDC between this account's spot and perpetual balances on the TESTNET
- * (`toPerp: true` is spot to perp). `amount` is the venue's decimal string; `nonce` is the action's nonce. Returns the
- * wire action and what the wallet signs. The SDK appends " subaccount:<address>" to the amount for a vault; that form
- * is not offered here.
- */
 export function usdClassTransferAction(
   amount: string,
   toPerp: boolean,
@@ -256,10 +233,6 @@ function positiveDecimal(label: string, amount: string): void {
   if (!/^\d+(\.\d+)?$/.test(amount) || /^0+(\.0+)?$/.test(amount)) throw new Error(`${label}: ${amount} is not a positive decimal`);
 }
 
-/**
- * The SDK's `withdraw_from_bridge`: withdraw perpetual-account USDC to `destination` on the TESTNET. `amount` is the
- * venue's decimal string; `time` is the nonce. Returns the wire action and what the wallet signs.
- */
 export function withdraw3Action(
   destination: string,
   amount: string,
@@ -284,10 +257,6 @@ export function withdraw3Action(
   return { action, typedData };
 }
 
-/**
- * The SDK's `spot_transfer`: send a spot token to another address on the TESTNET. `token` is the venue's
- * `<name>:<tokenId>` (the SDK's example: "PURR:0xc4bf…"); `amount` is a decimal string; `time` is the nonce.
- */
 export function spotSendAction(
   destination: string,
   token: string,
@@ -318,16 +287,13 @@ export function spotSendAction(
 
 export interface SendAssetFields {
   readonly destination: string;
-  /** "" for the default perp dex, "spot" for spot (the SDK's words). */
   readonly sourceDex: string;
   readonly destinationDex: string;
   readonly token: string;
   readonly amount: string;
-  /** "" from the main account, else the sub-account's address. */
   readonly fromSubAccount: string;
 }
 
-/** The SDK's `send_asset`: move a token between dexes and to another address on the TESTNET. `nonce` is the nonce. */
 export function sendAssetAction(
   fields: SendAssetFields,
   nonce: bigint,
@@ -358,6 +324,39 @@ export function sendAssetAction(
   return { action, typedData };
 }
 
+export type HlAbstraction = 'disabled' | 'unifiedAccount' | 'portfolioMargin';
+export const HL_ABSTRACTIONS: readonly HlAbstraction[] = ['disabled', 'unifiedAccount', 'portfolioMargin'];
+
+export function userSetAbstractionAction({
+  user,
+  abstraction,
+  nonce,
+  signatureChainId = HL_SIGNATURE_CHAIN_ID,
+}: {
+  readonly user: string;
+  readonly abstraction: HlAbstraction;
+  readonly nonce: bigint;
+  readonly signatureChainId?: string;
+}): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
+  const who = addressBytes(user);
+  if (!HL_ABSTRACTIONS.includes(abstraction)) throw new Error(`userSetAbstraction: ${String(abstraction)} is not a mode the venue sets`);
+  const typedData = userSignedTypedData(
+    'HyperliquidTransaction:UserSetAbstraction',
+    USER_SIGNED_TYPES['HyperliquidTransaction:UserSetAbstraction'],
+    { hyperliquidChain: HL_TESTNET_CHAIN, user: who, abstraction, nonce },
+    signatureChainId,
+  );
+  const action: Record<string, MsgpackValue> = {
+    type: 'userSetAbstraction',
+    signatureChainId,
+    hyperliquidChain: HL_TESTNET_CHAIN,
+    user: who,
+    abstraction,
+    nonce: Number(nonce),
+  };
+  return { action, typedData };
+}
+
 const EIP712_DOMAIN_TYPE = 'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)';
 
 function encodeField(type: string, value: string | bigint | number | boolean): { type: string; value: unknown } {
@@ -380,7 +379,7 @@ function encodeField(type: string, value: string | bigint | number | boolean): {
 }
 
 /**
- * EIP-712 digest for a flat struct, written out: `keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message))`.
+ * External: EIP-712 digest for a flat struct, written out: `keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message))`.
  * viem refuses a struct name with a colon (`HyperliquidTransaction:Withdraw`), which the venue and every wallet
  * accept, so user-signed actions are hashed here. Checked against the SDK vectors and against viem on the L1 struct.
  */
@@ -425,7 +424,6 @@ export function typedDataDigest(typed: HlTypedData): Hex {
   return flatTypedDataDigest(user.domain, user.primaryType, fields, user.message);
 }
 
-/** The address that made `signature` over `typed`, lowercase; `null` when the bytes don't recover. */
 export async function recoverTypedDataSigner(typed: HlTypedData, signature: string): Promise<string | null> {
   try {
     if (typed.primaryType === 'Agent') {
@@ -437,7 +435,7 @@ export async function recoverTypedDataSigner(typed: HlTypedData, signature: stri
   }
 }
 
-/** Hyperliquid's wire signature: `{ r, s, v }` from a 65-byte hex signature. */
+/** External: Hyperliquid's wire signature: `{ r, s, v }` from a 65-byte hex signature. */
 export function splitSignature(signature: string): { r: Hex; s: Hex; v: number } {
   if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) throw new Error('a signature must be 65 bytes of hex');
   const r = `0x${signature.slice(2, 66)}` as Hex;

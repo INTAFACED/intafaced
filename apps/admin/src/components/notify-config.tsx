@@ -5,16 +5,6 @@ import type { ChannelSetting, Effective, NotifyConfigView, TemplateRow } from '@
 import { shortId } from '@/lib/desk/desk-model';
 import './desk.css';
 
-/**
- * NOTIFY CHANNELS AND TEMPLATES — read-only.
- *
- * Whether each out-of-app channel has credentials (never the credentials), the owner's on/off switch and the adapter
- * name; and the newest saved version of each identity message template with the fields it may use. A channel with no
- * credentials reads "unconfigured": a switch cannot make it send. A template with no saved version sends nothing.
- * Changing either needs a second person's approval; this console does not carry that request for these settings, and
- * the page says so instead of showing a button that cannot work.
- */
-
 const TONE: Record<Effective, 'live' | 'warn' | 'neutral'> = { sending: 'live', disabled: 'warn', unconfigured: 'neutral' };
 const WORDS: Record<Effective, string> = { sending: 'Sending', disabled: 'Switched off', unconfigured: 'Unconfigured' };
 
@@ -28,7 +18,7 @@ function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { k
   );
 }
 
-export function ChannelSettingsTable({ rows }: { rows: readonly ChannelSetting[] }) {
+function ChannelSettingsTable({ rows }: { rows: readonly ChannelSetting[] }) {
   if (rows.length === 0) return <p className="dk-muted">svc-notify listed no out-of-app channels.</p>;
   return (
     <div className="dk-table-wrap" role="region" aria-label="Channel settings" tabIndex={0}>
@@ -65,7 +55,7 @@ export function ChannelSettingsTable({ rows }: { rows: readonly ChannelSetting[]
   );
 }
 
-export function TemplateTable({ rows }: { rows: readonly TemplateRow[] }) {
+function TemplateTable({ rows }: { rows: readonly TemplateRow[] }) {
   if (rows.length === 0) return <p className="dk-muted">svc-notify listed no templates.</p>;
   return (
     <div className="dk-table-wrap" role="region" aria-label="Message templates" tabIndex={0}>

@@ -43,7 +43,6 @@ use svc_matching::journal::replay::MemorySnapshotSink;
 
 const SECRET: &str = "matching-liquidity-doors-secret-at-least-32";
 const MARKET: &str = "BTC-USDT";
-/// 2026-11-19T00:00:00.000Z.
 const NOW_SECONDS: i64 = 1_795_046_400;
 const IN_FLIGHT_UNKNOWN: &str = "in_flight_unknown";
 const QUOTE_PAIR_REJECTED: &str = "quote_pair_rejected";
@@ -56,13 +55,10 @@ fn now_ms() -> i64 {
     NOW_SECONDS * 1000
 }
 
-// ── the proof ───────────────────────────────────────────────────────────
-
 fn strs(list: &[&str]) -> Json {
     Json::Array(list.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)` for an OPEN market, `checkedAt` its `observedAt`.
 fn proof(market: &str, observed_at: &str, allowed: &[&str], action: &str) -> Json {
     let snapshot = Json::obj([
         ("marketId", Json::str(market)),
@@ -97,15 +93,10 @@ fn proof(market: &str, observed_at: &str, allowed: &[&str], action: &str) -> Jso
     ])
 }
 
-/// The iceberg, peg, AON and auction files' `proofFor()`.
 fn place_proof(observed_at: &str) -> Json {
     proof(MARKET, observed_at, &["PLACE", "PLACE_POST_ONLY"], "PLACE")
 }
 
-// ── bodies ──────────────────────────────────────────────────────────────
-
-/// `{ ...base, ...over }` as `JSON.stringify` writes it: an override keeps its key's place, a new key goes last, and
-/// `None` is `undefined` (the key is dropped).
 fn merged(base: Json, over: Vec<(&str, Option<Json>)>) -> Json {
     let Json::Object(mut fields) = base else {
         panic!("a body is an object")
@@ -135,8 +126,6 @@ fn no() -> Option<Json> {
     Some(Json::Bool(false))
 }
 
-// ── the door ────────────────────────────────────────────────────────────
-
 fn engine_on(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal,
@@ -150,7 +139,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn door_over(engine: MatchingEngine) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -169,18 +157,15 @@ fn door_over(engine: MatchingEngine) -> MatchingDoor {
     .unwrap()
 }
 
-/// `mount()`: an engine over a journal in memory.
 fn mount() -> MatchingDoor {
     door_over(engine_on(Box::new(MemoryJournal::new())))
 }
 
-/// One answer: its status and its body read as JSON.
 struct Res {
     status: u16,
     body: Json,
 }
 
-/// `app.inject`, signed as svc-trade over the exact payload when `signed`.
 fn send(door: &MatchingDoor, method: &str, url: &str, body: Option<&Json>, signed: bool) -> Res {
     let payload = body.map(Json::compact).unwrap_or_default();
     let mut headers = if signed {
@@ -215,7 +200,6 @@ fn post_order(door: &MatchingDoor, body: &Json) -> Res {
     )
 }
 
-/// The value at a dotted path (`fills.0.qty`), or none when any step is missing.
 fn at<'a>(j: &'a Json, path: &str) -> Option<&'a Json> {
     path.split('.').try_fold(j, |cur, step| match cur {
         Json::Array(items) => step.parse::<usize>().ok().and_then(|i| items.get(i)),
@@ -248,7 +232,6 @@ fn is_null(j: &Json, path: &str) -> bool {
     matches!(at(j, path), Some(Json::Null))
 }
 
-/// `engine.book(MARKET).toState()`: the book, or an empty one.
 fn book_state(door: &MatchingDoor) -> Json {
     door.engine().existing_book(MARKET).map_or_else(
         || {
@@ -261,7 +244,6 @@ fn book_state(door: &MatchingDoor) -> Json {
     )
 }
 
-/// `engine.depth(MARKET, 50)?.asks ?? []`, as decimal strings.
 fn depth_asks(door: &MatchingDoor) -> Vec<(String, String)> {
     door.engine()
         .depth(MARKET, 50)
@@ -277,8 +259,6 @@ fn depth_asks(door: &MatchingDoor) -> Vec<(String, String)> {
 fn pair(p: &str, q: &str) -> (String, String) {
     (p.to_owned(), q.to_owned())
 }
-
-// ── iceberg.router.test.ts ──────────────────────────────────────────────
 
 fn iceberg_body(over: Vec<(&str, Option<Json>)>) -> Json {
     merged(
@@ -371,8 +351,6 @@ fn iceberg_display_not_smaller_than_total_refuses() {
         "iceberg_display_not_smaller"
     );
 }
-
-// ── peg.router.test.ts ──────────────────────────────────────────────────
 
 fn buy_body(observed_at: &str, over: Vec<(&str, Option<Json>)>) -> Json {
     merged(
@@ -491,8 +469,6 @@ fn peg_relative_true_without_offset_refuses() {
     assert_eq!(text_at(&res.body, "rejected.code"), "missing_offset");
 }
 
-// ── aon.router.test.ts ──────────────────────────────────────────────────
-
 fn aon_body(over: Vec<(&str, Option<Json>)>) -> Json {
     merged(
         Json::obj([
@@ -573,8 +549,6 @@ fn aon_iceberg_plus_aon_refuses_no_invented_fill() {
     assert!(list_at(&book_state(&door), "asks").is_empty());
 }
 
-// ── auction.router.test.ts ──────────────────────────────────────────────
-
 fn auction_body(over: Vec<(&str, Option<Json>)>) -> Json {
     buy_body(PEG_AT, over)
 }
@@ -625,14 +599,11 @@ fn auction_auction_false_benchmark_false_is_a_normal_order() {
     assert_eq!(text_at(&res.body, "fills.0.qty"), "2");
 }
 
-// ── ifm.router.test.ts ──────────────────────────────────────────────────
-
 const REST: &str = "11111111-1111-4111-8111-111111111111";
 const ASK: &str = "33333333-3333-4333-8333-333333333333";
 const TAKE: &str = "22222222-2222-4222-8222-222222222222";
 const IFM_AT: &str = "2026-09-03T16:00:00.000Z";
 
-/// `CrashAfterInFlight`: the `in_flight` record is durable, then the journal refuses the record of kind `boom_on`.
 struct Crash {
     inner: FileJournal,
     boom_on: &'static str,
@@ -645,7 +616,7 @@ impl EngineJournal for Crash {
         }
         self.inner.append(command)
     }
-    fn read(&self) -> &[JournalRecord] {
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
         self.inner.read()
     }
     fn len(&self) -> usize {
@@ -716,7 +687,6 @@ fn get_orders(door: &MatchingDoor) -> Res {
     )
 }
 
-/// `crashHttp`: the crashed call answers 500 or more.
 fn crash_http(res: &Res) {
     assert!(
         res.status >= 500,
@@ -740,19 +710,16 @@ fn kind_of(row: &Json) -> String {
     text_at(row, "kind")
 }
 
-/// `persistInFlight(record)`: `record.inFlight === true`.
 fn persist_in_flight(row: &Json) -> bool {
     matches!(row.get("inFlight"), Some(Json::Bool(true)))
 }
 
-/// A cold start over the journal at `path`, opened again.
 fn recovered(path: &Path) -> MatchingEngine {
     let mut engine = engine_on(Box::new(FileJournal::open(path).unwrap()));
     engine.recover().unwrap();
     engine
 }
 
-/// `replay(records)`: a cold start over a copy of the same records.
 fn replay(records: &[JournalRecord]) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     for r in records {
@@ -767,6 +734,7 @@ fn has_kind(engine: &MatchingEngine, kind: &str) -> bool {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .any(|r| r.kind() == Some(kind))
 }
@@ -796,12 +764,11 @@ fn ifm_http_cancel_crash_after_in_flight_journal_refuses_further_mutation_and_do
         crash_http(&del(&live, REST));
     }
 
-    // `recovered.recover()` appends nothing: the length before is the journal as opened.
     let length_before = FileJournal::open(&path).unwrap().len();
     let engine = recovered(&path);
     assert_eq!(engine.journal().len(), length_before);
     assert!(!has_kind(&engine, "cancel"));
-    let records: Vec<JournalRecord> = engine.journal().read().to_vec();
+    let records: Vec<JournalRecord> = engine.journal().read().unwrap().to_vec();
 
     let door = door_over(engine);
 
@@ -993,8 +960,6 @@ fn ifm_http_amend_crash_window_does_not_emit_a_duplicate_fill() {
     assert!(!on_disk.iter().any(|row| kind_of(row) == "cancel"));
 }
 
-// ── mass-quote.router.test.ts ───────────────────────────────────────────
-
 const SET: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BID: &str = "11111111-1111-4111-8111-111111111111";
 const Q_ASK: &str = "22222222-2222-4222-8222-222222222222";
@@ -1054,6 +1019,7 @@ fn journal_proofs(door: &MatchingDoor) -> Vec<Json> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("submit"))
         .map(|r| {
@@ -1065,7 +1031,7 @@ fn journal_proofs(door: &MatchingDoor) -> Vec<Json> {
 }
 
 fn journal_len(door: &MatchingDoor) -> usize {
-    door.engine().journal().read().len()
+    door.engine().journal().read().unwrap().len()
 }
 
 fn invented_zero(body: &Json) -> bool {

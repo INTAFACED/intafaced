@@ -1,13 +1,3 @@
-/**
- * Done-bar — trade.copy auto-mirror place (follower placeOrder wire).
- *
- * Breaks caught:
- *   · flag off still refuse-closed (never silent success);
- *   · blank §8 copy env refuses (never invents leader_share_bps);
- *   · wired port places once at plan qty/price — never a fabricated mid;
- *   · redelivery of the same fillId does not place a second order;
- *   · placeMirror without a prior plan is not a fake success.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
@@ -25,7 +15,7 @@ const SECRET = 'copy-auto-mirror-place-done-bar-secret-32b';
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
 const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
 

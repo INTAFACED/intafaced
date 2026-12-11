@@ -1,5 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { EDGE, ORIGIN, api, journeyState, signOutBrowser } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
@@ -37,6 +38,13 @@ async function completions(who) {
   return res.body.result.data.items;
 }
 
+/** The learner's own courses as My learning reads them: each with its items and how many are completed. */
+async function myCourses(who) {
+  const res = await (await api(who)).get('/api/academy/trpc/myLearning');
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  return res.body.result.data;
+}
+
 /** The learner's own outline beside an item, as the reader reads it: each item's state, rule and whether it is met. */
 async function outlineRows(who, itemSlug) {
   const res = await (await api(who)).get(`/api/academy/trpc/courseOutline?input=${encodeURIComponent(JSON.stringify({ itemSlug }))}`);
@@ -44,19 +52,9 @@ async function outlineRows(who, itemSlug) {
   return res.body.result.data.items;
 }
 
-/** Staff act through Academy's admin door with the stack's TEST founder session, the same door the ops desk uses. */
-let staffDoor;
-async function staff(procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const founders = await gates.approverSessions(ctx);
-    return { ctx, token: await founders.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge.mutate('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const asStaff = academyStaff();
+const staff = (procedure, input) => asStaff('mutate', procedure, input);
 const setPrerequisites = (itemSlug, prerequisites) => staff('admin.setItemPrerequisites', { itemSlug, prerequisites });
 
 /** A TEST quiz staff publish on one item for steps #6 and #7, and take down at the end. */
@@ -117,10 +115,12 @@ test(`${J} #1 Complete and continue records the completion once, pressed twice, 
   const who = await signUp(page, 'ja3');
   await verify(page, who);
   run.reset({ who, course: course.slug, items });
+  // The journey starts enrolled: Enrol now is J-academy-02's step, on a course page the beta hides, so the learner enrols
+  // through the same Academy call that button makes, and this step stays on the item pages the beta serves.
+  const enrolled = await (await api(who)).post('/api/academy/trpc/enrolCourse', { slug: course.slug, track: 'audit' });
+  expect(enrolled.status, JSON.stringify(enrolled.body).slice(0, 300)).toBe(200);
+  expect((await myCourses(who)).find((row) => row.slug === course.slug)).toMatchObject({ completed: 0, items: items.length });
   await signIn(page, who);
-  await page.goto(`/academy/learning/course/${course.slug}`);
-  await page.locator('[data-academy-enrol]').getByRole('button', { name: 'Enrol now', exact: true }).click();
-  await expect(page.getByText(/^You are enrolled on the Free track since /)).toBeVisible();
 
   const sent = [];
   page.on('request', (request) => {
@@ -172,10 +172,10 @@ test(`${J} #1 Complete and continue records the completion once, pressed twice, 
 
 test(`${J} #2 Undo drops the progress, and completing again records a new completion`, async ({ page }) => {
   const { who, course, items, firstCompletedAt } = state('who', 'course', 'items', 'firstCompletedAt');
+  // Course progress is read from Academy (My learning's own call), so the step stays on the item pages the beta serves.
+  const done = async () => (await myCourses(who)).find((row) => row.slug === course)?.completed;
+  expect(await done()).toBe(1);
   await signIn(page, who);
-  await page.goto('/academy/learning');
-  await expect(myCourse(page, course).getByText(`1 of ${items.length} items done`)).toBeVisible();
-
   await page.goto(`/academy/${items[0]}`);
   const control = completion(page, items[0]);
   await expect(control.getByText(/^Completed on /)).toBeVisible();
@@ -183,17 +183,17 @@ test(`${J} #2 Undo drops the progress, and completing again records a new comple
   await expect(control.getByText('Completion undone. Course progress no longer counts this item.')).toBeVisible();
   await expect(outline(page, course).locator(`[data-outline-item="${items[0]}"]`)).not.toHaveAttribute('data-outline-state', 'completed');
   expect((await completions(who)).filter((row) => row.itemSlug === items[0])).toHaveLength(0);
-  await page.goto('/academy/learning');
-  await expect(myCourse(page, course).getByText(`0 of ${items.length} items done`)).toBeVisible();
+  expect(await done()).toBe(0);
 
-  await page.goto(`/academy/${items[0]}`);
+  await page.reload();
+  await expect(outline(page, course).locator(`[data-outline-item="${items[0]}"]`)).not.toHaveAttribute('data-outline-state', 'completed');
   await completion(page, items[0]).getByRole('button', { name: 'Complete and continue', exact: true }).click();
   await expect(page).toHaveURL(`/academy/${items[1]}`);
   const again = (await completions(who)).filter((row) => row.itemSlug === items[0]);
   expect(again).toHaveLength(1);
   expect(Date.parse(again[0].completedAt)).toBeGreaterThan(Date.parse(firstCompletedAt));
-  await page.goto('/academy/learning');
-  await expect(myCourse(page, course).getByText(`1 of ${items.length} items done`)).toBeVisible();
+  expect(await done()).toBe(1);
+  await expect(outline(page, course).locator(`[data-outline-item="${items[0]}"]`)).toHaveAttribute('data-outline-state', 'completed');
 });
 
 test(`${J} #3 an item that needs an earlier one is locked with a link to it, and its body is never sent`, async ({ page }) => {
@@ -304,8 +304,9 @@ test(`${J} #4 a video plays with our controls, captions by language with a trans
     expect(stored).toBeLessThan(4);
     expect(stored, 'the store holds the paused second').toBe(paused);
 
-    // Leave and return: playback resumes at the stored place.
-    await page.goto('/academy/learning');
+    // Leave for another item and return: playback resumes at the stored place.
+    await page.goto(`/academy/${items[0]}`);
+    await expect(completion(page, items[0])).toBeVisible();
     await page.goto(`/academy/${item}`);
     await expect(player(page).locator(`[data-video-resumed="${stored}"]`)).toBeVisible();
     expect(Math.floor(await mediaTime(page))).toBe(stored);

@@ -1,5 +1,6 @@
 import 'server-only';
 import { doorForScope } from '@intafaced/contracts';
+import type { SamePersonActionType } from '@intafaced/contracts/action-approval';
 import {
   TOKEN_GOVERNANCE_ROLES_LIST,
   TOKEN_GOVERNANCE_SET_ROLE,
@@ -13,26 +14,20 @@ import {
   type ExecuteReply,
   explainRefusal,
   failureRefusal,
-  founderCall,
   type FounderCallContext,
   founderRecordCall,
   type Part,
   partFrom,
   type RefusalView,
+  founderRecordRead,
 } from '@/lib/desk';
 import { isObj, type GovernanceSettings, type RoleRow, type SettingsMove } from './model';
-
-/**
- * Token governance (J-more-catalogue-10), read and written as the signed-in founder through svc-token `governance.*`. Each
- * write spends a two-founder identity approval bound to its exact fields; svc-token refuses one founder acting alone. This
- * console adds no authority and keeps no state.
- */
+import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
 
 const LABELS = {
   service: 'svc-token',
   forbiddenMessage: 'svc-token did not accept this founder session for governance (admin:read).',
 };
-/** svc-token's largest roles page. A full page says that more exist. */
 const PAGE = 200;
 
 export interface GovernanceRead {
@@ -59,7 +54,6 @@ export async function readGovernance(ctx: FounderCallContext): Promise<Governanc
   };
 }
 
-/** Runs an approved settings or role change once, spending the approval at svc-token. */
 export function governanceExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     const approval = { approvalId: ids.approvalId, operationId: ids.operationId };
@@ -74,8 +68,6 @@ export function governanceExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `The governance settings are stored at revision ${result.data.revision}.` };
     }
     if (request.kind === 'token.governance.role.set') {
-      // A role change needs this founder's fresh step-up for exactly this move (J-more-catalogue-10 #6). Without a code,
-      // svc-token is asked anyway and refuses identity.step_up_required, so the desk says what is missing.
       let stepUpApprovalId: string | null = null;
       if (ids.stepUpCode) {
         const stepped = await stepUpForRole(ctx, request, ids.stepUpCode);
@@ -100,37 +92,26 @@ export function governanceExecute(ctx: FounderCallContext): ExecuteFn {
   };
 }
 
-/** The scope and purpose identity binds a governance role step-up to, from its door in contracts. */
-const ROLE_DOOR = doorForScope('token.step_up.governance.setRole');
-const ROLE_STEP_UP = { scope: ROLE_DOOR?.scope ?? '', purpose: ROLE_DOOR?.purpose ?? '' };
+const ROLE_SCOPE: SamePersonActionType = 'token.step_up.governance.setRole';
+const ROLE_DOOR = doorForScope(ROLE_SCOPE);
+const ROLE_STEP_UP = { scope: ROLE_SCOPE, purpose: ROLE_DOOR?.purpose ?? '' };
 
-/**
- * Proves the signed-in founder's fresh authenticator code for exactly this role move at identity: begin binds the
- * account, role and revision to this founder and session, complete spends the code and mints a single-use approval that
- * svc-token consumes once.
- */
 async function stepUpForRole(
   ctx: FounderCallContext,
   request: Extract<DeskRequest, { kind: 'token.governance.role.set' }>,
   code: string,
 ): Promise<{ ok: true; stepUpApprovalId: string } | { ok: false; refusal: RefusalView }> {
   const fields = { userId: request.userId, role: request.role, expectedRevision: request.revision };
-  const begun = await founderCall(ctx, 'identity', 'stepUp.begin', 'POST', { ...ROLE_STEP_UP, target: request.userId, fields }, (raw) =>
+  const begun = await founderRecordRead(ctx, IDENTITY_STEP_UP_BEGIN, { ...ROLE_STEP_UP, target: request.userId, fields }, (raw) =>
     isObj(raw) && typeof raw.challengeId === 'string' && raw.totp === true ? { challengeId: raw.challengeId } : null,
   );
   if (begun.kind !== 'ok') return refusedOnly(failureRefusal('svc-identity', 'identity', begun));
-  const done = await founderCall(
-    ctx,
-    'identity',
-    'stepUp.complete',
-    'POST',
-    { challengeId: begun.data.challengeId, totpCode: code },
-    (raw) => (isObj(raw) && typeof raw.stepUpApprovalId === 'string' && raw.scope === ROLE_STEP_UP.scope ? raw.stepUpApprovalId : null),
+  const done = await founderRecordRead(ctx, IDENTITY_STEP_UP_COMPLETE, { challengeId: begun.data.challengeId, totpCode: code }, (raw) =>
+    isObj(raw) && typeof raw.stepUpApprovalId === 'string' && raw.scope === ROLE_STEP_UP.scope ? raw.stepUpApprovalId : null,
   );
   if (done.kind !== 'ok') return refusedOnly(failureRefusal('svc-identity', 'identity', done));
   return { ok: true, stepUpApprovalId: done.data };
 }
 
-/** A failed call's refusal; a reply that claims success here is the console's own fault, not a pass. */
 const refusedOnly = (reply: ExecuteReply): { ok: false; refusal: RefusalView } =>
   reply.ok ? { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) } : { ok: false, refusal: reply.refusal };

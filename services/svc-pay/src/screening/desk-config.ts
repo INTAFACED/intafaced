@@ -3,7 +3,7 @@
  * default. Blank or unset means a release is refused (`screening.release_ttl_unset`). A value that is set but is not a
  * positive whole number FAILS BOOT: a typo must not quietly turn a release into "never expires" or "refused".
  */
-export const PAY_SCREENING_RELEASE_TTL_ENV = 'PAY_SCREENING_RELEASE_TTL_SECONDS';
+const PAY_SCREENING_RELEASE_TTL_ENV = 'PAY_SCREENING_RELEASE_TTL_SECONDS';
 
 export function loadScreeningReleaseTtl(env: Record<string, string | undefined>): number | null {
   const raw = env[PAY_SCREENING_RELEASE_TTL_ENV]?.trim();

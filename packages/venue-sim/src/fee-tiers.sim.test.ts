@@ -7,8 +7,6 @@ import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 import { TEST_VENUE_FEE_TIERS, TEST_VENUE_MARKETS, answerTestVenue } from './http-server.js';
 
-// J-cex-spot-10 #4 #6: the venue's published fee tiers, the tier its update places an account in from the account's own
-// fills, the rates it then charges, and a maker rebate charged as a fee below zero, never clamped to zero.
 const a = parseAmount;
 const START = Date.UTC(2026, 10, 18, 10, 0, 0);
 let now = new Date(START);
@@ -80,10 +78,9 @@ describe("the venue's fee tiers", () => {
 
   it("moves an account only at the venue's update, by its own counted volume, and then charges the tier's rates", async () => {
     const { sim, maker, taker } = world();
-    // 2 TST at 60,000 = 120,000 USDC of the taker's volume: above tier 1 (100,000).
     await maker.place('sell', '60000', '2', 'GTC');
     await taker.place('buy', '60000', '2', 'IOC');
-    expect(buyFrom((await sim.fills(taker.account, new Date(0))).value).venueFee).toBe(a('0.0007')); // 2 TST × 3.5 bps
+    expect(buyFrom((await sim.fills(taker.account, new Date(0))).value).venueFee).toBe(a('0.0007'));
     expect((await sim.feeStatus(taker.account)).value.account?.tierName).toBe('TEST base');
 
     const updated = sim.updateFeeTier(taker.owner);
@@ -92,7 +89,6 @@ describe("the venue's fee tiers", () => {
     expect(status).toMatchObject({ tierName: 'TEST tier 1', volume: { known: true, value: a('120000') }, tierUpdatedAt: now });
     expect(status.spot).toEqual(TEST_VENUE_FEE_TIERS.tiers[1]!.spot);
 
-    // The next fill pays tier 1's taker rate (3 bps), and the preview reports it before anything is sent.
     await maker.place('sell', '60000', '1', 'GTC');
     const preview = (
       await sim.preview(taker.account, {
@@ -113,7 +109,6 @@ describe("the venue's fee tiers", () => {
     await taker.place('buy', '60000', '1', 'IOC');
     const fills = (await sim.fills(taker.account, new Date(0))).value.filter((f) => f.amount === a('1'));
     expect(fills[0]?.venueFee).toBe(a('0.0003'));
-    // The maker was never updated: it still pays the market's own rate.
     expect((await sim.feeStatus(maker.account)).value.account?.tierName).toBe('TEST base');
   });
 
@@ -134,7 +129,7 @@ describe("the venue's maker rebate", () => {
     await maker.place('sell', '50000', '1', 'GTC');
     await taker.place('buy', '50000', '1', 'IOC');
     const fill = (await sim.fills(maker.account, new Date(0))).value.at(-1)!;
-    expect(fill).toMatchObject({ role: 'maker', venueFee: a('-5'), feeAsset: 'USDC' }); // 50,000 × -1 bps
+    expect(fill).toMatchObject({ role: 'maker', venueFee: a('-5'), feeAsset: 'USDC' });
     const after = (await sim.balances(maker.account)).value.find((b) => b.asset === 'USDC')!.free;
     expect(after - before).toBe(a('50005'));
     expect(() =>
@@ -147,13 +142,12 @@ describe("the venue's maker rebate", () => {
     ).toThrow('a taker rate is never below zero');
   });
 
-  // J-derivatives-12 #2: the venue's settlement and other fees, as it charges them, or none published.
   it("publishes its settlement fee and each liquidating market's liquidation fee, and none while the switch withholds them", async () => {
     const sim = new TestVenueSimulator({ clock: () => now, markets: TEST_VENUE_MARKETS, feeSchedule: TEST_VENUE_FEE_TIERS });
     const fees = (await sim.feeStatus(null)).value.otherFees!;
     expect(fees[0]).toMatchObject({ kind: 'settlement', symbol: null, feeBps: a('0') });
     const liquidating = TEST_VENUE_MARKETS.filter((m) => m.liquidation).map((m) => m.symbol);
-    expect(liquidating).toEqual(['XLIQ-PERP', 'XBIL-PERP', 'XCRS-PERP', 'XDEV-PERP']);
+    expect(liquidating).toEqual(['XLIQ-PERP', 'XBIL-PERP', 'XCRS-PERP', 'XTGM-PERP', 'XDEV-PERP', 'XCRB-PERP']);
     expect(fees.filter((f) => f.kind === 'liquidation').map((f) => [f.symbol, f.feeBps])).toEqual(liquidating.map((s) => [s, a('100')]));
     const [status] = await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ otherFeesUnpublished: true }));
     expect(status).toBe(200);

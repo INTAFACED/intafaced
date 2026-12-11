@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Every figure on the page is the service's own read; a rule the owner left blank says so.
 export const feeTierCopy = defineCopy('public-fee-tier', {
   title: 'My fee tier',
   lead: 'The tier your orders are charged at, the trading volume counted toward the next one, and what does not count.',
@@ -18,6 +17,12 @@ export const feeTierCopy = defineCopy('public-fee-tier', {
   tierFromTrial: 'From your VIP trial, until {time}. A new order keeps this tier, and so do its fills.',
   tierNoSnapshot: 'No snapshot has counted your volume yet, so you are on the regular tier.',
   thresholdsNotSet: 'Thresholds not set. Every account is on the regular tier.',
+  ownBookOffTitle: 'Your tier is the venue’s',
+  ownBookOffBody:
+    'Every order is placed on the venue, which sets your tier by the volume it counts, shown above. Our own volume tiers count trades on our own order book, which is off, so they count nothing.',
+  programmeTitle: 'Your VIP benefits: {tier}',
+  programmeFromTrial: 'From your VIP trial, until {time}. The venue still sets your trading rates.',
+  programmeNoTrial: 'The regular tier’s benefits. A VIP trial, once approved, gives its tier’s benefits until it ends.',
   firstTitle: 'You trade at the regular rates',
   firstBody: 'This page follows your 30-day trading volume and the tier it reaches at each snapshot, with what each tier gives you.',
   firstPointVolume: 'Your 30-day volume, counted from your fills',

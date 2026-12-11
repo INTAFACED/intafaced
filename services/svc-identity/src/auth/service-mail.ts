@@ -1,12 +1,3 @@
-/**
- * Mail another service asks identity to send to a customer (`POST /internal/mail`, `serviceMailRequestSchema`). Identity
- * holds the address, so the caller names the account and identity mails its own proved address; the caller never sees
- * it. Each purpose has one link shape (built in the mail transport from the token) and one service allowed to ask.
- *
- * The caller's business key is unique in the outbox: a retry with the same body answers with the first mail and sends
- * nothing more, and a retry with a different body is refused, so a crash between "asked" and "answered" on either side
- * never sends a second link. The token rides in the row's `code` until the relay hands the mail off, then it is cleared.
- */
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Sql, TransactionSql } from 'postgres';
@@ -14,13 +5,11 @@ import type { ServiceBodyBindMode, ServiceMailAccepted, ServiceMailPurpose, Serv
 import { SERVICE_MAIL_PATH, serviceMailRequestSchema } from '@intafaced/contracts/identity';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
-/** The one service allowed to ask for each purpose. */
-export const SERVICE_MAIL_CALLERS: Readonly<Record<ServiceMailPurpose, string>> = {
+const SERVICE_MAIL_CALLERS: Readonly<Record<ServiceMailPurpose, string>> = {
   'withdraw-address-approval': 'svc-bank',
   'support-chat-email': 'svc-support',
 };
 
-/** The longest a link may be shown as valid for. */
 const MAX_AHEAD_MS = 7 * 86_400_000;
 
 export type ServiceMailRefusal =
@@ -31,7 +20,7 @@ export type ServiceMailRefusal =
   | 'identity.mail_expiry_invalid'
   | 'identity.mail_unwired';
 
-export class ServiceMailError extends Error {
+class ServiceMailError extends Error {
   constructor(
     readonly code: ServiceMailRefusal,
     message: string,
@@ -44,9 +33,7 @@ export class ServiceMailError extends Error {
 export interface ServiceMailDeps {
   readonly sql: Sql;
   readonly now: () => Date;
-  /** Whether a mail transport is configured. Without one nothing can be delivered, so the request is refused. */
   readonly mailWired: boolean;
-  /** Starts the relay after the row is committed. */
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
 }
 
@@ -55,11 +42,9 @@ function bodyHash(input: ServiceMailRequest): string {
   return createHash('sha256').update(canonical).digest('hex');
 }
 
-/** Queue the mail once per key. The answer names the outbox row; a repeat of the same request names the same row. */
 export async function queueServiceMail(deps: ServiceMailDeps, input: ServiceMailRequest): Promise<ServiceMailAccepted> {
   const now = deps.now();
   const hash = bodyHash(input);
-  // A repeat of a request already queued answers with its mail, whatever the clock or the transport says now.
   const repeat = async (tx: TransactionSql): Promise<string | null> => {
     const [prior] = await tx<Array<{ id: string; body_hash: string | null }>>`
       SELECT id, body_hash FROM mail_outbox WHERE dedupe_key = ${input.key}
@@ -87,7 +72,6 @@ export async function queueServiceMail(deps: ServiceMailDeps, input: ServiceMail
     if (!user.email || !user.email_verified_at) {
       throw new ServiceMailError('identity.email_unproved', 'the account has no proved email address');
     }
-    // The unique key settles a race between two retries: the loser inserts nothing and reads the winner's row.
     const [row] = await tx<Array<{ id: string }>>`
       INSERT INTO mail_outbox (flow_id, user_id, dedupe_key, body_hash, purpose, recipient, code, detail, expires_at, status, created_at)
       VALUES (

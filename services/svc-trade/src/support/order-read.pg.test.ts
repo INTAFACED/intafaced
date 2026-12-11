@@ -1,9 +1,3 @@
-/**
- * Support order read (J-support-public-20 #1) against Postgres, through the signed route.
- *
- * Promise: svc-support, and only svc-support, reads one order with its owner and stored status, `recovery_required`
- * included, and its fees in one asset; a missing order is 404 and a failed read is 503, never an invented order.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -40,7 +34,6 @@ describe('support order read', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'trade', url, migrations });
-    // The migrations list BTC/USDT; the read uses that market.
     const [market] = await db.sql<
       Array<{ id: string; quote_asset: string }>
     >`SELECT id, quote_asset FROM trade.markets WHERE symbol = 'BTC/USDT'`;
@@ -123,7 +116,6 @@ describe('support order read', () => {
   it('is 404 for an id with no order and 503 when the read fails, never an invented order', async () => {
     const a = await app();
     expect((await a.inject(get(randomUUID()))).statusCode).toBe(404);
-    // A well-formed id outside the RFC version and variant is looked up too, so it is 404 like any other id with no order.
     expect((await a.inject(get('00000000-0000-0000-0000-000000000000'))).json().code).toBe('trade.order_not_found');
     failRead = true;
     const down = await a.inject(get(randomUUID()));

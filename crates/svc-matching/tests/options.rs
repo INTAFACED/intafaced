@@ -84,7 +84,6 @@ fn at(iso: &str) -> Option<i64> {
     Some(v8_date_parse(iso).unwrap())
 }
 
-/// The tests' `order(spec)`: GTC, every optional part absent.
 fn order(
     id: &str,
     account: &str,
@@ -96,19 +95,16 @@ fn order(
     EngineOrder::new(id, account, kind, side, a(qty), price.map(a), Tif::Gtc)
 }
 
-/// `strike: s` (`None` is `strike: null`).
 fn strike(mut o: EngineOrder, s: Option<&str>) -> EngineOrder {
     o.strike = s.map_or(Opt::Null, |s| Opt::Some(a(s)));
     o
 }
 
-/// `expiry: e` (`None` is `expiry: null`).
 fn expiry(mut o: EngineOrder, e: Option<&str>) -> EngineOrder {
     o.expiry = e.map_or(Opt::Null, |e| Opt::Some(e.to_owned()));
     o
 }
 
-/// `strike` and `expiry` both named.
 fn opt(o: EngineOrder, s: &str, e: &str) -> EngineOrder {
     expiry(strike(o, Some(s)), Some(e))
 }
@@ -139,7 +135,6 @@ fn tif(mut o: EngineOrder, t: Tif, expire_at: &str) -> EngineOrder {
     o
 }
 
-/// The exercise `order({ id, account, type: 'limit', side: 'buy', qty, strike: '100', expiry: EXPIRY, exercise: true })`.
 fn exer(id: &str, account: &str, side: Side, qty: &str) -> EngineOrder {
     exercise(opt(
         order(id, account, LIMIT, side, qty, None),
@@ -148,7 +143,6 @@ fn exer(id: &str, account: &str, side: Side, qty: &str) -> EngineOrder {
     ))
 }
 
-/// `amend({ orderId, expectedVersion, price })`.
 fn amend_price(order_id: &str, version: u64, price: &str) -> EngineAmend {
     EngineAmend {
         order_id: order_id.to_owned(),
@@ -158,7 +152,6 @@ fn amend_price(order_id: &str, version: u64, price: &str) -> EngineAmend {
     }
 }
 
-/// The amend tests' `patch(rest, { strike, expiry, price })` (`None` is omitted).
 fn patch(
     order_id: &str,
     version: u64,
@@ -231,7 +224,6 @@ fn array(j: Option<&Json>) -> Vec<Json> {
     }
 }
 
-/// `book.toState()[side].map((level) => level.orders.map((row) => row.orderId))`, one entry a level.
 fn level_ids(book: &OrderBook, side: &str) -> Vec<Vec<String>> {
     let state = book.to_state();
     array(state.get(side))
@@ -245,7 +237,6 @@ fn level_ids(book: &OrderBook, side: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Every order id on a side, best level first (`flatMap`).
 fn side_ids(book: &OrderBook, side: &str) -> Vec<String> {
     level_ids(book, side).into_iter().flatten().collect()
 }
@@ -254,7 +245,6 @@ fn stops(book: &OrderBook) -> usize {
     array(book.to_state().get("stops")).len()
 }
 
-/// `book.toState().positions ?? []`.
 fn positions(book: &OrderBook) -> Json {
     book.to_state()
         .get("positions")
@@ -299,7 +289,6 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(journal.read())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,
@@ -326,7 +315,6 @@ fn temp_dir(prefix: &str) -> std::path::PathBuf {
     dir
 }
 
-/// The resting option most tests start from: desk buys 2 at 99, strike 100, expiry EXPIRY.
 fn rest_bid(book: &mut OrderBook) -> SubmitResult {
     submit(
         book,
@@ -337,8 +325,6 @@ fn rest_bid(book: &mut OrderBook) -> SubmitResult {
         ),
     )
 }
-
-// ── option.test.ts: rest as a limit ─────────────────────────────────────
 
 #[test]
 fn option_rests_with_strike_expiry_price_on_the_public_book() {
@@ -496,8 +482,6 @@ fn option_helpers_wants_option() {
     assert!(!wants_option(&base()));
     assert!(!wants_option(&order(PLAIN, "desk", STOP, BUY, "1", None)));
 }
-
-// ── option.test.ts: take against a resting option ───────────────────────
 
 fn rest_ask(book: &mut OrderBook, account: &str, price: &str) -> SubmitResult {
     submit(
@@ -663,8 +647,6 @@ fn option_a_non_crossing_option_still_rests_do_not_invent_a_take() {
     assert_eq!(asks(&book), lv(&[("101", "2")]));
     assert_eq!(bids(&book), lv(&[("99", "2")]));
 }
-
-// ── option.test.ts: a non-option cannot take a resting option ───────────
 
 fn opt_order(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     opt(
@@ -1066,8 +1048,6 @@ fn option_a_peg_or_relative_order_is_judged_after_it_binds_and_does_not_print_a_
     assert_eq!(asks(&book), lv(&[("99", "1")]));
 }
 
-// ── option.test.ts: exercise a long ─────────────────────────────────────
-
 #[test]
 fn option_exercises_a_long_at_strike_never_a_mark() {
     let mut book = OrderBook::new(MARKET);
@@ -1197,8 +1177,6 @@ fn option_refuses_when_the_account_is_not_long_no_invented_mark() {
     assert_eq!(code(&ex), Some("position_flat"));
     assert!(ex.fills.is_empty());
 }
-
-// ── option-amend-price.test.ts ──────────────────────────────────────────
 
 fn version(r: &SubmitResult) -> u64 {
     r.resting.as_ref().unwrap().version
@@ -1411,9 +1389,6 @@ fn amend_records_every_amend_fill_on_the_option_position_for_that_strike_and_exp
     assert_eq!(code(&again), Some("position_flat"));
 }
 
-// ── option-cancel.test.ts ───────────────────────────────────────────────
-
-/// The cancel `order({ id, type: 'limit', side: 'buy', qty: '2', cancel: true })`, before strike and expiry.
 fn pull(id: &str) -> EngineOrder {
     cancel(order(id, "desk", LIMIT, BUY, "2", None))
 }
@@ -1499,8 +1474,6 @@ fn cancel_refuses_when_nothing_is_resting_no_invented_cancel() {
     assert!(pulled.cancellations.is_empty());
     assert_eq!(bids(&book), none());
 }
-
-// ── option-expire.test.ts ───────────────────────────────────────────────
 
 const DUE_REST: &str = "66666666-6666-4666-8666-666666666666";
 const LIVE: &str = "77777777-7777-4777-8777-777777777777";
@@ -1800,8 +1773,6 @@ fn expire_omitted_now_does_not_expire_the_engine_does_not_invent_a_clock() {
     assert_eq!(bids(&book), lv(&[("99", "2")]));
 }
 
-// ── option-replace.test.ts ──────────────────────────────────────────────
-
 #[test]
 fn replace_native_amend_of_price_and_qty_together_is_one_command_priority_lost() {
     let mut book = OrderBook::new(MARKET);
@@ -1817,18 +1788,14 @@ fn replace_native_amend_of_price_and_qty_together_is_one_command_priority_lost()
     assert_eq!(bids(&book), lv(&[("101", "3")]));
 }
 
-// ── option.router.test.ts ───────────────────────────────────────────────
-
 const SECRET: &str = "matching-option-router-secret-32chxxxx";
 const ROUTER_MARKET: &str = "BTC-USDT";
-/// The wire replay's frozen clock, 2026-11-19T00:00:00.000Z, at which its recorded lifecycle proof was checked.
 const NOW_SECONDS: i64 = 1_795_046_400;
 
 fn now_ms() -> i64 {
     NOW_SECONDS * 1000
 }
 
-/// `mount()`: an engine over a memory journal and bus, no snapshots, behind the door with body binding required.
 fn mount() -> MatchingDoor {
     let mut engine = MatchingEngine::new(EngineParts {
         journal: Box::new(MemoryJournal::new()),
@@ -1857,8 +1824,6 @@ fn mount() -> MatchingDoor {
     .unwrap()
 }
 
-/// The lifecycle admission proof `createMarketLifecycleAdmissionProof` makes for an OPEN BTC-USDT, as recorded by the
-/// wire replay's matrix (`fixtures/requests.json`, the `orders-submit` `valid` body).
 fn proof() -> Json {
     let doc = json::parse(include_str!("fixtures/requests.json")).unwrap();
     for r in array(doc.get("requests")) {
@@ -1870,7 +1835,6 @@ fn proof() -> Json {
     panic!("the matrix records a valid submit")
 }
 
-/// `submitBody(over)`: the option submit, with its strike and expiry as given (`Json::Null` is `null`).
 fn submit_body(strike: Json, expiry: Json) -> String {
     Json::obj([
         ("orderId", Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")),
@@ -1887,7 +1851,6 @@ fn submit_body(strike: Json, expiry: Json) -> String {
     .compact()
 }
 
-/// `post(app, body)`: signed by svc-trade with the body bound; the status and the parsed answer.
 fn post(door: &MatchingDoor, payload: &str) -> (u16, Json) {
     let headers = {
         let mut h = vec![("content-type".to_owned(), "application/json".to_owned())];
@@ -1962,4 +1925,259 @@ fn router_omitted_mark_is_fine_do_not_require_a_mark() {
     assert_eq!(status, 200);
     assert_eq!(body.get("accepted"), Some(&Json::Bool(true)));
     assert_eq!(engine_bids(&door), lv(&[("99", "2")]));
+}
+
+mod multi_lot_assignment {
+    use std::sync::{Arc, Mutex};
+
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, SubmitResult, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, Published};
+    use svc_matching::journal::io::MemoryJournal;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    fn clock() -> i64 {
+        1_700_000_000_000
+    }
+
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    fn opt(id: &str, acct: &str, side: Side, qty: &str, price: Option<&str>) -> EngineOrder {
+        let mut o = EngineOrder::new(
+            id,
+            acct,
+            OrderType::Limit,
+            side,
+            parse_amount(qty).unwrap(),
+            price.map(|p| parse_amount(p).unwrap()),
+            Tif::Gtc,
+        );
+        o.strike = Opt::Some(parse_amount("100").unwrap());
+        o.expiry = Opt::Some("2026-12-31T00:00:00.000Z".to_owned());
+        o
+    }
+
+    fn two_lots(writers: [&str; 2]) -> (MatchingEngine, Arc<Mutex<Vec<Published>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let mut engine = MatchingEngine::new(EngineParts {
+            journal: Box::new(MemoryJournal::new()),
+            bus: Box::new(SharedBus(events.clone())),
+            clock,
+            expiry_clock: false,
+            snapshot_every: 0,
+            sink: Box::new(MemorySnapshotSink::default()),
+            enabled: true,
+            spread_fills: true,
+        });
+        let ids = [
+            "11111111-1111-4111-8111-111111111111",
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            "44444444-4444-4444-8444-444444444444",
+        ];
+        for (i, writer) in writers.iter().enumerate() {
+            let sell = opt(ids[i * 2], writer, Side::Sell, "1", Some("99"));
+            assert!(engine.submit("BTC/USDT", &sell, None).unwrap().accepted);
+            let buy = opt(ids[i * 2 + 1], "holder", Side::Buy, "1", Some("99"));
+            assert!(engine.submit("BTC/USDT", &buy, None).unwrap().accepted);
+        }
+        events.lock().unwrap().clear();
+        (engine, events)
+    }
+
+    fn exercise(engine: &mut MatchingEngine) -> SubmitResult {
+        let mut ex = opt(
+            "55555555-5555-4555-8555-555555555555",
+            "holder",
+            Side::Sell,
+            "2",
+            None,
+        );
+        ex.exercise = true;
+        let res = engine.submit("BTC/USDT", &ex, None).unwrap();
+        assert!(res.accepted, "{res:?}");
+        res
+    }
+
+    fn assert_distinct(res: &SubmitResult, events: &Arc<Mutex<Vec<Published>>>) {
+        assert_eq!(res.fills.len(), 2);
+        assert_ne!(
+            res.fills[0].sequence, res.fills[1].sequence,
+            "each assignment fill must have its own unique sequence"
+        );
+        let own = res
+            .sequence
+            .expect("an accepted result carries its sequence");
+        for f in &res.fills {
+            assert_ne!(
+                f.sequence, own,
+                "a fill's sequence is not the command's own"
+            );
+        }
+        let fill_keys: Vec<String> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| e.name == "orderFilled")
+            .map(|e| e.key.clone())
+            .collect();
+        assert_eq!(fill_keys.len(), 2);
+        assert_ne!(
+            fill_keys[0], fill_keys[1],
+            "duplicate Nats-Msg-Id causes JetStream to drop the second assignment fill"
+        );
+    }
+
+    #[test]
+    fn multi_lot_option_exercise_gives_each_fill_a_unique_sequence_and_msg_id() {
+        let (mut engine, events) = two_lots(["writer-a", "writer-b"]);
+        let res = exercise(&mut engine);
+        assert_distinct(&res, &events);
+    }
+
+    #[test]
+    fn multi_lot_option_cover_gives_each_fill_a_unique_sequence_and_msg_id() {
+        let (mut engine, events) = two_lots(["writer", "writer"]);
+        exercise(&mut engine);
+        events.lock().unwrap().clear();
+        let mut cover = opt(
+            "66666666-6666-4666-8666-666666666666",
+            "writer",
+            Side::Buy,
+            "2",
+            None,
+        );
+        cover.cover = true;
+        let res = engine.submit("BTC/USDT", &cover, None).unwrap();
+        assert!(res.accepted, "{res:?}");
+        assert_distinct(&res, &events);
+    }
+}
+
+#[test]
+fn a_duplicate_retry_moves_no_due_option_off_the_book_without_a_journal_record() {
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use service_kit::time::v8_date_parse;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, MemoryEventBus, Published};
+    use svc_matching::journal::io::{EngineJournal, MemoryJournal};
+    use svc_matching::journal::record::JournalCommand;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    fn clock() -> i64 {
+        NOW.load(Ordering::SeqCst)
+    }
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    let before = v8_date_parse("2026-06-01T00:00:00.000Z").unwrap();
+    let expiry = "2026-09-01T00:00:00.000Z";
+    let after = v8_date_parse("2026-10-01T00:00:00.000Z").unwrap();
+    NOW.store(before, Ordering::SeqCst);
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let mut live = MatchingEngine::new(EngineParts {
+        journal: Box::new(MemoryJournal::new()),
+        bus: Box::new(SharedBus(events.clone())),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+
+    let opt_id = "11111111-1111-4111-8111-111111111111";
+    let mut opt = EngineOrder::new(
+        opt_id,
+        "writer",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("99").unwrap()),
+        Tif::Gtc,
+    );
+    opt.strike = Opt::Some(parse_amount("100").unwrap());
+    opt.expiry = Opt::Some(expiry.to_owned());
+    assert!(
+        live.submit("BTC/USDT", &opt, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    let plain = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "buyer",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("90").unwrap()),
+        Tif::Gtc,
+    );
+    assert!(
+        live.submit("BTC/USDT", &plain, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    NOW.store(after, Ordering::SeqCst);
+    let records = live.journal().read().unwrap().len();
+    let published = events.lock().unwrap().len();
+    let retry = live.submit("BTC/USDT", &plain, None).unwrap();
+    assert!(!retry.accepted);
+    assert_eq!(
+        retry.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("duplicate_order_id")
+    );
+    assert_eq!(live.journal().read().unwrap().len(), records);
+    assert_eq!(events.lock().unwrap().len(), published);
+    assert!(
+        live.resting_orders(Some("BTC/USDT"))
+            .iter()
+            .any(|o| o.order_id == opt_id),
+        "a duplicate retry removed the due option from the live book with no journal record"
+    );
+
+    let mut copy = MemoryJournal::new();
+    for r in live.journal().read().unwrap() {
+        copy.append(&JournalCommand(r.0.clone())).unwrap();
+    }
+    let mut recovered = MatchingEngine::new(EngineParts {
+        journal: Box::new(copy),
+        bus: Box::new(MemoryEventBus::default()),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
 }

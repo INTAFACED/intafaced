@@ -1,47 +1,47 @@
 // volt-room: /trade/analytics/:pair
 import { useMemo, useState } from 'react';
+import { Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
-import { useResource } from '../../../shared/resource';
-import { useSession } from '../../session';
+import { navigate } from '../../../app/location';
+import { useWhenSet } from '../../../shared/outside';
+import { whosTradingHref } from '../screen/perps/places';
+import { useVenueMode } from '../use-venue-mode';
+import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
-import { marketAnalyticsSchema } from '@intafaced/contracts/trade-market-analytics';
 
-/**
- * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. The
- * figures are svc-trade's `GET /api/v1/analytics/:symbol?window=`, computed on each read from the public trade tape:
- * the aggressor differential (taker buys minus taker sells) and the window's trades and range, with the window named.
- * A blank window is refused by the service; the room always names one, and a person picks another.
- */
-
-const analyticsSchema = marketAnalyticsSchema;
-
-const WINDOWS = ['5m', '1h', '24h'] as const;
-type Window = (typeof WINDOWS)[number];
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/** "BTC-USDT" from the address, as "BTC/USDT". */
-export function symbolOf(pair: string): string {
+function symbolOf(pair: string): string {
   return pair.toUpperCase().replace(/[-_]/, '/');
 }
 
+const venueSymbolOf = (pair: string): string => pair.toUpperCase().replace(/[/_]/g, '-');
+
+const isPerpetual = (pair: string) => venueSymbolOf(pair).endsWith('-PERP');
+
 export function MarketAnalyticsRoom({ pair }: { pair: string }) {
+  const perpetual = isPerpetual(pair);
+  const venue = useVenueMode(perpetual).mode;
+  const symbol = venueSymbolOf(pair);
+  const desk = perpetual ? whosTradingHref(symbol) : venue === 'on' ? whosTradingHref(symbol, 'spot') : null;
+  useWhenSet(desk, (href) => navigate(href, true));
+  return perpetual || venue !== 'off' ? null : <SpotAnalytics pair={pair} />;
+}
+
+function SpotAnalytics({ pair }: { pair: string }) {
   const { t } = marketAnalyticsCopy.useCopy();
-  const { api } = useSession();
   const symbol = symbolOf(pair);
   const base = symbol.split('/')[0] ?? symbol;
-  const [window, setWindow] = useState<Window>('1h');
-  const read = useResource(
-    (signal) => api.rest(`/analytics/${encodeURIComponent(symbol)}`, analyticsSchema, { query: { window }, signal }),
-    `market-analytics:${symbol}:${window}`,
-  );
+  const [window, setWindow] = useState<AnalyticsWindow>('1h');
+  const read = useMarketAnalytics(pair, window);
 
   const state: RoomState = useMemo(() => {
     const r = read.resource;
     if (r.status === 'loading') return { kind: 'loading' };
     if (r.status === 'failed') {
       const code = r.failure.code ?? '';
-      if (code === 'trade.market_not_found' || code === 'BadSymbol')
+      if (code === 'trade.market_not_found' || code === 'BadSymbol' || code === 'trade.venue.not_offered')
         return {
           kind: 'refused',
           refusal: { variant: 'refused', title: t('pairUnknownTitle'), body: t('pairUnknownBody'), reference: code },
@@ -88,13 +88,13 @@ export function MarketAnalyticsRoom({ pair }: { pair: string }) {
       mode="pro"
       figures={figures}
       actions={
-        <div role="group" aria-label={t('window')} data-testid="analytics-windows">
-          {WINDOWS.map((w) => (
-            <button key={w} type="button" aria-pressed={w === window} onClick={() => setWindow(w)}>
-              {t(`window_${w}`)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t('window')}
+          marks={{ 'data-testid': 'analytics-windows' }}
+          options={ANALYTICS_WINDOWS.map((w) => ({ value: w, label: t(`window_${w}`) }))}
+          value={window}
+          onChange={setWindow}
+        />
       }
       panels={
         data ? (

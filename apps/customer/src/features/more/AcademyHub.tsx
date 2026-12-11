@@ -13,11 +13,6 @@ import { ACADEMY_PUBLIC_HUB } from '@intafaced/contracts/academy-public-hub-proc
 import { ACADEMY_PUBLIC_COURSES } from '@intafaced/contracts/academy-public-courses-procedures';
 import { ACADEMY_PUBLIC_AUTHORED_COURSES } from '@intafaced/contracts/academy-public-authored-courses-procedures';
 
-/**
- * The hub above the five tabs on `/academy` (AC-articles-01), drawn with the kit: the featured slot holds only what staff
- * chose, and says nothing is featured otherwise; the news block needs a news data feed and shows that notice, never a
- * headline.
- */
 export function AcademyHub() {
   const api = useApi();
   const { t, Copy } = copy.useCopy();
@@ -62,11 +57,7 @@ export function AcademyHub() {
   );
 }
 
-/**
- * A course lesson staff featured: its title and course, and Open the course only while the course is published (its page
- * is public then); a draft course's lesson says there is no course page yet.
- */
-export function FeaturedLessonCard({ lesson }: { lesson: AcademyPublicHubLesson }) {
+function FeaturedLessonCard({ lesson }: { lesson: AcademyPublicHubLesson }) {
   const { Copy } = copy.useCopy();
   return (
     <article className="lt-stack" data-featured-lesson="true">
@@ -87,7 +78,6 @@ export function FeaturedLessonCard({ lesson }: { lesson: AcademyPublicHubLesson 
   );
 }
 
-/** One card per course with published items, then the published courses staff made, above the item catalogue. */
 export function AcademyCourseCards() {
   const api = useApi();
   const { t, Copy } = copy.useCopy();
@@ -95,7 +85,6 @@ export function AcademyCourseCards() {
   if (cards.resource.status === 'loading') return <Waiting />;
   if (cards.resource.status === 'failed') return <AcademyRefusal failure={cards.resource.failure} retry={cards.reload} />;
   if (cards.resource.data.length === 0)
-    // Nothing is published only when no course staff made is either.
     return <AcademyAuthoredCourseCards whenEmpty={<EmptyNote title={t('publicNothingPublished')} />} />;
   return (
     <>
@@ -116,10 +105,8 @@ export function AcademyCourseCards() {
   );
 }
 
-/** The page size the catalogue of courses staff made asks for. */
 const CARDS_PAGE = 50;
 
-/** One card per published course staff made, most recently published first; `whenEmpty` shows when there is none. */
 function AcademyAuthoredCourseCards({ whenEmpty = null }: { whenEmpty?: ReactNode }) {
   const api = useApi();
   const { t } = copy.useCopy();

@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import postgres, { type Sql } from 'postgres';
 import { assertTestDatabase } from '@intafaced/db';
-import { CLEANUP_CONNECT_S, CLEANUP_DROP_MS, parseOptions } from './safety.js';
+import { CLEANUP_CONNECT_S, CLEANUP_DROP_MS, CREATE_DATABASE_MS, parseOptions } from './safety.js';
 
-/** Owns exactly one randomly named database. Never lists or sweeps other databases. */
 export class SimulationDatabase {
   readonly database = `pay_sim_${randomUUID().replaceAll('-', '')}_test`;
   private readonly admin: Sql;
@@ -14,7 +13,7 @@ export class SimulationDatabase {
 
   constructor(private readonly adminUrl: string) {
     parseOptions([], { APP_ENV: process.env.APP_ENV, TEST_DATABASE_URL: adminUrl });
-    this.admin = this.connect(adminUrl);
+    this.admin = this.connect(adminUrl, false, { connect: 3, statement: CREATE_DATABASE_MS, lock: 1000 });
   }
 
   private connect(url: string, work = false, timeouts = { connect: 3, statement: 5000, lock: 1000 }): Sql {
@@ -39,7 +38,6 @@ export class SimulationDatabase {
     this.check();
     await assertTestDatabase(this.admin, 'pay-sim admin');
     this.check();
-    // The identifier contains only the fixed prefix, UUID hex and suffix.
     this.attemptedCreate = true;
     await this.admin.unsafe(`CREATE DATABASE "${this.database}"`);
     this.check();
@@ -54,7 +52,6 @@ export class SimulationDatabase {
     return sql;
   }
 
-  /** Idempotent, bounded, and restricted to the generated name even after lost CREATE ack. */
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
@@ -63,12 +60,8 @@ export class SimulationDatabase {
   }
 
   private async cleanup(): Promise<void> {
-    // Stop all setup/work clients before dropping. This also cancels active SQL.
     await Promise.allSettled([this.admin.end({ timeout: 0 }), this.client?.end({ timeout: 0 })]);
     if (!this.attemptedCreate) return;
-    // The drop has its own budget (safety.ts CLEANUP_DROP_MS), not the setup clients' 5 s statement and 1 s lock
-    // waits: its forced checkpoint on a busy server outlasted those, and cleanup then read as unconfirmed. The race
-    // below covers the lazy connect too, so it allows the connect wait on top of the drop.
     const cleanup = this.connect(this.adminUrl, false, { connect: CLEANUP_CONNECT_S, statement: CLEANUP_DROP_MS, lock: CLEANUP_DROP_MS });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -85,7 +78,6 @@ export class SimulationDatabase {
         }),
       ]);
     } catch (error) {
-      // Kept for a test's failure output; it can name the host and port, and the CLI prints none of it.
       throw new Error('pay-sim could not confirm cleanup of its owned TEST DATA database', { cause: error });
     } finally {
       if (timer) clearTimeout(timer);

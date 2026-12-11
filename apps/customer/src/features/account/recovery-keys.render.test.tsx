@@ -2,12 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recoveryKeyFingerprint } from '@intafaced/contracts/identity-recovery';
+import { recoveryPublicKeyFingerprint } from '@intafaced/contracts/identity-recovery';
 import { recoveryKeysMessages } from './recovery-keys-copy';
 import { makeRecoveryKey, RECOVERY_KEY_PREFIX, recoveryStepUp, shortFingerprint } from './recovery-keys';
 
-// TEST data only. Recovery keys in Security (RC-identity-07, J-identity-05 #7): what identity's `recovery.keys.list`
-// answers decides the card; making a key sends only its public half, and a confirmation is asked only when identity asks.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const KEY = '0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 const FP = 'ab'.repeat(32);
@@ -21,10 +19,8 @@ const api = {
     world.asked.push({ kind: 'query', procedure, input });
     return Promise.resolve(world.list);
   },
-  call: (record: { path: string }, input: unknown) => {
-    world.asked.push({ kind: 'query', procedure: record.path, input });
-    return Promise.resolve(world.list);
-  },
+  call: (record: { path: string; kind: 'query' | 'mutation' }, input: unknown) =>
+    record.kind === 'query' ? api.query('identity', record.path, input) : api.mutate('identity', record.path, input),
   mutate: (_service: string, procedure: string, input: unknown) => {
     world.asked.push({ kind: 'mutate', procedure, input });
     return Promise.resolve(world.mutate.shift());
@@ -48,8 +44,6 @@ const oneKey = {
 };
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
-// Making a key and its fingerprint runs on the platform's crypto, which answers on its own schedule: one tick is not
-// enough on a loaded machine, so wait for what the step leads to (up to 5 s) and let the assertion name a miss.
 async function settleUntil(done: () => boolean) {
   for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
 }
@@ -107,13 +101,14 @@ describe('recovery keys in Security', () => {
     await settleUntil(shows('Confirm to add this recovery key.'));
     const add = world.asked.find((a) => a.procedure === 'recovery.keys.add')!.input as Record<string, unknown>;
     expect(Object.keys(add).sort()).toEqual(['clientRequestId', 'kind', 'label', 'publicKey']);
-    expect(Object.keys(add.publicKey as object).sort()).toEqual(['crv', 'kty', 'x', 'y']);
+    expect(Object.keys(add.publicKey as object).sort()).toEqual(['alg', 'mldsa', 'p256']);
+    expect(Object.keys((add.publicKey as { p256: object }).p256).sort()).toEqual(['crv', 'kty', 'x', 'y']);
     expect(host.textContent).toContain('Confirm to add this recovery key.');
     typeInto('code', '123456');
     await act(async () => host.querySelector<HTMLFormElement>('form[aria-label="Confirm it is you"]')!.requestSubmit());
     await settleUntil(() => host.querySelector('textarea') !== null);
     const begin = world.asked.find((a) => a.procedure === 'stepUp.begin')!.input as { target: string; fields: Record<string, string> };
-    expect(begin.target).toBe(await recoveryKeyFingerprint(add.publicKey as never));
+    expect(begin.target).toBe(await recoveryPublicKeyFingerprint(add.publicKey as never));
     expect(begin.fields).toEqual({ change: 'add', target: begin.target, clientRequestId: add.clientRequestId });
     const shown = host.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(shown.value.startsWith(RECOVERY_KEY_PREFIX)).toBe(true);
@@ -176,10 +171,12 @@ describe('recovery keys in Security', () => {
 describe('recovery key helpers', () => {
   it('a made key carries its private half only in the text the holder keeps', async () => {
     const made = await makeRecoveryKey();
-    expect(made.fingerprint).toBe(await recoveryKeyFingerprint(made.publicKey));
+    expect(made.publicKey.alg).toBe('mldsa65+p256.v1');
+    expect(made.fingerprint).toBe(await recoveryPublicKeyFingerprint(made.publicKey));
     expect(made.publicKey).not.toHaveProperty('d');
+    expect(made.publicKey.p256).not.toHaveProperty('d');
     const inner = JSON.parse(atob(made.text.slice(RECOVERY_KEY_PREFIX.length).replace(/-/g, '+').replace(/_/g, '/')));
-    expect(Object.keys(inner).sort()).toEqual(['d', 'x', 'y']);
+    expect(Object.keys(inner).sort()).toEqual(['d', 's', 'x', 'y']);
   });
 
   it('binds the change, its target and the request', () => {

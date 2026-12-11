@@ -1,4 +1,3 @@
-//! `lot-engine.test.ts`, case for case. Every figure here is hand-computed TEST data.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -67,6 +66,7 @@ fn sell(tx: &str, day: i64, qty: &str, proceeds: &str) -> Movement {
         side: Side::Dispose {
             proceeds_usd: Some(amt(proceeds)),
             moved_out: false,
+            space: None,
         },
     }
 }
@@ -298,8 +298,6 @@ fn average_many_small_sales_never_drift_from_the_pool() {
     assert_eq!(open_total(&r), amt("2"));
 }
 
-// runLotEngine own-account carry (LB-6)
-
 #[test]
 fn carries_lots_to_a_space_oldest_first_and_a_later_sale_draws_on_main_only() {
     let r = run(
@@ -440,8 +438,6 @@ fn a_moved_lot_with_no_basis_takes_a_price_entered_for_the_carried_part() {
         (some("50"), true, LotSource::Deposit)
     );
 }
-
-// runLotEngine own-account carry follows the method in force
 
 fn method_history() -> Vec<Movement> {
     vec![
