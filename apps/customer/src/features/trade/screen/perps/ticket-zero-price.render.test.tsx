@@ -172,14 +172,9 @@ afterEach(() => {
   host.remove();
 });
 
-let desk: DeskParts;
-
 function render(orders: DeskOrderDefaults = {}) {
   const mounted = (root ??= createRoot(host));
-  const frame = (p: DeskParts) => {
-    desk = p;
-    return p.ticket;
-  };
+  const frame = (p: DeskParts) => p.ticket;
   act(() =>
     mounted.render(
       <DeskViewProvider value={{ hideBalances: false, orders }}>
@@ -199,7 +194,6 @@ const button = (scope: ParentNode, text: string) =>
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
-const line = (name: string) => review()!.querySelector<HTMLElement>(`[data-line="${name}"]`)!;
 const alertText = () => ticket().querySelector('[role="alert"]')?.textContent;
 
 async function type(label: string, value: string) {
@@ -217,18 +211,6 @@ async function chooseType(name: 'Limit' | 'Market') {
   await act(async () => typesGroup().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   await act(async () => [...typesGroup().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
 }
-async function sizeIn(unit: 'base' | 'quote') {
-  const select = host.querySelector<HTMLSelectElement>('[data-testid="perps-ticket-unit"]')!;
-  await act(async () => {
-    select.value = unit;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
-const best = (bid: string, ask: string) =>
-  bestPrices.mockResolvedValue({
-    ok: true,
-    data: { asOf: ASOF, value: { symbol: 'BTC-PERP', bid, ask }, slippageCapBps: { known: true, value: '50' } },
-  });
 
 describe('a perp ticket price or size of zero', () => {
   it('a limit price of 0 is refused as not above zero, and nothing is asked or sent', async () => {
