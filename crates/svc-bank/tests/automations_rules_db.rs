@@ -64,7 +64,6 @@ fn now_fixed() -> Instant {
     js_date("2026-11-10T09:00:00.000Z").unwrap()
 }
 
-/// `at(hours)`: hours after the suite's fixed now.
 fn at(hours: i64) -> Instant {
     at_minutes(hours * 60)
 }
@@ -73,7 +72,6 @@ fn at_minutes(minutes: i64) -> Instant {
     Instant(now_fixed().0 + minutes * 60_000)
 }
 
-/// `ago(hours)`: hours before the real now (a run's attempt is stamped by the database clock).
 fn ago(hours: i64) -> Instant {
     Instant(door::system_now().0 - hours * HOUR)
 }
@@ -82,12 +80,8 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 type Acct = (String, String, String, String);
 
-/// The balances and the journal (key, transaction).
 type BookState = (BTreeMap<Acct, Amount>, Vec<(String, LedgerTx)>);
 
 #[derive(Clone, Default)]
@@ -115,7 +109,6 @@ fn acct_id(a: &Acct) -> String {
 }
 
 impl Book {
-    /// `recipes.deposit` into the person's main USDT.
     fn fund(&self, user: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -125,7 +118,6 @@ impl Book {
         );
         *self.0.lock().unwrap().0.entry(key).or_default() += amt(amount);
     }
-    /// `ledger.journal().length`.
     fn journal(&self) -> usize {
         self.0.lock().unwrap().1.len()
     }
@@ -230,7 +222,6 @@ impl Ledger for Book {
     }
 }
 
-/// What the bus took, and how it fails: down while `down`, and the next `refuse` publishes refused.
 #[derive(Default)]
 struct BusState {
     sent: Vec<(String, String, Json)>,
@@ -238,7 +229,6 @@ struct BusState {
     refuse: usize,
 }
 
-/// The tests' `recordingSink`, as the bus the notices go out on.
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<BusState>>);
 
@@ -275,11 +265,9 @@ impl Recorder {
             .map(|(_, _, e)| e.get("payload").unwrap().clone())
             .collect()
     }
-    /// `told.reminders`.
     fn reminders(&self) -> Vec<Json> {
         self.payloads("intafaced.bank.scheduled_reminder.triggered")
     }
-    /// `told.failures`.
     fn failures(&self) -> Vec<Json> {
         self.payloads("intafaced.bank.scheduled_run.failed")
     }
@@ -369,7 +357,6 @@ fn transfers_wiring(identity: &Arc<MemoryIdentity>, bus: &Recorder) -> Transfers
     w
 }
 
-/// The slice's wiring: the notices on the bus (`eventScheduledNotices(bus)`), or none (`services()` with no sink).
 fn automations_wiring(notices: bool) -> automations::Wiring {
     let mut w = automations::Wiring::none();
     if notices {
@@ -434,7 +421,6 @@ impl Bank {
     fn sql(&self, q: &str) {
         self.db.client().batch_execute(q).unwrap();
     }
-    /// The transfers slice's dependencies at `now`, as the door builds them.
     fn t<T>(&self, now: Instant, f: impl FnOnce(&transfers::Deps<'_>) -> T) -> T {
         let partner = partner_wiring();
         let spaces = spaces_wiring(&self.ledger);
@@ -450,7 +436,6 @@ impl Bank {
             now,
         })
     }
-    /// `bank.scheduledNotices`, with the sink wired or not, at `now`.
     fn notices<T>(
         &self,
         wired: bool,
@@ -466,12 +451,10 @@ impl Bank {
             })
         })
     }
-    /// `scheduledNotices.run({ limit, now })` with the sink wired.
     fn run(&self, limit: i64, now: Instant) -> rules::Pass {
         self.notices(true, now, |d| rules::run(d, limit, now))
             .unwrap()
     }
-    /// `setReminderRule`.
     fn set(
         &self,
         user: &str,
@@ -495,7 +478,6 @@ impl Bank {
         self.notices(true, door::system_now(), |d| rules::reminder_rule(d, user))
             .unwrap()
     }
-    /// `standingOrder(bank, startsAt, amount, userId)`: a weekly order from the main space into "Rent".
     fn standing_order(&self, starts_at: Instant, amount: &str, user: &str) -> Schedule {
         let from = space::with(&self.store, |c| space::ensure_primary(c, user, "USDT"))
             .unwrap()
@@ -543,7 +525,6 @@ impl Bank {
         })
         .unwrap()
     }
-    /// `transfers.runDueTransfers({ now, limit: 10 })`.
     fn run_due(&self, now: Instant) -> schedules::RunReport {
         self.t(now, |d| {
             schedules::run_due(d, Some(10.0), MAX_CATCH_UP_PER_PASS)
@@ -577,9 +558,6 @@ fn s(j: &Json, k: &str) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// the reminder rule
-
 #[test]
 fn is_saved_under_its_business_key_read_back_on_a_replay_and_a_stale_write_is_refused() {
     let Some(b) = bank() else { return };
@@ -588,9 +566,7 @@ fn is_saved_under_its_business_key_read_back_on_a_replay_and_a_stale_write_is_re
     let first = b.set(USER, Some(24), 0, "r-1").unwrap();
     assert_eq!(first.rule_key, format!("reminder:{USER}"));
     assert_eq!((first.lead_hours, first.revision), (Some(24), 1));
-    // The same request again is the same row, not a second rule.
     assert_eq!(b.set(USER, Some(24), 0, "r-1").unwrap(), first);
-    // Another write that read no rule is stale now.
     assert_eq!(
         code(b.set(USER, Some(72), 0, "r-2")),
         "bank.reminder_revision_conflict"
@@ -607,7 +583,6 @@ fn is_saved_under_its_business_key_read_back_on_a_replay_and_a_stale_write_is_re
         code(b.set(USER, Some(5), 2, "r-5")),
         "bank.reminder_lead_invalid"
     );
-    // The same request id with another choice is another write, not a replay of the one that landed.
     assert_eq!(
         code(b.set(USER, Some(48), 1, "r-3")),
         "bank.reminder_revision_conflict"
@@ -669,15 +644,12 @@ fn refuses_a_rule_that_moves_money_while_the_owner_has_published_no_terms_and_st
     assert_eq!(e.row.code, "bank.rule_terms_unset");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// reminders before a run
-
 #[test]
 fn owes_one_reminder_for_a_run_inside_the_lead_time_and_a_second_pass_tells_nobody_again() {
     let Some(b) = bank() else { return };
     let soon = b.standing_order(at(10), "20", USER);
-    b.standing_order(at(50), "20", USER); // outside a day's lead
-    b.standing_order(at(5), "9", OTHER); // its owner has no rule
+    b.standing_order(at(50), "20", USER);
+    b.standing_order(at(5), "9", OTHER);
     b.set(USER, Some(24), 0, "r-1").unwrap();
 
     let posts = b.ledger.journal();
@@ -695,7 +667,6 @@ fn owes_one_reminder_for_a_run_inside_the_lead_time_and_a_second_pass_tells_nobo
     assert_eq!(s(r, "leadHours"), "24");
     assert_eq!(b.run(10, at(1)), pass(0, 0, 0, 0, 0));
     assert_eq!(b.bus.reminders().len(), 1);
-    // A reminder is about a run, not a movement: nothing was posted.
     assert_eq!(b.ledger.journal(), posts);
 }
 
@@ -728,9 +699,6 @@ fn reminds_of_the_next_week_once_the_first_run_is_done_and_sends_none_while_remi
     assert_eq!(b.bus.reminders().len(), 2);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// reminders that no longer hold
-
 #[test]
 fn drops_an_owed_reminder_when_its_order_is_cancelled_before_the_bus_took_it_and_sends_nothing_for_it()
  {
@@ -759,9 +727,6 @@ fn drops_a_reminder_the_bus_never_took_before_the_run_rather_than_reminding_afte
     assert_eq!((later.announced, later.dropped, later.owed), (0, 1, 0));
     assert!(b.bus.reminders().is_empty());
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// two passes at once
 
 #[test]
 fn send_each_owed_notice_once_a_row_one_pass_holds_is_skipped_by_the_other() {
@@ -803,9 +768,6 @@ fn stops_at_the_first_publish_the_bus_refuses_and_sends_that_row_after_the_other
         .collect();
     assert_eq!(order, vec![second.id, first.id]);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// failure notices
 
 #[test]
 fn tells_the_owner_once_of_a_run_refused_for_too_little_money_with_what_it_tried_to_move_and_why() {
@@ -887,9 +849,6 @@ fn publishes_each_notice_on_the_bus_under_its_schedule_occurrence_and_kind() {
     assert_eq!(s(payload, "scheduleId"), empty.id);
     assert_eq!(s(payload, "reasonCode"), "ledger.insufficient_funds");
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// the customer door
 
 fn person(user: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
@@ -998,7 +957,6 @@ fn saves_the_signed_persons_own_rule_and_refuses_a_money_rule_with_the_missing_t
         data(&call(&b, OTHER, "rules.get", "")).get("reminder"),
         Some(&Json::Null)
     );
-    // A lead time that is not offered, and a body naming someone else, are refused by shape.
     assert_eq!(
         call(
             &b,
@@ -1043,9 +1001,6 @@ fn saves_the_signed_persons_own_rule_and_refuses_a_money_rule_with_the_missing_t
     assert_eq!(money.0, 412);
     assert!(money.1.compact().contains("bank.rule_terms_unset"));
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// the job door (not in the TypeScript suite)
 
 fn job(b: &Bank, body: &str, signed: bool) -> (u16, Json) {
     let headers = if signed {
