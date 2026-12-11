@@ -175,7 +175,7 @@
       padding: var(--if-space-2) var(--if-space-3);
       border-block-end: 1px solid var(--lit-line);
     }
-    /* Side padding at least a flush button's pull (14px, components.css), or that button leaves the panel's clipped
+    /* Side padding at least a flush button's pull (components.css), or that button leaves the panel's clipped
        edge (Security's "Show more" on Devices, phone). */
     .acct-body {
       padding: var(--if-space-4);
