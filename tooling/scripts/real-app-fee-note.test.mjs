@@ -1,7 +1,3 @@
-// A journey's spot sell that the ledger refused for less base than it asked names the cause in one line
-// (apps/customer/tests/real-app/stack.mjs `withFeeNote`): a buy's fee is taken in the asset bought. Failure it prevents:
-// #8404 `8cd82aa5`, J-algo-dev-05 #3 sold the 0.001 BTC it had bought and the ledger answered "requested 0.001,
-// available 0.000999", a round to learn the fee. Every value here is fake.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withFeeNote } from '../../apps/customer/tests/real-app/stack.mjs';

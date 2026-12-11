@@ -1,4 +1,3 @@
-// run-all.mjs: every config runs, side by side, each run's lines together in config order, and a red one fails the whole.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,11 +9,9 @@ import { plan } from './run-all.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./run-all.mjs', import.meta.url));
 
-/** run-all.mjs with a stand-in `vitest` on PATH: each config names how long it runs, what it prints and how it exits. */
 function runAll(args) {
   const bin = mkdtempSync(join(tmpdir(), 'run-all-'));
   try {
-    // `vitest run --config <name>.<ms>.<exit>.config.mjs`: prints a start and an end line around a wait of <ms>.
     writeFileSync(
       join(bin, 'vitest'),
       `#!/usr/bin/env node

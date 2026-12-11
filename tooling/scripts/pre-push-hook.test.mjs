@@ -1,11 +1,3 @@
-// The pre-push hook on planted repos: a worktree with no node_modules (here or in the main checkout) pushes; formatting
-// is left to .githooks/pre-commit and CI's Format job, so an unformatted push goes through; a direct push to main is still refused.
-// Only the cheap checks whose failure costs a CI round trip run here: the lint ratchet on the pushed files (it refuses a
-// rise, and refuses without oxlint), the tooling tests that read every journey file and the seal's title rule when a
-// journey file is pushed, and the CI review's size count. CI's other checks never run here (since 22 Nov: the Doctrine
-// gates, the cross-package read scan, the typecheck and rust:check run on GitHub only; .githooks/pre-push says where).
-// Every refusal is named in one run, with the list at the end; a direct push to main is refused before any check runs.
-// Each case is a throwaway repo holding the real .githooks/pre-push, pushing to a local bare remote.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -17,8 +9,6 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const git = (cwd, ...a) =>
   execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-// CI and GITHUB_ACTIONS are unset, so each push here runs as on a builder's machine, even when this file runs inside CI
-// (under GITHUB_ACTIONS the lint ratchet would fetch the real repository's main, which a planted repository shares nothing with).
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'GITHUB_ACTIONS'));
 
 function plant({ prettier = null, oxlint = false, ciChecks = 'process.exit(0);', base = {}, change = {} } = {}) {
@@ -33,7 +23,6 @@ function plant({ prettier = null, oxlint = false, ciChecks = 'process.exit(0);',
   copyFileSync(join(ROOT, '.githooks', 'pre-push'), join(work, '.githooks', 'pre-push'));
   chmodSync(join(work, '.githooks', 'pre-push'), 0o755);
   mkdirSync(join(work, 'tooling', 'scripts'), { recursive: true });
-  // CI's checks (tooling/scripts/ci-checks.mjs), planted: the real one builds and tests the whole repo.
   writeFileSync(join(work, 'tooling', 'scripts', 'ci-checks.mjs'), `${ciChecks}\n`);
   writeFileSync(join(work, '.gitignore'), 'node_modules\n');
   writeFileSync(join(work, 'README.md'), 'base\n');
@@ -55,7 +44,6 @@ function plant({ prettier = null, oxlint = false, ciChecks = 'process.exit(0);',
     writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
     chmodSync(join(work, 'node_modules', '.bin', 'prettier'), 0o755);
   }
-  // The real oxlint of this checkout, for the lint ratchet (its own shim finds oxlint beside itself, so it is called).
   if (oxlint) {
     writeFileSync(join(work, 'node_modules', '.bin', 'oxlint'), `#!/bin/sh\nexec '${join(ROOT, 'node_modules', '.bin', 'oxlint')}' "$@"\n`);
     chmodSync(join(work, 'node_modules', '.bin', 'oxlint'), 0o755);
@@ -98,7 +86,6 @@ test('a direct push to main is still refused, before any check runs', () => {
 test('a push that only deletes a branch runs no checks', () => {
   const p = plant({ prettier: 'exit 0', ciChecks: "console.log('ran'); process.exit(1);" });
   try {
-    // The branch exists on the remote (pushed here without the hook), so the delete reaches the hook.
     git(p.work, 'push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/gone');
     const r = spawnSync('git', ['push', 'origin', ':refs/heads/gone'], { cwd: p.work, encoding: 'utf8', env: BUILDER });
     assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
@@ -108,8 +95,6 @@ test('a push that only deletes a branch runs no checks', () => {
   }
 });
 
-// CI's Test-diff guard passes or fails on the pull request's description, which a push doesn't carry: the hook says what
-// the guard will ask for while the description can still be written (project-state#3953), and never refuses for it.
 test("a push CI's Test-diff guard will fail goes through, with the guard's findings and what to write in the description", () => {
   const guard = (code) => ({
     'tooling/ci/test-diff-guard.mjs': `console.log('assertions x: 0');\nconsole.error('✖ test-diff-guard FAILED: planted finding');\nprocess.exit(${code});\n`,
@@ -130,11 +115,9 @@ test("a push CI's Test-diff guard will fail goes through, with the guard's findi
   }
 });
 
-// A planted tooling test with the hook's marker line, red or green, and a journey file to push beside it.
 const MARK = '// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).';
 const scan = (ok) => ({
   'tooling/scripts/journey-rule.test.mjs': `${MARK}\nconsole.log('journey scan ran');\n${ok ? '' : "throw new Error('planted: a journey file breaks the rule');\n"}`,
-  // Unmarked: the slow tooling tests stay in CI.
   'tooling/scripts/slow.test.mjs': "console.log('slow test ran'); process.exit(1);\n",
 });
 const JOURNEY = { 'apps/customer/tests/real-app/J-x-01.pw.mjs': 'export const x = 1;\n' };
@@ -177,9 +160,6 @@ test('a push with no journey file runs no journey-file tests, even a red one', (
   }
 });
 
-// The lint ratchet, replayed on J-agents-01's head a6e6a2e3 (14 Nov): four new lines in a customer copy catalogue, one a
-// promise of later ("not collected yet"), which CI's Doctrine gates job refused as garden/no-promise-copy 0 -> 2 after the
-// push. Main's real rules, plugin and gate script, with this checkout's oxlint; only the copy file is planted.
 const RATCHET = Object.fromEntries(
   execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/ci/exact-revert.mjs'], {
     cwd: ROOT,
@@ -209,17 +189,12 @@ test('a push that raises a lint rule in the files it touches is refused, named, 
       /garden\/no-promise-copy rose from 0 to 1 in the touched files \(apps\/customer\/src\/features\/more\/agents-catalogue-copy\.ts\)/,
     );
     assert.match(r.out, /lint-ratchet failed — push refused/);
-    // The whole push, hook included, measured at about 2 s on the Mac; 20 s is what the ratchet may add.
     assert.ok(Date.now() - started < 20_000, `the push took ${Date.now() - started} ms`);
   } finally {
     p.done();
   }
 });
 
-// J-derivatives-04's head ea7d4f6c (17 Nov): its branch was cut before main gained garden/no-history-comment's
-// [private-record], and CI's ratchet, judging by main as it was, refused two comments citing project-state; the push-time
-// run had judged by the worktree's stale origin/main. Replayed: the rule reaches the remote's main after the branch is
-// cut and origin/main is never fetched; the hook fetches main itself and refuses the push, with the line, as CI did.
 test('a rule main gained after the branch was cut refuses the push though origin/main is stale (J-derivatives-04 ea7d4f6c, replayed)', () => {
   const off = JSON.parse(RATCHET['.oxlintrc.json']);
   off.rules['garden/no-history-comment'] = 'off';
@@ -232,7 +207,6 @@ test('a rule main gained after the branch was cut refuses the push though origin
   });
   try {
     const stale = git(p.work, 'rev-parse', 'origin/main').trim();
-    // Main gains the rule on the remote; this worktree's origin/main stays where the branch was cut.
     git(p.work, 'checkout', '-q', 'main');
     writeFileSync(join(p.work, '.oxlintrc.json'), RATCHET['.oxlintrc.json']);
     git(p.work, 'commit', '-q', '-am', 'main gains a rule');
@@ -295,7 +269,6 @@ test('no oxlint in the worktree: the push is refused, with how to install it, ne
   }
 });
 
-// The CI review's size count (review-before-push.mjs --size), planted: it names what it was given and answers `code`.
 const sizeStep = (code) => ({
   'tooling/scripts/review-before-push.mjs': `console.log('size step:', process.argv.slice(2).join(' '));\nprocess.exit(${code});\n`,
 });
@@ -327,7 +300,6 @@ test("the size count's pass lets the push through, and a push that only deletes 
   }
 });
 
-// The wire replay of the services a push changes (tooling/scripts/pre-push-wire-replay.mjs), planted: it answers `code`.
 const replayStep = (code) => ({
   'tooling/scripts/pre-push-wire-replay.mjs': `console.log('wire replay step');\n${code ? "console.error('✖ @intafaced/svc-trade wire replay does not answer as recorded');\n" : ''}process.exit(${code});\n`,
 });
@@ -351,11 +323,6 @@ test('a red wire replay refuses the push, named; a green one lets it through (pr
   }
 });
 
-// One run names every refusal. fix/ps-3343-curriculum's head 09d41f0f86 (19 Nov) was refused for unicorn/no-thenable by the
-// lint ratchet; its second push, for the secret scan; its third, for the CI review's size count: three pushes for three
-// refusals the first run could have named. Replayed: the real lint ratchet on a real rise, and the size count planted
-// with the refusal that head got; the one push names both and lists them at the end. (The secret scan is a Doctrine gate,
-// CI's alone since 22 Nov.)
 test('every check runs and every refusal is named in one run, listed at the end (fix/ps-3343-curriculum 09d41f0f86, replayed)', () => {
   const file = 'crates/svc-academy/scripts/record-curriculum.mjs';
   const p = plant({
@@ -378,9 +345,6 @@ test('every check runs and every refusal is named in one run, listed at the end 
   }
 });
 
-// A push that brings nothing of its own skips every check (22 Nov: moving seven volt/* layer branches to main took over 30
-// minutes of checks on main's own commits). Each case plants a red size count, so a check that runs refuses the push.
-// Main gains a commit on the remote after the branch was pushed, as it does between two syncs of a layer branch.
 function mainGains(p, files) {
   git(p.work, 'checkout', '-q', 'main');
   git(p.work, 'merge', '-q', '--ff-only', 'origin/main');
@@ -444,7 +408,6 @@ test('a merge with a conflict resolution, or an edit folded into a clean merge, 
   } finally {
     p.done();
   }
-  // A clean merge with an edit amended into it is not what git's merge gives: it runs the checks too.
   const q = plant({ prettier: 'exit 0', base: sizeStep(1) });
   try {
     git(q.work, 'push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/feat');
@@ -512,8 +475,6 @@ test('a push to main is refused though it brings nothing new (main moved back to
   }
 });
 
-// The CI-running notice, planted: it prints the shas the hook hands it, then exits as told (its own tests hold the real
-// one's reads of gh: tooling/scripts/pre-push-ci-running.test.mjs).
 const notice = (code) => ({
   'tooling/scripts/pre-push-ci-running.mjs': `console.log('notice for ' + process.argv.slice(2).join(' ')); process.exit(${code});\n`,
 });
@@ -535,8 +496,6 @@ test('the CI-running notice gets the head each push replaces and prints at the e
   }
 });
 
-// Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs, the real script): a pushed workflow
-// a branch can run that is granted `statuses: write` is refused, named; one that only reads goes through.
 test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
   const workflow = (perm) =>
     `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
@@ -548,7 +507,6 @@ test('a pushed workflow that may write statuses is refused, named; one that only
     try {
       mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
       copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
-      // The parser from this checkout's install, as a worktree's own node_modules holds it.
       const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
       assert.equal(r.code, code, r.out);
       if (code) {

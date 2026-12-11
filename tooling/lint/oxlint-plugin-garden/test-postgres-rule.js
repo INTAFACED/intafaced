@@ -1,10 +1,3 @@
-// garden/test-postgres-helper: a test starts its own Postgres only through testPostgres() from
-// '@intafaced/db/test-postgres', whose data lives in memory and skips crash durability, as CI's service database does.
-// 286 test files each built `new PostgreSqlContainer('postgres:16-alpine')` themselves, on disk with full durability:
-// on a loaded machine one took 9-257 s from start to ready against 4-8 s in memory, and 63 Postgres processes once
-// waited on the disk together (intafaced#9610). The rule refuses the container package anywhere but the helper, so
-// neither a direct `new PostgreSqlContainer(`, an alias nor a dynamic import gets past it, and a bare testcontainers
-// GenericContainer on a postgres image.
 const HELPER_FILE = /(?:^|\/)packages\/db\/src\/test-postgres\.ts$/u;
 const PACKAGE = '@testcontainers/postgresql';
 const FIX = "start the test's Postgres with testPostgres() from '@intafaced/db/test-postgres' (its data in memory, crash durability off)";

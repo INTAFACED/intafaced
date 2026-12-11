@@ -1,5 +1,3 @@
-// local-test-chain.mjs and the protocol service's env: with no TEST chain the stack behaves as before (UNUSED RPC, gate a
-// no-op, fund refused by name); with one, svc-protocol reads the chain through its gate. Starts no anvil.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -108,7 +106,6 @@ test('anvilBin: the named binary only if it exists, else anvil on PATH, else non
   }
 });
 
-// Run in slot 2, which no stack may take (stack-slots.json), so a stack running on this machine is never the one answering.
 const run = (...args) =>
   spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, LOCAL_STACK_SLOT: '2' } });
 
@@ -126,9 +123,6 @@ test('with no TEST chain: status says absent, gate is a no-op, fund refuses by n
   assert.equal(run('gate', 'closed', 'third').status, 1, 'only the second network has a gate of its own');
 });
 
-// #9549: the stack installs the TEST bridge on both anvils, but waits only for the first one (through its gate). A
-// second anvil still binding its port then failed the whole start with "fetch failed". Here the "anvil" starts
-// listening only after the install began; the install must wait for it, and still fail by name when none ever answers.
 test('installTestBridge waits for an anvil that starts listening late, and names one that never does', async () => {
   const { createServer } = await import('node:http');
   const free = () =>

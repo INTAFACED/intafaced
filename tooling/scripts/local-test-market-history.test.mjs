@@ -1,7 +1,3 @@
-// HISTORY_SYMBOLS, the markets `local-test-market.mjs history` writes past trades on, must hold every spot market whose
-// past a journey reads. (Failure it prevents: a journey that charts a market history leaves out would read an empty
-// chart and fail on the stack, not on the app.)
-// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -13,14 +9,8 @@ import { DEFAULT_SYMBOLS, HISTORY_SYMBOLS } from './local-test-market.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const JOURNEYS = join(ROOT, 'apps/customer/tests/real-app');
 
-/** A journey source reads a market's past when it reads charts, candles or the public tape. */
 const READS_PAST = /candle|ohlcv|kline|chart|tape|\/trades\//i;
 
-/**
- * The default spot markets a journey source names, when that source reads a market's past: as `ETH/BTC`, or as a route
- * or test id writes it (`ETH-BTC`, `eth-btc`). A market a journey only finds at run time (the first listed market with
- * bars) is not named and needs no entry: it takes a market that has history.
- */
 export function pastMarketsRead(src, symbols = DEFAULT_SYMBOLS) {
   if (!READS_PAST.test(src)) return [];
   const spot = symbols.filter((s) => !s.includes(':'));
@@ -30,7 +20,6 @@ export function pastMarketsRead(src, symbols = DEFAULT_SYMBOLS) {
   });
 }
 
-/** The markets journey files read the past of and history leaves out, as "file: market". */
 export function historySymbolsJourneysRead(files, history = HISTORY_SYMBOLS) {
   const missing = [];
   for (const [file, src] of files) for (const s of pastMarketsRead(src)) if (!history.includes(s)) missing.push(`${file}: ${s}`);

@@ -1,9 +1,3 @@
-// No package's `test` script rebuilds its own `dist`. CI runs `turbo run test --concurrency=3`, so one package's tests
-// run beside another's; a test script that ran `tsc` rewrote `dist/*.js` while the other package's vitest read it, and a
-// half-written file loaded with no exports. Every file of the reading package then failed at import, and passed on the
-// re-run of the same commit: svc-protocol (#9331), svc-notify (#9374) and svc-support (#9461) on @intafaced/contracts.
-// A package whose tests need its own build says so in turbo.json (`"<pkg>#test": { "dependsOn": ["^build", "build"] }`),
-// the one build every dependent's `^build` also waits for. It reads each package.json as text; it runs nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,17 +7,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AREAS = ['apps', 'packages', 'services', 'tooling'];
-// The scripts a package manager runs as part of `test`.
 const SCRIPTS = ['pretest', 'test'];
 
-/** Why this script rebuilds the package's dist, or null when it does not. `build:jar` and `build-wrap.mjs` are not it. */
 export function buildsDist(script) {
   if (/(?:^|[\s/&;|(])tsc(?:\.mjs)?(?=$|[\s&;|)])/u.test(script)) return 'runs tsc';
   if (/(?:^|[\s&;|(])(?:pnpm|npm|yarn|turbo)\s+(?:run\s+)?build(?![\w:-])/u.test(script)) return 'runs the build script';
   return null;
 }
 
-/** Each `<area>/<name>: <script> <why>` whose test scripts rebuild dist. */
 export function rebuildingTests(root = ROOT) {
   const found = [];
   for (const area of AREAS) {
@@ -51,7 +42,6 @@ test("no package's test script rebuilds its dist while other packages' tests rea
 });
 
 test('the check refuses the scripts that raced, and passes the ones that do not build dist', () => {
-  // The script @intafaced/contracts had when #9331 failed (f7e5a69228), and the other ways to say it.
   for (const script of [
     'tsc -p tsconfig.json && vitest run',
     'node ../../tooling/scripts/tsc.mjs -p tsconfig.json && vitest run',

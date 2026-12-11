@@ -1,4 +1,3 @@
-// The tester entry's outbox reading, without a stack. Run: node --test tooling/scripts/local-test-entry.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
