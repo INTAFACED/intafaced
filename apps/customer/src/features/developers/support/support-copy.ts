@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// /developers/support (J-developer-17 #5; DV-portal-03): where to take an API problem and what to send with it. The contacts
-// are the owner's own settings in the support service (support.contactChannels); blank reads "contact not set", never a guess.
 export const developerSupportCopy = defineCopy('developers-support', {
   lead: 'When a call fails and the error page does not explain it, our support team can find the call from its request id.',
   sendTitle: 'What to send',

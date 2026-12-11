@@ -16,8 +16,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('trades.take requires a caller tradeId', () => {
   it('does not mint a UUID on take', async () => {
-    // A blank id is refused by name before the service reads anything. A given id is the trade's id: the release
-    // test takes under a fixed id and confirms by it (affiliate-release.pg.test.ts), which a minted one would fail.
     const { sql, calls } = recordingSql();
     const p2p = new P2pService(sql, {} as never, {} as never, {} as never);
     for (const tradeId of ['', '   ']) {

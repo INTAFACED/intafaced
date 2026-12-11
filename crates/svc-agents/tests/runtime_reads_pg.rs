@@ -1,16 +1,3 @@
-//! The `runtime` slice's stored runs and reads against a real Postgres (`TEST_DATABASE_URL_AGENTS` or
-//! `TEST_DATABASE_URL`, a server whose admin database name ends in `_test`), each test in its own throwaway database
-//! migrated by the crate's own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript database tests ported case for case onto the Rust code (each test names its source):
-//! `runs/runs.db.test.ts` (the stored run, `runRecorded`, `run.complete`/`list`/`get`/`events`, `session.events`),
-//! the trace and log cases of `review/review.db.test.ts`, and the hold cases of `spend/store.test.ts`. A case that goes
-//! through the TypeScript router goes through the Rust door with a signed principal; one that calls the store or the
-//! runtime directly calls the Rust function. The ledger and the bus are fakes; the engine is the deterministic mock.
-//!
-//! Where the TypeScript swaps a `RunStore` method for one that crashes or loses a race, the Rust store is a set of
-//! functions, so the same fault is planted in the database instead: a trigger on `agents.agent_runs` that fails (or
-//! skips) exactly the write the TypeScript's stand-in fails, dropped again before the retry.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -70,10 +57,6 @@ macro_rules! db_or_skip {
     };
 }
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// `MemoryLedger` as far as these tests read it: each recipe booked once under its key; a fee charge moves the person's
-/// available balance to the house.
 #[derive(Default)]
 struct Book {
     by_key: BTreeMap<String, String>,
@@ -138,7 +121,6 @@ impl Ledger for FakeLedger {
     }
 }
 
-/// `MemoryEventBus`.
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<(String, String)>>>);
 
@@ -152,15 +134,11 @@ impl Bus for FakeBus {
     }
 }
 
-// ── The world a test runs in ────────────────────────────────────────────────
-
 const SECRET: &str = "an-agents-run-entity-db-test-secret-32";
 const KEY_ID: &str = "33333333-3333-4333-8333-333333333333";
 const PROMPT: &str = "TEST: summarise my plan";
 
-/// `runs.db.test.ts`'s table: one priced `plan` route.
 const RUNS_TABLE: &str = r#"{"routes":[{"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}}]}"#;
-/// `review.db.test.ts`'s table: `plan` and `other`, both priced.
 const REVIEW_TABLE: &str = r#"{"routes":[{"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}},{"task":"other","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}}]}"#;
 
 fn probe(max_actions: i64) -> Json {
@@ -198,7 +176,6 @@ fn metering(ledger: &FakeLedger, bus: &FakeBus) -> Metering {
     m
 }
 
-/// `new AgentRuntime(sql, gateway, meter, bus, { feeAssetId: 'IFC', meteringEnabled: true })`: no spend gate.
 fn runtime_settings() -> Runtime {
     let mut rt = Runtime::unwired();
     rt.spend = false;
@@ -206,7 +183,6 @@ fn runtime_settings() -> Runtime {
 }
 
 impl World {
-    /// The `beforeEach`: the engine, the gateway, the meter, the runtime, `probe` registered and each user funded 1000.
     fn new(db: TestDb, table: RoutingTable, max_actions: i64, users: &[&str]) -> World {
         let hold = std::env::temp_dir().join(format!(
             "runtime-reads-pg-{}-{}.hold",
@@ -283,7 +259,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// The runtime as `runtime.think` / `runtime.openSession` are called directly.
     fn rt(&self) -> Rt<'_> {
         Rt {
             rt: &self.rt,
@@ -310,7 +285,6 @@ impl World {
         self.count("SELECT count(*) FROM agents.agent_runs")
     }
 
-    /// `stored`: state, reply, cost (as stored, re-formatted), metered.
     fn stored(&self, run_id: &str) -> (String, Option<String>, Option<String>, Option<bool>) {
         let r = self
             .client()
@@ -322,7 +296,6 @@ impl World {
         (r.get(0), r.get(1), r.get(2), r.get(3))
     }
 
-    /// `trail`: sequence, state, code.
     fn trail(&self, run_id: &str) -> Vec<(i32, String, Option<String>)> {
         self.client()
             .query(
@@ -349,8 +322,6 @@ impl World {
             .get(0)
     }
 
-    /// A fault planted on `agents.agent_runs`: before an update matching `when`, raise `message` (or, with none, skip
-    /// the update as though another writer had changed the row first).
     fn fault(&self, when: &str, message: Option<&str>) {
         let body = message.map_or_else(
             || "RETURN NULL;".to_owned(),
@@ -416,7 +387,6 @@ impl World {
         text(&s, "id")
     }
 
-    /// `run.complete({ sessionId, requestId, task: 'plan', messages })`.
     fn complete(&self, who: &[(String, String)], session: &str, request: &str) -> Answer {
         self.complete_task(who, session, request, "plan")
     }
@@ -464,7 +434,6 @@ fn text(v: &Json, k: &str) -> String {
     }
 }
 
-/// A door's answer: its status and body.
 struct Answer(u16, Json);
 
 impl Answer {
@@ -477,7 +446,6 @@ impl Answer {
             .unwrap()
     }
 
-    /// The refusal: its tRPC code and its message.
     fn refused(&self) -> (String, String) {
         assert_ne!(self.0, 200, "{}", self.1.compact());
         let e = self.1.get("error").unwrap();
@@ -518,17 +486,14 @@ fn principal(user: &str, scopes: &[&str], kid: Option<&str>) -> Vec<(String, Str
     ]
 }
 
-/// A signed-in person: `agents:read` and `agents:execute`.
 fn person(user: &str) -> Vec<(String, String)> {
     principal(user, &["agents:read", "agents:execute"], None)
 }
 
-/// An API key holding only the scopes given.
 fn key(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     principal(user, scopes, Some(KEY_ID))
 }
 
-/// Keys sorted at every level: Postgres's `jsonb` keeps its own order, and `toEqual` reads none.
 fn canonical(v: &Json) -> Json {
     match v {
         Json::Object(fields) => {
@@ -582,8 +547,6 @@ fn later() -> Instant {
     Instant(system_now().0 + RUN_LEASE_MS + 1)
 }
 
-// ── runs/runs.db.test.ts ────────────────────────────────────────────────────
-
 const USER: &str = "31313131-3131-4131-8131-313131313131";
 const OTHER: &str = "32323232-3232-4232-8232-323232323232";
 
@@ -591,9 +554,6 @@ fn runs_world(db: TestDb) -> World {
     World::new(db, parse_routing_table(RUNS_TABLE).unwrap(), 20, &[USER])
 }
 
-/// `runs.db.test.ts`: "a person run is stored completed with its reply, metered cost and three events; the row is
-/// written before the engine runs". The TypeScript reads the runs from inside a wrapped `think`; here the mock engine
-/// is parked on its hold file and the runs are read while it waits, before it answers.
 #[test]
 fn a_person_run_is_stored_completed_with_its_reply_metered_cost_and_three_events_and_the_row_is_written_before_the_engine_runs()
  {
@@ -661,8 +621,6 @@ fn a_person_run_is_stored_completed_with_its_reply_metered_cost_and_three_events
     );
 }
 
-/// `runs.db.test.ts`: "an API key with agents:read reads the person-started run: list, get and events paged by cursor;
-/// no prompt text".
 #[test]
 fn an_api_key_with_agents_read_reads_the_person_started_run_list_get_and_events_paged_by_cursor() {
     let db = db_or_skip!();
@@ -772,7 +730,6 @@ fn an_api_key_with_agents_read_reads_the_person_started_run_list_get_and_events_
     assert_eq!(events(Some("3")).compact(), r#"{"events":[],"cursor":"3"}"#);
 }
 
-/// `runs.db.test.ts`: "session.events from a cursor: only the session's later actions, only for the caller".
 #[test]
 fn session_events_from_a_cursor_are_only_the_sessions_later_actions_only_for_the_caller() {
     let db = db_or_skip!();
@@ -857,7 +814,6 @@ fn session_events_from_a_cursor_are_only_the_sessions_later_actions_only_for_the
         r#"{"events":[],"cursor":"2"}"#
     );
 
-    // A later action is the only thing the saved cursor returns, and it is this session's, not the other one's.
     let later_run = w.complete(&me, &session, "runs:db:events:3").data();
     let page3 = ask(&reader, Some("2"), 10).data();
     let three: Vec<(i64, String, String)> = rows(&page3)
@@ -867,7 +823,6 @@ fn session_events_from_a_cursor_are_only_the_sessions_later_actions_only_for_the
     assert_eq!(three, [(3, "completion".to_owned(), session.clone())]);
     assert_eq!(costs(&page3), [text(&later_run, "cost")]);
     assert_eq!(text(&page3, "cursor"), "3");
-    // The same actions as the owner's own session log, by id.
     let log = w
         .query(
             "session.log",
@@ -903,8 +858,6 @@ fn session_events_from_a_cursor_are_only_the_sessions_later_actions_only_for_the
     );
 }
 
-/// `runs.db.test.ts`: "reads stay the owner's: another person's key gets agents.run_not_found, a key without
-/// agents:read is forbidden, a bad cursor is typed".
 #[test]
 fn reads_stay_the_owners_and_a_key_never_starts_a_run() {
     let db = db_or_skip!();
@@ -979,7 +932,6 @@ fn reads_stay_the_owners_and_a_key_never_starts_a_run() {
             "{bad}"
         );
     }
-    // A key never starts a run (owner decision 2026-10-29), and the refused start stores nothing.
     assert_eq!(
         w.complete(
             &key(USER, &["agents:read", "agents:execute"]),
@@ -998,8 +950,6 @@ fn reads_stay_the_owners_and_a_key_never_starts_a_run() {
     );
 }
 
-/// `runs.db.test.ts`: "the same metered request id twice is one run and one usage record; the repeat is refused as a
-/// replay and changes nothing".
 #[test]
 fn the_same_metered_request_id_twice_is_one_run_and_one_usage_record() {
     let db = db_or_skip!();
@@ -1028,8 +978,6 @@ fn the_same_metered_request_id_twice_is_one_run_and_one_usage_record() {
     assert_eq!(w.states(&run_id), ["admitted", "running", "completed"]);
 }
 
-/// `runs.db.test.ts`: "an unpriced route is refused with agents.price_unset, bills nothing, and the run reads refused
-/// with that code".
 #[test]
 fn an_unpriced_route_is_refused_with_price_unset_bills_nothing_and_the_run_reads_refused() {
     let db = db_or_skip!();
@@ -1077,8 +1025,6 @@ fn an_unpriced_route_is_refused_with_price_unset_bills_nothing_and_the_run_reads
     );
 }
 
-/// `runs.db.test.ts`: "an engine that does not answer leaves the run failed and unbilled; the same request id then
-/// completes the same run".
 #[test]
 fn an_engine_that_does_not_answer_leaves_the_run_failed_and_the_same_request_id_then_completes_it()
 {
@@ -1122,8 +1068,6 @@ fn an_engine_that_does_not_answer_leaves_the_run_failed_and_the_same_request_id_
     assert_eq!(w.run_count(), 1);
 }
 
-/// `runs.db.test.ts`: "a crash after the row is written and before the engine: the retry continues the same run".
-/// The TypeScript's `move` that rejects is a trigger that fails every update of the run.
 #[test]
 fn a_crash_after_the_row_is_written_and_before_the_engine_the_retry_continues_the_same_run() {
     let db = db_or_skip!();
@@ -1164,8 +1108,6 @@ fn run_input<'a>(session: &'a str, request: &'a str, task: &'a str) -> RunInput<
     }
 }
 
-/// `runs.db.test.ts`: "a crash after the engine answered: inside the lease the retry changes nothing; past it the
-/// retry adopts the run as completed and metered, billed once". The `move` to completed that rejects is a trigger.
 #[test]
 fn a_crash_after_the_engine_answered_inside_the_lease_changes_nothing_past_it_the_run_is_adopted_billed_once()
  {
@@ -1185,10 +1127,8 @@ fn a_crash_after_the_engine_answered_inside_the_lease_changes_nothing_past_it_th
     assert_eq!(first.state, "running");
     assert_eq!(w.usage_count(), 1);
     assert!(meter::has_request(w.pool(), &session, request).unwrap());
-    // The usage sits in its open window; it is charged once when the window settles, never by the run.
     let charged = w.ledger.available(USER);
 
-    // Inside the lease the running run may be live: the runtime refuses the replay and the run is left alone.
     assert_eq!(
         w.complete(&person(USER), &session, request).refused(),
         (
@@ -1202,7 +1142,6 @@ fn a_crash_after_the_engine_answered_inside_the_lease_changes_nothing_past_it_th
 
     let replay = runs::run_recorded(w.pool(), &input, later(), think).unwrap_err();
     assert_eq!(replay.code(), Some("agents.request_id_replay"));
-    // The call was charged once into the window, so the run is that charged call, never a refusal that billed nothing.
     assert_eq!(
         w.stored(&first.id),
         (
@@ -1230,15 +1169,12 @@ fn a_crash_after_the_engine_answered_inside_the_lease_changes_nothing_past_it_th
         )
         .data();
     assert_eq!(got.get("refusalCodes").unwrap().compact(), "[]");
-    // Completed is final: a later retry is refused and the run stays as it is.
     let again = runs::run_recorded(w.pool(), &input, later(), think).unwrap_err();
     assert_eq!(again.code(), Some("agents.request_id_replay"));
     assert_eq!(w.trail(&first.id).len(), 3);
     assert_eq!(w.usage_count(), 1);
 }
 
-/// `runs.db.test.ts`: "a crash after the claim and before the meter: past the lease the replay ends the run refused,
-/// billed nothing". The store that dies on every move but the one to running is a trigger.
 #[test]
 fn a_crash_after_the_claim_and_before_the_meter_past_the_lease_ends_the_run_refused_billed_nothing()
 {
@@ -1248,7 +1184,6 @@ fn a_crash_after_the_claim_and_before_the_meter_past_the_lease_ends_the_run_refu
     let request = "runs:db:crash-claim";
     let input = run_input(&session, request, "plan");
     let before = w.ledger.available(USER);
-    // The process died inside the call: the claim committed, the engine never returned, nothing was metered.
     w.fault("NEW.state <> 'running'", Some("died"));
     let died = runs::run_recorded(w.pool(), &input, system_now(), || {
         meter::claim_request(w.pool(), &session, request).unwrap();
@@ -1282,10 +1217,6 @@ fn transition_invalid(e: &RunError) -> bool {
     matches!(e, RunError::Trpc(t) if t.code == "CONFLICT" && t.message == "agents.run_transition_invalid")
 }
 
-/// `runs.db.test.ts`: "a move RS-2 does not allow is agents.run_transition_invalid and leaves the run as it was". The
-/// TypeScript's stale `admit` (a retry that read the run before another finished it) is a real race here: the run
-/// reads `failed` to every reader while a second connection holds its row; the door's retry reads it stale and waits
-/// on the row in its move, the holder writes it back to `completed` and commits, and the retry is refused.
 #[test]
 fn a_move_rs2_does_not_allow_is_run_transition_invalid_and_leaves_the_run_as_it_was() {
     let db = db_or_skip!();
@@ -1307,7 +1238,6 @@ fn a_move_rs2_does_not_allow_is_run_transition_invalid_and_leaves_the_run_as_it_
     );
     assert_eq!(w.trail(&run_id).len(), 3);
 
-    // Two retries racing for one resumable run: the one that read it stale is refused before the engine runs.
     w.client()
         .execute(
             "UPDATE agents.agent_runs SET state = 'failed', reply = NULL WHERE id = $1::text::uuid",
@@ -1364,8 +1294,6 @@ fn a_move_rs2_does_not_allow_is_run_transition_invalid_and_leaves_the_run_as_it_
     assert_eq!(w.trail(&run_id).len(), 3);
 }
 
-/// `runs.db.test.ts`: "a research answer keeps its provenance in the write that completes it; no other state holds
-/// one (J-agents-10 #4)".
 #[test]
 fn a_research_answer_keeps_its_provenance_in_the_write_that_completes_it_and_no_other_state_holds_one()
  {
@@ -1389,7 +1317,6 @@ fn a_research_answer_keeps_its_provenance_in_the_write_that_completes_it_and_no_
         Some("plan"),
     )
     .unwrap();
-    // A run that is not completed holds none, even when one is offered.
     let running = runs::move_run(
         w.pool(),
         &run.id,
@@ -1435,7 +1362,6 @@ fn a_research_answer_keeps_its_provenance_in_the_write_that_completes_it_and_no_
             .map(canonical),
         Some(want)
     );
-    // The table itself refuses provenance on a run that is not completed.
     let (other, _) = runs::admit(
         w.pool(),
         USER,
@@ -1458,8 +1384,6 @@ fn a_research_answer_keeps_its_provenance_in_the_write_that_completes_it_and_no_
     );
 }
 
-/// `runs.db.test.ts`: "one request id names one request: a retry asking another task is agents.request_id_replay and
-/// runs nothing". The store whose every `move` crashes is a trigger.
 #[test]
 fn one_request_id_names_one_request_a_retry_asking_another_task_is_a_replay_and_runs_nothing() {
     let db = db_or_skip!();
@@ -1508,9 +1432,6 @@ fn one_request_id_names_one_request_a_retry_asking_another_task_is_a_replay_and_
     assert_eq!(w.usage_count(), 0);
 }
 
-/// `runs.db.test.ts`: "two retries racing for a running run past its lease: the one that loses the take-over is
-/// refused before the engine runs". The store that crashes mid-run is a trigger failing every move but the one to
-/// running; the `takeOver` that answers null is a trigger that skips the lease renewal, as a writer that took it first.
 #[test]
 fn two_retries_racing_for_a_running_run_past_its_lease_the_loser_is_refused_before_the_engine_runs()
 {
@@ -1546,8 +1467,6 @@ fn two_retries_racing_for_a_running_run_past_its_lease_the_loser_is_refused_befo
     assert_eq!(w.usage_count(), 0);
 }
 
-// ── review/review.db.test.ts: the trace and the log ─────────────────────────
-
 const R_USER: &str = "41414141-4141-4141-8141-414141414141";
 const R_OTHER: &str = "42424242-4242-4242-8242-424242424242";
 
@@ -1560,8 +1479,6 @@ fn review_world(db: TestDb) -> World {
     )
 }
 
-/// `ranSession`: a session with one completed run and `refusals` refused requests, closed so its window is sealed and
-/// settled.
 fn ran_session(w: &World, user: &str, refusals: usize) -> (String, Json) {
     let me = person(user);
     let session = w.open(&me);
@@ -1600,8 +1517,6 @@ fn stored_counts(w: &World, user: &str) -> BTreeMap<String, i64> {
         .collect()
 }
 
-/// `review.db.test.ts`: "a run trace is the run's timed events and its engine call with tokens and cost; another
-/// person's session is not found".
 #[test]
 fn a_run_trace_is_the_runs_timed_events_and_its_engine_call_and_another_persons_session_is_not_found()
  {
@@ -1642,8 +1557,6 @@ fn a_run_trace_is_the_runs_timed_events_and_its_engine_call_and_another_persons_
     );
 }
 
-/// `review.db.test.ts`: "the log filters by outcome, counts every row, and exports the whole filtered log past one
-/// page".
 #[test]
 fn the_log_filters_by_outcome_counts_every_row_and_exports_the_whole_filtered_log_past_one_page() {
     let db = db_or_skip!();
@@ -1678,7 +1591,6 @@ fn the_log_filters_by_outcome_counts_every_row_and_exports_the_whole_filtered_lo
     assert!(refused.iter().all(|row| text(row, "status") == "refused"
         && row.get("refusalCode") == Some(&Json::str("agents.task_not_allowed"))));
 
-    // Pages of 3: every row once, newest first, the same filter, and a null cursor at the end.
     let read = |outcome: Option<&str>| {
         let mut rows = Vec::new();
         let mut cursor: Option<String> = None;
@@ -1712,7 +1624,6 @@ fn the_log_filters_by_outcome_counts_every_row_and_exports_the_whole_filtered_lo
     let mut refused_ids: Vec<String> = refused.iter().map(|r| text(r, "id")).collect();
     refused_ids.sort();
     assert_eq!(exported_refused, refused_ids);
-    // The export's last page writes its one audit row; the same request id again writes no second.
     let audit = |request: &str| -> Vec<(String, i32, Json)> {
         w.client()
             .query(
@@ -1785,13 +1696,10 @@ fn the_log_filters_by_outcome_counts_every_row_and_exports_the_whole_filtered_lo
     );
 }
 
-/// `review.db.test.ts`: "an export page boundary inside one millisecond skips no row, and its audit row counts the
-/// rows it returned".
 #[test]
 fn an_export_page_boundary_inside_one_millisecond_skips_no_row_and_its_audit_row_counts_the_rows() {
     let db = db_or_skip!();
     let w = review_world(db);
-    // Rows that share a millisecond but not a microsecond: a cursor kept at milliseconds would skip the ones between.
     let mut c = w.client();
     let session: String = c
         .query_one(
@@ -1855,14 +1763,11 @@ fn an_export_page_boundary_inside_one_millisecond_skips_no_row_and_its_audit_row
     assert_eq!(audit, [i32::try_from(times.len()).unwrap()]);
 }
 
-// ── spend/store.test.ts: the holds ──────────────────────────────────────────
-
 const S_USER: &str = "11111111-1111-4111-8111-111111111111";
 const S_OTHER: &str = "22222222-2222-4222-8222-222222222222";
 const SESSION: &str = "33333333-3333-4333-8333-333333333333";
 const OTHER_SESSION: &str = "44444444-4444-4444-8444-444444444444";
 
-/// The `beforeEach`: one session of each person's.
 fn spend_db(db: &TestDb) -> Store {
     db.client()
         .execute(
@@ -1875,7 +1780,6 @@ fn spend_db(db: &TestDb) -> Store {
     db.store()
 }
 
-/// `caps`, with the parts each case changes.
 fn set_caps(pool: &Pool, call: &str, session: &str, period: &str) {
     let some = |s: &str| Some(s.to_owned());
     spend::set(
@@ -1953,7 +1857,6 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `spend/store.test.ts`: "refuses a reservation above the per-call cap and writes nothing".
 #[test]
 fn refuses_a_reservation_above_the_per_call_cap_and_writes_nothing() {
     let db = db_or_skip!();
@@ -1968,7 +1871,6 @@ fn refuses_a_reservation_above_the_per_call_cap_and_writes_nothing() {
     );
 }
 
-/// `spend/store.test.ts`: "refuses another user session and a different asset without converting".
 #[test]
 fn refuses_another_users_session_and_a_different_asset_without_converting() {
     let db = db_or_skip!();
@@ -1987,7 +1889,6 @@ fn refuses_another_users_session_and_a_different_asset_without_converting() {
     assert_eq!(d.error.code, "agents.spend_limit_invalid");
 }
 
-/// `spend/store.test.ts`: "counts a previous week against the session cap but not the new week".
 #[test]
 fn counts_a_previous_week_against_the_session_cap_but_not_the_new_week() {
     let db = db_or_skip!();
@@ -2010,7 +1911,6 @@ fn counts_a_previous_week_against_the_session_cap_but_not_the_new_week() {
     assert!(!again.replayed);
 }
 
-/// `spend/store.test.ts`: "commits once, replays the same amount, and refuses a higher actual".
 #[test]
 fn commits_once_replays_the_same_amount_and_refuses_another_actual() {
     let db = db_or_skip!();
@@ -2040,7 +1940,6 @@ fn commits_once_replays_the_same_amount_and_refuses_another_actual() {
     assert_eq!(d.error.code, "agents.spend_reservation_closed");
 }
 
-/// `spend/store.test.ts`: "two identical concurrent reservations leave one hold".
 #[test]
 fn two_identical_concurrent_reservations_leave_one_hold() {
     let db = db_or_skip!();
@@ -2062,9 +1961,6 @@ fn two_identical_concurrent_reservations_leave_one_hold() {
     );
 }
 
-/// `spend/store.test.ts`: "a blank reservation amount refuses and does not insert". The Rust `reserve` takes an
-/// `Amount`, so a blank cannot reach it; the blank is refused by the parse `reserve` runs first
-/// (`parse_spend_amount(.., "reservation")`), as the TypeScript's `reserve` refuses it, and nothing is inserted.
 #[test]
 fn a_blank_reservation_amount_refuses_and_does_not_insert() {
     let db = db_or_skip!();
@@ -2081,7 +1977,6 @@ fn a_blank_reservation_amount_refuses_and_does_not_insert() {
     );
 }
 
-/// `spend/store.test.ts`: "a blank hold age releases nothing".
 #[test]
 fn a_blank_hold_age_releases_nothing() {
     let db = db_or_skip!();
@@ -2108,7 +2003,6 @@ fn a_blank_hold_age_releases_nothing() {
     assert_eq!(reservations(&db), pairs(&[("stay-blank", "held")]));
 }
 
-/// `spend/store.test.ts`: "releases an old hold with no usage and leaves a younger hold".
 #[test]
 fn releases_an_old_hold_with_no_usage_and_leaves_a_younger_hold() {
     let db = db_or_skip!();
@@ -2132,7 +2026,6 @@ fn releases_an_old_hold_with_no_usage_and_leaves_a_younger_hold() {
     );
 }
 
-/// `spend/store.test.ts`: "leaves an old hold when a usage record matches the reservation key".
 #[test]
 fn leaves_an_old_hold_when_a_usage_record_matches_the_reservation_key() {
     let db = db_or_skip!();
@@ -2163,7 +2056,6 @@ fn leaves_an_old_hold_when_a_usage_record_matches_the_reservation_key() {
     );
 }
 
-/// `spend/store.test.ts`: "releases an old hold and deletes its think claim in the same transaction".
 #[test]
 fn releases_an_old_hold_and_deletes_its_think_claim_in_the_same_transaction() {
     let db = db_or_skip!();
@@ -2199,7 +2091,6 @@ fn releases_an_old_hold_and_deletes_its_think_claim_in_the_same_transaction() {
     assert_eq!(claims, ["fresh"]);
 }
 
-/// `spend/store.test.ts`: "treats a zero max age as a real age and keeps a row that is not strictly older".
 #[test]
 fn treats_a_zero_max_age_as_a_real_age_and_keeps_a_row_that_is_not_strictly_older() {
     let db = db_or_skip!();

@@ -1,7 +1,3 @@
-/**
- * Privileged identity mutates consume an identity-issued action-bound approval.
- * A typed-in confirmActorId is not two people.
- */
 import { createHash } from 'node:crypto';
 import { actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { TRPCError } from '@intafaced/contracts/trpc';
@@ -155,6 +151,3 @@ export function installFreezeDualControl(freeze: FreezeService, approvals: Pick<
   const origUnfreeze = freeze.unfreeze.bind(freeze);
   freeze.unfreeze = async (beneficiaryId: string, cmd?: DualControlCmd) => origUnfreeze(beneficiaryId, cmd);
 }
-
-export { ACTION_APPROVAL_MISSING as DUAL_CONTROL_MISSING };
-export const DUAL_CONTROL_MISSING_MESSAGE = 'approvalId and operationId are required; a typed-in second name is not approval';

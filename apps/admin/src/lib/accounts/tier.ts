@@ -12,18 +12,8 @@ import {
 } from '@/lib/desk';
 import { IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * Run an approved tier move (J-ops-console-04 #11) against identity, as the signed-in founder.
- *
- * Identity spends the approval once, in the same transaction that moves the account, and refuses without it
- * (`identity.tier_requires_approver`) or for a tier with blank terms (`identity.tier_terms_unset`, before the approval is
- * spent). Each run takes a new request id, for the reason given in `restore.ts`: identity replays a stored refusal per
- * request id, and single use comes from the approval.
- */
-
 type TierRequest = Extract<DeskRequest, { kind: 'identity.account.tier_move' }>;
 
-/** What identity answered, as the desk shows it. Only a moved account counts as done. */
 function tierReply(request: TierRequest, result: AccountTierResult): ExecuteReply {
   if (result.userId !== request.userId || result.tierId !== request.tierId)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };

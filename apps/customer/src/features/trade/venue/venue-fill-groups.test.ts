@@ -38,7 +38,6 @@ describe('groupVenueFillsByOrder (J-portfolio-03 #5)', () => {
       ['0xorder1', ['f2', 'f1']],
       ['0xother', ['f3']],
     ]);
-    // 0.001 * 60000 = 60; 0.003 * 62000 = 186; total = 246; amount = 0.004; average = 246 / 0.004 = 61500.
     expect(groups[0]).toMatchObject({
       amount: '0.004',
       total: '246',

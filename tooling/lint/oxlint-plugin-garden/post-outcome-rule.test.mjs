@@ -1,7 +1,3 @@
-// garden/no-hand-post-outcome on planted files: the past mistakes fire (svc-trade's own hold-refusal list, never-sent
-// reading and in-flight wait from services/svc-trade/src/spot/hold-outcome.ts at 7ce5c26805, intafaced#12410; the
-// `err.code === 'ledger.insufficient_funds'` release from services/svc-trade/src/convert/settle.ts at 535962bc21), each
-// message names refusedWith; the one way (also under an alias), a copy table, a built error, the key-taken code, other files and tests stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-hand-post-outcome';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-post-outcome-'));
@@ -82,8 +77,6 @@ test('a hand reading of a failed post fires, and the message names refusedWith',
     ].join('\n'),
   });
   const { total, files } = countOf(diagnostics, RULE);
-  // hold: the in-flight copy, nine listed codes, three socket codes; settle: two comparisons, a case, an array entry,
-  // a template string, an instanceof and a named copy of a code.
   assert.deepEqual(files, { [HOLD]: 13, [SETTLE]: 7 });
   assert.equal(total, 20);
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-hand-post-outcome)')) {

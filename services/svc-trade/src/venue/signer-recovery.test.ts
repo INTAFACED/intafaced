@@ -1,5 +1,3 @@
-// The signer recovery threads: the same viem recovery as the door's own thread, off its event loop, so a worker can
-// only ever answer what this thread would have.
 import { afterAll, describe, expect, it } from 'vitest';
 import { hashTypedData, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';

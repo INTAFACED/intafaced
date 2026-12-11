@@ -3,7 +3,6 @@ import { requireModulePage } from '@/lib/module-page-guard';
 import { LaunchDraftDesk } from '@/components/launch-issuers/launch-draft-form';
 import { readIssuerLens } from '@/lib/launch-issuers/server';
 
-/** A new launch draft for an issuer (J-more-catalogue-14 #1), and the drafts svc-token holds. */
 export const dynamic = 'force-dynamic';
 
 export default async function NewLaunchPage() {

@@ -1,12 +1,3 @@
-/**
- * What `startFuturesJobs` hands the live liquidation tick, read off the tick's own input.
- *
- * The liquidation job is run once through the host's own interval callback, with `runLiquidationTick` replaced by a
- * recorder, so each assertion is on the object the live tick receives: no ADL policy (an underfunded rung refuses
- * `trade.adl_unconfigured`), no ladder but the one passed in (no placeholder rungs, no maintenance number of its own),
- * the SQL rung store, the durable margin-call notifier, only the owner's published liquidation limits, and the
- * matched-order book's increasing-order pull.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import type { LiquidationTickResult } from './liquidation-tick.js';
@@ -34,7 +25,6 @@ vi.mock('./liquidation-tick.js', async (importOriginal) => {
 
 const { startFuturesJobs } = await import('./futures-jobs.js');
 
-/** A tagged-template sql that records each query's text and answers no rows. */
 function recordingSql() {
   const queries: string[] = [];
   const sql = Object.assign(
@@ -66,7 +56,6 @@ async function liveTickInput(extra: Record<string, unknown> = {}, config: Record
     ...extra,
   } as never);
   expect(handle.host.list()).toContain('futures.liquidation');
-  // Each scheduled job runs once through the host's own interval callback; only the liquidation job reaches the tick.
   for (const fn of callbacks) await fn();
   await vi.waitFor(() => expect(ticks.inputs).toHaveLength(1));
   handle.stop();

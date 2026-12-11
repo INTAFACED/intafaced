@@ -1,9 +1,3 @@
-//! Release on curriculum items (`release/access.ts` `ReleaseAccess`: prerequisites, windows and the learner's release
-//! view), a course's start (`curriculum/course-start.ts`), scheduled section release and pacing on a course staff made
-//! (`curriculum/course-release.ts`), and the peer-count check publishing asks (`curriculum/peer-review.ts`
-//! `assertPeerCountsSet`). The pure decision is the curriculum slice's (`curriculum::gates::decide`); these are the writes
-//! and the fuller reads around it.
-
 use postgres::{GenericClient, Transaction};
 
 use crate::db::Store;
@@ -19,12 +13,10 @@ use crate::errors::Refusal;
 
 const DAY_MS: i64 = 86_400_000;
 
-/// `requireCurriculumSlug`, owned.
 pub fn require_slug(slug: &str) -> Result<String, Refusal> {
     gates::require_slug(slug).map(str::to_owned)
 }
 
-/// `clearedOrWindow`: both ends or neither; the end after the start; a due inside the span.
 pub fn cleared_or_window(
     from: Option<i64>,
     until: Option<i64>,
@@ -56,7 +48,6 @@ pub fn cleared_or_window(
     Ok(Some(Window { from, until, due }))
 }
 
-/// `requireExtensionReason`: the reason trimmed, or refused when blank (the extension calls' first check).
 pub fn require_extension_reason(reason: &str) -> Result<&str, Refusal> {
     let trimmed = js_trim(reason);
     if trimmed.is_empty() {
@@ -65,7 +56,6 @@ pub fn require_extension_reason(reason: &str) -> Result<&str, Refusal> {
     Ok(trimmed)
 }
 
-/// `assertExtensionExtends`: an extension must pass the published window's end and its due.
 pub fn assert_extension_extends(window: Window, extended_until: i64) -> Result<(), Refusal> {
     let bound = window.due.map_or(window.until, |d| d.min(window.until));
     if extended_until <= bound {
@@ -77,7 +67,6 @@ pub fn assert_extension_extends(window: Window, extended_until: i64) -> Result<(
     Ok(())
 }
 
-/// `normalizePrerequisites`: each on the spine, no self-edge, deduplicated and sorted.
 pub fn normalize_prerequisites(item_slug: &str, raw: &[&str]) -> Result<Vec<String>, Refusal> {
     let item = require_slug(item_slug)?;
     let mut out: Vec<String> = Vec::new();
@@ -97,7 +86,6 @@ pub fn normalize_prerequisites(item_slug: &str, raw: &[&str]) -> Result<Vec<Stri
     Ok(out)
 }
 
-/// `findPrerequisiteCycle`: the first cycle, as item, prerequisite, …, item; nodes visited in first-seen order.
 pub fn find_cycle(edges: &[(String, String)]) -> Option<Vec<String>> {
     let mut nodes: Vec<String> = Vec::new();
     let mut adjacent: Vec<Vec<String>> = Vec::new();
@@ -175,7 +163,6 @@ fn outside(w: Window, ext: Option<i64>, now: i64) -> bool {
         .is_some_and(|d| now >= ext.filter(|e| *e > d).unwrap_or(d))
 }
 
-/// `releaseOpensAt`.
 pub fn release_opens_at(
     window: Option<Window>,
     ext: Option<i64>,
@@ -201,7 +188,6 @@ pub fn release_opens_at(
     Some(opens)
 }
 
-/// `readCourseStart(sql, path)`.
 pub fn course_start<C: GenericClient>(c: &mut C, path: &str) -> Result<Option<i64>, Refusal> {
     first(
         c,
@@ -214,7 +200,6 @@ pub fn course_start<C: GenericClient>(c: &mut C, path: &str) -> Result<Option<i6
     .map_or(Ok(None), |r| get(&r, "starts_at"))
 }
 
-/// `ItemReleaseView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
     pub item_slug: String,
@@ -233,7 +218,6 @@ fn opt_ms(v: Option<i64>) -> Json {
 }
 
 impl View {
-    /// The `itemRelease` output, in its schema's order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("itemSlug", Json::str(&self.item_slug)),
@@ -254,7 +238,6 @@ impl View {
     }
 }
 
-/// `ReleaseAccess.load`: the learner's view of one item.
 pub fn load<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -356,7 +339,6 @@ pub fn load<C: GenericClient>(
     })
 }
 
-/// `ReleaseAccess.itemRelease`: the spine check, the course start, then the view.
 pub fn item_release(
     pool: &Store,
     user_id: &str,
@@ -373,7 +355,6 @@ pub fn item_release(
     })
 }
 
-/// `setItemPrerequisites`: the whole set, under one advisory lock, refused when the graph then has a cycle.
 pub fn set_item_prerequisites(pool: &Store, input: &Value) -> Result<Json, Refusal> {
     let item = require_slug(text(input, "itemSlug"))?;
     let raw: Vec<&str> = input
@@ -431,7 +412,6 @@ fn date_field(input: &Value, key: &str) -> Option<i64> {
     opt_text(input, key).and_then(|s| js_date(s).map(|i| i.0))
 }
 
-/// `setItemWindow`: cleared, or upserted.
 pub fn set_item_window(pool: &Store, input: &Value) -> Result<Json, Refusal> {
     let item = require_slug(text(input, "itemSlug"))?;
     let window = cleared_or_window(
@@ -473,7 +453,6 @@ pub fn set_item_window(pool: &Store, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `publishedCourse(slug)`: a curriculum path with published items, or `academy.course_not_found`.
 pub fn published_course(slug: &str) -> Result<&'static str, Refusal> {
     let s = js_trim(slug);
     match spine::PATHS.iter().find(|p| **p == s) {
@@ -485,7 +464,6 @@ pub fn published_course(slug: &str) -> Result<&'static str, Refusal> {
     }
 }
 
-/// `CourseStarts.set`: the published-course check and the reason before the write.
 pub fn set_course_start(
     pool: &Store,
     input: &Value,
@@ -517,7 +495,6 @@ pub fn set_course_start(
     ]))
 }
 
-/// `assertPeerCountsSet`.
 pub fn assert_peer_counts_set<C: GenericClient>(c: &mut C, course_id: &str) -> Result<(), Refusal> {
     if let Some(r) = first(
         c,
@@ -536,9 +513,6 @@ pub fn assert_peer_counts_set<C: GenericClient>(c: &mut C, course_id: &str) -> R
     Ok(())
 }
 
-// ---- Scheduled release and pacing on a course staff made (`course-release.ts`). ----
-
-/// A section's stored rule: an instant, or days after enrolment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Rule {
     At(i64),
@@ -556,7 +530,6 @@ impl Rule {
         }
     }
 
-    /// `opensAt(rule, enrolledAt)`.
     pub fn opens_at(&self, enrolled_at: Option<i64>) -> Option<i64> {
         match self {
             Rule::At(t) => Some(*t),
@@ -565,7 +538,6 @@ impl Rule {
     }
 }
 
-/// `ruleOf(row)`.
 pub fn rule_of(release_at: Option<i64>, after_days: Option<i64>) -> Option<Rule> {
     match (release_at, after_days) {
         (Some(t), _) => Some(Rule::At(t)),
@@ -589,7 +561,6 @@ fn rule_in(input: &Value) -> Result<Option<Rule>, Refusal> {
     }
 }
 
-/// `assertItemOpen(sql, itemId, userId, now)`: the section's release, then the course items it requires.
 pub fn assert_item_open<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -677,7 +648,6 @@ fn lock_course(tx: &mut Transaction<'_>, course_id: &str) -> Result<(), Refusal>
     Ok(())
 }
 
-/// `CourseRelease.viewIn`.
 pub fn release_view<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Refusal> {
     let Some(course) = first(
         c,
@@ -734,7 +704,6 @@ pub fn course_release(pool: &Store, course_id: &str) -> Result<Json, Refusal> {
     sql::client(pool, |c| release_view(c, course_id))
 }
 
-/// `CourseRelease.setSectionRelease`.
 pub fn set_section_release(
     pool: &Store,
     input: &Value,
@@ -815,7 +784,6 @@ pub fn set_section_release(
     })
 }
 
-/// `CourseRelease.setPacing`.
 pub fn set_pacing(pool: &Store, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
     let course_id = text(input, "courseId");
     let pacing = text(input, "pacing");

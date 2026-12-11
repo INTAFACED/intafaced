@@ -13,7 +13,6 @@ import {
   summariseVenueOrders,
 } from './risk-model';
 
-// TEST orders only: a symbol, a status and the flags the model reads.
 const order = (id: string, symbol: string, status: string): Order => ({ id, symbol, status, recoveryRequired: false }) as Order;
 const three = [order('o1', 'TEST-A/USDT', 'open'), order('o2', 'TEST-A/USDT', 'open'), order('o3', 'TEST-B/USDT', 'open')];
 
@@ -76,7 +75,6 @@ describe('open incidents', () => {
   });
 });
 
-// TEST venue orders and answers: only the fields the model reads.
 const venueOrder = (id: string | null, symbol: string, status: VenueOrder['status']): VenueOrder =>
   ({ venueClientOrderId: id, symbol, status }) as VenueOrder;
 const asOf = '2026-11-24T00:00:00Z';

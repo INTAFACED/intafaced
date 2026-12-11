@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../../data/types';
 import { barsCsv, visibleBars } from './chart-files';
 
-// TEST bars, not market data.
 const bar = (t: number, c: string, filled = false): Candle => ({ t, o: c, h: c, l: c, c, v: '0.5', filled });
 
 describe('chart files', () => {
@@ -11,7 +10,6 @@ describe('chart files', () => {
     expect(csv[0]).toContain('BTC/USDT 1m bars; times are UTC; viewer time zone Europe/Berlin');
     expect(csv[1]).toBe('time_utc,open,high,low,close,volume,filled');
     expect(csv[2]).toBe('1970-01-01T00:00:00.000Z,100.10,100.10,100.10,100.10,0.5,no');
-    // A formula-looking cell is kept as text.
     expect(csv[3]).toBe("1970-01-01T00:01:00.000Z,'=1,'=1,'=1,'=1,0.5,yes");
   });
 
@@ -24,7 +22,6 @@ describe('chart files', () => {
 
   it('takes the bars in the visible range only', () => {
     const bars = [bar(0, '1'), bar(1, '2'), bar(2, '3'), bar(3, '4')];
-    // A bar half off the edge is left out; one more than half is in.
     expect(visibleBars(bars, { from: 0.6, to: 2.2 }, (b) => b.t).map((b) => b.c)).toEqual(['2', '3']);
     expect(visibleBars(bars, { from: 0.4, to: 2.5 }, (b) => b.t).map((b) => b.c)).toEqual(['1', '2', '3', '4']);
     expect(visibleBars(bars, { from: 1, to: 2 }, (b) => b.t).map((b) => b.c)).toEqual(['2', '3']);

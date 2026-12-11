@@ -18,7 +18,6 @@ use service_kit::time::v8_date_parse;
 
 use super::record::{JournalRecord, js_string, prop};
 
-/// The kinds replay passes over.
 pub const ENGINE_CONTROL_KINDS: [&str; 20] = [
     "halt",
     "resume",
@@ -42,34 +41,22 @@ pub const ENGINE_CONTROL_KINDS: [&str; 20] = [
     "rulebook_version",
 ];
 
-/// Why a cancel removes an order on replay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayCancel<'a> {
-    /// The record's own reason (`record.reason ?? 'requested'`), on a full replay.
     Reason(&'a str),
-    /// A caller cancel. Replay from a snapshot always cancels this way, and so treats any kind it does not know.
     Requested,
 }
 
-/// The books a replay rebuilds, keyed by market id. Each method applies one record to its market's book as the live
-/// engine did. "Drops" means the book is removed when it is left empty without ever having printed, as live does.
 pub trait ReplayBooks {
     fn has_market(&self, market_id: &str) -> bool;
-    /// Opens the market's book when it has none, and drops it.
     fn submit(&mut self, market_id: &str, record: &JournalRecord, clock: Option<i64>);
-    /// Drops the book.
     fn amend(&mut self, market_id: &str, record: &JournalRecord, clock: Option<i64>);
-    /// Never drops the book.
     fn mark(&mut self, market_id: &str, record: &JournalRecord);
-    /// Drops the book.
     fn mass_cancel(&mut self, market_id: &str, record: &JournalRecord);
-    /// Never drops the book.
     fn cancel(&mut self, market_id: &str, record: &JournalRecord, why: ReplayCancel<'_>);
-    /// Cancels the session's resting orders in every book, and drops each.
     fn session_dead(&mut self, session_id: &Json);
 }
 
-/// A record replay cannot place: its market id is not text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplayError {
     pub seq: Option<i64>,
@@ -90,12 +77,10 @@ impl std::fmt::Display for ReplayError {
 
 impl std::error::Error for ReplayError {}
 
-/// The clock a journalled input ran at (`journalClock`): `Date.parse(at)`, `None` where that is not a date.
 pub fn journal_clock(at: Option<&Json>) -> Option<i64> {
     v8_date_parse(&js_string(at))
 }
 
-/// `Number(value)` for the comparison `record.seq > journalSeq`: `NaN` (here `None`) compares false either way.
 fn js_number(value: Option<&Json>) -> Option<f64> {
     match value {
         Some(Json::Number(n)) => Some(*n),
@@ -178,7 +163,6 @@ fn walk<'r>(
     Ok(())
 }
 
-/// Rebuild every book from the start of the journal (`replayJournal`).
 pub fn replay_journal(
     records: &[JournalRecord],
     books: &mut impl ReplayBooks,
@@ -186,8 +170,6 @@ pub fn replay_journal(
     walk(records, &mut HashSet::new(), books, Mode::Full)
 }
 
-/// Replay the records after a durable snapshot (#11465) with the rules of a whole-journal replay, the books already
-/// restored from it and the sessions dead by then: what [`replay_journal`] over the whole journal would leave.
 pub fn replay_after(
     dead_sessions: impl IntoIterator<Item = String>,
     records: &[JournalRecord],
@@ -197,8 +179,6 @@ pub fn replay_after(
     walk(records, &mut dead, books, Mode::Full)
 }
 
-/// Replay forward from a snapshot (`replayFrom`): the books already restored from it, and the sessions dead at its
-/// `journalSeq`.
 pub fn replay_from(
     journal_seq: usize,
     dead_sessions: &[String],
@@ -221,23 +201,18 @@ pub fn replay_from(
     walk(tail, &mut dead, books, Mode::Tail)
 }
 
-/// JavaScript's default `sort()` order: UTF-16 code units.
 pub fn js_sort_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// A snapshot of every book, consistent with the journal at `journal_seq`: replay resumes after it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EngineSnapshot<S> {
     pub journal_seq: usize,
-    /// Sorted by market id, so a given state is one snapshot whatever order the markets opened in.
     pub books: Vec<S>,
-    /// The sessions dead at `journal_seq`, without repeats or empty ids, sorted.
     pub dead_sessions: Vec<String>,
 }
 
 impl<S> EngineSnapshot<S> {
-    /// `snapshotAll`.
     pub fn of(
         mut books: Vec<(String, S)>,
         journal_seq: usize,
@@ -254,7 +229,6 @@ impl<S> EngineSnapshot<S> {
         }
     }
 
-    /// The snapshot as the TypeScript writes it, each book's state written by `state`.
     pub fn to_json(&self, state: impl Fn(&S) -> Json) -> Json {
         Json::obj([
             (
@@ -276,12 +250,10 @@ impl<S> EngineSnapshot<S> {
     }
 }
 
-/// Where periodic snapshots go.
 pub trait SnapshotSink<S> {
     fn write(&mut self, snapshot: EngineSnapshot<S>);
 }
 
-/// The default sink: keeps the last snapshot in memory, so `/ready` and tests can see one.
 #[derive(Debug)]
 pub struct MemorySnapshotSink<S> {
     pub latest: Option<EngineSnapshot<S>>,
@@ -299,7 +271,6 @@ impl<S> SnapshotSink<S> for MemorySnapshotSink<S> {
     }
 }
 
-/// Whether the journal's length calls for a snapshot: every `every` records, none when the owner set `every` to 0.
 pub fn snapshot_due(journal_len: usize, every: u64) -> bool {
     let Ok(len) = u64::try_from(journal_len) else {
         return false;

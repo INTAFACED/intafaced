@@ -4,7 +4,6 @@ import { KeyValue } from '@intafaced/ui/lit/templates';
 import { buildCsv, CSV_COLUMNS, csvFileName, type ReadQuote } from './model';
 import { otcCopy } from './copy';
 
-/** Save text as a file without a server: the browser builds it from what it has already read. */
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -35,7 +34,6 @@ const REFUSALS = [
   { title: 'Give-up', code: 'trade.rfq_give_up_refused' },
 ] as const;
 
-/** Two things the desk does not do. No buttons: the service refuses both by name until an owner law names the accounts. */
 export function AllocationTab() {
   const { t } = otcCopy.useCopy();
   return (

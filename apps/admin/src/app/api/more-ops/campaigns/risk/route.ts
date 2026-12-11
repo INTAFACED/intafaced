@@ -14,18 +14,6 @@ import {
   withholdReward,
 } from '@/lib/campaigns-ops/risk-server';
 
-/**
- * The risk review desk (J-campaigns-18).
- *
- *   GET                                              the queue: every account with a signal or a reward withheld for its status
- *   GET ?account=<id>                                one account's case: signals, rewards, decisions and appeal
- *   POST { op: 'withhold', rewardKey, reason }       a reward held for review stays held; no ledger call
- *   POST { op: 'revoke', accountId, reason }         owed rewards cancelled once, paid ones recorded, the account flagged
- *   POST { op: 'decide', accountId, outcome, reason } the appeal, by a person other than the one who revoked
- *
- * Founder-only. svc-campaigns records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

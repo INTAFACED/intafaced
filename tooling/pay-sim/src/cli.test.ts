@@ -19,11 +19,6 @@ function tsxCli(): string {
 const tsx = tsxCli();
 const cli = new URL('./cli.ts', import.meta.url).pathname;
 
-/**
- * Help and the refusal path must not inherit the runner's environment.
- * A set starter fee with APP_ENV=production refuses svc-pay boot. Help does
- * not boot, so that pair must still print help and must not open a database.
- */
 function childEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, ...overrides };
 }

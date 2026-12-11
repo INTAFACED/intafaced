@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-// Rewrites each journey assertion on a one-shot read of the screen, `expect(f(await el.innerText()), msg).toBe(x)`, into
-// the retrying form garden/no-stale-read names: `await expect.poll(async () => f(await el.innerText()), msg).toBe(x)`.
-// The same matcher judges the same value, read again until it passes or the assertion's usual timeout runs out; only how
-// long the assertion waits changes. A one-shot read can catch what the page showed before an action's answer replaced it,
-// which kept failing proven steps on main one at a time (J-cex-spot-07 #4, J-agents-11 #5, J-more-catalogue-02 #2).
-// The lint rule (tooling/lint/oxlint-plugin-garden/stale-read-rule.js) refuses new copies; this clears the old ones.
-//
-//   node tooling/codemod/no-stale-read/rewrite.mjs [files…]           rewrite (default: every real-app journey file), then
-//                                                                       prettier the files it changed; lists what it left
-//   node tooling/codemod/no-stale-read/rewrite.mjs --check [files…]   list what it would change and leave; exit 1 if any change
-//
-// A site is left, with its reason, when retrying could change what it proves:
-//   - negated (`.not`): retried, it passes the first moment the value differs, where the one read had to differ at once;
-//   - inside a block `expect(async () => …).toPass()` already retries with the values it reads beside it;
-//   - soft, `.resolves`/`.rejects`, or an options object as expect's second argument;
-//   - not a statement of its own (its value is returned, kept or combined);
-//   - the value read holds anything but screen reads to await, an assignment, or a `.exec`/`.test` on a shared regex:
-//     reading it again would run that again;
-//   - the matcher's own arguments await something: their order against the read would change;
-//   - it asserts the screen stayed as it was (it equals a `…before` snapshot or a value read off the screen earlier, or its message says the screen
-//     leaves, keeps or still shows something): like a negation, that must hold from the first read.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -28,9 +7,7 @@ import { parseSync } from 'oxc-parser';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const REAL_APP = join('apps', 'customer', 'tests', 'real-app');
-// The rule's own list of one-shot screen reads (stale-read-rule.js SCREEN_READS).
 const SCREEN_READS = new Set(['innerText', 'textContent', 'inputValue', 'getAttribute', 'allInnerTexts', 'allTextContents']);
-// Other reads that only look at the page, safe to repeat inside the retried value.
 const READS = new Set([...SCREEN_READS, 'count', 'isVisible', 'isHidden', 'isChecked', 'isEnabled', 'isDisabled', 'isEditable']);
 const STAYED = /\b(?:leaves?|unchanged|stays?|stayed|still|never|kept|as it was|changed nothing|changes nothing|nothing changed)\b/iu;
 const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration']);
@@ -38,7 +15,6 @@ const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'Fun
 const method = (n) =>
   n?.type === 'CallExpression' && n.callee?.type === 'MemberExpression' && !n.callee.computed ? n.callee.property?.name : undefined;
 
-/** Every node under `node` with its parent; `intoFunctions: false` stops at a nested function. */
 function walk(node, visit, parent = null, intoFunctions = true) {
   if (!node || typeof node.type !== 'string') return;
   visit(node, parent);
@@ -55,7 +31,6 @@ const some = (node, pred, intoFunctions = true) => {
   return hit;
 };
 
-/** `expect(…)` (not `.soft`, `.poll`) or `expect.soft(…)`: 'plain' | 'soft' | undefined. */
 function expectKind(n) {
   const c = n.callee;
   if (c?.type === 'Identifier' && c.name === 'expect') return 'plain';
@@ -64,7 +39,6 @@ function expectKind(n) {
   return undefined;
 }
 
-/** The first one-shot screen read awaited in `value`, outside nested functions, as the rule finds it; else undefined. */
 const screenRead = (value) => {
   let read;
   walk(
@@ -78,7 +52,6 @@ const screenRead = (value) => {
   return read;
 };
 
-/** Why the retried form would not prove the same thing, or null when it would. */
 function whyLeft(kind, call, parents, src, screenNames) {
   if (kind === 'soft') return 'soft assertion';
   for (let a = parents.get(call); a; a = parents.get(a))
@@ -93,7 +66,6 @@ function whyLeft(kind, call, parents, src, screenNames) {
   if (rest.length || value.type === 'SpreadElement') return 'unusual expect arguments';
   if (message && message.type !== 'Literal' && message.type !== 'TemplateLiteral') return 'expect has an options argument';
   if (message?.type === 'Literal' && typeof message.value !== 'string') return 'expect has an options argument';
-  // Up the chain: expect(…)[.not|.resolves|.rejects].matcher(args)
   let n = call;
   const props = [];
   for (;;) {
@@ -128,13 +100,11 @@ function whyLeft(kind, call, parents, src, screenNames) {
   return { matcher: n };
 }
 
-/** The rewritten text of one file, with what changed and what was left. */
 export function rewrite(src, file = 'x.mjs') {
   const { program, errors } = parseSync(file, src);
   if (errors.length) throw new Error(`${file}: ${errors[0].message}`);
   const parents = new Map();
   const found = [];
-  // Names the file binds to something read off the screen: an assertion equal to one compares with what was shown earlier.
   const screenNames = new Set();
   walk(program, (n, parent) => {
     parents.set(n, parent);

@@ -10,11 +10,6 @@ import { useKitAcademyAction } from './academy-action-kit';
 import { LearningPath, LessonArticle } from './LessonReader';
 import { PublicLesson, PublicRelated } from './PublicLessonReader';
 
-/**
- * /academy/:slug on the reading template (intafaced issue 9568): one lesson, under the Academy's sections with Learning
- * pressed. Signed in, the course outline sits beside it and the learning path after it; signed out it is the visitor's
- * published lesson with its related items, and keeps the visitor's marker.
- */
 export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: string; initialPath?: string; signedIn: boolean }) {
   if (!signedIn)
     return (
@@ -32,11 +27,9 @@ export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: strin
   return <SignedInReader slug={slug} initialPath={initialPath} />;
 }
 
-/** The learner's reader: the certificate they follow (from the address, else the one they last chose), and one staged action. */
 function SignedInReader({ slug, initialPath }: { slug: string; initialPath?: string }) {
   const { userId } = useSession(),
     action = useKitAcademyAction();
-  // A finished quiz or a watched video can meet an item's course rule: the outline beside it reads itself again.
   const [progressMade, setProgressMade] = useState(0);
   const [selection, setSelection] = useState(() => {
     const id = selectedCertificate(userId);

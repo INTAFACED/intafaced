@@ -1,5 +1,3 @@
-// A pull request into a Volt layer branch (`volt/<template>`) runs CI's fast checks and nothing heavier; the layer's
-// pull request into main is judged as any other (project-state, Volt layers, 22 Nov).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -26,7 +24,6 @@ test("the layer's pull request into main keeps main's judges: the CI review and 
   assert.doesNotMatch(trigger(wf('real-app-journeys.yml'), 'pull_request'), /branches: /, 'journeys run on pull requests into main');
 });
 
-// Doctrine gates' first step, run as CI runs it, in a scratch repository (project-state#2548).
 test('a pull request into volt/* that carries main commits its layer lacks is refused; a batch on the layer and a pull request into main are judged', async () => {
   const { execFileSync } = await import('node:child_process');
   const { mkdtempSync } = await import('node:fs');
@@ -56,7 +53,6 @@ test('a pull request into volt/* that carries main commits its layer lacks is re
   commit('main 2');
   git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
   const main = git(work, 'rev-parse', 'HEAD');
-  // The pull request's head, then GitHub's merge commit of it onto its base, which CI checks out.
   const judge = (headSha, base) => {
     git(work, 'checkout', '-q', '--detach', `origin/${base}`);
     git(work, 'merge', '-q', '--no-ff', '--no-edit', headSha);
@@ -75,13 +71,11 @@ test('a pull request into volt/* that carries main commits its layer lacks is re
     }
   };
   git(work, 'fetch', '-q', 'origin');
-  // A sync pull request into the layer: main merged into it, to be squashed.
   git(work, 'checkout', '-q', '-B', 'sync', 'origin/volt/x');
   git(work, 'merge', '-q', '--no-ff', '--no-edit', main);
   const sync = judge(git(work, 'rev-parse', 'sync'), 'volt/x');
   assert.equal(sync.ok, false, sync.out);
   assert.match(sync.out, /carries main commits volt\/x lacks.*push the merge of main to volt\/x directly/);
-  // The layer synced by a merge pushed to it; a batch on it is judged.
   git(work, 'push', '-q', 'origin', 'sync:refs/heads/volt/x');
   git(work, 'fetch', '-q', 'origin');
   git(work, 'checkout', '-q', '-B', 'batch', 'origin/volt/x');

@@ -1,11 +1,3 @@
-/**
- * Rotate an API key only from the recovered session after a recovery redeem.
- * The old key cannot place. Refuse if the code is spent or missing. The session must be live and
- * owned by `userId`. Reuses rotateApiKey. Not a redo of recovery-mint.
- * Spends the code through `redeemRecoveryCode` (recovery-redeem.ts): the `mfa` attempt is
- * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
- * used twice, and a success clears the counter.
- */
 import { assertDelegatableScopes } from '@intafaced/auth';
 import type { Sql } from 'postgres';
 import { assertDelegateCannotGrant } from './auth-service.js';
@@ -19,7 +11,7 @@ import {
   type RecoveryRedeemCode,
 } from './recovery-redeem.js';
 
-export class RedeemRecoveryRotateError extends Error {
+class RedeemRecoveryRotateError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -31,7 +23,7 @@ export class RedeemRecoveryRotateError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryRotateError(message, code);
 
-export function recoveryCodeRotatesApiKey(code: unknown): void {
+function recoveryCodeRotatesApiKey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');
@@ -46,7 +38,6 @@ export async function rotateApiKeyAfterRecoveryCode(
   recoveryCodeRotatesApiKey(input.code);
   const live = await assertOwnLiveSession(sql, input.userId, input.sessionId);
   const old = await assertOwnLiveApiKey(sql, input.userId, input.keyId, make);
-  // Grantor limits are checked before the claim too, so they answer the same for any code.
   assertDelegateCannotGrant(input.grantorKid);
   assertDelegatableScopes(old.scopes, input.grantorScopes);
   return redeemRecoveryCode(

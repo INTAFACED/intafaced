@@ -18,8 +18,6 @@ import { NO_CHAT_MAIL, SUPPORT_CHAT_EMAIL_UNPROVED, type ChatMailPort } from './
 import { SupportError } from './support-service.js';
 import type { ServiceMailRequest } from '@intafaced/contracts';
 
-// SP-chat-01 (J-support-public-05): the chat's rules, on the memory book. The Postgres book is in chat.pg.test.ts.
-
 const SECRET = 'a'.repeat(64);
 const key = () => randomBytes(32).toString('base64url');
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -358,7 +356,6 @@ describe('review fixes', () => {
 
   it('a transcript of messages that each pass the phrase check passes it too, so a chat always becomes its request', async () => {
     const { chat, tickets } = world();
-    // Eleven recovery-phrase words each: one more next to a label would make the twelve the check refuses.
     const eleven = 'abandon ability able about above absent absorb abstract absurd abuse access';
     const { session } = await chat.open(ALICE, { clientKey: key(), message: eleven });
     await chat.accept(AGENT, session.id);
@@ -368,7 +365,6 @@ describe('review fixes', () => {
   });
 });
 
-/** A mailbox like identity's: one mail per key, a repeat answers the first. */
 function mailbox() {
   const sent: ServiceMailRequest[] = [];
   const ids = new Map<string, string>();
@@ -401,7 +397,6 @@ describe('continue by email', () => {
         expiresAt: '2026-11-14T00:00:00.000Z',
       },
     ]);
-    // Asking again the same day asks under the same key: the mailbox sends nothing more.
     await chat.continueByEmail({ userId: ALICE }, session.id);
     expect(box.sent).toHaveLength(1);
     tick(86_400_000);
@@ -420,12 +415,10 @@ describe('continue by email', () => {
     const { chat } = world({}, {}, box.port);
     const { session } = await chat.open(ALICE, { clientKey: key(), message: 'hello' });
     await chat.accept(AGENT, session.id);
-    // Before the switch a reply is not mailed.
     await chat.reply(AGENT, { sessionId: session.id, clientMessageId: 'r-000001', body: 'one moment' });
     expect(box.sent).toEqual([]);
     expect((await chat.continueByEmail({ userId: ALICE }, session.id)).status).toBe('emailed');
     const reply = await chat.reply(AGENT, { sessionId: session.id, clientMessageId: 'r-000002', body: 'here is your answer' });
-    // The same reply sent again (a lost answer) stores one message and asks for the same mail.
     await chat.reply(AGENT, { sessionId: session.id, clientMessageId: 'r-000002', body: 'here is your answer' });
     expect(box.sent.map((m) => [m.key, m.detail])).toEqual([
       [`support-chat-email:${session.id}:2026-11-07`, 'support chat'],

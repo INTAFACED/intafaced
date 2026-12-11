@@ -40,7 +40,6 @@ describe('random TWAP slice sizes fixed by a seed', () => {
   it('gives the same sizes for the same seed and different sizes for another seed', () => {
     expect(plan(2310).slices).toEqual(plan(2310).slices);
     expect(plan(2311).slices).not.toEqual(plan(2310).slices);
-    // Random means not all equal, unlike the even plan.
     expect(new Set(plan(2310).slices.map(String)).size).toBeGreaterThan(1);
     expect(new Set(plan(null).slices.map(String)).size).toBe(1);
   });
@@ -113,10 +112,8 @@ describe('a TWAP that waits for its trigger price', () => {
     expect(placed).toEqual([0]);
     const started = engine.get(parent.id)!;
     expect(started.triggeredAt?.getTime()).toBe(reachedAt);
-    // Re-spaced from the trigger instant: the slice after it is one interval later, the end ten intervals on.
     expect(started.projectedEndsAt.getTime()).toBe(reachedAt + 10 * 30_000);
     expect(started.nextDueAt.getTime()).toBe(reachedAt + 30_000);
-    // The planned sizes are the seed's.
     expect(engine.planOf(parent.id)).toEqual(plan(2310).slices);
   });
 
@@ -146,7 +143,6 @@ describe('a TWAP that waits for its trigger price', () => {
     const { engine, placed, advance } = makeEngine(mark);
     const parent = engine.create(USER, input({ triggerPrice: parseAmount('100'), triggerAbove: true }), LOT);
     engine.pause(USER, parent.id);
-    // Longer than twice the duration: a started schedule would refuse to resume; a waiting one has not started.
     advance(700_000);
     const resumed = engine.resume(USER, parent.id);
     expect(resumed.status).toBe('active');
@@ -179,7 +175,6 @@ describe('a waiting schedule ends, and its saves land in order', () => {
     expect(halted.status).toBe('halted');
     expect(halted.haltReason).toBe(TRIGGER_EXPIRED_HALT);
     expect(halted.triggeredAt).toBeNull();
-    // Reaching the price afterwards starts nothing.
     mark.value = '100';
     advance(1_000);
     await engine.tick(parent.id);
@@ -204,18 +199,15 @@ describe('a waiting schedule ends, and its saves land in order', () => {
     );
     const parent = engine.create(USER, input({ triggerPrice: parseAmount('100'), triggerAbove: true }), LOT);
     advance(1_000);
-    // The tick waits for its own save, which waits behind the hung first one: start it, do not await it yet.
     const ticking = engine.tick(parent.id);
     await new Promise((r) => setTimeout(r, 10));
     engine.pause(USER, parent.id);
-    // Nothing written while the first save hangs: the later ones wait behind it.
     await new Promise((r) => setTimeout(r, 10));
     expect(stored).toHaveLength(0);
     release();
     await ticking;
     await new Promise((r) => setTimeout(r, 10));
     expect(stored.length).toBeGreaterThan(1);
-    // The store's last write is the newest state.
     expect(stored.at(-1)!.status).toBe('paused');
     expect(stored.at(-1)!.triggeredAt).not.toBeNull();
   });

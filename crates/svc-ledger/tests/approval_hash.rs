@@ -13,7 +13,6 @@ type Vector = (
 );
 
 const TABLE: [Vector; 9] = [
-    // The stack's platform posting freeze (`POSTING_FREEZE_REASON`, tooling/scripts/local-test-gates.mjs), pinned there too.
     (
         "ledger.freeze",
         &[(

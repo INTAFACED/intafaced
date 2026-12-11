@@ -7,12 +7,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlLiveRunStore } from './sql-store.js';
 import { liveOrderKey, type LiveOrderRecord, type LiveRunRecord } from './store.js';
 
-/**
- * The live run's rows on Postgres (J-algo-dev-07): an order takes the run's next number under its row lock, two orders
- * at once with the same number admit one, a key again answers the order already written, and a run moves only from the
- * states it is asked to move from.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

@@ -1,9 +1,6 @@
 import { z } from 'zod';
 import { supportTicketStatusSchema } from './support.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** The schemas svc-support's records share, moved from the service so the records and every caller read one copy. */
-
 export const queueEntrySchema = z.object({
   ticketId: z.string().guid(),
   userId: z.string().guid(),

@@ -20,7 +20,6 @@ export type LivingBackdropProps = {
 
 const VERT = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}';
 
-// GLSL ES 1.00 runs on both WebGL1 and WebGL2 contexts.
 const FRAG = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -119,7 +118,7 @@ void main(){
 
 type Gl = WebGLRenderingContext | WebGL2RenderingContext;
 
-const STILL_T = 9; // seconds into the loop used for the reduced-motion still frame
+const STILL_T = 9;
 const DIM_SETTLE_MS = 900;
 
 function readReduced(): boolean {
@@ -132,12 +131,11 @@ function readReduced(): boolean {
 
 export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = false, onReady }: LivingBackdropProps) {
   const [mode, setMode] = useState<'ribbons' | 'photo'>(variant);
-  // True when the photo is a fallback for ribbons that could not run: a still image, nothing moves.
   const [still, setStill] = useState(false);
   const [ready, setReady] = useState(false);
   const [entering, setEntering] = useState(false);
   const [reduced, setReduced] = useState(readReduced);
-  const entranceFirst = useRef(entrance); // the entrance is a first-mount decision, never replayed
+  const entranceFirst = useRef(entrance);
   const playedRef = useRef(false);
   const readyCb = useRef(onReady);
   const readyFired = useRef(false);
@@ -154,7 +152,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     setReady(false);
   }, [variant]);
 
-  // Live reduced-motion changes.
   useEffect(() => {
     let mq: MediaQueryList;
     try {
@@ -168,7 +165,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     return () => mq.removeEventListener('change', on);
   }, []);
 
-  // Dim changes wake the ribbons loop (it parks on a still frame once dim has settled).
   useEffect(() => {
     wakeRef.current?.();
   }, [dim]);
@@ -186,7 +182,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
   };
   const readReducedNow = readReduced;
 
-  // Photo variant: decode before showing.
   useEffect(() => {
     if (mode !== 'photo') return;
     let alive = true;
@@ -205,7 +200,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, photoSrc]);
 
-  // Ribbons variant: WebGL.
   useEffect(() => {
     if (mode !== 'ribbons') return;
     const host = hostRef.current;
@@ -233,12 +227,10 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
       return;
     }
     const g = gl;
-    // This effect's cleanup is only returned at the very end, so every early exit below frees the context itself.
     const releaseContext = () => {
       try {
         g.getExtension('WEBGL_lose_context')?.loseContext();
       } catch {
-        /* ignore */
       }
     };
     const stage = host.querySelector('.lb__stage');
@@ -249,8 +241,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     }
     stage.insertBefore(canvas, stage.firstChild);
 
-    // Any failure while setting up the shader (createShader returning null on a lost or exhausted
-    // context, a compile error, a throw) must end in the still photo, never in a broken page.
     let vs: WebGLShader, fs: WebGLShader, prog: WebGLProgram, parallel: any;
     try {
       const v = g.createShader(g.VERTEX_SHADER);
@@ -306,7 +296,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
       const uPs = g.getUniformLocation(prog, 'uPs');
 
       const phone = () => window.innerWidth < 700 || (navigator.hardwareConcurrency || 8) <= 4;
-      let scale = 1; // adaptive render scale if the device cannot keep up
+      let scale = 1;
       let scene = 0;
       let speed = 1;
       let frame = 0;
@@ -352,7 +342,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
         const gap = now - lastDraw;
         if (gap < interval - 3) return;
         const dt = Math.min(gap / 1000, 0.1);
-        // Adaptive quality: if the first 40 frames average far over budget, render smaller (cheap upscale).
         if (frame > 8 && frame <= 48 && lastDraw) {
           slow += gap;
           slowN++;
@@ -370,14 +359,13 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
         frame++;
         draw(scene);
         if (dimRef.current && now - dimSince > DIM_SETTLE_MS) {
-          // Settled in dim: park on this frame. Zero cost until the dim is lifted.
           parked = true;
           cancelLoop();
         }
       };
       const run = () => {
         if (dead || raf) return;
-        lastDraw = performance.now() - 100; // first frame after a pause draws at once, with a small dt
+        lastDraw = performance.now() - 100;
         raf = requestAnimationFrame(tick);
       };
       const evaluate = () => {
@@ -392,7 +380,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
         }
       };
       wakeRef.current = () => {
-        // Entering dim starts the settle timer; leaving it un-parks.
         if (dimRef.current) {
           parked = false;
           dimSince = performance.now();
@@ -420,7 +407,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
         cancelAnimationFrame(resizeRaf);
         resizeRaf = requestAnimationFrame(() => {
           size();
-          if (!raf) draw(isReduced ? STILL_T : scene); // parked or still: repaint, resize clears the buffer
+          if (!raf) draw(isReduced ? STILL_T : scene);
         });
       });
       ro.observe(host);
@@ -429,11 +416,10 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
         cancelAnimationFrame(resizeRaf);
       });
 
-      // First frame, then tell the page.
       size();
       if (dimRef.current) {
         speed = 0.5;
-        dimSince = performance.now() - DIM_SETTLE_MS; // arriving straight onto a question: no settle animation to wait for
+        dimSince = performance.now() - DIM_SETTLE_MS;
       }
       scene = isReduced ? STILL_T : 0.5;
       frame = 0;
@@ -455,7 +441,6 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
       }
     };
 
-    // Do not block on compile: poll the parallel-compile flag when the browser has it.
     const pollInner = () => {
       if (dead) return;
       if (parallel && !g.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {

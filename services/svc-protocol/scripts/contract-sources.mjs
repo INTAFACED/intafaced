@@ -11,8 +11,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SERVICE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const CONTRACTS_DIR = join(SERVICE_ROOT, 'contracts');
+const SERVICE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CONTRACTS_DIR = join(SERVICE_ROOT, 'contracts');
 export const OUT_DIR = join(CONTRACTS_DIR, 'out');
 
 /** Pinned in package.json. A floating install must be loud, not silent. */
@@ -56,7 +56,7 @@ export const SETTINGS = {
   },
 };
 
-export function sha256(value) {
+function sha256(value) {
   return `0x${createHash('sha256').update(value).digest('hex')}`;
 }
 

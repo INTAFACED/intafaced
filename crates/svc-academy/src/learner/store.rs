@@ -1,7 +1,3 @@
-//! The learner's own rows (`learning/customer-store.ts` `AcademyCustomerStore`, its learner part): path enrolments, the
-//! reading position and active days, the video watch position, the grant audit and the enrolment counts. Every write is
-//! keyed by the caller's request id or the row's own business key, so a lost reply sent again answers as the first did.
-
 use super::sql::Pool;
 use postgres::Row;
 use service_kit::json::Json;
@@ -12,17 +8,12 @@ use super::video;
 use crate::curriculum::spine;
 use crate::errors::{AcademyError, Refusal};
 
-/// `PATHS`: the programmes a path enrolment may name.
 pub const PATHS: [&str; 4] = ["foundations", "markets", "builder", "sovereign"];
 
-/// `ACADEMY_CUSTOMER_LIST_MAX`.
 pub const CUSTOMER_LIST_MAX: i64 = 200;
-/// `TOUCH_LESSON_MAX_SECONDS`: one touch claims at most one UTC day of reading.
 pub const TOUCH_LESSON_MAX_SECONDS: i64 = 86_400;
-/// `OPS_METRICS_MAX_DAYS`.
 pub const OPS_METRICS_MAX_DAYS: i64 = 366;
 
-/// `EnrollmentRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Enrollment {
     pub user_id: String,
@@ -48,7 +39,6 @@ fn enrollment_of(row: &Row) -> Result<Enrollment, Refusal> {
     })
 }
 
-/// `LearningStateRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LearningState {
     pub last_item_slug: Option<String>,
@@ -58,7 +48,6 @@ pub struct LearningState {
 }
 
 impl LearningState {
-    /// `learningStateOut`.
     pub fn json(&self) -> Json {
         Json::obj([
             (
@@ -76,7 +65,6 @@ impl LearningState {
     }
 }
 
-/// `assertCustomerListLimit(limit, code, label)`.
 pub fn list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64, Refusal> {
     let unset = || {
         Refusal::from(AcademyError::new(
@@ -98,7 +86,6 @@ pub fn list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64, Re
     Ok(n.min(CUSTOMER_LIST_MAX as f64) as i64)
 }
 
-/// `assertTouchSeconds`.
 pub fn touch_seconds(seconds: Option<f64>) -> Result<i64, Refusal> {
     let Some(s) = seconds else {
         return Ok(0);
@@ -127,7 +114,6 @@ pub struct Store<'a> {
 }
 
 impl Store<'_> {
-    /// `activePathSlugs`.
     pub fn active_path_slugs(&self, user_id: &str) -> Result<Vec<String>, Refusal> {
         let rows = sql::on_pool(self.pool, |c| {
             q(
@@ -139,8 +125,6 @@ impl Store<'_> {
         column(&rows)
     }
 
-    /// `enrollCertPath`: the path checked against the programmes, their prerequisites read, then one enrolment per
-    /// learner and path; under a seat cap the count and the insert hold one lock per course.
     pub fn enroll_cert_path(
         &self,
         user_id: &str,
@@ -155,7 +139,6 @@ impl Store<'_> {
             )
             .into());
         }
-        // Every programme of the catalog has no prerequisite; the read is still made, as the TypeScript makes it.
         let _active = self.active_path_slugs(user_id)?;
         let Some(cap) = seat_cap else {
             let row = sql::on_pool(self.pool, |c| {
@@ -214,7 +197,6 @@ impl Store<'_> {
         })
     }
 
-    /// `seatsTaken`.
     pub fn seats_taken(&self, path_slug: &str) -> Result<i64, Refusal> {
         sql::on_pool(self.pool, |c| {
             first(
@@ -226,7 +208,6 @@ impl Store<'_> {
         })
     }
 
-    /// `myEnrollments`: the caller's active enrolments, oldest first.
     pub fn my_enrollments(&self, user_id: &str) -> Result<Vec<Enrollment>, Refusal> {
         let rows = sql::on_pool(self.pool, |c| {
             q(
@@ -242,7 +223,6 @@ impl Store<'_> {
         rows.iter().map(enrollment_of).collect()
     }
 
-    /// `learningState`.
     pub fn learning_state(&self, user_id: &str) -> Result<LearningState, Refusal> {
         let row = sql::on_pool(self.pool, |c| {
             first(
@@ -278,7 +258,6 @@ impl Store<'_> {
         })
     }
 
-    /// `touchLesson`: the reading position, the seconds read and the active day, once per request id.
     pub fn touch_lesson(
         &self,
         user_id: &str,
@@ -386,8 +365,6 @@ impl Store<'_> {
         })
     }
 
-    /// `setVideoProgress`: the position stored once per request id, with the position before it, or the first answer
-    /// for a repeated request.
     pub fn set_video_progress(
         &self,
         user_id: &str,
@@ -480,7 +457,6 @@ impl Store<'_> {
         })
     }
 
-    /// `getVideoProgress`: the stored position, or null.
     pub fn get_video_progress(&self, user_id: &str, video_slug: &str) -> Result<Json, Refusal> {
         video::require_spine_item(video_slug)?;
         let position = sql::on_pool(self.pool, |c| {
@@ -495,7 +471,6 @@ impl Store<'_> {
         Ok(video_position_json(video_slug, position))
     }
 
-    /// The stored position alone (the router's `watched` read).
     pub fn video_position(&self, user_id: &str, video_slug: &str) -> Result<Option<i64>, Refusal> {
         video::require_spine_item(video_slug)?;
         sql::on_pool(self.pool, |c| {
@@ -509,7 +484,6 @@ impl Store<'_> {
         })
     }
 
-    /// `grantAudit`: course access events, certificates issued and certificates revoked, newest first, one page.
     pub fn grant_audit(
         &self,
         limit: Option<f64>,
@@ -627,7 +601,6 @@ impl Store<'_> {
         ]))
     }
 
-    /// `enrolments({ from, to })`: path enrolments begun in the UTC days asked, per path.
     pub fn enrolments(&self, from: &str, to: &str) -> Result<Json, Refusal> {
         let window = utc_window("enrolments", from, to)?;
         let start = iso(window.start);
@@ -660,7 +633,6 @@ impl Store<'_> {
     }
 }
 
-/// What `setVideoProgress` stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoSaved {
     pub video_slug: String,
@@ -669,7 +641,6 @@ pub struct VideoSaved {
     pub replayed: bool,
 }
 
-/// `academyVideoPositionSchema`.
 pub fn video_position_json(video_slug: &str, position: Option<i64>) -> Json {
     Json::obj([
         ("videoSlug", Json::str(video_slug)),
@@ -677,7 +648,6 @@ pub fn video_position_json(video_slug: &str, position: Option<i64>) -> Json {
     ])
 }
 
-/// `UtcWindow`.
 pub struct UtcWindow {
     pub from_iso: String,
     pub to_iso: String,
@@ -687,7 +657,6 @@ pub struct UtcWindow {
 
 const DAY_MS: i64 = 86_400_000;
 
-/// `parseUtcDay`: `YYYY-MM-DD`, a real day of the calendar.
 pub fn parse_utc_day(value: &str) -> Option<(i64, String)> {
     let b = value.as_bytes();
     if b.len() != 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') {
@@ -710,7 +679,6 @@ pub fn parse_utc_day(value: &str) -> Option<(i64, String)> {
     ))
 }
 
-/// `utcWindow(label, from, to)`.
 pub fn utc_window(label: &str, from: &str, to: &str) -> Result<UtcWindow, Refusal> {
     let invalid = |m: String| Refusal::from(AcademyError::new(m, "academy.metrics_range_invalid"));
     let (Some((from_utc, from_iso)), Some((to_utc, to_iso))) =
@@ -737,13 +705,11 @@ pub fn utc_window(label: &str, from: &str, to: &str) -> Result<UtcWindow, Refusa
     })
 }
 
-/// `encodeGrantCursor`: the last line's time as the database wrote it (to the microsecond) and its reference.
 pub fn encode_grant_cursor(at_text: &str, reference: &str) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{at_text}\n{reference}"))
 }
 
-/// `Buffer.from(s, 'base64url')`: Node skips any character outside the alphabet (and padding) and decodes the rest.
 fn base64url_lenient(s: &str) -> Vec<u8> {
     let value = |c: u8| -> Option<u32> {
         match c {
@@ -776,7 +742,6 @@ fn base64url_lenient(s: &str) -> Vec<u8> {
 }
 
 fn grant_cursor_time(s: &str) -> bool {
-    // ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$
     let b = s.as_bytes();
     let shape = b"dddd-dd-ddTdd:dd:dd.ddddddZ";
     b.len() == shape.len()
@@ -786,7 +751,6 @@ fn grant_cursor_time(s: &str) -> bool {
         })
 }
 
-/// `decodeGrantCursor`.
 pub fn decode_grant_cursor(cursor: &str) -> Result<(String, String), Refusal> {
     let raw = String::from_utf8_lossy(&base64url_lenient(cursor)).into_owned();
     let (at_text, reference) = match raw.find('\n') {

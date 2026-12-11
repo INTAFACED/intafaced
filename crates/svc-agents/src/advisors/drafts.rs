@@ -1,30 +1,19 @@
-//! The advisors that only draft or refuse: the Launch agent's pre-listing flags (`launch/pre-listing-assess.ts`), Risk &
-//! Compliance's screening drafts and its refusal to stamp a KYC review (`risk-compliance/`), Growth's campaign
-//! proposals (`growth/campaign-proposal.ts`) and the marketplace install (`fleet/install.ts`). None decides, publishes,
-//! grants or invents: each answer says so in its own fields.
-
 use service_kit::access::ScreeningView;
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
 use super::text::returns_claim;
 
-/// The copy key every one of these answers carries.
 pub const REFUSE_COPY: &str = "agents.error.capability_unavailable";
 
-// ── Launch ────────────────────────────────────────────────────────────────────
-
-/// `DeployerFacts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeployerFacts {
     pub lp_locks: i64,
     pub vestings: i64,
 }
 
-/// `DeployerReputationPort`: a deployer's facts, or none when unread.
 pub type ReputationPort<'a> = &'a dyn Fn(&str) -> Option<DeployerFacts>;
 
-/// `LaunchAssessInput`. The door passes no reputation port: the live chain reputation read is not wired anywhere.
 #[derive(Default)]
 pub struct LaunchAsk<'a> {
     pub deployer: Option<&'a str>,
@@ -33,7 +22,6 @@ pub struct LaunchAsk<'a> {
     pub reputation: Option<ReputationPort<'a>>,
 }
 
-/// `assessPreListingRisk`, as `launch.assess` answers it. Empty deployer history is no score, never a clean badge.
 pub fn launch_assess(input: &LaunchAsk<'_>) -> Json {
     let refuse = |reason: &str| {
         Json::obj([
@@ -104,9 +92,6 @@ pub fn launch_assess(input: &LaunchAsk<'_>) -> Json {
     ])
 }
 
-// ── Risk & Compliance ────────────────────────────────────────────────────────
-
-/// `ScreeningDraftInput`.
 #[derive(Default)]
 pub struct ScreeningAsk<'a> {
     pub subject_id: Option<&'a str>,
@@ -115,8 +100,6 @@ pub struct ScreeningAsk<'a> {
     pub write_reviewed_by: bool,
 }
 
-/// `draftScreeningSupport`, as `riskCompliance.draftScreening` answers it: a proposal for a person, never a decision;
-/// an unset or empty list is unknown, never a cleared account. `business` is `SHIPPED_BUSINESS_BLOCKS`' regions.
 pub fn draft_screening<'a>(
     input: &ScreeningAsk<'_>,
     screening: &ScreeningView<'_>,
@@ -185,7 +168,6 @@ pub fn draft_screening<'a>(
     ])
 }
 
-/// `refuseIdentityKycReviewWrite`: `reviewed_by` is an operator's column, whatever is asked.
 pub fn refuse_kyc_review() -> Json {
     Json::obj([
         ("status", Json::str("refuse")),
@@ -198,16 +180,12 @@ pub fn refuse_kyc_review() -> Json {
     ])
 }
 
-// ── Growth ───────────────────────────────────────────────────────────────────
-
-/// `GrowthWarehouse`: `envGrowthWarehouse()` is dark, and nothing wires a live one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Warehouse {
     pub configured: bool,
     pub may_label_live: bool,
 }
 
-/// `GrowthProposeInput`.
 #[derive(Default)]
 pub struct GrowthAsk<'a> {
     pub headline: Option<&'a str>,
@@ -217,7 +195,6 @@ pub struct GrowthAsk<'a> {
     pub spend_amount: Option<&'a str>,
 }
 
-/// `proposeGrowthCampaign`, as `growth.propose` answers it: never publishes, never invents returns or budgets.
 pub fn growth_propose(input: &GrowthAsk<'_>, warehouse: Warehouse) -> Json {
     let refuse = |reason: &str| {
         Json::obj([
@@ -269,18 +246,14 @@ pub fn growth_propose(input: &GrowthAsk<'_>, warehouse: Warehouse) -> Json {
     ])
 }
 
-// ── The marketplace install ──────────────────────────────────────────────────
-
 const ID_MAX: usize = 64;
 const TOOL_MAX: usize = 120;
 const CLAIM_CAP: usize = 50;
 
-/// JavaScript's `length`: UTF-16 code units.
 fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `pinId`: trimmed, present, at most 64, and only `[a-zA-Z0-9._-]`.
 fn pin_id(label: &str, value: &str) -> Result<String, String> {
     let v = js_trim(value);
     if v.is_empty() || js_len(v) > ID_MAX {
@@ -295,7 +268,6 @@ fn pin_id(label: &str, value: &str) -> Result<String, String> {
     Ok(v.to_owned())
 }
 
-/// `pinClaims`: the first 50, trimmed, blank or too long dropped, each once.
 fn pin_claims(values: &[&str], max_len: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for raw in values.iter().take(CLAIM_CAP) {
@@ -308,7 +280,6 @@ fn pin_claims(values: &[&str], max_len: usize) -> Vec<String> {
     out
 }
 
-/// `MarketplaceInstallInput`.
 pub struct InstallAsk<'a> {
     pub package_id: &'a str,
     pub version: &'a str,
@@ -317,9 +288,6 @@ pub struct InstallAsk<'a> {
     pub claimed_scopes: Vec<&'a str>,
 }
 
-/// `marketplaceInstallDoor`: recording a package is not a grant. Claims stay claims: the install's guardrail holds
-/// no tool, its credential no scope, so nothing it claims is callable, and every authority field is false by type.
-/// `Err` is the TypeScript's thrown `Error`, a 500 with its words.
 pub fn marketplace_install(input: &InstallAsk<'_>) -> Result<Json, String> {
     let package_id = pin_id("packageId", input.package_id)?;
     let version = pin_id("version", input.version)?;
@@ -356,7 +324,6 @@ mod tests {
         j.get(k).unwrap().compact()
     }
 
-    /// `pre-listing-assess.test.ts`: absence is never a clean badge; sparse history is flagged.
     #[test]
     fn launch_refuses_absence_and_flags_patterns() {
         assert_eq!(
@@ -399,7 +366,6 @@ mod tests {
         assert_eq!(field(&badge, "reason"), "\"badge_forbidden\"");
     }
 
-    /// `screening-draft.test.ts`: an unset or empty list refuses; a listed one echoes only its own rows.
     #[test]
     fn screening_drafts_are_proposals_from_the_list_alone() {
         let unset = ScreeningView {
@@ -454,7 +420,6 @@ mod tests {
         );
     }
 
-    /// `campaign-proposal.test.ts`: publish, budgets and returns claims refuse before the dark warehouse.
     #[test]
     fn growth_never_publishes_or_invents() {
         let dark = Warehouse::default();
@@ -515,7 +480,6 @@ mod tests {
         assert_eq!(field(&proposal, "published"), "false");
     }
 
-    /// `install.test.ts`: claims are copied as annotations, never authority.
     #[test]
     fn an_install_records_claims_and_grants_nothing() {
         let done = marketplace_install(&InstallAsk {

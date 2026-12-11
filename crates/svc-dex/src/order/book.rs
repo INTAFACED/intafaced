@@ -1,20 +1,3 @@
-//! The price-trigger book (`order/order-book.ts`): resting orders and the keeper's attempt log, kept beside the process
-//! (`dex.orders.json`, `dex.order_attempts.json`) in the TypeScript's format, byte for byte. The directory holds orders
-//! and attempts, never a balance.
-//!
-//! The TypeScript rewrites and fsyncs the whole order file on every change, so an order costs more as the book grows.
-//! Here a change writes the changed row, as it is stored, as the next line of `dex.orders.journal` and syncs it before
-//! the call answers: as durable, and the same cost at any size. The journal is filled with zeros ahead of the lines and
-//! synced when it is made, so a line lands in place and its sync moves only that data, never the file's size (as
-//! Postgres fills its WAL segments with zeros). Its lines end at the first zero byte. Opening the book replays the
-//! journal over `dex.orders.json`, folds it in and makes a fresh zero-filled journal. The journal is also folded in whenever it outgrows the order file, and at a clean shutdown (`compact`), so the
-//! order file is then exactly what the TypeScript would have written and the TypeScript service can read it. Until a
-//! fold, the order file lags the journal: a process that reads only `dex.orders.json` must not run on this directory
-//! while the journal holds lines.
-//!
-//! One lock holds the whole book, as the TypeScript's one thread does: a write and its file land before the next call
-//! reads. Each row's stored JSON is kept beside it, so a fold joins the rows rather than formatting every one again.
-
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write as _;
@@ -27,7 +10,6 @@ use sha2::{Digest, Sha256};
 
 pub const RESTING_ORDER_COPY: &str = "Your resting order is held by the platform keeper and is not visible on chain until it fills. The vault funds are on chain.";
 pub const RATE_COPY: &str = "not a guaranteed fixed rate";
-/// The attempts kept per order.
 pub const ATTEMPT_TAIL: usize = 50;
 
 const STATES: [&str; 4] = ["open", "executing", "filled", "expired"];
@@ -36,7 +18,6 @@ fn fmt(n: i128) -> String {
     format_amount(Amount::from_scaled(n))
 }
 
-/// `priceOrderHash`: sha256 of the canonical JSON array, `0x` hex.
 #[expect(
     clippy::too_many_arguments,
     reason = "the hash's own nine parts, named"
@@ -74,12 +55,10 @@ pub fn price_order_hash(
     out
 }
 
-/// `fillKey`.
 pub fn fill_key(order_hash: &str, round: i64) -> String {
     format!("dex.order.fill:{order_hash}:{round}")
 }
 
-/// `poolKey`.
 pub fn pool_key(token_in: &str, token_out: &str) -> String {
     format!("{token_in}:{token_out}")
 }
@@ -105,12 +84,10 @@ pub struct Fill {
     pub tx_hash: String,
 }
 
-/// One resting order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub order_hash: String,
     pub principal_user_id: String,
-    /// In the order each was added (a JavaScript `Set`).
     pub readers: Vec<String>,
     pub variant: String,
     pub maker: String,
@@ -129,7 +106,6 @@ pub struct Row {
     pub executing: Option<Executing>,
 }
 
-/// `NewTriggerOrder`.
 pub struct NewOrder {
     pub order_hash: String,
     pub principal_user_id: String,
@@ -145,7 +121,6 @@ pub struct NewOrder {
     pub signature: String,
 }
 
-/// `AttemptView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attempt {
     pub key: String,
@@ -178,7 +153,6 @@ fn fill_json(f: &Fill) -> Json {
     ])
 }
 
-/// `sheet(minOut)`.
 pub fn sheet(min_out: i128) -> Json {
     Json::obj([
         ("rate", Json::str(RATE_COPY)),
@@ -187,7 +161,6 @@ pub fn sheet(min_out: i128) -> Json {
     ])
 }
 
-/// `viewOf(row)`: the order as its maker reads it. Fields in `orderViewSchema`'s order.
 pub fn view(row: &Row) -> Vec<(String, Json)> {
     let pending = row.executing.as_ref().map_or(Json::Null, |e| {
         Json::obj([
@@ -219,7 +192,6 @@ pub fn view(row: &Row) -> Vec<(String, Json)> {
     ]
 }
 
-/// `storeOrder(row)`, as `JSON.stringify` writes it.
 fn stored(row: &Row) -> String {
     let executing = row.executing.as_ref().map_or(Json::Null, |e| {
         Json::obj([
@@ -261,7 +233,6 @@ fn stored(row: &Row) -> String {
     .compact()
 }
 
-/// Write, fsync, rename: `atomicWrite`.
 pub fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
     let tmp = PathBuf::from(format!("{}.{}.tmp", path.display(), std::process::id()));
     let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
@@ -271,20 +242,14 @@ pub fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-/// The journal is folded in once it is larger than the order file and than this.
 const FOLD_AT_LEAST: u64 = 64 * 1024;
-/// The zeros the journal is made with and grown by, ahead of its lines.
 const JOURNAL_ZEROS: u64 = 1024 * 1024;
 
-/// The book: rows in the order they were added, each with its stored JSON.
 pub struct Book {
     orders_path: PathBuf,
     journal_path: PathBuf,
-    /// Open for writing in place; `None` until the book is opened.
     journal: Option<fs::File>,
-    /// The bytes of lines in the journal: where the next line goes.
     journal_bytes: u64,
-    /// The journal file's length, zeros past `journal_bytes`.
     journal_len: u64,
     orders_bytes: u64,
     attempts_path: PathBuf,
@@ -440,7 +405,6 @@ fn load_order(r: &Json) -> Result<Row, String> {
 }
 
 impl Book {
-    /// Opens the book in `dir`, reading what an earlier process (TypeScript or Rust) left there.
     pub fn open(dir: &Path) -> Result<Book, String> {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let mut book = Book {
@@ -464,14 +428,10 @@ impl Book {
         if book.replay()? {
             book.write_orders()?;
         }
-        // Whatever the old journal held is in the order file now: a fresh one, made whole before any line lands in it.
         book.fresh_journal()?;
         Ok(book)
     }
 
-    /// Replays the journal's complete lines over the rows read from the order file: a known hash is replaced where it
-    /// stands, a new one is added. The lines end at the first zero byte; a last line with no newline was never
-    /// acknowledged (its sync had not returned) and is dropped, as is anything past it. `true` when any line was read.
     fn replay(&mut self) -> Result<bool, String> {
         if !self.journal_path.exists() {
             return Ok(false);
@@ -505,7 +465,6 @@ impl Book {
         Ok(any)
     }
 
-    /// The book's directory synced: a renamed order file or a new journal is then kept through a crash.
     fn sync_dir(&self) -> Result<(), String> {
         let dir = self.journal_path.parent().unwrap_or_else(|| Path::new("."));
         fs::File::open(dir)
@@ -513,9 +472,6 @@ impl Book {
             .map_err(|e| e.to_string())
     }
 
-    /// Replaces the journal with an empty one of `JOURNAL_ZEROS` zeros, synced, file and directory entry, once the order
-    /// file's rename is kept. Emptying is one step (truncate), so a crash part way leaves no old line behind to replay
-    /// over a newer order file.
     fn fresh_journal(&mut self) -> Result<(), String> {
         self.sync_dir()?;
         let f = fs::OpenOptions::new()
@@ -533,12 +489,10 @@ impl Book {
         self.sync_dir()
     }
 
-    /// Adds `JOURNAL_ZEROS` zeros at the journal's end and syncs them with its new length.
     fn grow_journal(&mut self) -> Result<(), String> {
         let Some(journal) = self.journal.as_ref() else {
             return Err("dex.orders.journal is not open".to_owned());
         };
-        // Written from one static block, so growing the journal holds no megabyte of zeros in memory.
         static ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
         let mut at = self.journal_len;
         while at < self.journal_len.saturating_add(JOURNAL_ZEROS) {
@@ -552,8 +506,6 @@ impl Book {
         Ok(())
     }
 
-    /// At a clean shutdown: folds a journal that holds lines into the order file, so it is the TypeScript's again, and
-    /// leaves the journal empty.
     pub fn close(&mut self) -> Result<(), String> {
         if self.journal_bytes > 0 {
             self.write_orders()?;
@@ -573,8 +525,6 @@ impl Book {
         Ok(())
     }
 
-    /// Folds the journal into the order file: writes every row as the TypeScript does, then starts a fresh journal. A
-    /// crash between the two replays the same rows over the same file, which changes nothing.
     pub fn compact(&mut self) -> Result<(), String> {
         self.write_orders()?;
         self.fresh_journal()
@@ -649,7 +599,6 @@ impl Book {
             .collect()
     }
 
-    /// `countByMaker`. An ASCII maker (an address) is compared without lowering a copy of it, which is the same answer.
     pub fn count_by_maker(&self, maker: &str) -> usize {
         let m = maker.to_lowercase();
         self.rows
@@ -681,7 +630,6 @@ impl Book {
             .is_some_and(|r| r.readers.iter().any(|x| x == principal))
     }
 
-    /// Changes one row, re-forms its stored JSON and writes the book.
     fn change(&mut self, hash: &str, f: impl FnOnce(&mut Row) -> bool) -> Result<bool, String> {
         let Some(&i) = self.by_hash.get(hash) else {
             return Ok(false);
@@ -709,7 +657,6 @@ impl Book {
         .map(|_| ())
     }
 
-    /// `insert`: the new order's view, or the existing one's.
     pub fn insert(&mut self, o: NewOrder) -> Result<Vec<(String, Json)>, String> {
         if let Some(existing) = self.live(&o.order_hash) {
             return Ok(view(existing));
@@ -740,7 +687,6 @@ impl Book {
         Ok(v)
     }
 
-    /// `reserved(pair)`: what executing fills already take from a pool.
     pub fn reserved(&self, pair: &str) -> i128 {
         self.rows
             .iter()
@@ -778,7 +724,6 @@ impl Book {
         }
     }
 
-    /// `addAttempt`: one row per order per tick and reason, and only when the reason changed.
     pub fn add_attempt(
         &mut self,
         hash: &str,
@@ -835,7 +780,6 @@ impl Book {
         self.tick_running
     }
 
-    /// `markExpired`.
     pub fn mark_expired(&mut self, hash: &str) -> Result<bool, String> {
         self.change(hash, |r| {
             if r.state != "open" {
@@ -846,7 +790,6 @@ impl Book {
         })
     }
 
-    /// `beginFill`.
     pub fn begin_fill(
         &mut self,
         hash: &str,
@@ -883,7 +826,6 @@ impl Book {
         Ok(out)
     }
 
-    /// `noteTx`.
     pub fn note_tx(&mut self, hash: &str, tx: &str) -> Result<(), String> {
         self.change(hash, |r| match r.executing.as_mut() {
             Some(e) if e.tx_hash.is_none() && !tx.trim().is_empty() => {
@@ -896,7 +838,6 @@ impl Book {
         .map(|_| ())
     }
 
-    /// `markUncertain`.
     pub fn mark_uncertain(&mut self, hash: &str) -> Result<(), String> {
         self.change(hash, |r| match r.executing.as_mut() {
             Some(e) if !e.uncertain && e.tx_hash.is_none() => {
@@ -908,7 +849,6 @@ impl Book {
         .map(|_| ())
     }
 
-    /// `applyFill`.
     pub fn apply_fill(&mut self, hash: &str) -> Result<bool, String> {
         self.change(hash, |r| {
             let Some(e) = r.executing.clone() else {
@@ -935,7 +875,6 @@ impl Book {
         })
     }
 
-    /// `clearExecuting`.
     pub fn clear_executing(&mut self, hash: &str) -> Result<(), String> {
         self.change(hash, |r| {
             if r.state != "executing" {
@@ -964,8 +903,6 @@ impl Book {
         atomic_write(&self.attempts_path, &body)
     }
 
-    /// Writes row `i` as stored as the journal's next line, in place over its zeros, and syncs it; folds the journal in
-    /// once it outgrows the order file.
     fn persist(&mut self, i: usize) -> Result<(), String> {
         if self.attempts_dirty {
             self.persist_attempts()?;
@@ -996,7 +933,6 @@ impl Book {
         Ok(())
     }
 
-    /// The order file, as the TypeScript writes it: `{"orders":[...]}`, written whole, fsynced and renamed.
     fn write_orders(&mut self) -> Result<(), String> {
         let len: usize = self.rows.iter().map(|(_, s)| s.len() + 1).sum();
         let mut body = String::with_capacity(len + 16);

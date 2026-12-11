@@ -10,7 +10,6 @@ import { APP_CHAIN_ID } from './eip1193';
 import { DECIMALS_CALL, isTokenDecimals, readScan } from './transfer';
 import { useWallet } from './WalletProvider';
 
-/** The relay project id is an owner setting; blank means nothing can connect through a relay (as on the overview). */
 const relayProjectId: string = ((import.meta.env.VITE_WALLET_RELAY_PROJECT_ID as string | undefined) ?? '').trim();
 
 const detectorClass = (): CodeDetectorClass | null => {
@@ -20,12 +19,6 @@ const detectorClass = (): CodeDetectorClass | null => {
     : null;
 };
 
-/**
- * Scan: what a code holds decides where it goes (D-portfolio-wallet-05). An address opens Send with it filled in and
- * nothing sent; a token contract (it answers `decimals()` through the wallet's own connection) opens its token page; a
- * wallet connection code asks before anything connects; anything else reads "Not recognised". The camera is used when
- * the browser can read codes; pasting the text works everywhere.
- */
 export function ScanPanel() {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
@@ -48,7 +41,6 @@ export function ScanPanel() {
       });
     if (scanned.kind === 'connect') return setOutcome({ kind: 'connect', uri: scanned.uri });
     if (!scanned.token) {
-      // Only a connected wallet on the app's network can say whether the address is a token; without one nothing is guessed.
       if (wallet.status !== 'connected' || wallet.guard?.ok !== true)
         return setOutcome({ kind: 'alert', message: t('scanNeedsWallet', { network: networkLabel(APP_CHAIN_ID).name }) });
       setOutcome({ kind: 'reading' });
@@ -58,7 +50,6 @@ export function ScanPanel() {
     navigate(`/wallet/send?${query.toString()}`);
   };
 
-  // The camera reads through the latest `read`, so a wallet connected while the camera runs is the one asked.
   useQrCamera(
     camera === 'on' ? Detector : null,
     video,

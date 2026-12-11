@@ -20,7 +20,6 @@ import { OPEN_ORDERS_LIMIT, judgeCancelEverything, summariseOpenOrders, type Can
 import { riskCopy } from './risk-copy';
 import { CancelEverything, OtherSections, type T } from './risk-parts';
 
-/** The count line of the Exposure section: states the read's real state, never a zero it did not read. */
 function PositionsLine({ positions, t }: { positions: Loadable<Position[]>; t: T }) {
   if (positions.status === 'loading') return <Waiting label={t('positionsLoading')} />;
   if (positions.status === 'error') return <p role="alert">{t('positionsUnread')}</p>;
@@ -121,13 +120,6 @@ function Reduce({ positions, t, onChanged }: { positions: Loadable<Position[]>; 
   );
 }
 
-/**
- * One phone-width room for acting on exposure: cancel every open order, close selected positions reduce-only, and see alerts,
- * approvals and incidents. Where the user-venue door is on (the launch money model: the person's own venue account holds
- * the orders and positions), the room reads and acts on the venue (`VenueRisk`); otherwise on our own book, where
- * cancel-all is the service's `DELETE /orders` and a close is the futures desk's own close. It adds no write path, and
- * nothing is cached across sessions.
- */
 export function RiskControl() {
   const { t } = riskCopy.useCopy();
   const { userId } = useSession();
@@ -163,7 +155,6 @@ export function RiskControl() {
   return <OwnBookRisk userId={userId} />;
 }
 
-/** The room on our own order book (the custody layer on): the trade service's orders and the futures desk's positions. */
 function OwnBookRisk({ userId }: { userId: string }) {
   const { t } = riskCopy.useCopy();
   const { api } = useSession();

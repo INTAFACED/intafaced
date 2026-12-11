@@ -1,7 +1,3 @@
-// How the desk's overlays move: the kit's popover, menu, tooltip, dialog and toggle, and the desk's own popovers,
-// toggle, chart menu and loading bars, read in Chromium from the stylesheets the app ships. Each one opens over its
-// duration on its curve from its start offset; with the system's reduced-motion setting every duration is 0.
-// The tooltip's open and close delays are props, not styles: packages/ui components.test.tsx reads them.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -57,7 +53,6 @@ const markup = `
     <span data-testid="equity" style="line-height: 1.5rem"><span class="pd-roll" style="--pd-roll: 7" data-testid="equity-digit">7</span></span>
   </div>`;
 
-/** A page holding every part, with the stylesheets the app ships, under the given motion setting. */
 async function deskPage(browser, reducedMotion) {
   const context = await browser.newContext({ reducedMotion, viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -65,7 +60,6 @@ async function deskPage(browser, reducedMotion) {
   return page;
 }
 
-/** The transition a part opens with (or, given `pseudo`, its ::after), and where it sits. */
 const read = (page, id, pseudo) =>
   page.getByTestId(id).evaluate((el, pseudo) => {
     const s = getComputedStyle(el, pseudo ?? null);
@@ -73,11 +67,9 @@ const read = (page, id, pseudo) =>
     return { duration: s.transitionDuration, curve: s.transitionTimingFunction, translateY: y, opacity: s.opacity };
   }, pseudo);
 
-/** The keyframe animation a part opens with: its duration, curve and the offset it starts from. */
 const readAnimation = (page, id) =>
   page.getByTestId(id).evaluate((el) => {
     const s = getComputedStyle(el);
-    // Played again from its start here, in one synchronous read, so a slow machine can't finish it before it is read.
     const host = el;
     host.style.animation = 'none';
     host.getBoundingClientRect();
@@ -92,7 +84,6 @@ const readAnimation = (page, id) =>
     return { name: s.animationName, duration: s.animationDuration, curve: s.animationTimingFunction, startY };
   });
 
-/** A dialog's way in and out: each running transition's property, duration, curve and starting value. */
 const dialogMotion = (page, how) =>
   page.getByTestId('dialog').evaluate((el, how) => {
     const dialog = el;
@@ -176,7 +167,6 @@ test.describe('the desk moves as the redesign does', () => {
     await page.getByTestId('dialog').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const close = await dialogMotion(page, 'close');
     expect(close.running.find((t) => t.property === 'opacity')).toMatchObject({ duration: 200, curve: MEDIUM });
-    // Drawn while it leaves, gone once it has.
     expect(close.drawn).toBe(true);
     await expect.poll(() => page.getByTestId('dialog').isVisible(), { timeout: 2000 }).toBe(false);
   });
@@ -185,7 +175,6 @@ test.describe('the desk moves as the redesign does', () => {
     const page = await deskPage(browser, 'no-preference');
     expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s', curve: MEDIUM });
     expect(await page.getByTestId('switch').evaluate((el) => getComputedStyle(el, '::after').transitionProperty)).toBe('transform');
-    // The desk's knob moves its transform alone, as the redesign's does: not its inset, not its colour.
     const deskKnob = page.getByTestId('desk-knob');
     const motion = () =>
       deskKnob.evaluate((el) => {
@@ -193,7 +182,6 @@ test.describe('the desk moves as the redesign does', () => {
         return { property: s.transitionProperty, duration: s.transitionDuration, curve: s.transitionTimingFunction };
       });
     expect(await motion()).toEqual({ property: 'transform', duration: '0.2s', curve: MEDIUM });
-    // Switched on, it sits 1.1429rem further along, carried there by its transform, its inset unchanged.
     const before = await deskKnob.evaluate((el) => ({ x: el.getBoundingClientRect().x, inset: getComputedStyle(el).insetInlineStart }));
     await page
       .locator('.pd .lo-switch-row')
@@ -205,8 +193,6 @@ test.describe('the desk moves as the redesign does', () => {
     expect(await deskKnob.evaluate((el) => getComputedStyle(el).insetInlineStart)).toBe(before.inset);
   });
 
-  // The desk's knob moves its transform alone, as the redesign's toggle-knob does, in the settings
-  // dialog and in the settings menu, which itself comes and goes over 100ms.
   const knob = (page, id) =>
     page.getByTestId(id).evaluate((el) => {
       const s = getComputedStyle(el);
@@ -228,7 +214,6 @@ test.describe('the desk moves as the redesign does', () => {
       expect(await knob(page, off)).toEqual({ property: 'transform', duration: '0.2s', curve: MEDIUM, x: 0 });
       expect((await knob(page, on)).x).toBeGreaterThan(0);
     }
-    // The menu's switch draws the desk's knob, not its own.
     expect(await page.getByTestId('menu-switch').evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none');
   });
 
@@ -237,7 +222,6 @@ test.describe('the desk moves as the redesign does', () => {
     expect(await read(page, 'settings-menu')).toMatchObject({ duration: '0.1s', curve: `${MEDIUM}, ${MEDIUM}` });
   });
 
-  // The workspace's own movements, each read as the desk-parity judge reads them.
   test('the workspace moves as the redesign’s does: the desk, a panel, the chart, a table’s columns and the equity’s digits', async ({
     browser,
   }) => {
@@ -254,7 +238,6 @@ test.describe('the desk moves as the redesign does', () => {
     expect(await moves('table-head')).toBe(`width 0.25s ${IN_OUT}`);
     expect(await moves('table-cell')).toBe(`width 0.25s ${IN_OUT}`);
     expect(await moves('equity-digit', '::before')).toBe('transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1)');
-    // The digit's column stands on its digit: 7 lines up, and the digit stays in the text.
     const digit = await page.getByTestId('equity-digit').evaluate((el) => {
       const before = getComputedStyle(el, '::before');
       return { y: new DOMMatrixReadOnly(before.transform).m42, line: Number.parseFloat(before.lineHeight), text: el.textContent };

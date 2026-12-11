@@ -14,16 +14,12 @@ use service_kit::env::{EnvError, Fields, ServiceName, coerce_int, min_len};
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
-/// The engine's port (`HTTP_PORT`'s default).
 pub const DEFAULT_PORT: i64 = 4004;
 
-/// `MATCHING_JOURNAL_PATH`'s default.
 pub const DEFAULT_JOURNAL_PATH: &str = "./.data/matching/engine_journal.ndjson";
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchingEnv {
-    /// The TypeScript's `env`, key for key.
     pub json: Json,
 }
 
@@ -32,7 +28,6 @@ impl MatchingEnv {
         self.json.get(key)
     }
 
-    /// A string value (`None` when unset).
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.get(key) {
             Some(Json::String(s)) => Some(s),
@@ -40,7 +35,6 @@ impl MatchingEnv {
         }
     }
 
-    /// An integer value.
     pub fn int(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Json::Number(n)) => format!("{n}").parse().ok(),
@@ -52,13 +46,11 @@ impl MatchingEnv {
         matches!(self.get(key), Some(Json::Bool(true)))
     }
 
-    /// `MATCHING_OPERATOR_IDS` as `parseOperatorIds` reads it.
     pub fn operator_ids(&self) -> Vec<String> {
         parse_operator_ids(self.str("MATCHING_OPERATOR_IDS"))
     }
 }
 
-/// `parseOperatorIds`: comma-separated, each trimmed and lower-cased, blanks dropped, each id once.
 pub fn parse_operator_ids(raw: Option<&str>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for id in raw.unwrap_or("").split(',') {
@@ -70,7 +62,6 @@ pub fn parse_operator_ids(raw: Option<&str>) -> Vec<String> {
     ids
 }
 
-/// `parseCustodyLayer` (`@intafaced/ledger-client`): blank is off.
 pub fn parse_custody_layer(raw: Option<&str>) -> Result<&'static str, String> {
     let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
         return Ok("off");
@@ -101,7 +92,6 @@ pub fn resolve_own_order_book(
     }
 }
 
-/// `z.string().url()`: the value is trimmed and loses its tabs and newlines, as zod's check writes it back.
 fn url_value(raw: &str) -> Result<String, String> {
     let t = js_trim(raw);
     match url::Url::parse(t) {
@@ -110,7 +100,6 @@ fn url_value(raw: &str) -> Result<String, String> {
     }
 }
 
-/// `z.preprocess(v => blank ? undefined : v.trim(), ...)`: the trimmed value, or none when blank or unset.
 fn trimmed<'a>(f: &Fields<'a>, key: &str) -> Option<&'a str> {
     f.get(key).map(js_trim).filter(|v| !v.is_empty())
 }
@@ -139,7 +128,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// An optional field: set only when present and valid.
     fn optional<T>(
         &mut self,
         key: &str,
@@ -152,12 +140,10 @@ impl Out<'_, '_> {
     }
 }
 
-/// `loadEnv(schema, source)`, as `env.ts` composes the schema.
 pub fn load(source: &BTreeMap<String, String>) -> Result<MatchingEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
     service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
-    // The engine's own SERVICE_NAME replaces the base one in its place: any string, default svc-matching.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-matching"));
     let redis = service_kit::env::redis(&mut f);
     let nats = service_kit::env::nats(&mut f);
@@ -183,7 +169,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<MatchingEnv, EnvError> 
         f: &mut f,
         json: early,
     };
-    // The engine's own HTTP_PORT, in httpEnvSchema's place: any integer, default 4004.
     let port =
         o.f.get("HTTP_PORT")
             .map_or(Ok(DEFAULT_PORT), |v| coerce_int(v, None, None));
@@ -203,12 +188,10 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<MatchingEnv, EnvError> 
         }
     }
 
-    // The engine's own fields.
     let journal =
         o.f.get("MATCHING_JOURNAL_PATH")
             .map_or(Ok(DEFAULT_JOURNAL_PATH.to_owned()), |v| min_len(v, 1));
     o.verdict("MATCHING_JOURNAL_PATH", journal, Json::String);
-    // Blank is undefined, and `Number(undefined)` is NaN: the cadence has no default.
     let every = coerce_int(
         o.f.blank("MATCHING_SNAPSHOT_EVERY").unwrap_or("NaN"),
         Some((0, false)),
@@ -220,7 +203,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<MatchingEnv, EnvError> 
         .get("MATCHING_ENGINE_ENABLED")
         .map(|v| !["", "0", "false", "off", "no"].contains(&js_trim(v).to_lowercase().as_str()));
     let custody = parse_custody_layer(o.f.get("LEDGER_CUSTODY_LAYER"));
-    // The engine switch's place in the object; its value is the boot guard's, set below.
     let engine_at = o.json.len();
     o.verdict("LEDGER_CUSTODY_LAYER", custody.clone(), Json::str);
     let identity = o.f.get("IDENTITY_URL").map(url_value);
@@ -259,7 +241,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<MatchingEnv, EnvError> 
         && let Ok(custody) = custody
     {
         match resolve_own_order_book("MATCHING_ENGINE_ENABLED", asked, custody) {
-            // Set, the switch keeps its place in the object; unset, the guard's spread adds it last.
             Ok(enabled) => o.json.insert(
                 if asked.is_some() {
                     engine_at

@@ -17,12 +17,6 @@ import {
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The live strategy desk (J-algo-dev-11): every person's live strategy runs with owner, state and version; halt one
- * strategy with a reason; halt every strategy and restore, with a second founder each time. A halt places, cancels and
- * closes nothing: a halted strategy places no new order and starts no new run, while a reduce-only exit still passes.
- */
-
 const utc = (iso: string) => iso.replace('T', ' ').slice(0, 19);
 type Notice = { outcome: Outcome<unknown>; doneText: string } | null;
 

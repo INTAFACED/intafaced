@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Every key on a position's own row lies inside the positions panel, none cut at its edge: the narrow column of the
-// default layout at 1440 wide, and Chart focus at 1440 and at 1920.
 for (const { width, height, tab } of [
   { width: 1440, height: 900, tab: 'Trade' },
   { width: 1440, height: 900, tab: 'Chart focus' },

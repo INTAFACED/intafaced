@@ -5,7 +5,6 @@ export { closureCheck as deleteCheck, BLOCKER_KEYS, isSixDigits } from './close-
 
 const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
 
-/** The body of `stepUp.begin` for deleting one sub-account: the two fields the service re-hashes, the sub-account id as target. */
 export function deleteStepUp(subAccountId: string, clientRequestId: string): StepUpBegin {
   return {
     scope: SUB_ACCOUNT_DELETE_SCOPE,
@@ -15,7 +14,6 @@ export function deleteStepUp(subAccountId: string, clientRequestId: string): Ste
   };
 }
 
-/** Typed refusals the card words itself; any other code falls through to the shared failure view. */
 export const DELETE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   'identity.sub_account_delete_blocked': 'refusedBlocked',
   'identity.sub_account_check_unavailable': 'refusedCheck',

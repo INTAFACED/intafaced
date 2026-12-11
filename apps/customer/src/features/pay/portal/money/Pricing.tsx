@@ -28,7 +28,6 @@ import type {
   MerchantTierSummary as TierSummary,
 } from '@intafaced/contracts/merchant-control';
 
-/** `/pay/pricing`: what INTAFACED charges this account, read-only, with a calculator that uses the same engine as live payments. */
 function Pricing({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = portalCopy.useCopy();
   const { access, merchant: merchantRead, reloadMerchant } = useMerchantAccess();
@@ -38,7 +37,6 @@ function Pricing({ portal, merchantId }: { portal: PortalApi; merchantId: string
   const history = useResource((s) => portal.pricingHistory(merchantId, s), `money:pricing-history:${merchantId}`);
   const rates = useEffectiveFeeRates(portal, merchantId);
   const readAt = useReadAt(control.resource.status === 'ready', control.resource);
-  // Viewers and developers see the fee that was charged and nothing about the spread or which rule produced it.
   const feeOnly = access.status === 'ready' && access.pricingVisibility === 'fee_only';
   const tierData = tiers.resource.status === 'ready' ? tiers.resource.data : null;
   const ownTier = tierData?.status === 'configured' ? (tierData.tiers.find((x) => x.id === tierData.ownTierId) ?? null) : null;
@@ -50,12 +48,9 @@ function Pricing({ portal, merchantId }: { portal: PortalApi; merchantId: string
         {(profile) => {
           const rules = profile.pricing ?? [];
           const assets = pricingAssets(profile.pricing);
-          // The calculator also offers the assets the merchant's own tier names (its fees and its caps), so a tier with no
-          // fee for an asset asks the engine and shows the engine's refusal instead of a quiet blank.
           const calcAssets = calculatorAssets(assets, ownTier);
           return (
             <>
-              {/* The account's own rate comes from a separate read. If it fails the page says so and can ask again; it never stays on "…". */}
               {merchantRead.status === 'failed' && <Failure result={merchantRead.failure} retry={reloadMerchant} />}
               <Freshness asOf={readAt} />
               <KpiStrip
@@ -71,7 +66,6 @@ function Pricing({ portal, merchantId }: { portal: PortalApi; merchantId: string
                     label: t('priceRate'),
                     period: t('mnPeriodNow'),
                     href: '/pay/pricing',
-                    // The rate is the account's own. With none set the tile says so; a price list never stands in for it.
                     value: account ? (
                       hasAccountFee(account) ? (
                         percentOfBps(account.feeBps!)
@@ -137,7 +131,6 @@ function Pricing({ portal, merchantId }: { portal: PortalApi; merchantId: string
                 <Facts
                   items={[
                     [t('colTier'), tierName ?? <NotConfigured>{t('tierNotAssigned')}</NotConfigured>],
-                    // The fee taken at settlement is the account's own rate: the same sentence as on Overview.
                     [
                       t('priceAccountFee'),
                       account ? (
@@ -193,10 +186,6 @@ function Pricing({ portal, merchantId }: { portal: PortalApi; merchantId: string
   );
 }
 
-/**
- * Where the page's index links to. "What you actually paid" stays out of the index: its words are found by the text of
- * the section that holds them (`money.pw.mjs`), and the index is a section too.
- */
 const SECTION = {
   now: 'pricing-now',
   tiers: 'pricing-tiers',
@@ -205,7 +194,6 @@ const SECTION = {
   history: 'pricing-history',
 };
 
-/** `/pay/pricing` on the settings template: the index of its parts, what it means, and the page for the account. */
 export function PricingRoom({ portal }: { portal: PortalApi }) {
   const { t } = portalCopy.useCopy();
   return (
@@ -223,7 +211,6 @@ export function PricingRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** The rates over the last 30 days, one line per asset, or `fallback` while the service does not send them (`EffectiveFeeView` in `./fee-rate`). */
 function EffectiveRates({ resource, fallback, note }: { resource: Resource<EffectiveRate[] | null>; fallback: ReactNode; note: string }) {
   const { t } = portalCopy.useCopy();
   if (resource.status === 'loading') return <Loading rows={1} />;
@@ -246,7 +233,6 @@ function EffectiveRates({ resource, fallback, note }: { resource: Resource<Effec
   );
 }
 
-/** The assets the calculator offers: the priced ones, plus every asset the merchant's own tier names. Sorted, no repeats. */
 export function calculatorAssets(priced: readonly string[], ownTier: TierSummary | null): string[] {
   const named = [
     ...(ownTier?.fees ?? []).map((fee) => fee.assetCode),
@@ -255,10 +241,6 @@ export function calculatorAssets(priced: readonly string[], ownTier: TierSummary
   return [...new Set([...priced, ...named])].sort();
 }
 
-/**
- * The tier fee table: one row per tier and asset, with the processing fee and the payout fee the tier publishes. A tier
- * with no fee of its own, or no published payout fee, reads "Not set"; only a published `not_charged` reads "Not charged".
- */
 export function TierFeeTable({
   tiers,
   retry,
@@ -293,10 +275,6 @@ export function TierFeeTable({
   );
 }
 
-/**
- * "2.50% from 0.00 USDT · 1.50% + 0.30 USDT from 10,000.00 USDT · minimum 0.50 USDT", and the conversion spread when the
- * tier has one and the role sees it. One band from zero drops its "from".
- */
 function TierFeeText({ fee, feeOnly }: { fee: TierFee; feeOnly: boolean }) {
   const { t } = portalCopy.useCopy();
   const money = (value: string) => formatMoney(value, fee.assetCode) + ` ${fee.assetCode}`;
@@ -307,7 +285,6 @@ function TierFeeText({ fee, feeOnly }: { fee: TierFee; feeOnly: boolean }) {
   });
   if (fee.minFee) parts.push(t('feeMin', { amount: money(fee.minFee) }));
   if (fee.maxFee) parts.push(t('feeMax', { amount: money(fee.maxFee) }));
-  // A conversion adds the tier's spread; roles that see the fee only are not shown it (as on the price list).
   if (!feeOnly && fee.spreadBps != null) parts.push(t('tierFeeSpread', { pct: bpsPercent(fee.spreadBps) }));
   return <span>{parts.join(' · ')}</span>;
 }

@@ -54,7 +54,6 @@ fn uuid() -> String {
     random_uuid().unwrap()
 }
 
-/// The door, with the card simulator and (unless `published` is false) the TEST programme above.
 fn bank(db: &TestDb, issuer: Issuer, published: bool) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -125,7 +124,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the body.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -138,7 +136,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -160,7 +157,6 @@ impl Answer {
     }
 }
 
-/// A call as the person.
 fn call(b: &BankDoor, user: &str, path: &str, input: &str) -> Answer {
     let kind = door::call(path).map(|c| c.kind);
     let mut headers = person(user);
@@ -188,7 +184,6 @@ fn call(b: &BankDoor, user: &str, path: &str, input: &str) -> Answer {
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// The stand-in printer's job door, signed as `service` (or unsigned): the status and the body.
 fn printer(b: &BankDoor, service: Option<&str>, body: &str) -> (u16, Json) {
     let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
     if let Some(s) = service {
@@ -203,7 +198,6 @@ fn printer(b: &BankDoor, service: Option<&str>, body: &str) -> (u16, Json) {
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// `recordShipment`, through the job door as the stand-in printer.
 fn ship(b: &BankDoor, card_id: &str, extra: &str) -> (u16, Json) {
     printer(
         b,
@@ -227,7 +221,6 @@ fn arr(j: &Json) -> Vec<Json> {
     }
 }
 
-/// One person, the room's door, and the database.
 struct Room {
     _db: TestDb,
     b: BankDoor,
@@ -335,7 +328,6 @@ fn refuses_an_order_before_the_terms_are_accepted_and_records_one_acceptance_how
         r#"{"termsVersion":"test-1","textHash":"sha256:other"}"#,
     );
     assert_eq!(other.code(), "bank.card_terms_changed");
-    // The catalogue shows the acceptance it found.
     let shown = r.call("cards.catalogue", r#"{"country":"DE"}"#).ok();
     let terms = shown.get("terms").unwrap();
     assert_eq!(s(terms, "textHash"), terms_text_hash("TEST terms"));
@@ -368,8 +360,6 @@ fn refuses_a_card_past_the_count_limit_and_a_retried_order_of_the_same_card_is_t
     assert_eq!(r.cards(), 2);
 }
 
-/// The order's half of "holds a single-use card's one use from approval": the card is issued with its one use and
-/// works at once; the holds are `card-ops`'.
 #[test]
 fn a_single_use_card_is_ordered_with_its_one_use_and_works_at_once() {
     let Some(r) = Room::new() else { return };
@@ -397,7 +387,6 @@ fn keeps_a_physical_card_inactive_until_it_is_activated() {
         "SELECT count(*) FROM bank.cards WHERE id = '{id}' AND activated_at IS NULL"
     ));
     assert_eq!(stored, 1);
-    // `cards.activate` is always behind step-up; the slice's own `activate` is what the TypeScript drives.
     let activated =
         r.b.cards_deps(door::system_now(), |d| {
             svc_bank::cards::core::activate(d, &id, &r.user)
@@ -444,7 +433,6 @@ fn changes_the_address_before_print_with_the_old_one_kept_and_refuses_once_produ
     );
     let replay = update(&request, moved).ok();
     assert_eq!(arr(replay.get("history").unwrap()).len(), 1);
-    // The card's own address follows the delivery.
     assert_eq!(
         r._db.count(&format!(
             "SELECT count(*) FROM bank.cards WHERE id = '{id}' AND shipping_address->>'line1' = '9 TEST Allee'"
@@ -490,14 +478,12 @@ fn names_hardware_as_not_connected_on_every_delivery_read_and_shows_the_carrier_
         r#""state":"shipped","carrier":"TEST Post","trackingRef":"TEST-1""#,
     );
     assert_eq!(status, 200);
-    // The job door sends the same delivery the read shows.
     let read = r.delivery(&id).ok();
     assert_eq!(shipped.compact(), read.compact());
     assert_eq!(s(&read, "state"), "shipped");
     assert_eq!(s(&read, "carrier"), "TEST Post");
     assert_eq!(s(&read, "trackingRef"), "TEST-1");
     assert_eq!(s(&read, "notConnected"), "hardware");
-    // The same state again changes nothing, and a later word without a carrier keeps the carrier.
     assert_eq!(ship(&r.b, &id, r#""state":"shipped""#).0, 200);
     let (_, delivered) = ship(&r.b, &id, r#""state":"delivered""#);
     assert_eq!(s(&delivered, "carrier"), "TEST Post");
@@ -549,9 +535,6 @@ fn on_a_lost_report_closes_the_card_once_and_leaves_one_new_inactive_card_with_i
     );
     assert_eq!(arr(delivery.get("history").unwrap()).len(), 0);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Past the TypeScript suite: the router's and the job door's own refusals.
 
 #[test]
 fn every_room_call_refuses_while_the_programme_is_unpublished() {
@@ -639,7 +622,6 @@ fn a_delivery_is_only_its_owners_and_only_a_physical_cards() {
         &format!(r#"{{"cardId":"{physical}"}}"#),
     );
     assert_eq!(other.code(), "bank.card_not_found");
-    // The customer copy of a not-found card is its code alone (`errors_table.rs`).
     assert_eq!(other.message(), "bank.card_not_found");
     assert_eq!(r.delivery(&virtual_id).code(), "bank.card_not_physical");
     let moved = r.call(
@@ -716,7 +698,6 @@ fn the_printer_door_needs_a_signed_service_a_body_in_shape_a_physical_card_and_t
         body.compact(),
         r#"{"error":"A virtual card has no delivery","code":"bank.card_not_physical"}"#
     );
-    // No printer is connected to any other programme.
     let none = bank(&db, Issuer::None, true);
     let (status, body) = ship(&none, &unknown, r#""state":"produced""#);
     assert_eq!(status, 400);

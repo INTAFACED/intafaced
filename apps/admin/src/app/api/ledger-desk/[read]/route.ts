@@ -3,16 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { deskQuery, LEDGER_DESK_READS, type LedgerDeskRead } from '@/lib/ledger/desk';
 import { readLedgerDesk } from '@/lib/ledger/desk-server';
 
-/**
- * The ledger desk's browsing reads (J-ops-console-03 #1, #4, #5, OPS-ledger-desk-01).
- *
- * GET `transactions?assetId=&from=&to=&before=` lists booked transactions, newest first, with svc-ledger's own total and a
- * cursor; GET `accounts?prefix=&after=` finds accounts by address prefix with their volumes; GET `stats` answers the
- * book's counts. The call goes to svc-edge's named route with the signed-in founder's OWN token, so svc-ledger records a
- * page of the list or the search under the person before it reads. svc-ledger's refusals come back with its own code;
- * an answer that is not the shape asked for is refused.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, { params }: { params: Promise<{ read: string }> }) {

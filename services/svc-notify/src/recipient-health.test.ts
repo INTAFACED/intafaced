@@ -11,7 +11,6 @@ import { MemoryRecipientHealthStore, RecipientHealthError, maskAddress } from '.
 const USER = 'user-1';
 const ADDRESS = 'ada@example.com';
 
-/** An email gateway that answers whatever the test tells it to. */
 class ScriptedEmail implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason = null;
@@ -173,7 +172,6 @@ describe('recipient quarantine', () => {
     await dispatcher.dispatch(note());
     email.mode = 'reject';
     await dispatcher.dispatch(note());
-    // reject, ok, reject: never two in a row.
     expect(await health.quarantineOf(USER, 'email', ADDRESS)).toBeNull();
   });
 

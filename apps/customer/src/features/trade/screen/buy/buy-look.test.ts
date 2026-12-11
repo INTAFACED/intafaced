@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Buy and the coin page's buy card are the desk's ticket on the kit's roles: no old token name, raw colour or pixel size
-// (a query's width is a pixel size custom properties can't reach, as look-drift allows).
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const OLD = /--(?:color-|font-sans|text-1[458]\b|spacing-)|--if-(?!space-|dur-|ease)/;
 const RAW = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|(?<![\w.])(?!0px\b|1px\b|2px\b)\d*\.?\d+px\b/;

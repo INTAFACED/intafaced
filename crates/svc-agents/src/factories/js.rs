@@ -1,19 +1,13 @@
-//! The few JavaScript built-ins the factories' answers depend on, as V8 computes them: \`Number#toFixed\`,
-//! \`String#localeCompare\`, \`Date.parse\` and \`Math.round\`.
-
 use std::cmp::Ordering;
 
 use service_kit::json::js_number_string;
 use service_kit::time::v8_date_parse;
 
-/// \`x.toFixed(digits)\`: the exact value rounded half up (ties away from zero, as ECMAScript's \`toFixed\` picks the
-/// larger \`n\`); at or past 1e21 it is \`String(x)\`.
 pub fn to_fixed(x: f64, digits: usize) -> String {
     if !x.is_finite() || x.abs() >= 1e21 {
         return js_number_string(x);
     }
     let negative = x < 0.0;
-    // A double's exact decimal expansion has at most 1074 fractional digits.
     let exact = format!("{:.1100}", x.abs());
     let (whole, frac) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
     let mut kept: Vec<u8> = whole.bytes().chain(frac.bytes().take(digits)).collect();
@@ -42,13 +36,9 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
     } else {
         format!("{}.{}", &text[..split], &text[split..])
     };
-    // \`(-0.0000001).toFixed(2)\` is "-0.00": the sign is the number's.
     if negative { format!("-{body}") } else { body }
 }
 
-/// \`a.localeCompare(b)\` as ICU's root collation orders printable ASCII: each character by its primary weight (white
-/// space, then punctuation and symbols in ICU's order, then digits, then letters without case), and on a tie lower case
-/// before upper case. Outside printable ASCII a character sorts after every ASCII one, by code point.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
     const ORDER: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
     fn primary(c: char) -> (usize, char) {
@@ -68,12 +58,10 @@ pub fn locale_compare(a: &str, b: &str) -> Ordering {
         })
 }
 
-/// \`Date.parse(text)\`: milliseconds, or none for an invalid date (\`NaN\`).
 pub fn date_parse(text: &str) -> Option<i64> {
     v8_date_parse(text)
 }
 
-/// \`isFresh(asOf, maxAgeMs, nowMs)\`: parsed, not in the future and no older than \`maxAgeMs\`.
 #[expect(
     clippy::cast_precision_loss,
     reason = "the TypeScript subtracts doubles; times within ±8.64e15 are exact"
@@ -86,7 +74,6 @@ pub fn is_fresh(as_of: &str, max_age_ms: f64, now_ms: i64) -> bool {
     age <= max_age_ms && age >= 0.0
 }
 
-/// \`Math.round(n)\`: the nearest integer, a half toward +∞.
 #[expect(
     clippy::float_arithmetic,
     reason = "a whole number from a double, as JavaScript rounds it; never money"

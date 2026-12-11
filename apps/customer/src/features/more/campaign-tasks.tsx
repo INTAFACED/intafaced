@@ -10,12 +10,6 @@ import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignTasksCopy } from './campaign-tasks-copy';
 import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 
-/**
- * A task campaign's steps, the caller's own progress, the claim and the reward record with its redemption log
- * (CM-tasks-quests-01, CM-payouts-ledger-02, J-campaigns-02). Everything shown is read from svc-campaigns; after any
- * claim answer, or none, the panel reads the stored reward again instead of claiming twice.
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 const CLAIM_CODES = [
@@ -63,9 +57,7 @@ function useFormat() {
     const date = dateTimeFormatter({ year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }, renderedLocale);
     return {
       when: (isoTime: string) => time.format(new Date(isoTime)),
-      /** A calendar day (`YYYY-MM-DD`) as the reader writes dates; the day is the platform zone's, so no zone shift. */
       day: (ymd: string) => date.format(new Date(`${ymd}T00:00:00Z`)),
-      /** Whole seconds in the largest unit that divides them. */
       duration: (seconds: number) => {
         const [unit, size] = UNITS.find(([, s]) => seconds % s === 0)!;
         return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, renderedLocale).format(seconds / size);
@@ -90,7 +82,6 @@ export function CampaignTasks({ campaign }: { campaign: CampaignView }) {
     const result = await api.call(CAMPAIGNS_TASKS_CLAIM, { campaignId: campaign.id });
     setBusy(false);
     setRefusal(result.ok ? null : result);
-    // Whatever came back, or nothing, the stored reward is read again: a lost answer never sends a second claim.
     progress.reload();
   };
   const p = progress.resource.status === 'ready' ? progress.resource.data : null;
@@ -158,7 +149,6 @@ export function CampaignTasks({ campaign }: { campaign: CampaignView }) {
         {p?.reward ? (
           <>
             <Reward reward={p.reward} when={when} duration={duration} desk={deskOf(tasks)} />
-            {/* A withheld reward is looked at again on a later claim, once the account is active. */}
             {p.reward.state === 'withheld' ? (
               <Button tone="primary" onClick={() => void claim()} disabled={busy}>
                 {busy ? t('claiming') : t('claimAgain')}
@@ -219,7 +209,6 @@ function Steps({ progress: p }: { progress: TaskProgress }) {
   );
 }
 
-/** How a deposit step was read from the venue just now: read with its as-of time, unread, or no wallet to read. */
 function DepositRead({ deposit }: { deposit: NonNullable<TaskProgress['deposit']> }) {
   const { t } = campaignTasksCopy.useCopy();
   const { when } = useFormat();
@@ -242,14 +231,12 @@ function DepositRead({ deposit }: { deposit: NonNullable<TaskProgress['deposit']
   );
 }
 
-/** Why a reward INTAFACED owes is not in the wallet yet, from its typed reason. */
 const WHY: Record<string, 'why_no_wallet' | 'why_wallet_short' | 'why_frozen'> = {
   'campaigns.no_connected_wallet': 'why_no_wallet',
   'campaigns.reward_wallet_short': 'why_wallet_short',
   'ledger.frozen': 'why_frozen',
 };
 
-/** A streak's run: alive until the zone midnight, or reset after a missed day. Times are the platform zone's. */
 function StreakState({ streak }: { streak: NonNullable<TaskProgress['steps'][number]['streak']> }) {
   const { t } = campaignTasksCopy.useCopy();
   const { when, day } = useFormat();
@@ -264,7 +251,6 @@ function StreakState({ streak }: { streak: NonNullable<TaskProgress['steps'][num
   );
 }
 
-/** The spot desk whose Ledger tab lists the reward: the first step's market, else the market list. */
 const deskOf = (tasks: NonNullable<CampaignView['tasks']>) => {
   const market = tasks.steps.find((s) => s.market)?.market;
   return market ? `/trade/spot/${market.replace('/', '-')}` : '/trade';
@@ -289,7 +275,6 @@ function Reward({
         <strong data-testid="task-reward-amount">{t('rewardAmount', { amount: r.amount, asset: r.asset })}</strong>:{' '}
         <span data-testid="task-reward-state">{t(`state_${r.state}`)}</span>
       </p>
-      {/* An owed reward on its review hold is paid after the hold; a held one (custodial) likewise. */}
       {(r.state === 'held' || (r.state === 'owed' && (!r.reason || r.reason === 'campaigns.reward_payout_unavailable'))) &&
       r.holdUntil &&
       Date.parse(r.holdUntil) > Date.now() ? (
@@ -319,7 +304,6 @@ function Reward({
         <>
           <p data-testid="task-reward-paid-to" data-wallet={r.payout.toWallet}>
             {t('paidTo', { wallet: r.payout.toWallet, when: when(r.payout.at) })}{' '}
-            {/* The chain's own record of the payment, in the app's explorer. */}
             <a
               className="lt-link"
               data-testid="task-reward-chain-tx"
@@ -362,7 +346,6 @@ function Reward({
             <td data-testid="redemption-reason">
               <code>{a.reason ?? t('reasonNone')}</code>
             </td>
-            {/* The chain reference once paid: the payment line names the transaction that paid it. */}
             <td data-testid="redemption-chain-tx" data-tx={a.outcome === 'paid' && r.payout ? r.payout.chainTx : undefined}>
               {a.outcome === 'paid' && r.payout ? <code>{r.payout.chainTx}</code> : t('chainNone')}
             </td>
@@ -396,7 +379,6 @@ function Reward({
   );
 }
 
-/** Whether the rollback window is still open now: a paid reward's closed at its payment, any other's at its end. */
 function rollbackOpen(r: RewardRecord): boolean {
   if (r.rollback.windowSeconds === null) return false;
   if (r.rollback.closesOn === 'payment' && r.payout) return false;

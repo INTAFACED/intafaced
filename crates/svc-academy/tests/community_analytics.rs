@@ -1,7 +1,3 @@
-//! AC-analytics-01 and AC-analytics-02 (J-academy-16), against a real database, as `analytics/analytics.db.test.ts`:
-//! learner summaries and their blank page size, the daily table's unrecorded days, and a report task from request to
-//! sweep, abort, expiry and delete. Every refusal has a test and writes nothing. Plus: the sweep skips a task another
-//! connection holds (`FOR UPDATE SKIP LOCKED`) and finishes it once that lock is gone.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -47,7 +43,6 @@ fn tag_of(db: &TestDb) -> String {
     format!("t-{}", &one(db, "SELECT md5(random()::text)")[..8])
 }
 
-/// A learner on the foundations path with `items` completions, carrying `tag`.
 fn learner(db: &TestDb, tag: &str, items: i64) -> String {
     let id = uuid(db);
     let mut c = db.client();
@@ -74,8 +69,6 @@ fn learner(db: &TestDb, tag: &str, items: i64) -> String {
 fn ids_of(rows: &[Json]) -> Vec<String> {
     rows.iter().map(|r| s(r, "userId")).collect()
 }
-
-// ── learner summaries ─────────────────────────────────────────────────────────
 
 #[test]
 fn summaries_list_each_tagged_learner_with_enrolments_items_and_last_active_none_is_an_empty_page()
@@ -136,8 +129,6 @@ fn summaries_refuse_by_name_when_the_owner_has_not_set_the_page_size() {
     );
 }
 
-// ── the daily activity table ──────────────────────────────────────────────────
-
 #[test]
 fn the_daily_table_reads_not_recorded_before_the_service_recorded_and_real_counts_from_then_on() {
     let Some((db, store)) = setup() else { return };
@@ -147,7 +138,6 @@ fn the_daily_table_reads_not_recorded_before_the_service_recorded_and_real_count
         "INSERT INTO academy.metrics_recording (id, since) VALUES (1, '2026-11-10T09:00:00Z')",
     );
     let read = metrics::ops_metrics(&Db(&store), "2026-11-08", "2026-11-10").unwrap();
-    // Older rows already stored move the start back; with none, it is the recorded start.
     let oldest = one(
         &db,
         "SELECT coalesce(to_char(LEAST((SELECT min(touched_at) FROM academy.learning_touches),
@@ -182,8 +172,6 @@ fn the_daily_table_reads_not_recorded_before_the_service_recorded_and_real_count
     let dates: Vec<String> = arr(&read, "days").iter().map(|d| s(d, "date")).collect();
     assert_eq!(dates, ["2026-11-08", "2026-11-09", "2026-11-10"]);
 }
-
-// ── report tasks ──────────────────────────────────────────────────────────────
 
 fn task_of<'a>(list: &'a Json, id: &str) -> Option<&'a Json> {
     arr(list, "tasks").iter().find(|t| s(t, "id") == id)
@@ -225,7 +213,6 @@ fn a_requested_learners_report_runs_on_the_sweep_queued_running_then_done_with_i
     assert_eq!(s(&task, "requestedBy"), me);
     assert_eq!(get(&task, "startedAt"), &Json::Null);
     let id = s(&task, "id");
-    // A retry of the same request answers the same task; a number past the next refuses.
     assert_eq!(
         s(
             &request(&pool, &SETTINGS, &me, Some(&tag), 1, later(1)),
@@ -278,7 +265,6 @@ fn a_requested_learners_report_runs_on_the_sweep_queued_running_then_done_with_i
         .collect();
     assert_eq!(first_cells, tagged);
 
-    // After the retention the file is gone, and the sweep drops its bytes.
     let gone = Instant(at(&expires).0 + 1);
     assert_eq!(
         code(analytics::file(&pool, &id, gone)),
@@ -465,7 +451,6 @@ fn a_request_refuses_by_name_while_an_owner_value_is_blank_and_writes_nothing() 
     );
 }
 
-/// The blank owner values refuse before the first query: a store that is down never sees the call.
 #[test]
 fn blank_owner_values_refuse_before_the_first_query() {
     let refusing = Store::Down("connect ECONNREFUSED".to_owned());
@@ -500,8 +485,6 @@ fn blank_owner_values_refuse_before_the_first_query() {
     );
 }
 
-/// A running task another connection holds is skipped by the sweep (`FOR UPDATE SKIP LOCKED`), never waited on and
-/// never finished twice; once the lock is gone, the next sweep finishes it.
 #[test]
 fn the_sweep_skips_a_task_another_connection_holds_and_finishes_it_once_released() {
     let Some((db, store)) = setup() else { return };

@@ -6,10 +6,6 @@ import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private
 import { fakeMarket } from '../public-rest.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/**
- * OCO and bracket are accepted on the create door only; replace and batch refuse them.
- */
-
 const SECRET = 'a-trade-bracket-oco-parked-edge-secret-long-x';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });

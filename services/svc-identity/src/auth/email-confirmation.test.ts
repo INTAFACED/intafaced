@@ -24,16 +24,10 @@ import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
 
-/**
- * Email confirmation. 900 seconds, a budget of 2, a 30-second interval and three wrong codes are fixtures in this
- * file, not owner-published law.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const TTL = 900;
 const RESEND = 30;
-/** The interval, the wrong-code limit, the per-source cap and the flow key: TEST values every wiring below starts from. */
 const WIRED = {
   sourceRateMax: 100,
   resendSeconds: RESEND,
@@ -43,7 +37,6 @@ const WIRED = {
 const T0 = Date.parse('2026-10-17T03:00:00.000Z');
 const NO_FACTOR = { mfa: false, privileged: false } as const;
 
-/** Enrol confirm burns the current step. The next sign-in uses the following step. */
 function totpNext(secret: string): string {
   const step = 30;
   const counter = Math.floor(Math.floor(Date.now() / 1000) / step);
@@ -308,7 +301,6 @@ if (!available) {
       nowMs = T0 + 120_000;
       const limited = await refusal(api.auth.requestEmailConfirmation());
       expect(limited).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.email_confirm_rate_limited' });
-      // The wait is the time until the oldest request leaves the hour.
       expect(limited.retryAfterSeconds).toBe(3480);
       expect(sent).toHaveLength(2);
       const proofs = await db.sql<Array<{ n: number }>>`
@@ -327,7 +319,6 @@ if (!available) {
       }
       auth.useEmailConfirmation({ ...WIRED, mail, ttlSeconds: TTL, rateMax: 2, rateWindowSeconds: 3600 });
       const limited = await refusal(api.auth.requestEmailConfirmation());
-      // Two of three must leave before one more fits: the request at +100 s leaves at +3700 s, 3500 s from now.
       expect(limited).toMatchObject({ code: 'auth.email_confirm_rate_limited', retryAfterSeconds: 3500 });
 
       nowMs = T0 + 3_701_000;
@@ -446,7 +437,6 @@ if (!available) {
       const soon = await refusal(api.auth.requestEmailConfirmation());
       expect(soon).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.email_confirm_resend_too_soon', retryAfterSeconds: 18 });
       expect(sent).toHaveLength(1);
-      // A refusal is not a request: the interval still runs from the first mail.
       nowMs = T0 + RESEND * 1000;
       await expect(api.auth.requestEmailConfirmation()).resolves.toEqual({ accepted: true });
       expect(sent).toHaveLength(2);
@@ -467,7 +457,6 @@ if (!available) {
       await expect(api.auth.confirmEmailCode({ code: pin })).resolves.toEqual({ confirmed: true });
       expect(await verifiedAt(user.userId)).not.toBeNull();
       expect((await api.me()).emailVerified).toBe(true);
-      // The code spent the proof: its link no longer confirms, and says it was used.
       const link = await refusal(api.auth.confirmEmail({ token: sent[0]!.code }));
       expect(link.code).toBe('auth.email_confirm_used');
       expect(JSON.stringify(warnings)).not.toContain(pin);
@@ -483,17 +472,14 @@ if (!available) {
       expect(first).toMatchObject({ trpc: 'BAD_REQUEST', code: 'auth.email_confirm_code_invalid' });
       await refusal(api.auth.confirmEmailCode({ code: wrong }));
       const third = await refusal(api.auth.confirmEmailCode({ code: wrong }));
-      // The third wrong code reaches the limit: codes are held until the first guess leaves the hour.
       expect(third).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.email_confirm_code_locked', retryAfterSeconds: 3600 });
       expect((await refusal(api.auth.confirmEmailCode({ code: pin }))).code).toBe('auth.email_confirm_code_locked');
       expect(await verifiedAt(user.userId)).toBeNull();
-      // Wrong codes spent no mail.
       const open = await db.sql<Array<{ consumed_at: Date | null; pin_attempts: number }>>`
         SELECT consumed_at, pin_attempts FROM email_confirmation_proofs WHERE user_id = ${user.userId}
       `;
       expect(open).toEqual([{ consumed_at: null, pin_attempts: 3 }]);
 
-      // A new mail, and once it runs out its code is refused by name.
       nowMs = T0 + RESEND * 1000;
       await api.auth.requestEmailConfirmation();
       const next = sent[1]!.pin!;
@@ -512,7 +498,6 @@ if (!available) {
       await earlyApi.auth.requestEmailConfirmation();
       nowMs = T0 + RESEND * 1000;
       await earlyApi.auth.requestEmailConfirmation();
-      // Each guess is against one code: an earlier mail's code is not taken once a newer mail was sent.
       if (sent[0]!.pin !== sent[1]!.pin) {
         expect((await refusal(earlyApi.auth.confirmEmailCode({ code: sent[0]!.pin! }))).code).toBe('auth.email_confirm_code_invalid');
         expect(await verifiedAt(early.userId)).toBeNull();
@@ -528,7 +513,6 @@ if (!available) {
       const wrong = (pin: string) => (pin === '000000' ? '111111' : '000000');
       await refusal(api.auth.confirmEmailCode({ code: wrong(sent[0]!.pin!) }));
       await refusal(api.auth.confirmEmailCode({ code: wrong(sent[0]!.pin!) }));
-      // A new mail does not give the account new guesses.
       nowMs = T0 + RESEND * 1000;
       await api.auth.requestEmailConfirmation();
       const pin = sent[1]!.pin!;
@@ -536,7 +520,6 @@ if (!available) {
       const held = await refusal(api.auth.confirmEmailCode({ code: pin }));
       expect(held).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.email_confirm_code_locked', retryAfterSeconds: 3600 - RESEND });
       expect(await verifiedAt(guesser.userId)).toBeNull();
-      // The newest mail's link still proves the address while codes are held.
       await api.auth.confirmEmail({ token: sent[1]!.code });
       expect(await verifiedAt(guesser.userId)).not.toBeNull();
     });

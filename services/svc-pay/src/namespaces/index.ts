@@ -43,14 +43,9 @@ import { createPayHaltsRouter, type PayHaltsDeps } from './pay-halts.js';
 import { createB2bRampRouter } from '../b2b-ramp/router.js';
 import { createCustomerEmailNamespaceRouter } from '../customer-emails/router.js';
 
-export { findUnguardedFounderProcedures, founderProcedure, isFounderGuarded } from './founder-procedure.js';
-export { notBuilt, PayNotBuiltError } from './errors.js';
+export { findUnguardedFounderProcedures, founderProcedure } from './founder-procedure.js';
+export { notBuilt } from './errors.js';
 
-/**
- * Path prefixes that must sit behind founder authority (checked by the static inventory test).
- * `b2bRamp.founderStatus` is founder-only. The isolation suite's live founder
- * sweep includes it and expects `pay.b2b_ramp_off` while the ramp flag is off.
- */
 export const FOUNDER_ONLY_PREFIXES = [
   'founderAdmin.',
   'payHalts.set',
@@ -60,25 +55,15 @@ export const FOUNDER_ONLY_PREFIXES = [
   'b2bRamp.founderStatus',
 ] as const;
 
-/**
- * W0 namespaces, mounted as stubs. Each file below is owned by one stream, which
- * replaces the stub bodies there and nowhere else:
- *   merchantControl W1 · merchantMetrics W2 · founderAdmin W2/W4 · conversion W6 · payHalts W5
- *   b2bRamp W10 (switched off; routes refuse until the flag is on)
- */
 export function createPayNamespaces(deps: {
   founderAuthority: FounderAuthority;
   metrics?: MetricsRuntime;
-  /** The acquiring partner's terms for one business (`partner-terms.ts`). Absent: `merchantMetrics.partnerTerms` refuses. */
   partnerTerms?: (merchantId: string) => MerchantPartnerTerms;
   registries?: RegistriesMountDeps;
   categoryPolicy?: CategoryPolicyMountDeps;
-  /** The product catalogue (M-catalogue-01). Absent: every merchantCatalog procedure refuses. */
   catalog?: CatalogMountDeps;
   checkoutBranding?: CheckoutBrandingMountDeps;
-  /** The hosted checkout's payment methods (M-adv-payments-core-11). Absent: every merchantCheckoutMethods procedure refuses. */
   checkoutMethods?: CheckoutMethodsMountDeps;
-  /** The business's own receiving wallet (J-merchant-04). Absent: every merchantReceivingWallet procedure refuses. */
   receivingWallet?: ReceivingWalletMountDeps;
   depositSettings?: DepositSettingsMountDeps;
   depositFreezes?: DepositFreezesMountDeps;
@@ -95,7 +80,6 @@ export function createPayNamespaces(deps: {
   allowlist?: AllowlistMountDeps;
   sql?: Sql;
   ledger?: Pick<LedgerClient, 'balances'>;
-  /** Chargeback transactions by key for merchantOps.disputes.funds (M-disp-01). Absent: that read refuses. */
   disputeFundsLedger?: Pick<LedgerClient, 'getTxByKey'>;
   webhooksAllowLocalHttp?: boolean;
   webhookRetry?: WebhookRetryLimit;
@@ -108,16 +92,9 @@ export function createPayNamespaces(deps: {
   conversion?: ConversionService;
   evidence?: DisputeEvidenceGate;
   invoiceLinks?: InvoiceLinkPort;
-  /** Production passes the Postgres dispute store. Omitted keeps the memory store. */
   disputes?: DisputeCaseStore;
-  /** Payment, refund, settlement and link lists for founder drill-down. */
   pay?: PayService;
-  /** Published local-test starter fee, the same value `merchant.me` returns. Omitted means it is not set. */
   starterFee?: MerchantStarterFee | null;
-  /**
-   * Published decimal places for a receipt preview. Absent, or a null answer,
-   * refuses `ledger.asset_precision_unset`. No place count is invented here.
-   */
   receiptPlaces?: ReceiptAssetPlaces;
 }) {
   const opsDeps = {
@@ -167,14 +144,12 @@ export function createPayNamespaces(deps: {
     }),
     createConversionRouter(deps.conversion),
     createPayHaltsRouter(deps.founderAuthority, deps.payHalts),
-    createMerchantOpsRouter(opsDeps), // W15: merchantOps.*  (founderAdmin.ops.* is mounted via createFounderAdminRouter above)
-    createMerchantCatalogRouter(deps.catalog), // M-catalogue-01: merchantCatalog.*
-    createCheckoutBrandingRouter(deps.checkoutBranding), // M-payments-core-08: merchantCheckout.branding.*
-    createCheckoutMethodsRouter(deps.checkoutMethods), // M-adv-payments-core-11: merchantCheckoutMethods.*
-    createReceivingWalletRouter(deps.receivingWallet), // J-merchant-04: merchantReceivingWallet.*
-    // W10: b2bRamp.* refuses while pay.b2b_ramp is off, including a direct caller.
+    createMerchantOpsRouter(opsDeps),
+    createMerchantCatalogRouter(deps.catalog),
+    createCheckoutBrandingRouter(deps.checkoutBranding),
+    createCheckoutMethodsRouter(deps.checkoutMethods),
+    createReceivingWalletRouter(deps.receivingWallet),
     createB2bRampRouter({ founderAuthority: deps.founderAuthority, sql: deps.sql }),
-    // M-plat-org-10: receipt preview and send. Email switches mount on the portal `merchant` router.
     createCustomerEmailNamespaceRouter({ sql: deps.sql }),
   );
 }

@@ -1,30 +1,13 @@
 import type { Sql, TransactionSql } from 'postgres';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * The agent accounts' own records (J-agents-21; agent-account.ts): `trade.user_venue_agent_accounts` and
- * `trade.user_venue_agent_moves` (drizzle/20261109120000_user_venue_agent_accounts.sql).
- *
- * Nothing here is a balance: the venue is the record of what the sub-account holds. What is kept is the person's cap and
- * the moves they asked for, so the cap can be held to their moves in less their moves out before the wallet is asked to
- * sign another move in. A move is written here, under the account's row lock, before it is prepared, and it counts as
- * moved in until the venue's record says it was refused; so two moves asked at once can't both fit in the same room.
- */
-
 export type AgentAccountStatus = 'opening' | 'open' | 'closed' | 'abandoned';
 export type AgentMoveDirection = 'into_sub_account' | 'out_of_sub_account';
 export type AgentMoveState = 'pending' | 'done' | 'refused';
 
-/**
- * The caps the person sets on their agent account beside its funding cap (J-agents-21 #16), each under the owner's
- * ceiling for it. `null` is not set: then only the owner's own bounds hold. Limits, never money.
- */
 export interface AgentAccountLimits {
-  /** The largest notional (amount × price, as signed) of one assistant order, in the account's asset. */
   readonly maxOrderNotional: Amount | null;
-  /** The highest leverage an assistant's perpetual may open at, in whole times. */
   readonly maxLeverage: number | null;
-  /** The most the account may lose in one UTC day, in the account's asset. */
   readonly maxDailyLoss: Amount | null;
 }
 
@@ -34,19 +17,13 @@ export interface AgentAccountRecord {
   readonly userId: string;
   readonly accountId: string;
   readonly venueId: string;
-  /** The person's wallet, lowercase: the venue account the sub-account sits under. */
   readonly owner: string;
-  /** The venue's id for the sub-account, once the venue opened it. */
   readonly subAccount: string | null;
-  /** The sub-account's name on the venue (unique per owner), so an open that was not answered can be read back. */
   readonly name: string;
   readonly asset: string;
   readonly cap: Amount;
-  /** The person's own per-order, leverage and daily-loss caps (#16). */
   readonly limits: AgentAccountLimits;
-  /** The address of the venue agent key INTAFACED holds for this account (agent-key.ts). */
   readonly agentAddress: string;
-  /** The first funding the person confirmed with the account; its move id is the account id. */
   readonly fundAmount: Amount;
   readonly status: AgentAccountStatus;
   readonly createdAt: Date;
@@ -64,7 +41,6 @@ export interface AgentMoveRecord {
   readonly createdAt: Date;
 }
 
-/** The person's moves in, less their moves out, as the cap counts them: a move in counts until it is refused. */
 export function netFunding(moves: readonly AgentMoveRecord[]): { readonly movedIn: Amount; readonly movedOut: Amount } {
   let movedIn = ZERO;
   let movedOut = ZERO;
@@ -80,32 +56,19 @@ export type AccountPatch = Partial<Pick<AgentAccountRecord, 'subAccount' | 'stat
 export interface AgentAccountStore {
   find(userId: string, accountId: string): Promise<AgentAccountRecord | null>;
   list(userId: string): Promise<readonly AgentAccountRecord[]>;
-  /** Store the account and its first move (move id = account id) unless the account is there; returns what is stored. */
   insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord): Promise<AgentAccountRecord>;
   update(userId: string, accountId: string, patch: AccountPatch): Promise<AgentAccountRecord>;
   moves(userId: string, accountId: string): Promise<readonly AgentMoveRecord[]>;
-  /** A move by its id, on any of the person's accounts (move ids are unique per person), or `null`. */
   findMove(userId: string, moveId: string): Promise<AgentMoveRecord | null>;
-  /**
-   * Under the account's row lock (the same lock `reserveMove` takes): run `decide` on the account and its moves and write
-   * the patch it returns, if any. No move can be reserved while it runs, so a close or a cap change is judged on the moves
-   * that are there when it writes.
-   */
   lockedUpdate(
     userId: string,
     accountId: string,
     decide: (account: AgentAccountRecord, moves: readonly AgentMoveRecord[]) => Promise<AccountPatch | null>,
   ): Promise<AgentAccountRecord>;
-  /**
-   * Under the account's row lock: return the move if its id is stored, else run `check` on the account and its moves
-   * (it throws to refuse) and store the move. The lock is held from the read to the write, so the room `check` judged is
-   * the room the move takes.
-   */
   reserveMove(
     move: AgentMoveRecord,
     check: (account: AgentAccountRecord, moves: readonly AgentMoveRecord[]) => void,
   ): Promise<{ readonly move: AgentMoveRecord; readonly created: boolean }>;
-  /** A pending move becomes done or refused, once; a settled move never changes. */
   settleMove(userId: string, moveId: string, state: 'done' | 'refused'): Promise<void>;
 }
 
@@ -274,11 +237,6 @@ export class SqlAgentAccountStore implements AgentAccountStore {
     return rows.map(accountOf);
   }
 
-  /**
-   * No conflict target: agent_address is made from (user_id, account_id), so both unique keys name the same row, and a
-   * racing twin of this open must land on the row that won whichever key Postgres checks first. An address held
-   * by another account stores nothing, and the read below says so.
-   */
   async insertOnce(a: AgentAccountRecord, m: AgentMoveRecord) {
     await this.sql.begin(async (tx) => {
       const inserted = await tx<{ account_id: string }[]>`
@@ -305,7 +263,6 @@ export class SqlAgentAccountStore implements AgentAccountStore {
     return row;
   }
 
-  /** Only the patched columns are written, so two updates of different fields never undo each other. */
   private async write(sql: Sql | TransactionSql, userId: string, accountId: string, patch: AccountPatch) {
     const columns: Record<string, unknown> = {};
     if ('subAccount' in patch) columns.sub_account = patch.subAccount;

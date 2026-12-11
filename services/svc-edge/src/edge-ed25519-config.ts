@@ -1,6 +1,5 @@
 import { createPrivateKey } from 'node:crypto';
 
-/** The Ed25519 signing setting, or undefined while the shared secret signs. One half set without the other, or a key that is not a PKCS8 Ed25519 private key, refuses boot. */
 export function edgeEd25519Config(source: {
   EDGE_PRINCIPAL_PRIVATE_KEY?: string | undefined;
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS?: number | undefined;
@@ -17,7 +16,6 @@ export function edgeEd25519Config(source: {
   return { privateKey, maxLifetimeSeconds };
 }
 
-/** Refuse at boot, not on the first proxied request, a key that cannot sign. */
 function assertEd25519PrivateKey(privateKey: string): void {
   let type: string | undefined;
   try {

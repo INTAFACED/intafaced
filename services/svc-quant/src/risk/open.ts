@@ -14,7 +14,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/** Strategy risk screen store. No URL means every call refuses by name. Pool size is never invented. */
 export function openRiskRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: RiskRepository;
   close: () => Promise<void>;

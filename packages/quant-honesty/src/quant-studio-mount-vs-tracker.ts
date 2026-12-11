@@ -1,9 +1,3 @@
-/**
- * quant.studio mount vs tracker — contract/refusal boundary (D-S-18).
- *
- * Visual builder shipped at /quant/studio (the Quant room in apps/customer + studio.save).
- * Residual: sandbox-escape test suite.
- */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

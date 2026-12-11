@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// An order against the position needs margin only for the part that opens. With a 0.5 long at 10x, a sell of
-// 0.5 at 60,000 that is not reduce-only costs its 3 fee, not the 3,003 of a new 0.5 short; the ticket's estimated cost
-// and the review's initial margin and total to commit say the same. Half of it, and one past it, show their own part.
-// The venue's preview below prices margin for the whole size, as both venues' previews do.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +11,6 @@ import { DeskViewProvider } from './desk-view';
 
 const { ASOF, preview, bestPrices, held } = vi.hoisted(() => ({
   ASOF: '2026-12-03T00:00:00Z',
-  /** The account as the venue answered it: set in `beforeAll` from a recorded run. */
   held: { balances: [] as VenueBalance[], positions: [] as VenuePosition[] },
   preview: vi.fn(),
   bestPrices: vi.fn(),
@@ -128,8 +123,6 @@ let root: Root | null = null;
 let parts: DeskParts | null = null;
 
 beforeAll(async () => {
-  // The venue's own answer: J-derivatives-03's account after its fifth action holds an ETH long. That recorded long,
-  // moved onto this desk's market as a 0.5 long at 10x, is the position the sells below go against.
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const long = venue.positions.find((p) => p.side === 'long');
   if (!long) throw new Error('the recording holds no long after its fifth action');
@@ -157,7 +150,6 @@ afterEach(() => {
   host.remove();
 });
 
-/** The venue's preview of a sell at 60,000: 10x margin on the whole size, 0.5 bps each fee, and a lock of both. */
 function venuePreview(margin: string, fee: string, lock: string): VenuePreview {
   return {
     symbol: 'XEXB-PERP',
@@ -181,7 +173,6 @@ async function sell(size: string, value: VenuePreview) {
   const mounted = root;
   act(() =>
     mounted.render(
-      // As /trade/perps draws it: its own desk ticket, with the estimated cost.
       <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
         <VenueFuturesDesk
           mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}

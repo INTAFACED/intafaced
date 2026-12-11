@@ -19,7 +19,6 @@ import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-proc
 import { callAs } from '../shared/api';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 
-/** The person's name, handle and verification level, each read on its own so one that fails shows "Not shown" and the rest stand. */
 function Summary() {
   const { api, userId } = useSession();
   const { t } = accountMenuCopy.useCopy();
@@ -60,7 +59,6 @@ function Summary() {
   );
 }
 
-/** Personal, each business the person belongs to, sub-accounts and the way to open a business. Choosing changes the view only. */
 function Profiles({ close }: { close: () => void }) {
   const { profiles } = useSession();
   const { t } = accountMenuCopy.useCopy();
@@ -128,7 +126,6 @@ function Profiles({ close }: { close: () => void }) {
   );
 }
 
-/** Simple · Pro, where the control exists below 1000 px (the bar shows it above that). */
 function ModeRow() {
   const { t: tp } = proCopy.useCopy();
   const { t } = shellCopy.useCopy();
@@ -149,7 +146,6 @@ function ModeRow() {
   );
 }
 
-/** The contents of the account menu, in the order of the navigation spec (IA-SPEC 1.7). Mounted only while the menu is open. */
 export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSignOut: () => void }) {
   const { t } = accountMenuCopy.useCopy();
   const { theme } = usePreferences();
@@ -175,7 +171,6 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       <Profiles close={close} />
       <li className="tb-account-divider" role="separator" />
       <ModeRow />
-      {/* The bar has no room for the Exchange | Web3 switch below 1280 px, so the menu carries it there. */}
       <li className="tb-account-mode min-[1280px]:hidden">
         <ShellSwitch current="exchange" here={typeof location === 'undefined' ? '/' : location.pathname + location.search} />
       </li>

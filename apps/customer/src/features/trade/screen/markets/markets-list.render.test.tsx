@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from './select';
 
-// Server rendering has no browser store, session or price reads.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -44,7 +43,6 @@ const list = (entries: Entry[]) =>
     />,
   );
 
-// A page whose markets are all open carries no paused note: a reader (and a screen reader) takes it to be about them.
 describe('the paused note on the markets list', () => {
   it('is not on the page when no listed market is paused', () => {
     const html = list([entry('PURR', true)]);
@@ -53,7 +51,6 @@ describe('the paused note on the markets list', () => {
   });
 });
 
-// A market past its delisting date is still listed (its desk takes cancels), and its row says it takes no new order.
 describe('J-cex-spot-14 #1', () => {
   it('a market past its delisting date names it, with the date, and its button says it is being delisted', () => {
     const delisted: Entry = {

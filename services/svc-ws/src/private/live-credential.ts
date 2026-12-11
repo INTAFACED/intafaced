@@ -1,14 +1,3 @@
-/**
- * Live session / API-key check for `/private/stream`.
- *
- * JWT `exp` is not enough: a revoked credential still verifies until expiry.
- * Ownership snapshots are `{ id, userId, revoked }` only — no scopes, no flatten.
- * An API-key snapshot may also carry `ipAllowlist`, `originAllowlist`, `productAllowlist`, `expiresAt`, and `accountId` when identity sends them.
- * User freeze is identity `users.status` via `/internal/account/:id` — not a second store.
- * Transport / parse failure is `unavailable` (fail-closed). Never treat a
- * non-OK identity response (including 401) as live.
- */
-
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { accountStateSchema, apiKeyOwnershipSchema, sessionOwnershipSchema } from '@intafaced/contracts/identity';
 import { apiKeyIpAllowed } from './caller-ip.js';
@@ -23,19 +12,12 @@ export type OwnershipSnapshot = {
   readonly id: string;
   readonly userId: string;
   readonly revoked: boolean;
-  /** API-key only. Empty / omitted = open. Never invent CIDR. */
   readonly ipAllowlist?: readonly string[];
-  /** API-key only. Empty / omitted = open. Never invent localhost. */
   readonly originAllowlist?: readonly string[];
-  /** API-key only. Empty / omitted = open. Never invent `trade`. */
   readonly productAllowlist?: readonly string[];
-  /** API-key only. Omitted = open. Never invent an expiry. */
   readonly expiresAt?: Date;
-  /** API-key only. Omitted = unbound. Never invent a bind. */
   readonly accountId?: string;
-  /** API-key only. True means a key-minted JWT is not enough: the call must be signed. */
   readonly requireSignature?: boolean;
-  /** API-key only. True means a catch-all or empty allowlist refuses. */
   readonly requireNonEmptyIpAllowlist?: boolean;
 };
 
@@ -76,16 +58,7 @@ export class LiveCredentialError extends Error {
 export interface LiveCredentialPort {
   getSession(sessionId: string): Promise<OwnershipSnapshot | null>;
   getApiKey(keyId: string): Promise<OwnershipSnapshot | null>;
-  /**
-   * Identity `users.status` (`GET /internal/account/:userId`).
-   * Production always wires this. Tests that omit it skip the freeze gate.
-   */
   getAccount?(userId: string): Promise<AccountStatusSnapshot | null>;
-  /**
-   * Session seats only. Own identity GET for enrolled+verified passkey.
-   * Production wires this with IDENTITY_URL + IDENTITY_OWNERSHIP_SECRET.
-   * Tests that omit it skip the passkey gate (same as missing secret).
-   */
   sessionPasskey?: {
     readonly identityUrl: string;
     readonly identityOwnershipSecret: string;
@@ -98,18 +71,10 @@ export type LiveCredentialInput = {
   readonly userId: string;
   readonly sessionId: string;
   readonly apiKeyId?: string;
-  /** Upgrade / live-check caller. Session seats ignore it. */
   readonly callerIp?: string | null;
-  /** Upgrade Origin. Session seats ignore it. */
   readonly requestOrigin?: string | null;
-  /** Comparison clock. Missing when the key has expiresAt refuses. */
   readonly now?: Date | string | number | null;
-  /** Presented account (`x-account-id`). Session seats ignore it. */
   readonly accountId?: string | null;
-  /**
-   * The seat opened with a stream token, which identity mints only for a request the edge let through: for a key that
-   * signs every request, a signed one. Such a token passes the signed-key belt below; any other key-minted token does not.
-   */
   readonly signedMint?: boolean;
 };
 
@@ -132,7 +97,6 @@ async function load<T>(read: () => Promise<T | null>): Promise<T | null> {
 
 const CATCH_ALL_ALLOWLIST = new Set(['0.0.0.0/0', '::/0']);
 
-/** Same rule as the edge: a catch-all route counts as an empty allowlist. */
 function ipAllowlistSatisfied(requireNonEmpty: boolean, allowlist: readonly string[] | null | undefined): boolean {
   if (!requireNonEmpty) return true;
   return (allowlist ?? []).some((entry) => {
@@ -149,18 +113,6 @@ function denySession(): never {
   throw new LiveCredentialError('Session not found', 'auth.session_denied');
 }
 
-/**
- * Kid present → API key. Otherwise session (`sid` is always on the token).
- * Missing / empty / unknown / user mismatch → denied. `revoked: true` → revoked.
- * Bound key + caller IP not on the list → `auth.ip_not_allowed`.
- * Bound key + Origin not on the list → `auth.domain_not_allowed`.
- * Bound key + product list without `trade` → `auth.product_not_allowed`.
- * Past expiresAt → `auth.api_key_expired`. Missing clock → `auth.clock_missing`.
- * Bound key + missing/wrong presented account → `auth.account_required` / `auth.account_mismatch`.
- * Frozen/closed/missing identity status → `auth.account_frozen`. Never invent `active`.
- * Session without enrolled+verified passkey → `auth.passkey_missing` / `auth.passkey_verify_unavailable`.
- * Port `unavailable` propagates (fail-closed).
- */
 export async function assertLiveCredential(port: LiveCredentialPort, input: LiveCredentialInput): Promise<OwnershipSnapshot> {
   let snapshot: OwnershipSnapshot;
   if (input.apiKeyId !== undefined) {
@@ -171,8 +123,6 @@ export async function assertLiveCredential(port: LiveCredentialPort, input: Live
     if (row.revoked) {
       throw new LiveCredentialError('API key is revoked', 'auth.api_key_revoked');
     }
-    // A key-minted JWT is not a signed raw-key request. Same belt as the edge live check. A stream token is the one
-    // exception: its mint was itself a request the key had to sign.
     if (row.requireSignature === true && input.signedMint !== true) {
       throw new LiveCredentialError('API key requires a signed request', 'auth.signature_required');
     }
@@ -255,13 +205,11 @@ export async function assertLiveCredential(port: LiveCredentialPort, input: Live
 
 export interface IdentityOwnershipClientOptions {
   readonly baseUrl: string;
-  /** Fixed headers, or a function that signs each read for its own URL (per-service keys bind the path). */
   readonly headers: Record<string, string> | ((url: URL) => Record<string, string>);
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/** Read an optional string[] off the raw body. Schema-unknown — not invented. */
-export function optionalBooleanFlag(body: unknown, ...keys: string[]): boolean | undefined {
+function optionalBooleanFlag(body: unknown, ...keys: string[]): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   for (const key of keys) {
@@ -280,7 +228,6 @@ function optionalIpAllowlist(body: unknown): readonly string[] | undefined {
   return raw;
 }
 
-/** Origin list on the key body. Omitted = open. Never invent localhost. */
 function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -290,7 +237,6 @@ function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
   return raw;
 }
 
-/** Product/module list on the key body. Omitted = open. Never invent `trade`. */
 function optionalProductAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -300,17 +246,6 @@ function optionalProductAllowlist(body: unknown): readonly string[] | undefined 
   return raw;
 }
 
-/**
- * GET `/internal/sessions/:id`, `/internal/api-keys/:id`, and `/internal/account/:id`.
- * 404 → null. Non-OK (including 401) / transport / parse → `unavailable`.
- * Body is parsed with the published ownership / account-state schemas — no invented fields.
- * A string[] `ipAllowlist` / `ip_allowlist` on the key body is kept locally.
- * A string[] `originAllowlist` / `origin_allowlist` / `domain_whitelist` on the key body is kept locally.
- * A string[] `productAllowlist` / `product_allowlist` / `productScopes` / `product_scopes` on the key body is kept locally.
- * An `expiresAt` / `expires_at` on the key body is kept locally.
- * An `accountId` / `account_id` on the key body is kept locally.
- * Account `status` is identity `users.status` — never a second freeze store.
- */
 export function createIdentityOwnershipClient(
   options: IdentityOwnershipClientOptions,
 ): LiveCredentialPort & { getAccount(userId: string): Promise<AccountStatusSnapshot | null> } {

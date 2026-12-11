@@ -1,9 +1,3 @@
-/**
- * The bell on the last price's label (S15): a key just inside the price scale, level with the label of the newest
- * bar, that opens the alert form with that bar's close filled in. It only opens the form: the
- * form's Save is the one send. The chart's own paint places it, so it moves with the label on a pan, a zoom and a new
- * price.
- */
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell } from 'lucide-react';
@@ -16,7 +10,6 @@ import { LABEL_PX, latestPlace } from './latest-label';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './price-bell.css';
 
-/** The parts of the chart's host the bell reads. */
 export interface PriceBellHost {
   element: HTMLElement;
   chart: PricePaneHost['chart'];
@@ -30,7 +23,6 @@ export function PriceBell({
 }: {
   host: PriceBellHost | null;
   bars: readonly Candle[];
-  /** Opens the alert form at this price. */
   onAlert: (price: string) => void;
 }) {
   return host && bars.length > 0 ? <Bell_ host={host} bars={bars} onAlert={onAlert} /> : null;

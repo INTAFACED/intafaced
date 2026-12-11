@@ -1,6 +1,5 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-// Server rendering has no external store snapshot for the language preference; read it directly.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -11,7 +10,6 @@ import type { PortalApi } from '../api';
 import type { ListState } from '../hooks';
 import { NotificationsView } from './Notifications';
 import * as p from '../schemas';
-// Everything below is TEST DATA written for these tests. None of it is a real merchant, customer or amount.
 const portal = {} as PortalApi;
 const html = (node: ReactElement) => renderToString(node);
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
@@ -83,7 +81,6 @@ describe('notifications', () => {
       expect(row).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
       expect(row).toContain('Needs notifications.manage');
     }
-    // The threshold field cannot be typed into either.
     expect(out).toMatch(/<input[^>]*inputMode="decimal"[^>]*disabled=""|<input[^>]*disabled=""[^>]*inputMode="decimal"/);
   });
 });

@@ -1,12 +1,11 @@
-/** The sandbox rooms' shared parts, drawn only from the Volt kit: a typed refusal and the sandbox address. */
 import type { ApiResult } from '../../../shared/api';
 import { sandboxCopy, sandboxRefusalKey } from './sandbox-copy';
 import { Failure } from './kit-parts';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export type T = ReturnType<typeof sandboxCopy.useCopy>['t'];
 export type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A typed refusal in the person's words, with its code kept on the element and shown as the support reference. */
 export function Refused({ failure, t }: { failure: Refusal; t: T }) {
   const key = sandboxRefusalKey(failure.code);
   if (!key && !failure.code) return <Failure result={failure} />;
@@ -15,7 +14,7 @@ export function Refused({ failure, t }: { failure: Refusal; t: T }) {
       <strong className="lt-refusal-title">{t('refusedHeading')}</strong>
       <p className="lt-refusal-body">{key ? t(key) : t('otherRefusal')}</p>
       <p className="lt-ref">
-        {t('codeLabel')}: <code lang="und">{failure.code}</code>
+        {t('codeLabel')}: <RefusalReference code={failure.code} />
       </p>
     </div>
   );

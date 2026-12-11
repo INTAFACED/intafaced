@@ -13,15 +13,6 @@ import {
   type RiskSignal,
 } from '@/lib/agents-fleet/model';
 
-/**
- * The agent fleet desk (AG-registry-01, AG-control-02): every agent on the platform as svc-agents stores it, with its
- * owner, publisher, channels and risk signals, the counts over the whole fleet, an audited CSV export of the filtered
- * rows, and the switches. Quarantine and a kind kill take one operator; every restore takes two distinct founders, and
- * the service holds that rule, not this page. A value not stored reads "not set", never a guess. Below the registry, the
- * fleet's audit log as svc-agents stores it: one row per switch and per export, naming the operator, the filter and the
- * count, re-read after every action.
- */
-
 interface Switch {
   readonly reason: string;
   readonly setBy: string;
@@ -51,9 +42,7 @@ interface Registry {
   readonly limit: number;
   readonly handles: Readonly<Record<string, string>>;
   readonly me: string;
-  /** Identity did not name the accounts: the page shows account ids instead of handles. */
   readonly handlesUnread: boolean;
-  /** The filter this answer is for: the matching count shows only for the filter on screen. */
   readonly riskFor: RiskSignal | '';
 }
 
@@ -118,7 +107,6 @@ export function AgentsFleetDesk({ csrf }: { csrf: string }) {
   const [risk, setRisk] = useState<RiskSignal | ''>('');
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState(false);
-  // Only the latest read fills the table: an earlier filter's answer that lands late is dropped.
   const latest = useRef(0);
   const latestAudit = useRef(0);
 
@@ -167,7 +155,6 @@ export function AgentsFleetDesk({ csrf }: { csrf: string }) {
 
   useResource(() => read(''), `agents-fleet:${csrf}`);
 
-  /** Runs one switch and re-reads the stored state; a lost answer is never repeated with a new key. */
   async function act(body: Record<string, unknown>, done: (data: Record<string, unknown>) => string) {
     setBusy(true);
     const answer = await post(body);

@@ -112,11 +112,11 @@ function formatScaled(value: bigint): string {
   return formatUnits(value, PLACES);
 }
 /** Base units with `decimals` places as a 1e18-scaled bigint (exact up to 18 places; more are cut toward zero). */
-export function toScaled(amount: bigint, decimals: number): bigint {
+function toScaled(amount: bigint, decimals: number): bigint {
   return decimals <= 18 ? amount * 10n ** BigInt(18 - decimals) : amount / 10n ** BigInt(decimals - 18);
 }
 /** Price of `base` in `quote` (1e18-scaled) from two reserves; null when either side is empty. */
-export function reservePrice(baseReserve: bigint, baseDecimals: number, quoteReserve: bigint, quoteDecimals: number): bigint | null {
+function reservePrice(baseReserve: bigint, baseDecimals: number, quoteReserve: bigint, quoteDecimals: number): bigint | null {
   if (baseReserve <= 0n || quoteReserve <= 0n) return null;
   return (quoteReserve * 10n ** BigInt(18 + baseDecimals)) / (baseReserve * 10n ** BigInt(quoteDecimals));
 }

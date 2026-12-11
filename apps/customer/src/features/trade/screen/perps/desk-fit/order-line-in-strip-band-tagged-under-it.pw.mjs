@@ -1,7 +1,3 @@
-// The redesign's options picture (S02, issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs):
-// in a wide room the order strip lies over the plot's top, and Auto-scale keeps that band free of candles. A resting
-// order priced just above them (the demo world's sell 0.05 at 61,167.08) fell inside the band and ran through Long, Short
-// and the candle readout. Now such a line is named by its tag under the band, never drawn through the strip.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 

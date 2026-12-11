@@ -58,7 +58,7 @@ export interface ComplianceStore {
   approve(input: { chainId: number; reviewId: string; approverId: string }): Promise<ApproveOutcome>;
 }
 
-export const QUEUE_LIMIT = 200;
+const QUEUE_LIMIT = 200;
 
 export async function readQueue(store: ComplianceStore, chainId: number, now: Date) {
   return { asOf: now.toISOString(), chainId, reports: await store.queue(chainId, QUEUE_LIMIT) };

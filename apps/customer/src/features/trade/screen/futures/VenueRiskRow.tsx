@@ -11,7 +11,6 @@ export interface VenueRiskRowProps {
   perps: VenueMarket[];
   market: VenueMarket;
   owner: string | null;
-  /** Null while the venue's positions read has no answer: the flatten hold then counts nothing and holds back. */
   positions: VenuePosition[] | null;
   orders: VenueOrder[];
   netAt: NetAt;
@@ -19,11 +18,9 @@ export interface VenueRiskRowProps {
   run: RunAction;
   heldKey: (venueClientOrderId: string) => string | undefined;
   onSettled: () => void;
-  /** The flatten hold's start and let-go, for the perp desk's F key. */
   flattenHold?: Ref<FlattenHoldHandle>;
 }
 
-/** The risk strip and the flatten hold. */
 export function VenueRiskRow({
   status,
   perps,

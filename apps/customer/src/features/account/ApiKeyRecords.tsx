@@ -66,7 +66,6 @@ export function ApiKeyRecords() {
     leaseRef.current = Object.freeze({ api, owner, session, route, limit });
   }
   const lease = leaseRef.current;
-  // canWrite is the immediate client/session identity guard, not a key grant.
   const admits = () =>
     mounted.current &&
     leaseRef.current === lease &&
@@ -82,8 +81,6 @@ export function ApiKeyRecords() {
     () => {
       discard();
       leaseRef.current = null;
-      // Retire private DOM and retained callbacks at the observed departure,
-      // even when a same-task URL A→B→A would leave the final href unchanged.
       flushSync(() => {
         show({ status: 'idle' });
         refresh((value) => value + 1);
@@ -101,7 +98,6 @@ export function ApiKeyRecords() {
     discard();
     const request: Request = Object.freeze({ lease, controller: new AbortController() });
     requestRef.current = request;
-    // No previous private rows survive admission or a failed refresh.
     show({ status: 'loading', request });
     let result: ApiResult<ApiKeyRecord[]>;
     try {

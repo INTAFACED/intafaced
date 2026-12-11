@@ -1,11 +1,3 @@
-/**
- * Pay yourself from your trading, on Home (J-bank-31). "Spendable now" is the partner balance, the venue's withdrawable
- * figure and the wallet's stablecoins, each with its own source and time, with "Locked in trades" apart, from the venue.
- * Paying yourself is ONE venue withdrawal, signed once in the person's own wallet after a fresh second factor, straight
- * to their own account at the partner (its pay-in); the room then shows where the money is at every moment, as each
- * source last reported it: the venue's withdrawal, the partner's credit, the card. INTAFACED holds none of it and the
- * ledger posts nothing. A weekly rule prepares a move that waits for the same one signature; nothing moves without it.
- */
 import { useId, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
@@ -51,6 +43,7 @@ import {
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type T = ReturnType<typeof payYourselfCopy.useCopy>['t'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
@@ -76,10 +69,6 @@ export default function PayYourself({
   wallet: walletRead,
   fold = false,
 }: {
-  /**
-   * Home's rail (the owner's Home A): the figures stay on the face, and each source line and note sits behind "How this
-   * is worked out", closed by default and kept in the page. Without it every line shows, as Pro Home draws it.
-   */
   fold?: boolean;
   owner: string;
   status: VenueUp;
@@ -96,8 +85,6 @@ export default function PayYourself({
   const [ask, setAsk] = useState<Ask | null>(null);
   const [refusal, setRefusal] = useState<{ title: string; body: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  // A signed withdrawal whose submit answer was lost (withdrawalAfter: 'follow-then-retry'): it may be at the venue, so
-  // until the venue's record of its nonce reads back, the next press retries this same key, never a second withdrawal.
   const [unsettled, setUnsettled] = useState<{ moveKey: string; nonce: string } | null>(null);
   const [howOpen, setHowOpen] = useState(false);
   const howId = useId();
@@ -193,8 +180,6 @@ export default function PayYourself({
       if (!submitted.ok) {
         if (withdrawalAfter({ at: 'submit', failed: submitted.reason }) === 'new')
           return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: submitted.message }), code: submitted.code });
-        // The answer was lost: the venue may have it. Record the move by its key and nonce so the tracker follows the
-        // venue's record, and keep the key, so a press before that record reads back is the same withdrawal.
         const nonce = prepared.data.prepared.nonce;
         setUnsettled({ moveKey: a.moveKey, nonce });
         const recorded = await api.call(BANK_PAY_YOURSELF_RECORD, { moveKey: a.moveKey, owner, nonce, amount: a.amount });
@@ -214,7 +199,6 @@ export default function PayYourself({
           body: t('refusedBody', { detail: outcome.refusal.detail }),
           code: `trade.venue.${outcome.refusal.code}`,
         });
-      // The venue took it (or may have): the move is recorded by its key and the venue's nonce; the venue's record decides.
       const recorded = await api.call(BANK_PAY_YOURSELF_RECORD, {
         moveKey: a.moveKey,
         owner,
@@ -224,7 +208,6 @@ export default function PayYourself({
       setAmount(null);
       setUnsettled(null);
       summary.reload();
-      // The venue has the withdrawal, so the money is on its way either way; a move not saved here is said, never hidden.
       if (!recorded.ok)
         setRefusal({ title: t('recordFailedTitle'), body: t('recordFailedBody', { detail: recorded.message }), code: recorded.code });
     } finally {
@@ -266,7 +249,6 @@ export default function PayYourself({
             ) : null}
           </>
         ) : (
-          // No figure to add up: the kit's empty state says why, never a bare line of text.
           <div data-testid="spendable-no-total">
             {parts.parts.some((part) => part.state === 'reading') ? (
               <EmptyState title={t('partReading')} />
@@ -370,7 +352,7 @@ export default function PayYourself({
           <div role="alert" data-testid="pay-refusal">
             <strong>{refusal.title}</strong>
             <p>{refusal.body}</p>
-            {refusal.code ? <code>{refusal.code}</code> : null}
+            {refusal.code ? <RefusalReference code={refusal.code} /> : null}
           </div>
         ) : null}
         {ask && payIn ? (
@@ -443,12 +425,6 @@ export default function PayYourself({
   );
 }
 
-/**
- * Adding to the partner account from the person's own wallet (J-ops-console-27 #6): the partner's pay-in address for this
- * person, as the partner gives it, and the way to Send in their wallet with it filled in. The wallet signs and sends the
- * transfer itself; the partner credits it after its confirmations. Each pay-in the partner has seen is listed as the
- * partner reports it, pending or available, with the partner's fee or "not known". INTAFACED holds none of it.
- */
 function FromWallet({
   payIn,
   credits,
@@ -465,7 +441,6 @@ function FromWallet({
   const send = `/wallet/send?${new URLSearchParams({ to: payIn.address, token: payIn.token }).toString()}`;
   const newest = [...credits].sort((a, b) => Date.parse(b.seenAt) - Date.parse(a.seenAt));
   const network = networkLabel(payIn.chainId).name;
-  // The partner credits any transfer above zero (svc-bank `partner/pay_in.rs` skips only a zero one): one smallest unit.
   const minimum = payIn.tokenDecimals > 0 ? `0.${'0'.repeat(payIn.tokenDecimals - 1)}1` : '1';
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
@@ -476,7 +451,6 @@ function FromWallet({
         <div>
           <dt>{t('fromWalletAddress')}</dt>
           <dd data-pay-in="address">
-            {/* One line, scrolled sideways on a narrow phone, never broken mid-address. */}
             <div className="lt-scroll-x">
               <code className="lt-mono lt-nowrap" dir="ltr">
                 {payIn.address}
@@ -607,7 +581,6 @@ function Review({
   );
 }
 
-/** Where the last move's money is, as each source last reported it: the venue's withdrawal, the partner's credit, the card. */
 function Tracker({
   move,
   summary,
@@ -617,7 +590,6 @@ function Tracker({
   account,
   onVenueRecord,
 }: {
-  /** The venue's record of this move's nonce read back: a withdrawal whose submit answer was lost is settled. */
   onVenueRecord: (nonce: string) => void;
   move: PayMove;
   summary: PayYourselfSummary;

@@ -162,7 +162,6 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
   );
 }
 
-/** A declined purchase's reason in plain words, with what to do next; an unknown code says so and keeps the code. */
 export function DeclineReason({ code }: { code: string }) {
   const { t } = cardBlocksCopy.useCopy();
   const key = declineKey(code);
@@ -173,7 +172,6 @@ export function DeclineReason({ code }: { code: string }) {
   );
 }
 
-/** Where the issuer said the purchase was: its merchant and country, when it named them. */
 export function DecisionMerchant({ merchant, country }: { merchant: string | null; country: string | null }) {
   const { t } = cardBlocksCopy.useCopy();
   if (merchant === null && country === null) return null;

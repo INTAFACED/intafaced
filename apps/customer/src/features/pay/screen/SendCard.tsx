@@ -70,18 +70,11 @@ import { dateTimeFormatter, localeDateTime } from '@intafaced/i18n/display';
 
 const ACTIVITY_HREF = '/money/activity?tab=transfers';
 const SUPPORT_HREF = '/support';
-/** "Available" shows what the customer holds, never more (rounded down), like Money does. */
 const BALANCE_PLACES = 8;
 
-/**
- * Who the customer is about to pay. `handle` is null in Account ID mode: the service could not tell us who they are.
- * `name` is the name on their profile and `memberSince` the month they joined (`YYYY-MM`), when the lookup said so.
- * `member` is true when the service itself confirmed a member behind the handle or pay code.
- */
 type Payee = {
   userId: string;
   handle: string | null;
-  /** Undefined when nothing was asked about their name (a pay code, an Account ID, an older server): no line is shown. */
   name?: string | null;
   memberSince: string | null;
   member: boolean;
@@ -98,7 +91,6 @@ type Recipient =
   | { kind: 'idle' }
   | { kind: 'checking' }
   | ({ kind: 'found' } & Payee)
-  /** `retry`: the answer says nothing about the person (busy or failed), so asking again is fine. */
   | { kind: 'problem'; text: string; retry?: boolean };
 
 type Review = {
@@ -106,36 +98,26 @@ type Review = {
   source: Source;
   recipient: Payee;
   firstTime: boolean;
-  /** The saved recipient this handle looks like, when it does: the caution stays on the review too. */
   lookalike: string | null;
   note: string | null;
-  /** The published fee and what is left of today after this payment, as the service quoted them for this amount. */
   terms: Extract<TermsVerdict, { kind: 'ok' }>;
 };
 type Receipt = { entry: SentEntry; from: string };
 
-/**
- * The last confirmed payment per signed-in user, kept outside the screen. If the customer leaves Pay while a payment is
- * on its way, the answer still clears the device note; this keeps the receipt so it is there when they come back.
- */
 const lastReceipt = new Map<string, Receipt>();
 
-/** Send (UI-SPEC 5.10): who, what, how much, then a review that cannot be skipped. */
 export function SendCard({
   identity,
   prefill = null,
   prefillKey = '',
 }: {
   identity: IdentityState;
-  /** A payment link's suggestion for the form. It only fills fields; the customer still reviews and confirms. */
   prefill?: PaymentRequest | null;
   prefillKey?: string;
 }) {
   const { api, userId } = useSession();
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
   const [revision, reload] = useReducer((n: number) => n + 1, 0);
-  // The list stays on screen while it is read again after a payment, so the receipt is never torn down by a reload.
-  // `refused`: the bank answered why it won't list them (a person not yet verified), said in its own words, never as a failure.
   const [sources, setSources] = useState<{
     owner: string | null;
     state: 'loading' | 'error' | { refused: string } | { list: Source[] };
@@ -152,7 +134,6 @@ export function SendCard({
       }),
     `pay:send:spaces:${userId}:${revision}`,
   );
-  // A list that has just arrived is taken once; a failed read keeps the list already on screen for this account.
   const [spacesSeen, setSpacesSeen] = useState<Resource<Source[] | { refused: string } | null> | null>(null);
   if (spacesRead.resource.status === 'ready' && spacesRead.resource !== spacesSeen) {
     setSpacesSeen(spacesRead.resource);
@@ -226,23 +207,18 @@ function SendForm({
   prefillKey: string;
 }) {
   const personal = personalCopy.useCopy();
-  // `handles` is what the server can do; `fallback` is set when a lookup finds the procedure missing after all.
   const [fallback, setFallback] = useState(false);
   const byHandle = handles && !fallback;
   const [to, setTo] = useState('');
   const [recipient, setRecipient] = useState<Recipient>({ kind: 'idle' });
   const [note, setNote] = useState<string | null>(null);
   const lookup = useRef<{ id: number; controller: AbortController | null }>({ id: 0, controller: null });
-  // The pay code being read, so "Try again" reads the code again rather than the empty To field.
   const scanned = useRef<string | null>(null);
-  // What this device remembers: a private note for this payment, people paid before, and what a payment link suggested.
   const [memo, setMemo] = useState('');
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [remembered, rememberAgain] = useReducer((n: number) => n + 1, 0);
   const contacts = useMemo(() => contactsFrom(readSent(userId)), [userId, remembered]);
   const toast = useToast();
-  // The people this customer saved to pay again: a looked-up handle is checked against them (J-pay-01 #2).
-  // Kept with the account it was read for, so another account's list is never used after a switch.
   const savedRead = useResource<SavedRecipientsOutcome>(
     (signal) => fetchSavedRecipients(api, signal).then((outcome) => ({ ok: true as const, data: outcome })),
     `pay:send:saved:${userId}`,
@@ -251,7 +227,6 @@ function SendForm({
     savedRead.resource.status === 'ready' ? savedRead.resource.data : { kind: 'loading' };
 
   function editTo(value: string) {
-    // A new keystroke retires the answer for the old one, and any lookup still on its way.
     lookup.current.id += 1;
     lookup.current.controller?.abort();
     lookup.current.controller = null;
@@ -269,7 +244,6 @@ function SendForm({
       if (id === userId.toLowerCase()) return setRecipient({ kind: 'problem', text: payCopy.t('That is you') });
       return setRecipient({ kind: 'found', ...payee(id, null) });
     }
-    // An email or a phone the person added as a way to receive (PP-send-request-03) finds them like a handle does.
     const contact = contactKind(raw) !== null;
     const handle = contact ? null : cleanHandle(raw);
     if (!contact && handle === null) return setRecipient({ kind: 'problem', text: payCopy.t('Bad handle') });
@@ -298,7 +272,6 @@ function SendForm({
       case 'rateLimited':
         return setRecipient({ kind: 'problem', text: payCopy.t('Lookup rate limited'), retry: true });
       case 'unavailable':
-        // The server cannot do handles yet: switch to the Account ID input and say why.
         setFallback(true);
         setTo('');
         setNote(payCopy.t('Handles not on'));
@@ -308,21 +281,12 @@ function SendForm({
     }
   }
 
-  /**
-   * The person a lookup or a pay code named, with their payee card (J-pay-01 #2): the name on their profile and the
-   * month they joined, which is also the member badge. When the card can't be read, the person is still shown by handle,
-   * with no name line and no badge. A newer lookup that started meanwhile wins: the caller checks `mine` again.
-   */
   async function withCard(mine: number, signal: AbortSignal, who: Payee): Promise<Payee> {
     const card = await fetchPayeeCard(api, who.userId, signal);
     if (lookup.current.id !== mine || signal.aborted || card.kind !== 'ok') return who;
     return { ...who, name: card.name, memberSince: card.memberSince, member: true };
   }
 
-  /**
-   * A scanned pay code (PP-send-request-11): the service says who it pays, by account id, even when their handle can't
-   * be found. A code that does not verify is refused, and nothing in the link is trusted in its place.
-   */
   async function scan(payload: string) {
     const mine = ++lookup.current.id;
     lookup.current.controller?.abort();
@@ -354,7 +318,6 @@ function SendForm({
     }
   }
 
-  /** A person paid before. A handle is looked up again, so a handle that moved to someone else is caught. */
   function pickContact(contact: Contact) {
     scanned.current = null;
     lookup.current.id += 1;
@@ -381,8 +344,6 @@ function SendForm({
   }
 
   const [sourceId, setSourceId] = useState('');
-  // The chosen asset, or the first one held. If the chosen one drops out (spent elsewhere, newly locked), nothing is
-  // chosen and the amount is cleared: a typed number must never silently move to another asset.
   const source = sourceId === '' ? (sources[0] ?? null) : (sources.find((row) => row.id === sourceId) ?? null);
   const [amount, setAmount] = useState('');
   const sourceGone = sourceId !== '' && source === null;
@@ -391,21 +352,15 @@ function SendForm({
     setSourceGoneSeen(sourceGone);
     if (sourceGone) setAmount('');
   }
-  // Pin the default choice, so that if it drops out later it is "gone", not quietly replaced by the next asset.
   const firstId = sources[0]?.id ?? '';
   if (sourceId === '' && firstId !== '') setSourceId(firstId);
-  // A payment link fills the form once per link, as the form is drawn. Everything it sets can be changed, and nothing is
-  // sent without Review. The link is kept with the lookup it asks for (a pay code to read, or a handle to find), which
-  // starts once the filled form is on screen, below.
   const [appliedLink, setAppliedLink] = useState<{ key: string; lookup: { kind: 'scan' | 'check'; value: string } | null }>({
     key: '',
     lookup: null,
   });
   if (prefill && prefillKey !== '' && appliedLink.key !== prefillKey) {
-    // The warning is always shown first. The link's own words are quoted after it and never replace it.
     const notices: string[] = [personal.t('requestBannerPlain')];
     if (prefill.note) notices.push(personal.t('requestBanner', { note: prefill.note }));
-    // An answer still on its way for what was typed before is retired, so it cannot overwrite what the link names.
     lookup.current.id += 1;
     lookup.current.controller?.abort();
     lookup.current.controller = null;
@@ -437,15 +392,12 @@ function SendForm({
     if (applied.problem === 'amountTooLarge') notices.push(personal.t('requestAmountTooLarge'));
     setLinkNotice(notices.join(' '));
   }
-  // The recipient lookup a link asks for is read once per applied link. It keeps its own order and abort with every
-  // other lookup (scan and check), so a keystroke or a contact picked meanwhile still wins.
   useResource(() => {
     const ask = appliedLink.lookup;
     const read = ask === null ? Promise.resolve() : ask.kind === 'scan' ? scan(ask.value) : check(ask.value);
     return read.then(() => ({ ok: true as const, data: null }));
   }, `pay:send:link:${appliedLink.key}`);
   const amountCheck = checkAmount(amount, source);
-  // The limits and fee are read for an amount the customer could send; the service applies the same ones again.
   const typedAmount = amountCheck.kind === 'ok' ? dec(amount) : null;
   const quotedAmount = typedAmount === null ? null : str(typedAmount);
   const [terms, recheckTerms] = useSendTerms(pay, source?.asset ?? null, quotedAmount);
@@ -466,8 +418,6 @@ function SendForm({
   const mounted = useMounted();
   const recovering = useRef<object | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
-  // The device note is only ever read from storage again here; nothing is re-sent from it. It is read once for this
-  // account (the read's arrival draws the form again), then again when the page is back in view or another tab changes it.
   useResource(() => pay.guard.restore(key).then(() => ({ ok: true as const, data: null })), `pay:send:guard:${key}`);
   const restore = async () => {
     await pay.guard.restore(key);
@@ -492,7 +442,6 @@ function SendForm({
     bankPending = true;
   }
   const waiting = Boolean(unresolved) || bankPending;
-  // The send this device is still confirming: its status page asks the bank whether it went through (J-pay-01 #6).
   const unsettled = unresolved ? pay.unsettledSend() : null;
 
   async function retryRecovery() {
@@ -516,26 +465,20 @@ function SendForm({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const inFlight = useRef<object | null>(null);
-  // The fresh confirmation step: open when the bank's money-out rule asked for one on this review. Every review asks
-  // the bank first, so a rule switched off is followed at once and a refused call moves nothing.
   const [stepUp, setStepUp] = useState<{ code: string; problem: string | null; checking: StepUpHow | null } | null>(null);
   const checking = useRef(false);
-  // A send the owner's review holds (PP-send-request-10): nothing moved; its status page says In review and why.
   const [heldId, setHeldId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(() => lastReceipt.get(key) ?? null);
 
-  // A handle that looks like someone saved is flagged before Review and again on it. It is a caution, not a block.
   const foundHandle = recipient.kind === 'found' ? recipient.handle : null;
   const savedHandles = saved.kind === 'ok' ? saved.handles : null;
   const lookalike = useMemo(
     () => (foundHandle && savedHandles ? lookalikeOf(foundHandle, savedHandles) : null),
     [foundHandle, savedHandles],
   );
-  // The list answers at most SAVED_PAGE saved recipients; a full page may not be all of them, so the screen says so.
   const savedUnchecked =
     foundHandle !== null && lookalike === null && (saved.kind === 'failed' || (savedHandles !== null && savedHandles.length >= SAVED_PAGE));
 
-  // Enter looks the person up when nothing has been asked yet, or when the last try failed or was rationed.
   const retryable = recipient.kind === 'idle' || (recipient.kind === 'problem' && recipient.retry === true);
 
   const reason: string | null = waiting
@@ -558,7 +501,6 @@ function SendForm({
     if (canonical === null) return;
     const note = cleanNote(memo);
     const parsed = sendInput.safeParse({
-      // Made once for this review and kept until it is closed: a retry inside the same review carries the same id.
       transferId: crypto.randomUUID(),
       fromSpaceId: source.id,
       toUserId: recipient.userId,
@@ -580,17 +522,14 @@ function SendForm({
   }
 
   function closeReview() {
-    // While a request is on its way the dialog cannot be dismissed: the answer must be seen.
     if (inFlight.current || checking.current) return;
     setReview(null);
     setFailure(null);
     setStepUp(null);
   }
 
-  /** Confirms it's this person for exactly this send, then sends it with the single-use approval. */
   async function confirmStepUp(how: StepUpHow) {
     if (!review || !stepUp || checking.current || inFlight.current) return;
-    // An unsettled send blocks this one before a confirmation is spent on it.
     if (pay.guard.status(key) || bankPending) return refreshGuard();
     const code = stepUp.code.trim();
     if (how === 'code' && !/^\d{6}$/.test(code)) return setStepUp({ ...stepUp, problem: payCopy.t('Code short') });
@@ -605,7 +544,6 @@ function SendForm({
     }
     if (!mounted.current) return;
     if (!approved.ok) {
-      // A wrong code is refused by identity and nothing is sent: the person stays on this step and tries again.
       return setStepUp((now) => (now ? { ...now, code: '', checking: null, problem: stepUpProblem(approved) } : now));
     }
     setStepUp((now) => (now ? { ...now, code: '', checking: null } : now));
@@ -621,8 +559,6 @@ function SendForm({
     setFailure(null);
     let outcome: ApiResult<{ ledgerTxId: string; amount: string }>;
     try {
-      // `isCurrent` only asks "is it still this signed-in person": a definitive answer must clear the note even if the
-      // screen was left meanwhile, or the customer would be stuck "confirming" a payment that is already known.
       outcome = await pay.send(
         stepUpApprovalId ? { ...review.input, stepUpApprovalId } : review.input,
         () => api.canWrite(),
@@ -632,7 +568,6 @@ function SendForm({
       inFlight.current = null;
     }
     if (outcome.ok) {
-      // Kept even if the screen was left meanwhile: the note is cleared by a definitive answer, so the receipt must outlive it.
       const entry: SentEntry = {
         transferId: review.input.transferId,
         ledgerTxId: outcome.data.ledgerTxId,
@@ -665,14 +600,11 @@ function SendForm({
     setBusy(false);
     refreshGuard();
     if (outcome.reason === 'uncertain' || outcome.reason === 'aborted') {
-      // The guard now holds the original: Send stays off until it is settled. No automatic retry.
       setStepUp(null);
       setReview(null);
       return;
     }
     if (stepUpAgain(outcome.code)) {
-      // The owner's rule asks for a fresh confirmation (or the one given was spent or ran out): nothing was sent. The
-      // same review, with the same transfer id, waits for it.
       setStepUp({ code: '', checking: null, problem: stepUpApprovalId ? payCopy.t('Confirm again') : null });
       return;
     }
@@ -683,10 +615,8 @@ function SendForm({
       reload();
       return;
     }
-    // Any other answer is final for this review (a mismatch included: confirming again would bind the same fields).
     setStepUp(null);
     setFailure(failureText(outcome, review.source, review.recipient.handle));
-    // Funds may have moved on while the review was open: read them again.
     reload();
   }
 
@@ -864,7 +794,6 @@ function SendForm({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          // Enter in the To field looks the person up first; a second Enter (or the button) reviews.
           if (retryable && to.trim() !== '') void check();
           else prepare();
         }}
@@ -918,7 +847,6 @@ function SendForm({
             aria-describedby="pay-to-status"
             onChange={(event) => editTo(event.target.value)}
             onKeyDown={(event) => {
-              // A disabled Review button blocks Enter's own submit, so the lookup is started here.
               if (event.key === 'Enter') {
                 event.preventDefault();
                 if (retryable && to.trim() !== '') void check();
@@ -1057,7 +985,6 @@ function SendForm({
       </form>
 
       {review ? (
-        // Drawn outside the form: Enter inside the review never submits the form and so never starts a second review.
         <Dialog
           alert
           data-testid="pay-dialog"
@@ -1155,7 +1082,6 @@ function SendForm({
 
 type PersonalCopy = ReturnType<typeof personalCopy.useCopy>;
 
-/** The network fee as the bank states it: the figure, none, or "not known"; null when the bank states nothing. */
 function networkFeeText(networkFee: string | null | undefined, asset: string, personal: PersonalCopy): string | null {
   if (networkFee === undefined) return null;
   if (networkFee === null) return personal.t('termsNetworkFeeUnknown');
@@ -1163,7 +1089,6 @@ function networkFeeText(networkFee: string | null | undefined, asset: string, pe
   return personal.t('termsNetworkFee', { fee: fmtAmount(networkFee, { places: 18 }), asset });
 }
 
-/** Why Review is off because of the published terms, in a few words for the button. Null when they allow the send. */
 function termsBlock(verdict: TermsVerdict, personal: PersonalCopy): string | null {
   switch (verdict.kind) {
     case 'none':
@@ -1182,7 +1107,6 @@ function termsBlock(verdict: TermsVerdict, personal: PersonalCopy): string | nul
   }
 }
 
-/** The fee and today's allowance under the amount, or the plain reason the amount cannot be sent. */
 function TermsLine({ verdict, asset, onRetry }: { verdict: TermsVerdict; asset: string; onRetry: () => void }) {
   const personal = personalCopy.useCopy();
   const amountOf = (value: string) => fmtAmount(value, { places: 18 });
@@ -1217,10 +1141,6 @@ function TermsLine({ verdict, asset, onRetry }: { verdict: TermsVerdict; asset: 
 }
 
 const labelOf = (row: Source) => (row.name ? `${row.asset} · ${row.name}` : row.asset);
-/**
- * The space the money leaves, by the name the bank keeps for it ("Main" for the main space), and the partner bank's
- * account when the partner holds it (J-pay-01 #3: the source is the partner account).
- */
 const labelFrom = (row: Source) =>
   row.heldAt
     ? row.name
@@ -1230,7 +1150,6 @@ const labelFrom = (row: Source) =>
       ? payCopy.t('Your {asset}, {name} space', { asset: row.asset, name: row.space })
       : payCopy.t('Your {asset}', { asset: row.asset });
 
-/** "Nov 2026" for `2026-11`, in the reader's language. Null when the month is not one. */
 function memberMonth(month: string | null, locale: string): string | null {
   const match = month ? /^(\d{4})-(\d{2})$/.exec(month) : null;
   if (!match) return null;
@@ -1242,7 +1161,6 @@ function memberMonth(month: string | null, locale: string): string | null {
   }
 }
 
-/** The person being paid: the name on their profile, their handle, and a member badge when the service confirmed one. */
 function PayeeLine({ who, locale, testId = 'recipient-found' }: { who: Payee; locale: string; testId?: string }) {
   const since = memberMonth(who.memberSince, locale);
   return (
@@ -1269,7 +1187,6 @@ function PayeeLine({ who, locale, testId = 'recipient-found' }: { who: Payee; lo
   );
 }
 
-/** A refused payment in plain words. Only called for answers that are definitive: nothing moved. */
 function failureText(outcome: Extract<ApiResult<unknown>, { ok: false }>, source: Source, handle: string | null): string {
   const available = `${fmtAmount(source.balance, { places: BALANCE_PLACES, round: 'down' })}`;
   switch (outcome.code) {

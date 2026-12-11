@@ -5,7 +5,6 @@ import { getPreferences } from './preferences.js';
 import { parseUiView } from './ui-view.js';
 
 const context = { principal: { userId: 'U-1' }, service: null } as Context;
-/** Anything that reaches the database fails the test: these paths must refuse first. */
 const noDatabase = new Proxy(() => undefined, {
   apply() {
     throw new Error('the database was reached');

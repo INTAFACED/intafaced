@@ -10,9 +10,6 @@ import {
 } from './api-keys.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-/** Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends. */
-/** svc-identity `developerKeys.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_DEVELOPER_KEYS_CREATE = defineProcedure({
@@ -33,7 +30,6 @@ export const IDENTITY_DEVELOPER_KEYS_CREATE = defineProcedure({
   ],
 });
 
-/** A key can never rotate itself here: a key's own request goes through the approval door instead. */
 export const IDENTITY_DEVELOPER_KEYS_ROTATE = defineProcedure({
   ...base,
   name: 'identity.developerKeys.rotate',
@@ -53,7 +49,6 @@ export const IDENTITY_DEVELOPER_KEYS_ROTATE = defineProcedure({
   ],
 });
 
-/** The owner, signed in on a device with a fresh passkey, approves a key's request: one replacement issues. */
 export const IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION = defineProcedure({
   ...base,
   name: 'identity.developerKeys.approveRotation',
@@ -73,7 +68,6 @@ export const IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION = defineProcedure({
   ],
 });
 
-/** A key can never move its own end date (or any key's): the delegate refusal comes before anything is read. */
 export const IDENTITY_DEVELOPER_KEYS_SET_EXPIRY = defineProcedure({
   ...base,
   name: 'identity.developerKeys.setExpiry',

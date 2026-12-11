@@ -1,11 +1,3 @@
-/**
- * pay.fraud — manual review queue (SPEC-PAY-VERTICALS §3 · D26-P1-P5).
- *
- * Scoring returns `review`; this queue is where a human decision lands.
- * Moves no value. Never invents blocklist content or auto-resolves without
- * an explicit actor + outcome.
- */
-
 import type { FraudDecision, FraudReason } from './evaluate.js';
 
 export type FraudReviewStatus = 'open' | 'claimed' | 'allowed' | 'declined';
@@ -14,7 +6,6 @@ export interface FraudReviewCase {
   readonly id: string;
   readonly merchantId: string;
   readonly paymentId: string | null;
-  /** Stable ref for one case per held or flagged payment. Null when the caller named no payment. */
   readonly paymentRef: string | null;
   readonly amount: string;
   readonly assetId: string;
@@ -47,7 +38,6 @@ export class FraudReviewError extends Error {
   }
 }
 
-/** fraud.listOpenReviews page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertFraudReviewListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new FraudReviewError(
@@ -98,10 +88,8 @@ export interface FraudReviewQueue {
   resolve(input: ResolveFraudReviewInput): FraudReviewCase;
 }
 
-/** Process-local queue. Production reads and writes `PostgresFraudReviewQueue`. */
 export class MemoryFraudReviewQueue implements FraudReviewQueue {
   private readonly cases = new Map<string, FraudReviewCase>();
-  /** Memory cases are merchant fraud reviews. A found id with another merchant or source is not found. */
   private readonly sources = new Map<string, 'fraud.review'>();
 
   enqueue(input: EnqueueFraudReviewInput): FraudReviewCase {
@@ -215,5 +203,4 @@ export class MemoryFraudReviewQueue implements FraudReviewQueue {
   }
 }
 
-/** Process-local default. The pay router uses PostgresFraudReviewQueue when it has a database client. */
 export const defaultFraudReviewQueue = new MemoryFraudReviewQueue();

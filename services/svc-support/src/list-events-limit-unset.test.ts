@@ -3,14 +3,6 @@ import { LIST_EVENTS_LIMIT_UNSET, SupportError, SupportService, assertListEvents
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * events / listTicketEvents page size is refuse-closed when unset.
- *
- * listTicketEvents called store.listEvents(ticketId) with no page, so omit
- * dumped every trail row. Blank must refuse. Owner/client may pass 100
- * explicitly.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const OP = '33333333-3333-4333-8333-333333333333';
 

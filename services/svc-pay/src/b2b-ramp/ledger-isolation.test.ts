@@ -9,13 +9,6 @@ import { scriptedSql } from '../scripted-sql.testkit.js';
 import * as ramp from './index.js';
 import * as money from './money.js';
 
-/**
- * The B2B ramp books nothing: a credit is admitted on its own rows and svc-ledger is never asked. Every way this
- * module could post (a ledger client, an HTTP transport, a recipe, a recipe poster, the in-memory ledger, any outside
- * call) is recorded, then every module in the folder is driven: every export of money, config, access, errors and
- * socket, and every procedure of the router, through the folder's index. Which modules may import ledger-client at all
- * is ledger-import.test.ts.
- */
 const posted = vi.hoisted(() => [] as string[]);
 
 vi.mock('@intafaced/ledger-client', async (importOriginal) => {
@@ -113,25 +106,20 @@ describe('the B2B ramp never posts to the ledger', () => {
         .then(run)
         .catch(() => undefined);
 
-    // money.ts
     await settle(() => money.parsePositiveAmount('10.50'));
     await settle(() => money.parsePositiveAmount('-1'));
     await settle(() => money.sameAmount('10.5', '10.50'));
     await settle(() => money.parseAsset('USD'));
     await settle(() => money.parseAsset(''));
-    // config.ts, errors.ts
     for (const env of [on, { PAY_B2B_RAMP: 'off', APP_ENV: 'test' }, {}, { PAY_B2B_RAMP: 'on', APP_ENV: 'prod' }]) {
       await settle(() => ramp.loadB2bRampConfig(env));
     }
-    // The constants the folder exports are plain values, nothing that could post.
     for (const value of [ramp.B2B_RAMP_FLAG, ramp.B2B_RAMP_MODE_ENV, ramp.B2B_RAMP_LICENCE_ENV, ...ramp.B2B_RAMP_DEFERRED]) {
       expect(typeof value).toBe('string');
     }
     expect(new ramp.B2bRampError('pay.b2b_ramp_off', 'refused')).toBeInstanceOf(Error);
     expect(new ramp.B2bRampBootError('unset')).toBeInstanceOf(Error);
-    // access.ts
     await settle(() => ramp.postgresB2bRampAccess(sql).roleFor(userId, merchantId));
-    // socket.ts
     const socket = new ramp.BankStatementReconciliation(sql, on);
     await settle(() =>
       socket.recordBankLine({
@@ -147,7 +135,6 @@ describe('the B2B ramp never posts to the ledger', () => {
     await settle(() => socket.credit({ merchantId, bankLineId: 'stmt-1', amount: '10.5', asset: 'USD' }));
     await settle(() => socket.credit({ merchantId, bankLineId: 'stmt-1', amount: '10.4', asset: 'USD' }));
     await settle(() => socket.get(creditId));
-    // router.ts: every procedure, on its real socket and access over the same database.
     const fetcher = vi.fn<typeof fetch>(
       async () =>
         new Response(JSON.stringify({ result: { data: { status: 'enabled', userId, version: '1', changedAt: '2026-10-10T00:00:00Z' } } }), {
@@ -166,7 +153,6 @@ describe('the B2B ramp never posts to the ledger', () => {
     };
     expect(Object.keys(router._def.procedures).sort()).toEqual(Object.keys(driven).sort());
     for (const run of Object.values(driven)) await settle(run);
-    // The credit path did run: the router admitted a credit on its own rows.
     await expect(caller.b2bRamp.credit({ merchantId, bankLineId: 'stmt-1', amount: '10.5', asset: 'USD' })).resolves.toMatchObject({
       ledgerPosted: false,
     });

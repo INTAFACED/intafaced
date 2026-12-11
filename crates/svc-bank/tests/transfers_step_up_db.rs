@@ -57,7 +57,6 @@ const SID2: &str = "23232323-2222-4222-8222-222222222222";
 const TRANSFER: &str = "transfer-0001";
 const TRANSFER_2: &str = "transfer-0002";
 const TO_USER: &str = "bank.step_up.transfers.toUser";
-/// A start in the future of any run of this suite, so a standing order is accepted.
 const START: &str = "2099-11-01T00:00:00.000Z";
 
 fn amt(s: &str) -> Amount {
@@ -100,7 +99,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// Money in to a named space.
     fn fund_space(&self, space: &str, amount: &str) {
         let key = (
             "subaccount".to_owned(),
@@ -273,7 +271,6 @@ struct ApprovalsState {
     timeout: bool,
 }
 
-/// `FakeIdentity`: a faithful stand-in for identity's same-person consume. CAS once, user + session + hash + expiry.
 #[derive(Clone, Default)]
 struct FakeIdentity(Arc<Mutex<ApprovalsState>>);
 
@@ -412,20 +409,13 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
-
-/// The fixture: the person's two spaces, another person's space, and identity, under the step-up mode.
 struct Bank {
     door: BankDoor,
     db: TestDb,
     ledger: Book,
     approvals: FakeIdentity,
-    /// The person's named USDT space the money leaves from (`FROM`).
     from: String,
-    /// Another named USDT space of the person's own (`OWN_TO`).
     own_to: String,
-    /// The other person's named USDT space (`FOREIGN_TO`).
     foreign_to: String,
 }
 
@@ -515,7 +505,6 @@ fn door_for(
     .with_transfers(transfers_wiring(identity, consume, required))
 }
 
-/// `fixture(mode)`: the spaces are real rows, the from-space holds 100 USDT, and personal sends have published terms.
 fn fixture(required: bool) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
     let ledger = Book::default();
@@ -555,11 +544,9 @@ impl Bank {
     fn count(&self, sql: &str) -> i64 {
         self.db.count(sql)
     }
-    /// What the send path writes: its reservation rows.
     fn sends(&self) -> i64 {
         self.count("SELECT count(*) FROM bank.personal_transfers")
     }
-    /// Nothing reached the service: no post on the book and no send row.
     fn untouched(&self) {
         assert_eq!(
             self.ledger.posts(),
@@ -674,7 +661,6 @@ fn send_on(door: &BankDoor, path: &str, input: &str, mut headers: Vec<(String, S
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// A call as the person, in their first session.
 fn call(b: &Bank, path: &str, input: &str) -> Answer {
     send_on(
         &b.door,
@@ -692,7 +678,6 @@ fn text(j: &Json, key: &str) -> String {
     }
 }
 
-/// `spaces.create` as `user`.
 fn pot(b: &Bank, user: &str, name: &str) -> String {
     let a = send_on(
         &b.door,
@@ -703,7 +688,6 @@ fn pot(b: &Bank, user: &str, name: &str) -> String {
     text(&a.ok(), "id")
 }
 
-/// `toUserInput`, with any field changed and the approval named.
 fn to_user_input(
     b: &Bank,
     transfer: &str,
@@ -719,7 +703,6 @@ fn to_user_input(
     )
 }
 
-/// `toUserFields`: what the person approves for the send of `toUserInput`.
 fn to_user_fields(
     b: &Bank,
     transfer: &str,
@@ -753,7 +736,6 @@ fn to_user(b: &Bank, approval: Option<&str>) -> Answer {
     )
 }
 
-/// A refusal of the gate, by its code and tRPC code.
 fn refused(a: &Answer, code: &str, trpc: &str) {
     assert_eq!(
         (a.code(), a.trpc()),
@@ -764,10 +746,6 @@ fn refused(a: &Answer, code: &str, trpc: &str) {
     assert!(a.message().contains(code), "{}", a.message());
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// step-up/step-up-money-out.test.ts: flag required: sends to other users
-
-/// "transfers.toUser with a note reaches personalPay and not the space-transfer path"
 #[test]
 fn transfers_to_user_with_a_note_reaches_personal_pay_and_not_the_space_transfer_path() {
     let Some(b) = fixture(true) else { return };
@@ -795,7 +773,6 @@ fn transfers_to_user_with_a_note_reaches_personal_pay_and_not_the_space_transfer
     assert_eq!(text(&a, "note"), "October rent");
     assert_eq!(text(&a, "reference"), "null");
     assert_ne!(text(&a, "ledgerTxId"), "null");
-    // The person-to-person send's own key and row, never a move between spaces.
     assert_eq!(
         b.ledger.keys(),
         vec![format!("bank.transfer.p2p:{TRANSFER}:0")]
@@ -803,7 +780,6 @@ fn transfers_to_user_with_a_note_reaches_personal_pay_and_not_the_space_transfer
     assert_eq!(b.sends(), 1);
 }
 
-/// "refuses without an approval, and never reaches the service"
 #[test]
 fn refuses_without_an_approval_and_never_reaches_the_service() {
     let Some(b) = fixture(true) else { return };
@@ -816,7 +792,6 @@ fn refuses_without_an_approval_and_never_reaches_the_service() {
     assert_eq!(b.approvals.calls(), 0);
 }
 
-/// "accepts an approval for exactly this payload, then replays the same transferId without asking identity again"
 #[test]
 fn accepts_an_approval_for_exactly_this_payload_then_replays_the_same_transfer_id_without_asking_identity_again()
  {
@@ -826,12 +801,10 @@ fn accepts_an_approval_for_exactly_this_payload_then_replays_the_same_transfer_i
     let again = to_user(&b, Some(&id)).ok();
     assert_ne!(text(&first, "ledgerTxId"), "null");
     assert_eq!(text(&first, "ledgerTxId"), text(&again, "ledgerTxId"));
-    // Both reached the send; it posted once, under its one key.
     assert_eq!(b.ledger.posts(), 1);
     assert_eq!(b.approvals.calls(), 1);
 }
 
-/// "a different %s than the one approved is a mismatch and posts nothing" (amount, payee, transferId)
 #[test]
 fn a_different_amount_payee_or_transfer_id_than_the_one_approved_is_a_mismatch_and_posts_nothing() {
     let Some(b) = fixture(true) else { return };
@@ -855,7 +828,6 @@ fn a_different_amount_payee_or_transfer_id_than_the_one_approved_is_a_mismatch_a
     }
 }
 
-/// "a different asset (the from space is in another asset) is a mismatch"
 #[test]
 fn a_different_asset_the_from_space_is_in_another_asset_is_a_mismatch() {
     let Some(b) = fixture(true) else { return };
@@ -866,7 +838,6 @@ fn a_different_asset_the_from_space_is_in_another_asset_is_a_mismatch() {
     b.untouched();
 }
 
-/// "another session of the same user cannot replay a spent approval, even for the same transfer"
 #[test]
 fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_same_transfer() {
     let Some(b) = fixture(true) else { return };
@@ -895,7 +866,6 @@ fn a_timeout_talking_to_identity_is_unavailable_503_and_nothing_posts() {
     b.untouched();
 }
 
-/// "a spent approval cannot pay a different transfer"
 #[test]
 fn a_spent_approval_cannot_pay_a_different_transfer() {
     let Some(b) = fixture(true) else { return };
@@ -911,7 +881,6 @@ fn a_spent_approval_cannot_pay_a_different_transfer() {
     assert_eq!(b.sends(), 1);
 }
 
-/// "an approval spent elsewhere (consumed at identity, no use record) is refused as used"
 #[test]
 fn an_approval_spent_elsewhere_consumed_at_identity_no_use_record_is_refused_as_used() {
     let Some(b) = fixture(true) else { return };
@@ -939,7 +908,6 @@ fn an_approval_spent_elsewhere_consumed_at_identity_no_use_record_is_refused_as_
     b.untouched();
 }
 
-/// "refuses an expired approval, another user, another session and an unknown id"
 #[test]
 fn refuses_an_expired_approval_another_user_another_session_and_an_unknown_id() {
     let Some(b) = fixture(true) else { return };
@@ -983,7 +951,6 @@ fn refuses_an_expired_approval_another_user_another_session_and_an_unknown_id() 
     b.untouched();
 }
 
-/// "refuses a four-eyes approval on a step-up door"
 #[test]
 fn refuses_a_four_eyes_approval_on_a_step_up_door() {
     let Some(b) = fixture(true) else { return };
@@ -1000,7 +967,6 @@ fn refuses_a_four_eyes_approval_on_a_step_up_door() {
     b.untouched();
 }
 
-/// "fails closed when identity is unreachable or not wired"
 #[test]
 fn fails_closed_when_identity_is_unreachable_or_not_wired() {
     let Some(b) = fixture(true) else { return };
@@ -1031,7 +997,6 @@ fn fails_closed_when_identity_is_unreachable_or_not_wired() {
     b.untouched();
 }
 
-/// "a trade:withdraw bearer is no substitute for an approval"
 #[test]
 fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
     let Some(b) = fixture(true) else { return };
@@ -1045,7 +1010,6 @@ fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
     b.untouched();
 }
 
-/// "sending to yourself by user id does not prompt"
 #[test]
 fn sending_to_yourself_by_user_id_does_not_prompt() {
     let Some(b) = fixture(true) else { return };
@@ -1058,9 +1022,6 @@ fn sending_to_yourself_by_user_id_does_not_prompt() {
     assert_ne!(text(&a, "ledgerTxId"), "null");
     assert_eq!(b.approvals.calls(), 0);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// step-up/step-up-money-out.test.ts: flag required: transfers.create / schedule / scheduleToUser
 
 fn create_input(b: &Bank, to: &str, approval: Option<&str>) -> String {
     let approval = approval.map_or(String::new(), |a| format!(r#","stepUpApprovalId":"{a}""#));
@@ -1083,13 +1044,11 @@ fn create_fields(b: &Bank, to: &str) -> Binding {
     })
 }
 
-/// "a move between your own spaces never prompts"
 #[test]
 fn a_move_between_your_own_spaces_never_prompts() {
     let Some(b) = fixture(true) else { return };
     let a = call(&b, "transfers.create", &create_input(&b, &b.own_to, None)).ok();
     assert_ne!(text(&a, "ledgerTxId"), "null");
-    // The move between spaces, not a send to a person.
     assert_eq!(
         b.ledger.keys(),
         vec![format!("bank.transfer.own:{TRANSFER}:0")]
@@ -1098,7 +1057,6 @@ fn a_move_between_your_own_spaces_never_prompts() {
     assert_eq!(b.approvals.calls(), 0);
 }
 
-/// "to another user (or an unknown space) it needs an approval for that exact destination"
 #[test]
 fn to_another_user_or_an_unknown_space_it_needs_an_approval_for_that_exact_destination() {
     let Some(b) = fixture(true) else { return };
@@ -1107,7 +1065,6 @@ fn to_another_user_or_an_unknown_space_it_needs_an_approval_for_that_exact_desti
         call(&b, "transfers.create", &create_input(&b, &foreign, None)).code(),
         "bank.step_up_required"
     );
-    // An id that does not exist is indistinguishable from a foreign one: it asks for the step-up too.
     assert_eq!(
         call(
             &b,
@@ -1170,9 +1127,6 @@ fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }
 
-/// "standing orders to another person are approved at creation, binding cadence and dates; cancel and pause never
-/// prompt". The TypeScript's mock pauses after cancelling; a real cancelled order no longer pauses, so here the order
-/// is paused, then cancelled: neither asks for a step-up.
 #[test]
 fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_and_dates_cancel_and_pause_never_prompt()
  {
@@ -1229,7 +1183,6 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     );
 }
 
-/// "scheduleToUser needs one; to yourself it does not"
 #[test]
 fn schedule_to_user_needs_one_to_yourself_it_does_not() {
     let Some(b) = fixture(true) else { return };
@@ -1240,7 +1193,6 @@ fn schedule_to_user_needs_one_to_yourself_it_does_not() {
         "bank.step_up_required"
     );
     let bind = step_up::schedule_to_user_binding(&schedule_common(&b, &sched, "weekly"), OTHER);
-    // The pinned fields: `endsAt` is bound as the empty string when the order has no end.
     assert_eq!(
         bind.fields
             .iter()
@@ -1268,12 +1220,6 @@ fn schedule_to_user_needs_one_to_yourself_it_does_not() {
     assert_eq!(b.approvals.calls(), asked);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// step-up/step-up-money-out.test.ts: flag off (the default), transfers' doors
-
-/// "every door runs without an approval, identity is never asked and no extra space lookups happen" (the transfers
-/// doors: `toUser`, `create` to another person's space, `scheduleToUser`). The space-lookup count is the TypeScript
-/// mock's; here the doors' answers and identity's silence are what is held.
 #[test]
 fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
     let Some(b) = fixture(false) else { return };
@@ -1297,8 +1243,6 @@ fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
     assert_eq!(b.approvals.calls(), 0);
 }
 
-/// "a router built without a gate behaves the same": the Rust door always has the gate; with the mode off and no
-/// identity wired at all, a send to another person still goes through.
 #[test]
 fn a_door_with_the_mode_off_and_no_identity_behaves_the_same() {
     let Some(b) = fixture(false) else { return };
@@ -1339,8 +1283,6 @@ fn parity_to_user(note: Option<&str>, reference: Option<&str>, request: Option<&
     payload_hash(b.action_type, &b.fields)
 }
 
-/// "to a person, with no note or reference" / "a note" / "a reference" / "a note, a reference and the request it
-/// settles"
 #[test]
 fn to_a_person_with_each_note_reference_and_request() {
     assert_eq!(
@@ -1365,7 +1307,6 @@ fn to_a_person_with_each_note_reference_and_request() {
     );
 }
 
-/// "to another person's space, with a note and a reference"
 #[test]
 fn to_another_persons_space_with_a_note_and_a_reference() {
     let b = step_up::create_transfer_binding(&CreateTransfer {

@@ -55,17 +55,16 @@ test('removes only what cannot change behaviour, until nothing is left', () => {
     } finally {
       console.log = log;
     }
-    // Prettier finds no repo config in a temp folder, so it writes double quotes there.
     const after = readFileSync(file, 'utf8').replaceAll('"', "'");
     assert.equal(
       after,
       [
         '// é header — stays',
         "import { a } from './m';",
-        "import { type U } from './u';", // still loads './u' under verbatimModuleSyntax: kept
+        "import { type U } from './u';",
         "import { c } from './c';",
-        "import side from './side';", // a whole value import: its top-level code would be skipped
-        "import { EventEmitter } from 'events';", // a bare name may be a browser polyfill
+        "import side from './side';",
+        "import { EventEmitter } from 'events';",
         'export function f(): number {',
         '  try {',
         '    return a + c;',
@@ -73,7 +72,7 @@ test('removes only what cannot change behaviour, until nothing is left', () => {
         '    return 0;',
         '  }',
         '}',
-        'const v = sideEffect();', // its initialiser may have effects
+        'const v = sideEffect();',
         '',
       ].join('\n'),
     );

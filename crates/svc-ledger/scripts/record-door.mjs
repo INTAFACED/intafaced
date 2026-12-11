@@ -1,26 +1,3 @@
-// Records, from the TypeScript svc-ledger in this checkout, what the Rust crate's shell is held to:
-//
-// - `src/door/schemas.json`: the input schema each door checks before it reaches the ledger, as the tree of zod 4
-//   parts the kit's schema engine runs (`service_kit::schema`).
-// - `src/errors_table.rs`: the user copy (`userCopy`) of every `ledger.*` code the TypeScript names.
-// - `tests/fixtures/input-parity.golden.json`: zod's own verdict on inputs made from each schema.
-// - `tests/fixtures/tokens.golden.json`: `verifyAccessToken`'s verdict on access tokens made to probe it.
-// - `tests/fixtures/env-parity.golden.json`: what `env.ts` answers for a set of environments.
-// - `tests/fixtures/reports.golden.jsonl`: what the `reports` slice's five doors answer on the wire (status and body)
-//   for inputs made to reach each branch of their handlers.
-// - `tests/fixtures/post-recipe.golden.jsonl`: what `handleS2sPostRecipe` answers each caller for bodies made to reach
-//   each check of the record and its recipes: its refusal on the wire, or the post it hands the ledger.
-// - `tests/fixtures/history-book.golden.json`: the posts the history slice's Postgres tests book, as the TypeScript
-//   recipes write them, so the Rust suite reads the same book the TypeScript tests read.
-//
-// Run from the repository root, with the workspace packages built (`pnpm build`: the history doors' schemas load the
-// ledger client as the service resolves it):
-//   TZ=UTC node --import tsx crates/svc-ledger/scripts/record-door.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-ledger/scripts/record-door.mjs --check  fails when a written file is stale
-//
-// It reads the TypeScript service and never writes there. It stops being runnable when the TypeScript service is
-// deleted, and from then on what it wrote is the reference.
-
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,7 +18,6 @@ if (process.env.TZ !== 'UTC') {
   process.exit(2);
 }
 
-// zod as the service resolves it, so the schemas below and `z.object({}).strict()` are the same zod.
 const { z } = await import(pathToFileURL(createRequire(`${SVC}index.ts`).resolve('zod')).href);
 const ledgerClient = await import(`${ROOT}packages/ledger-client/src/types.ts`);
 const doorInputs = await import(`${SVC}door-inputs.ts`);
@@ -53,8 +29,6 @@ const { accountMetadataReadInputSchema, accountMetadataSetInputSchema, accountMe
   `${SVC}ledger/operator-account-metadata.ts`
 );
 const assetRegistry = await import(`${ROOT}packages/contracts/src/asset-registry.ts`);
-// The history doors' schemas as the service runs them: `history.ts` takes the ledger client as the service resolves it
-// (its built `dist`), so its account schema is a different object from the one `types.ts` above loads.
 const { historyInputSchema, historyPageInputSchema } = await import(`${SVC}ledger/history.ts`);
 const servedLedgerClient = await import(pathToFileURL(createRequire(`${SVC}index.ts`).resolve('@intafaced/ledger-client')).href);
 const { ledgerHoldingsHistoryInputSchema } = await import(`${ROOT}packages/contracts/src/ledger-holdings-history.ts`);
@@ -70,17 +44,9 @@ const custody = await import(`${SVC}ledger/custody-adapters.ts`);
 const financeClose = await import(`${SVC}ledger/finance-close.ts`);
 const resilience = await import(`${SVC}ledger/resilience-gate.ts`);
 const s2sHttp = await import(`${SVC}s2s-http.ts`);
-// A literal path, so the dead-code scan (knip.jsonc) sees the handler this records.
 const { handleS2sPostRecipe } = await import('../../../services/svc-ledger/src/s2s-http.ts');
-// The `postRecipe` record as the service resolves it (its built `dist`), so its schemas are the ones the door runs.
 const servedPostRecipe = await import(pathToFileURL(createRequire(`${SVC}index.ts`).resolve('@intafaced/ledger-client/post-recipe')).href);
 
-// ── The inputs the door checks ─────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * Each door's first check on its input, where the TypeScript handler parses its body (or its path and query) with one
- * zod schema before it reaches the ledger. `/operator/stats` parses `z.object({}).strict()` inline.
- */
 const INPUTS = {
   post: ledgerClient.postRequestSchema,
   balance: ledgerClient.accountRefSchema,
@@ -100,15 +66,12 @@ const INPUTS = {
   accountSearch: operatorAccountSearchInputSchema,
   stats: z.object({}).strict(),
   metadataRead: accountMetadataReadInputSchema,
-  // The asset registry (`ledger/supported-assets.ts`): each read's filter, the edit a founder applies, the precision
-  // `parseAssetEdit` checks first, and the row every read answers (`registryAssetSchema.parse`).
   assetsList: assetRegistry.assetsListInputSchema,
   assetsGet: assetRegistry.assetsGetInputSchema,
   assetApplyEdit: assetRegistry.assetApplyEditInputSchema,
   assetEdit: assetRegistry.assetEditInputSchema,
   assetPrecision: assetRegistry.assetPrecisionSchema,
   registryAsset: assetRegistry.registryAssetSchema,
-  // The metadata writes parse inside the handler, after the token (`parseOrRefuse`), on the body with the path's id.
   metadataSet: accountMetadataSetInputSchema,
   metadataDelete: accountMetadataDeleteInputSchema,
   statementPnl: statementPnl.statementPnlReproduceInputSchema,
@@ -120,28 +83,19 @@ const INPUTS = {
   transactionsExist: reconciliation.ledgerTransactionsExistInputSchema,
   reconciliationEvaluations: reconciliation.reconciliationEvaluationFeedInputSchema,
   restoreWatermark: restoreWatermarkReadInputSchema,
-  // `postRecipeRequest` parses the body with the record's input once the recipe is named and granted.
   postRecipe: servedPostRecipe.LEDGER_POST_RECIPE.input,
 };
 
-/**
- * The replies a door checks before it answers (`schema.parse(reply)`): a stored row the contract no longer reads is the
- * service's fault, a 500, never a reply that breaks its caller. The parse also gives the reply its keys in the
- * contract's order.
- */
 const OUTPUTS = {
   controlRun: reconciliation.reconciliationControlRunSchema,
   evaluationFeed: reconciliation.reconciliationEvaluationFeedSchema,
-  // `handleS2sPostRecipe` checks its reply against the record before it answers.
   postRecipeReply: servedPostRecipe.LEDGER_POST_RECIPE.output,
-  // `reconciliation-controls.ts` parses each stored row it reads, and each reply before it answers.
   controlView: reconciliation.reconciliationControlViewSchema,
   controlRunList: reconciliation.reconciliationControlRunListSchema,
   controlAccountSet: reconciliation.reconciliationAccountSetSchema,
   controlSchedule: reconciliation.reconciliationScheduleSchema,
   controlThreshold: reconciliation.reconciliationThresholdSchema,
   controlTolerance: reconciliation.reconciliationToleranceSchema,
-  // `reconciliation-sources.ts`: what an outside read must be before it is a balance, and svc-pay's open items.
   railSnapshot: reconciliation.railBalanceSnapshotSchema,
   railStatement: reconciliation.railStatementSchema,
   reconcilingItem: reconciliation.reconciliationReconcilingItemSchema,
@@ -149,10 +103,6 @@ const OUTPUTS = {
   openItemsPage: payContracts.payCustodyOpenItemsReplySchema,
 };
 
-/**
- * The reconciliation control doors (`operator-http.ts`): each parses its body, or `{}` when it is absent. Recorded after
- * the replies above, so the input golden only grows at its end and every earlier case keeps its verdict's number.
- */
 const CONTROL_INPUTS = {
   controlDefine: reconciliation.defineReconciliationControlInputSchema,
   controlUpdate: reconciliation.updateReconciliationControlInputSchema,
@@ -160,7 +110,6 @@ const CONTROL_INPUTS = {
   controlRuns: reconciliation.listReconciliationControlRunsInputSchema,
 };
 
-/** Refines, by their source as tsx loads it: the Rust door runs each by this name (`src/refines.rs`). */
 const REFINES = {
   'q=>!q.from||!q.to||Date.parse(q.from)<Date.parse(q.to)': 'from_before_to',
   'v=>BigInt(v)<=INT8_MAX': 'seq_within_int8',
@@ -168,17 +117,13 @@ const REFINES = {
   'value=>Object.keys(value.byAsset).length>0': 'threshold_has_assets',
   'v=>!/^-0(\\.0+)?$/.test(v)': 'not_negative_zero',
 };
-/** `superRefine`s, by the schema that carries them (their check's source is zod's own wrapper). */
 const SUPER_REFINES = new Map([
   [ledgerClient.accountRefSchema, 'owner_id_space'],
   [assetRegistry.registryAssetSchema, 'asset_body'],
   [assetRegistry.assetEditInputSchema, 'asset_body'],
   [servedLedgerClient.accountRefSchema, 'owner_id_space'],
-  // The same check and message as `accountRefSchema`'s, on the page's own strict object.
   [historyPageInputSchema, 'owner_id_space'],
-  // An account set over one rail names its boundary itself, and a query names at least one predicate.
   [reconciliation.operatorAccountSetSchema._zod.def.options[1], 'rail_boundary'],
-  // A lifecycle move travels alone, with its approval; the approval ids ride with nothing else.
   [reconciliation.updateReconciliationControlInputSchema, 'lifecycle_alone'],
 ]);
 
@@ -238,14 +183,8 @@ function check(c, owner) {
   }
 }
 
-/** The one transform the doors use: `(s) => s.trim()` on a string, as tsx prints it. */
 const TRIM_TRANSFORMS = new Set(['(s) => s.trim()', 's=>s.trim()', '(value) => value.trim()', 'value=>value.trim()']);
 
-/**
- * A pipe. `z.string().transform((s) => s.trim())` is recorded as the string with `trim` as its one check: the same
- * parse, since the transform only ever sees a string that passed. Any other pipe is recorded as one: the first part,
- * then the second on what passed it (`handlePipeResult`). Any other transform is refused, never guessed.
- */
 function pipe(s, checks) {
   const d = s._zod.def;
   if (checks.length) throw new Error('a pipe with its own checks');
@@ -267,11 +206,6 @@ function node(s) {
   return id;
 }
 
-/**
- * A part's own `error`, recorded only in the one shape the doors use: a string whose error keeps zod's message for an
- * absent input and gives one fixed message for any other (`decimalString` in `statement-pnl-reproduce.ts`). Any other
- * error is refused, never guessed.
- */
 function definedMsg(s) {
   const d = s._zod.def;
   const shown = [null, 7, true, 'x', [], {}].map((input) => d.error({ input }));
@@ -338,9 +272,6 @@ const inputs = Object.fromEntries(
   Object.entries({ ...INPUTS, ...OUTPUTS, ...CONTROL_INPUTS }).map(([door, schema]) => [door, node(schema)]),
 );
 
-// ── zod's verdicts ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** `ok <output>` (`ok =` when the output is the input as sent), `issues <zod's issues>`, or `throws <message>`. */
 function verdict(schema, input, text) {
   let r;
   try {
@@ -354,7 +285,6 @@ function verdict(schema, input, text) {
 }
 
 const ID = '22222222-2222-4222-8222-222222222222';
-/** A valid input of each door, and a few of its variants the samples alone would not reach. */
 const VALID = {
   post: {
     idempotencyKey: 'deposit:crypto-native:0xabc',
@@ -888,7 +818,6 @@ const EXTRA = {
   ],
 };
 
-/** The inputs each door's verdict is recorded on. */
 function probes(door) {
   const valid = VALID[door];
   const out = [undefined, null, 7, 'x', [], {}, valid, { ...valid, extra: 1 }, ...(EXTRA[door] ?? [])];
@@ -913,8 +842,6 @@ for (const [door, schema] of Object.entries({ ...INPUTS, ...OUTPUTS, ...CONTROL_
   }
 }
 
-// ── Access tokens ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 const TOKEN = {
   secret: 'placeholder-ledger-shell-access-secret-long',
   issuer: 'intafaced',
@@ -929,7 +856,7 @@ function jwt(header, payload, secret, { raw = false } = {}) {
   const sig = createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
   return `${head}.${body}.${sig}`;
 }
-const FUTURE = 4_102_444_800; // 2100-01-01
+const FUTURE = 4_102_444_800;
 const PAST = 1_000_000_000;
 const CLAIMS = {
   sub: '11111111-1111-4111-8111-111111111111',
@@ -1006,8 +933,6 @@ for (const [name, config, token] of TOKEN_CASES) {
   } catch (err) {
     answer = { refused: { message: err.message, code: err.code } };
   }
-  // Each token is kept as its dot-separated parts, so no secret scanner reads this fixture of probes as a leaked
-  // credential; the test joins them.
   tokenCases.push({
     name,
     config: { secret: config.secret, keyId: config.keyId ?? null, verifyOnly: config.verifyOnly ?? [] },
@@ -1015,8 +940,6 @@ for (const [name, config, token] of TOKEN_CASES) {
     answer,
   });
 }
-
-// ── The environment ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ENV_BASE = {
   NODE_ENV: 'test',
@@ -1080,8 +1003,6 @@ const envCases = ENV_CASES.map((overrides) => {
   return { env: vars, answer: JSON.parse(out) };
 });
 
-// ── The user copy of each code ─────────────────────────────────────────────────────────────────────────────────────
-
 const sources = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.includes('.test.') && !e.name.includes('.testkit.'))
@@ -1095,9 +1016,6 @@ const codes = [
 ].sort();
 const copy = codes.map((code) => [code, userCopy(code)]);
 
-// ── The reports slice's answers ────────────────────────────────────────────────────────────────────────────────────
-
-/** Every combination of the listed values (`undefined`: the key is left out). */
 function combos(spec) {
   let out = [{}];
   for (const [key, values] of Object.entries(spec)) {
@@ -1111,7 +1029,6 @@ const OWNER = { ownerType: 'user', ownerId: ID, reportingAssetId: 'USD' };
 const lot = (assetId, costBasis, proceeds) => ({ assetId, costBasis, proceeds });
 const open = (assetId, qtyRemaining, costBasis) => ({ assetId, qtyRemaining, costBasis });
 const MAX = '99999999999999999999.999999999999999999';
-/** Inputs that reach each branch of the five handlers, beside the input probes above. */
 const REPORT_CASES = {
   statementPnl: [
     ...combos({
@@ -1230,7 +1147,6 @@ const REPORT_CASES = {
   ],
 };
 
-/** The door's handler on one body, with `httpError` on what it throws: the answer as the wire carries it. */
 const HANDLERS = {
   statementPnl: s2sHttp.handleS2sStatementPnl,
   reportExport: s2sHttp.handleS2sReportExport,
@@ -1238,7 +1154,6 @@ const HANDLERS = {
   financeClose: s2sHttp.handleS2sFinanceClose,
   resilience: s2sHttp.handleS2sResilience,
 };
-/** The book the statement reads when no lots are sent: no balances on file. */
 const EMPTY_BOOK = { balances: async () => [] };
 const realNow = Date.now;
 Date.now = () => NOW;
@@ -1262,7 +1177,6 @@ try {
         ({ status, body: out } = s2sHttp.httpError(err));
       }
       const answer = JSON.stringify(out);
-      // Each distinct answer is kept with at most three of the inputs that reach it, so the file stays reviewable.
       const key = `${door} ${status} ${answer}`;
       const reached = answerUses.get(key) ?? 0;
       if (reached >= 3) continue;
@@ -1274,14 +1188,7 @@ try {
 } finally {
   Date.now = realNow;
 }
-// ── The post-recipe slice's door ───────────────────────────────────────────────────────────────────────────────────
 
-/**
- * `handleS2sPostRecipe` on one body for each caller, up to the post it hands the ledger: its refusal as `httpError`
- * answers it, or the post `ledger.post` was given (`postChecked` ran the binding and the recipe gate first). The ledger
- * here takes nothing else: a read before the post (a binding check reading the book) stops the recording, since the
- * Rust parity test judges the door's recipes without a book.
- */
 const POST_RECIPE_CALLERS = [
   { kind: 'bound', service: 'svc-academy' },
   { kind: 'bound', service: 'svc-agents' },
@@ -1317,7 +1224,6 @@ const recipeWire = (post) => ({
   ...(post.meta ? { meta: post.meta } : {}),
   ...(post.correlationId ? { correlationId: post.correlationId } : {}),
 });
-/** Each field of both academy recipes with values that reach every check of the record and the recipe. */
 const PLACES = [
   { kind: 'treasury-wallet', walletId: 'base:ops' },
   { kind: 'treasury-wallet', walletId: 'a_b-c:9' },
@@ -1367,7 +1273,6 @@ const RECIPE_FIELDS = {
   ],
   paymentId: [`0x${'AB'.repeat(32)}`, `0x${'ab'.repeat(31)}`, `0x${'ab'.repeat(33)}`, `ab${'ab'.repeat(32)}`, '', 7, null],
 };
-/** svc-agents' usage charge: one base each, and values reaching each check of the record and the recipe. */
 const BUSINESS = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const FEE_CHARGE = {
   chargeId: `agent.usage:${ID}:w1`,
@@ -1477,7 +1382,6 @@ for (const [recipe, base] of [
   }
   RECIPE_BODIES.push({ recipe, input: { ...base, extra: 1 } });
 }
-// The keys the record lets through but the recipe refuses as too long, and charges the book cannot hold.
 RECIPE_BODIES.push(
   { recipe: 'chargeEarn', input: { ...CHARGE_EARN, module: 'm'.repeat(64), saleId: 's'.repeat(128) } },
   { recipe: 'chargeEarn', input: { ...CHARGE_EARN, price: { perUnit: `${'9'.repeat(20)}.${'9'.repeat(18)}` }, units: '2' } },
@@ -1527,14 +1431,6 @@ const recipeAnswerIndex = new Map();
   }
 }
 
-// ── The history slice's book ───────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * The posts each history Postgres test books before it reads, made by the same recipes with the same arguments as
- * `history-postgres.test.ts`, `history-page-postgres.test.ts`, `history-page-order-id-postgres.test.ts` and
- * `holdings-history-postgres.test.ts`. Each list is booked in order; the Rust suite books it as `PostgresLedger.post`
- * would store it (the canonical purpose, every entry against its account, the balance it leaves).
- */
 const userAvailable = (ownerId, assetId) => ({ ownerType: 'user', ownerId, assetId, kind: 'available' });
 const railBoundary = (rail, assetId) => ({ ownerType: 'treasury', ownerId: `rail:${rail}`, assetId, kind: 'available' });
 const transfer = (key, module, reason, userId, asset, value, into) => ({
@@ -1580,7 +1476,6 @@ const mmFill = (fillId, takerId, makerOrderId, takerOrderId, qty, quoteAmount, m
     ...(product ? { product } : {}),
   });
 const hold = (orderId, userId, assetId, value) => recipes.orderHold({ orderId, userId, assetId, amount: amt(value) });
-/** A buyback funded from a fee, its order, and a fill against one customer's ask: both suites book the same shape. */
 const buyback = (p, payer) => [
   deposit(payer, 'USDT', '300', `${p}-bb-fee`),
   recipes.feeCharge({ chargeId: `${p}-bb-fee`, userId: payer, module: 'trade', mode: 'asset', assetId: 'USDT', amount: amt('300') }),
@@ -1658,7 +1553,6 @@ const send = (transferId, from, to) =>
   });
 
 const BOOK = {
-  // history-postgres.test.ts
   history: [
     bankIn(SPENDER, 'hist-deposit-1', '100.123456789012345678'),
     transfer('hist-spend-1', 'trade', 'trade.fill', SPENDER, 'USDT', '25.5', false),
@@ -1667,7 +1561,6 @@ const BOOK = {
     transfer('hist-stranger-2', 'trade', 'trade.fill', STRANGER, 'USDT', '9', false),
     bankIn(QUIET, 'hist-quiet-open', '1'),
   ],
-  // history-page-postgres.test.ts
   page: [
     bankIn(PAGER, 'pg-usdt-1', '1'),
     bankIn(PAGER, 'pg-usd-1', '2', 'USD'),
@@ -1697,7 +1590,6 @@ const BOOK = {
     recipes.withdrawReverse(WD('7a7a7a7a-0000-4000-8000-000000000001:0')),
     recipes.withdrawHold(WD('7a7a7a7a-0000-4000-8000-000000000001:1')),
   ],
-  // history-page-order-id-postgres.test.ts
   orderIds: [
     deposit(O.taker, 'USDT', '5000', 'oid-taker-usdt'),
     deposit(O.maker, 'BTC', '5', 'oid-maker-btc'),
@@ -1726,7 +1618,6 @@ const BOOK = {
     deposit(O.bbMaker, 'BTC', '1', 'oid-bb-maker-btc'),
     ...buybackFill('oid', O.bbMaker, O.bbAsk, '1'),
   ],
-  // holdings-history-postgres.test.ts, before its wait for a clear minute
   holdings: [
     deposit(HH.taker, 'USDT', '1000', 'hh-usdt'),
     deposit(HH.maker, 'BTC', '1', 'hh-btc'),
@@ -1740,7 +1631,6 @@ const BOOK = {
     recipes.withdrawReverse(HW('hh-w-reversed', '0.002')),
     recipes.withdrawHold(HW('hh-w-open', '0.001')),
   ],
-  // ... and after it: these share one 60 s bucket
   holdingsMinute: [
     send('hh-t-in', HH.maker, HH.taker),
     send('hh-t-back', HH.taker, HH.maker),
@@ -1750,9 +1640,7 @@ const BOOK = {
   ],
 };
 
-/** A post as the book stores it: amounts as decimal strings, the purpose `accountPurpose` keys on, meta or `{}`. */
 const bookPost = (p) => ({
-  // Named `idempotency`, not by its TypeScript name: a secret scanner reads `<...>Key: <text>` as a credential.
   idempotency: p.idempotencyKey,
   module: p.module,
   reason: p.reason,
@@ -1769,13 +1657,6 @@ const bookPost = (p) => ({
 });
 const book = Object.fromEntries(Object.entries(BOOK).map(([name, posts]) => [name, posts.map(bookPost)]));
 
-// ── The books the ops-reads database tests read ──────────────────────────────────────────────────────────────────
-
-/**
- * The posts `fee-revenue-postgres.test.ts` and `own-funds-postgres.test.ts` book before they read, in their order, made
- * by the same recipes and account helpers. The Rust port cannot post yet (the `posting` slice), so
- * `tests/ops_reads_pg.rs` writes each straight into the book; the accounts and reasons are the recipes' own.
- */
 const lc = await import(`${ROOT}packages/ledger-client/src/index.ts`);
 const PAYER = '11111111-1111-4111-8111-111111111111';
 const MERCHANT = '22222222-2222-4222-8222-222222222222';
@@ -1831,7 +1712,6 @@ const OWN_FUNDS = [
     reference: 'stmt-1',
   }),
 ];
-/** `restore-watermark-asof.pg.test.ts`'s `deposit(n)`, for n = 1. */
 const DEPOSIT = lc.recipes.deposit({
   userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   assetId: 'USDT',
@@ -1856,8 +1736,6 @@ const booked = (posts) =>
   }));
 const books = { feeRevenue: booked(FEE_REVENUE), ownFunds: booked(OWN_FUNDS), deposit: booked([DEPOSIT])[0] };
 
-// ── Writing ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const HEADER = '// @generated by crates/svc-ledger/scripts/record-door.mjs from the TypeScript svc-ledger. Do not edit by hand.\n';
 const rs = (s) => JSON.stringify(s);
 const errorsRs = `${HEADER}//! The user copy (\`userCopy\`, \`services/svc-ledger/src/user-copy.ts\`) of every \`ledger.*\` code the TypeScript
@@ -1875,13 +1753,10 @@ const outputs = [
   [`${CRATE}tests/fixtures/input-parity.golden.json`, `${JSON.stringify({ verdicts, cases })}\n`],
   [`${CRATE}tests/fixtures/tokens.golden.json`, `${JSON.stringify({ cases: tokenCases }, null, 1)}\n`],
   [`${CRATE}tests/fixtures/env-parity.golden.json`, `${JSON.stringify({ cases: envCases }, null, 1)}\n`],
-  // One line each: the clock and the distinct answers, then one case a line (`[door, input, status, answer]`).
   [
     `${CRATE}tests/fixtures/reports.golden.jsonl`,
     `${[JSON.stringify({ nowMs: NOW, answers }), ...reportCases.map((c) => JSON.stringify(c))].join('\n')}\n`,
   ],
-  // One line each: the door's recipes, its callers and the distinct answers, then one body a line (`[body, [answer per
-  // caller]]`).
   [
     `${CRATE}tests/fixtures/post-recipe.golden.jsonl`,
     `${[

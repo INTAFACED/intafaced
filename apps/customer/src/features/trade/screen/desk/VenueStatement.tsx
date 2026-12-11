@@ -9,22 +9,15 @@ import { sha256Hex, statementRange, todayEnd } from './ledger';
 import { clockMinutes } from './time';
 import { spotVenueCopy } from './venue-copy';
 
-/** A note's kit classes: plain, or the refusal tone. */
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
 type Asked = { status: 'idle' } | { status: 'busy' } | { status: 'job'; job: VenueStatementJob } | { status: 'refused'; text: string };
 
-/**
- * The statement export on the launch model (J-cex-spot-07 #5): pick the days, ask once, then save the file svc-trade built
- * from the venue's own records of this venue account (orders, trades and money movements). Asking again from the same
- * dialog is the same request key, so the same job and the same file.
- */
 export function VenueStatement({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
   const [open, setOpen] = useState(false);
-  // The minute the dialog opened: a range that ends today ends here, so asking twice is the same range.
   const [asOf, setAsOf] = useState(() => new Date());
   const [fromDay, setFromDay] = useState('');
   const [toDay, setToDay] = useState('');
@@ -52,7 +45,6 @@ export function VenueStatement({ status, owner }: { status: VenueUp; owner: stri
   async function save(job: VenueStatementJob) {
     const result = await venue.statementFile(job.id);
     if (!result.ok) return setSaved(d('Statement save failed'));
-    // The file must be the one the job fingerprinted; anything else is not saved.
     if (result.data.sha256 !== job.sha256 || (await sha256Hex(result.data.csv)) !== job.sha256)
       return setSaved(d('Statement save mismatch'));
     const url = URL.createObjectURL(new Blob([result.data.csv], { type: 'text/csv;charset=utf-8' }));

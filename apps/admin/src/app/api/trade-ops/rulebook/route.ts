@@ -5,18 +5,6 @@ import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 import { checkRulebookDraft, loadRulebookDesk, proposeRulebook, publishRulebook } from '@/lib/trade-ops/rulebook-calls';
 import { parseRulebookDraft } from '@/lib/trade-ops/rulebook-model';
 
-/**
- * Trading rulebook room (RC-cex-spot-08, J-cex-spot-20 #6), through svc-matching's founder doors on svc-edge and
- * identity's approvals.
- *
- *   POST { action: 'read' }                         the published versions
- *   POST { action: 'propose', draft }               svc-matching checks the draft, then the two-person request is filed
- *   POST { action: 'publish', draft, approvalId }   publish it, once that request is APPROVED
- *
- * svc-matching refuses a draft with a blank section (`matching.rulebook_section_unset`) or an edit of a published version
- * (`matching.rulebook_immutable`), and answers the payload hash the request binds. At publish it recomputes that hash
- * from the draft and consumes the approval: a changed word needs a new request. No money moves here.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;

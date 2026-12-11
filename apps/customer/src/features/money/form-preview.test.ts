@@ -42,7 +42,7 @@ describe('Earn deposit form facts', () => {
   });
   it('labels the interest as an estimate and states the formula', () => {
     const rows = earnLiveRows(fixed, { amount: '1000' }, fmt);
-    expect(rows[0]).toEqual(['Estimated interest', 'About 19.72 USDT (estimate)']); // 1000 x 8% x 90 / 365 = 19.726..., cut to cents
+    expect(rows[0]).toEqual(['Estimated interest', 'About 19.72 USDT (estimate)']);
     expect(rows[1]?.[1]).toContain('Amount × APR × 90 days ÷ 365');
     expect(earnLiveRows(flexible, { amount: '' }, fmt)[0]?.[1]).toBe('Enter an amount to see an estimate');
     expect(earnLiveRows(flexible, { amount: '1000' }, fmt)[0]?.[1]).toBe('About 50 USDT (estimate)');
@@ -58,7 +58,6 @@ describe('Open loan form facts', () => {
     expect(rows).toContainEqual(['Most you can borrow', '50% of your collateral’s value']);
     const price = rows.find(([label]) => label === 'Starting LTV and liquidation price');
     expect(price?.[1]).toMatch(/does not send the price it uses for your collateral/);
-    // nothing numeric is shown for a figure that needs a price
     expect(price?.[1]).not.toMatch(/\d/);
   });
   it('estimates a year of daily-compounded interest, labelled as an estimate and not called simple', () => {

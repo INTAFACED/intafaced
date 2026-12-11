@@ -10,17 +10,6 @@ import {
   runChartFeedChange,
 } from '@/lib/trade-ops/chart-feed-calls';
 
-/**
- * Feed source and symbol control (J-charts-desk-19 #2 #3), through svc-trade `admin.chartFeedControls.*`.
- *
- *   POST { action: 'read' }                                                   every market's source and chart state, and the journal
- *   POST { action: 'propose', symbol, kind, to?, expectedVersion, reason }      svc-trade checks it and answers the hash; then the
- *                                                                              two-person request is filed at identity
- *   POST { action: 'apply',   symbol, kind, to?, expectedVersion, reason, approvalId }   apply it once a second operator APPROVED it
- *
- * svc-trade decides what is allowed (a blank fallback list refuses before any request is filed) and recomputes the hash
- * when it applies the change; this route first checks the approval is APPROVED and for this market's chart feed.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -68,7 +57,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     );
   if (a.actionType !== CHART_FEED_ACTION_TYPE || a.targetService !== CHART_FEED_TARGET_SERVICE || a.targetId !== change.symbol)
     return refused('chart_feed.approval_mismatch', 'That approval is for a different change. Nothing was changed.', 409);
-  // svc-trade recomputes the hash of exactly this change and reason, and refuses an approval bound to anything else.
   return runChartFeedChange(ctx, { ...change, approvalId, operationId: a.operationId });
 }
 

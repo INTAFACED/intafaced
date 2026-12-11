@@ -1,4 +1,3 @@
-/** Browser hop for the plan limits desk (J-algo-dev-12). Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { isRecord } from '@intafaced/contracts/guards';
 import { quantEscapeCorpusSchema, quantQuotaProfileSchema } from '@intafaced/contracts/quant-algo';
@@ -6,7 +5,6 @@ import type { LimitsDeskReply, LimitsDeskView } from './model';
 
 const ENDPOINT = '/api/more-ops/quant-limits';
 
-/** The desk's read, checked field by field: the profile against its contract, a failed part by its own fields. */
 function readView(raw: unknown): LimitsDeskView | null {
   if (!isRecord(raw) || typeof raw.asOf !== 'string' || !isRecord(raw.profile)) return null;
   const p = raw.profile;
@@ -39,7 +37,6 @@ const unknown = (body: string): LimitsDeskReply => ({
   changed: 'unknown',
 });
 
-/** One action. A dropped connection is an unknown outcome: the desk reads again and a retry reuses the same key. */
 export async function postLimitsAction(body: Record<string, unknown>): Promise<LimitsDeskReply> {
   let headers: Record<string, string>;
   try {

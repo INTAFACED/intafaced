@@ -2,11 +2,6 @@ import { Checkbox } from '@intafaced/ui/lit';
 import { venueRiskCopy } from './venue-risk-copy';
 import { percentOf, type ProjectedVenueTier } from './venue-risk-logic';
 
-/**
- * The confirm step when adding size crosses a venue margin tier threshold (J-derivatives-02 #6): names the new tier,
- * its maintenance margin rate and its leverage cap beside the account's leverage, and requires an explicit tick before
- * Confirm can sign and send.
- */
 export function VenueTierConfirm({
   symbol,
   tier,
@@ -16,7 +11,6 @@ export function VenueTierConfirm({
 }: {
   symbol: string;
   tier: ProjectedVenueTier;
-  /** The account's leverage on the market; null when the review's preview has none, and the leverage line is left out. */
   leverageTimes: number | null;
   accepted: boolean;
   onAccept: (checked: boolean) => void;

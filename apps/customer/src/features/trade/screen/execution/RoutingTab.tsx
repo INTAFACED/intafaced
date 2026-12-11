@@ -1,4 +1,3 @@
-/** Routing: which execution doors exist, and the three capabilities that are blocked, each with the service's own reason. */
 import { ButtonLink, Tag } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { refusalSupportCode } from '../rooms/ui';
@@ -33,7 +32,6 @@ export function RoutingTab() {
         (x): x is string => x !== null,
       )
     : [];
-  // The three rows never depend on the read: when the details are not readable the blocker is the same fixed sentence.
   const reason = ready ? (why.length > 0 ? why.join(' ') : t('No blocker reported')) : t('Routing static blocker');
   const rows: Capability[] = [
     { id: 'routing', blocker: reason },

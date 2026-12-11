@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A trader whose deposit has not shown up finds, in Help, the article on deposits and withdrawals with the venue's
-// network, minimum, fee and time, and can file a request under a deposits and withdrawals topic.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +63,6 @@ vi.mock('../session', async (original) => {
       if (path === 'kbRelated') return { ok: true, data: [] };
       if (path !== 'searchKb') return { ok: false, reason: 'unavailable', message: 'TEST off' };
       const q = (input?.q ?? '').toLowerCase();
-      // svc-support's search matches the title a key shows; "Deposits and withdrawals" holds both words.
       const words = { 'kb-orders-status': 'order status', 'kb-deposit-withdraw-honest': 'deposits and withdrawals' } as Record<
         string,
         string
@@ -103,7 +100,6 @@ let host: HTMLDivElement,
   root: Root | null = null;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // The beta's own build, where the walk saw both missing: its room list keeps the custodial deposit room off.
   vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
   venue.status = STATUS;
   venue.fees = FEES;

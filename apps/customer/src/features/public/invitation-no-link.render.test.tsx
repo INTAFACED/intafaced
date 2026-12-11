@@ -3,10 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only: /invite opened with no invitation link, signed in and signed out.
 const world = vi.hoisted(() => ({
   userId: null as string | null,
-  // One client for every render, as the session hands out.
   api: {
     canWrite: () => true,
     query: () => new Promise(() => {}),

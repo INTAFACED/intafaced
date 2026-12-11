@@ -1,7 +1,3 @@
-/**
- * GET /api/v1/order-types (J-cex-spot-15 #4): the spot types a bot reads are the ticket's, in its order, and each
- * one's example body passes the create door's own schema and is read as that kind. A type the door refuses is listed with its code.
- */
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { createOrderRequestSchema, orderTypeSchema } from '@intafaced/exchange-contract';
@@ -53,7 +49,6 @@ describe('spot order types', () => {
       expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
       expect(send.type).toContain(body.type);
       expect(timeInForce).toContain(body.timeInForce);
-      // Every field the list says makes it this kind is in the example, so a bot building from the list sends it.
       for (const field of send.fields) expect(body, field).toHaveProperty(field);
     },
   );

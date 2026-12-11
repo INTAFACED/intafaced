@@ -21,7 +21,6 @@ import { callAs, type AppProcedure } from '../../shared/api';
 import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
 type Change = {
   change: RecoveryKeyChange;
   procedure: AppProcedure;
@@ -41,12 +40,6 @@ function saveFile(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/**
- * Recovery keys, in Security (RC-identity-07, J-identity-05 #7): the account that receives the trading balances after a
- * confirmed death notice, how many keys must sign, and the keys the owner gives to people they trust. A key is made in
- * this browser and shown once; identity keeps only its fingerprint. Staff can never set, use or vote with a key. Every
- * change confirms with a 6-digit code or a passkey, asked only once nothing else refuses it.
- */
 export function RecoveryKeys() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -91,7 +84,6 @@ export function RecoveryKeys() {
     if (answer.code === 'identity.step_up_required') return setWaiting(change);
     setWaiting(null);
     setFailure(answer);
-    // No typed refusal means the answer was lost, not that nothing happened: the key may be live, so its text stays.
     if (change.made && !answer.code) setShown({ ...change.made, unsure: true });
   }
 
@@ -128,7 +120,6 @@ export function RecoveryKeys() {
     event.preventDefault();
     const element = event.currentTarget;
     const label = String(new FormData(element).get('label') ?? '').trim();
-    // One key on screen at a time: its holder's text must not be replaced before it is saved.
     if (shown) return;
     clear();
     if (!label || label.length > RECOVERY_LABEL_MAX) return setProblem(t('labelInvalid'));
@@ -159,7 +150,6 @@ export function RecoveryKeys() {
     if (!handle) return setProblem(t('heirInvalid'));
     if (!Number.isInteger(threshold) || threshold < 1 || threshold > live) return setProblem(t('thresholdInvalid'));
     if (busy) return;
-    // The handle is checked before asking for a confirmation, with the same exact lookup a payment uses.
     setBusy(true);
     const hit = await resolveHandle(api, handle);
     if (!mounted.current) return;
@@ -167,7 +157,6 @@ export function RecoveryKeys() {
     if (hit.kind === 'notFound') return setProblem(t('heirUnknown'));
     if (hit.kind === 'rateLimited') return setProblem(t('heirRateLimited'));
     if (hit.kind === 'found' && hit.self) return setProblem(t('heirSelf'));
-    // An older server with no lookup, or a failed one, leaves the check to identity, after the confirmation.
     await attempt({
       change: 'plan',
       procedure: IDENTITY_RECOVERY_PLAN_SET,

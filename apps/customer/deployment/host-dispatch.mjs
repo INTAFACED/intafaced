@@ -1,17 +1,7 @@
 #!/usr/bin/env node
-// Host dispatch check: do the apex, app and join hosts serve what each one claims?
-// Run it against the live hosts the owner names. A host that does not answer is a typed refusal, never a pass.
-//
 //   INTAFACED_APEX_HOST=https://intafaced.com INTAFACED_APP_HOST=https://beta.intafaced.com \
 //   INTAFACED_JOIN_HOST=https://join.intafaced.com node apps/customer/deployment/host-dispatch.mjs [--out file]
-//
-// Only GET requests go out, to hosts the owner named, and in deployment mode only to each host's build descriptor (the
-// apex, customer and invitation descriptors), the one path a deployed host publishes outside its sign-in. No secret is
-// read and the receipt holds no user data. LOCAL TEST mode also probes the join host's api path on the stack's own sites.
-//
-// LOCAL TEST (`--local-test --out <file>`, the local test stack only): the hosts are the stack's own loopback sites,
 // http://127.0.0.1:<port>, and the receipt says `test: true`. It refuses unless APP_ENV is exactly dev or test, never
-// writes the deployment receipt the build publishes, and with a blank or malformed host writes nothing at all.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -27,7 +17,6 @@ const TIMEOUT_MS = 10_000;
 export const hostCode = (suffix) => `host.${suffix}`;
 export const LOCAL_TEST_APP_ENVS = ['dev', 'test'];
 
-/** Same rules as apps/mobile/scripts/native-origin.cjs: an HTTPS origin with no credentials, path, query or fragment. */
 export function hostOrigin(role, value) {
   if (!value?.trim()) return { code: hostCode(`${role}_unset`) };
   let url;
@@ -42,7 +31,6 @@ export function hostOrigin(role, value) {
   return { origin: url.origin };
 }
 
-/** LOCAL TEST only: a loopback http origin with a port (the stack's own sites), nothing else. */
 export function localTestOrigin(role, value) {
   if (!value?.trim()) return { code: hostCode(`${role}_unset`) };
   let url;
@@ -83,7 +71,6 @@ async function get(fetchImpl, origin, path, timeoutMs, { anyStatus = false } = {
   }
 }
 
-/** A descriptor read: any 2xx is read as JSON; a 404 is no descriptor (the wrong build); any other answer is not served. */
 async function readDescriptor(fetchImpl, origin, path, timeoutMs) {
   const got = await get(fetchImpl, origin, path, timeoutMs, { anyStatus: true });
   if (got.failed) return { failed: got.failed };
@@ -97,21 +84,10 @@ async function readDescriptor(fetchImpl, origin, path, timeoutMs) {
 
 const notServed = (role, origin, why) => ({ role, host: origin, result: hostCode('not_served'), detail: why });
 
-/** What the apex build publishes at APEX_DESCRIPTOR_PATH, as the customer build publishes /customer-deployment.json. */
 export const APEX_DESCRIPTOR_PATH = '/apex-deployment.json';
 export const APEX_PRODUCT = 'intafaced-apex';
-/**
- * The deployed apex's descriptor, byte for byte: the apex is built outside this repository, and it answers
- * APEX_DESCRIPTOR_PATH with exactly this object as compact JSON (JSON.stringify), so its build id is known here.
- */
 export const APEX_DESCRIPTOR = Object.freeze({ product: APEX_PRODUCT, schemaVersion: 1 });
 
-/**
- * The apex serves its own build: its descriptor names the apex product. Only the descriptor is read: the deployed hosts
- * keep every other path behind a sign-in, and each publishes its build descriptor alone. The customer and invitation
- * servers answer an unknown path with their index, which is not a descriptor. A descriptor carrying `test` is the local
- * stack's stand-in, accepted only in LOCAL TEST mode.
- */
 async function checkApex(fetchImpl, origin, timeoutMs, localTest) {
   const wrong = (detail) => ({ role: 'apex', host: origin, result: hostCode('apex_wrong_build'), detail });
   const got = await readDescriptor(fetchImpl, origin, APEX_DESCRIPTOR_PATH, timeoutMs);
@@ -138,14 +114,9 @@ async function checkApp(fetchImpl, origin, timeoutMs) {
   return { role: 'app', host: origin, result: 'served', buildId: buildIdOf(got.body) };
 }
 
-/** What the invitation build publishes at INVITATION_DESCRIPTOR_PATH (apps/invitation/public). */
 export const INVITATION_DESCRIPTOR_PATH = '/invitation-deployment.json';
 export const INVITATION_PRODUCT = 'intafaced-invitation';
 
-/**
- * The join host serves the invitation build: its descriptor names the invitation product. With `probe` (LOCAL TEST mode,
- * the stack's own sites), its api path also reaches Edge; a deployed host keeps its api behind its sign-in.
- */
 async function checkJoin(fetchImpl, origin, timeoutMs, probeApi) {
   const got = await readDescriptor(fetchImpl, origin, INVITATION_DESCRIPTOR_PATH, timeoutMs);
   if (got.failed) return notServed('join', origin, got.failed);
@@ -159,8 +130,6 @@ async function checkJoin(fetchImpl, origin, timeoutMs, probeApi) {
     };
   }
   if (!probeApi) return { role: 'join', host: origin, result: 'served', buildId: buildIdOf(got.body) };
-  // An unknown procedure still answers with a tRPC error that names the path the edge received.
-  // A changed prefix shows up there. The answer's status is not the proof, so any status is read.
   const probe = await get(fetchImpl, origin, `/api/ops/trpc/${PROXY_PROBE}`, timeoutMs, { anyStatus: true });
   if (probe.failed) return notServed('join', origin, probe.failed);
   const procedurePath = procedurePathOf(probe.body);
@@ -178,7 +147,6 @@ async function checkJoin(fetchImpl, origin, timeoutMs, probeApi) {
   return { role: 'join', host: origin, result: 'served', buildId: buildIdOf(got.body) };
 }
 
-/** The procedure path a tRPC error body reports, or undefined when the body is not one. */
 function procedurePathOf(body) {
   let parsed;
   try {
@@ -200,7 +168,6 @@ function readPrevious(file) {
   }
 }
 
-/** Written to a temp name and renamed, so a reader never sees half a receipt. */
 function writeReceipt(file, receipt) {
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
@@ -208,12 +175,6 @@ function writeReceipt(file, receipt) {
   renameSync(temp, file);
 }
 
-/**
- * Returns { ok, hosts, receipt, written }. `fetchImpl` is injectable so tests can point each HTTPS host at a stub server.
- * Nothing is fetched when any host setting is blank or malformed. `localTest` checks the local stack's loopback sites
- * (see the header): outside a dev or test APP_ENV it refuses with `host.local_test_refused`, and it writes a receipt
- * only when every host setting was usable, never to the deployment receipt.
- */
 export async function runHostDispatch({
   env = process.env,
   fetchImpl = fetch,

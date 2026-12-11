@@ -28,14 +28,8 @@ import { wayInCopy } from './way-in-copy';
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Way = 'code' | 'passkey' | 'wallet';
 type Sent = { flowId: string; name: string; resendAt: number };
-/** The second step the last way asked for (J-identity-02 #6): a typed code goes back with that way, a passkey on its own. */
 type Second = { way: Way; code: string; options: SecondStep | undefined };
 
-/**
- * The sheet's first two screens (J-identity-01 #3 to #5): an email or phone number and its code, a passkey, or a wallet.
- * One answer handler serves all three, so the device check and the second step of J-identity-02 follow each of them. Codes
- * are read from the form when it is sent and never kept in storage or logs.
- */
 export function SignInStep({
   email,
   onCodeStep,
@@ -44,10 +38,8 @@ export function SignInStep({
   onPassword,
 }: {
   email: string | undefined;
-  /** The sheet's title follows the step. */
   onCodeStep: (open: boolean) => void;
   onNew: (signUp: SignUpTicket) => void;
-  /** `left`: recovery codes left, when this sign-in spent one. */
   onSignedIn: (left: number | undefined) => void;
   onPassword: () => void;
 }) {
@@ -76,7 +68,6 @@ export function SignInStep({
     return input instanceof HTMLInputElement ? input.value.trim() : '';
   };
 
-  /** One request at a time; what it left on the page is cleared first. */
   const once = (work: (signal: AbortSignal) => Promise<void>) =>
     flight.run(async () => {
       const controller = new AbortController();
@@ -95,7 +86,6 @@ export function SignInStep({
     if (mounted.current) setRefusal(answer);
   }
 
-  /** Every way in ends here: signed in, one more step, or refused. */
   function take(answer: ApiResult<SignInAnswer>, way: Way, code = '') {
     if (!mounted.current) return;
     if (answer.ok) {

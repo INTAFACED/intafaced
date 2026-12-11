@@ -1,13 +1,7 @@
-//! A bounded Postgres pool, as `postgres(url, { max })` keeps one: connections opened lazily, at most `max` at once, a
-//! caller waiting for one to come back when all are busy. The size is the owner's `DATABASE_POOL_MAX`; nothing here
-//! fills one in. A failure is a `DbError` carrying the message the TypeScript service surfaced; each service maps it
-//! into its own error type (svc-tax: its internal failure).
-
 use std::sync::{Condvar, Mutex, MutexGuard};
 
 use postgres::{Client, NoTls};
 
-/// A database failure: the message a service sends for it, and nothing more.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DbError(pub String);
 
@@ -17,8 +11,6 @@ impl std::fmt::Display for DbError {
     }
 }
 
-/// A database error's message as the TypeScript services surface it: the server's own (`PostgresError#message`), else
-/// the client's.
 pub fn db_message(e: &postgres::Error) -> String {
     e.as_db_error()
         .map_or_else(|| e.to_string(), |d| d.message().to_owned())
@@ -37,7 +29,6 @@ struct State {
     closed: bool,
 }
 
-/// One borrowed connection; it goes back to the pool when dropped, unless it broke.
 pub struct Conn<'a> {
     pool: &'a Pool,
     client: Option<Client>,
@@ -67,7 +58,6 @@ impl Drop for Conn<'_> {
 }
 
 impl Pool {
-    /// `max` is at least 1 (the env check refuses anything else).
     pub fn new(url: &str, max: usize) -> Pool {
         Pool {
             url: url.to_owned(),
@@ -81,12 +71,10 @@ impl Pool {
         }
     }
 
-    /// The most connections it opens at once.
     pub fn max(&self) -> usize {
         self.max
     }
 
-    /// The URL it connects to, for a worker that opens its own connection.
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -97,7 +85,6 @@ impl Pool {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// A connection: an idle one, a new one while under `max`, else the next one returned.
     pub fn get(&self) -> Result<Conn<'_>, DbError> {
         let mut state = self.lock();
         loop {
@@ -132,7 +119,6 @@ impl Pool {
         }
     }
 
-    /// `sql.end()`: closes idle connections and refuses new borrows; busy ones close when returned.
     pub fn end(&self) {
         let mut state = self.lock();
         state.closed = true;

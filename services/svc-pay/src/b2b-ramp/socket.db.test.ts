@@ -15,15 +15,6 @@ import { BankStatementReconciliation, type BankStatementLine } from './socket.js
 import { createB2bRampRouter } from './router.js';
 import { B2bRampError } from './errors.js';
 
-/**
- * Real Postgres. The admin URL is TEST_DATABASE_URL, not TEST_DATABASE_URL_PAY:
- * creating a database needs CREATEDB, which the per-service role lacks. The pay
- * URL is used when the admin URL is unset, so either variable being set skips
- * the throwaway server. With neither set, a Homebrew postgresql@16 listens on
- * the assigned port. The client's claim never becomes a credit; a bank line
- * does, and only once, and never as a ledger post.
- */
-
 const PORT = 54951;
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');

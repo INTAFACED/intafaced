@@ -18,13 +18,6 @@ import { ACADEMY_PUBLIC_AUTHORED_COURSE } from '@intafaced/contracts/academy-pub
 import { ACADEMY_PUBLIC_COURSE_BY_LINK } from '@intafaced/contracts/academy-public-course-by-link-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * Courses staff made on the founder console, on the learner side (AC-catalogue-03, AC-enrolment-01): the catalogue
- * cards, the public course page, and the unlisted page a private link opens. Every figure is the stored course; a lock
- * says why an item is shut. Signed in, the page carries Enrol now on the free track, and the reader's enrolment opens
- * what is released.
- */
-
 const LOCKS = {
   enrol: 'lockEnrol',
   enrolment_closed: 'lockClosed',
@@ -32,7 +25,6 @@ const LOCKS = {
   scheduled: 'lockScheduled',
 } as const;
 
-/** An instant in the reader's own time zone and language. */
 const localTime = (iso: string, language: string) => {
   try {
     return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
@@ -41,7 +33,6 @@ const localTime = (iso: string, language: string) => {
   }
 };
 
-/** When a scheduled section opens for this reader (AC-release-access-01): a clock with the local instant, or the days. */
 function SectionRelease({ release }: { release: AcademyCourseLearnerView['sections'][number]['release'] }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
@@ -81,7 +72,6 @@ function PriceLine({ data }: { data: AcademyCourseLearnerView }) {
   return <p>{priceText(t, data)}</p>;
 }
 
-/** The course's summary and syllabus, each item with its lock. Pure: the course arrives as props. */
 function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
   const { t } = copy.useCopy();
   return (
@@ -156,10 +146,6 @@ function Failed({ failure, retry }: { failure: Parameters<typeof AcademyRefusal>
   );
 }
 
-/**
- * The public page of a published course staff made. Signed out it shows Sign in to enrol; signed in it reads the course
- * as the caller sees it and carries Enrol now, and re-reads the course once an enrolment settles.
- */
 export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signedIn: boolean }) {
   const api = useApi();
   const { t } = copy.useCopy();
@@ -168,8 +154,6 @@ export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signed
       signedIn ? api.call(ACADEMY_AUTHORED_COURSE, { slug }, { signal }) : api.call(ACADEMY_PUBLIC_AUTHORED_COURSE, { slug }, { signal }),
     `authored-course:${signedIn ? 'in' : 'out'}:${slug}`,
   );
-  // A re-read after an enrolment keeps the page (and its enrol block) on screen until the new read lands.
-  // A purchase that settles (granted or refunded) changes what Enrol allows: the enrol block reads its terms again.
   const [purchases, setPurchases] = useState(0);
   const settlePurchase = () => {
     setPurchases((n) => n + 1);
@@ -203,16 +187,10 @@ export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signed
   );
 }
 
-/**
- * A course's unlisted page through a private link (AC-catalogue-03): the stored course and its real syllabus, the same
- * signed in and signed out. Reading it writes nothing. An unknown or revoked link shows the course-not-found refusal,
- * the same as a course that does not exist. Once the course is published, enrolling happens on its public page.
- */
 export function AcademyLinkedCourse({ slug, linkKey }: { slug: string; linkKey: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
   const course = useResource(
-    // A POST, so the key travels in the body and never in a URL a server logs. Reading the page writes nothing.
     (signal) => api.call(ACADEMY_PUBLIC_COURSE_BY_LINK, { slug, key: linkKey }, { signal }),
     `linked-course:${slug}:${linkKey}`,
   );
@@ -234,10 +212,6 @@ export function AcademyLinkedCourse({ slug, linkKey }: { slug: string; linkKey: 
   );
 }
 
-/**
- * Enrolment on a linked course's page: a published course enrols on its public page, reached by its plain address, so
- * the private link's `#key=` never rides into a URL a server would see and log.
- */
 function LinkedCourseEnrol({ slug, state }: { slug: string; state: string }) {
   const { t } = copy.useCopy();
   if (state !== 'published') return <p className="lt-hint">{t('linkedNotPublished')}</p>;

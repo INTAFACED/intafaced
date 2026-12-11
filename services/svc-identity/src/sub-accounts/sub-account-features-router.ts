@@ -1,4 +1,3 @@
-/** `subAccounts.getFeatures` and `subAccounts.setFeatures`. Own sub-account, session only. */
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
 import { SubAccountFeatureError, type SubAccountFeatureService } from './sub-account-features.js';

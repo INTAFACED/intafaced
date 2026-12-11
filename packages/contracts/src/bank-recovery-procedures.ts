@@ -3,9 +3,6 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 import { recoveryClaimSignatureSchema, RECOVERY_CLAIM_SIGNATURES_MAX } from './identity-recovery.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `recovery.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const claim = z.object({
@@ -25,7 +22,6 @@ export const account = z.object({
   amount: z.string(),
 });
 
-/** Open the claim on one listed account, or answer the open one again, with the text each key signs. Moves nothing. */
 export const BANK_RECOVERY_CLAIMS_OPEN = defineProcedure({
   ...base,
   name: 'bank.recovery.claims.open',
@@ -47,7 +43,6 @@ export const BANK_RECOVERY_CLAIMS_OPEN = defineProcedure({
   ],
 });
 
-/** The accounts the caller may claim as heir, each with the balances a sweep moves now and what blocks one. */
 export const BANK_RECOVERY_ESTATES = defineProcedure({
   ...base,
   name: 'bank.recovery.estates',
@@ -76,7 +71,6 @@ export const BANK_RECOVERY_ESTATES = defineProcedure({
 export const sweep = z.object({
   round: z.number().int(),
   ownerType: z.enum(['user', 'subaccount']),
-  /** The named space the value came from, or null for the owner's main account. */
   spaceId: z.string().nullable(),
   assetId: assetIdSchema,
   amount: z.string(),
@@ -85,10 +79,6 @@ export const sweep = z.object({
   refusalCode: z.string().nullable(),
 });
 
-/**
- * Sweep the owner's free balances into the caller's main account once identity accepts these signatures. Asking
- * again resumes an unfinished round with the same keys, or sweeps what arrived since in the next round.
- */
 export const BANK_RECOVERY_CLAIMS_EXECUTE = defineProcedure({
   ...base,
   name: 'bank.recovery.claims.execute',

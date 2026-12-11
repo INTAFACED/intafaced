@@ -1,10 +1,3 @@
-/**
- * S2S `/trpc/post` recipe allowlist.
- *
- * Callers still send a PostRequest (ledger-client types have no recipe field).
- * This gate refuses assembled entries whose (module, reason, legs) are not a
- * registry recipe — so a module cannot open a second book on the HTTP door.
- */
 import {
   LedgerError,
   marketMaker,
@@ -32,7 +25,6 @@ type WirePost = {
 };
 
 type RepeatRule = {
-  /** Legs that stay fixed while a tail grows (payroll recipients, earn payouts). */
   prefix: readonly string[];
   tokens: ReadonlySet<string>;
   minTail: number;
@@ -73,15 +65,6 @@ function purposeHead(purpose: string | undefined): string {
   return purpose.split(':')[0] ?? '';
 }
 
-/**
- * Platform helpers store the role in ownerId (`purpose` is empty).
- * House, module, treasury, and any other non-caller owner keep that id, so
- * `fees:trade` and `insurance-fund` cannot share a leg. Two segments stay
- * whole (`bank:loan-reserve`, `fees:bank`). A third segment is an instance id
- * (`pay:clearing:<merchant>`, `bank:earn:<pool>`) and stays out.
- * Treasury seams are the ownerId head (`mint`, `rail:<rail>`, `bridge:<chain>`).
- * User and subaccount ids stay out so a real recipe accepts the caller.
- */
 function accountRole(account: WireEntry['account']): string {
   if (account.ownerType === 'user' || account.ownerType === 'subaccount') return '';
   const ownerId = account.ownerId ?? '';
@@ -114,7 +97,6 @@ function isRewardsEngine(account: WireEntry['account']): boolean {
   return account.ownerType === 'house' && account.kind === 'available' && account.ownerId === 'rewards-engine';
 }
 
-/** feeCharge: user available credit → house fees debit. Module and reason are caller-chosen. */
 function matchesFeeCharge(input: WirePost): boolean {
   if (input.entries.length !== 2) return false;
   const [a, b] = input.entries;
@@ -129,10 +111,6 @@ function matchesFeeCharge(input: WirePost): boolean {
   );
 }
 
-/**
- * token.fee.swept: any module fee pot credit → rewards engine debit.
- * The source module is caller-chosen, so it is not one catalog signature.
- */
 function matchesFeeSweep(input: WirePost): boolean {
   if (input.module !== 'token' || input.reason !== 'token.fee.swept' || input.entries.length !== 2) return false;
   const [a, b] = input.entries;
@@ -146,7 +124,6 @@ function matchesFeeSweep(input: WirePost): boolean {
   );
 }
 
-/** rewardPay: rewards engine credit → user available debit. Module is always token; reason is caller-chosen. */
 function matchesRewardPay(input: WirePost): boolean {
   if (input.module !== 'token' || input.entries.length !== 2) return false;
   const [a, b] = input.entries;
@@ -236,7 +213,6 @@ function samplePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     { name: 'marketMakerSeedFund', post: recipes.marketMakerSeedFund({ assetId: 'USDT', amount: AMT, seedId: 'seed1' }) },
     { name: 'withdrawHold', post: recipes.withdrawHold(withdraw) },
     { name: 'withdrawSettle', post: recipes.withdrawSettle(withdraw) },
-    // With the quoted network fee (J-wallet-05 #6): the hold also pays houseFees(pay) in the same posting.
     { name: 'withdrawSettle', post: recipes.withdrawSettle({ ...withdraw, fee: AMT }) },
     { name: 'withdrawReverse', post: recipes.withdrawReverse(withdraw) },
     { name: 'withdrawReturned', post: recipes.withdrawReturned(withdraw) },
@@ -254,8 +230,6 @@ function samplePosts(): Array<{ name: RecipeName; post: PostRequest }> {
       post: recipes.futuresMarginAdd({ positionId: 'pos1', userId: U, assetId: 'USDT', amount: AMT, sequence: 1 }),
     },
     { name: 'futuresMarginRelease', post: recipes.futuresMarginRelease({ positionId: 'pos1', userId: U, assetId: 'USDT', amount: AMT }) },
-    // A reducing futures fill pays its trading fee from the position pot in the release posting, or from what the
-    // pot holds when the loss took the rest of the margin (amount zero).
     {
       name: 'futuresMarginRelease',
       post: recipes.futuresMarginRelease({ positionId: 'pos1', userId: U, assetId: 'USDT', amount: AMT, fee: AMT }),
@@ -295,7 +269,6 @@ function samplePosts(): Array<{ name: RecipeName; post: PostRequest }> {
         releaseAmount: AMT,
       }),
     },
-    // An opening futures fill pays its trading fee from the order hold in the fill posting.
     {
       name: 'futuresOrderMarginApply',
       post: recipes.futuresOrderMarginApply({
@@ -623,9 +596,6 @@ function samplePosts(): Array<{ name: RecipeName; post: PostRequest }> {
         funding: 'merchant',
       }),
     },
-    // Inventory funding is four legs: fx-inventory USD, both venue boundaries,
-    // fx-inventory USDT for the gross. Fee and spread change the gross, not the
-    // accounts. A merchant credit or a fee leg under late_shortfall is not sampled.
     {
       name: 'fxConversionLateFill',
       post: recipes.fxConversionLateFill({
@@ -901,7 +871,6 @@ function samplePosts(): Array<{ name: RecipeName; post: PostRequest }> {
   ];
 }
 
-/** Other leg shapes `recipes.*` actually emits, including a second length of a repeated tail. */
 function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
   const fill = {
     fillId: 'f1',
@@ -999,7 +968,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
         reference: '0xtest',
       }),
     },
-    // A move with its costs from the outside record: one cost (either kind), or both.
     {
       name: 'ownFundsMove',
       post: recipes.ownFundsMove({
@@ -1031,7 +999,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'rewardOwe',
-      // Shape sample only, never posted: a TEST ceiling, because the owner's ceiling is unset and Owe refuses without one.
       post: recipes.rewardOwe({
         campaignId: 'test-campaign',
         rewardId: `campaign:test-campaign:${U}:test`,
@@ -1070,7 +1037,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'feeShareOwe',
-      // Shape sample only, never posted: a TEST rate, because the owner's share rate is unset and Owe refuses without one.
       post: recipes.feeShareOwe({
         venueId: 'test-venue',
         venueAccount: '0xtest',
@@ -1096,7 +1062,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'chargeEarn',
-      // Shape sample only, never posted: a TEST price, because the owner's price is unset and Earn refuses without one.
       post: recipes.chargeEarn({ module: 'agents', saleId: 'sale-test', userId: U, assetId: 'USDC', price: { perUnit: AMT }, units: 1n }),
     },
     {
@@ -1135,7 +1100,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
       }),
     },
     {
-      // Collected by the person's partner into our own money at that partner (svc-agents meter.ts, J-agents-01).
       name: 'chargeCollect',
       post: recipes.chargeCollect({
         module: 'agents',
@@ -1148,7 +1112,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'partnerFeeEarn',
-      // Shape sample only, never posted: a TEST rate, because the owner's rate is unset and Earn refuses without one.
       post: recipes.partnerFeeEarn({
         partnerId: 'test-partner',
         module: 'merchant',
@@ -1160,8 +1123,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'partnerFeeEarn',
-      // The same recipe as svc-pay posts it at capture (J-merchant-04): our fee on a hosted-checkout payment the partner
-      // took, under module pay. Shape sample only, never posted.
       post: recipes.partnerFeeEarn({
         partnerId: 'test-partner',
         module: 'pay',
@@ -1173,7 +1134,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'merchantFeeEarn',
-      // Shape sample only, never posted: a TEST fee, because a blank fee refuses.
       post: recipes.merchantFeeEarn({
         module: 'pay',
         merchantId: U,
@@ -1196,7 +1156,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     },
     {
       name: 'feeGiveBackOwe',
-      // Shape sample only, never posted: TEST approvers and amounts.
       post: recipes.feeGiveBackOwe({
         venueId: 'test-venue',
         venueAccount: '0xtest',
@@ -1478,11 +1437,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
     }
   }
 
-  // Rail sends (personal and business bill pay, global send): svc-bank posts
-  // `bankTransfer` from a space to the treasury rail boundary and back on a
-  // return (services/svc-bank/src/personal-pay/post.ts). A business space is a
-  // sub-account (D-149), so both sources are registered. Without these shapes
-  // the gate refused every rail send svc-bank builds.
   const railTo = railBoundary('bank-rail', 'USDT');
   for (const space of [userFrom, subFrom]) {
     posts.push(
@@ -1579,7 +1533,6 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
   return posts;
 }
 
-/** A tail may repeat only when two sampled posts show that same tail growing. */
 function deriveRepeatRules(samples: readonly (readonly string[])[]): RepeatRule[] {
   const byPrefix = new Map<string, { prefix: string[]; tokens: Set<string>; minTail: number }>();
   for (const shorter of samples) {
@@ -1668,15 +1621,10 @@ function buildCatalog(): { catalog: Map<string, CatalogRow>; sampled: ReadonlySe
 
 const { catalog: RECIPE_CATALOG, sampled: SAMPLED_RECIPES } = buildCatalog();
 
-/** Every `recipes` registry key must have a sample (or the allowlist can drift). */
 export function unsampledRecipeNames(): readonly RecipeName[] {
   return (Object.keys(recipes) as RecipeName[]).filter((name) => !SAMPLED_RECIPES.has(name)).sort();
 }
 
-/**
- * The catalog as plain rows, keyed `module::reason`, signatures and tokens sorted: what svc-ledger's Rust port records
- * (`crates/svc-ledger/scripts/record-posting.mjs`) so its gate is this one.
- */
 export function recipeCatalogRows(): readonly {
   readonly key: string;
   readonly name: RecipeName;
@@ -1693,7 +1641,6 @@ export function recipeCatalogRows(): readonly {
   }));
 }
 
-/** Samples the catalog was built from. Tests use this to check candidate names. */
 export function recipeGateSamples(): readonly { readonly name: RecipeName; readonly post: PostRequest }[] {
   return samplePosts();
 }
@@ -1709,13 +1656,6 @@ function catalogRecipe(input: WirePost): RecipeName | null {
   return null;
 }
 
-/**
- * Every recipe this body matches.
- *
- * Fee, reward, and sweep can share a shape with a catalog recipe (an
- * interest-only loan repayment is also the feeCharge shape). The first hit
- * is not the only name the caller may have been granted.
- */
 export function recipeCandidates(input: WirePost): RecipeName[] {
   const found: RecipeName[] = [];
   if (matchesFeeCharge(input)) found.push('feeCharge');

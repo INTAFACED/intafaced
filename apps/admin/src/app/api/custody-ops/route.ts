@@ -6,15 +6,6 @@ import { explainRefusal } from '@/lib/refusal-copy';
 import { DECISIONS, decisionPhrase } from '@/lib/custody-ops/model';
 import { decideTask, loadCustodyOps, loadTask, type DecisionAsk } from '@/lib/custody-ops/server';
 
-/**
- * Custody approvals: the tasks waiting on this founder, recent tasks, one task with its timeline, and a decision.
- *
- * Runs as the signed-in founder. svc-pay checks the caller is a live founder, a registered approver and not the initiator, and
- * binds every approve or reject to the fingerprint (`payloadHash`) the approver read. The console adds a typed phrase carrying the
- * first eight characters of that fingerprint, so a decision is only sent for a payload that was on screen, and then reports what
- * svc-pay answered. The page re-reads afterwards; it never advances a state itself.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -73,7 +64,6 @@ export async function POST(request: Request) {
   if (!ask || !taskId) {
     return invalid('Name the action, the task and the fingerprint you read. Nothing was sent.');
   }
-  // The phrase is built from the fingerprint the founder is deciding on, so it cannot be typed for another payload.
   if (raw.confirm !== decisionPhrase(ask.decision, { payloadHash: payloadHash ?? '' })) {
     return invalid(`Type ${decisionPhrase(ask.decision, { payloadHash: payloadHash ?? '' })} exactly. Nothing was sent.`);
   }

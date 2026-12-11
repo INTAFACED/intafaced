@@ -1,12 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { academyReviewStateSchema, academySubmitPeerReviewInputSchema } from './academy-courses.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-assignments-03: one review's marks, keyed `peer:<assignment>:<reviewer>:<author>`; the same marks answer as stored. */
 export const ACADEMY_SUBMIT_PEER_REVIEW = defineProcedure({
   ...base,
   name: 'academy.submitPeerReview',

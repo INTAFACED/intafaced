@@ -24,37 +24,22 @@ use crate::approval::{self, Approvals, Refused};
 use crate::db::{Store, StoreError, transaction, with_client};
 use crate::door::parse;
 
-/// `ASSET_NOT_FOUND`.
 pub const NOT_FOUND: &str = "ledger.asset_not_found";
-/// `ASSET_PRECISION_UNSET`: the owner has not said; never read as a default.
 pub const PRECISION_UNSET: &str = "ledger.asset_precision_unset";
-/// `ASSET_PRECISION_INVALID`.
 pub const PRECISION_INVALID: &str = "ledger.asset_precision_invalid";
-/// `ASSET_DEFAULT_NETWORK_NOT_LISTED`.
 pub const DEFAULT_NETWORK_NOT_LISTED: &str = crate::refines::DEFAULT_NETWORK_NOT_LISTED;
-/// `ASSET_EDIT_INVALID`.
 pub const EDIT_INVALID: &str = "ledger.asset_edit_invalid";
-/// `ASSET_LIST_FILTER_INVALID`: a read refusal, distinct from a refused edit.
 pub const LIST_FILTER_INVALID: &str = "ledger.asset_list_filter_invalid";
-/// `ASSET_EDIT_STALE`: another edit landed after this one was approved. Nothing changed.
 pub const EDIT_STALE: &str = "ledger.asset_edit_stale";
-/// `ASSET_OPERATION_CONFLICT`: the operation id was already used for another approval or edit. Nothing changed.
 pub const OPERATION_CONFLICT: &str = "ledger.asset_operation_conflict";
-/// `ASSET_EDIT_ACTION_TYPE`.
 pub const ACTION_TYPE: &str = "ledger.asset_edit";
-/// `MAX_ASSET_PRECISION`.
 const MAX_PRECISION: u32 = 18;
 
-/// Why a registry call did not answer a row.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refusal {
-    /// A `LedgerError`: its code and own message.
     Coded { code: String, message: String },
-    /// A `ZodError` thrown by `registryAssetSchema.parse`: its message, the issues as pretty JSON.
     Zod(String),
-    /// The approval was not spent.
     Approval(Refused),
-    /// The database refused.
     Store(StoreError),
 }
 
@@ -79,7 +64,6 @@ impl From<Refused> for Refusal {
     }
 }
 
-/// `issues.map((i) => i.message).join('; ')`.
 fn joined(issues: &[Issue]) -> String {
     issues
         .iter()
@@ -88,12 +72,10 @@ fn joined(issues: &[Issue]) -> String {
         .join("; ")
 }
 
-/// A recorded schema's verdict; a refine that throws is the ledger's own fault.
 fn run(name: &str, value: Value) -> Result<Parsed, Refusal> {
     parse(name, value).map_err(|thrown| Refusal::Store(StoreError::new(thrown, None)))
 }
 
-/// One `assets` row as the reads select it.
 fn columns() -> String {
     format!(
         "id, kind::text, precision, networks::text, default_network_id, allowed_actions, state, revision, {}",
@@ -101,7 +83,6 @@ fn columns() -> String {
     )
 }
 
-/// `toOperatorRow(row)`: the row in the wire's names, `networks` as stored.
 fn operator_row(row: &postgres::Row) -> Result<Json, StoreError> {
     let precision: Option<i32> = row.try_get(2)?;
     let networks: String = row.try_get(3)?;
@@ -139,7 +120,6 @@ fn operator_row(row: &postgres::Row) -> Result<Json, StoreError> {
     ]))
 }
 
-/// `registryAssetSchema.parse(row)`: the row in the wire shape, or the `ZodError` it throws.
 fn registry_asset(row: &Json) -> Result<Json, Refusal> {
     match run("registryAsset", Value::from_json(row))? {
         Parsed::Ok(v) => Ok(v.to_json().unwrap_or(Json::Null)),
@@ -147,7 +127,6 @@ fn registry_asset(row: &Json) -> Result<Json, Refusal> {
     }
 }
 
-/// `toRegistryAsset(row)`: a blank precision is the owner's to publish, never a guess.
 fn to_registry_asset(row: &Json) -> Result<Json, Refusal> {
     if row.get("precision").is_none_or(|p| *p == Json::Null) {
         let id = match row.get("id") {
@@ -162,7 +141,6 @@ fn to_registry_asset(row: &Json) -> Result<Json, Refusal> {
     registry_asset(row)
 }
 
-/// `listAssets(sql, input)`: the published rows, by id, filtered by `state` and `action`.
 pub fn list(store: &Store, input: Value) -> Result<Vec<Json>, Refusal> {
     let filter = match run("assetsList", input)? {
         Parsed::Ok(v) => v,
@@ -187,7 +165,6 @@ pub fn list(store: &Store, input: Value) -> Result<Vec<Json>, Refusal> {
     rows.iter().map(to_registry_asset).collect()
 }
 
-/// `getAsset(sql, input)`: one row; an input that does not parse is `ledger.asset_not_found` with zod's message.
 pub fn get(store: &Store, input: Value) -> Result<Json, Refusal> {
     let asked = match run("assetsGet", input)? {
         Parsed::Ok(v) => v,
@@ -210,7 +187,6 @@ pub fn get(store: &Store, input: Value) -> Result<Json, Refusal> {
     to_registry_asset(&row)
 }
 
-/// `listOperatorAssets(sql)`: every row, published or not, by id.
 pub fn operator_list(store: &Store) -> Result<Vec<Json>, StoreError> {
     with_client(store.pool_unsafe()?, |c| {
         let sql = format!("SELECT {} FROM assets ORDER BY id", columns());
@@ -219,7 +195,6 @@ pub fn operator_list(store: &Store) -> Result<Vec<Json>, StoreError> {
     })
 }
 
-/// JSON with object keys sorted at every depth (`canonicalJson`).
 fn canonical(v: &Json) -> String {
     match v {
         Json::Array(items) => format!(
@@ -239,13 +214,10 @@ fn canonical(v: &Json) -> String {
     }
 }
 
-/// UTF-16 order, as JavaScript's `<` and `sort()` compare strings.
 fn js_order(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `assetEditPayloadHash(edit)`: networks (by `networkId`) and actions sorted, since both are sets; each field as its
-/// text or its canonical JSON; then `customerStepUpPayloadHash('ledger.asset_edit', fields)`.
 pub fn edit_hash(edit: &Json) -> String {
     let Json::Object(fields) = edit else {
         return String::new();
@@ -292,9 +264,6 @@ pub fn edit_hash(edit: &Json) -> String {
     format!("sha256:{hex}")
 }
 
-/// `parseAssetEdit(input)`: a missing, null or blank precision is `ledger.asset_precision_unset` (the owner has not
-/// said), a present one out of range is `ledger.asset_precision_invalid`, then the edit's own schema. The refusal's
-/// code and message, or the parsed edit.
 fn parse_asset_edit(input: &Value) -> Result<Value, (String, String)> {
     if matches!(input, Value::Object(_) | Value::Array(_)) {
         let precision = input.get("precision");
@@ -338,7 +307,6 @@ fn parse_asset_edit(input: &Value) -> Result<Value, (String, String)> {
     }
 }
 
-/// One applied edit, as `asset_edits` holds it.
 struct Applied {
     approval_id: String,
     asset_id: String,
@@ -347,7 +315,6 @@ struct Applied {
     applied_at: String,
 }
 
-/// The call's ids and its parsed edit.
 struct Asked {
     approval_id: String,
     operation_id: String,
@@ -355,7 +322,6 @@ struct Asked {
     asset_id: String,
 }
 
-/// `asApplied(prior)`: the row exactly as one applied edit left it, whatever has landed since.
 fn as_applied(prior: &Applied) -> Result<Json, Refusal> {
     let mut body: Vec<(String, Json)> = match &prior.edit {
         Json::Object(fields) => fields
@@ -370,8 +336,6 @@ fn as_applied(prior: &Applied) -> Result<Json, Refusal> {
     registry_asset(&Json::Object(body))
 }
 
-/// `answerReplay(prior, input)`: a retry of an applied operation answers the row it produced; another edit under its id
-/// refuses.
 fn answer_replay(prior: Option<&Applied>, asked: &Asked) -> Result<Option<Json>, Refusal> {
     let Some(prior) = prior else {
         return Ok(None);
@@ -391,7 +355,6 @@ fn answer_replay(prior: Option<&Applied>, asked: &Asked) -> Result<Option<Json>,
     as_applied(prior).map(Some)
 }
 
-/// A timestamp column as `toISOString()` writes the `Date` postgres.js reads it into: UTC, milliseconds.
 fn iso(column: &str) -> String {
     format!("to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
 }
@@ -411,7 +374,6 @@ fn read_applied(row: &postgres::Row, at: usize) -> Result<Option<Applied>, Store
     }))
 }
 
-/// `replay(sql, input)`.
 fn replay(store: &Store, asked: &Asked) -> Result<Option<Json>, Refusal> {
     let prior = with_client(store.pool()?, |c| {
         let sql = format!(
@@ -426,7 +388,6 @@ fn replay(store: &Store, asked: &Asked) -> Result<Option<Json>, Refusal> {
     answer_replay(prior.as_ref(), asked)
 }
 
-/// What one statement saw of the row and of the operation.
 struct Seen {
     current: Option<(String, i32)>,
     prior: Option<Applied>,
@@ -439,7 +400,6 @@ fn stale(id: &str, what: &str) -> StoreError {
     )
 }
 
-/// The constraint a unique violation names.
 fn unique_violation(e: &StoreError, constraint: &str) -> bool {
     e.code.as_deref() == Some("23505") && e.constraint.as_deref() == Some(constraint)
 }
@@ -455,7 +415,6 @@ pub fn apply_edit(
     let parsed = match run("assetApplyEdit", input.clone())? {
         Parsed::Ok(v) => v,
         Parsed::Issues(issues) => {
-            // The edit's own refusal when it is the edit that is wrong: a blank precision is the owner's to set.
             if matches!(input, Value::Object(_) | Value::Array(_))
                 && let Err((code, message)) = parse_asset_edit(input.get("edit"))
             {
@@ -475,9 +434,6 @@ pub fn apply_edit(
     let id = asked.asset_id.as_str();
     let kind = text(edit.get("kind"));
 
-    // The row and the operation's record in one statement, so one snapshot: they commit together, so a concurrent
-    // request for the same operation is seen applied here or not at all. Read apart, this request could miss the
-    // record yet see the revision that operation wrote, and ask identity to consume against the wrong one.
     let seen = with_client(store.pool()?, |c| {
         let sql = format!(
             "SELECT a.kind::text, a.revision, e.approval_id, e.asset_id, e.revision, e.edit::text, {}
@@ -503,7 +459,6 @@ pub fn apply_edit(
         return Ok(replayed);
     }
 
-    // The kind is what every balance in the asset was booked as; an edit does not re-label it.
     if let Some((current_kind, _)) = &seen.current
         && *current_kind != kind
     {
@@ -514,8 +469,6 @@ pub fn apply_edit(
     }
     let expected = seen.current.as_ref().map_or(0, |(_, r)| *r);
 
-    // `requestId` lets identity tell this retry from someone else's use. Identity does not repeat the founder
-    // attestation on a repeated consume, so such a retry refuses here (fails closed); the founders approve again.
     let hash = edit_hash(&asked.edit);
     let version = expected.to_string();
     let consumed = approvals.consume(&ConsumeInput {
@@ -574,7 +527,6 @@ pub fn apply_edit(
             )?
             .map(|r| r.try_get(0))
             .transpose()?;
-        // A concurrent request for the same operation got here first and applied it: answer as its retry.
         if applied(tx)? {
             return Ok(());
         }
@@ -584,8 +536,6 @@ pub fn apply_edit(
         let row: [&(dyn ToSql + Sync); 6] =
             [&id, &precision, &networks, &default, &actions, &state];
         if locked.is_none() {
-            // A new asset. The declared-but-unread scale column keeps its default: the registry's precision is the
-            // one that is read.
             let inserted = tx.query_opt(
                 "INSERT INTO assets (id, kind, precision, networks, default_network_id, allowed_actions, state, revision, updated_at)
                  VALUES ($1, $7::text::asset_kind, $2, $3::text::jsonb, $4, $5::text[], $6, 1, now())
@@ -594,7 +544,6 @@ pub fn apply_edit(
                 &[row[0], row[1], row[2], row[3], row[4], row[5], &kind],
             )?;
             if inserted.is_none() {
-                // The conflicting insert committed first. If it was this same operation, answer as its retry.
                 if applied(tx)? {
                     return Ok(());
                 }
@@ -631,7 +580,6 @@ pub fn apply_edit(
         Ok(())
     });
     if let Err(e) = written {
-        // Belt and braces for any other interleaving of the same operation: answer as the replay does.
         if unique_violation(&e, "asset_edits_pkey")
             && let Some(again) = replay(store, &asked)?
         {
@@ -642,7 +590,6 @@ pub fn apply_edit(
         }
         return Err(Refusal::Store(e));
     }
-    // `applied_at` and the row's `updated_at` are the same transaction's `now()`, so this is the row as written.
     replay(store, &asked)?.ok_or_else(|| {
         Refusal::coded(
             EDIT_STALE,
@@ -665,8 +612,6 @@ mod tests {
 
     #[test]
     fn the_edit_hash_is_the_typescripts_and_ignores_set_order() {
-        // `assetEditPayloadHash(...)` from node, on the edit `supported-assets.pg.test.ts` applies and on one with a
-        // null default, a contract, a link and text JSON must escape.
         let got = edit_hash(&usdt());
         assert_eq!(
             got,

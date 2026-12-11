@@ -1,8 +1,3 @@
-/**
- * Live order book from svc-ws's multiplexed book channel (`/ws/stream`, channel `book`), opened through the app's
- * one live stream (`useLiveSocket`). Snapshots and sequenced deltas are verified and applied by `LinkedDepth`; a
- * sequence gap asks the door to resync, and an unavailable notice, refusal or closed socket stops serving stale rows.
- */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { Loadable } from '../../data/types';
@@ -30,7 +25,6 @@ export type BookIncoming =
   | { readonly kind: 'status'; readonly market: string; readonly code: string }
   | { readonly kind: 'other' };
 
-/** One text frame from `/ws/stream` for the `book` channel. Malformed or unrelated frames return `other`. */
 export function parseBookIncoming(text: string): BookIncoming {
   let body: unknown;
   try {
@@ -87,11 +81,6 @@ function requestResync(send: ((data: string) => void) | null, market: string): v
   }
 }
 
-/**
- * Keeps one multiplexed `book` subscription for `symbol` on `/ws/stream`. Returns `empty` while `symbol` is `null`,
- * `ready` with live snapshot+delta state once accepted, `refused` when the market is unknown or halted, and `error`
- * (with `retry`) when the stream is down, unavailable or resyncing after a gap.
- */
 export function useLiveBook(
   symbol: string | null,
   options?: {

@@ -4,11 +4,6 @@ import { abs, parseAmount, sub, type Amount } from '@intafaced/ledger-client/mon
 import type { PlaceUserOrderIntent, UserVenueAccount } from '@intafaced/venue-contracts';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue } from './venue.js';
 
-/**
- * The preview's liquidation price against the one the venue itself reports, on answers recorded from the test
- * network (`fixtures/liquidation-positions.json`). Every figure is TEST.
- */
-
 interface Position {
   coin: string;
   szi: string;
@@ -30,7 +25,6 @@ const a = parseAmount;
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: `0x${'1'.repeat(40)}`, subAccount: null };
 const EMPTY = { marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [] };
 
-/** A venue that answers `info` from the recorded answers. */
 function venueOn(info: Record<string, unknown>) {
   const answers: Record<string, unknown> = {
     meta: recorded.meta,
@@ -50,7 +44,6 @@ function venueOn(info: Record<string, unknown>) {
   });
 }
 
-/** The preview's liquidation price of one order, on a venue that answers `info`. */
 async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceUserOrderIntent>) {
   const venue = venueOn(info);
   const order: PlaceUserOrderIntent = {
@@ -71,7 +64,6 @@ async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceU
 
 const known = (value: Amount) => ({ known: true, value });
 const NONE = { known: false, none: true };
-/** The account's own answers, for a positions read. */
 const answersOf = (held: Recorded['accounts'][number]) => ({ clearinghouseState: held.clearinghouseState });
 
 describe('the preview’s liquidation price is the venue’s own', () => {
@@ -93,12 +85,10 @@ describe('the preview’s liquidation price is the venue’s own', () => {
     it(`an isolated ${order.side} of ${fill.sz} ${fill.coin} at ${leverageX}x: the price reported after it filled`, async () => {
       const price = await liquidation(info, order);
       if (!price?.known) throw new Error('not known');
-      // Funding paid since the fill and the price's last decimal: under one basis point of the fill's price.
       expect(abs(sub(price.value, a(position.liquidationPx!))) * 10_000n).toBeLessThan(a(fill.px));
     });
   }
 
-  // A reduce-only order on a position's own side fills nothing, so the price is that of the position as it stands.
   recorded.accounts.forEach((held, i) => {
     for (const { position: p } of held.clearinghouseState.assetPositions) {
       it(`account ${i} (${held.userAbstraction}), ${p.leverage.type} ${p.szi} ${p.coin}`, async () => {
@@ -109,8 +99,6 @@ describe('the preview’s liquidation price is the venue’s own', () => {
           reduceOnly: true,
         };
         const price = await liquidation({ ...held, activeAssetData: { leverage: p.leverage } }, order);
-        // The venue reports none for a long no fall can liquidate: the review and the position both say none, never 0 or
-        // "not known" (account 4's cross long of 0.32 ETH at 20x on about 25 USDC of margin is the small one).
         if (p.liquidationPx === null) {
           const position = (await venueOn(answersOf(held)).positions(account)).value.find((x) => x.symbol === order.symbol);
           expect(position?.liquidationPrice).toEqual(NONE);
@@ -123,14 +111,12 @@ describe('the preview’s liquidation price is the venue’s own', () => {
   });
 
   it('an isolated order that adds to, reduces, closes or turns over the position held', async () => {
-    // 0.1 BTC bought at 50,000 on 10x: 500 of margin.
     const position = { coin: 'BTC', szi: '0.1', positionValue: '5000', leverage: { type: 'isolated', value: 10, rawUsd: '-4500' } };
     const info = {
       activeAssetData: { leverage: position.leverage },
       clearinghouseState: { ...EMPTY, assetPositions: [{ position }] },
     };
     const after = (side: 'buy' | 'sell', amount: string) => liquidation(info, { side, amount: a(amount), price: a('50000') });
-    // Twice the size or half of it, 4,500 / (0.1 x 0.9875) a unit; turned over, 5,500 / (0.1 x 1.0125).
     expect(await after('buy', '0.1')).toEqual(known(a('45569.7')));
     expect(await after('sell', '0.05')).toEqual(known(a('45569.7')));
     expect(await after('sell', '0.2')).toEqual(known(a('54320.9')));

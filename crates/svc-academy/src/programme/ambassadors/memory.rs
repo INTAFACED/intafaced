@@ -1,11 +1,3 @@
-//! The in-memory desks of `ambassadors/programme.ts` (`MemoryAmbassadorProgramme`) and `ambassadors/residency.ts`
-//! (`MemoryResidencyDesk`), with the L3 read helpers their tests exercise. Nothing in production calls them (the router
-//! reaches Postgres); they are kept, test-only, so each TypeScript assertion keeps its meaning.
-//!
-//! Ratios are `(a / b).toFixed(4)` computed on whole numbers (round half up of the exact quotient), never in floats.
-//! A TypeScript `number` argument that is a count or an index is an `i64` here: the `Number.isFinite` guards on those
-//! arguments have nothing to refuse in Rust.
-
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
@@ -25,12 +17,10 @@ fn now_ms() -> i64 {
     ms(SystemTime::now())
 }
 
-/// `Math.round((a / b) * 10000)`, half up, on whole numbers.
 fn ratio_units(a: usize, b: usize) -> usize {
     (a * 20_000 + b) / (2 * b)
 }
 
-/// `(a / b).toFixed(4)`; `None` when `b` is zero (never invent a 0 ratio).
 fn fixed4(a: usize, b: usize) -> Option<String> {
     (b > 0).then(|| {
         let n = ratio_units(a, b);
@@ -38,12 +28,10 @@ fn fixed4(a: usize, b: usize) -> Option<String> {
     })
 }
 
-/// `Math.round(Number(ratio) * 100)`.
 fn share_percent(a: usize, b: usize) -> Option<usize> {
     (b > 0).then(|| (ratio_units(a, b) + 50) / 100)
 }
 
-/// `Number(ratio) >= 0.5`.
 fn half_or_more(a: usize, b: usize) -> bool {
     b > 0 && ratio_units(a, b) >= 5_000
 }
@@ -52,13 +40,11 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// `all.slice(offset, offset + limit)` with the offset floored at zero.
 fn page(all: &[String], offset: Option<i64>, limit: usize) -> Vec<String> {
     let o = usize::try_from(offset.unwrap_or(0).max(0)).unwrap_or(usize::MAX);
     all.iter().skip(o).take(limit).cloned().collect()
 }
 
-/// `safePage…(offset, limit)`: both clamped into the list.
 fn safe_page(all: &[String], offset: i64, limit: i64) -> Vec<String> {
     let len = count(all.len());
     let o = offset.clamp(0, len);
@@ -86,7 +72,6 @@ fn sorted(mut ids: Vec<String>) -> Vec<String> {
     ids
 }
 
-/// `/^name=(\d+)( name=(\d+))*$/` for the given names in order.
 fn parse_counts(line: &str, names: &[&str]) -> Option<Vec<i64>> {
     let parts: Vec<&str> = js_trim(line).split(' ').collect();
     if parts.len() != names.len() {
@@ -109,17 +94,14 @@ fn programme_error(message: impl Into<String>, code: &str) -> AcademyError {
     AcademyError::new(message, code)
 }
 
-/// One row of the operator board (`programmeRowSummary`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowSummary {
     pub user_id: String,
-    /// `active`, `frozen` or `missing`.
     pub status: &'static str,
     pub is_active: bool,
     pub is_frozen: bool,
 }
 
-/// `{ active, frozen, total }`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Counts {
     pub active: i64,
@@ -127,7 +109,6 @@ pub struct Counts {
     pub total: i64,
 }
 
-/// `programmeBoardHeadline()`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Headline {
     pub total: i64,
@@ -137,10 +118,8 @@ pub struct Headline {
     pub active_ratio: Option<String>,
 }
 
-/// `MemoryAmbassadorProgramme`: appoint, freeze and unfreeze only; it never grants host rights.
 #[derive(Debug, Default)]
 pub struct MemoryAmbassadorProgramme {
-    /// A `Map` keyed by user id: insertion order, a re-set keeps its place.
     by_user: Vec<(String, AmbassadorRecord)>,
 }
 
@@ -168,7 +147,6 @@ impl MemoryAmbassadorProgramme {
         badge_of(user_id, self.get(user_id))
     }
 
-    /// By appointment time, oldest first (a stable sort).
     pub fn list(&self, status: Option<&str>) -> Vec<&AmbassadorRecord> {
         let mut rows: Vec<&AmbassadorRecord> = self
             .rows()
@@ -831,7 +809,6 @@ impl MemoryAmbassadorProgramme {
             })
     }
 
-    /// `parseProgrammeStatusLineWithRatio`: the counts and the `activeRatio=d.dddd` suffix when present.
     pub fn parse_programme_status_line_with_ratio(
         &self,
         line: &str,
@@ -873,7 +850,6 @@ impl MemoryAmbassadorProgramme {
     }
 }
 
-/// `applicationStatusSnapshot()` and `residencyQueueHeadline()`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QueueCounts {
     pub total: i64,
@@ -884,7 +860,6 @@ pub struct QueueCounts {
     pub withdrawn: i64,
 }
 
-/// `cohortSummary(slug)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CohortSummary {
     pub cohort_slug: String,
@@ -895,7 +870,6 @@ pub struct CohortSummary {
     pub total: i64,
 }
 
-/// `MemoryResidencyDesk`: apply, decide and withdraw; ids are `res-N`.
 #[derive(Debug, Default)]
 pub struct MemoryResidencyDesk {
     rows: Vec<ResidencyApplication>,
@@ -1327,7 +1301,6 @@ impl MemoryResidencyDesk {
         }
     }
 
-    /// `applicationStatusSnapshot()`: its `total` against its four parts.
     pub fn application_counts_consistent(&self) -> bool {
         let s = self.residency_queue_headline();
         s.total == s.open + s.accepted + s.rejected + s.withdrawn
@@ -1575,7 +1548,6 @@ impl MemoryResidencyDesk {
         )
     }
 
-    /// `parseResidencyStatusLine`: `(open, decided, total)`.
     pub fn parse_residency_status_line(&self, line: &str) -> Option<(i64, i64, i64)> {
         let v = parse_counts(line, &["open", "decided", "total"])?;
         let [open, decided, total] = v.as_slice() else {
@@ -1593,7 +1565,6 @@ impl MemoryResidencyDesk {
             })
     }
 
-    /// `parseResidencyStatusLineDetailed`: `[open, accepted, rejected, withdrawn, total]`.
     pub fn parse_residency_status_line_detailed(&self, line: &str) -> Option<Vec<i64>> {
         parse_counts(
             line,
@@ -1629,8 +1600,6 @@ impl MemoryResidencyDesk {
 
 #[cfg(test)]
 mod tests {
-    //! `programme.test.ts`, `unfreeze.test.ts`, `residency.test.ts` and the programme and residency `it`s of
-    //! `list-limit-unset.test.ts`, against the in-memory desks.
     #![allow(clippy::unwrap_used, reason = "a test")]
 
     use service_kit::json::Json;
@@ -1647,9 +1616,7 @@ mod tests {
     const OP: &str = "22222222-2222-4222-8222-222222222222";
     const OP_B: &str = "44444444-4444-4444-8444-444444444444";
     const STATEMENT: &str = "I host weekly risk-first lobbies and can commit six hours a week.";
-    /// `2026-08-05T00:00:00Z`.
     const AUG5: i64 = 1_785_888_000_000;
-    /// `2026-08-05T12:00:00.000Z`.
     const NOW: i64 = 1_785_931_200_000;
 
     fn two_one_frozen() -> MemoryAmbassadorProgramme {

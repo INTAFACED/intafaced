@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { AGENT_KEY_CALLS_PATH, AGENT_KEY_READ_PATH } from '@intafaced/contracts';
 import { createAgentKeyCallReader, createAgentKeyReader } from './agent-key-read-client.js';
 
-// svc-trade's call to identity's agent-key read (J-agents-21 #6): signed as svc-trade, and anything outside the contract
-// is `null`, which the connect route refuses `agents.key_read_unavailable`, never a guess.
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const KEY = '22222222-2222-4222-8222-222222222222';
 const SECRET = 's'.repeat(32);

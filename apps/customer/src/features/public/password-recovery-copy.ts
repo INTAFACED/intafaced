@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The refusal sentences and the password hint live in shared/password-copy.ts, shared with Security's change-password form.
 const messages = {
   title: 'Get back into your account',
   intro: 'Resetting a forgotten password takes three steps. We email you a code, you choose a new password, then you sign in.',

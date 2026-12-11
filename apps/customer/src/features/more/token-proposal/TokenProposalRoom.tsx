@@ -15,7 +15,6 @@ import { tokenProposalCopy } from './token-proposal-copy';
 
 type Proposal = ProcedureOutput<typeof TOKEN_GET_PROPOSAL>;
 
-/** A service instant to the second, in UTC; the `datetime` attribute keeps the exact value. */
 function When({ at }: { at: string }) {
   return (
     <time dateTime={at} lang="zxx">
@@ -24,20 +23,17 @@ function When({ at }: { at: string }) {
   );
 }
 
-/** This room's own check over the answer: the proposal asked for, with every instant it shows a real one. */
 function reads(proposalId: string) {
   return (p: Proposal) =>
     p.id === proposalId &&
     [p.createdAt, p.opensAt, p.closesAt, ...(p.cancel ? [p.cancel.at] : [])].every((at) => !Number.isNaN(Date.parse(at)));
 }
 
-/** The author's own title, or the stored terms' title, when either is written. */
 function authoredTitle(p: Proposal): string | null {
   if (p.title?.trim()) return p.title;
   return typeof p.body.title === 'string' && p.body.title.trim() ? p.body.title : null;
 }
 
-/** A discussion link opens only on the web's own schemes; anything else is shown as the text it is. */
 function webLink(link: string): string | null {
   try {
     const url = new URL(link);
@@ -47,13 +43,6 @@ function webLink(link: string): string | null {
   }
 }
 
-/**
- * /token/governance/:proposalId, one governance proposal on the reading template: its title, kind, status and window,
- * its text and stored terms, and its tally, as svc-token's `getProposal` answers them. Nothing here votes or closes:
- * that stays with Token governance, which this page links to. An id the route refuses is answered before anything is
- * looked up, and an id the service does not know (`token.proposal_not_found`) is said as such.
- */
-/** `proposalId` is null when the route refused the id in the address. */
 export function TokenProposalRoom({ proposalId, paper }: { proposalId: string | null; paper: boolean }) {
   const routes = moreRoomRoutesCopy.useCopy();
   const more = copyText('moreroutes.exact.stake.records.access.and.governance');
@@ -190,7 +179,6 @@ function ProposalBody({ proposal: p }: { proposal: Proposal }) {
   );
 }
 
-/** A multi-choice proposal's weight per choice, in the order the author wrote them. */
 function ChoiceTally({ choices, tally }: { choices: readonly string[]; tally: NonNullable<Proposal['choiceTally']> }) {
   const { t } = tokenProposalCopy.useCopy();
   const g = governanceCopy.useCopy();

@@ -70,9 +70,6 @@ import {
 import { ownAgentUsageLimitsInputSchema, ownAgentUsageLimitsSchema } from './agents-usage-limits.js';
 import { idInput, ownBackgroundRunSchema } from './agents-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `own.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
 export const AGENTS_OWN_POLICY_GET = defineProcedure({
@@ -151,11 +148,6 @@ export const AGENTS_OWN_TRADE_DRAFT = defineProcedure({
   ],
 });
 
-/**
- * A new schedule, due at once and then every interval. Blank cadence values of the owner refuse
- * `agents.schedule_cadence_unset`; a repeating schedule with a blank interval refuses
- * `agents.schedule.min_interval_unset`. Either way nothing is stored. The same create key is the same schedule.
- */
 export const AGENTS_OWN_SCHEDULES_CREATE = defineProcedure({
   ...base,
   name: 'agents.own.schedules.create',
@@ -174,7 +166,6 @@ export const AGENTS_OWN_SCHEDULES_CREATE = defineProcedure({
   ],
 });
 
-/** A new trigger on one of the offered subjects; any other refuses `agents.trigger_subject_invalid`. */
 export const AGENTS_OWN_TRIGGERS_CREATE = defineProcedure({
   ...base,
   name: 'agents.own.triggers.create',
@@ -190,7 +181,6 @@ export const AGENTS_OWN_TRIGGERS_CREATE = defineProcedure({
   ],
 });
 
-/** The templates and the tools a draft may be given, with the ones that move money marked so they can be refused. */
 export const AGENTS_OWN_CATALOGUE = defineProcedure({
   ...base,
   name: 'agents.own.catalogue',
@@ -254,10 +244,6 @@ export const AGENTS_OWN_GET = defineProcedure({
   ],
 });
 
-/**
- * Whether the agent may start new work: `active`, or the operator's switch that stops it (AG-control-02). The owner
- * reads it; only an operator sets it, and only two founders lift it.
- */
 export const AGENTS_OWN_STATUS = defineProcedure({
   ...base,
   name: 'agents.own.status',
@@ -288,7 +274,6 @@ export const AGENTS_OWN_LIMITS_GET = defineProcedure({
   ],
 });
 
-/** All three caps or none. Blank refuses `agents.spend.cap_unset`; above the agent's own cap is refused, not lowered. */
 export const AGENTS_OWN_LIMITS_SET = defineProcedure({
   ...base,
   name: 'agents.own.limits.set',
@@ -323,7 +308,6 @@ export const AGENTS_OWN_USAGE_LIMITS_GET = defineProcedure({
   ],
 });
 
-/** Blank clears one. The alert must sit below the hard limit; a bad amount refuses `agents.usage.limit_invalid`. */
 export const AGENTS_OWN_USAGE_LIMITS_SET = defineProcedure({
   ...base,
   name: 'agents.own.usageLimits.set',
@@ -369,10 +353,6 @@ export const AGENTS_OWN_PAYMENT_METHOD_SET = defineProcedure({
   ],
 });
 
-/**
- * Opens a session of the person's own agent. Refused `agents.spend.cap_unset`, with no session made, until the
- * agent has its own cap and the person has set theirs for it: nothing of an own agent runs uncapped.
- */
 export const AGENTS_OWN_SESSION_OPEN = defineProcedure({
   ...base,
   name: 'agents.own.session.open',
@@ -388,10 +368,6 @@ export const AGENTS_OWN_SESSION_OPEN = defineProcedure({
   ],
 });
 
-/**
- * One run: the agent's instructions and the person's question, held against the agent's caps and the person's
- * balance before the engine is called. The same request id twice is one run and one charge.
- */
 export const AGENTS_OWN_RUN = defineProcedure({
   ...base,
   name: 'agents.own.run',
@@ -411,10 +387,6 @@ export const AGENTS_OWN_RUN = defineProcedure({
   ],
 });
 
-/**
- * Every run asked of this agent by the person, newest first: admitted, refused with its code, or failed; and each
- * tool call a rule holds for the person, waiting for approval, which has not run.
- */
 export const AGENTS_OWN_RUNS = defineProcedure({
   ...base,
   name: 'agents.own.runs',
@@ -430,10 +402,6 @@ export const AGENTS_OWN_RUNS = defineProcedure({
   ],
 });
 
-/**
- * Closes a session of the person's own agent once its windows are paid, each on its own charge key. A window the
- * ledger refuses for funds stays unpaid and the session stays open: refused `agents.window_unpaid`.
- */
 export const AGENTS_OWN_SESSION_CLOSE = defineProcedure({
   ...base,
   name: 'agents.own.session.close',
@@ -449,7 +417,6 @@ export const AGENTS_OWN_SESSION_CLOSE = defineProcedure({
   ],
 });
 
-/** The agent's background test runs, newest first, each with its state and the code that stopped it. */
 export const AGENTS_OWN_BACKGROUND_RUNS = defineProcedure({
   ...base,
   name: 'agents.own.backgroundRuns',
@@ -465,7 +432,6 @@ export const AGENTS_OWN_BACKGROUND_RUNS = defineProcedure({
   ],
 });
 
-/** The usage windows of this agent's sessions, newest first: open, unpaid (retried on its charge key) or settled. */
 export const AGENTS_OWN_USAGE = defineProcedure({
   ...base,
   name: 'agents.own.usage',
@@ -481,10 +447,6 @@ export const AGENTS_OWN_USAGE = defineProcedure({
   ],
 });
 
-/**
- * The sealed usage of every agent the person built, by agent, UTC day and task. Each row is the exact sum of the
- * sealed windows it covers, so an agent's rows add up to the amounts its Usage windows show.
- */
 export const AGENTS_OWN_USAGE_BY_DAY = defineProcedure({
   ...base,
   name: 'agents.own.usageByDay',
@@ -497,7 +459,6 @@ export const AGENTS_OWN_USAGE_BY_DAY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The agent's published versions, the version each surface carries, and each open session's version (AG-builder-03). */
 export const AGENTS_OWN_PUBLICATION = defineProcedure({
   ...base,
   name: 'agents.own.publication',
@@ -513,11 +474,6 @@ export const AGENTS_OWN_PUBLICATION = defineProcedure({
   ],
 });
 
-/**
- * Publishes the agent's current version to the chosen surfaces (AG-builder-03; J-agents-03 #7). A finding that blocks
- * publishing refuses with its code; a surface the policy forbids refuses `agents.own.surface_not_reviewed`. Either
- * way nothing is published and no surface moves. Only the chosen surfaces move; the rest keep their version.
- */
 export const AGENTS_OWN_PUBLISH = defineProcedure({
   ...base,
   name: 'agents.own.publish',
@@ -593,7 +549,6 @@ export const AGENTS_OWN_LIST = defineProcedure({
   ],
 });
 
-/** Other people's agents this person co-owns, newest first, read only. */
 export const AGENTS_OWN_SHARED_WITH_ME = defineProcedure({
   ...base,
   name: 'agents.own.sharedWithMe',
@@ -609,11 +564,6 @@ export const AGENTS_OWN_SHARED_WITH_ME = defineProcedure({
   ],
 });
 
-/**
- * Deletes a draft for good (J-agents-03 #8), only with the person's confirmation, sent as `delete for good`; without it the
- * service refuses `agents.own.delete_unconfirmed` and keeps it. A published agent, or one that has opened a
- * session, is refused and kept whole.
- */
 export const AGENTS_OWN_DELETE = defineProcedure({
   ...base,
   name: 'agents.own.delete',
@@ -836,7 +786,6 @@ export const AGENTS_OWN_MEMORY_GET = defineProcedure({
   ],
 });
 
-/** Switches memory on or off for this agent; while off, a run writes nothing and says so. */
 export const AGENTS_OWN_MEMORY_SET_ENABLED = defineProcedure({
   ...base,
   name: 'agents.own.memory.setEnabled',
@@ -852,7 +801,6 @@ export const AGENTS_OWN_MEMORY_SET_ENABLED = defineProcedure({
   ],
 });
 
-/** Clears one item: only it goes; the run that remembered it keeps its log. Not the person's: not found. */
 export const AGENTS_OWN_MEMORY_CLEAR = defineProcedure({
   ...base,
   name: 'agents.own.memory.clear',
@@ -958,7 +906,6 @@ export const AGENTS_OWN_REVIEWER_GET = defineProcedure({
   ],
 });
 
-/** The reviewer's decisions on this agent's calls, newest first, each with its coded reason and input digest. */
 export const AGENTS_OWN_REVIEW_LIST = defineProcedure({
   ...base,
   name: 'agents.own.review.list',
@@ -989,12 +936,6 @@ export const AGENTS_OWN_REVIEWER_SET = defineProcedure({
   ],
 });
 
-/**
- * The person approves a test run's value-moving action (AG-guardrails-03; J-agents-10 #2). Only the payload approved
- * here counts: it must be the request's own, and the step the engine drafted must match it, or the run is refused
- * `agents.payload.mismatch`. A test run sends nothing either way: no session, no reservation and no ledger call.
- * Approving a decided run again returns its decision.
- */
 export const AGENTS_OWN_TEST_APPROVE = defineProcedure({
   ...base,
   name: 'agents.own.testApprove',
@@ -1013,11 +954,6 @@ export const AGENTS_OWN_TEST_APPROVE = defineProcedure({
   ],
 });
 
-/**
- * A test run that goes on in the background, one step at a time, on the test engine (AG-control-02; J-agents-14 #3):
- * mode test, cost 0, labelled TEST, never billed. Before each step it re-reads the agent's switches, so a quarantine
- * stops it at its next step. The same request id again is that run.
- */
 export const AGENTS_OWN_BACKGROUND_RUN = defineProcedure({
   ...base,
   name: 'agents.own.backgroundRun',
@@ -1048,11 +984,6 @@ export const AGENTS_OWN_TEST_RUN = defineProcedure({
   ],
 });
 
-/**
- * A tool that moves value, tested (AG-testing-01; J-agents-04 #2): what a call of it would do, and that a real call by
- * the person's own agent is refused `agents.own.money_tool`. Nothing is sent: no ledger call, no session, no
- * reservation and no intent. The same request id again is that test.
- */
 export const AGENTS_OWN_TOOL_TEST = defineProcedure({
   ...base,
   name: 'agents.own.toolTest',
@@ -1068,7 +999,6 @@ export const AGENTS_OWN_TOOL_TEST = defineProcedure({
   ],
 });
 
-/** The agent's test runs, newest first, apart from its live runs (`own.runs`). Each is labelled TEST and cost 0. */
 export const AGENTS_OWN_TEST_RUNS = defineProcedure({
   ...base,
   name: 'agents.own.testRuns',
@@ -1084,7 +1014,6 @@ export const AGENTS_OWN_TEST_RUNS = defineProcedure({
   ],
 });
 
-/** The agent's runs by outcome and their cost: live runs only, unless the person includes test runs. */
 export const AGENTS_OWN_ANALYTICS = defineProcedure({
   ...base,
   name: 'agents.own.analytics',
@@ -1149,7 +1078,6 @@ export const AGENTS_OWN_POLICY_REQUIRE = defineProcedure({
   ],
 });
 
-/** The agent's schedules, newest first, each with its status, next occurrence and recent occurrences. */
 export const AGENTS_OWN_SCHEDULES_LIST = defineProcedure({
   ...base,
   name: 'agents.own.schedules.list',
@@ -1165,7 +1093,6 @@ export const AGENTS_OWN_SCHEDULES_LIST = defineProcedure({
   ],
 });
 
-/** Cancels a schedule: no further occurrence is due. A run already running goes on. */
 export const AGENTS_OWN_SCHEDULES_CANCEL = defineProcedure({
   ...base,
   name: 'agents.own.schedules.cancel',
@@ -1181,7 +1108,6 @@ export const AGENTS_OWN_SCHEDULES_CANCEL = defineProcedure({
   ],
 });
 
-/** The agent's triggers, newest first, each with the events delivered to it and the runs they made. */
 export const AGENTS_OWN_TRIGGERS_LIST = defineProcedure({
   ...base,
   name: 'agents.own.triggers.list',
@@ -1197,10 +1123,6 @@ export const AGENTS_OWN_TRIGGERS_LIST = defineProcedure({
   ],
 });
 
-/**
- * The Approvals inbox (AG-approvals-01): the calls a rule held for the person across all their own agents, newest
- * first, each with its agent. None of them has run.
- */
 export const AGENTS_OWN_INBOX = defineProcedure({
   ...base,
   name: 'agents.own.inbox',
@@ -1246,7 +1168,6 @@ export const AGENTS_OWN_APPROVAL_REJECT = defineProcedure({
   ],
 });
 
-/** The calls of this agent's tools that a rule held for the person, newest first. None of them has run. */
 export const AGENTS_OWN_APPROVALS = defineProcedure({
   ...base,
   name: 'agents.own.approvals',
@@ -1289,12 +1210,6 @@ export const AGENTS_OWN_APPROVAL_EDIT = defineProcedure({
   ],
 });
 
-/**
- * One call of one of the agent's tools in its open session: consent for the tool's class, then the owner's
- * baseline, then the person's rule, then the session's own guardrail. A call a rule asks about is stored as an
- * approval request, once per request id, and the tool does not run. A tool with no door refuses
- * `agents.tool_not_wired` and runs nothing.
- */
 export const AGENTS_OWN_TOOL_TRY = defineProcedure({
   ...base,
   name: 'agents.own.tool.try',
@@ -1330,10 +1245,6 @@ export const AGENTS_OWN_TOOL_TRY = defineProcedure({
   ],
 });
 
-/**
- * What the reviewer would decide for one call of a catalogue tool, without running it or storing anything. A tool
- * that can move value goes to the person and the reviewer is not asked.
- */
 export const AGENTS_OWN_REVIEW_CHECK = defineProcedure({
   ...base,
   name: 'agents.own.review.check',
@@ -1358,12 +1269,6 @@ export const AGENTS_OWN_REVIEW_CHECK = defineProcedure({
   ],
 });
 
-/**
- * A dry run of one call of one of the agent's tools (AG-spend-04): every check a real call meets, in its order, and
- * what the call would do. It opens no session and calls no tool, runtime, spend gate or ledger, so no ledger entry,
- * intent or reservation is made; it is stored as a test run, labelled TEST and never billed. The same request id
- * again is the same dry run.
- */
 export const AGENTS_OWN_DRY_RUN = defineProcedure({
   ...base,
   name: 'agents.own.dryRun',

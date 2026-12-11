@@ -4,8 +4,6 @@ import { assertZoneOrder } from './risk.js';
 import { TradeError } from './types.js';
 import { fakeMarket, presentCcxtMarket } from '../public-rest.js';
 
-// J-cex-spot-14 #7 (SP-markets-data-02): a higher-risk zone market is flagged, capped and disclosed. It takes limit
-// orders only, each under its owner cap; with the cap unset it takes none.
 describe('higher-risk zone', () => {
   const zoned = { symbol: 'TRSK/USDC', quoteAsset: 'USDC', zone: 'higher_risk' as const, zoneOrderCap: parseAmount('100') };
   const refusal = (type: string, price: string | null, qty: string, m: Parameters<typeof assertZoneOrder>[0] = zoned) => {

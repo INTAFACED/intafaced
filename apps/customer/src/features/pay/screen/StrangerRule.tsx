@@ -10,11 +10,6 @@ import { useKept } from '../../../shared/kept';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rule: ReceiveRule };
 
-/**
- * Receive's rule for payments from people not in the customer's contacts (PP-money-balance-05, J-pay-03 #5): paid into
- * the balance, or held for them to accept or deny on Pay. "Not in your contacts" is someone you have never paid. The
- * choice is the bank's, read back from it; a release period the owner has not published refuses "hold" and says so.
- */
 export function StrangerRule() {
   const { api } = useSession();
   const read = useResource(
@@ -34,7 +29,6 @@ export function StrangerRule() {
   async function choose(next: Rule) {
     if (busy || loaded.status !== 'ready' || loaded.rule.strangers === next) return;
     const before = loaded.rule;
-    // The choice shows at once while the bank stores it; a refusal puts the stored one back and says why.
     setLoaded({ status: 'ready', rule: { ...before, strangers: next } });
     setBusy(true);
     setProblem(null);

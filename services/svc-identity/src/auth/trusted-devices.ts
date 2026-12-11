@@ -1,18 +1,3 @@
-/**
- * Trusted devices and new-device sign-in authorisation (I-signin-sessions-07; J-identity-02 #5).
- *
- * A device is a random key in a long-lived HttpOnly cookie (`ifc_dk`); only its SHA-256 is stored. A sign-in whose
- * factors all passed, from a browser whose key has no live row for that account (or with no key at all), is a new
- * device. The answer is `auth.device_authorisation_required` with a flow id and a secret only that browser holds, and
- * it comes only after the password and any second factor passed, so it never tells anyone anything about an account
- * they could not sign in to. The person approves it with the code mailed to the account's address, or from a session
- * already signed in on a trusted device (step-up). The waiting browser then completes once with its secret: that writes
- * the trusted row, sets its cookie and opens the session.
- *
- * Owner settings: whether the check is on (`IDENTITY_NEW_DEVICE_CHECK`, blank is off and says so), the flow's lifetime,
- * the wrong codes allowed, and how long a trusted device stays trusted (unset: until removed). With the check on and
- * the flow lifetime unset, a new-device sign-in is refused with `auth.device_check_unwired`; it never skips the check.
- */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type { TrustedDeviceState, TrustedDeviceTrustedBy } from '@intafaced/contracts';
@@ -20,12 +5,7 @@ import type { PasswordResetMail } from './password-reset.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 
 export const DEVICE_COOKIE_NAME = 'ifc_dk';
-/**
- * The browser path after svc-edge. The cookie is read only on `/api/identity/trpc/auth.*`, which the edge forwards with
- * its Cookie header; identity sets the public path itself, as no identity-side path is ever seen by the browser.
- */
 export const DEVICE_COOKIE_PATH = '/api/identity/trpc';
-/** A browser keeps a cookie at most about 400 days, so a device trusted "until removed" is renewed at each sign-in. */
 export const DEVICE_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
 const MAX_FLOW_TTL_SECONDS = 86_400;
 const MAX_ATTEMPTS_CEILING = 5;
@@ -48,12 +28,9 @@ export type TrustedDeviceErrorCode =
 
 export interface DeviceAuthorisationDetails {
   readonly flowId: string;
-  /** Held only by the browser that is signing in; it completes the sign-in once the device is approved. */
   readonly secret: string;
   readonly expiresAt: string;
-  /** Whether a code was mailed to the account's address. Approval from a signed-in session works either way. */
   readonly mailed: boolean;
-  /** Set when this sign-in's second step spent a recovery code: how many are left, said once the device is approved. */
   readonly recoveryCodesLeft?: number;
 }
 
@@ -69,13 +46,9 @@ export class TrustedDeviceError extends Error {
 }
 
 export interface NewDevicePolicy {
-  /** True only when the owner turned the check on. */
   readonly check: boolean;
-  /** How long a waiting new-device sign-in can be approved and completed. */
   readonly flowTtlSeconds?: number | undefined;
-  /** Wrong mailed codes allowed per flow (ceiling 5). Unset: no code is mailed; approval from a session still works. */
   readonly maxAttempts?: number | undefined;
-  /** How long an approved device stays trusted. Unset: until it is removed. */
   readonly trustedTtlSeconds?: number | undefined;
 }
 
@@ -83,7 +56,6 @@ export interface TrustedDeviceDeps {
   readonly sql: Sql;
   readonly policy: NewDevicePolicy;
   readonly mail: PasswordResetMail | undefined;
-  /** HMAC key for the mailed code. Same key as the recovery flows. */
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
@@ -96,7 +68,6 @@ export interface TrustedDeviceRow {
   readonly lastSeenAt: Date;
   readonly trustedUntil: Date | null;
   readonly current: boolean;
-  /** A new-device sign-in on it that the person has not yet confirmed (Home's "Needs you" asks about it). */
   readonly newSignIn: boolean;
 }
 
@@ -121,7 +92,6 @@ function intIn(value: number | undefined, min: number, max: number): number | un
   return value;
 }
 
-/** A browser's user agent cut to a label that fits the row. */
 export function deviceLabel(userAgent: string | undefined | null): string {
   const label = (userAgent ?? '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -135,8 +105,7 @@ function trustedUntil(policy: NewDevicePolicy, now: Date): Date | null {
   return ttl === undefined ? null : new Date(now.getTime() + ttl * 1000);
 }
 
-/** The live trusted row this key names for the account, touched as seen now; null when there is none. */
-export async function liveDevice(sql: Sql, userId: string, key: string | null | undefined, now: Date): Promise<string | null> {
+async function liveDevice(sql: Sql, userId: string, key: string | null | undefined, now: Date): Promise<string | null> {
   if (!key) return null;
   const rows = await sql<Array<{ id: string }>>`
     UPDATE trusted_devices SET last_seen_at = ${now}
@@ -149,18 +118,12 @@ export async function liveDevice(sql: Sql, userId: string, key: string | null | 
 
 const DEVICE_KEY = /^[A-Za-z0-9_-]{32,128}$/;
 
-/**
- * Trust this browser for the account. A browser that already holds a device key (it signed in to another account, or
- * was trusted before) keeps it, so one browser is one device; otherwise it gets a fresh key. Only the hash is stored.
- */
 export async function trustDevice(
   q: Sql | TransactionSql,
   policy: NewDevicePolicy,
   input: { userId: string; label: string; now: Date; trustedBy: TrustedDeviceTrustedBy; presentedKey?: string | null | undefined },
 ): Promise<{ id: string; key: string }> {
   const key = input.presentedKey && DEVICE_KEY.test(input.presentedKey) ? input.presentedKey : randomBytes(32).toString('base64url');
-  // A row that comes back to life keeps how it was proved only while it was still live: an approval always wins, and a
-  // device trusted again after its trusted time ran out is as proved as this sign-in.
   const [row] = await q<Array<{ id: string }>>`
     INSERT INTO trusted_devices (user_id, device_key_hash, label, first_seen_at, last_seen_at, trusted_until, trusted_by)
     VALUES (
@@ -180,11 +143,6 @@ export async function trustDevice(
   return { id: row!.id, key };
 }
 
-/**
- * Called once every factor of a sign-in has passed. A live device answers its id. With the check off, the browser is
- * trusted as it signs in (so the browsers people already use are trusted on the day the owner turns the check on) and
- * gets its key back for the cookie. With the check on, an unknown browser opens an authorisation and is refused with it.
- */
 export async function gateDevice(
   deps: TrustedDeviceDeps,
   input: { userId: string; mfa: boolean; deviceKey: string | null | undefined; label: string },
@@ -226,9 +184,6 @@ async function openAuthorisation(
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   let mailed = false;
   const flowId = await deps.sql.begin(async (tx) => {
-    // One account's waiting sign-ins inside one lifetime window share one budget: at most the owner's count of
-    // requests (each mails one code) and of wrong codes across them, so a stolen password cannot keep drawing fresh
-    // codes to guess, or flood the inbox. The window is the flow lifetime.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`new-device:${input.userId}`}))`;
     const since = new Date(now.getTime() - ttl * 1000);
     const [recent] = await tx<Array<{ flows: number; wrong: number; oldest: Date | null }>>`
@@ -246,13 +201,11 @@ async function openAuthorisation(
     const proved = Boolean(user?.email && user.email_verified_at);
     mailed = codes && proved;
     if (!mailed) {
-      // Without a mailed code the only way is a session on a trusted device; with none, nothing could approve it.
       const [trusted] = await tx<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM trusted_devices
         WHERE user_id = ${input.userId} AND removed_at IS NULL AND (trusted_until IS NULL OR trusted_until > ${now})
       `;
       if (!trusted || trusted.n === 0) {
-        // Name the real blocker: no transport, no published code setting, or no proved address on the account.
         if (!deps.mail) {
           throw new TrustedDeviceError(
             'Email delivery is switched off in this build and no other device is trusted, so this device cannot be approved.',
@@ -320,7 +273,6 @@ async function waiting(tx: TransactionSql, flowId: string): Promise<Waiting | un
   return row;
 }
 
-/** The waiting browser's own secret, or one refusal that says nothing more. */
 function holdsSecret(row: Waiting | undefined, secret: string): row is Waiting {
   return row !== undefined && sameHex(row.secret_hash, sha256(secret));
 }
@@ -329,18 +281,12 @@ function invalid(): never {
   throw new TrustedDeviceError('That sign-in request is not valid. Sign in again.', 'auth.device_authorisation_invalid');
 }
 
-/**
- * Approve with the mailed code, from the waiting browser (which proves it with its secret). A wrong code counts; the
- * owner's count locks the flow. The right code approves; a second approval answers as the first did.
- */
 export async function approveWithCode(deps: TrustedDeviceDeps, input: { flowId: string; secret: string; code: string }): Promise<void> {
   const now = deps.now();
   const max = intIn(deps.policy.maxAttempts, 1, MAX_ATTEMPTS_CEILING);
   const subjectKey = deps.subjectKey;
   const ttl = intIn(deps.policy.flowTtlSeconds, 1, MAX_FLOW_TTL_SECONDS);
   const outcome = await deps.sql.begin(async (tx) => {
-    // The account's lock first (the same one openAuthorisation takes), then the flow: the wrong codes counted below
-    // cannot move under this guess.
     const [owner] = await tx<Array<{ user_id: string }>>`
       SELECT user_id FROM device_authorisations WHERE flow_id = ${input.flowId}
     `;
@@ -354,8 +300,6 @@ export async function approveWithCode(deps: TrustedDeviceDeps, input: { flowId: 
     }
     if (!row.code_hash || max === undefined || !subjectKey) return 'wrong' as const;
     if (row.status === 'locked' || row.attempts >= max) return 'locked' as const;
-    // Wrong codes count against the account across all its waiting requests in the window, not per request: requests
-    // opened side by side before any guess cannot each spend a fresh allowance.
     const since = new Date(now.getTime() - (ttl ?? MAX_FLOW_TTL_SECONDS) * 1000);
     const [spent] = await tx<Array<{ wrong: number }>>`
       SELECT coalesce(sum(attempts), 0)::int AS wrong
@@ -382,10 +326,6 @@ export async function approveWithCode(deps: TrustedDeviceDeps, input: { flowId: 
   if (outcome === 'wrong') throw new TrustedDeviceError('That code is not valid.', 'auth.code_invalid');
 }
 
-/**
- * Approve from a session already signed in on a trusted device of the same account (the caller has spent its step-up).
- * The flow id is bound to the approving session's own account; a user id is never taken from input.
- */
 export async function approveFromSession(
   deps: TrustedDeviceDeps,
   input: { flowId: string; userId: string; sessionId: string },
@@ -408,7 +348,6 @@ export async function approveFromSession(
     `;
     if (!row) throw new TrustedDeviceError('That sign-in request was not found.', 'identity.device_not_found');
     if (row.approved_at || row.completed_at) return;
-    // Locked by wrong codes: whoever is waiting failed the mailed check; that request is over.
     if (row.status === 'locked') throw new TrustedDeviceError('Too many wrong codes were tried on that sign-in.', 'auth.too_many_attempts');
     if (row.expires_at.getTime() <= now.getTime()) {
       throw new TrustedDeviceError('That sign-in request has expired.', 'auth.code_expired');
@@ -417,10 +356,6 @@ export async function approveFromSession(
   });
 }
 
-/**
- * The waiting browser completes an approved sign-in, once: the trusted row and its key, and what the sign-in proved.
- * The caller opens the session. Not approved yet answers `auth.device_authorisation_pending`.
- */
 export async function completeAuthorisation(
   deps: TrustedDeviceDeps,
   input: { flowId: string; secret: string; presentedKey?: string | null | undefined },
@@ -436,13 +371,10 @@ export async function completeAuthorisation(
     if (!row.approved_at) {
       throw new TrustedDeviceError('This device has not been approved yet.', 'auth.device_authorisation_pending');
     }
-    // A freeze between approval and completion: nothing is spent or trusted, and the state is named.
     const [user] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${row.user_id} FOR UPDATE`;
     if (!user || user.status !== 'active') throw new TrustedDeviceError('This account is not active.', 'auth.account_frozen');
     await tx`UPDATE device_authorisations SET completed_at = ${now} WHERE flow_id = ${input.flowId}`;
     await tx`UPDATE auth_flows SET status = 'consumed', consumed_at = ${now} WHERE id = ${input.flowId}`;
-    // Approved from a session: the new device is only as proved as the device that approved it, so a device trusted
-    // by a sign-in while the check was off cannot vouch a proved one into being.
     let trustedBy: TrustedDeviceTrustedBy = 'approval';
     if (row.approved_by_session) {
       const [approver] = await tx<Array<{ trusted_by: TrustedDeviceTrustedBy }>>`
@@ -458,15 +390,11 @@ export async function completeAuthorisation(
       trustedBy,
       presentedKey: input.presentedKey,
     });
-    // "New device sign-in" (I-signin-sessions-08, J-identity-06 #7): one mail to the proved address and one inbox notice,
-    // queued in this transaction, so the completion that trusts the device sends it once and a rolled-back one sends none.
-    // The event names the device, so Home's "Needs you" asks "was this you?" until the person confirms it or removes it.
     await queueFactorChangedNotice(tx, { userId: row.user_id, change: 'new_device', now, trustedDeviceId: device.id });
     return { userId: row.user_id, mfa: row.mfa, trustedDeviceId: device.id, deviceKey: device.key };
   });
 }
 
-/** Sign-ins waiting for approval on this account, newest first. */
 export async function pendingAuthorisations(
   deps: TrustedDeviceDeps,
   userId: string,
@@ -482,7 +410,6 @@ export async function pendingAuthorisations(
   return rows.map((r) => ({ flowId: r.flow_id, label: r.label, createdAt: r.created_at, expiresAt: r.expires_at }));
 }
 
-/** The account's trusted devices; `current` marks the one this session signed in on. */
 export async function listDevices(
   deps: TrustedDeviceDeps,
   input: { userId: string; sessionId: string | null },
@@ -521,14 +448,6 @@ export async function listDevices(
   }));
 }
 
-/**
- * The person says a new-device sign-in on one of their devices was them: its "Needs you" item ends. Only the account's
- * own events change, and a repeat confirms nothing more. Removing the device ends the item too (removeDevice).
- *
- * It is answered from another of the account's devices, never from the device it asks about: whoever holds that device
- * may be the one the alert is about, so it cannot clear the alert itself. It takes no step-up, because whoever signed in
- * there already passed the same factors; being somewhere else is what the alert asks the owner to prove.
- */
 export async function confirmDeviceSignIn(
   deps: TrustedDeviceDeps,
   input: { userId: string; deviceId: string; sessionId: string | null },
@@ -552,7 +471,6 @@ export async function confirmDeviceSignIn(
   });
 }
 
-/** Stop trusting a device and end the sessions signed in on it. The next sign-in there asks again. */
 export async function removeDevice(
   deps: TrustedDeviceDeps,
   input: { userId: string; deviceId: string },
@@ -575,11 +493,6 @@ export async function removeDevice(
   });
 }
 
-/**
- * What another service may rely on about one device of one account now (`GET /internal/trusted-devices/:userId/:deviceId`).
- * Read-only: it never touches `last_seen_at`. A device of another account reads exactly like one that does not exist, and
- * no device of an account that is not active (frozen, closed) is live.
- */
 export async function trustedDeviceState(
   q: Sql,
   policy: NewDevicePolicy,

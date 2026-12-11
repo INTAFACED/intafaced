@@ -36,42 +36,18 @@ import { IdentityGroundingUnwiredError, identitySecretSet } from './identity-gro
  * silently blank or hard-refused.
  */
 export interface AccountStateSource {
-  /** The projection, or null when this source cannot answer at all. */
   stateOf(userId: string): Promise<AccountState | null>;
 }
 
-/**
- * No identity dependency configured.
- *
- * Returns null rather than throwing, and never invents `status: 'active'` —
- * which is the failure mode worth naming, because 'active' is both the common
- * case and the answer that makes a frozen account look usable.
- */
 export class DarkAccountState implements AccountStateSource {
   async stateOf(): Promise<AccountState | null> {
     return null;
   }
 }
 
-/**
- * HTTP client for svc-identity's `GET /internal/account/:userId`.
- *
- * S2S-authenticated with the shared internal secret — the same control as
- * `/internal/rank/:userId/perks`, and for the same reason: the tRPC surface
- * that exposes account facts is a `scopedProcedure` needing a USER principal,
- * and svc-support is calling on behalf of an operator who is not the account
- * holder. Forwarding the operator's principal would either fail authorization
- * or, worse, require identity to accept "trust me, this is a support person",
- * which is an authority no scope grants.
- *
- * Every failure — transport, 401, 404, unparseable body — becomes `null`, which
- * the caller renders as an explicitly unread grounding. A shape that does not
- * match the published contract is a shape we must not guess at.
- */
 export function createAccountStateClient(
   baseUrl: string,
   internalSecret: string,
-  /** svc-support's own key. With it the call is key-signed for svc-identity; `dual` also sends the shared-secret form. */
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
 ): AccountStateSource {
   if (!identitySecretSet(internalSecret)) {
@@ -112,10 +88,6 @@ export function createAccountStateClient(
 
       const parsed = accountStateSchema.safeParse(body);
       if (!parsed.success) return null;
-      // Bind the projection to the user we asked about. A misrouted or hostile
-      // identity plane that answers with a different userId would otherwise be
-      // accepted as grounding for the ticket owner — the same failure
-      // svc-agents already refuses as account_owner_mismatch.
       if (parsed.data.userId !== userId) return null;
       return parsed.data;
     },

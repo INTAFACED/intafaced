@@ -10,25 +10,6 @@ import { MemoryNotifyStore } from '../store.js';
 import { NotificationDispatcher } from '../dispatch.js';
 import { NotifyService } from '../notify-service.js';
 
-/**
- * THE WIRE TESTS — against a real HTTP server, on a real socket.
- *
- * Every assertion here is made from the SERVER side. Nothing below stubs
- * `fetch`, and that is the whole point of the file.
- *
- * A test that injects a fake `fetch` proves that the adapter called the function
- * the test handed it. It cannot prove the method, the header casing, the JSON
- * that was actually serialised, that a redirect was not followed, or that a
- * timeout aborted the socket — because none of that ever reaches a transport.
- * This repository has already paid for that lesson once: an agent's test was
- * intercepting nothing at all, because viem's `.extend()` returns a NEW object
- * and the stub was installed on the old one. The suite was green and the code
- * was never exercised.
- *
- * So: a `node:http` server on an ephemeral port, and the recording is the
- * request the operating system delivered.
- */
-
 const TOKEN = 'a-token-long-enough-to-pass';
 
 interface Recorded {
@@ -43,11 +24,9 @@ interface Reply {
   readonly status: number;
   readonly body?: string;
   readonly headers?: Record<string, string>;
-  /** Never answer. Used to prove the client's own timeout aborts the socket. */
   readonly hang?: boolean;
 }
 
-/** A gateway the owner might run, reduced to: record the request, answer as told. */
 class FakeGateway {
   readonly received: Recorded[] = [];
   private constructor(
@@ -78,7 +57,7 @@ class FakeGateway {
         self.received.push(recorded);
 
         const answer = reply(self.received.length, recorded);
-        if (answer.hang) return; // socket held open; the client must give up on its own
+        if (answer.hang) return;
         res.writeHead(answer.status, { 'content-type': 'application/json', ...answer.headers });
         res.end(answer.body ?? '');
       });
@@ -103,7 +82,6 @@ async function gateway(reply: (n: number, r: Recorded) => Reply): Promise<FakeGa
 }
 const ok = (): Reply => ({ status: 202, body: JSON.stringify({ id: 'gw-1' }) });
 
-/** The Error a deliver() rejected with. Fails the test if it resolved instead. */
 async function failure(promise: Promise<unknown>): Promise<Error> {
   try {
     await promise;
@@ -147,13 +125,10 @@ describe('what actually goes out on the socket', () => {
     const req = g.received[0]!;
     expect(req.method).toBe('POST');
     expect(req.path).toBe('/send');
-    // Read off the wire, not off an object we handed ourselves.
     expect(req.headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(req.headers['idempotency-key']).toBe('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:email');
     expect(req.headers['content-type']).toBe('application/json');
 
-    // The contract a gateway author reads in the README, asserted as a whole set
-    // so a field silently added or dropped fails here rather than at their end.
     expect(Object.keys(req.body).sort()).toEqual(
       ['bodyKey', 'channel', 'href', 'kind', 'locale', 'notificationId', 'severity', 'subject', 'text', 'titleKey', 'to'].sort(),
     );
@@ -163,8 +138,6 @@ describe('what actually goes out on the socket', () => {
       subject: 'Margin call on your loan',
       text: 'Add 0.0415 BTC to restore your margin.',
     });
-    // Copy is rendered before it leaves. A dotted key on the wire is a user
-    // reading `notify.bank.margin_call.title` in their inbox.
     expect(req.body.subject).not.toMatch(/^notify\./);
   });
 
@@ -191,7 +164,6 @@ describe('what actually goes out on the socket', () => {
     const req = g.received[0]!;
     expect(req.body).toMatchObject({ channel: 'sms', to: '+447700900000' });
     expect(req.body.text).toBe('Margin call on your loan: Add 0.0415 BTC to restore your margin. /bank/loans/abc');
-    // No `title`/`body` pair on this channel — there is one field and it is `text`.
     expect(req.body).not.toHaveProperty('title');
   });
 
@@ -206,8 +178,6 @@ describe('what actually goes out on the socket', () => {
     expect(text.length).toBeLessThanOrEqual(120);
     expect(text.startsWith('Margin call on your loan: ')).toBe(true);
     expect(text).toContain('…');
-    // The link survives the cut — a truncated SMS whose only job is to get the
-    // user to the full message must still carry the way there.
     expect(text.endsWith('/bank/loans/abc')).toBe(true);
   });
 
@@ -215,7 +185,6 @@ describe('what actually goes out on the socket', () => {
     const g = await gateway(ok);
     const sms = new SmsChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000, maxChars: 480 });
 
-    // A local-format number. A gateway handed this still sends it somewhere.
     await expect(sms.deliver(message({ channel: 'sms', address: '07700900000' }))).rejects.toMatchObject({
       name: 'ChannelRefusal',
       code: 'channel.target_unroutable',
@@ -224,7 +193,6 @@ describe('what actually goes out on the socket', () => {
       new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message({ address: 'borrower@localhost' })),
     ).rejects.toMatchObject({ code: 'channel.target_unroutable' });
 
-    // The proof is the server's silence: not one request was made.
     expect(g.received).toHaveLength(0);
   });
 });
@@ -263,7 +231,6 @@ describe('what the adapter does when the gateway misbehaves', () => {
       retryable: true,
     });
 
-    // It really aborted rather than waiting on the socket forever.
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(g.received).toHaveLength(1);
   });
@@ -277,13 +244,10 @@ describe('what the adapter does when the gateway misbehaves', () => {
     });
 
     expect(configured.received).toHaveLength(1);
-    // The assertion that matters: the second server saw nothing, so it never saw
-    // the credential either.
     expect(elsewhere.received).toHaveLength(0);
   });
 
   it('does not copy the recipient into the delivery row when the gateway quotes it back', async () => {
-    // The realistic shape of an aggregator's rejection: it names the number.
     const g = await gateway(() => ({
       status: 422,
       body: JSON.stringify({ code: 21211, message: "The 'To' number +447700900000 is not a valid phone number." }),
@@ -295,10 +259,8 @@ describe('what the adapter does when the gateway misbehaves', () => {
       ),
     );
 
-    // `detail` on the delivery row is this message. The handset must not be in it.
     expect(err.message).not.toContain('+447700900000');
     expect(err.message).toContain('[address redacted]');
-    // The diagnosis survives — an operator still learns what to fix.
     expect(err.message).toContain('422');
     expect(err.message).toContain('is not a valid phone number');
   });
@@ -314,10 +276,6 @@ describe('what the adapter does when the gateway misbehaves', () => {
   });
 
   it('redacts a mailbox echo and a percent-encoded address when only the case differs', async () => {
-    // `encodeURIComponent` emits `%2B`. Percent-encoding hex is case-insensitive,
-    // so a gateway that writes `%2b` for the same plus still names the recipient.
-    // A mailbox quoted in another case is the same box. `detail` is this message,
-    // and it is the copy that remains after `channel_targets` is removed.
     const address = 'Borrower+Tag@Example.COM';
     const encoded = encodeURIComponent(address);
     const lowerHex = encoded.replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
@@ -340,7 +298,6 @@ describe('what the adapter does when the gateway misbehaves', () => {
     expect(detail).toContain('400');
     expect(detail).toContain('rejected');
 
-    // A handset plus is the same hex miss, and it is not a mailbox.
     const handset = '+447700900000';
     const handsetHex = encodeURIComponent(handset).replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
     expect(handsetHex).toBe('%2b447700900000');
@@ -374,8 +331,6 @@ describe('a channel with no credentials, against the same suite', () => {
   });
 
   it('is fatal, not merely refused, once the operator says the channel is required', () => {
-    // The env layer catches this first with a better message. This is the second
-    // guard: a registry built by hand cannot be built in the broken state either.
     expect(
       () =>
         new ChannelRegistry(
@@ -413,14 +368,6 @@ describe('a channel with no credentials, against the same suite', () => {
   });
 });
 
-/**
- * THE BOUND, MEASURED AT THE SERVER.
- *
- * "Bounded retries" is a claim about how many times somebody else's server is
- * hit. So it is counted there, not asserted against our own attempt counter —
- * which is the number that would still look right if the adapter retried
- * internally on top of the dispatcher's budget.
- */
 describe('retries are bounded and idempotent, counted by the gateway itself', () => {
   const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -463,8 +410,6 @@ describe('retries are bounded and idempotent, counted by the gateway itself', ()
     const g = await gateway(() => ({ status: 503, body: 'down' }));
     const { notify, deliveries } = await wired(g.url, 3);
 
-    // Ten redeliveries of the same event. An unbounded retry is an outage we
-    // cause at somebody else's expense.
     for (let i = 0; i < 10; i++) await notify.create(marginCall);
 
     expect(g.received).toHaveLength(3);
@@ -474,7 +419,6 @@ describe('retries are bounded and idempotent, counted by the gateway itself', ()
     expect(email.status).toBe('abandoned');
     expect(email.refusalCode).toBe('channel.attempts_exhausted');
     expect(email.attemptedAt).not.toBeNull();
-    // Nothing was ever accepted, so nothing may say it was.
     expect(email.acceptedAt).toBeNull();
   });
 
@@ -485,8 +429,6 @@ describe('retries are bounded and idempotent, counted by the gateway itself', ()
     for (let i = 0; i < 5; i++) await notify.create(marginCall);
 
     expect(g.received).toHaveLength(1);
-    // The same idempotency key every time, so a gateway that honours it would
-    // have deduped too — belt and braces, not one or the other.
     expect(new Set(g.received.map((r) => r.headers['idempotency-key'])).size).toBe(1);
 
     const rows = await deliveries.listForNotification((await notify.list({ userId: USER, limit: 1, unreadOnly: false })).items[0]!.id);
@@ -517,7 +459,6 @@ describe('retries are bounded and idempotent, counted by the gateway itself', ()
 
     for (let i = 0; i < 5; i++) await notify.create(marginCall);
 
-    // One call, not three: a permanent rejection is terminal on the first answer.
     expect(g.received).toHaveLength(1);
   });
 });

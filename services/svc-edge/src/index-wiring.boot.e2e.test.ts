@@ -14,16 +14,6 @@ import { stampProxiedErrorBody } from './reply-envelope.js';
 import { currentAuthorityTestReply } from './test-current-authority.js';
 import { WIDGET_IFRAME_RETIRED, WIDGET_RAMP_PATH } from './widget-ramp.js';
 
-/**
- * How `index.ts` puts the edge together, read from the running process: the shipped entrypoint is booted with its
- * identity, bank, pay and matching upstreams pointed at loopback stand-ins that record every request they get, and each
- * test sends a request through the edge and reads the reply and what reached each stand-in.
- *
- * Every stand-in records headers and bodies, so "the edge never sends INTERNAL_SERVICE_SECRET" is checked over every
- * byte the process sent, with that secret set in its environment. The edge holds its own S2S key (dual mode), so a
- * forward with no service header shows the proxy signs nothing, not that there was nothing to sign with.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 
@@ -60,7 +50,6 @@ interface StandIn {
   readonly seen: Seen[];
 }
 
-/** A loopback server that records each request it gets and answers it with `answer`. */
 async function standIn(answer: (seen: Seen, res: ServerResponse) => void | Promise<void>): Promise<StandIn> {
   const seen: Seen[] = [];
   const server = createServer((req, res) => {
@@ -108,7 +97,6 @@ function edgeKeys(): Record<string, string> {
   };
 }
 
-/** The env the edge is booted with on top of the host's: every value index.ts reads for these tests. */
 function edgeEnv(port: number, upstreams: Record<string, string | undefined>): Record<string, string | undefined> {
   return {
     ...process.env,
@@ -130,9 +118,7 @@ function edgeEnv(port: number, upstreams: Record<string, string | undefined>): R
     EDGE_ALLOWED_ORIGINS: APP_ORIGIN,
     EDGE_SANDBOX_HOSTS: SANDBOX_HOST,
     IDENTITY_OWNERSHIP_SECRET: OWNERSHIP,
-    // Set in the host env so a read of it anywhere would show up in what the stand-ins recorded.
     INTERNAL_SERVICE_SECRET: INTERNAL,
-    // The retired widget's old settings: nothing may read them.
     INFRA_LICENCE_KEY: 'test-only-retired-licence',
     INFRA_WIDGET_ORIGINS: 'https://partner.test',
     ...edgeKeys(),
@@ -140,7 +126,6 @@ function edgeEnv(port: number, upstreams: Record<string, string | undefined>): R
   };
 }
 
-/** A spawn env with the removed keys left out, never passed as the string "undefined". */
 const defined = (env: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined));
 
@@ -150,7 +135,6 @@ interface Edge {
   readonly env: Record<string, string | undefined>;
 }
 
-/** Resolves on the edge's own "listening" log line; rejects if the process exits first. */
 async function bootEdge(upstreams: Record<string, string | undefined>): Promise<Edge> {
   const port = await freePort();
   const env = edgeEnv(port, upstreams);
@@ -172,10 +156,8 @@ async function bootEdge(upstreams: Record<string, string | undefined>): Promise<
   return { child, port, env };
 }
 
-/** Boots the entrypoint with this env and waits for it to exit (a refused boot). */
 function bootRefused(env: Record<string, string | undefined>): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve) => {
-    // A boot that does not refuse is killed at 30 s, and its null exit code fails the test.
     const child = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
       cwd: join(HERE, '..'),
       env: defined(env),
@@ -196,7 +178,6 @@ interface Reply {
   readonly body: Record<string, unknown>;
 }
 
-/** One request to the edge. node:http, so a test can set the Host header a browser would. */
 function call(edge: Edge, path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
@@ -227,7 +208,6 @@ async function bearer(sessionId: string, scopes: string[] = []): Promise<string>
   return `Bearer ${token}`;
 }
 
-/** Identity's tRPC refusal, as its formatter puts it on the wire. */
 const identityRefusal = (status: number, intafacedCode: string) => ({
   error: { message: 'refused', code: -32001, data: { code: 'UNAUTHORIZED', httpStatus: status, intafacedCode } },
 });
@@ -335,7 +315,6 @@ describe('index.ts: a session is checked live with identity, under the ownership
       rejected: null,
     });
     expect(verifyServiceHeaders(read!.headers, INTERNAL, { rawBody, mode: 'require' }).rejected).not.toBeNull();
-    // The edge holds its own S2S key and signs its identity calls with it.
     expect(read!.headers[S2S_KID_HEADER]).toBe('svc-edge.boot');
   });
 });
@@ -583,7 +562,6 @@ describe('index.ts: the retired ramp widget', () => {
 
 describe('index.ts: the edge never holds the internal service secret', () => {
   it('sends INTERNAL_SERVICE_SECRET in no request to any upstream, whatever it was asked to do', () => {
-    // The last test in the file: every other test has sent its traffic (vitest runs a file's tests in order).
     for (const seen of allStandIns().flatMap((s) => s.seen)) {
       expect(JSON.stringify(seen.headers), seen.url).not.toContain(INTERNAL);
       expect(seen.body, seen.url).not.toContain(INTERNAL);

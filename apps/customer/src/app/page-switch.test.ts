@@ -1,7 +1,3 @@
-// A page that can't do anything yet is hidden from the beta until it works, by one switch: its feature row's `status`
-// (intafaced#13217; Mining is the first). Off, the beta's build leaves it out of the top bar, the menus, the phone dock,
-// More, search and in-app links, and its address sends the person to the nearest room the beta shows; on, every one of
-// those brings it back. Every other build shows it either way.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaRoomList, setBetaAccess } from './beta-volt';
 import { betaAddressRedirect, betaHidden, features, type FeatureStatus } from './feature-registry';
@@ -15,7 +11,6 @@ const row = features.find((feature) => feature.id === 'mining')!;
 const setSwitch = (status: FeatureStatus) => void ((row as { status: FeatureStatus }).status = status);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 
-/** Every place a person finds a page: the top bar's doors and rows and the phone's dock, both modes; More; search. */
 function placesShowing(path: string): string[] {
   const menus = (['simple', 'pro'] as const).flatMap((mode) =>
     tabSpecs(mode, true).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)].map((href) => `${mode} menus ${href}`)),
@@ -44,20 +39,17 @@ describe("a page's switch on the beta (#13217)", () => {
         features.filter((feature) => feature.paths.some((p) => p === path || p === '/mining/*')).map((f) => f.id),
         path,
       ).toEqual(['mining']);
-    // The phone dock holds the doors, never Mining itself.
     expect(MOBILE_DOOR_ORDER.join(' ')).not.toMatch(/mining/i);
   });
 
   it('off: the beta leaves Mining out of every menu, More, search and link, and its address goes Home', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    // Mining's rooms are on the beta's own list (an Order 1 step showed them), so only the switch keeps them off.
     for (const path of ['/mining', '/mining/workers', '/mining/status']) expect(betaScreens.rooms, path).toContain(path);
     for (const path of MINING) {
       expect(betaHidden(path), path).toBe(true);
       expect(betaAddressRedirect(path), path).toBe('/home');
     }
     expect(placesShowing('/mining')).toEqual([]);
-    // A room the beta shows keeps its address, and so does a public page, which the beta never hides.
     expect(betaAddressRedirect('/home')).toBeUndefined();
     expect(betaAddressRedirect('/more')).toBeUndefined();
     expect(betaAddressRedirect('/rulebook')).toBeUndefined();

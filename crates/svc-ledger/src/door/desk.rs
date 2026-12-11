@@ -24,7 +24,6 @@ use crate::desk::{
 };
 use crate::errors;
 
-/// `LOOKUP_UNAVAILABLE`.
 const LOOKUP_UNAVAILABLE: &str = "ledger.lookup_unavailable";
 
 fn respond((status, body): (u16, Json)) -> Response {
@@ -34,7 +33,6 @@ fn respond((status, body): (u16, Json)) -> Response {
     }
 }
 
-/// `METADATA_STATUS`: the HTTP status of each account-metadata refusal. Nothing changed in any of them.
 fn metadata_status(code: &str) -> Option<u16> {
     match code {
         ACCOUNT_METADATA_INVALID => Some(400),
@@ -45,13 +43,11 @@ fn metadata_status(code: &str) -> Option<u16> {
     }
 }
 
-/// A string field of the parsed input (the schema has already required it).
 fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or_default()
 }
 
 impl LedgerDoor {
-    /// One desk door, past its guard (and, for a read, its first input check: `input` is what it returned).
     pub(super) fn desk_door(
         &self,
         route: &Route,
@@ -97,7 +93,6 @@ impl LedgerDoor {
         }
     }
 
-    /// `lookup`'s catch.
     fn lookup_failed(&self, operator: &Principal, e: ReadError) -> Response {
         let actor = || vec![("actor", Json::str(operator.user_id.clone()))];
         let e = match e {

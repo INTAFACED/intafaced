@@ -1,9 +1,3 @@
-//! An own agent's co-owners and its share with them (`own/publishing.ts`: `checkCoOwner`, `isGroup`, `coOwners`,
-//! `addCoOwner`, `removeCoOwner`, `sharedWith`; `own/memory.ts`: `share`, `shareCheck`, `setShare`; AG-builder-03,
-//! AG-guardrails-04, J-agents-03 #8, J-agents-09 #6). A co-owner is one active person, by account id; a group, team or
-//! business never is, nor the owner. A share that exposes private context waits for the person's confirmation, and
-//! nothing is stored before it. Nothing here moves value.
-
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 use service_kit::schema::js_trim;
@@ -15,7 +9,6 @@ use super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `GROUP_REFERENCE`: `^(group|team|business|org|organisation|organization):`, any case.
 fn is_group_reference(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     [
@@ -30,7 +23,6 @@ fn is_group_reference(text: &str) -> bool {
     .any(|p| lower.starts_with(p))
 }
 
-/// `checkCoOwner`: a co-owner is one person, named by their account id; a group is refused, and so is the owner.
 pub fn check_co_owner(owner_id: &str, reference: &str) -> Result<String, OwnRefusal> {
     let text = js_trim(reference);
     if is_group_reference(text) {
@@ -46,7 +38,6 @@ pub fn check_co_owner(owner_id: &str, reference: &str) -> Result<String, OwnRefu
     Ok(user_id)
 }
 
-/// `isGroup`: whether an id is a group svc-agents knows, a business or one of its projects (AG-governance-01).
 pub fn is_group(pool: &Pool, id: &str) -> Result<bool, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -62,7 +53,6 @@ pub fn is_group(pool: &Pool, id: &str) -> Result<bool, OwnError> {
     })
 }
 
-/// The co-owner's account as `own.coOwners.add` asks identity for it: one active person, never added on a guess.
 pub fn assert_active_person(
     accounts: Option<&dyn SupportDesk>,
     user_id: &str,
@@ -77,7 +67,6 @@ pub fn assert_active_person(
     Ok(())
 }
 
-/// `coOwners`: oldest first, in `ownAgentCoOwnerSchema`'s order.
 pub fn co_owners(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -102,7 +91,6 @@ pub fn co_owners(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, Ow
     Ok(Json::Array(rows))
 }
 
-/// `addCoOwner`: one person, once; the same person again is the row already held.
 pub fn add_co_owner(
     pool: &Pool,
     owner_id: &str,
@@ -121,7 +109,6 @@ pub fn add_co_owner(
     Ok(())
 }
 
-/// `removeCoOwner`.
 pub fn remove_co_owner(
     pool: &Pool,
     owner_id: &str,
@@ -139,7 +126,6 @@ pub fn remove_co_owner(
     Ok(())
 }
 
-/// `sharedWith`: other people's agents this person co-owns, newest first, read only.
 pub fn shared_with(pool: &Pool, user_id: &str, limit: i64) -> Result<Json, OwnError> {
     let user = user_id.to_lowercase();
     let rows = db::with_client(pool, |c| {
@@ -168,14 +154,12 @@ pub fn shared_with(pool: &Pool, user_id: &str, limit: i64) -> Result<Json, OwnEr
     Ok(Json::Array(rows))
 }
 
-/// What a share would include beyond the agent itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Include {
     pub transcripts: bool,
     pub memory: bool,
 }
 
-/// `share`: the agent's share as `own_agent_data_controls` holds it, its defaults while no row is kept.
 pub fn share(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -193,7 +177,6 @@ pub fn share(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, OwnErr
             r.try_get::<_, bool>(1)?,
             r.try_get::<_, Option<i64>>(2)?,
         ),
-        // `DEFAULT_CONTROLS`.
         None => (false, false, None),
     };
     Ok(Json::obj([
@@ -207,7 +190,6 @@ pub fn share(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, OwnErr
     ]))
 }
 
-/// `shareCheck`: what a share would make visible to the agent's co-owners, and how many co-owners it has.
 pub fn share_check(
     pool: &Pool,
     agent_id: &str,
@@ -233,7 +215,6 @@ pub fn share_check(
     Ok((exposes, co_owners))
 }
 
-/// `{ exposes, coOwners }`, as `own.share.check` answers.
 pub fn share_check_json(exposes: &[&str], co_owners: i64) -> Json {
     Json::obj([
         (
@@ -244,9 +225,6 @@ pub fn share_check_json(exposes: &[&str], co_owners: i64) -> Json {
     ])
 }
 
-/// `setShare`: shares the agent with its co-owners. A share that exposes private context refuses
-/// `agents.privacy.confirm_required` until the person confirms the check; an agent with no co-owner has no one to share
-/// with (`agents.share.no_co_owners`). Nothing is stored on a refusal.
 pub fn set_share(
     pool: &Pool,
     owner_id: &str,
@@ -282,7 +260,6 @@ mod tests {
     const USER: &str = "a1111111-1111-4111-8111-111111111111";
     const OTHER: &str = "b2222222-2222-4222-8222-222222222222";
 
-    /// `publishing.test.ts`: "a co-owner is one person: a group, team or business is refused, and so is the owner".
     #[test]
     fn a_co_owner_is_one_person_never_a_group_nor_the_owner() {
         let code = |r: &str| check_co_owner(USER, r).err().map(|e| e.code);

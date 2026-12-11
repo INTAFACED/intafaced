@@ -7,17 +7,14 @@ const KID = '22222222-2222-4222-8222-222222222222';
 const KID2 = '44444444-4444-4444-8444-444444444444';
 
 describe('the per-user budget every key of one account shares (J-cex-spot-15 #7)', () => {
-  // TEST values: each key bursts 5; the account's keys together burst 7, refilling one token a second.
   const SHARED = { tier: 'base', burst: 5, refillPerMinute: 60, user: { burst: 7, refillPerMinute: 60 } } as const;
 
   it('two keys of one account spend one budget: past it the call is refused user, with the wait the budget needs', () => {
     const buckets = new KeyBuckets();
     for (let i = 0; i < 5; i += 1) expect(buckets.take(KID, USER, SHARED, 1, 0).ok).toBe(true);
-    // The second key's own bucket is full, but only two of the account's seven tokens are left.
     expect(buckets.take(KID2, USER, SHARED, 1, 0)).toMatchObject({ ok: true, remaining: 1 });
     expect(buckets.take(KID2, USER, SHARED, 1, 0)).toMatchObject({ ok: true, remaining: 0 });
     expect(buckets.take(KID2, USER, SHARED, 1, 0)).toEqual({ ok: false, reason: 'user', retryAfterSeconds: 1, cost: 1, burst: 5 });
-    // A refused call spends nothing: a second later one token is back in the budget, and the call passes.
     expect(buckets.take(KID2, USER, SHARED, 1, 1_000)).toMatchObject({ ok: true });
     expect(buckets.usage(KID2, USER, 1_000)).toMatchObject({ used: 3, refused: 1 });
   });

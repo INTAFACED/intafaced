@@ -24,14 +24,6 @@ import { totp } from './totp.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
 
-/**
- * On an account that already has a second factor, adding or removing a passkey or enrolling
- * TOTP requires a fresh action-bound step-up (passkey_add, passkey_remove, totp_add — never
- * just `mfa: true` on the session) and refuses with `identity.security_locked` while a
- * security lock holds, leaving `webauthn_creds` and `totp_secret` unchanged.
- * First-factor enrolment on an account with no second factor stays allowed when unlocked.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -222,7 +214,6 @@ if (!available) {
     const { userId, credentialId } = await accountWithPasskey();
     const { id, enroll, unenroll } = callersFor(await sessionCtx(userId, true));
 
-    // Prepare valid ceremonies directly so we prove the write doors themselves refuse too.
     const webauthnOpts = await auth.startWebauthnRegistration(userId, VERIFIED_FACTOR);
     const webauthnResp = softAuthenticator().registrationResponse(webauthnOpts.challenge);
     const totpStarted = await auth.startTotpEnrolment(userId, VERIFIED_FACTOR);
@@ -246,7 +237,6 @@ if (!available) {
     const c = await sessionCtx(userId, true);
     const { id, unenroll } = callersFor(c);
 
-    // Mint a passkey_add approval and try to spend it on totp.confirm or webauthn.remove.
     const reqId = randomUUID();
     const addApproval = await mintWithPasskey(c, key, 'identity.step_up.passkey_add', 'account.passkey.add', reqId, {
       label: '',
@@ -265,7 +255,6 @@ if (!available) {
       precondition('identity.step_up_target'),
     );
 
-    // Mint a passkey_remove approval bound to another credentialId and try to remove the victim's passkey.
     const rmReq = randomUUID();
     const wrongCredApproval = await mintWithPasskey(c, key, 'identity.step_up.passkey_remove', 'account.passkey.remove', 'other-cred', {
       credentialId: 'other-cred',
@@ -286,7 +275,6 @@ if (!available) {
     const c = await sessionCtx(userId, true);
     const { id, enroll, unenroll } = callersFor(c);
 
-    // Mint valid approvals and ceremonies BEFORE turning the lock on.
     const addReq = randomUUID();
     const addApproval = await mintWithPasskey(c, key, 'identity.step_up.passkey_add', 'account.passkey.add', addReq, {
       label: '',
@@ -308,7 +296,6 @@ if (!available) {
 
     await securityLock.lock(userId, { kind: 'self', userId });
 
-    // Refused with identity.security_locked both without and with valid step-ups.
     await expect(id.webauthn.registerOptions({ label: '', clientRequestId: addReq, stepUpApprovalId: addApproval })).rejects.toMatchObject(
       precondition('identity.security_locked'),
     );
@@ -347,7 +334,6 @@ if (!available) {
     const c = await sessionCtx(userId, false);
     const { id, enroll, unenroll } = callersFor(c);
 
-    // 1. Add second passkey via webauthn.registerOptions + registerVerify (passkey_add).
     const secondKey = softAuthenticator();
     const addReq1 = randomUUID();
     const addApproval1 = await mintWithPasskey(c, firstKey, 'identity.step_up.passkey_add', 'account.passkey.add', addReq1, {
@@ -362,12 +348,10 @@ if (!available) {
       stepUpApprovalId: addApproval1,
     });
     expect(reg1.credentialId).toBe(secondKey.credentialId);
-    // Replaying the spent approval is refused.
     await expect(
       id.webauthn.registerOptions({ label: '', clientRequestId: addReq1, stepUpApprovalId: addApproval1 }),
     ).rejects.toMatchObject(precondition('identity.step_up_used'));
 
-    // 2. Add third passkey via beginEnrollPasskey + enrollPasskey (passkey_add with label).
     const thirdKey = softAuthenticator();
     const addReq2 = randomUUID();
     const addApproval2 = await mintWithPasskey(c, firstKey, 'identity.step_up.passkey_add', 'account.passkey.add', addReq2, {
@@ -383,7 +367,6 @@ if (!available) {
     });
     expect(reg2.credentialId).toBe(thirdKey.credentialId);
 
-    // 3. Add TOTP via totp.enrol + totp.confirm (totp_add).
     const totpReq = randomUUID();
     const totpApproval = await mintWithPasskey(c, firstKey, 'identity.step_up.totp_add', 'account.totp.add', totpReq, {
       clientRequestId: totpReq,
@@ -398,7 +381,6 @@ if (!available) {
       }),
     ).resolves.toEqual({ ok: true });
 
-    // 4. Remove second passkey via webauthn.remove (passkey_remove).
     const rmReq1 = randomUUID();
     const rmApproval1 = await mintWithPasskey(
       c,
@@ -415,7 +397,6 @@ if (!available) {
       id.webauthn.remove({ credentialId: secondKey.credentialId, clientRequestId: rmReq1, stepUpApprovalId: rmApproval1 }),
     ).resolves.toEqual({ removed: true });
 
-    // 5. Remove third passkey via unenrollPasskey (passkey_remove).
     const rmReq2 = randomUUID();
     const rmApproval2 = await mintWithPasskey(
       c,
@@ -451,7 +432,6 @@ if (!available) {
     });
     expect(await stateOf(b.userId)).toEqual({ totp: false, credIds: [key.credentialId] });
 
-    // Security lock refuses even first-factor enrolment.
     const locked = await register();
     await securityLock.lock(locked.userId, { kind: 'self', userId: locked.userId });
     const lCallers = callersFor(await sessionCtx(locked.userId, false));

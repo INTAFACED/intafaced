@@ -81,7 +81,6 @@ describe('Postgres dispute cases survive a new store', () => {
     return new PayService(sql, payLedgerOver(ledger), new RailRegistry([adapter]), { disputeCases: store });
   }
 
-  /** The row is inserted captured. Production capture would have credited clearing; these cases do too. */
   async function seedClearing(ledger: MemoryLedger, amount = '10') {
     await ledger.post({
       idempotencyKey: `test.clearing:${nid()}`,

@@ -1,12 +1,3 @@
-//! `POST /internal/agents/usage-payment` past the door's checks (`agents/usage-payment.ts`, J-agents-01): how a person
-//! pays for agent usage, and one payment of a sealed window, carried out by the partner that holds their money.
-//!
-//! A business's usage is paid by its first administrator. Only a partner-held payer can pay; anyone else answers
-//! `not_partner_held`. A payment is one partner move into INTAFACED's own account at the partner under
-//! `agents.usage-payment:<chargeKey>`, so the same charge is paid once; one already made is answered as made, even
-//! while the freeze is on. A partner refusal answers its reason; any answer that cannot be given is a 503, never a
-//! payment made or refused.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -19,15 +10,12 @@ use super::{AccountRef, MoveRequest, money_held_by};
 use crate::db::{Store, StoreError, with_client};
 use crate::errors::Refusal;
 
-/// INTAFACED's own account at the partner (`PARTNER_INTAFACED_OWNER`).
 pub const INTAFACED_OWNER: &str = "partner:intafaced";
 
-/// `usagePaymentKey`.
 pub fn key(charge_key: &str) -> String {
     format!("agents.usage-payment:{charge_key}")
 }
 
-/// `firstAdministrator`: the business's first admin by when they joined, when it is active.
 fn first_administrator(store: &Store, business_id: &str) -> Result<Option<String>, StoreError> {
     let pool = store.pool()?;
     with_client(pool, |c| {
@@ -46,7 +34,6 @@ fn first_administrator(store: &Store, business_id: &str) -> Result<Option<String
     })
 }
 
-/// `decimal` of the contract: `^\d{1,30}(\.\d{1,18})?$`.
 fn decimal_ok(text: &str) -> bool {
     let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
@@ -67,7 +54,6 @@ fn reason_of(r: &Refusal) -> Option<&'static str> {
     })
 }
 
-/// The payer: the member, or the business's first administrator.
 fn payer(store: &Store, body: &Value) -> Result<Option<String>, String> {
     match body.get("businessId").as_str() {
         None => Ok(body.get("userId").as_str().map(str::to_owned)),
@@ -138,8 +124,6 @@ fn collect(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Result<Json
         payees: None,
     };
     let paid = match bank.move_by_key(&key) {
-        // A payment already made under this key is answered as made, even while the freeze is on: nothing moves
-        // again, so neither the freeze nor the stop is asked. Other terms under the same key are no payment to answer.
         Some(prior) => {
             if prior.from != req.from || prior.to != req.to || prior.amount != req.amount {
                 return Err(format!("{key} was paid on other terms"));
@@ -171,7 +155,6 @@ fn collect(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Result<Json
     }
 }
 
-/// The door's answer once the caller and the body passed: the read or the payment, or 503.
 pub fn answer(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Response {
     let out = if body.get("action").as_str() == Some("read") {
         read(w, store, body, now)

@@ -7,13 +7,6 @@ import { MemoryCheckBook, VerificationChecks, type VerificationOwners } from './
 import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 
-/**
- * J-support-public-20 #2 through the router, as the desk and the customer call it: `customerBalance` and `readDisclosure`
- * refuse by their code until the customer's own grant is live, whatever checks are matched; under the grant they answer
- * from the read's owner for the request's own customer, and each answered read is listed to the customer. The reads take
- * no customer id and are the desk's alone; the grant and the list are the customer's alone.
- */
-
 const authConfig = {
   secret: 'a-support-verification-checks-test-secret-long',
   issuer: 'intafaced',
@@ -82,7 +75,6 @@ describe("the desk's reads behind the customer's grant, through the router", () 
     for (const kind of ['balance', 'fills', 'destination'] as const)
       expect(await refusal(agent.readDisclosure({ ticketId, kind }))).toBe(NO_GRANT);
     expect(asked).toEqual([]);
-    // Nothing was read, so nothing is listed to the customer; each refused ask is on the desk's own audit.
     expect(await customer.readAccess({ ticketId })).toEqual({ ticketId, grant: null, reads: [] });
     expect(checkBook.trail.map((row) => [row.action, row.outcome, row.operator])).toEqual(
       Array.from({ length: 4 }, () => ['disclosure', 'support.read_grant_required', AGENT]),
@@ -143,9 +135,7 @@ describe("the desk's reads behind the customer's grant, through the router", () 
       grantExpiresAt: grant.expiresAt,
       withdrawals: [DESTINATION],
     });
-    // The owner is asked for the request's own customer and its linked withdrawals, never for anyone the agent names.
     expect(asked).toEqual([{ balance: CUSTOMER }, { destinations: { userId: CUSTOMER, withdrawalIds: [W1] } }]);
-    // Fills have no owner door: refused naming the owner, and not listed.
     expect(await refusal(agent.readDisclosure({ ticketId, kind: 'fills' }))).toBe(
       'PRECONDITION_FAILED support.disclosure_unwired svc-trade',
     );
@@ -203,7 +193,6 @@ describe("the desk's reads behind the customer's grant, through the router", () 
     expect(await refusal(unwired.agent.customerBalance({ ticketId: unwired.ticketId }))).toBe(
       'PRECONDITION_FAILED support.disclosure_unwired svc-trade',
     );
-    // An owner that answers for a withdrawal the request does not link is no answer.
     const stray = await desk({ readOwners: { destinations: async () => [{ ...DESTINATION, withdrawalId: SESSION }] } });
     await stray.customer.grantRead({ ticketId: stray.ticketId, seconds: 60 });
     expect(await refusal(stray.agent.readDisclosure({ ticketId: stray.ticketId, kind: 'destination' }))).toBe(
@@ -220,7 +209,6 @@ describe("the desk's reads behind the customer's grant, through the router", () 
 
   it("the grant and the list are the customer's alone, on their own request, for a length within the bounds", async () => {
     const { agent, customer, stranger, ticketId, grantBook } = await desk();
-    // The desk cannot grant itself a read, and neither can another customer.
     expect(await refusal(agent.grantRead({ ticketId, seconds: 60 }))).toMatch(/^NOT_FOUND/);
     expect(await refusal(stranger.grantRead({ ticketId, seconds: 60 }))).toMatch(/^NOT_FOUND/);
     expect(await refusal(stranger.readAccess({ ticketId }))).toMatch(/^NOT_FOUND/);

@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * How many findings of one lint rule are left, and where: the copies a ratcheted rule still holds on this checkout.
- *
- * Usage: node tooling/lint/count-rule.mjs <rule> [path…] [--json]
- *   <rule>  as the ratchet names it, `garden/no-call-by-name`
- *   path    what to lint (default: the whole checkout, as the root config ignores)
- * Prints the total on the first line, then one `<count> <file>` line per file over zero, most first. With --json, one
- * object: { rule, total, files: { <file>: <count> } }. Exits 1 when oxlint gives no answer, never on a count.
- * A test imports countRule (a rule's findings over real paths) or countPlanted (over files written to a scratch folder,
- * linted with the root config): count-rule.d.mts types them for TypeScript tests. With `{ strict: true }` a guard of a
- * money test cannot be silenced from inside the product: each `oxlint-disable…` / `eslint-disable…` that names the rule, or
- * names none, counts as a finding of it where it stands (as the lint ratchet counts it), nested configs are not read, and
- * `checked` lists the lintable files the paths hold, so the test can show the files it guards were judged.
- */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,7 +8,6 @@ import { CONFIG, LINTABLE, TEST_FILE, ruleOf, suppressionsOf } from '../ci/lint-
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 
-/** oxlint's JSON diagnostics to { total, files } for one rule. */
 export function countOf(diagnostics, rule) {
   const files = {};
   for (const d of diagnostics) {
@@ -34,7 +19,6 @@ export function countOf(diagnostics, rule) {
   return { total: Object.values(files).reduce((a, b) => a + b, 0), files: sorted };
 }
 
-/** oxlint's JSON diagnostics for these paths, linted from `cwd` with `config`; throws when oxlint gives no JSON. */
 function diagnosticsOf(paths, cwd = ROOT, config = CONFIG, strict = false) {
   const run = spawnSync(
     join(ROOT, 'node_modules', '.bin', 'oxlint'),
@@ -52,11 +36,10 @@ function diagnosticsOf(paths, cwd = ROOT, config = CONFIG, strict = false) {
   }
 }
 
-/** Strict: the files' suppressions of `rule` (or of every rule) added to its count, and the files judged. */
 function withSuppressions(counted, rule, texts) {
   const files = { ...counted.files };
   for (const [file, text] of texts) {
-    if (TEST_FILE.test(file)) continue; // the garden rules do not judge tests, so a test's directive silences nothing
+    if (TEST_FILE.test(file)) continue;
     const n = suppressionsOf(text).filter((x) => x.rule === `suppression/${rule}` || x.rule === 'suppression/(every rule)').length;
     if (n) files[file] = (files[file] ?? 0) + n;
   }
@@ -64,7 +47,6 @@ function withSuppressions(counted, rule, texts) {
   return { total, files, checked: texts.map(([file]) => file).sort() };
 }
 
-/** The tracked lintable files under these paths of this checkout. */
 const trackedFiles = (paths) =>
   spawnSync('git', ['ls-files', '-z', '--', ...(paths.length ? paths : ['.'])], {
     cwd: ROOT,
@@ -74,7 +56,6 @@ const trackedFiles = (paths) =>
     .stdout.split('\0')
     .filter((f) => LINTABLE.test(f));
 
-/** One rule's findings over real paths of this checkout (relative to its root), with the root config. */
 export function countRule(rule, paths, { strict = false } = {}) {
   const counted = countOf(diagnosticsOf(paths, ROOT, CONFIG, strict), rule);
   if (!strict) return counted;
@@ -85,8 +66,6 @@ export function countRule(rule, paths, { strict = false } = {}) {
   );
 }
 
-/** One rule's findings over planted files ({ <path>: <text> }), written to a scratch folder and linted there with the root
- * config, so its overrides apply to the planted paths as they would to the real ones. */
 export function countPlanted(rule, files, { strict = false } = {}) {
   const config = JSON.parse(readFileSync(join(ROOT, CONFIG), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'count-rule-'));

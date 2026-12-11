@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The venue account's collateral (J-derivatives-25 #7): shown only once opened, each row and the buying power exactly as
-// the venue reports them; a venue that publishes no collateral list is named, never filled in.
-
 const VENUE = { id: undefined, name: 'TEST venue simulator' };
 const summary = (collateral: unknown, buyingPower?: string) => ({
   venueId: 'test-venue',

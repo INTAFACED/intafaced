@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The venue's own risk figures on the venue futures desk (J-derivatives-02): its margin tiers, what it takes as margin
-// with each haircut, and the buying power that leaves. English source only.
 export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Tiers title': 'Margin tiers on {venue}',
   'Tiers table': 'Margin tiers {symbol}',
@@ -30,7 +28,6 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Exits not rested':
     '{venue} rests no take profit or stop loss on {symbol}: it judges no trigger order there. Clear them to open without one. Nothing was sent.',
   'Room left': 'Room left under the cap: {room} {base}, as the venue reports it.',
-  // J-derivatives-02 #5, #6, #8: price band, price correction, order cap & split, slippage cap, tier crossing.
   'Price band': 'Price band',
   'Price band range': '{low} to {high} {quote} (±{width}%)',
   'Price band not published': 'not published by {venue}',

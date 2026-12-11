@@ -25,7 +25,6 @@ import { usePreferences } from '../../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** The bank's own refusals for this read, in plain words; any other code takes the shared refusal words. */
 export const VALUE_REFUSAL: Record<
   string,
   'Pnl range refused' | 'Pnl range too long' | 'Pnl prices unavailable' | 'Value history too large' | 'Value history unavailable'
@@ -98,11 +97,6 @@ function ValueMissing({ data, copy }: { data: BankValueOverTime; copy: Copy }) {
   );
 }
 
-/**
- * Where the change in value came from (J-portfolio-05 #6): the start, plus deposits, less withdrawals and fees, plus
- * other money in and out, plus the market move, is the end. The bank works the market move out as the remainder, so the
- * lines always add up; when any part has no price, none is shown as a figure.
- */
 function BridgeCard({ result, hidden, copy }: { result: ValueRead; hidden: boolean; copy: Copy }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
@@ -161,15 +155,8 @@ function BridgeCard({ result, hidden, copy }: { result: ValueRead; hidden: boole
   );
 }
 
-/** What the read gave: the answer, or the one note both cards show in its place. */
 type ValueRead = { status: 'ready'; data: BankValueOverTime } | { status: 'other'; note: ReactNode };
 
-/**
- * What the customer's money (main account and Spaces) was worth over the range in the link, and the bridge between its
- * ends. Read from the bank alone, so it shows whether or not the lot book has trades or can be read; `picker` when the
- * profit and loss cards (which carry the range switch) are not on the page. `first`: the book's first trade, where
- * "All" starts, or null when there is none to read.
- */
 export function ValueOverTimeCards({
   search,
   first,
@@ -189,8 +176,6 @@ export function ValueOverTimeCards({
   const askKey = rangeKey(parsed);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- kept by the range alone: `view=` or `by=` keeps the same read
   const ask = useMemo(() => parsed, [askKey]);
-  // Read the clock only when the range changes, so a preset's start stays put while the page is open, also when the lot
-  // book (`first`) or the zone lands after the first read.
   const now = useMemo(() => Date.now(), [ask]);
   const range = useMemo(() => resolveRange(ask, now, offset, first), [ask, now, offset, first]);
   const result = useValueOverTime(range);

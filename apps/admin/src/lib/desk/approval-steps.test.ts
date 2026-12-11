@@ -89,7 +89,6 @@ describe('parseStepBody', () => {
     expect(parseStepBody({ ...exec, stepUpCode: '123456' })).toMatchObject({ ok: true, body: { stepUpCode: '123456' } });
     for (const bad of ['12345', '1234567', 'abcdef', 123456]) expect(parseStepBody({ ...exec, stepUpCode: bad }).ok).toBe(false);
     expect(parseStepBody({ step: 'approve', request: role, confirm: phrase, approvalId: 'appr_1', stepUpCode: '123456' }).ok).toBe(false);
-    // No other executor ever receives the code.
     expect(
       parseStepBody({
         step: 'execute',
@@ -161,9 +160,6 @@ describe('propose', () => {
       vi.useRealTimers();
     }
   });
-  // A propose whose answer is lost may still have been stored (J-ops-console-07 #8 on run 44298046743: identity's answer
-  // took longer than the console's 8 s, so the desk showed "not known" and no packet). The console reads the founder's own
-  // approvals back and makes the packet for the stored row; it never proposes a second time.
   describe('when the answer to a propose is lost', () => {
     const lost = () => {
       throw new Error('The operation was aborted due to timeout');
@@ -235,8 +231,6 @@ describe('propose', () => {
       expect(!reply.ok && reply.refusal.changed).toBe('no');
     });
   });
-  // The edge's own retryable 503 when identity answers its authority read late: nothing was forwarded, so it is no "outcome
-  // not known", and one more ask after its `retry-after` usually gets the packet.
   const edgeAuthorityRefusal = () =>
     Response.json(
       { error: 'Identity could not confirm who is calling.', code: 'edge.authority_unavailable' },
@@ -263,7 +257,6 @@ describe('propose', () => {
       const pending = runStep(ctx, body({}), neverExecute);
       await vi.advanceTimersByTimeAsync(10_000);
       const reply = await pending;
-      // Only the founder's own list is read back after it; the propose itself is never sent twice.
       expect(fn.mock.calls.filter(([url]) => String(url).includes('actionApproval.propose'))).toHaveLength(1);
       expect(!reply.ok && reply.refusal.changed).toBe('unknown');
     } finally {

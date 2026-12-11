@@ -22,12 +22,6 @@ const APPEAL_REFUSALS = new Set([
   'identity.appeal_request_conflict',
 ]);
 
-/**
- * /appeal : a staff-frozen person's appeal (I-account-lifecycle-12, J-identity-11 #5), on the flow template. They cannot
- * sign in, so the form takes the sign-in name and the password or a passkey, which identity checks exactly as sign-in does (a wrong one is
- * the sign-in refusal), and files an appeal of the freeze. Nothing here signs in or lifts anything; staff decide and the
- * person is mailed the decision. The password is never kept by the page after it is sent. A refusal is the template's.
- */
 export function AppealSignedOut() {
   const { t } = appealSignedOutCopy.useCopy();
   const { api } = useSession();
@@ -35,7 +29,6 @@ export function AppealSignedOut() {
   const [missing, setMissing] = useState(false);
   const [done, setDone] = useState<Appeal | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
-  // One key per appeal being written: a retry after a lost answer is the same appeal.
   const requestKey = useRef<string>(crypto.randomUUID());
   const mounted = useMounted();
   const formRef = useRef<HTMLFormElement | null>(null);

@@ -28,7 +28,6 @@ const payloadHashOf = (request: ContactSetRequest) =>
     reason: request.reason,
   });
 
-/** Step 1 of dual control: ask svc-identity for a second founder's approval bound to this exact contact change. */
 export function proposeContactApproval(ctx: FounderCallContext, request: ContactSetRequest) {
   return founderRecordCall(ctx, IDENTITY_ACTION_APPROVAL_PROPOSE, {
     actionType: SUPPORT_CONTACT_SET_ACTION,
@@ -40,7 +39,6 @@ export function proposeContactApproval(ctx: FounderCallContext, request: Contact
   });
 }
 
-/** Step 2 of dual control: a second founder approves this exact contact change by its payload hash. */
 export function approveContactApproval(ctx: FounderCallContext, request: ContactSetRequest, approvalId: string) {
   return founderRecordCall(ctx, IDENTITY_ACTION_APPROVAL_APPROVE, {
     approvalId,
@@ -48,7 +46,6 @@ export function approveContactApproval(ctx: FounderCallContext, request: Contact
   });
 }
 
-/** Set as the signed-in founder: svc-support takes the actor from the verified session and requires a lead plus second-person approval. */
 export function setContact(ctx: FounderCallContext, request: ContactSetRequest): Promise<FounderCallResult<ContactChannels>> {
   return founderRecordCall(ctx, SUPPORT_DESK_SET_CONTACT_CHANNELS, {
     ...request.changes,

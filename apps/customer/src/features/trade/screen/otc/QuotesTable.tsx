@@ -39,7 +39,6 @@ const SORTING: readonly { id: string; value: (row: Row) => string | null; sortTy
   },
 ];
 
-/** "TEST-quote-…0001": enough to tell quotes apart in a row; the full id is in the detail. */
 const shortId = (id: string) => (id.length <= 14 ? id : `${id.slice(0, 6)}…${id.slice(-6)}`);
 
 export function QuotesTable({
@@ -57,7 +56,6 @@ export function QuotesTable({
   entries: Readonly<Record<string, QuoteEntry>>;
   selected: string | null;
   now: number;
-  /** Id of the quote a request on this device is still unconfirmed for, if any. */
   pendingId: string | null;
   onSelect: (id: string) => void;
   onOpenById: (id: string) => Promise<{ ok: true } | { ok: false; words: Words }>;
@@ -173,7 +171,6 @@ export function QuotesTable({
         empty={<p className="lt-note p-3">{t('No quotes')}</p>}
       />
       <p className="lt-hint">{t('Quotes table note')}</p>
-      {/* The list above is the way in; a quote that isn't listed opens by its reference. */}
       <form
         className="lt-field-row"
         onSubmit={(event) => {

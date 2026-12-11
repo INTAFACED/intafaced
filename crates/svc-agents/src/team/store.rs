@@ -1,10 +1,3 @@
-//! A business team's agent roles, pool and project limits (`team/store.ts`, `TeamStore`).
-//!
-//! Who is a member is read from svc-bank, for the business the person names, at every call and never stored, so a
-//! grant, allocation or project limit of a person who left stops applying at the next read: their rows stay in the
-//! tables but no view or check reads them. Nothing here is a balance and no value moves: a pool is a limit on what
-//! members' runs may spend.
-
 use postgres::{GenericClient, IsolationLevel};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -16,7 +9,6 @@ use super::membership::{Member, Membership, TeamMembership};
 use super::{TeamError, TeamFail, TeamTx, team_error};
 use crate::db::{self, StoreError};
 
-/// `AGENTS_TEAM_ROLES`, in their order.
 pub const TEAM_ROLES: [&str; 5] = [
     "creator",
     "runner",
@@ -25,10 +17,8 @@ pub const TEAM_ROLES: [&str; 5] = [
     "spend_reader",
 ];
 
-/// `MANAGERS`: only the business's admins (signing or not) change its team's agent roles and limits.
 pub const MANAGERS: [&str; 2] = ["admin", "non_signing_admin"];
 
-/// `Team`: the business's team as svc-bank answered it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamRead {
     pub business_id: String,
@@ -50,7 +40,6 @@ fn blank(v: Option<&str>) -> bool {
     v.is_none_or(|s| js_trim(s).is_empty())
 }
 
-/// `digestOf`: sha-256 hex of the parts, one per line.
 pub fn digest_of(parts: &[String]) -> String {
     Sha256::digest(parts.join("\n").as_bytes())
         .iter()
@@ -58,17 +47,14 @@ pub fn digest_of(parts: &[String]) -> String {
         .collect()
 }
 
-/// A numeric column read as text, in scaled units.
 pub fn amount_of(text: &str) -> Result<Amount, StoreError> {
     parse_amount(text).map_err(|e| StoreError::new(e, None))
 }
 
-/// `canonical`.
 fn canonical(text: &str) -> Result<String, StoreError> {
     Ok(format_amount(amount_of(text)?))
 }
 
-/// `positiveAmount`: a decimal above zero (or at zero when `zero_ok`), else refused with `code`.
 fn positive_amount(raw: &str, code: &'static str, zero_ok: bool) -> Result<Amount, TeamError> {
     let value = parse_amount(js_trim(raw)).map_err(|_| {
         team_error(
@@ -82,7 +68,6 @@ fn positive_amount(raw: &str, code: &'static str, zero_ok: bool) -> Result<Amoun
     Ok(value)
 }
 
-/// `stale`.
 pub fn stale() -> TeamError {
     team_error(
         "agents.team_change_stale",
@@ -90,7 +75,6 @@ pub fn stale() -> TeamError {
     )
 }
 
-/// `lockBusiness`: one team change (or team hold) at a time per business.
 pub fn lock_business(tx: &mut impl GenericClient, business_id: &str) -> Result<(), StoreError> {
     tx.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))",
@@ -99,8 +83,6 @@ pub fn lock_business(tx: &mut impl GenericClient, business_id: &str) -> Result<(
     Ok(())
 }
 
-/// `readTeam`: the business's team, read from svc-bank; not on it or no such business, and a closed business, refuse
-/// by name.
 pub fn read_team(
     membership: &dyn TeamMembership,
     user_id: &str,
@@ -127,7 +109,6 @@ pub fn read_team(
     }
 }
 
-/// `TeamStore.assertMember`.
 pub fn assert_member(team: &TeamRead, member_user_id: &str) -> Result<(), TeamError> {
     if team.members.iter().any(|m| m.user_id == member_user_id) {
         Ok(())
@@ -139,7 +120,6 @@ pub fn assert_member(team: &TeamRead, member_user_id: &str) -> Result<(), TeamEr
     }
 }
 
-/// `effectiveRoles`: the team roles a member holds now, allowed and not denied (deny wins), in `TEAM_ROLES` order.
 pub fn effective_roles(
     pool: &Pool,
     business_id: &str,
@@ -162,7 +142,6 @@ pub fn effective_roles(
         .collect())
 }
 
-/// `requireRole`: refused `agents.team_role_required` unless the member holds `role` now.
 pub fn require_role(
     pool: &Pool,
     team: &TeamRead,
@@ -180,15 +159,12 @@ pub fn require_role(
     Ok(())
 }
 
-/// `TeamStore`.
 pub struct TeamStore<'a> {
     pub pool: &'a Pool,
     pub membership: &'a dyn TeamMembership,
-    /// `AGENTS_FEE_ASSET_ID`; blank is unset.
     pub fee_asset_id: Option<&'a str>,
 }
 
-/// `setGrant`'s input.
 pub struct GrantInput<'a> {
     pub actor_user_id: &'a str,
     pub business_id: &'a str,
@@ -199,7 +175,6 @@ pub struct GrantInput<'a> {
     pub revision: i64,
 }
 
-/// `setPool`'s input; an allocation's amount is absent or null when unset.
 pub struct PoolInput<'a> {
     pub actor_user_id: &'a str,
     pub business_id: &'a str,
@@ -208,7 +183,6 @@ pub struct PoolInput<'a> {
     pub revision: i64,
 }
 
-/// `createProject`'s input.
 pub struct ProjectInput<'a> {
     pub actor_user_id: &'a str,
     pub business_id: &'a str,
@@ -254,7 +228,6 @@ fn strings(ids: &[String]) -> Json {
 }
 
 impl TeamStore<'_> {
-    /// `team`: the business's team as the asking person may see it.
     pub fn team(&self, user_id: &str, business_id: &str) -> Result<TeamRead, TeamError> {
         read_team(self.membership, user_id, business_id)
     }
@@ -280,7 +253,6 @@ impl TeamStore<'_> {
         Ok(js_trim(self.fee_asset_id.unwrap_or_default()).to_owned())
     }
 
-    /// `view`.
     pub fn view(&self, user_id: &str, business_id: &str) -> Result<Json, TeamFail> {
         let team = self.team(user_id, business_id)?;
         let ids = strings(&team.ids()).compact();
@@ -459,9 +431,6 @@ impl TeamStore<'_> {
         ]))
     }
 
-    /// `setGrant`: one member's allow and deny for one role, as change `revision` of that grant
-    /// (`agents:role:<business>:<member>:<role>:<revision>`). The same change again is a replay; any other change with
-    /// a used or skipped number refuses stale.
     pub fn set_grant(&self, input: &GrantInput<'_>) -> Result<Json, TeamFail> {
         let Some(role) = TEAM_ROLES.into_iter().find(|r| *r == input.role) else {
             return Err(team_error(
@@ -540,9 +509,6 @@ impl TeamStore<'_> {
         ]))
     }
 
-    /// `setPool`: the business pool's limit and every member's allocation, as change `revision`
-    /// (`agents:pool:<business>:<n>`). A blank limit refuses; a blank allocation refuses naming each member left blank,
-    /// and nothing is saved. The allocations together never pass the limit.
     pub fn set_pool(&self, input: &PoolInput<'_>) -> Result<Json, TeamFail> {
         let team = self.manager(input.actor_user_id, input.business_id)?;
         let asset_id = self.fee_asset()?;
@@ -688,8 +654,6 @@ impl TeamStore<'_> {
         ]))
     }
 
-    /// `createProject`: the business's project number `seq` (`agents:project:<business>:<seq>`) with a limit for the
-    /// members named.
     pub fn create_project(&self, input: &ProjectInput<'_>) -> Result<Json, TeamFail> {
         let team = self.manager(input.actor_user_id, input.business_id)?;
         let asset_id = self.fee_asset()?;
@@ -709,7 +673,6 @@ impl TeamStore<'_> {
             "agents.project_limit_invalid",
             false,
         )?;
-        // `[...new Set(ids)].sort()`: JavaScript sorts by UTF-16 code units.
         let mut members: Vec<String> = Vec::new();
         for m in &input.member_user_ids {
             if !members.iter().any(|x| x == m) {

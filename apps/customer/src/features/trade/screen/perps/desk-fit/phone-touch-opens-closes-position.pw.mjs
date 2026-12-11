@@ -5,18 +5,10 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 useDemoNode();
 test.use({ hasTouch: true });
 
-// Issue 13316: a phone trader opens a position and closes one by touch alone. At 390x844 with touch on, Long opens the
-// ticket, a size is typed, the order is reviewed and confirmed, and exactly one order goes out with the market, side and
-// size shown; from the position's card, Close is reviewed and confirmed, and exactly one reduce-only order goes out. Every
-// control is found by its name, tapped (no forced press), and is the one thing drawn at its centre when tapped.
-// TEST: the demo world records no preview, prepare or submit, so the door's answers here are TEST stand-ins in the
-// door's own shapes; the order each one carries is what the page sent.
 const VENUE = 'test-venue';
 const AT = new Date(DEMO_NOW).toISOString();
-/** The network the venue's signatures name: the demo world's, which the TEST wallet is on. */
 const CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.chainId;
 
-/** The door's writes, answered: a preview the ticket can review, a prepared action the wallet signs, an accepted submit. */
 async function answerDoor(page, sent) {
   const prepared = new Map();
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
@@ -86,7 +78,6 @@ async function answerDoor(page, sent) {
   });
 }
 
-/** Taps `control` once it is whole in the window and the one thing drawn at its centre: no force, nothing over it. */
 async function tapWhole(control, name) {
   await control.scrollIntoViewIfNeeded();
   await expect(control, `${name} in the window`).toBeInViewport({ ratio: 1 });
@@ -99,7 +90,6 @@ async function tapWhole(control, name) {
   await control.tap();
 }
 
-/** The wallet's plain-words sheet before it signs, passed by touch. */
 async function continueInWallet(page) {
   const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
   await expect(sheet).toBeVisible();
@@ -113,7 +103,6 @@ test('desk at 390x844 with touch: Long opens the ticket and sends one order, and
   await openDesk(page, 390, 844, () => answerDoor(page, sent));
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)).toBe(true);
 
-  // Open: Long on the chart brings up the ticket in the Order part.
   await tapWhole(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Chart', exact: true }), 'Chart');
   await tapWhole(page.getByTestId('perps-chart-long'), 'Long');
   const ticket = page.locator('.pd-phone-part:not([hidden]) [data-testid="perps-ticket"]');
@@ -142,12 +131,10 @@ test('desk at 390x844 with touch: Long opens the ticket and sends one order, and
     reduceOnly: false,
   });
 
-  // The venue's answer is told on the review, which the trader then leaves by its Back key.
   await expect(review.getByText('The venue accepted it.')).toBeVisible();
   await tapWhole(review.getByRole('button', { name: 'Back', exact: true }), 'Back');
   await expect(review).toHaveCount(0);
 
-  // Close: from the BTC-PERP position's card, Close is reviewed, confirmed and sent once, reduce-only.
   await tapWhole(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }), 'Positions');
   const card = page.getByTestId('perps-blotter').locator('tr[data-symbol="BTC-PERP"]');
   const close = card.locator('[data-testid="venue-close"]');
@@ -160,7 +147,6 @@ test('desk at 390x844 with touch: Long opens the ticket and sends one order, and
   await continueInWallet(page);
   await expect.poll(() => sent.orders.length).toBe(2);
   expect(sent.orders[1]).toMatchObject({ kind: 'place_order', symbol: 'BTC-PERP', side: closeSide, amount: closeSize, reduceOnly: true });
-  // The card tells the venue's answer, and by then one order went each way: nothing was sent twice.
   await expect(close.getByTestId('venue-close-outcome')).toBeVisible();
   expect(sent.orders).toHaveLength(2);
   expect(sent.previews).toHaveLength(2);

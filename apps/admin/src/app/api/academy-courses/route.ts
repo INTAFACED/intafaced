@@ -20,21 +20,6 @@ import {
   updateCourse,
 } from '@/lib/academy/courses-server';
 
-/**
- * The Academy course desk (AC-course-structure-01).
- *
- *   GET                       the courses, newest first, with the count in each state
- *   GET ?courseId=<uuid>      one course with its history
- *   POST { op: 'create', slug, title, summary, thumbnailUrl, pricing, price, priceAsset }   a draft; keyed by its slug
- *   POST { op: 'update', courseId, revision, title, summary, thumbnailUrl, pricing, price, priceAsset }   over the revision read
- *   POST { op: 'move', courseId, to: 'published', revision, reason }   one lifecycle move with its reason
- *   POST { op: 'outline', courseId, revision, sections: [{ title, items: [{ kind, title, indent, url }] }] }   the whole outline
- *   POST { op: 'topics', courseId, revision, topicIds }   the topics the course is filed under, as a whole
- *   POST { op: 'duplicate', courseId, slug, title, reason }   a draft copy at its own address; keyed by that address
- *
- * Founder-only. svc-academy records the founder from their own token. No money moves: a price is a catalogue figure.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

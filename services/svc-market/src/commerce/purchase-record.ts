@@ -1,20 +1,10 @@
 import { decimalPriceFromDriver } from './commerce-price.js';
 
-/**
- * One `market.purchases` row as the service reads it.
- *
- * `flow` is chosen at claim and never changes: 'pay' posts `marketPurchase` and the row settles; 'hold' posts
- * `marketPurchaseHold`, the row reads 'held' until its refund window ends, then 'released' or 'refunded'
- * (MC-market-02). `settled` stays the status of every pay-through purchase.
- */
 export type PurchaseStatus = 'pending' | 'settled' | 'rejected' | 'held' | 'released' | 'refunded';
 export type PurchaseFlow = 'pay' | 'hold';
 export type PurchaseOutcome = 'release' | 'refund';
 
-/** Statuses whose charge stands: the buyer has paid and access holds. A refunded purchase is not one. */
 export const PAID_STATUSES = ['settled', 'held', 'released'] as const;
-/** Statuses whose money has reached the seller. A held purchase has not yet. */
-export const EARNED_STATUSES = ['settled', 'released'] as const;
 
 export interface PurchaseRecord {
   id: string;
@@ -26,29 +16,18 @@ export interface PurchaseRecord {
   price: string;
   commissionBps: number;
   status: PurchaseStatus;
-  /** The charge: `marketPurchase` on a pay-through purchase, `marketPurchaseHold` on a held one. */
   ledgerTxId: string | null;
   rejectionCode: string | null;
   createdAt: string;
-  /** When the money reached the seller: the settle of a pay-through purchase, the release of a held one. */
   settledAt: string | null;
-  /** Paid access end. Set on paid subscription purchases; null for one-time. */
   accessUntil: string | null;
-  /**
-   * Listing period at claim, in whole seconds. Null when the listing period
-   * was null. Never a default month.
-   */
   periodSeconds: number | null;
   flow: PurchaseFlow;
-  /** The owner's refund window at claim, in whole seconds. Null on a pay-through purchase. */
   refundWindowSeconds: number | null;
   holdPostedAt: string | null;
-  /** Held at plus the window. A refund is possible before it; the release after it. */
   refundWindowEndsAt: string | null;
   refundRequestedAt: string | null;
-  /** The one outcome claimed for a held purchase. */
   outcome: PurchaseOutcome | null;
-  /** The release or refund posting. */
   outcomeTxId: string | null;
   outcomeAt: string | null;
 }

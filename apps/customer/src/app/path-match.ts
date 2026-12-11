@@ -1,7 +1,3 @@
-/**
- * Pattern matching for route paths. `:name` captures one segment; a `*` segment matches
- * one segment, and a trailing `*` also accepts any deeper path.
- */
 export function matchPath(pattern: string, path: string): Record<string, string> | undefined {
   const expected = pattern.split('/');
   const actual = path.split('/');

@@ -31,7 +31,6 @@ import { venueWalletCopy } from './venue-wallet-copy';
 import { createVenueWalletApi } from './venue-wallet-api';
 import type { ApiClient } from '../../../shared/api';
 
-/** J-wallet-09: every refusal the venue room can meet reads in the room's own words, with its code as the reference. */
 const { t } = venueWalletCopy.forLocale('en');
 const failed = (code: string | undefined, message = '', reason: 'error' | 'unreachable' = 'error') =>
   ({ ok: false, reason, code, message }) as Parameters<typeof venueRefusal>[0];
@@ -76,16 +75,13 @@ describe('venue room refusals', () => {
 
 describe('the venue account (J-wallet-09 #3, #5)', () => {
   it("keeps a withdrawal's key until the venue answers definitely, so a retry is never a second withdrawal", () => {
-    // Before anything signed reaches the venue: an unknown answer, or a wallet that did not sign, keeps the same key.
     expect(withdrawalAfter({ at: 'prepare', failed: 'unreachable' })).toBe('retry');
     expect(withdrawalAfter({ at: 'prepare', failed: 'uncertain' })).toBe('retry');
     expect(withdrawalAfter({ at: 'sign', signed: false })).toBe('retry');
-    // A submit whose answer was lost may have reached the venue: its record decides, then the same key comes back.
     expect(withdrawalAfter({ at: 'submit', failed: 'unreachable' })).toBe('follow-then-retry');
     expect(withdrawalAfter({ at: 'submit', failed: 'aborted' })).toBe('follow-then-retry');
     expect(withdrawalAfter({ at: 'submit', definite: false, accepted: false })).toBe('follow');
     expect(withdrawalAfter({ at: 'submit', definite: true, accepted: true })).toBe('follow');
-    // Only a definite no makes the next withdrawal a new key.
     expect(withdrawalAfter({ at: 'prepare', failed: 'error' })).toBe('new');
     expect(withdrawalAfter({ at: 'submit', failed: 'forbidden' })).toBe('new');
     expect(withdrawalAfter({ at: 'submit', definite: true, accepted: false })).toBe('new');
@@ -120,7 +116,6 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
     expect(plainDecimal('25.000000')).toBe('25');
     expect(plainDecimal('14.75')).toBe('14.75');
     expect(plainDecimal('0')).toBe('0');
-    // A credit is known by comparing the venue's figures exactly, never as floating point.
     expect(scaledDecimal('25.000000000000000001')! - scaledDecimal('25')!).toBe(1n);
     expect(scaledDecimal('-1.5')).toBe(-1_500_000_000_000_000_000n);
     expect(scaledDecimal('1e3')).toBeNull();
@@ -176,7 +171,6 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
 });
 
 describe('the connection check before a signed venue action', () => {
-  /** An ApiClient whose call answers `body` through the call's own record, as the real client parses an answer. */
   const answering = (body: unknown) =>
     ({
       call: async (record: { output: { safeParse: (v: unknown) => { success: boolean } } }) =>
@@ -270,17 +264,12 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     const answer = { venueId: 'v', asOf: '2026-11-11T12:00:00.000Z', value: [row({})] };
     expect(venueDepositsSchema.safeParse(answer).success).toBe(true);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [{ ...row({}), amount: 25 }] }).success).toBe(false);
-    // An explorer link that is not https or a path on this app (a script URL, another scheme) is refused.
     for (const explorerUrl of ['javascript:alert(1)', 'http://x.test/tx/1', '//x.test/tx/1'])
       expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl })] }).success, explorerUrl).toBe(false);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl: 'https://x.test/tx/1' })] }).success).toBe(true);
   });
 });
 
-/**
- * A press made while the page's first read of svc-trade's door is still on its way, or after it failed, reads the door
- * itself: it is never refused as "The venue is not answering" for a read that simply has not landed.
- */
 describe('the venue door as a press finds it', () => {
   const open: VenueStatus = { enabled: true, available: true, test: true, label: 'TEST', chainId: 31337, deposit: null };
   const reader = (answer: VenueStatus | null) => {
@@ -315,7 +304,6 @@ describe('the venue door as a press finds it', () => {
 });
 
 describe('the asset the room moves is the venue’s own (#13164)', () => {
-  // Shaped like Hyperliquid: spot USDC beside the perpetual account's USDC-PERP, the asset its account summary names.
   const answers: Record<string, unknown> = {
     '/venue/account-summary': {
       venueId: 'hyperliquid-testnet',

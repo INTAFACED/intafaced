@@ -3,15 +3,7 @@ import { isScheduleOpen, TRADING_SCHEDULES, venueClock } from '@intafaced/contra
 import { FOREX_SETTLEMENT_SOCKET } from './forex-settlement.js';
 import { TradeError, type Market } from './types.js';
 
-/**
- * R-fx — FX is a separate product from crypto spot.
- *
- * Convert walks the spot matching book. Using that walk as an FX mid mixes
- * products and invents a rate. Holiday `[]` fail-OPEN is not "no holidays".
- * Rail unset is already `socket.forex-settlement`. Named degrade; no second convert.
- */
-
-export const FX_PRODUCT = 'fx' as const;
+const FX_PRODUCT = 'fx' as const;
 
 const FX_NOT_SPOT_CODE = 'trade.fx_not_spot' as const;
 export const FX_HOLIDAY_CALENDAR_UNPUBLISHED_CODE = 'trade.fx_holiday_calendar_unpublished' as const;
@@ -41,7 +33,6 @@ export type FxNamedDegrade = {
   };
 };
 
-/** Public posture — convert refused, holiday/rail named, never an invented mid. */
 export function fxNamedDegrade(): FxNamedDegrade {
   const holidayPublished = fxHolidayCalendarPublished();
   return {
@@ -59,9 +50,6 @@ export function fxNamedDegrade(): FxNamedDegrade {
   };
 }
 
-/**
- * Convert / TWAP / POV are crypto-spot surfaces. FX must not inherit them.
- */
 export function assertFxSeparateFromSpot(market: Pick<Market, 'symbol' | 'assetClass'>, surface: string): void {
   if (!isFxProduct(market)) return;
   throw new TradeError(
@@ -70,13 +58,6 @@ export function assertFxSeparateFromSpot(market: Pick<Market, 'symbol' | 'assetC
   );
 }
 
-/**
- * Holiday named degrade on the FX session path.
- *
- * 1. Venue-local date in the calendar → `trade.fx_holiday` (not weekend close).
- * 2. Session would be open and holidays are empty → unpublished (fail closed).
- * 3. Session shut (weekend / window) → return; caller uses `trade.market_closed`.
- */
 export function assertFxHolidayNamedDegrade(market: Pick<Market, 'symbol' | 'assetClass'>, at: Date, schedule: TradingSchedule): void {
   if (!isFxProduct(market)) return;
   if (schedule.kind !== 'sessions') return;

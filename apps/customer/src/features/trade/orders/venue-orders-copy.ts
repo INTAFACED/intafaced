@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // The venue order history and one venue order's page (J-cex-spot-06). English source; curly apostrophes on purpose. No
-// venue brand is written here: a venue's name is the one its own status names. State, side, role and type words are the
-// venue desks' own (`venue-copy.ts`), so an order reads the same on the desk, in the history and on its page.
 export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   eyebrow: 'Trade',
   productVenue: 'Connected wallet',

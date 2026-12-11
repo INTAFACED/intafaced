@@ -14,7 +14,6 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'ops.cost_period_invalid': 'That month is not one svc-ops accepts. Use a month like 2026-10.',
 };
 
-/** The month's report from svc-ops as the signed-in founder. A failed read says why and shows no figures. */
 export async function readVenueEconomics(ctx: FounderCallContext, period: string): Promise<VenueEconomicsRead> {
   const result = await founderRecordCall(ctx, OPS_VENUE_ECONOMICS, { period });
   return {

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of a card's 3D Secure checks and its fraud report (J-bank-14 #5 #7; BK-cpay-01). */
 const en = {
   threeDSTitle: '3D Secure checks',
   threeDSLead: 'An online shop asked the card partner to confirm a purchase. Enter the code the card partner sent you.',

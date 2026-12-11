@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Price alerts in the Notifications centre. Plain words: no service names, no codes. Every switched-off control has its reason beside it.
 const en = {
   deskAlerts: 'Open your alerts on the futures desk',
   deliveryLegend: 'Where this alert reaches you',
@@ -102,14 +101,12 @@ const en = {
   title: 'Price alerts',
   intro: 'Get a notification when a market reaches a price you choose. Each alert triggers once. It never places an order.',
   businessNote: 'Price alerts belong to your personal account. Switch to your personal account to use them.',
-  // What the platform can do right now
   evalReady: 'Price checks are connected. An alert triggers once, the first time the price reaches your level.',
   // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   evalDark:
     'Price checks are not connected on this platform. You can save an alert, but none can trigger while price checks are not connected.',
   evalNoDelivery:
     'Price checks are connected, but alerts cannot be delivered. You can save an alert, but none can trigger while alerts cannot be delivered.',
-  // New alert
   newTitle: 'New alert',
   marketLabel: 'Market',
   marketPlaceholder: 'Choose a market',
@@ -135,7 +132,6 @@ const en = {
   reasonListFailed: 'Switched off: your alerts could not be loaded, so we cannot check for an alert like this one. Try again below.',
   reasonBusy: 'Switched off: another change is being sent. Wait for it to finish.',
   reasonUnsure: 'Switched off: we are not sure whether your last alert was saved. Check the message above first.',
-  // Review step
   reviewTitle: 'Review your alert',
   reviewMarket: 'Market',
   reviewWhen: 'Notify me when the price is',
@@ -146,14 +142,12 @@ const en = {
   back: 'Back',
   save: 'Save alert',
   saving: 'Saving…',
-  // Results
   saved: 'Alert saved. It is active and appears in your list.',
   savedFound: 'Your alert was saved. It appears in your list.',
   cancelDone: 'Alert cancelled. It will not trigger.',
   cancelAlreadyFired: 'This alert had already triggered, so there was nothing to cancel.',
   cancelAlreadyCancelled: 'This alert was already cancelled.',
   cancelNotFound: 'We could not find this alert. It may already be gone. Your list has been refreshed.',
-  // Refusals (nothing was changed)
   refusedSignedOut: 'Your session ended. Sign in again to continue. Nothing was changed.',
   refusedNotAllowed: 'This session is not allowed to change alerts. Nothing was changed.',
   refusedNotOn: 'Price alerts are not switched on for this platform. Nothing was changed.',
@@ -163,7 +157,6 @@ const en = {
   refusedAccountChanged: 'Your account changed while this was waiting, so it was not sent. Nothing was changed.',
   refusedUnpublished: 'This kind of alert is not available. Nothing was changed.',
   refusedOther: 'That did not go through. Nothing was changed. Try again.',
-  // Unknown outcomes
   unsureTitle: 'We could not confirm whether your alert was saved',
   unsureBody: 'The answer did not reach us, so it may have been saved. Do not save it again yet. Your list is being checked.',
   unsureChecking: 'Checking your list…',

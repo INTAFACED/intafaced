@@ -1,24 +1,8 @@
-/**
- * Test support: boots the real entrypoint (`src/index.ts`) inside the test process, so a test asks the booted
- * service what it wired instead of reading the file.
- *
- * What is stood in, and only that: Postgres (`postgres()` returns a connection that answers every query with no
- * rows and records what it was asked), NATS (`JetStreamEventBus.connect` returns a bus that records subscriptions),
- * the network (every `fetch` fails as unreachable unless the test passes its own), `listen` (recorded, no port opens),
- * telemetry and process hooks (off), and `process.exit` (recorded). Every module of the service itself is the real
- * one. The harness keeps what the entrypoint handed the pieces a test asks about: the guest ingress context's
- * options, the AlertService, NotificationDispatcher and NotifyService arguments, the tRPC plugin options, and every interval it started.
- *
- * `close` shuts the service down the way the container does, by raising SIGTERM through the entrypoint's own
- * handler, then clears what the boot left behind.
- */
 import type { FastifyInstance } from 'fastify';
 import { vi } from 'vitest';
 
-/** The secret the booted service verifies the edge principal with. Fixture only. */
 export const BOOT_EDGE_SECRET = 'svc-notify-boot-placeholder-edge-secret-long';
 
-/** A complete environment for a boot. Fixture values only. */
 const BOOT_ENV: Readonly<Record<string, string>> = {
   SERVICE_NAME: 'svc-notify',
   DATABASE_URL: 'postgres://u:p@127.0.0.1:1/intafaced_notify_test',
@@ -36,41 +20,28 @@ const SIGNALS: readonly Signal[] = ['SIGTERM', 'SIGINT'];
 
 export interface StartedInterval {
   readonly delayMs: number | undefined;
-  /** What the interval runs on each tick. */
   readonly tick: () => void;
   readonly handle: ReturnType<typeof setInterval>;
-  /** Whether the shutdown handler (or anything) cleared it. */
   cleared: boolean;
 }
 
 export interface BootedNotify {
   readonly app: FastifyInstance;
-  /** The options the entrypoint handed `createGuestIngressContext`. */
   readonly guestIngressOptions: unknown;
-  /** The arguments the entrypoint handed `new AlertService` (store, marks, notify, whale marks, …). */
   readonly alertServiceArgs: readonly unknown[];
-  /** The options (fourth argument) the entrypoint handed `new NotificationDispatcher`. */
   readonly dispatcherOptions: Record<string, unknown>;
-  /** The stores and boards (third argument) the entrypoint handed `new NotifyService`. */
   readonly notifyDeps: Record<string, unknown>;
-  /** The options (second argument) the entrypoint handed `new NotifyService`. */
   readonly notifyOptions: Record<string, unknown>;
-  /** The trpcOptions the entrypoint registered `fastifyTRPCPlugin` with, and its prefix. */
   readonly trpc: { prefix: string; createContext: (opts: { req: unknown; res: unknown }) => unknown };
-  /** Every interval the boot started, in order. */
   readonly intervals: StartedInterval[];
-  /** The subjects the boot subscribed to on the bus. */
   readonly subscribed: string[];
-  /** Every query text the boot sent Postgres so far. */
   readonly queries: string[];
-  /** The exit codes asked for so far. */
   readonly exits: number[];
   readonly raise: (signal: Signal) => void;
   readonly exited: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
-/** A Postgres stand-in: every query resolves to no rows; helpers return inert fragments. */
 function fakeSql(queries: string[]) {
   const fragment = { __fragment: true };
   const isTemplate = (first: unknown): first is TemplateStringsArray => Array.isArray(first) && 'raw' in first;
@@ -94,7 +65,6 @@ function fakeSql(queries: string[]) {
   return sql;
 }
 
-/** Boot `src/index.ts` with BOOT_ENV and `vars` (a `vars` entry wins; `undefined` unsets). A boot that throws rethrows. */
 export async function bootNotify(
   vars: Record<string, string | undefined> = {},
   options: { fetch?: typeof fetch } = {},

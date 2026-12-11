@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Issue 14857 (J-derivatives-08 #6): the Funding tab showed one rate, no history and no annualised figure. It now shows the
-// rate a year at the venue's interval beside the rate, and each rate the venue published over the last day with its
-// premium and its rate a year, newest first. The figures are TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

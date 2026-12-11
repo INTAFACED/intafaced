@@ -6,7 +6,6 @@ import { createToolApi, useSession } from '../buy/deps';
 import type { ConvertHistoryRow } from '../../tool-api';
 import { RECENT_SHOWN, recentRows, recentWindow } from './recent';
 
-/** Pages read at most per open; each is up to RECENT_FETCH quotes. */
 const MAX_PAGES = 5;
 
 type Read =
@@ -16,10 +15,6 @@ type Read =
   | { status: 'error' };
 export type RecentState = Exclude<Read, { status: 'error' }> | { status: 'error'; retry: () => void };
 
-/**
- * Reads the customer's conversions once when the panel opens, and again on Retry. Never polls. Retry shows loading until
- * its answer lands; a new client reads again with the last answer still on screen.
- */
 export function useRecentConversions(): RecentState {
   const { api } = useSession();
   const tools = useMemo(() => createToolApi(api), [api]);
@@ -30,8 +25,6 @@ export function useRecentConversions(): RecentState {
     const window = recentWindow(Date.now());
     const rows: ConvertHistoryRow[] = [];
     let cursor: string | undefined;
-    // Most stored quotes are never taken up, so a page can hold none. Keep reading pages until there are enough rows or the
-    // window is exhausted, so the empty state is only ever shown when there truly are none.
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const result = await tools.convertList({ ...window, ...(cursor ? { cursor } : {}) }, signal);
       if (signal.aborted) return { status: 'loading' };

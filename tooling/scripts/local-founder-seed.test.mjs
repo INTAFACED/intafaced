@@ -1,7 +1,3 @@
-/**
- * Unit tests for the local founder seed. Nothing here starts Docker or touches the network:
- * the edge is a fake `fetch`. Run: node --test tooling/scripts/local-founder-seed.test.mjs
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -34,7 +30,6 @@ const script = resolve(here, 'local-founder-seed.mjs');
 const LOCAL = { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: 'dev' };
 const refuses = (fn, re) => assert.throws(fn, (e) => e instanceof GuardError && re.test(e.message));
 const tmp = () => mkdtempSync(join(tmpdir(), 'local-founder-seed-'));
-/** Deterministic "random" so tests are repeatable; every call returns different bytes. */
 const seeded = () => {
   let n = 0;
   return (len) => {
@@ -56,7 +51,6 @@ test('guard: refuses in production, without the LOCAL flag, and unless APP_ENV i
   refuses(() => assertLocalOnly({ env: { INTAFACED_LOCAL_FOUNDER: '1' }, dotenvText: 'APP_ENV=prod\n' }), /"prod"/);
   assert.equal(assertLocalOnly({ env: { INTAFACED_LOCAL_FOUNDER: '1' }, dotenvText: 'APP_ENV=dev\n' }), 'dev');
   assert.equal(assertLocalOnly({ env: { ...LOCAL, APP_ENV: 'test' } }), 'test');
-  // The process env wins over .env, so a shell APP_ENV=prod cannot be masked by a dev .env file.
   refuses(() => assertLocalOnly({ env: { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: 'prod' }, dotenvText: 'APP_ENV=dev\n' }), /"prod"/);
 });
 
@@ -90,7 +84,6 @@ test('invites: two distinct 160-bit codes, hashes are sha256 of the canonical fo
     assert.equal(hashInvite(canonical), inv.hashes[i]);
     assert.match(inv.hashes[i], /^[0-9a-f]{64}$/);
   });
-  // Real entropy source: two runs never collide.
   assert.notEqual(generateInvites().codes[0], generateInvites().codes[0]);
 });
 
@@ -147,7 +140,6 @@ test('init: writes two 0600 files, prints no secret, refuses to overwrite withou
       ['nitro', 'phantom'],
     );
     for (const f of secrets.founders) assert.ok(f.password.length >= 12);
-    // Stdout carries paths and the expiry only.
     const printed = out.join('\n');
     for (const secret of [
       env.IDENTITY_TOTP_SECRET_KEY,
@@ -177,13 +169,6 @@ test('init: refuses outside the local guard before writing anything', () => {
   }
 });
 
-/**
- * A fake svc-identity behind the edge. It enforces what the real one does that matters here:
- * login without a code is `auth.mfa_required` once TOTP is enrolled, a pending secret expires after
- * 15 minutes (`auth.mfa_invalid`), and confirm needs the pending secret and a current code.
- * `clock` is shared with the script via `now`. `failConfirm`: 'before' = server error, nothing applied;
- * 'lostReply' = applied, then the reply is lost (HTTP 502).
- */
 function fakeEdge({ failConfirm = null } = {}) {
   const users = new Map();
   const calls = [];
@@ -259,7 +244,6 @@ test('enrol: registers both founders through the real procedures, enrols TOTP, w
     assert.ok(secrets.founders.every((f) => f.totpConfirmed === true && f.totpSecret && f.recoveryCodes.length === 2));
     assert.equal(statSync(join(root, ENV_FILE)).mode & 0o777, 0o600);
     assert.equal(statSync(join(root, FOUNDER_VAULT_PATH)).mode & 0o777, 0o600);
-    // The invite codes sent to the service were the generated ones; the log shows none of the secrets.
     assert.deepEqual(
       [...edge.users.values()].map((u) => u.invite),
       secrets.founders.map((f) => f.invite),
@@ -267,7 +251,6 @@ test('enrol: registers both founders through the real procedures, enrols TOTP, w
     const printed = out.join('\n');
     for (const f of secrets.founders)
       for (const s of [f.password, f.invite, f.totpSecret, ...f.recoveryCodes, f.userId]) assert.ok(!printed.includes(s));
-    // Re-running is a no-op for finished founders.
     const before = edge.calls.length;
     await enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now: () => edge.clock.t, log() {} });
     assert.equal(edge.calls.length, before);
@@ -309,7 +292,6 @@ test('unwrapTrpc: unwraps data / json, and errors carry codes only (never the bo
 });
 
 test('CLI: refuses without the LOCAL flag, in production, and with a prod APP_ENV; writes nothing', () => {
-  // The CLI resolves the real repo root, so prove the refusals leave it exactly as found.
   const repo = resolve(here, '../..');
   const files = [ENV_FILE, FOUNDER_VAULT_PATH].map((f) => join(repo, f));
   const before = files.map((f) => existsSync(f));

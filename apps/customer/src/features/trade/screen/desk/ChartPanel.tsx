@@ -23,19 +23,14 @@ interface Props {
   market: DeskMarket;
   openOrders: Loadable<Order[]>;
   fills: Loadable<Trade[]>;
-  /** The DOM is showing (J-charts-desk-14 #1); the chart's button opens and closes it. */
   domOpen?: boolean;
   onToggleDom?: () => void;
-  /** Buy and Sell on the chart with the live spread (J-charts-desk-14 #5), laid over the chart. */
   trade?: ReactNode;
-  /** An interval asked for from outside the panel (a saved layout opened); each new nonce is applied once. */
   requestedInterval?: { interval: ChartInterval; nonce: number } | null;
 }
 
 const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
-/** Centre top (UI-SPEC 5.7): Chart and Info tabs, interval toolbar, candles or line, full screen. */
-/** The desk market's chart workbench, `/charts/<pair>`: the way from the spot desk (and so from Trade's Markets) to the full chart. */
 export function WorkbenchLink({ symbol }: { symbol: string }) {
   const { t } = flowCopy.useCopy();
   return (

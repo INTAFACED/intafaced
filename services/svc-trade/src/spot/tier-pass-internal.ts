@@ -1,12 +1,3 @@
-/**
- * GRANT A VIP TRIAL PASS, FOR svc-campaigns (CM-vip-tiers-01, J-campaigns-14 #2 #3): `POST /internal/tier-pass`.
- *
- * Body `{ userId, campaignId, tierId, seconds, grantedBy }`. svc-campaigns sends it when a `trial_pass` campaign grants
- * its reward; the pass is keyed `trial-pass:<campaignId>:<userId>`, so a retry answers the pass already granted and
- * writes nothing. The tier must be one the owner's tier programme in force names: with no programme the grant refuses
- * `trade.tier_pass_no_programme`, and a tier it does not name refuses `trade.tier_pass_tier_unknown`, so a pass never
- * names a tier no fill could be charged at. A pass in force is replaced (tier-passes.ts). Only svc-campaigns may call it.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Sql } from 'postgres';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
@@ -15,7 +6,7 @@ import type { OwnerFeeSchedule } from './fee-schedule.js';
 import { TIER_PASS_MAX_SECONDS, TIER_PASS_MIN_SECONDS, grantTierPass } from './tier-passes.js';
 
 export const TIER_PASS_PATH = '/internal/tier-pass';
-export const TIER_PASS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const TIER_PASS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CAMPAIGN = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -29,7 +20,7 @@ export interface TierPassBody {
   readonly grantedBy: string;
 }
 
-export function parseTierPassBody(body: unknown): TierPassBody | null {
+function parseTierPassBody(body: unknown): TierPassBody | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.userId !== 'string' || !UUID.test(b.userId)) return null;

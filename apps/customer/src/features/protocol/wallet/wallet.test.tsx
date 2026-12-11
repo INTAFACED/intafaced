@@ -11,7 +11,6 @@ let host: HTMLDivElement, root: Root, api: WalletApi;
 let chain = '0x14a34';
 const calls: string[] = [];
 let captured: unknown;
-/** What the wallet answers a signature with instead of signing: an EIP-1193 error. */
 let refuseWith: unknown = null;
 const listeners = new Map<string, (value: unknown) => void>();
 const PERMIT = {

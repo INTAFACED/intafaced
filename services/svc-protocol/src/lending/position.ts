@@ -7,17 +7,7 @@ import { PROTOCOL_LENDING_POSITION } from '@intafaced/contracts/protocol-chain-p
 import { isZeroAddress } from '../chain/availability.js';
 import { protocolRefusal } from '../refusal.js';
 
-/**
- * One account's position in the isolated lending market (D-portfolio-wallet-04, J-dex-protocol-06 #4).
- *
- * The market is the IsolatedLendingMarket contract (`contracts/lending/IsolatedLendingMarket.sol`): its public
- * `collateralOf` and `debtOf` are the account's collateral and debt, read from the chain at one block. This service keeps
- * no copy and posts nothing to the ledger; it signs and builds nothing.
- *
- * Refuses `protocol.lending_market_unset` when no market is set (`PROTOCOL_LENDING_MARKET_ADDRESS`, an owner setting):
- * nothing is read, and no zero is shown in place of a position.
- */
-export const LENDING_POSITION_ABI = parseAbi([
+const LENDING_POSITION_ABI = parseAbi([
   'function collateralToken() view returns (address)',
   'function borrowToken() view returns (address)',
   'function maxLtvBps() view returns (uint16)',
@@ -30,7 +20,6 @@ export type LendingChain = Pick<PublicClient, 'readContract' | 'getChainId' | 'g
 
 export interface LendingPositionDeps {
   chain: () => LendingChain;
-  /** `PROTOCOL_LENDING_MARKET_ADDRESS`. Null or zero refuses `protocol.lending_market_unset`. */
   market: () => Address | null;
 }
 
@@ -82,7 +71,6 @@ export async function lendingPosition(deps: LendingPositionDeps, accountInput: s
   };
 }
 
-/** `protocol.lending.*`: public chain reads only, behind the same permissionless guard as the venue's balances. */
 export function createLendingRouter(deps: LendingPositionDeps & { toTrpcError: (err: unknown) => TRPCError }) {
   return router({
     position: mountRecord(

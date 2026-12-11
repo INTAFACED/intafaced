@@ -16,7 +16,6 @@ import { Gate, Section } from '../volt/parts';
 import { useMayChangeLook } from './CheckoutLook';
 import { methodsCopy as c } from './methods-copy';
 
-/** A method's limits as typed: strings, blank for none. Decimal text on the wire, never a number. */
 type Draft = { method: CheckoutMethodId; enabled: boolean; ruleAsset: string; minAmount: string; maxAmount: string };
 
 const AMOUNT = /^\d{1,20}(\.\d{1,18})?$/;
@@ -30,7 +29,6 @@ const draftOf = (rule: CheckoutMethodRule): Draft => ({
   maxAmount: rule.maxAmount ?? '',
 });
 
-/** What is wrong with a method's limits, in the person's words, or null. */
 function limitProblem(d: Draft): string | null {
   const asset = d.ruleAsset.trim();
   const min = d.minAmount.trim();
@@ -55,11 +53,6 @@ const ruleOf = (d: Draft): CheckoutMethodRule => {
   };
 };
 
-/**
- * `/pay/checkout`, payment methods (J-merchant-04 step 7): the order the hosted checkout offers its methods in, which are
- * on, and optional limits per method. A method with no rail says what it needs and is never offered as payable. Below,
- * the preview asks the hosted page's own rule what a customer in a country paying a currency would be offered.
- */
 export function CheckoutMethods({ portal, ids }: { portal: PortalApi; ids?: { methods: string; preview: string } }) {
   const { resource, reload } = useResource((s) => portal.checkoutMethods(s), 'portal:checkout-methods');
   const [note, setNote] = useState<Note | null>(null);
@@ -117,8 +110,6 @@ function MethodsForm({
     setNote(null);
     try {
       const rules = drafts.map(ruleOf);
-      // The request id comes from what is saved and the version it is saved over: the same save sent again after a lost
-      // answer is the same request, and the service answers with the methods it already saved.
       const requestId = await imageRequestId(new Blob([JSON.stringify({ expectedVersion: methods.version, methods: rules })]));
       const result = await portal.saveCheckoutMethods({ requestId, expectedVersion: methods.version, methods: rules });
       if (result.ok) {

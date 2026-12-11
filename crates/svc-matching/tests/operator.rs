@@ -64,9 +64,6 @@ fn iso(ms: i64) -> String {
     Instant(ms).iso()
 }
 
-// ── the approval and the door ───────────────────────────────────────────
-
-/// `counting(stubApprovalConsumer(CONFIRM, OPERATOR))`, or one that refuses every consume.
 struct Counting {
     inner: Option<Stub>,
     calls: Arc<AtomicUsize>,
@@ -184,7 +181,6 @@ fn headers_of(raw: String, sig: String) -> Vec<(String, String)> {
     ]
 }
 
-/// `edgeHeaders(scopes, mfa, secret)`: the shared-secret form.
 fn edge_headers(scopes: &[&str], mfa: bool, secret: &str) -> Vec<(String, String)> {
     let raw = principal(scopes, mfa, None, 60_000);
     let sig = edge::sign(&raw, secret, REGION).unwrap();
@@ -199,13 +195,11 @@ fn reader() -> Vec<(String, String)> {
     edge_headers(&["admin:read"], false, EDGE_SECRET)
 }
 
-/// `signPrincipalHeaderEd25519(raw, privateKey, REGION)`.
 fn ed25519_sign(raw: &str, key: &SigningKey) -> String {
     let sig = key.sign(format!("intafaced-principal-v2\n{raw}\nregion={REGION}").as_bytes());
     format!("ed25519:{}", URL_SAFE_NO_PAD.encode(sig.to_bytes()))
 }
 
-/// `encodeForwardedPrincipal(reader(), maxLifetimeSeconds)`, signed with this key.
 fn forwarded(key: &SigningKey, lifetime_ms: i64) -> Vec<(String, String)> {
     let raw = principal(&["admin:read"], false, Some(now() / 1000), lifetime_ms);
     let sig = ed25519_sign(&raw, key);
@@ -219,8 +213,6 @@ fn key_pair(seed: u8) -> (SigningKey, EdgeKey) {
     assert_eq!(key.limits, LIMITS);
     (signing, key)
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 fn send(
     m: &Mounted,
@@ -253,7 +245,6 @@ fn in_flight(m: &Mounted, headers: Vec<(String, String)>) -> (u16, Json) {
     send(m, "GET", "/operator/in-flight", headers, None)
 }
 
-/// `haltBody(over)`.
 fn halt_body(over: &[(&str, Json)]) -> Json {
     let mut fields: Vec<(String, Json)> = vec![
         ("marketId".to_owned(), Json::str(MARKET)),
@@ -459,8 +450,6 @@ fn edge_key_refuses_to_boot_with_a_public_key_and_no_limits() {
     assert!(refused.contains("maxLifetimeSeconds and clockSkewSeconds are required"));
 }
 
-// ── rulebook-doors.router.test.ts ───────────────────────────────────────
-
 #[test]
 fn rulebook_doors_the_founder_operator_door_halts_too() {
     let m = mount(SECRET_ONLY);
@@ -481,12 +470,9 @@ fn rulebook_doors_the_founder_operator_door_halts_too() {
     assert!(m.halted(MARKET));
 }
 
-// ── beside them ─────────────────────────────────────────────────────────
-
 #[test]
 fn the_live_read_names_each_halted_market_and_the_venue_halt_and_the_brakes_release_them() {
     let m = mount(SECRET_ONLY);
-    // `matchingInFlightRead` lists halted markets among the engine's markets: open one so it has a market to list.
     let two = SwitchCmd {
         operator_id: Some(OPERATOR.to_owned()),
         confirm_operator_id: Some(CONFIRM.to_owned()),

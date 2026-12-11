@@ -12,12 +12,6 @@ import { RankService } from './rank/rank-service.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
 
-/**
- * Pay-by-@handle lookup against real Postgres: the SQL is what decides "exact"
- * and "case-insensitive", and what makes frozen and closed accounts look the
- * same as accounts that do not exist.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -158,7 +152,6 @@ if (!available) {
       for (const api of [a, b]) {
         await expect(api.users.resolveHandle({ handle: 'budget_target' })).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
       }
-      // A refused lookup is not counted: the row still says 3.
       const [row] = await db.sql<{ hits: number }[]>`SELECT hits FROM handle_lookup_budget WHERE user_id = ${me}`;
       expect(row?.hits).toBe(3);
       t += 60_000;

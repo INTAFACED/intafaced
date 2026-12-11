@@ -1,9 +1,3 @@
-/**
- * Public venue chart markets for `/charts/:symbol` (J-charts-desk-01): reads `GET /api/v1/venue/chart-markets` through
- * the tab's shared poller, signed in or signed out. When the user-venue door is off (`404 trade.user_venue_off`),
- * answers `{ status: 'off' }` so the workbench keeps today's engine read; any other failure stays an error and never
- * silently falls back to our own book.
- */
 import { useMemo } from 'react';
 import { venueChartMarketsReadSchema, type VenueChartMarket, type VenueChartMarketsRead } from '@intafaced/contracts/trade-venue-door';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -26,7 +20,6 @@ export type VenueMarketsRead =
 
 type ProbeResult = { readonly kind: 'off' } | { readonly kind: 'venue'; readonly read: VenueChartMarketsRead };
 
-/** The chart lifecycle state word for one venue market, combining our listing routing and the venue's own status. */
 function venueLifecycleState(market: VenueChartMarket | undefined): string | null {
   if (!market) return null;
   if (market.listing?.delisted || market.status === 'delisted') return 'DELISTED';
@@ -93,10 +86,6 @@ export function useVenueChartMarkets(): VenueMarketsRead {
   }, [snap, env]);
 }
 
-/**
- * Status inputs for a venue market on the chart workbench, built purely from the venue's own market status and candles
- * without calling our own engine's lifecycle, matching-halt or tape routes.
- */
 export function venueStatusInputs(
   venue: Extract<ChartSource, { kind: 'venue' }>,
   symbol: string,

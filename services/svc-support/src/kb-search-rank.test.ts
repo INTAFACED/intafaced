@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { searchKb } from './kb-catalog.js';
 import type { SupportKbArticle } from '@intafaced/contracts';
 
-/**
- * SP-kb-03. A labelled article ranks ahead of one that only mentions the word
- * in the body. J-support-public-01 step 4. The help screen shows this order.
- */
-
 function article(over: Partial<SupportKbArticle> & Pick<SupportKbArticle, 'id' | 'titleKey' | 'bodyKey'>): SupportKbArticle {
   return { version: 1, published: true, ...over };
 }

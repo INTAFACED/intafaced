@@ -1,17 +1,3 @@
-/**
- * The copy and bots kill switch by lead, bot type or symbol (CB-ops-03, J-copy-bots-otc-12).
- *
- * Two founders change a scope. The first files identity's action approval (`trade.copy_bots_pause` or
- * `trade.copy_bots_resume`), bound to the request, the operation and the scope, and records it here (`propose`); the
- * request waits. A second founder approves it there and confirms here (`confirm`), which consumes it once, applies the
- * change and writes one operator audit row. There is no one-founder door.
- *
- * While a scope is paused: a lead's next copy mirror is refused, a paused bot type refuses a new bot of that type, and
- * a halted symbol refuses copy mirrors and stops bot orders on it. A pause places, cancels and closes nothing: running
- * bots outside a halted symbol keep running and every open position stays as it is. Resuming closes the pause row.
- *
- * Nothing here holds or moves money.
- */
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
@@ -25,19 +11,14 @@ import {
   type ApprovalBook,
 } from '../admin/common.js';
 
-export const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause' as const;
-export const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
+const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause' as const;
+const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
 
-/** The bot types a founder may pause: the grid bot and each algo bot kind. */
-export const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'vwap', 'pov', 'chase'] as const;
+const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'vwap', 'pov', 'chase'] as const;
 export type PausableBotType = (typeof PAUSABLE_BOT_TYPES)[number];
 
 export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
-
-/** The codes a refusal by a platform pause carries: one for copy mirrors, one for bots. */
-export const COPY_PAUSED_BY_PLATFORM = 'trade.copy_paused_by_platform' as const;
-export const BOTS_PAUSED_BY_PLATFORM = 'trade.bots_paused_by_platform' as const;
 
 export interface PauseScopeInput {
   readonly kind: PauseScopeKind;
@@ -65,21 +46,17 @@ export interface PauseView {
   readonly pausedAt: string;
 }
 
-/** What a customer may read: the scopes paused now, by kind. A lead is named by its public listing ref. */
 export interface PublicPauses {
   readonly leads: readonly string[];
   readonly botTypes: readonly string[];
   readonly symbols: readonly string[];
 }
 
-/** The active pauses as the gates read them, once per operation or tick pass. */
 export interface PauseSnapshot {
   readonly leaderUserIds: ReadonlySet<string>;
   readonly botTypes: ReadonlySet<string>;
-  /** Paused symbols and the market ids they resolved to. */
   readonly symbols: ReadonlySet<string>;
   readonly marketIds: ReadonlySet<string>;
-  /** The symbol each halted market id resolved from, so a refusal names the symbol. */
   readonly symbolOfMarket: ReadonlyMap<string, string>;
 }
 
@@ -95,9 +72,7 @@ export interface PlatformPauseDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
   readonly now: () => Date;
-  /** A lead's account by its listing ref, or null when no such lead exists. */
   readonly leaderUserIdByRef: (leaderRef: string) => Promise<string | null>;
-  /** A market's id by its symbol, or null when no such market exists. */
   readonly marketIdBySymbol: (symbol: string) => Promise<string | null>;
 }
 
@@ -133,7 +108,6 @@ const LEADER_REF = /^[A-Za-z0-9_-]{1,80}$/;
 const sameUser = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A scope as typed, made canonical, or refused by `trade_ops.copy_bots_scope_invalid`. */
 function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: string } {
   const raw = (input.value ?? '').trim();
   if (input.kind === 'lead') {
@@ -155,7 +129,6 @@ function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: 
   throw new TradeOpsError('copy_bots_scope_invalid', 'Scope must be a lead, a bot type or a symbol.');
 }
 
-/** What an approval binds: the request, the operation and the scope. The console hashes the same canonical form. */
 function pauseApprovalPayload(input: { requestId: string; op: PauseOp; kind: PauseScopeKind; value: string }): Record<string, unknown> {
   return {
     actionType: input.op === 'pause' ? COPY_BOTS_PAUSE_ACTION : COPY_BOTS_RESUME_ACTION,
@@ -166,10 +139,8 @@ function pauseApprovalPayload(input: { requestId: string; op: PauseOp; kind: Pau
   };
 }
 
-/** The audit row's object: the scope, as `<kind>:<value>`. */
-export const pauseAuditObject = (kind: PauseScopeKind, value: string) => `${kind}:${value}`;
+const pauseAuditObject = (kind: PauseScopeKind, value: string) => `${kind}:${value}`;
 
-/** An id derived from a business key, so a retried write lands on the same row. */
 function idFor(key: string): string {
   const h = createHash('sha256').update(key).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -205,7 +176,6 @@ const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export class PlatformPauseDesk {
   constructor(private readonly deps: PlatformPauseDeps) {}
 
-  /** The scopes paused now and the requests waiting for a second founder, oldest first. */
   async desk(principal: Principal): Promise<{ paused: PauseView[]; waiting: PauseRequestView[] }> {
     requireOperator(principal);
     const paused = await this.deps.sql<PauseRow[]>`
@@ -215,13 +185,11 @@ export class PlatformPauseDesk {
     return { paused: paused.map(pauseView), waiting: waiting.map(requestView) };
   }
 
-  /** One request, for the console to check what an approval is bound to before a second founder approves it. */
   async request(principal: Principal, requestId: string): Promise<PauseRequestView> {
     requireOperator(principal);
     return requestView(await this.requestRow(this.deps.sql, requestId, false));
   }
 
-  /** The scopes paused now, for customers. */
   async publicPauses(): Promise<PublicPauses> {
     const rows = await this.deps.sql<Array<{ scope_kind: PauseScopeKind; scope_value: string }>>`
       SELECT scope_kind, scope_value FROM trade.copy_bots_pauses WHERE resumed_at IS NULL ORDER BY scope_kind, scope_value`;
@@ -229,7 +197,6 @@ export class PlatformPauseDesk {
     return { leads: of('lead'), botTypes: of('bot_type'), symbols: of('symbol') };
   }
 
-  /** Every active pause, as the gates read it. */
   async snapshot(): Promise<PauseSnapshot> {
     const rows = await this.deps.sql<Array<{ scope_kind: PauseScopeKind; scope_value: string; scope_ref: string | null }>>`
       SELECT scope_kind, scope_value, scope_ref FROM trade.copy_bots_pauses WHERE resumed_at IS NULL`;
@@ -252,10 +219,6 @@ export class PlatformPauseDesk {
     return { leaderUserIds, botTypes, symbols, marketIds, symbolOfMarket };
   }
 
-  /**
-   * The first founder: record the identity approval they filed for this request. The scope must exist (a listed lead, a
-   * known market) and be in the state the operation changes: a pause needs it running, a resume needs it paused.
-   */
   async propose(
     principal: Principal,
     input: { requestId: string; op: PauseOp; scope: PauseScopeInput; approvalId: string },
@@ -292,11 +255,6 @@ export class PlatformPauseDesk {
     });
   }
 
-  /**
-   * The second founder: consume the approval once (bound to this request, operation and scope; identity refuses the
-   * proposer as approver), apply the change and write its audit row, all in one transaction. The founder who filed the
-   * request cannot confirm it. The same confirm again answers the applied request.
-   */
   async confirm(principal: Principal, input: { requestId: string; operationId: string }): Promise<PauseRequestView> {
     requireOperatorWrite(principal);
     if (!isUuid(input.requestId)) throw new TradeOpsError('copy_bots_request_invalid', 'request id must be a uuid');
@@ -389,10 +347,8 @@ export class PlatformPauseDesk {
   }
 }
 
-/** One spelling of a symbol for matching: `ETH/USDT`, `ETHUSDT` and `eth-usdt` are the same market. */
 const symbolKey = (symbol: string) => symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/** The halted symbol a market reference names, as the pause was written, or null. */
 function haltedSymbol(snapshot: PauseSnapshot, ref: string | null | undefined): string | null {
   if (!ref) return null;
   const key = symbolKey(ref);
@@ -400,11 +356,6 @@ function haltedSymbol(snapshot: PauseSnapshot, ref: string | null | undefined): 
   return null;
 }
 
-/**
- * Why a copy mirror is refused now (its lead or its market is paused by the platform), or null. `marketId` is the
- * mirror plan's market reference, which the copy driver keeps as the fill's symbol, so it is matched as a market id and
- * as a symbol.
- */
 export function mirrorPausedReason(snapshot: PauseSnapshot, leaderUserId: string, marketId: string, symbol?: string | null): string | null {
   if (snapshot.leaderUserIds.has(leaderUserId)) return 'Copying this lead is paused by the platform';
   const halted = haltedSymbol(snapshot, symbol) ?? haltedSymbol(snapshot, marketId);
@@ -414,14 +365,12 @@ export function mirrorPausedReason(snapshot: PauseSnapshot, leaderUserId: string
   return null;
 }
 
-/** Why a new bot is refused now (its type or its market is paused by the platform), or null. */
 export function newBotPausedReason(snapshot: PauseSnapshot, botType: string, symbol: string, marketId?: string | null): string | null {
   if (snapshot.botTypes.has(botType)) return `New ${botType} bots are paused by the platform`;
   if (botOrdersHalted(snapshot, symbol, marketId)) return `Bots on ${symbol} are paused by the platform`;
   return null;
 }
 
-/** Whether bot orders on this market stop now: its symbol is halted. A paused bot type never stops a running bot. */
 export function botOrdersHalted(snapshot: PauseSnapshot, symbol: string, marketId?: string | null): boolean {
   return haltedSymbol(snapshot, symbol) !== null || (!!marketId && snapshot.marketIds.has(marketId));
 }

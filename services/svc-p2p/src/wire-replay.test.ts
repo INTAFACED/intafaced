@@ -58,57 +58,19 @@ import { createLocalTestKeyProvider } from './local-test-kms.js';
 import { createLocalTestReferencePrices } from './local-test-reference.js';
 import { createTakeGate, unwiredContactReader } from './take-eligibility.js';
 
-/**
- * The wire replay for svc-p2p: every call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden.json` and `wire-replay.golden/` hold what svc-p2p answered (main 2026-11-19, as it is, bugs
- * included) to a matrix of requests: every procedure of the router `index.ts` mounts and the one REST route it mounts
- * through an exported register function (`/internal/closure-check`), six inputs, seven callers and each service that
- * calls svc-p2p, sent through the production Fastify adapter with `index.ts`'s context and raw-body hook.
- *
- * The composition is `index.ts`'s, line for line, from a blank environment (only the secrets the schema requires are
- * set) on a freshly migrated test database: every owner value blank, every outside service (ledger, identity,
- * protocol) unreachable or unwired as `index.ts` leaves it, the bus in memory. A later move of these calls must answer
- * each one byte for byte the same; a wrong door, a changed refusal code, a widened input or a reshaped envelope shows
- * here as a difference.
- *
- * Each call's inputs are made from its own input schema once and kept in the recording, so a changed schema cannot
- * change its own requests: nothing, null, a wrong type, `{}`, a sample of what the schema asks for, and that sample
- * with every field null. Calls run in name order on one database, so a call that writes leaves its row for the next.
- *
- * Ids and times the database or the clock makes are new on every run, so each is recorded by its place: a uuid the
- * replay did not choose becomes `<uuid-N>` in order of first appearance, an ISO time becomes `<time>`, a cursor
- * becomes `<cursor>`, tRPC's stack becomes `<stack>`. The screening list is fixed for the run.
- *
- * Not recorded: `/health`, `/ready`, `/internal/escrow-integrity`, `/internal/moderation-backlog` and
- * `/internal/reputation/:userId`, written inline in `index.ts`, which connects to a database and a bus and listens
- * when imported; and the sweeps (a timer in `index.ts`).
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
-
-/** The recording's index: who may call each procedure, and the shard files below it. */
 const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/** One recorded shard in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const SECRET = 'a-p2p-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-p2p-wire-replay-internal-secret-long-enough';
-/** A port nothing listens on: an outside service that is not there. */
 const NOWHERE = 'http://127.0.0.1:1';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
 const FIXED_IDS = new Set([USER, ID, SESSION]);
 
-/** What every set-up holds: the secrets the schema refuses to start without, and an unreachable ledger. */
 const BASE_ENV: NodeJS.ProcessEnv = {
   APP_ENV: 'test',
   SERVICE_NAME: 'svc-p2p',
@@ -119,11 +81,6 @@ const BASE_ENV: NodeJS.ProcessEnv = {
   LEDGER_URL: NOWHERE,
 };
 
-/**
- * `boot`: the least svc-p2p starts on. The clocks and the retention have no default and `index.ts` refuses to start
- * without them, so they hold the local test stack's TEST figures (`tooling/scripts/local-stack-services/p2p.mjs`);
- * every other owner value is blank and identity and protocol are unwired.
- */
 const BOOT_ENV: NodeJS.ProcessEnv = {
   ...BASE_ENV,
   P2P_ESCROW_DEADLINE_SECONDS: '120',
@@ -135,10 +92,6 @@ const BOOT_ENV: NodeJS.ProcessEnv = {
   P2P_INSTRUMENT_RETENTION_DAYS: '90',
 };
 
-/**
- * `stack`: `boot` plus the owner values the local test stack sets, fixed here as they were on 2026-11-19 (the free
- * TEST cut and `tooling/profiles/test-owner-values/p2p.json`), so a later profile edit does not move the recording.
- */
 const STACK_ENV: NodeJS.ProcessEnv = {
   ...BOOT_ENV,
   P2P_FEE_BPS: '0',
@@ -178,7 +131,6 @@ const STACK_ENV: NodeJS.ProcessEnv = {
   P2P_FOLLOWER_NOTICES_PER_DAY: '20',
 };
 
-/** `env.ts` parses `process.env` when it is imported: a fresh import over the set-up's source alone. */
 async function loadEnv(source: NodeJS.ProcessEnv): Promise<Env> {
   const saved = process.env;
   process.env = { ...source };
@@ -195,7 +147,6 @@ const SETUPS: ReadonlyArray<[string, Env]> = [
   ['stack', await loadEnv(STACK_ENV)],
 ];
 
-/** The screening list and its fail-closed switches, fixed for the run: KP is screened out, every other region is not. */
 const SCREENING_ENV: Record<string, string | undefined> = {
   [SANCTIONS_REGIONS_ENV]: 'KP',
   [SANCTIONS_SOURCE_ENV]: 'wire-replay-fixture',
@@ -213,7 +164,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 let db: TestDatabase | undefined;
 
 beforeAll(async () => {
-  // Shared packages read APP_ENV and the screening settings per request: the same fixed values, whatever runs the test.
   for (const [name, value] of Object.entries({ ...BASE_ENV, ...SCREENING_ENV })) vi.stubEnv(name, value);
   const url = process.env.TEST_DATABASE_URL?.trim();
   if (!url) throw new Error('TEST_DATABASE_URL is required (database name must end with _test)');
@@ -225,7 +175,6 @@ afterAll(async () => {
   await db?.drop();
 }, 30_000);
 
-/** `index.ts`'s composition, in its order, over the blank environment; only the bus and the database are the test's. */
 function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
   const bus = new MemoryEventBus('svc-p2p');
   const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, { s2s: undefined });
@@ -317,14 +266,12 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
   );
 }
 
-/** One app as `index.ts` builds it: the raw-body hook, the closure check, then the tRPC mount. */
 async function serve(
   sql: TestDatabase['sql'],
   env: Env,
   router: ReturnType<typeof createP2pRouter>,
   routes: Array<{ method: string; url: string }>,
 ) {
-  // Fastify gives each request a counted id; one fixed id keeps an added call from shifting every later answer.
   const app = Fastify({ maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) {
@@ -353,10 +300,6 @@ interface Caller {
 }
 
 const CUSTOMER: Scope[] = ['p2p:read', 'p2p:write'];
-/**
- * Nobody; a signed person with no scope; a verified customer in a served region, an unserved one and a screened one;
- * an operator holding every scope with MFA; and a customer's principal with no signature.
- */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: [], tier: 'none', mfa: false, region: 'DE', how: 'none' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE', how: 'signed' }],
@@ -367,7 +310,6 @@ const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['forged', { scopes: CUSTOMER, tier: 'basic', mfa: false, region: 'DE', how: 'forged' }],
 ];
 
-/** The services that call svc-p2p, each with a body-bound signature over the shared secret. */
 const SERVICES = ['svc-identity', 'svc-notify', 'svc-edge', 'svc-ops'] as const;
 
 function headers(caller: Caller): Record<string, string> {
@@ -391,7 +333,6 @@ function headers(caller: Caller): Record<string, string> {
 
 type Json = { [k: string]: unknown };
 
-/** Strings tried against a schema's pattern, in order: the first that matches is the sample. */
 const PATTERN_TRIES = [
   '1.50',
   '1',
@@ -408,7 +349,6 @@ const PATTERN_TRIES = [
   '0x' + 'a'.repeat(40),
 ];
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
   const s = schema as Json;
@@ -446,7 +386,6 @@ function sample(schema: unknown, depth = 0): unknown {
         const re = new RegExp(s.pattern as string, 'u');
         return PATTERN_TRIES.find((t) => re.test(t)) ?? 'x';
       }
-      // A sample says it is a placeholder, so the secret scan never reads a sample field as a committed credential.
       const min = typeof s.minLength === 'number' ? s.minLength : 1;
       const max = typeof s.maxLength === 'number' ? s.maxLength : Infinity;
       return 'placeholder'.length <= max ? 'placeholder'.padEnd(min, 'x') : 'x'.repeat(Math.max(1, min));
@@ -468,7 +407,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/** The two inputs made from a call's own schema, kept in the recording as the JSON text that is sent. */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function nulls(valid: unknown): unknown {
@@ -481,7 +419,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -497,23 +434,18 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** The requests made from each call's schema when the recording was written: replayed as they are. */
   readonly inputs: Record<string, Samples>;
-  /** Per call, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-/** The shard a call is kept in: its set-up and namespace (`stack-offers`), or for REST `<set-up>-rest`. */
 function shardOf(call: string): string {
   const [setup, ...rest] = call.split(' ');
   const name = rest.join(' ');
   return `${setup}-${/^[A-Z]+ \//.test(name) ? 'rest' : name.split('.')[0]}`;
 }
 
-/** The request name of a recorded call: the call without its set-up. */
 const requestOf = (call: string) => call.slice(call.indexOf(' ') + 1);
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -537,10 +469,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/**
- * Writes the recording in the repo's own format, each shard under SHARD_BYTES. Calls are grouped by namespace; a group
- * too big for one file is cut, in name order, into numbered parts.
- */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -581,7 +509,6 @@ async function writeGolden(g: Golden) {
 function readGolden(): Golden {
   const index = JSON.parse(readFileSync(INDEX, 'utf8').replaceAll(RECORDED_STACK, '')) as { callers: unknown; shards: string[] };
   const g: Golden = { callers: index.callers, inputs: {}, answers: {} };
-  // A shard the index does not name is a leftover, and fails like a missing one.
   expect(readdirSync(GOLDEN).sort()).toEqual(index.shards.map((s) => `${s}.json`).sort());
   for (const shardName of index.shards) {
     const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8').replaceAll(RECORDED_STACK, '')) as {
@@ -599,7 +526,6 @@ function readGolden(): Golden {
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
 
-/** Ids and times the database or the clock made, recorded by their place; the numbering carries over the whole run. */
 function stable(body: string, ids: Map<string, string>): string {
   return body
     .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
@@ -647,7 +573,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
       for (const path of Object.keys(procedures).sort()) {
         const proc = procedures[path]!;
         if (proc._def.type === 'subscription') continue;
-        // A call missing from the recording gets samples from its schema; its answers then match no recorded key and fail.
         samples[path] ??= recorded?.[path] ?? samplesOf(sampleInput(proc));
         const query = proc._def.type === 'query';
         const request = (input: unknown) => ({
@@ -662,7 +587,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
             (answers[call] ??= {})[`${inputName} ${callerName}`] = await send(app, method, url, payload, headers(caller), ids);
           }
       }
-      // REST: every route `index.ts` mounts through a register function, path parameters filled with one id, the six bodies.
       for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
         const name = `${route.method} ${route.url}`;
         const call = `${setup} ${name}`;

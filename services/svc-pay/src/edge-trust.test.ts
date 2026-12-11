@@ -1,8 +1,3 @@
-/**
- * The merchant REST door and the tRPC mount verify the edge principal with the shared secret AND,
- * when configured, the edge's public key. The REST door is exercised over real headers here; that the booted
- * service hands its edge trust settings to both doors is index.db.test.ts.
- */
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';

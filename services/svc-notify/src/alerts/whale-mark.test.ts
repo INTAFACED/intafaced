@@ -1,17 +1,3 @@
-/**
- * Unit card — whale flow mark (allow-list + sourced volume, never invent)
- * 1. Promise: v22.alerts whale kind — refuse `alerts.whale_mark_dark` without
- *    a sourced flow; fire only when env allow-list + ticker volume exist
- * 2. Break: reuse price mid/last as volume; empty allow-list quotes ok; missing
- *    volume becomes `'0'`
- * 3. Done bar: dark source; allow-list miss → unavailable; quoteVolume else
- *    baseVolume; empty/zero volume refuses
- * 4. Class N
- * 5. Paths: services/svc-notify/src/alerts/whale-mark.ts
- * 6. RED: this suite
- * 7. Collision: none
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { NOTIFY_MARKETS_LIST_LIMIT_UNSET } from './trade-http-mark.js';
 import { createTradeHttpWhaleMarkSource, flowFromTicker, parseWhaleFlowAllowlist } from './whale-mark.js';
@@ -19,7 +5,6 @@ import { createTradeHttpWhaleMarkSource, flowFromTicker, parseWhaleFlowAllowlist
 const MARKET_ID = '11111111-1111-1111-1111-111111111111';
 const SYMBOL = 'BTC/USDT';
 const OTHER_ID = '22222222-2222-2222-8222-222222222222';
-/** Owner-explicit page size — never a silent 50. */
 const MARKETS_LIMIT = 100;
 
 function isMarketsList(url: string): boolean {
