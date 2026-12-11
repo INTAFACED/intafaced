@@ -589,3 +589,106 @@ test('check 8: a catch follows its file through renames, and a regenerated list 
   assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
   assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
 });
+
+// Catches: check 8 passing a cut that kept a catching case's title but emptied its assertions, moved it out of its describe, or forged the list's cases; the CI review of 1d61766 found the title-only version let that through
+test('check 8: a listed file cut down to the cases its catches name, each exactly as on main, may lose its others', async () => {
+  const { stillCatching, casesKept } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2', 'b.test.ts': '2026-11-30T00:00:00Z regression #3 bug #4' },
+    cases: { 'a.test.ts': ['pays > refuses a doubled post'], 'b.test.ts': ['keeps the first'] },
+  });
+  const base = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n  it('other', () => {});\n});\n",
+    'b.test.ts': "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n",
+  };
+  const head = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n});\n",
+    'b.test.ts': "it('keeps the first', () => {});\n",
+  };
+  const texts = (p) => ({ head: head[p] ?? null, base: base[p] ?? null });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, [], texts);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['b.test.ts'],
+    'b kept its title but lost its assertion',
+  );
+  assert.match(got[0].why, /in cases "keeps the first", and not all of them are still there exactly as on main/);
+  assert.deepEqual(
+    stillCatching(['a.test.ts'], list, list, now, [], () => ({ head: null, base: base['a.test.ts'] })).map((g) => g.path),
+    ['a.test.ts'],
+    'deleted whole: it stays',
+  );
+  const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
+  assert.match(stillCatching(['a.test.ts'], forged, list, now, [], texts)[0].why, /names other cases than main's list/);
+  // The title kept only in a string, or the case moved out of its describe: not kept.
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "const s = 'refuses a doubled post';\ndescribe('pays', () => {});\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "it('refuses a doubled post', () => { expect(x).toBe(1); });\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(casesKept(['nowhere'], head['a.test.ts'], base['a.test.ts']), false, 'a name main does not hold keeps the file whole');
+  assert.equal(casesKept([], 'x', 'x'), false);
+});
+
+// Catches: an .each catching case, which vitest names by its row, read as missing, so every such file is wrongly held whole, or a row title matched too loosely so a different case passes for it
+test('check 8: an .each case vitest names by its row is found by its source title', async () => {
+  const { casesKept, titleMatches } = await import('./test-diff-guard.mjs');
+  assert.equal(titleMatches('%s for a signed-in user redirects', '/merchants for a signed-in user redirects'), true);
+  assert.equal(titleMatches('pays $amount', 'pays 5'), true);
+  assert.equal(titleMatches('a.b %s', 'axb 1'), false, 'the rest of the title is literal');
+  assert.equal(titleMatches('plain', 'plain 2'), false);
+  const base = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n  it('other', g);\n});\n";
+  const head = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n});\n";
+  assert.equal(casesKept(['G6 > /merchants redirects to /login'], head, base), true);
+  assert.equal(casesKept(['G6 > /merchants reads data'], head, base), false);
+});
+
+// A caught file renamed since its catch keeps its cases under its name now: cut down to them it passes, and losing
+// one of them it fails, as under its former name (project-state#4594).
+// Catches: a caught file renamed since its catch cut down with no check of its listed cases, because the cases are listed under the former name (customer's screens/ to features/ move, 9 Dec)
+test('check 8: a renamed listed file is judged by the cases its former name holds', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [['a/screens/x.test.ts', 'a/features/x.test.ts']];
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'a/screens/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const lost = () => ({ head: "it('keeps the second', () => {});\n", base });
+  assert.deepEqual(stillCatching(['a/features/x.test.ts'], list, list, now, renames, kept), []);
+  assert.match(
+    stillCatching(['a/features/x.test.ts'], list, list, now, renames, lost)[0].why,
+    /in cases "keeps the first", and not all of them are still there exactly as on main/,
+  );
+});
+
+// Catches: the case cut taking a money test's other cases, though a money protection that caught a bug stays whole
+// (Nino's yes on project-state#4615); a path test alone would miss a .money.test file outside the money code.
+test('check 8: a money protection that caught a bug stays whole, even cut to its listed cases', async () => {
+  const { stillCatching, isMoneyTest } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'services/svc-pay/src/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'services/svc-pay/src/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const dirs = new Set(['services/svc-pay']);
+  const money = (p) => isMoneyTest(p, dirs);
+  assert.match(
+    stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept, money)[0].why,
+    /a money protection that caught a bug .* stays whole/,
+  );
+  assert.deepEqual(stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept), []);
+  assert.equal(isMoneyTest('apps/customer/src/pay.money.test.ts', dirs), true);
+  assert.equal(isMoneyTest('apps/customer/src/pay.test.ts', dirs), false);
+});
