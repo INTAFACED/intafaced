@@ -15,7 +15,7 @@ type Parts = {
   }>;
   Field: React.ComponentType<{ name: React.ReactNode; defaultValue?: string }>;
 };
-const parts = app as unknown as Partial<Parts>;
+const parts: Partial<Parts> = { ...app };
 const Matrix: Parts['Matrix'] = (p) => React.createElement(parts.Matrix!, p);
 const Field: Parts['Field'] = (p) => React.createElement(parts.Field!, p);
 
