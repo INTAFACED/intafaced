@@ -1,9 +1,3 @@
-/**
- * The planted check for fail-fast-once.mjs: real Playwright runs fixture journeys with one retry, as on main, and
- * the report shows that a test that fails fast runs once (its red unchanged), that a pass on its first attempt still
- * counts as a pass, and that every other test keeps its retry: an ordinary test, a test of an unbuilt step that passed
- * in a run read, and a test in a serial file. With the fail-fast plan off, every failed test is retried.
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,7 +15,6 @@ const PLAN = JSON.stringify({
   passed: ['J-fx-01 #4 a test of an unbuilt step that passed in a run read'],
 });
 
-/** Each test's [status, attempts] by title, from a run of the fixture journeys under `env`. */
 function run(env) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fail-fast-retries-'));
   try {

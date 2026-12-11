@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The post-quantum exposure index of trading venues (#12995): one scan of every venue in venues.json, written as one JSON
+ * External: The post-quantum exposure index of trading venues (#12995): one scan of every venue in venues.json, written as one JSON
  * result. How each measure is read and scored is tooling/pq-index/METHOD.md.
  *
  * Every fact carries its source and the time it was read. A measure that can't be read is `not read` with the reason,
@@ -25,19 +25,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The hybrid post-quantum key-exchange group (ML-KEM-768 with X25519), as OpenSSL names it. */
 export const HYBRID_GROUP = 'X25519MLKEM768';
-/** How long one handshake or one options read may take. */
 export const TIMEOUT_MS = 10_000;
 
-/** COSE algorithm ids of ML-DSA (draft-ietf-cose-dilithium): a passkey with one of them is post-quantum. */
 export const PQ_COSE_ALGS = new Map([
   [-48, 'ML-DSA-44'],
   [-49, 'ML-DSA-65'],
   [-50, 'ML-DSA-87'],
 ]);
 
-/** Certificate signature algorithm OIDs, and whether each is post-quantum (ML-DSA, FIPS 204; SLH-DSA, FIPS 205). */
 export const SIGNATURE_OIDS = new Map([
   ['1.2.840.113549.1.1.5', { name: 'sha1WithRSAEncryption', postQuantum: false }],
   ['1.2.840.113549.1.1.10', { name: 'RSASSA-PSS', postQuantum: false }],
@@ -57,8 +53,6 @@ export const SIGNATURE_OIDS = new Map([
     { name: `SLH-DSA (${n})`, postQuantum: true },
   ]),
 ]);
-
-// --- DER: just enough to read a certificate's outer signatureAlgorithm ---------------------------------------------------
 
 function derItem(buf, at) {
   const tag = buf[at];
@@ -91,7 +85,6 @@ function oidText(bytes) {
   return [a, first - a * 40, ...parts].join('.');
 }
 
-/** The signatureAlgorithm of a DER certificate (RFC 5280: SEQUENCE { tbsCertificate, signatureAlgorithm, signature }). */
 export function certSignatureAlgorithm(der) {
   const cert = derItem(der, 0);
   if (cert.tag !== 0x30) throw new Error('not a certificate: no outer SEQUENCE');
@@ -105,9 +98,6 @@ export function certSignatureAlgorithm(der) {
   return { oid: text, name: known?.name ?? `unknown (${text})`, postQuantum: known?.postQuantum ?? false };
 }
 
-// --- TLS -------------------------------------------------------------------------------------------------------------------
-
-/** Whether this process's OpenSSL can offer the hybrid group at all. */
 export function clientOffersHybrid() {
   try {
     tls.createSecureContext({ ecdhCurve: HYBRID_GROUP });
@@ -117,10 +107,6 @@ export function clientOffersHybrid() {
   }
 }
 
-/**
- * One TLS handshake to host:port. Resolves { ok: true, socket facts } or { ok: false, code, message }; never rejects.
- * `opts.ca` defaults to Node's bundled public roots only; a test passes its own.
- */
 export function handshake(host, { port = 443, groups, ca = tls.rootCertificates, timeoutMs = TIMEOUT_MS, connectHost } = {}) {
   return new Promise((resolve) => {
     let settled = false;
@@ -152,13 +138,8 @@ export function handshake(host, { port = 443, groups, ca = tls.rootCertificates,
   });
 }
 
-/** A failed hybrid-only handshake that ended in a TLS alert or a TLS-layer error is the server refusing the group. */
 export const isTlsRefusal = (r) => !r.ok && String(r.code).startsWith('ERR_SSL_');
 
-/**
- * One host: a default handshake (does it answer, and with which certificate), then one offering the hybrid group alone.
- * `opts` reach handshake() (a test points them at its own server).
- */
 export async function scanHost(host, role, opts = {}) {
   const at = new Date().toISOString();
   const source = `TLS handshake to ${host}:${opts.port ?? 443}`;
@@ -190,9 +171,6 @@ export async function scanHost(host, role, opts = {}) {
   return { host, role, at, source, read: true, protocol: base.protocol, keyExchange, certificate };
 }
 
-// --- WebAuthn registration options -------------------------------------------------------------------------------------
-
-/** Whether a WebAuthn registration options answer lists an ML-DSA algorithm in pubKeyCredParams. */
 export function passkeyFromOptions(options) {
   const params = options?.publicKey?.pubKeyCredParams ?? options?.pubKeyCredParams;
   if (!Array.isArray(params)) return { status: 'not read', reason: 'the answer holds no pubKeyCredParams' };
@@ -220,11 +198,8 @@ async function readPasskeyOptions(url, fetchImpl = fetch) {
   }
 }
 
-// --- docs facts and scoring --------------------------------------------------------------------------------------------
-
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A fact from a venue's public docs: null is not read; anything else must carry a URL source and a YYYY-MM-DD date. */
 export function docsFact(venueId, name, fact) {
   if (fact == null) return { status: 'not read', reason: "not yet read from the venue's public docs" };
   if (typeof fact.source !== 'string' || !fact.source.startsWith('https://') || !DATE.test(String(fact.date))) {
@@ -249,7 +224,6 @@ export function docsFact(venueId, name, fact) {
   };
 }
 
-/** The certificate measure over a venue's hosts: pass only when every host read signs post-quantum. */
 export function certificateMeasure(hosts) {
   const read = hosts.filter((h) => h.read && h.certificate && !h.certificate.notRead);
   if (!read.length) return { status: 'not read', reason: "no host's certificate was read" };
@@ -262,7 +236,6 @@ export function certificateMeasure(hosts) {
   };
 }
 
-/** Key exchange is reported, not scored (every venue scanned on 4 Dec 2026 accepted the hybrid group). */
 export function keyExchangeReport(hosts) {
   const read = hosts.filter((h) => h.keyExchange.hybrid !== 'not read');
   if (!read.length) return { status: 'not read', scored: false, reason: "no host's key exchange was read" };
@@ -272,14 +245,11 @@ export function keyExchangeReport(hosts) {
 
 export const SCORED = ['certificate', 'passkey', 'accountSignature', 'roadmap'];
 
-/** The venue's score: passes over the scored measures read; `not read` (never a number) when none was read. */
 export function score(measures) {
   const read = SCORED.filter((m) => measures[m].status === 'pass' || measures[m].status === 'fail');
   if (!read.length) return 'not read';
   return { passed: read.filter((m) => measures[m].status === 'pass').length, read: read.length, of: SCORED.length };
 }
-
-// --- the run -----------------------------------------------------------------------------------------------------------
 
 export async function scanVenue(venue, { hostOpts = {}, fetchImpl } = {}) {
   const hosts = [];
@@ -300,7 +270,6 @@ export async function runScan(config, opts = {}) {
   if (!clientOffersHybrid()) {
     throw new Error(`this Node's OpenSSL (${process.versions.openssl}) can't offer ${HYBRID_GROUP}: every venue would read as refusing it`);
   }
-  // Every docs fact is checked before any host is reached, so a bad entry fails in a second, not after the scan.
   for (const v of config.venues) for (const f of ['accountSignature', 'roadmap']) docsFact(v.id, f, v.facts?.[f]);
   const venues = [];
   for (const v of config.venues) venues.push(await scanVenue(v, opts));
@@ -321,7 +290,6 @@ export async function runScan(config, opts = {}) {
 
 const cell = (m) => (m.status === 'not read' ? `not read (${m.reason})` : `${m.status}: ${m.value}`).replaceAll('|', '/');
 
-/** The result as a Markdown table: one row a venue, every measure with its status and value. */
 export function markdown(result) {
   const rows = result.venues.map((v) => {
     const s = v.score === 'not read' ? 'not read' : `${v.score.passed} of ${v.score.read} read (of ${v.score.of})`;

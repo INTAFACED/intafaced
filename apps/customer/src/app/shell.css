@@ -775,15 +775,17 @@
   color: var(--lit-text-3);
   font-weight: 600;
 }
-/* The bell's count: a ring of the bar's own colour cuts it from the bell. */
+/* The bell's count: a ring of the bar's own colour cuts it from the bell. At 18px the digit's whole text box (the
+   font's ascent and descent) sits on the pill; at 15px its corners reached the ring and read 1:1, at 17px the pill's
+   anti-aliased edge 4.3:1 (issue 10984). Its centre stays where the 15px pill's was. */
 :root .tb .tb-badge {
-  inset-block-start: -0.2857rem;
-  inset-inline-end: -0.4286rem;
-  min-inline-size: 1.0714rem;
-  block-size: 1.0714rem;
+  inset-block-start: -0.3929rem;
+  inset-inline-end: -0.5357rem;
+  min-inline-size: 1.2857rem;
+  block-size: 1.2857rem;
   padding-inline: 0.2143rem;
   font-size: 0.7857rem;
-  line-height: 1.0714rem;
+  line-height: 1.2857rem;
   box-shadow: 0 0 0 0.1429rem var(--lit-page);
 }
 /* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */

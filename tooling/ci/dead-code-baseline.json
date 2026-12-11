@@ -181,5 +181,7 @@
   "services/svc-trade/src/spot/options-exercise-jobs.ts#optionsExpiryIdFor",
   "services/svc-trade/src/spot/options-exercise-jobs.ts#runOptionsExerciseJob",
   "services/svc-trade/src/spot/risk.ts#assertKnownAssetClass",
-  "services/svc-ws/scripts/sbe-l2-linked-octets.ts"
+  "services/svc-ws/scripts/sbe-l2-linked-octets.ts",
+  "tooling/pay-sim/src/simulator.ts#BASE",
+  "tooling/pay-sim/src/simulator.ts#NOT_BUILT"
 ]
