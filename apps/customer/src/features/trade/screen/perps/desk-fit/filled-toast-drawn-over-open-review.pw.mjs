@@ -7,7 +7,6 @@ useDemoNode();
 const AT = new Date(DEMO_NOW).toISOString();
 const CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.chainId;
 
-/** The venue's door for one market order, which fills whole (TEST answers). */
 async function fillsWhole(page) {
   const prepared = new Map();
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
@@ -113,7 +112,7 @@ test('desk at 1440x900: after Open long fills, the Filled toast is drawn over th
     const close = el.querySelector('[data-part="close"]');
     const closeHit = centre(close);
     const pressed = centre(el);
-    // Hit-testing follows what is drawn on top: taking presses for a moment, the toast is what its centre hits.
+    // External: hit-testing follows paint order, so a toast taking presses for a moment is what its centre hits if drawn on top.
     el.style.pointerEvents = 'auto';
     const drawn = centre(el);
     el.style.pointerEvents = '';

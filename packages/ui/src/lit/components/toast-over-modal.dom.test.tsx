@@ -1,10 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * Toasts sit above sheets and dialogs: a modal dialog is drawn in the top layer over any z-index and makes the
- * rest of the page inert, so while one is open the toast region is drawn inside it as a manual popover, and goes back
- * to its own place once it closes. (The desk's browser test, desk-fit/filled-toast-drawn-over-open-review.pw.mjs, sees
- * the toast on top at its centre.)
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -17,8 +11,7 @@ let root: Root | null = null;
 let mount: HTMLElement | null = null;
 let api: ReturnType<typeof useToast> | null = null;
 
-// happy-dom opens a dialog by showModal() but draws no top layer and matches none as `:modal`; the browser does, so the
-// test marks the dialogs showModal() opened, as the browser would.
+// External: happy-dom opens a dialog by showModal() but matches none as `:modal`, as a browser does; the test marks them.
 const shownModal = new WeakSet<Element>();
 const { matches } = Element.prototype;
 const { showModal } = HTMLDialogElement.prototype;
@@ -49,7 +42,6 @@ afterEach(() => {
   root = mount = api = null;
 });
 
-// The region follows the sheet from a MutationObserver, whose records arrive as a microtask.
 const flush = () => act(async () => {});
 
 // Catches: a toast drawn under an open modal sheet, hidden from sight and inert; types and lint cannot see the
