@@ -217,8 +217,6 @@ fn now_seconds() -> i64 {
     system_seconds()
 }
 
-/// One consume through the approval client `main.rs` builds on `IDENTITY_URL`. The recorder's empty reply is not a
-/// consumed approval, so the consume is refused after the request went out; only the request is judged.
 fn identity_call() -> HttpRequest {
     let recorder = Arc::new(Recorder::default());
     let identity = Identity::new(

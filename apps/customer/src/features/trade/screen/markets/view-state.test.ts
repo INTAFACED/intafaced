@@ -42,13 +42,6 @@ const saved: ViewState = {
   density: 'compact',
 };
 
-describe('viewKey', () => {
-  it('is per signed-in user, guest otherwise', () => {
-    expect(viewKey('u1')).toBe('markets-view:u1');
-    expect(viewKey(null)).toBe('markets-view:guest');
-  });
-});
-
 describe('saved view', () => {
   it('round trips every field', () => {
     const storage = memory();

@@ -1,15 +1,3 @@
-//! One move of value between two spaces (`transfers/transfer-service.ts` `transfer`, `moveBetweenSpaces`,
-//! `transferToUser`), with what it asks first: the space checks of a debit and a credit (`spaces/space-service.ts`
-//! `resolveForDebit`, `resolveForCredit`, `primaryForCredit`, `assertCanReceive`, `assertCanSend`), the note and reference
-//! bound to the transfer id (`transfers/transfer-message.ts`), and the receipt checked against the movement asked for
-//! (`transfers/booked-transfer.ts`). The router's half: the destination gate (`router/shared.ts` `gateDestination`,
-//! `hideDestinationDetail`) and the caller's own figures on a refusal for too little money (`insufficient-funds.ts`).
-//!
-//! The money posts through svc-ledger's `bankTransfer` recipe ([`post_customer`]), or, when the partner bank holds
-//! both people's money, as ONE partner move under the same business key. If this crashes after the post and before the
-//! answer, nobody's funds are stranded: the movement is booked under its key and a retry with the same id is answered
-//! with it.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -37,8 +25,6 @@ fn kind_of(key_space: &str) -> &'static str {
     }
 }
 
-/// `assertCanReceive`: identity says the person may receive, else one code and one sentence for unknown, frozen and
-/// closed; identity down or unwired keeps its own retryable or operator code.
 pub fn assert_can_receive(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     match d.w.recipients.status_of(user_id) {
         Ok(RecipientStatus::Active) => Ok(()),
@@ -293,8 +279,6 @@ pub fn partner_path_not_built() -> Refusal {
     )
 }
 
-/// The ledger's refusal for too little money, as the guard answers an `InsufficientFundsError`: a 400 with the ledger's
-/// words, its code as the cause.
 pub const LEDGER_INSUFFICIENT: &str = "ledger.insufficient_funds";
 
 pub fn post_refusal(f: &PostFailure) -> Refusal {
@@ -311,14 +295,10 @@ pub fn post_refusal(f: &PostFailure) -> Refusal {
     Refusal::Other(format!("svc-ledger post failed: {}", f.message()))
 }
 
-/// Whether a refusal is the ledger's too-little-money one (`isLedgerInsufficientFunds`).
 pub fn is_ledger_insufficient(r: &Refusal) -> bool {
     matches!(r, Refusal::Trpc(e) if e.cause.as_deref() == Some(LEDGER_INSUFFICIENT))
 }
 
-/// The slice's one door to svc-ledger's recipes: every recipe it posts moves a customer balance, so with the custodial
-/// layer off the post is refused `bank.no_partner_bank` on the only attempt, before svc-ledger is asked. A free
-/// function in a posting site, so `pnpm scan:custody` reads each recipe named at its calls.
 pub fn post_customer(
     d: &Deps<'_>,
     recipe: &str,
@@ -627,8 +607,6 @@ pub fn hide_destination_detail(r: Refusal) -> Refusal {
     }
 }
 
-/// `SpendFiguresReader.read`: the person's available and held money in the asset, and their active earn principal (null
-/// when that read fails). None when the balances cannot be read.
 pub fn spend_figures(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Option<SpendFigures> {
     let rows = d.ledger.balances("user", user_id).ok()?;
     let mut available: Amount = Amount::ZERO;
@@ -662,8 +640,6 @@ pub fn spend_figures(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Option<Spen
     })
 }
 
-/// `SpendFiguresReader.refusal`: the ledger's refusal for too little money becomes `bank.insufficient_funds` with the
-/// caller's own figures; any other refusal passes unchanged.
 pub fn spend_refusal(d: &Deps<'_>, r: Refusal, user_id: &str, asset_id: &str) -> Refusal {
     if !is_ledger_insufficient(&r) {
         return r;

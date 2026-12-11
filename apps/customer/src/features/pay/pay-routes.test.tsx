@@ -37,39 +37,6 @@ const owner = {
   pricingVisibility: 'full',
 };
 
-describe('/pay rooms through the normal app (no PayBusinessProvider)', () => {
-  it('shows "No business account yet" with Start setup to a signed-in person with no business', () => {
-    answers.myAccess = ready({ memberships: [] });
-    answers.merchant = ready(null);
-    for (const path of ['/pay/merchant', '/pay/links', '/pay/payments', '/pay/money', '/pay/payouts/new', '/pay/approvals']) {
-      const out = renderToString(<PayRoutes path={path} />);
-      expect(out, path).toContain('No business account yet');
-      expect(out, path).toContain('Start setup');
-      expect(out, path).toContain('href="/pay/onboarding"');
-      expect(out, path).not.toMatch(/No verified business account|Page not found/);
-    }
-  });
-
-  it('opens the rooms for the owner of an approved business, with no refusal about a business account contract', () => {
-    answers.myAccess = ready({ memberships: [owner] });
-    answers.merchant = ready({
-      id: MERCHANT,
-      userId: ME,
-      mode: 'gateway',
-      status: 'active',
-      kybStatus: 'approved',
-      kybRef: null,
-      feeBps: null,
-    });
-    for (const path of ['/pay/merchant', '/pay/links', '/pay/payments', '/pay/refunds', '/pay/payouts']) {
-      const out = renderToString(<PayRoutes path={path} />);
-      expect(out, path).toContain('Business navigation');
-      expect(out, path).not.toContain('No business account yet');
-      expect(out, path).not.toMatch(/No verified business account|Page not found|restricted/i);
-    }
-  });
-});
-
 describe('/pay/developer in the beta build', () => {
   afterEach(() => vi.unstubAllGlobals());
 

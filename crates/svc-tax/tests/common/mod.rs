@@ -119,7 +119,6 @@ pub mod fake {
         pub fill_reads: Mutex<usize>,
     }
 
-    /// A user's balance row on `available` (`accountId` `a-<coin>`).
     pub fn balance(user: &str, asset: &str, amount: &str) -> TaxBalance {
         balance_on(user, asset, amount, "available", None)
     }
@@ -264,7 +263,6 @@ pub mod fake {
         Arc::new(Closes(Box::new(f)))
     }
 
-    /// The customer's own spaces, or `None` for `{ state: 'unavailable' }`.
     pub struct Spaces(pub Option<Vec<OwnSpace>>);
 
     impl OwnSpaces for Spaces {
@@ -320,8 +318,6 @@ pub mod fake {
 }
 
 pub mod door {
-    //! svc-tax's own door (`createTaxRouter(tax).createCaller(signed principal)`): the request goes through `Wire`
-    //! with a signed principal, as svc-gateway would send it.
     use std::collections::BTreeMap;
 
     use svc_tax::edge;
@@ -355,7 +351,6 @@ pub mod door {
         .unwrap()
     }
 
-    /// The headers of a signed principal for `user` with `scopes`, from `region`.
     pub fn signed(user: &str, scopes: &[&str], region: &str) -> Vec<(String, String)> {
         let raw = Json::obj([
             ("sub", Json::str(user)),

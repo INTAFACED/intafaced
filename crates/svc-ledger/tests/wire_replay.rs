@@ -1,17 +1,3 @@
-//! The wire replay. `tests/fixtures/wire-replay.golden/` is what the TypeScript service's served doors
-//! answered (`wire-replay.test.ts`): every route `index.ts` registers, six bodies, every caller kind, under three
-//! settings (`blank`: the shared secret alone; `set-dual` and `set-keypair`: per-service keys in each mode), with the
-//! database and the bus refusing every call. This sends the same requests, built the same way (signed with fresh
-//! keys and a fresh clock, as the TypeScript replay signs them), to the Rust door.
-//!
-//! An answer the door decides must match byte for byte: every 404, every Fastify body refusal, every 401 and 403 of a
-//! service's signature or caller list, every operator token and scope refusal, and every refusal of a door's first
-//! input check. Any other answer is a slice's: the door names the slice that owes it, and it is counted, printed and
-//! fails nothing. One difference the door decided fails the test.
-//!
-//! `WIRE_REPLAY_SLICE=<slice> cargo test -p svc-ledger --test it -- wire_replay:: --nocapture` prints that slice's owed
-//! answers, and `WIRE_REPLAY_STRICT=<slice>` also fails while it owes any. The recording is read from the TypeScript
-//! service while it exists; the switch copies it here before that service is deleted.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -207,7 +193,6 @@ fn door(mode: Option<Mode>, keyring: &[KeyringEntry]) -> LedgerDoor {
     .unwrap()
 }
 
-/// `issueAccessToken` for the replay's operator, with these scopes and second factor.
 fn bearer(scopes: &[&str], mfa: bool) -> String {
     let now = system_seconds();
     let b64 = |j: Json| URL_SAFE_NO_PAD.encode(j.compact());
@@ -236,7 +221,6 @@ fn bearer(scopes: &[&str], mfa: bool) -> String {
     format!("Bearer {header}.{claims}.{sig}")
 }
 
-/// The operator callers, by the names the recording gives them.
 fn operator_header(caller: &str) -> Option<String> {
     match caller {
         "anon" => None,

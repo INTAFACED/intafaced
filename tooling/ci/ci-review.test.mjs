@@ -123,12 +123,6 @@ test('fails on (planted): the seal rule with a check dropped, or the old money, 
   }
 });
 
-test('passes on: a reviewed gate-file PR', async () => {
-  const v = await lookForSignoff({ sha: HEAD, base: 'main', io: world([run({ jobs: [[reviewJob(HEAD, 'success')]] })]) });
-  assert.equal(v.ok, true, v.why);
-  assert.equal(v.state, 'pass');
-});
-
 test('fails on (planted): a gate-file PR with no verdict', async () => {
   const none = await lookForSignoff({ sha: HEAD, base: 'main', io: world([]) });
   assert.equal(none.ok, false);

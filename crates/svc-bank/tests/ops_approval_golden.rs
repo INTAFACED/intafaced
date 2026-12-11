@@ -1,10 +1,3 @@
-//! `tests/fixtures/ops-approval.golden.json`: what svc-bank binds an operator's approval to, as this crate computes it.
-//! The console (`apps/admin/src/lib/desk/approval-hash.test.ts`) and the local stack's gates
-//! (`tooling/scripts/local-test-gates.test.mjs`) propose approvals svc-bank must accept; each holds its own hash to this
-//! file, and this test holds the file to the crate (`transfers::step_up::payload_hash`, `transfers::terms::publish_fields`,
-//! `ramps::book::fraud::fields`).
-//! A change to either function fails here until the file is rewritten (`WRITE_GOLDEN=1`), and then fails there until
-//! the console and the gates follow.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

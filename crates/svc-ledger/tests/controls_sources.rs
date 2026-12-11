@@ -542,8 +542,6 @@ fn sends_only_a_body_the_door_accepts() {
     assert!(fetch.calls().is_empty());
 }
 
-/// Two items near the top of `numeric(38,18)` on one asset add past `i128::MAX`, and so do the declared sums: an
-/// overflow is never read as a match, so the page is unavailable rather than accepted on two clamped figures (#10114).
 #[test]
 fn rejects_open_items_whose_sum_disagrees_past_i128_saturation() {
     let sums_json = concat!(

@@ -24,7 +24,14 @@ import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
 import { DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
 import { CooldownRefused } from '../../risk/CooldownParts';
-import { coolDownRefusal, type CoolDownView, type CountedDailyLoss } from '../../risk/daily-loss-source';
+import {
+  coolDownRefusal,
+  tradeLimitRefusal,
+  type CoolDownView,
+  type CountedDailyLoss,
+  type TradeLimitView,
+} from '../../risk/daily-loss-source';
+import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { useOpeningHolds } from './OpeningHolds';
 
 export interface SplitReviewData {
@@ -47,6 +54,7 @@ export function VenueSplitReview({
   checklist,
   dailyLoss,
   coolDown = null,
+  tradeLimit = null,
   onConfirm,
   onClose,
 }: {
@@ -61,6 +69,7 @@ export function VenueSplitReview({
   checklist: Checklist;
   dailyLoss: CountedDailyLoss | null;
   coolDown?: CoolDownView | null;
+  tradeLimit?: TradeLimitView | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -96,6 +105,7 @@ export function VenueSplitReview({
     leverageBps: perp?.leverageBps ?? null,
     dailyLoss,
     coolDown,
+    tradeLimit,
   });
   const band = market.priceBand?.known ? market.priceBand.value : null;
 
@@ -247,6 +257,9 @@ export function VenueSplitReview({
         <OutcomeLine result={result} owner={owner} />
         {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
         {result?.kind === 'refused' && coolDownRefusal(result.code) ? <CooldownRefused view={coolDown} code={result.code ?? ''} /> : null}
+        {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
+          <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
+        ) : null}
       </div>
     </Sheet>
   );

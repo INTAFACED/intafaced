@@ -1,9 +1,3 @@
-//! Slice `partner`'s database checks against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! `partner/partner-moves.db.test.ts`, `partner/partner-stops.db.test.ts` and `test-age-door.test.ts` that fall on this
-//! slice's own calls, each test named after the TypeScript test's words. The TypeScript drives the freeze, the stop and
-//! the desk's count through `transfers.create`, whose slice is not ported; these drive the same guard through
-//! `testPartner.spend`, the slice's own partner move, and read the partner's book through its loopback record door.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

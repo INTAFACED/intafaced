@@ -149,6 +149,8 @@ import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js'
 import { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { VenueCoolDowns } from './venue/cool-down.js';
 import { ageCoolDown } from './venue/cool-down-store.js';
+import { VenueTradeLimits } from './venue/trade-limit.js';
+import { ageTradeLimit } from './venue/trade-limit-store.js';
 import { ageDailyLossLimit } from './venue/daily-loss-limit-store.js';
 import { VenueSpotConditionals } from './venue/spot-conditionals.js';
 import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
@@ -577,6 +579,7 @@ const {
   venueConverts,
   dailyLossStore,
   coolDownStore,
+  tradeLimitStore,
 } = userVenueWiring;
 registerSupportBalanceRead(app, {
   balances:
@@ -715,6 +718,7 @@ const marginUseWatch = new MarginUseWatch({
 });
 const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
+const venueTradeLimits = userVenue ? new VenueTradeLimits({ door: userVenue, store: tradeLimitStore, now: () => new Date() }) : null;
 const venueRiskAlerts = userVenue
   ? new VenueRiskAlerts({ door: userVenue, store: new SqlRiskAlertStore(sql), notices: busRiskAlertNotices(bus), now: () => new Date() })
   : null;
@@ -1170,6 +1174,7 @@ export const appRouter = createTradeRouter(
     optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
   },
   venueCoolDowns,
+  venueTradeLimits,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1978,6 +1983,7 @@ registerTestAgeDoor(app, {
     'recurring-buy': ageRecurringBuy(sql),
     'daily-loss-limit': ageDailyLossLimit(sql),
     'cool-down': ageCoolDown(sql),
+    'trade-limit': ageTradeLimit(sql),
     'profit-lock': ageProfitLock(sql),
   },
   installRawBody: false,

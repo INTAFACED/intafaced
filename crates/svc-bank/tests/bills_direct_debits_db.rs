@@ -1,23 +1,3 @@
-//! Part `direct_debits` of slice `bills` against the Rust door on a real Postgres. Ports every check of the TypeScript's
-//! `direct-debits/direct-debits.db.test.ts` (25 tests) and `partner/test-partner-direct-debits.test.ts` (7 tests), each
-//! test named after the TypeScript test's words. A call on `DirectDebitService` is the Rust function it became
-//! (`service::list`, `block`, `unblock`, `request_refund`, `ops_refunds`, `set_up_mandate`, `present`, `run_due`), given
-//! the dependencies the door gives it (`BankDoor::bills_deps`) at the TypeScript's `now`; a door call is a door call. The
-//! TEST partner's own book is driven through its functions (`dd_set_up`, `dd_block`, `dd_mandate`, `dd_refund`,
-//! `move_raw`, `dd_report`) and the desk's view through `desk::view`, as the TypeScript drives `testPartner()` and
-//! `directDebitMandatesView`. `scheme.test.ts` is ported as unit tests in `src/bills/direct_debits/scheme.rs`.
-//!
-//! More than the TypeScript suite, at the end: the invariants (a collection posts at most once per key when the
-//! ledger's answer is lost after booking; with the custodial layer off nothing is posted; a blocked mandate's collection
-//! posts nothing; a failed collection has no ledger tx) and the three job doors (signed, switch, body, work).
-//!
-//! Not ported, and why: none of the TypeScript tests is left. The TypeScript's `MemoryLedger` throws `InvalidEntryError`
-//! from its own entry check; the Rust bank posts through svc-ledger's recipe door, so the stand-in ledger refuses with
-//! svc-ledger's code `ledger.invalid_entry` instead.
-//!
-//! The ledger is a stand-in that books `bankTransfer`, refuses too little money, can refuse every entry as invalid, can
-//! lose its answer after booking, and finds a transaction by key. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -285,8 +265,6 @@ impl Freeze for Open {
     }
 }
 
-/// The ledger's stacks: no partner, the custodial layer on (as `createBankServices` posts in the TypeScript suite). The
-/// partner's stacks (`held()`): the TEST partner on, and the layer off.
 fn partner_wiring(held: bool, layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: held.then(|| TestPartner::new().unwrap()),

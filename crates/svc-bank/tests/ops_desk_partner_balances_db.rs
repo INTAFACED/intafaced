@@ -1,13 +1,3 @@
-//! `ops.customerPartnerBalances` (J-derivatives-26 #8) against the Rust door on a real Postgres, as the TypeScript's
-//! `ops/customer-partner-balances.db.test.ts` drives the router: the founder console reads one customer's partner-held
-//! spending balances with `admin:read`, each the figure the customer's own `spaces.list` shows, with the partner's label
-//! as its source and its as-of time; a stale figure says so and one the partner has not reported refuses by name; a
-//! person no partner holds answers `heldByPartner: false` with no ledger figure read; nothing is written.
-//!
-//! Not ported, with the reason: the audit line's words and a log sink that throws are the process's stdout, which a test
-//! of the door cannot capture or break (as `ops_desk_db`'s head says for `customerBalances`); the line is written before
-//! any read by `balances::partner_audit`, on the path these tests drive. Without `TEST_DATABASE_URL` each test skips;
-//! with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

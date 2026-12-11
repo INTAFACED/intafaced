@@ -1066,6 +1066,12 @@
     {
       "kind": "role",
       "role": "checkbox",
+      "name": "Open it anyway, past my trade limit",
+      "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
+    },
+    {
+      "kind": "role",
+      "role": "checkbox",
       "name": "Reduce-only",
       "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs", "apps/customer/tests/real-app/J-derivatives-34.pw.mjs"]
     },
@@ -1223,6 +1229,7 @@
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"
       ]
     },
+    { "kind": "role", "role": "group", "name": "Past the limit", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
       "role": "group",
@@ -1774,6 +1781,13 @@
         "project-state:tooling/beta/tester.mjs"
       ]
     },
+    { "kind": "role", "role": "textbox", "name": "Opening orders a day", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "textbox",
+      "name": "Opening orders an hour",
+      "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
+    },
     {
       "kind": "role",
       "role": "textbox",
@@ -2308,6 +2322,12 @@
       "name": "step-up-confirm",
       "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-wallet-26.pw.mjs"]
     },
+    { "kind": "testid", "name": "trade-limit", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-form", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-refused", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-saved", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-state", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-replay", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "trading-liquidations", "from": ["apps/customer/tests/real-app/J-derivatives-26.pw.mjs"] },
     { "kind": "testid", "name": "trading-permission-refused", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },

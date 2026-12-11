@@ -1,7 +1,3 @@
-//! A live quote (`quote/quote-service.ts`): every venue read at once, each book aged against one clock reading taken
-//! after every read landed, stale, future-dated, unfinalised and empty books set aside with their reason, the rest
-//! routed. No cache, no last-known value, no fallback venue: a route from fresh books, or a refusal with a code.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;

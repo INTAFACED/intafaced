@@ -164,7 +164,6 @@ fn serve() -> BankDoor {
     })
 }
 
-/// `encodePrincipal` of the replay's principal, signed for the caller's region.
 fn person(c: &Caller) -> Vec<(String, String)> {
     let Some(scopes) = c.scopes else {
         return Vec::new();
