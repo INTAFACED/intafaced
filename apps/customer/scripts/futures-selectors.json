@@ -2109,6 +2109,7 @@
     { "kind": "testid", "name": "of-instant-status", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-instant-summary", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-ladder", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
+    { "kind": "testid", "name": "of-ladder-empty", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-ladder-hint", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-ladder-row", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-preset", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },

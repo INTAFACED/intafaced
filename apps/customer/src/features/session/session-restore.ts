@@ -46,10 +46,7 @@ function watchUse(onUse: (at: number) => void, now: () => number = Date.now): ()
 }
 
 export type RefreshOutcome =
-  | { kind: 'session'; session: Session }
-  | { kind: 'signed_out'; code?: string }
-  | { kind: 'refused' }
-  | { kind: 'unavailable' };
+  { kind: 'session'; session: Session } | { kind: 'signed_out'; code?: string } | { kind: 'refused' } | { kind: 'unavailable' };
 
 export type LockManagerLike = { request: <T>(name: string, callback: () => Promise<T>) => Promise<T> };
 
@@ -192,8 +189,7 @@ function browserTabMemory(): TabMemory {
         if (typeof sessionStorage === 'undefined') return;
         if (choice) sessionStorage.setItem(TAB_SUBACCOUNT_KEY, JSON.stringify(choice));
         else if (sessionStorage.getItem(TAB_SUBACCOUNT_KEY) !== null) sessionStorage.removeItem(TAB_SUBACCOUNT_KEY);
-      } catch {
-      }
+      } catch {}
     },
   };
 }
@@ -239,6 +235,7 @@ export function createSessionController(
   let failures = 0;
   let healing: Promise<void> | null = null;
   let cookieGaveInPlaceOfRefused: { token: string; at: number } | null = null;
+  let tiedWord: Session | null = null;
   let lastSilentAt = Number.NEGATIVE_INFINITY;
   let boot: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -288,8 +285,7 @@ export function createSessionController(
   function tell(message: z.infer<typeof channelMessage>) {
     try {
       channel?.postMessage(message);
-    } catch {
-    }
+    } catch {}
   }
   function disarm() {
     if (timer !== undefined) clearTimeout(timer);
@@ -419,6 +415,7 @@ export function createSessionController(
     else if (wanted) memory.write(wanted);
     epoch += 1;
     failures = 0;
+    tiedWord = null;
     stopBootRetry();
     bootFailures = 0;
     set({ session: value, restoring: false, restoreFailed: false, notice });
@@ -432,6 +429,7 @@ export function createSessionController(
   function signOut(notice: SessionNotice | null) {
     want(null);
     latestMain = null;
+    tiedWord = null;
     epoch += 1;
     failures = 0;
     disarm();
@@ -460,7 +458,10 @@ export function createSessionController(
     const rotated = message.data.session;
     const known = latestMain ?? current;
     if (rotated.subAccountId || rotated.userId !== current.userId) return;
-    if (Date.parse(rotated.expiresAt) <= Date.parse(known.expiresAt)) return;
+    const after = Date.parse(rotated.expiresAt);
+    const held = Date.parse(known.expiresAt);
+    if (after === held && rotated.accessToken !== known.accessToken && !current.subAccountId) tiedWord = rotated;
+    if (after <= held) return;
     if (current.subAccountId && wanted) {
       latestMain = rotated;
       void reenter('keep');
@@ -487,6 +488,16 @@ export function createSessionController(
     await refresher.noTabRefreshing();
     if (still()) await replacedWithin(session.accessToken, REPLACED_TOKEN_WAIT_MS);
     if (!still()) return;
+    const tied = tiedWord;
+    if (
+      tied &&
+      tied.userId === session.userId &&
+      tied.accessToken !== session.accessToken &&
+      Date.parse(tied.expiresAt) >= Date.parse(session.expiresAt)
+    ) {
+      adopt(tied);
+      return;
+    }
     const given = cookieGaveInPlaceOfRefused;
     if (given?.token === session.accessToken && now() - given.at < MIN_REFRESH_GAP_MS) {
       clear();

@@ -568,7 +568,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const row = [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] [data-slot="key-value-row"]')].find((r) =>
       r.textContent?.startsWith('Liquidation, est.'),
     );
-    expect(row?.querySelector('dd bdi')?.textContent).toBe('48,675.0');
+    expect(row?.querySelector('dd bdi')?.textContent).toBe('48,675 USDC');
     expect(row?.querySelector('.lt-kv-note')?.textContent).toBe(
       'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
     );

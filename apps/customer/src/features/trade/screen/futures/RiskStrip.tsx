@@ -1,4 +1,4 @@
-import { displayMoney } from '../../../../shared/money';
+import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { futuresVenueCopy } from './venue-copy';
@@ -28,7 +28,7 @@ export function RiskStrip({
       data-value={hideBalances ? undefined : value}
       data-sign={hideBalances ? undefined : value.startsWith('-') ? 'down' : value === '0' ? 'flat' : 'up'}
     >
-      {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayMoney(value)} ${quote}`)}
+      {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayAmount(value, 2)} ${quote}`)}
     </dd>
   );
   const unknown = (testid: string, why: Unknown | null) => (
