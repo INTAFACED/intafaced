@@ -1,6 +1,7 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
-import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from '@intafaced/contracts/trade-journal-procedures';
+import { TRADE_JOURNAL_AFTER_LOSS, TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from '@intafaced/contracts/trade-journal-procedures';
+import { readAfterLoss } from './after-loss.js';
 import { journalRefusal, readTradeJournal, TradeJournalError, type TradeJournalDeps } from './trade-journal.js';
 import { readTradeReplay, TradeReplayError } from './trade-replay.js';
 import { UserVenueDoorError } from './user-venue-door.js';
@@ -37,6 +38,18 @@ export function tradeJournalRouter(deps: TradeJournalDeps | null | undefined) {
         return readTradeJournal(deps, input, ctx.principal.userId);
       },
       { refusalOf, checks: venueChecks },
+    ),
+    afterLoss: mountRecord(
+      TRADE_JOURNAL_AFTER_LOSS,
+      ({ input }) => {
+        if (!deps)
+          throw new TradeJournalError(
+            'The trade journal reads your own venue account, and no venue is connected',
+            'trade.journal_unavailable',
+          );
+        return readAfterLoss(deps, input);
+      },
+      { refusalOf },
     ),
     replay: mountRecord(
       TRADE_JOURNAL_REPLAY,

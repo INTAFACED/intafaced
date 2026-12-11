@@ -57,10 +57,7 @@ async function assertUserMoneyNotHalted(
   if (blocking) throw new PayGuardRefusal(GUARD_HALTED, 'unavailable');
 }
 
-export function createHaltGuards(deps: {
-  sql: Sql;
-  ledger?: SettlementBookReader;
-}): PartialPayGuards {
+export function createHaltGuards(deps: { sql: Sql; ledger?: SettlementBookReader }): PartialPayGuards {
   return {
     beforePaymentAdmit: (ctx) => assertNotHalted(ctx.tx, 'intake', ctx.merchantId, ctx.replay),
     beforePayoutAdmit: (ctx) => assertNotHalted(ctx.tx, 'payout', ctx.merchantId, ctx.replay, { railSend: true, railId: ctx.railId }),

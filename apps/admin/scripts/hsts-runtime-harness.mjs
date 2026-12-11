@@ -107,8 +107,7 @@ async function stop({ child, exited }) {
   const killer = setTimeout(() => {
     try {
       process.kill(-child.pid, 'SIGKILL');
-    } catch {
-    }
+    } catch {}
   }, 5_000);
   await Promise.race([exited, sleep(6_000)]);
   clearTimeout(killer);

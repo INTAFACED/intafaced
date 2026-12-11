@@ -35,6 +35,5 @@ export function keepChat(chat: KeptChat | null): void {
   try {
     if (chat) sessionStorage.setItem(CHAT_SLOT, JSON.stringify(chat));
     else sessionStorage.removeItem(CHAT_SLOT);
-  } catch {
-  }
+  } catch {}
 }

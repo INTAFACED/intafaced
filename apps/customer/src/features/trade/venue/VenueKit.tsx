@@ -144,8 +144,7 @@ export function heldKeys(owner: string) {
       memory.set(clientOrderId, key);
       try {
         sessionStorage.setItem(name, JSON.stringify({ ...read(), [clientOrderId]: key }));
-      } catch {
-      }
+      } catch {}
     },
   };
 }
@@ -168,8 +167,7 @@ export function heldTags(owner: string) {
       memory.set(clientOrderId, tag);
       try {
         sessionStorage.setItem(name, JSON.stringify({ ...read(), [clientOrderId]: tag }));
-      } catch {
-      }
+      } catch {}
     },
   };
 }

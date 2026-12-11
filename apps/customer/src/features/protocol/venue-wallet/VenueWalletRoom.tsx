@@ -236,8 +236,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
           result.status === 'refused'
             ? venueRefusal(result.failure, t)
             : result.status === 'rejected' && result.detail
-              ?
-                {
+              ? {
                   variant: 'refused',
                   title: t('walletDeclinedTitle'),
                   body: t('walletDeclinedBody', { words: result.detail }),

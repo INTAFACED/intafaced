@@ -2,11 +2,7 @@ export const NETWORK_SIGNAL_CONFIGURED_ENV = 'INTAFACED_NETWORK_SIGNAL_CONFIGURE
 
 export const NETWORK_SIGNAL_FAIL_CLOSED_ENV = 'INTAFACED_NETWORK_SIGNAL_FAIL_CLOSED';
 
-export type NetworkSignalDeclaration =
-  | 'unset'
-  | 'clear'
-  | 'flagged'
-  | 'dark';
+export type NetworkSignalDeclaration = 'unset' | 'clear' | 'flagged' | 'dark';
 
 export type NetworkSignalKind = 'none' | 'vpn' | 'tor' | 'proxy' | 'unknown';
 

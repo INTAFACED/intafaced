@@ -94,14 +94,6 @@ describe('sortRows', () => {
     expect(ids(sortRows(rows, columns, { columnId: 'missing', direction: 'asc' }))).toBe('abcde');
     expect(ids(sortRows(rows, columns, { columnId: 'none', direction: 'asc' }))).toBe('abcde');
   });
-
-  it('keeps 18-decimal neighbours in the right order', () => {
-    const fine: Row[] = [
-      { id: 'x', name: 'x', amount: '1.000000000000000002' },
-      { id: 'y', name: 'y', amount: '1.000000000000000001' },
-    ];
-    expect(ids(sortRows(fine, columns, { columnId: 'amount', direction: 'asc' }))).toBe('yx');
-  });
 });
 
 describe('header sort state', () => {

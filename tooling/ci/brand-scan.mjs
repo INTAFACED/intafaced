@@ -222,8 +222,7 @@ function findVendorShellProjectRoots(dir, out = [], depth = 0) {
         if (isSeparateCheckout(full)) continue;
         findVendorShellProjectRoots(full, out, depth + 1);
       }
-    } catch {
-    }
+    } catch {}
   }
   return out;
 }

@@ -199,8 +199,7 @@ function announceDelivered(subject: string, durable: string, attempt: () => numb
     console.log(
       JSON.stringify({ level: 30, time: Date.now(), event: BUS_DELIVERED, subject, durable, attempt: attempt(), msg: 'bus delivered' }),
     );
-  } catch {
-  }
+  } catch {}
 }
 
 function announceAbandoned(subject: string, durable: string, attempt: number, data: Uint8Array, err: unknown): void {
@@ -210,8 +209,7 @@ function announceAbandoned(subject: string, durable: string, attempt: number, da
     const env = decodeEnvelope(data);
     idempotencyKey = env.idempotencyKey;
     producer = env.producer;
-  } catch {
-  }
+  } catch {}
 
   console.error(
     JSON.stringify({

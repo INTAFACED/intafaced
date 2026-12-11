@@ -1,4 +1,4 @@
-//! The ledger's own checks inside its input schemas, by the names `scripts/record-door.mjs` gives them in
+//! The ledger's own checks inside its input schemas, by the names `tooling/codemod/call-records/door-refines.mjs` gives them in
 //! `door/schemas.json`: the account owner's identifier space (`accountRefSchema`'s `superRefine`, from
 //! `@intafaced/ledger-client`'s `isValidOwnerId`), the operator desk's list query (`operator-desk.ts`), an account
 //! metadata delete's revision (`operator-account-metadata.ts`), the asset registry's body (`checkBody` in

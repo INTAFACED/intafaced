@@ -97,8 +97,7 @@ export async function fetchOmsOrder(input: OmsFetchInput): Promise<OmsFetchResul
         reconciliationKey: null,
         recordedAtMs: Date.now(),
       });
-    } catch {
-    }
+    } catch {}
   }
 
   return { ok: true, order };

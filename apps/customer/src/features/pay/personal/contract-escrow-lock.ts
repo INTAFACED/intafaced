@@ -44,13 +44,11 @@ export const pendingLocks = {
   write(tradeId: string, lock: PendingLock) {
     try {
       localStorage.setItem(key(tradeId), JSON.stringify(lock));
-    } catch {
-    }
+    } catch {}
   },
   clear(tradeId: string) {
     try {
       localStorage.removeItem(key(tradeId));
-    } catch {
-    }
+    } catch {}
   },
 };

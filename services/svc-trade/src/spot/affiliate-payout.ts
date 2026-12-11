@@ -9,16 +9,14 @@ export interface AffiliatePayoutPort {
 }
 
 export class NoopAffiliatePayout implements AffiliatePayoutPort {
-  async payoutTradeFee(): Promise<void> {
-  }
+  async payoutTradeFee(): Promise<void> {}
 }
 
 export async function fireAffiliatePayout(port: AffiliatePayoutPort, legs: readonly AffiliateFeeLeg[]): Promise<void> {
   for (const leg of legs) {
     try {
       await port.payoutTradeFee(leg.feeEventId);
-    } catch {
-    }
+    } catch {}
   }
 }
 

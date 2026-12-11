@@ -98,8 +98,7 @@ export function withLock(dir, fn, { waitMs = 20 * 60_000, staleMs = 15 * 60_000 
       if (e.code !== 'EEXIST') throw e;
       try {
         if (Date.now() - statSync(dir).mtimeMs > staleMs) rmSync(dir, { recursive: true, force: true });
-      } catch {
-      }
+      } catch {}
       if (Date.now() > until) throw new Error(`waited ${Math.round(waitMs / 60_000)} minutes for ${dir}`);
       Atomics.wait(pause, 0, 0, 250);
     }
@@ -355,8 +354,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
   let drift = null;
   try {
     drift = git(['show', 'origin/main:tooling/ci/look-drift.mjs']);
-  } catch {
-  }
+  } catch {}
   const driftScript = drift
     ? join(realpathSync(mkdtempSync(join(tmpdir(), 'look-drift-'))), 'look-drift.mjs')
     : join(ROOT, 'tooling/ci/look-drift.mjs');

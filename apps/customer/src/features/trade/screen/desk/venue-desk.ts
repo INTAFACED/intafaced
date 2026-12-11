@@ -328,8 +328,7 @@ export function pendingOrders(owner: string) {
     memory = next;
     try {
       sessionStorage.setItem(name, JSON.stringify(next));
-    } catch {
-    }
+    } catch {}
   };
   return {
     list: read,

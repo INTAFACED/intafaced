@@ -41,8 +41,7 @@ export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedL
           : {}),
       });
     }
-  } catch {
-  }
+  } catch {}
   return out;
 }
 
@@ -53,8 +52,7 @@ export function saveMmSeedLastRun(path: string | undefined, map: Map<string, MmS
     const obj: Record<string, MmSeedLastRun> = {};
     for (const [k, v] of map) obj[k] = v;
     writeFileSync(path, `${JSON.stringify(obj, null, 2)}\n`, 'utf8');
-  } catch {
-  }
+  } catch {}
 }
 
 export interface MmSeedTarget {

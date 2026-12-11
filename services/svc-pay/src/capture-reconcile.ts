@@ -118,8 +118,7 @@ export function resetCaptureReconcileLoggerForTests(): void {
 function safeWarn(fields: Record<string, unknown>, message: string): void {
   try {
     reconcileLog.warn(fields, message);
-  } catch {
-  }
+  } catch {}
 }
 
 export const CAPTURE_RECONCILE_LOCK_A = 7411;
