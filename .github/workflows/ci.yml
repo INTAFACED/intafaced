@@ -774,6 +774,35 @@ jobs:
           node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
             --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
 
+  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step, the fixed part of every run's critical
+  # path, keeps its time in this run under its ceiling in main's tooling/ci/ceilings.json. It reads the step's times from
+  # GitHub and runs none of the pull request's code; the pull request's own copy judges only while main has none. Also on
+  # a push to main that ran the gates (no reuse), so main holds a reading project-state's scorer checks the ceiling against.
+  ci-time:
+    name: CI time
+    needs: [gates]
+    if: ${{ !cancelled() && needs.gates.result != 'skipped' && needs.gates.outputs.reused == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # healthy run: seconds
+    permissions:
+      contents: read
+      actions: read # this run's Doctrine gates job and its step times
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: CI time ceiling (rules from main)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          guard=tooling/ci/ci-time.mjs
+          if [ ! -f "$GITHUB_WORKSPACE/$guard" ]; then echo "main has no $guard yet: the pull request's own judges"; git fetch --no-tags --quiet --depth 1 origin "$GITHUB_SHA"; git checkout -q FETCH_HEAD; fi
+          node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+
   # Phone desk cold (tooling/ci/phone-cold.mjs, project-state#4696): the desk this pull request's stack serves, opened
   # cold at phone size by main's bench (desk-bench.yml's desk-phone-bench.mjs: Lighthouse's mobile throttling, over
   # HTTP/2, five opens), keeps its usable median under its ceiling in main's tooling/ci/ceilings.json. Only when the
@@ -1439,7 +1468,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, look, bug-test, merge-seal]
+    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, ci-time, look, bug-test, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
