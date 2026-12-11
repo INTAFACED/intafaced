@@ -36,7 +36,7 @@ describe('Simple Home keeps the desk only', () => {
 
   it("puts a Spendable now part's reading or unread words on their own line, never in the amount's column (#15025)", () => {
     const css = read('./home-desk.css');
-    const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({
+    const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector = '', body = '']) => ({
       selector: selector.trim(),
       body,
     }));

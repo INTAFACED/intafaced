@@ -69,7 +69,7 @@
   font-variant-numeric: tabular-nums;
 }
 /* A part that is reading or could not be read says so in words, on its own line under its name: in the amount's
-   column it took the row's width and drew the name under it (#15025). */
+   column it took the row's width and drew the name under it (issue 15025). */
 .hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-name] + .lt-hint {
   grid-column: 1 / -1;
 }
