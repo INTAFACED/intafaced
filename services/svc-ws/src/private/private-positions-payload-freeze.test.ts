@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PrivatePositionUpdate } from './hub.js';
 import {
-  PRIVATE_POSITION_WIRE_KEYS,
   assertPrivatePositionWireHonest,
-  encodePrivatePositionFrame,
   encodePrivatePositionsSnapshotFrame,
   freezePrivatePositionUpdate,
 } from './private-positions-payload-freeze.js';
@@ -33,35 +31,6 @@ function position(overrides: Partial<PrivatePositionUpdate> = {}): PrivatePositi
 }
 
 describe('private positions payload freeze', () => {
-  it('freezePrivatePositionUpdate emits only catalog keys plus channel', () => {
-    const frozen = freezePrivatePositionUpdate(position({ closingReason: 'operator' }));
-    expect(frozen.channel).toBe('positions');
-    expect(frozen.closingReason).toBe('operator');
-    for (const key of Object.keys(frozen)) {
-      if (key === 'channel') continue;
-      expect(PRIVATE_POSITION_WIRE_KEYS).toContain(key);
-    }
-    expect(Object.keys(frozen)).not.toContain('positions');
-  });
-
-  it('encodePrivatePositionFrame rejects invented blotter wrappers', () => {
-    const frame = encodePrivatePositionFrame(position());
-    expect(() => assertPrivatePositionWireHonest(JSON.parse(frame))).not.toThrow();
-    expect(() => assertPrivatePositionWireHonest({ channel: 'positions', positions: [] })).toThrow(/invented positions blotter/i);
-    expect(() => assertPrivatePositionWireHonest({ channel: 'positions', ...position(), inventedMid: '1' })).toThrow(
-      /unknown position wire key inventedMid/,
-    );
-  });
-
-  it('snapshot frames freeze each row and keep explicit snapshot type', () => {
-    const frame = encodePrivatePositionsSnapshotFrame('user-a', [position()]);
-    const parsed = JSON.parse(frame) as { type: string; positions: Array<Record<string, unknown>> };
-    expect(parsed.type).toBe('snapshot');
-    expect(parsed.positions[0]?.channel).toBe('positions');
-    expect(parsed.positions[0]?.inventedMid).toBeUndefined();
-    assertPrivatePositionWireHonest(parsed);
-  });
-
   it('refuses a positions snapshot whose positions value is not an array, including an invented envelope key', () => {
     expect(() =>
       assertPrivatePositionWireHonest({

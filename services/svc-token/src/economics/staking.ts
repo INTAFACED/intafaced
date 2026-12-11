@@ -56,7 +56,7 @@ export interface AccessTier {
   readonly vendorSlots: number;
 }
 
-export const ACCESS_TIERS: readonly AccessTier[] = [
+const ACCESS_TIERS: readonly AccessTier[] = [
   { name: 'Base', minStake: parseAmount('0'), launchpadAllocationTier: 0, otcAccess: false, premiumLobbies: false, vendorSlots: 0 },
   { name: 'Initiate', minStake: parseAmount('1000'), launchpadAllocationTier: 1, otcAccess: false, premiumLobbies: false, vendorSlots: 1 },
   { name: 'Operator', minStake: parseAmount('10000'), launchpadAllocationTier: 2, otcAccess: true, premiumLobbies: true, vendorSlots: 3 },

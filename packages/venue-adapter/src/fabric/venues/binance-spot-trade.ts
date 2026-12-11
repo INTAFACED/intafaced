@@ -83,7 +83,7 @@ const BINANCE_ORDER_STATUS: Record<string, VenueOrder['status']> = {
   EXPIRED_IN_MATCH: 'expired',
 };
 
-export function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; feeAsset: string | null } {
+function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; feeAsset: string | null } {
   if (!Array.isArray(fills) || fills.length === 0) return { feePaid: null, feeAsset: null };
   const byAsset = new Map<string, Amount>();
   for (const fill of fills) {
@@ -109,7 +109,7 @@ export function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | nu
 /**
  * External: Binance applies a non-zero special commission rate in place of the standard one, then adds tax; a BNB discount means the fee may not be in the quote asset.
  */
-export function binanceTakerSellCommissionRate(body: unknown): Amount | null {
+function binanceTakerSellCommissionRate(body: unknown): Amount | null {
   if (!body || typeof body !== 'object') return null;
   const row = body as Record<string, unknown>;
   const discount = row.discount;
@@ -141,7 +141,7 @@ function commissionLeg(raw: unknown): { taker: Amount; seller: Amount } | null {
   }
 }
 
-export function binanceSymbolFilters(raw: Record<string, unknown>): {
+function binanceSymbolFilters(raw: Record<string, unknown>): {
   tickSize: Amount;
   stepSize: Amount;
   minNotional: Amount;

@@ -9,7 +9,7 @@ export type StreamDoor = 'market' | 'mux' | 'private' | 'drop-copy';
 
 export type StreamProduct = 'spot' | 'derivatives' | 'accounts';
 
-export const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
+const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
   'market depth': 'spot',
   'market trades': 'spot',
   'mux book': 'spot',

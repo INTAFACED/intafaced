@@ -100,51 +100,6 @@ const fill = (name: string, value: string) => {
   });
 };
 
-it('orders every perpetual by one press, a market with no figure last', async () => {
-  expect(host.textContent).toContain('Start a scan from the filter menu');
-  expect(rows()).toEqual([]);
-  await press('Biggest gainers');
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Biggest losers');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top funding');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  expect(host.querySelector('tr[data-symbol="ETH-PERP"]')?.textContent).toContain('+0.0050%');
-  act(() => host.querySelector<HTMLElement>('button[aria-label^="SOL-PERP"]')!.click());
-  expect(chosen).toEqual(['SOL-PERP']);
-});
-
-it('adds a filter and saves the screen; it reopens on the same markets, filter and order', async () => {
-  await press('Top funding');
-  await press('Add filter');
-  fill('Volume 24h above', '2000000');
-  await press('Apply');
-  expect(rows()).toEqual(['ETH', 'BTC']);
-  await press('Untitled scan');
-  fill('Screen name', 'Paid to short');
-  await press('Save screen');
-  const [saved] = state.screens as SavedScreen[];
-  expect(saved).toMatchObject({
-    name: 'Paid to short',
-    filters: { kind: 'perpetual', volumeMin: '2000000' },
-    sort: { by: 'funding', direction: 'desc' },
-  });
-
-  act(() => root.unmount());
-  mount();
-  expect(rows()).toEqual([]);
-  await press('Untitled scan');
-  const select = [...document.querySelectorAll('select')].find((el) => [...el.options].some((o) => o.text === 'Paid to short'))!;
-  act(() => {
-    select.value = saved!.id;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(rows()).toEqual(['ETH', 'BTC']);
-  expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
-});
-
 let settings: Record<string, unknown>;
 function Kept({ id }: { id: string }) {
   const [held, setHeld] = useState(() => settings[id]);

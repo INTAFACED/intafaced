@@ -417,7 +417,7 @@ export function SupportDeskView(p: DeskViewProps) {
   );
 }
 
-export function addressTicketId(pathname: string): string | null {
+function addressTicketId(pathname: string): string | null {
   const match = /\/support\/([0-9a-fA-F-]{36})$/.exec(pathname);
   return match ? match[1]! : null;
 }

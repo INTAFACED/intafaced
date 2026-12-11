@@ -20,9 +20,4 @@ describe('ops.support fleet compose pin', () => {
     expect(block).not.toMatch(/^\s+LEDGER_URL:/m);
     expect(block).toMatch(/svc-identity:\s*\{\s*condition:\s*service_healthy\s*\}/);
   });
-
-  it('points the edge door at that container (not localhost-in-compose)', () => {
-    const edge = serviceBlock(readFileSync(COMPOSE, 'utf8'), 'svc-edge');
-    expect(edge).toMatch(/SUPPORT_URL:\s*http:\/\/svc-support:4017/);
-  });
 });

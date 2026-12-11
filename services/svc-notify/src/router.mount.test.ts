@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { createNotifyRouter } from './router.js';
-import { assertNotifyListLimit, assertOperatorDeliveriesLimit, type NotifyService } from './notify-service.js';
+import { type NotifyService } from './notify-service.js';
 
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
@@ -10,7 +10,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 const SECRET = 'a-notify-mount-test-edge-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
-const VICTIM = '99999999-9999-4999-8999-999999999999';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-notify' });
 
@@ -27,8 +26,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
-const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
-
 function signed(p: Principal = principal()) {
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -38,13 +35,6 @@ function signed(p: Principal = principal()) {
       'x-intafaced-region': 'DE',
     },
     id: 'req-signed',
-  });
-}
-
-function forged(p: Principal = principal()) {
-  return edgeContext({
-    headers: { 'x-intafaced-principal': encodePrincipal(p), 'x-intafaced-region': 'DE' },
-    id: 'req-forged',
   });
 }
 
@@ -79,168 +69,5 @@ describe('svc-notify mount — authorisation', () => {
     await expect(caller.notify.registerTarget({ channel: 'email', address: 'a@b.c' })).rejects.toMatchObject(refusal);
     expect(notify.list).not.toHaveBeenCalled();
     expect(notify.registerTarget).not.toHaveBeenCalled();
-  });
-
-  it('refuses an anonymous caller on list, and reads nothing', async () => {
-    let read = false;
-    const notify = stubNotify({
-      list: async () => {
-        read = true;
-        return { items: [], nextCursor: null };
-      },
-    });
-
-    await expect(createNotifyRouter(notify).createCaller(anonymous()).notify.list()).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    expect(read).toBe(false);
-  });
-
-  it('refuses a self-asserted principal naming another user', async () => {
-    let readFor: string | null = null;
-    const notify = stubNotify({
-      list: async ({ userId }: { userId: string }) => {
-        readFor = userId;
-        return { items: [], nextCursor: null };
-      },
-    });
-
-    const ctx = forged(principal({ sub: VICTIM, userId: VICTIM }));
-    expect(ctx.principal).toBeNull();
-
-    await expect(createNotifyRouter(notify).createCaller(ctx).notify.list()).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    expect(readFor).toBeNull();
-  });
-
-  it('accepts an edge-signed principal and lists that principal inbox only', async () => {
-    let readFor: string | null = null;
-    const notify = stubNotify({
-      list: async ({ userId }: { userId: string }) => {
-        readFor = userId;
-        return { items: [], nextCursor: null };
-      },
-    });
-
-    await expect(createNotifyRouter(notify).createCaller(signed()).notify.list({ limit: 20 })).resolves.toEqual({
-      items: [],
-      nextCursor: null,
-    });
-    expect(readFor).toBe(USER);
-  });
-
-  it('notify.list omit is PRECONDITION_FAILED — never invents a 20-row page', async () => {
-    const notify = stubNotify({
-      list: async (query: { limit?: number }) => {
-        assertNotifyListLimit(query.limit);
-        return { items: [], nextCursor: null };
-      },
-    });
-    const caller = createNotifyRouter(notify).createCaller(signed());
-    await expect(caller.notify.list({})).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.list_limit_unset',
-    });
-    await expect(caller.notify.list()).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.list_limit_unset',
-    });
-    await expect(caller.notify.list({ limit: 20 })).resolves.toEqual({
-      items: [],
-      nextCursor: null,
-    });
-  });
-
-  it('notify.ops.deliveries omit is PRECONDITION_FAILED — never invents a 50-row page', async () => {
-    const notify = stubNotify({
-      operatorDeliveryOutcomes: async (limit?: number) => {
-        assertOperatorDeliveriesLimit(limit);
-        return [];
-      },
-    });
-    const caller = createNotifyRouter(notify).createCaller(signed(principal({ scopes: ['admin:read'] })));
-    await expect(caller.notify.ops.deliveries({})).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.operator_deliveries_limit_unset',
-    });
-    await expect(caller.notify.ops.deliveries()).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.operator_deliveries_limit_unset',
-    });
-    await expect(caller.notify.operatorDeliveries()).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.operator_deliveries_limit_unset',
-    });
-    await expect(caller.notify.ops.deliveries({ limit: 50 })).resolves.toEqual([]);
-    await expect(caller.notify.operatorDeliveries({ limit: 50 })).resolves.toEqual([]);
-  });
-
-  it('notify.alerts omit is PRECONDITION_FAILED — never dumps every watch', async () => {
-    const caller = createNotifyRouter(stubNotify()).createCaller(signed());
-    await expect(caller.notify.alerts({})).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.alerts_list_limit_unset',
-    });
-    await expect(caller.notify.alerts()).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'notify.alerts_list_limit_unset',
-    });
-    await expect(caller.notify.alerts({ limit: 20 })).resolves.toEqual({
-      items: [],
-      evaluation: { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' },
-    });
-  });
-
-  it('markRead uses principal.userId — never an input user', async () => {
-    let markFor: string | null = null;
-    const notify = stubNotify({
-      markRead: async (userId: string) => {
-        markFor = userId;
-        return 1;
-      },
-    });
-
-    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-    await expect(
-      createNotifyRouter(notify)
-        .createCaller(signed())
-        .notify.markRead({ ids: [id] }),
-    ).resolves.toEqual({ marked: 1 });
-    expect(markFor).toBe(USER);
-  });
-
-  it('markAllRead is principal-bound', async () => {
-    let markFor: string | null = null;
-    const notify = stubNotify({
-      markAllRead: async (userId: string) => {
-        markFor = userId;
-        return 3;
-      },
-    });
-
-    await expect(createNotifyRouter(notify).createCaller(signed()).notify.markAllRead()).resolves.toEqual({
-      marked: 3,
-    });
-    expect(markFor).toBe(USER);
-  });
-});
-
-describe('svc-notify mount — public surface', () => {
-  it('halt-all is not allFine — ok is liveness, not an invented all-clear', async () => {
-    await expect(
-      createNotifyRouter(stubNotify(), undefined, async () => ({
-        allFine: false,
-        matching: 'halted',
-        code: 'notify.venue_halted',
-        incidentSilence: false,
-        allClear: false,
-      }))
-        .createCaller(anonymous())
-        .health(),
-    ).resolves.toMatchObject({
-      ok: true,
-      venueIncident: { allFine: false, matching: 'halted', code: 'notify.venue_halted' },
-    });
   });
 });

@@ -61,7 +61,7 @@ export function saveTemplate(
   return { templates };
 }
 
-export function studiesFrom(template: ChartTemplate, current: StudyStore): StudyStore | null {
+function studiesFrom(template: ChartTemplate, current: StudyStore): StudyStore | null {
   const next: StudyStore = {
     studies: template.studies.map((study) => ({ ...study, inputs: { ...study.inputs }, hiddenOn: [...study.hiddenOn] })),
     remembered: current.remembered,
@@ -71,7 +71,7 @@ export function studiesFrom(template: ChartTemplate, current: StudyStore): Study
   return isStudyStore(next) ? next : null;
 }
 
-export function drawingsFrom(
+function drawingsFrom(
   template: ChartTemplate,
   symbol: string,
   current: DrawingDoc,
@@ -86,7 +86,7 @@ export function drawingsFrom(
   return { placed: adding.length, doc };
 }
 
-export const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: ColourScheme } | null =>
+const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: ColourScheme } | null =>
   isChartStyle(template.style) && isColourScheme(template.scheme) ? { mode: template.style, scheme: template.scheme } : null;
 
 export function readStudies(key: string): StudyStore {
