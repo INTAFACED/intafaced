@@ -579,6 +579,22 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
     }
   });
 
+  it('a REST refund with no body refundId keeps the exact ledger key main computed: NUL-separated digest', async () => {
+    const pay = stubPay();
+    app = await build(pay);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/v1/payments/${PAYMENT}/refund`,
+      headers: { ...signed(), 'content-type': 'application/json', 'idempotency-key': 'ref:pin' },
+      payload: { amount: '0.50' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const opts = pay.calls.find((c) => c.method === 'refund')!.args[2] as { refundId?: string };
+    expect(opts.refundId).toBe(`rest:${PAYMENT}:beacd0fd84e1b4a19859829c`);
+  });
+
   it('does not let a writer refund — pay:refund is its own authority', async () => {
     const pay = stubPay();
     app = await build(pay);
