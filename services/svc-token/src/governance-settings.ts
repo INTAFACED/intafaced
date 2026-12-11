@@ -2,28 +2,17 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { TokenError } from './token-service.js';
 
-/**
- * Governance settings and roles (J-more-catalogue-10, MC-token-02). The voting delay and period are owner values that two
- * founders write; blank means the proposal's author gives the time. Roles say who may cancel: `controller`, `admin` and
- * `moderator` cancel a draft or open proposal with a reason, `author` only creates. No value moves here.
- */
-
 import { GOVERNANCE_ROLES } from './governance-payload.js';
 
 export type GovernanceRole = (typeof GOVERNANCE_ROLES)[number];
-/** The roles that may cancel a proposal. */
 const CANCELLERS: readonly GovernanceRole[] = ['controller', 'admin', 'moderator'];
-/** The longest delay or period this door stores: one year. A setting is a whole number of milliseconds. */
 const MAX_MS = 365n * 86_400_000n;
 const REASON_MIN = 12;
 const REASON_MAX = 500;
 
 export interface GovernanceSettings {
-  /** Null when not set: the author gives the opening time. */
   votingDelayMs: bigint | null;
-  /** Null when not set: the author gives the closing time. */
   votingPeriodMs: bigint | null;
-  /** The number of changes written; 0 before anything was ever set. */
   revision: number;
 }
 
@@ -73,7 +62,6 @@ export async function governanceSettingsHistory(
   }));
 }
 
-/** A delay of 0 is a deliberate zero; a period is more than zero. Null clears it. */
 export function checkGovernanceSettings(input: { votingDelayMs: bigint | null; votingPeriodMs: bigint | null }): void {
   const { votingDelayMs: d, votingPeriodMs: p } = input;
   if (d !== null && (d < 0n || d > MAX_MS)) throw new TokenError('The voting delay must be 0 to 365 days', 'token.settings_invalid');
@@ -83,7 +71,6 @@ export function checkGovernanceSettings(input: { votingDelayMs: bigint | null; v
 
 type SettingsVerdict = { kind: 'write'; ordinal: number } | { kind: 'replay'; settings: GovernanceSettings };
 
-/** Where a change at `expectedRevision` lands: a new move, a retry of the move already written, or stale. */
 async function settingsVerdict(
   sql: Queryable,
   input: { votingDelayMs: bigint | null; votingPeriodMs: bigint | null; expectedRevision: number },
@@ -100,7 +87,6 @@ async function settingsVerdict(
   if (replay[0]) {
     const delay = input.votingDelayMs?.toString() ?? null;
     const period = input.votingPeriodMs?.toString() ?? null;
-    // A retry answers what that move wrote, at its own revision, never later figures as if they were this change.
     if (replay[0].voting_delay_ms === delay && replay[0].voting_period_ms === period)
       return { kind: 'replay', settings: { votingDelayMs: input.votingDelayMs, votingPeriodMs: input.votingPeriodMs, revision: ordinal } };
     throw new TokenError(`The settings changed since revision ${input.expectedRevision}`, 'token.settings_stale');
@@ -109,10 +95,6 @@ async function settingsVerdict(
   return { kind: 'write', ordinal };
 }
 
-/**
- * Refuses, without writing, a change the write would refuse (out of range or stale), so the founders' approval is not
- * spent on it. The write checks again under its lock.
- */
 export async function precheckGovernanceSettings(
   sql: Sql,
   input: { votingDelayMs: bigint | null; votingPeriodMs: bigint | null; expectedRevision: number },
@@ -121,10 +103,6 @@ export async function precheckGovernanceSettings(
   await settingsVerdict(sql, input, false);
 }
 
-/**
- * Writes the settings over the revision read, with one numbered audit row naming who asked and who approved. A retry
- * of the same change at the same revision answers what that change stored; any other change at a stale revision refuses.
- */
 export async function setGovernanceSettings(
   sql: Sql,
   input: { votingDelayMs: bigint | null; votingPeriodMs: bigint | null; expectedRevision: number; actorId: string; approverId: string },
@@ -150,11 +128,6 @@ export async function setGovernanceSettings(
   });
 }
 
-/**
- * The window of a new proposal. A time the author gives is kept. Without one, the opening time is now plus the stored
- * delay and the closing time is the opening time plus the stored period; a blank setting and no time from the author
- * refuses `token.proposal_window_unset`.
- */
 export function proposalWindow(
   settings: Pick<GovernanceSettings, 'votingDelayMs' | 'votingPeriodMs'>,
   input: { opensAt?: Date; closesAt?: Date; now: Date },
@@ -180,7 +153,6 @@ export interface GovernanceRoleRow {
   revision: number;
 }
 
-/** Every account that ever had a role; a revoked one reads role null and keeps its revision. */
 export async function governanceRoles(sql: Sql, limit: number): Promise<GovernanceRoleRow[]> {
   return sql<GovernanceRoleRow[]>`
     SELECT user_id AS "userId", role, revision FROM token.governance_roles ORDER BY user_id LIMIT ${limit}
@@ -194,7 +166,6 @@ export async function governanceRoleOf(sql: Sql, userId: string): Promise<Govern
 
 type RoleVerdict = { kind: 'write'; from: GovernanceRole | null; ordinal: number } | { kind: 'replay'; row: GovernanceRoleRow };
 
-/** Where a role move at `expectedRevision` lands: a new move, a retry of the move already written, or a refusal. */
 async function roleVerdict(
   sql: Queryable,
   input: { userId: string; role: GovernanceRole | null; expectedRevision: number; actorId: string },
@@ -225,7 +196,6 @@ async function roleVerdict(
   return { kind: 'write', from: current.role, ordinal };
 }
 
-/** Refuses, without writing, a role move the write would refuse, so the founders' approval is not spent on it. */
 export async function precheckGovernanceRole(
   sql: Sql,
   input: { userId: string; role: GovernanceRole | null; expectedRevision: number; actorId: string },
@@ -233,10 +203,6 @@ export async function precheckGovernanceRole(
   await roleVerdict(sql, input, false);
 }
 
-/**
- * Grants, changes or revokes (`role` null) one account's role over the revision read, with a numbered audit row. The
- * account that receives a role never asks for or approves it; a retry of the same move answers what that move stored.
- */
 export async function setGovernanceRole(
   sql: Sql,
   input: { userId: string; role: GovernanceRole | null; expectedRevision: number; actorId: string; approverId: string },
@@ -244,7 +210,6 @@ export async function setGovernanceRole(
   if (input.approverId === input.userId)
     throw new TokenError('A role is never asked for or approved by the account that receives it', 'token.role_invalid');
   return transaction(sql, async (tx) => {
-    // A first grant has no row to lock, so the account's moves are serialised on its own key.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`token:governance-role:${input.userId}`}))`;
     const verdict = await roleVerdict(tx, input, true);
     if (verdict.kind === 'replay') return verdict.row;
@@ -261,10 +226,6 @@ export async function setGovernanceRole(
   });
 }
 
-/**
- * Cancels a draft or open proposal whose voting has not ended, with a reason. Only a controller, admin or moderator may;
- * its votes stay, and votes after it are refused because it is no longer open. A second cancel is refused.
- */
 export async function cancelGovernanceProposal(
   sql: Sql,
   input: { proposalId: string; reason: string; actorId: string; now: Date },
@@ -273,7 +234,6 @@ export async function cancelGovernanceProposal(
   if (reason.length < REASON_MIN || reason.length > REASON_MAX)
     throw new TokenError(`A cancel needs a reason of ${REASON_MIN} to ${REASON_MAX} characters`, 'token.cancel_reason_invalid');
   return transaction(sql, async (tx) => {
-    // The role is read under a share lock, so a revoke waits for this cancel or lands before it, never in between.
     const held = await tx<Array<{ role: GovernanceRole | null }>>`
       SELECT role FROM token.governance_roles WHERE user_id = ${input.actorId} FOR SHARE
     `;
@@ -286,7 +246,6 @@ export async function cancelGovernanceProposal(
     if (!rows[0]) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
     if (rows[0].status !== 'draft' && rows[0].status !== 'open')
       throw new TokenError(`A ${rows[0].status} proposal cannot be cancelled`, 'token.proposal_not_cancellable');
-    // A vote whose window has ended waits for its close; a cancel never overturns a finished vote.
     if (input.now.getTime() >= rows[0].closes_at.getTime())
       throw new TokenError('Voting on this proposal has ended, so it waits for its close', 'token.proposal_not_cancellable');
     await tx`

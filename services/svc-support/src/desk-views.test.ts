@@ -5,8 +5,6 @@ import { MemoryViewBook, type ViewCaps } from './desk-views.js';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 
-/** SP-desk-01 — saved views, filters, sort and search. The queue screen already calls listQueue. */
-
 const authConfig = {
   secret: 'a-support-desk-views-test-secret-long-enough-xx',
   issuer: 'intafaced',

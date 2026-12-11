@@ -4,7 +4,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { QUANT_RISK_CAP_INVALID, QUANT_RISK_CAP_UNSET, QuantError } from '../errors.js';
 import { BLANK_CAPS, type StoredRisk } from './repository.js';
 
-/** What each cap is called on a refusal, as the risk screen labels it. */
 const RISK_CAP_NAMES: Record<QuantRiskCap, string> = {
   depositPercent: 'Deposit-percentage cap',
   maxPositionNotional: 'Position notional cap',
@@ -14,13 +13,8 @@ const RISK_CAP_NAMES: Record<QuantRiskCap, string> = {
 
 const DECIMAL = /^\d{1,18}(\.\d{1,18})?$/;
 const HUNDRED = parseAmount('100');
-/** Below the floor the strategy is reduce-only unless the developer chose close-out as well (journey step words). */
 export const DEFAULT_FLOOR_POLICY: QuantEquityStopPolicy = 'reduce_only';
 
-/**
- * The caps as the developer typed them, checked. Blank stays blank (null) and is never filled in; anything else must be a
- * decimal above 0, and the deposit percentage at most 100. One that does not read refuses by name and nothing is saved.
- */
 export function checkCaps(
   input: Record<QuantRiskCap, string>,
   policy: string,
@@ -43,14 +37,10 @@ export function checkCaps(
   return { caps, floorPolicy: chosen ? (chosen as QuantEquityStopPolicy) : DEFAULT_FLOOR_POLICY };
 }
 
-/** The caps still blank, in screen order. */
 function unsetCaps(caps: QuantRiskCaps): QuantRiskCap[] {
   return QUANT_RISK_CAPS.filter((name) => caps[name] === null);
 }
 
-/**
- * Turning the switch on: every cap must be set; a refusal names each blank one and the switch stays off.
- */
 export function checkTradingOn(stored: StoredRisk | null): void {
   const blank = unsetCaps(stored?.caps ?? BLANK_CAPS).map((name) => RISK_CAP_NAMES[name]);
   if (blank.length) {
@@ -58,7 +48,6 @@ export function checkTradingOn(stored: StoredRisk | null): void {
   }
 }
 
-/** The screen as the developer reads it. The switch is on only for the version it was turned on for. */
 export function riskScreenOf(strategyId: string, latestVersion: number, stored: StoredRisk | null): QuantRiskScreen {
   const caps = stored?.caps ?? BLANK_CAPS;
   const version = stored?.tradingVersion ?? null;

@@ -43,37 +43,18 @@ import { loadArtifact } from '../chain/artifacts.js';
 import { MAX_SWAP_SLIPPAGE_BPS } from '../amm/slippage.js';
 import { amountOut, entryOf, floorBy, optimalPair, positionFigures, shareOfPoolAfter, sharesFor, swapPart } from './maths.js';
 
-/**
- * Providing liquidity (D-liquidity-01..04, J-dex-protocol-12), Protocol Plane only. Every procedure reads the chain the
- * way the swap procedures do and answers with figures or unsigned calls; the person's wallet signs each call and nothing
- * here holds a key, a balance or a ledger entry. Pools are only those the configured factory lists; the router is the
- * owner's published `PROTOCOL_LIQUIDITY_ROUTER_ADDRESS`. A blank setting refuses by name, never a default:
- *   · no factory: `protocol.amm_factory_unset`, which the rooms show as the crypto network notice (rail.crypto)
- *   · no router: `protocol.liquidity_router_unset`; no fee tiers: `amm.fee_tiers_unset` (the form offers a custom fee)
- *   · no quote lifetime or slippage ceiling: the swap settings' own refusals, since a deadline and the minimums come
- *     from them
- * Positions and entries are read from the pools' own state and logs, not from an indexer view: a position is "this
- * address's shares in this pool", and its history is that pool's Transfer and Mint events.
- */
 export interface LiquidityDeps {
   client: () => PublicClient;
   rpcUrl: () => string;
-  /** `PROTOCOL_AMM_FACTORY_ADDRESS`. Zero refuses. */
   factory: () => Address;
-  /** `PROTOCOL_LIQUIDITY_ROUTER_ADDRESS`. Zero or null refuses. */
   router: () => Address | null;
-  /** `PROTOCOL_AMM_FEE_TIERS_BPS`. Null refuses `amm.fee_tiers_unset`. */
   feeTiers: () => number[] | null;
-  /** `PROTOCOL_SWAP_QUOTE_TTL_SECONDS`: how long a quote lives, and so each call's deadline. */
   quoteTtlSeconds: () => number | null;
-  /** `PROTOCOL_SWAP_SLIPPAGE_BPS`: how far under a quote a call's minimums may sit. */
   slippageBps: () => number | null;
-  /** Every pool the factory lists with its tokens, at one block (the swap's own reader). */
   readPairs: (factory: Address) => Promise<ProtocolSwapPairs>;
   toTrpcError: (err: unknown) => TRPCError;
 }
 
-/** A refusal with its code in `cause`, so the rooms read the code and never the prose. */
 class LiquidityRefusal extends Error {
   constructor(
     readonly code: string,
@@ -131,7 +112,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
   };
   const slippage = (): number => {
     const bps = deps.slippageBps();
-    // Blank refuses, and so does anything outside 0–5000: 10_000 bps would make both minimums 0.
     if (bps === null || !Number.isInteger(bps) || bps < 0 || bps > MAX_SWAP_SLIPPAGE_BPS)
       throw refuse(
         'PRECONDITION_FAILED',
@@ -142,13 +122,11 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
   };
   const read = <T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[] = [], blockNumber?: bigint) =>
     deps.client().readContract({ address, abi, functionName, args, ...(blockNumber === undefined ? {} : { blockNumber }) }) as Promise<T>;
-  /** The deadline: the head block's time plus the owner's quote lifetime. */
   const deadline = async (): Promise<number> => {
     const block = await deps.client().getBlock();
     return Number(block.timestamp) + ttl();
   };
 
-  /** A token's name, symbol and decimals, read from the token itself. */
   const tokenInfo = async (address: Address, block: bigint): Promise<LiquidityToken> => {
     const [name, symbol, decimals] = await Promise.all([
       read<string>(address, ERC20_META, 'name', [], block),
@@ -158,12 +136,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
     return { address, name, symbol, decimals: Number(decimals) };
   };
 
-  /**
-   * A pool the configured factory created, read from the pool and checked with the factory's own `getPool` at one block
-   * (not looked up in a capped listing, so the factory's thousandth pool is as reachable as its first). An address that
-   * does not answer as a pool, or one the factory did not create, refuses `protocol.not_factory_pool`; a chain that
-   * cannot be read refuses as a chain outage.
-   */
   const listedPool = async (address: string) => {
     const f = factory();
     const pool = getAddress(address);
@@ -198,7 +170,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
   };
 
   return {
-    /** The owner's fee tiers for a new pool. Blank refuses `amm.fee_tiers_unset`; the form then offers a custom fee only. */
     feeTiers: mountProtocolRecord(PROTOCOL_AMM_FEE_TIERS, () => {
       const tiers = deps.feeTiers();
       if (!tiers || tiers.length === 0)
@@ -210,7 +181,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       return { tiers, capBps: POOL_FEE_CAP_BPS };
     }),
 
-    /** Whether the factory already has a pool for the pair at this fee, and its address (or the address it would get). */
     poolExists: mountProtocolRecord(PROTOCOL_AMM_POOL_EXISTS, async ({ input }) => {
       try {
         const f = factory();
@@ -226,10 +196,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /**
-     * One call through the router that creates the pool and makes its first deposit: the price is the deposit's ratio.
-     * A fee above the pool's 10% cap refuses `amm.fee_out_of_range`; a pool that already exists refuses `amm.pool_exists`.
-     */
     buildCreateAndSeed: mountProtocolRecord(PROTOCOL_AMM_BUILD_CREATE_AND_SEED, async ({ input }) => {
       try {
         if (!Number.isInteger(input.feeBps) || input.feeBps < 0 || input.feeBps > POOL_FEE_CAP_BPS)
@@ -272,7 +238,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /** What adding deposits (the pool's ratio of what was offered) and mints, from the pool as read now. */
     quoteAddLiquidity: mountProtocolRecord(PROTOCOL_AMM_QUOTE_ADD_LIQUIDITY, async ({ input }) => {
       try {
         const r = router();
@@ -305,10 +270,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /**
-     * The add call, from a fresh read: both minimums are the owner's slippage under the amounts the pool takes now, and
-     * `minShares` is the person's own. A missing minimum refuses `protocol.bounds_unset`.
-     */
     buildAddLiquidity: mountProtocolRecord(PROTOCOL_AMM_BUILD_ADD_LIQUIDITY, async ({ input }) => {
       try {
         const r = router();
@@ -337,7 +298,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /** How much of one token swap-and-add swaps first, what the swap gives, and the shares the add then mints. */
     quoteSwapAndAdd: mountProtocolRecord(PROTOCOL_AMM_QUOTE_SWAP_AND_ADD, async ({ input }) => {
       try {
         const r = router();
@@ -369,7 +329,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /** The swap-and-add call: one transaction, so if the add does not mint `minShares` the swap is undone with it. */
     buildSwapAndAdd: mountProtocolRecord(PROTOCOL_AMM_BUILD_SWAP_AND_ADD, async ({ input }) => {
       try {
         const r = router();
@@ -392,7 +351,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /** Removing shares: both tokens pro rata, each at least the owner's slippage under what they are worth now. */
     buildRemoveLiquidity: mountProtocolRecord(PROTOCOL_AMM_BUILD_REMOVE_LIQUIDITY, async ({ input }) => {
       try {
         const r = router();
@@ -425,7 +383,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /** Sending shares to another address: the pool share token's own `transfer`. The receiver then holds the position. */
     buildSendShares: mountProtocolRecord(PROTOCOL_AMM_BUILD_SEND_SHARES, async ({ input }) => {
       try {
         const p = await listedPool(input.pool);
@@ -439,10 +396,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /**
-     * There is nothing separate to collect: swap fees stay in the pool's reserves and compound into every share, and are
-     * paid out when liquidity is removed. So this always refuses `protocol.fees_compound`, saying why.
-     */
     claimFees: mountProtocolRecord(PROTOCOL_AMM_CLAIM_FEES, () => {
       throw refuse(
         'PRECONDITION_FAILED',
@@ -451,7 +404,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       );
     }),
 
-    /** Every factory pool `account` holds shares in, read from the pools at one block. */
     positions: mountProtocolRecord(PROTOCOL_AMM_POSITIONS, async ({ input }) => {
       try {
         const account = getAddress(input.account);
@@ -483,23 +435,14 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /**
-     * One position: shares, share of the pool and what they are worth now; with an entry (every share from the account's
-     * own deposits), what holding would have now, the difference and the fees earned. Read at one block.
-     */
     position: mountProtocolRecord(PROTOCOL_AMM_POSITION, async ({ input }) => {
       try {
         const account = getAddress(input.account);
         const p = await listedPool(input.pool);
         const shares = await read<bigint>(p.pool, poolAbi(), 'balanceOf', [account], p.block);
-        // The account's share history from the pool's own logs: every share that came to it, and the deposit behind
-        // each one minted to it (the Mint in the same transaction with the same share amount). From the first block:
-        // a node that bounds log ranges answers with a refusal, never a partial entry.
         const incoming = await deps
           .client()
           .getLogs({ address: p.pool, event: TRANSFER, args: { to: account }, fromBlock: 0n, toBlock: p.block });
-        // The deposits behind the shares minted to it: the pool's Mint in each such transaction's own receipt, so only
-        // the account's own transactions are read, never the pool's whole history.
         const minted = [...new Set(incoming.filter((log) => isZeroAddress(log.args.from!)).map((log) => log.transactionHash!))];
         const receipts = await Promise.all(minted.map((hash) => deps.client().getTransactionReceipt({ hash })));
         const mints = new Map<string, { liquidity: bigint; amount0: bigint; amount1: bigint }[]>();
@@ -559,10 +502,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
       }
     }),
 
-    /**
-     * Why a liquidity call failed: the same call from the same wallet, run against the chain now. Only the router and the
-     * factory's pools are asked about. When it reverts, the answer is the contract's own error name, never a guess.
-     */
     explainLiquidityCall: mountProtocolRecord(PROTOCOL_AMM_EXPLAIN_LIQUIDITY_CALL, async ({ input }) => {
       try {
         const r = router();
@@ -584,7 +523,6 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
   };
 }
 
-/** The revert data a failed `eth_call` carries, found down viem's error chain; null when it is not a revert. */
 function revertData(err: unknown): Hex | null {
   for (let link: unknown = err, depth = 0; link && depth < 10; link = (link as { cause?: unknown }).cause, depth++) {
     const data = (link as { data?: unknown }).data;
@@ -594,13 +532,11 @@ function revertData(err: unknown): Hex | null {
   return null;
 }
 
-/** The custom error's name from the router's, pool's and factory's ABIs (createAndSeed bubbles the factory's); `revert` when the data names no error either declares. */
 function errorName(data: Hex): string {
   for (const abi of [routerAbi(), poolAbi(), factoryAbi()]) {
     try {
       return decodeErrorResult({ abi, data }).errorName;
     } catch {
-      /* not this contract's error */
     }
   }
   return 'revert';

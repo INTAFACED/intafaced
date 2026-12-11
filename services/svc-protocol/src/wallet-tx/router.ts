@@ -21,11 +21,8 @@ import { buildReplacement, type ReplacementChain, type ReplacementSetting } from
 
 export interface WalletTxDeps {
   chain: () => ClaimChain & ReplacementChain;
-  /** `PROTOCOL_CLAIM_ESCROW_ADDRESS`. Null or zero refuses `protocol.claim_escrow_unset`. */
   claimEscrow: () => Address | null;
-  /** `PROTOCOL_TX_FEE_BUMP_BPS` and `PROTOCOL_TX_FEE_CEILING_WEI`. Null refuses by name. */
   replacement: () => ReplacementSetting;
-  /** Shapes a chain failure the way the rest of the router does (unreachable, absent contract). */
   toTrpcError: (err: unknown) => TRPCError;
 }
 
@@ -38,10 +35,6 @@ const TRPC_CODE: Record<string, TRPCError['code']> = {
   [TX_NOT_YOURS]: 'FORBIDDEN',
 };
 
-/**
- * `protocol.claimLink.*` (D-swap-12) and `protocol.tx.buildReplacement` (RC-dex-protocol-01): chain reads and one
- * unsigned transaction. Permissionless like the rest of this plane; nothing here can sign, send or post.
- */
 export function createWalletTxRouters(deps: WalletTxDeps) {
   const guard = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {

@@ -9,8 +9,6 @@ import type { SupportTicket } from '@intafaced/contracts';
 import { SqlChatBook, SupportChat, type ChatSettings } from './chat.js';
 import type { StaffMember } from './desk-staff.js';
 
-/** The chat book against Postgres (SP-chat-01): keys hold under a race, the rate window is counted in the database, and close links one request. */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -42,7 +40,6 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const AGENT = '33333333-3333-4333-8333-333333333333';
 const key = () => randomBytes(32).toString('base64url');
 
-// Runs unconditionally: CI provides the database, and without one this fails rather than passing unseen.
 if (!url) throw new Error('chat.pg.test.ts needs TEST_DATABASE_URL pointing at a reachable Postgres');
 {
   const db: TestDatabase = await createTestDatabase({ service: 'support', url, migrations });
@@ -75,7 +72,6 @@ if (!url) throw new Error('chat.pg.test.ts needs TEST_DATABASE_URL pointing at a
       lastHeartbeatAt: null,
     },
   ];
-  // The request a chat becomes, written as the support store writes one, keyed like `createTicketOnce`.
   const made = new Map<string, Promise<SupportTicket>>();
   const desk = {
     listStaff: async () => staff,

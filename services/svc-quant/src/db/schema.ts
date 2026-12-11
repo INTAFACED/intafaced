@@ -1,10 +1,6 @@
 import { boolean, integer, jsonb, pgSchema, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { tstz } from '@intafaced/db/columns';
 
-/**
- * Paper strategy library. Not a money book: no balance column, no ledger id.
- * Cash and risk stay text (decimal strings). Each save is a new version row.
- */
 export const quant = pgSchema('quant');
 
 export const strategies = quant.table(
@@ -109,7 +105,6 @@ export const claims = quant.table(
 
 export const schema = { strategies, strategyVersions, writeReceipts, backtestRuns, runs, claims };
 
-/** The strategy API's Idempotency-Key (J-algo-dev-14 #4): what one key's backtest start asked for, by its hash. */
 export const apiIdempotency = quant.table(
   'api_idempotency',
   {
@@ -121,7 +116,6 @@ export const apiIdempotency = quant.table(
   (t) => [primaryKey({ columns: [t.accountId, t.idempotencyKey] })],
 );
 
-/** The account owner's live approval policy (J-algo-dev-16 #4): no row is "not set". */
 export const approvalPolicies = quant.table('approval_policies', {
   accountId: uuid('account_id').primaryKey(),
   required: boolean('required').notNull(),
@@ -130,7 +124,6 @@ export const approvalPolicies = quant.table('approval_policies', {
   setAt: tstz('set_at').notNull(),
 });
 
-/** One approval request of one strategy version, bound to its content hash; decided once by another member. */
 export const strategyApprovals = quant.table('strategy_approvals', {
   id: uuid('id').primaryKey(),
   requestKey: text('request_key').notNull().unique(),
@@ -146,7 +139,6 @@ export const strategyApprovals = quant.table('strategy_approvals', {
   decidedAt: tstz('decided_at'),
 });
 
-/** The market data lake (J-algo-dev-16 #2): the exchange's own public ticks, book snapshots and taker fills. */
 export const lakeRows = quant.table('lake_rows', {
   sourceKey: text('source_key').primaryKey(),
   kind: text('kind').notNull(),
@@ -155,7 +147,6 @@ export const lakeRows = quant.table('lake_rows', {
   payload: jsonb('payload').notNull(),
 });
 
-/** One capture pass of one symbol and kind: ok, or a hole with its reason. */
 export const lakePasses = quant.table(
   'lake_passes',
   {
@@ -168,7 +159,6 @@ export const lakePasses = quant.table(
   (t) => [primaryKey({ columns: [t.symbol, t.kind, t.at] })],
 );
 
-/** Insert-only: an operator paused or resumed capture of one symbol, with a reason. */
 export const lakeCaptureChanges = quant.table('lake_capture_changes', {
   id: uuid('id').primaryKey(),
   symbol: text('symbol').notNull(),

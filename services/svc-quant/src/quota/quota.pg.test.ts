@@ -17,8 +17,6 @@ import { createPostgresRunRepository } from '../runs/postgres-repository.js';
 import { createPostgresStrategyRepository } from '../studio/postgres-repository.js';
 import { createPostgresQuota } from './postgres.js';
 
-// AL-limits-01 on Postgres: the count and the write are one transaction, so two writes racing at the limit can't both
-// pass; usage is counted from the stored rows; the TEST seed never overwrites an operator's row.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
 const SCHEMA = `qquota_${process.pid}_${Date.now().toString(36)}`;
@@ -137,7 +135,6 @@ describe('quotas on Postgres (AL-limits-01)', () => {
       [ACCOUNT_A],
     );
     expect(row('storage')?.used).toBe(stored[0]?.n);
-    // The other account counts from zero.
     expect((await b.quota.get()).resources.find((r) => r.resource === 'strategies')?.used).toBe('0');
   });
 
@@ -164,7 +161,6 @@ describe('quotas on Postgres (AL-limits-01)', () => {
       reason: 'LOCAL TEST raise',
       idempotencyKey: 'raise-1',
     });
-    // A second process seeding the same profile inserts nothing over it.
     const again = createPostgresQuota(sql, {
       schema: SCHEMA,
       defaultProfile: 'TEST seeded',

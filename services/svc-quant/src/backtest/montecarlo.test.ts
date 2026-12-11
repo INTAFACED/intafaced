@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { QuantBacktestTrade } from '@intafaced/contracts';
 import { monteCarlo, roundTripsOf } from './montecarlo.js';
 
-// RC-algo-dev-04 (J-algo-dev-16 #3): seeded resampling of a finished run's closed round trips.
 const t = (side: 'buy' | 'sell', qty: string, price: string, fee = '0'): QuantBacktestTrade => ({
   ts: '2026-11-15T00:00:00.000Z',
   side,
@@ -16,13 +15,13 @@ const t = (side: 'buy' | 'sell', qty: string, price: string, fee = '0'): QuantBa
 
 const TRADES = [
   t('buy', '1', '100', '1'),
-  t('sell', '1', '110', '1'), // +8
+  t('sell', '1', '110', '1'),
   t('buy', '1', '110'),
-  t('sell', '1', '90'), // -20
+  t('sell', '1', '90'),
   t('buy', '2', '90'),
   t('sell', '1', '95'),
-  t('sell', '1', '100'), // +15
-  t('buy', '1', '100'), // still open: not a closed trip
+  t('sell', '1', '100'),
+  t('buy', '1', '100'),
 ];
 
 describe('round trips', () => {
@@ -44,7 +43,6 @@ describe('monteCarlo', () => {
     expect(a).toMatchObject({ runs: 500, seed: 7, roundTrips: 3, ruinLevel: '80' });
     const finals = Object.values(a.finalEquity).map(Number);
     expect(finals).toEqual([...finals].sort((x, y) => x - y));
-    // Three trips of +8, -20 and +15 from 100: the worst path ends at 40, the best at 145.
     expect(finals[0]).toBeGreaterThanOrEqual(40);
     expect(finals.at(-1)).toBeLessThanOrEqual(145);
     expect(Number(a.ruinProbabilityPercent)).toBeGreaterThan(0);

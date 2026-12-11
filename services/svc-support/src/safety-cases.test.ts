@@ -5,12 +5,6 @@ import { createSupportRouter } from './router.js';
 import { MemorySafetyBook, SafetyCases, referenceOf } from './safety-cases.js';
 import { SupportService } from './support-service.js';
 
-/**
- * Complaints and bereavement reports through the router (BK-safe-03, J-bank-18 #5 #6): one acknowledgement per key with
- * the owner's deadline or "not set", a key reused with other words refused, the general form refused for both
- * categories, and each person reading only their own.
- */
-
 const authConfig = {
   secret: 'a-support-safety-cases-test-secret-long-enough-xx',
   issuer: 'intafaced',
