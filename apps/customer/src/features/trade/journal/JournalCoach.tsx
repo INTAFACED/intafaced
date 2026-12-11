@@ -164,9 +164,6 @@ function CoachAnswer({ result }: { result: Answered }) {
           <Copy k="answerReplayed" />
         </p>
       )}
-      <h4>
-        <Copy k="patternTitle" />
-      </h4>
       <p data-testid="coach-pattern">
         {j.trades.length === 0
           ? t('patternNone', { read: String(j.read) })
@@ -193,11 +190,8 @@ function CoachAnswer({ result }: { result: Answered }) {
       <p data-testid="coach-suggest">
         <Copy k="suggest" />
       </p>
-      <h4>
-        <Copy k="words" />
-      </h4>
       <p data-testid="coach-words">
-        <TestMark test={test} />{' '}
+        <TestMark test={test} /> <Copy k="words" />:{' '}
         <span lang="und" data-coach-answer="">
           {result.answer}
         </span>

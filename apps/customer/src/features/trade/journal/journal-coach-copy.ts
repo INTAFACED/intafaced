@@ -9,7 +9,6 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
   ask: 'Ask',
   asking: 'Reading your journal and asking the Coach…',
   answerTitle: 'Coach answer',
-  patternTitle: 'What your journal shows',
   pattern: {
     one: '{count} trade opened after a losing close, together {net} and {r}R over {rCount} with a stop set before entry. Read from {read} closed trades.',
     other:
