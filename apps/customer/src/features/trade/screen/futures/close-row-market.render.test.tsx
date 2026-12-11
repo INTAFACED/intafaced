@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A position row closes on its own contract, whatever contract the desk shows: with the chart on BTC-PERP, Close 40% on
-// the ETH-PERP row sends a reduce-only order for ETH-PERP rounded to ETH-PERP's lot, and names the close in ETH. A size
-// rounded to BTC-PERP's lot (0.0212) is off ETH-PERP's lot, and the venue refuses it.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,7 +61,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ActionLimitWarning: () => null,
 }));
 vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
-// A read the desk makes for itself stays loading; the Reverse dialog's own price and fee read (keyed by its reverse key) runs.
 vi.mock('../../../../shared/resource', async (original) => {
   const real = await original<typeof import('../../../../shared/resource')>();
   return {
@@ -174,11 +170,9 @@ beforeEach(() => {
   }));
 });
 
-/** The ETH-PERP row's Close button, as the percent field names it now. */
 function closeButton(row: HTMLElement, name: string) {
   return [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find((b) => b.textContent?.trim() === name)!;
 }
-/** The close review sheet's Confirm close button. */
 function confirmButton() {
   return [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
     (b) => b.textContent?.trim() === 'Confirm close',
@@ -210,7 +204,6 @@ describe('a position row closes on its own contract while the desk shows another
       confirmButton().click();
     });
     expect(run).toHaveBeenCalledTimes(1);
-    // 40% of 0.053 is 0.0212, rounded down to ETH-PERP's lot of 0.001.
     expect(run.mock.calls[0]![0]).toMatchObject({
       kind: 'place_order',
       symbol: 'ETH-PERP',
@@ -219,14 +212,11 @@ describe('a position row closes on its own contract while the desk shows another
       reduceOnly: true,
     });
     expect(row.querySelector('[data-testid="venue-close-outcome"]')?.textContent).toContain('Close of 0.021 ETH');
-    // The size column names no single asset: the ETH row never sits under "Size (BTC)".
     const sizeHead = [...host.querySelectorAll('[data-testid="venue-positions"] th')].map((th) => th.textContent);
     expect(sizeHead).not.toContain('Size (BTC)');
   });
 });
 
-// Close sends nothing on its own press. It opens a review of the exact order (size, side, worst price and fees,
-// from svc-trade's preview of it); only Confirm close sends it, once however often it is pressed. Cancel sends nothing.
 describe('a position close is sent only after its review is confirmed', () => {
   it('Close 40% opens a review naming the size, side, worst price and fees, and sends nothing until Confirm close', async () => {
     root = createRoot(host);
@@ -238,13 +228,11 @@ describe('a position close is sent only after its review is confirmed', () => {
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
-    // Pressed, nothing sent: the review is open, previewed by svc-trade with the very order Confirm would send.
     expect(run).not.toHaveBeenCalled();
     expect(preview).toHaveBeenCalledTimes(1);
     const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]')!;
     expect(review).not.toBeNull();
     const line = (name: string) => review.querySelector<HTMLElement>(`[data-line="${name}"]`)!;
-    // 40% of 0.053 ETH is 0.0212, down to the lot: 0.021. A long closes with a sell. The worst price shown is the one sent.
     expect(line('close-size').dataset.value).toBe('0.021');
     expect(line('close-size').textContent).toContain('0.021 ETH');
     expect(line('close-side').dataset.value).toBe('sell');
@@ -255,11 +243,9 @@ describe('a position close is sent only after its review is confirmed', () => {
     expect(line('worst-price').textContent).toContain('USDC');
     expect(line('venue-fee').textContent).toContain('0.018837 USDC');
     expect(line('builder-fee').textContent).toContain('0.006279 USDC');
-    // The review about closing a position holds no key named just "Close": Cancel shuts it, Confirm close sends.
     const keys = [...(review.closest('dialog') ?? review).querySelectorAll('button')].map((b) => b.textContent?.trim());
     expect(keys).toEqual(['Cancel', 'Confirm close']);
 
-    // Confirm close pressed twice in the same moment: the reviewed order, sent once.
     run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true }, reused: false, clientOrderId: null, nonce: 1 });
     let resolve: (v: unknown) => void = () => {};
     run.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
@@ -406,7 +392,6 @@ describe('every open position offers Exit orders and Reverse, whichever contract
   it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
     expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
     await act(async () => button(host, 'Reverse ETH-PERP')!.click());
-    // The dialog prices both orders before it can be signed: 0.5% under the 3000 mark, on ETH-PERP's own tick.
     await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,985'));
     const confirm = button(document, 'Sign the reverse')!;
     await act(async () => confirm.click());

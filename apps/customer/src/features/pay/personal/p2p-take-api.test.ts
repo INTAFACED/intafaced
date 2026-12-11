@@ -71,7 +71,6 @@ const trade = (tradeId: string, over: Partial<Trade> = {}): Trade => ({
   releaseWindowSeconds: null,
   escrowKind: 'ledger',
   contract: null,
-  // What `trades.get` adds to every order it returns.
   terms: null,
   displayStatus: 'waiting_for_buyer_to_pay',
   feeBps: 30,
@@ -96,7 +95,6 @@ const refusal = (status: number, code: string, message = 'refused') =>
   new Response(JSON.stringify({ error: { message, data: { intafacedCode: code } } }), { status });
 
 type Call = { procedure: string; method: string; body?: Record<string, unknown>; input?: Record<string, unknown> };
-/** A tiny stand-in for svc-p2p. `routes` answer by procedure name; every call is recorded in order. */
 function service(routes: Record<string, (call: Call) => Response | Promise<Response>>) {
   const calls: Call[] = [];
   const api = createApiClient({
@@ -257,10 +255,6 @@ describe('placing an order', () => {
 });
 
 describe('a lost reply', () => {
-  /**
-   * The first take never gets an answer (the connection ends) and, while the network is down, the look-up by id fails
-   * too. The service may or may not have placed it; `recover()` brings the network back.
-   */
   function lost(placed: boolean) {
     let placedId: string | null = null;
     let posts = 0;
@@ -275,8 +269,6 @@ describe('a lost reply', () => {
           if (placed) placedId = tradeId;
           return refusal(503, 'gateway.timeout');
         }
-        // Like the service: offer, limit and liquidity checks come first. An earlier take that landed has used the
-        // quantity up, so the repeat is refused for liquidity and `trade_exists` is never reached.
         if (placedId) return refusal(400, 'p2p.insufficient_offer_liquidity');
         placedId = tradeId;
         return ok(trade(tradeId));
@@ -355,7 +347,6 @@ describe('a lost reply', () => {
     svc.recover();
     const again = await pay.takeOffer(offer(), asked(), reviewed());
     expect(again).toMatchObject({ ok: true, data: { id: first } });
-    // The order was looked up by id first, so no second request was even sent.
     expect(svc.posts()).toHaveLength(1);
     expect(guard.status(journalKey)).toBe(null);
   });
@@ -388,10 +379,8 @@ describe('a lost reply', () => {
           firstId = String(call.body!.tradeId);
           return refusal(503, 'gateway.timeout');
         }
-        // The first attempt has committed in the meantime and used the quantity up.
         return refusal(400, 'p2p.insufficient_offer_liquidity');
       },
-      // Not committed at the first two looks; committed by the look after the refusal.
       'trades.get': () => (++gets >= 3 ? ok(trade(firstId)) : refusal(404, 'p2p.trade_not_found')),
     });
     const { guard } = fresh();
@@ -423,7 +412,6 @@ describe('a lost reply', () => {
     const { guard } = fresh();
     const pay = createPersonalPayApi(svc.api, ME, guard);
     await pay.takeOffer(offer(), asked(), reviewed());
-    // The network is still down, so the look-up fails. That is not "not found".
     const again = await pay.takeOffer(offer(), asked(), reviewed());
     expect(again).toMatchObject({ ok: false, reason: 'uncertain', code: 'pay.take_unconfirmed' });
     expect(svc.posts()).toHaveLength(1);
@@ -473,7 +461,6 @@ describe('a resend under the held reference', () => {
       'offers.get': () => ok(offer()),
       'trades.quote': () => ok(quote()),
       'trades.take': () => (++posts === 1 ? refusal(503, 'gateway.timeout') : refusal(400, 'p2p.insufficient_offer_liquidity')),
-      // The first look-up is the service's answer; the look-up after the refusal is a bare 404 with no code.
       'trades.get': () => (++gets <= 1 ? refusal(404, 'p2p.trade_not_found') : bare404()),
     });
     const { guard } = fresh();
@@ -526,7 +513,6 @@ describe('a resend under the held reference', () => {
     expect(again).toMatchObject({ ok: true });
     if (again.ok) expect(wasPlacedUnderHeldReference(again.data)).toBe(true);
 
-    // The first attempt did land: the resend finds it and places nothing.
     const landed = (() => {
       let id = '';
       let n = 0;

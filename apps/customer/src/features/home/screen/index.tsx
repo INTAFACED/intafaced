@@ -52,13 +52,8 @@ import { TestBuildTag } from './TestBuildTag';
 import { useSession } from '../../session';
 import './home-desk.css';
 
-// Pro Home carries Trade's client; Simple Home (the default) does not load it.
 const HomePro = lazyRoom(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
 
-/**
- * Simple Home's keys (the owner's Home A): Deposit leads as the one main key, then Withdraw, Convert and Trade. An empty
- * account gets what it can do first (Deposit, Receive, Buy); a paused account only Receive.
- */
 const ACTIONS = [
   { label: 'Deposit', href: HOME_LINKS.deposit, icon: ArrowDownToLine },
   { label: 'Withdraw', href: '/uc/withdraw', icon: ArrowUpFromLine },
@@ -71,7 +66,6 @@ const ACTIONS = [
 
 type ActionLabel = (typeof ACTIONS)[number]['label'];
 
-/** Which keys make sense for the account: nothing to spend, nothing to trade, or a paused account. */
 type ActionMode = 'normal' | 'empty' | 'noMarkets' | 'emptyNoMarkets' | 'refused';
 const ACTIONS_FOR: Record<ActionMode, readonly ActionLabel[]> = {
   normal: ['Deposit', 'Withdraw', 'Convert', 'Trade'],
@@ -110,15 +104,11 @@ function ActionKeys({ loading, mode, mainElsewhere = false }: { loading: boolean
   );
 }
 
-/** The one disclosure behind the info key beside the total: closed by default, its lines kept in the page. */
-
-/** The rule the total follows, first inside "How this is worked out". */
 function HowLead() {
   const { t } = homeCopy.useCopy();
   return <p className="lt-hint">{t('Total value rule')}</p>;
 }
 
-/** Today's change in the launch model: the same valuation as the total, from price moves. Nothing when it isn't known. */
 function StandingChange({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const standing = useHomeStanding();
@@ -158,7 +148,6 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
     return <StateBlock kind="error" title={t('Couldn’t load your balance')} onRetry={portfolio.retry} retryLabel={t('Try again')} />;
 
   if (portfolio.status === 'refused') {
-    // The raw service code never reaches the screen: only a short reference a customer can quote to support.
     const copy = balanceRefusal(portfolio.code);
     return <StateBlock kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />;
   }
@@ -168,7 +157,6 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
     return (
       <>
         <div data-testid="home-total">
-          {/* The balance call answered with no assets, so zero is correct here and only here. */}
           <HeroFigure value="0.00" decimals={2} prefix="$" hidden={hidden} />
         </div>
         <p data-testid="home-note" className="lt-hint">
@@ -189,7 +177,6 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
         ? t('Today, from price moves')
         : t('Today');
   const unpriced = data.unpriced.length;
-  // A cash-only account has no price moves: "$0.00 (0.00%) Today" would say nothing (critic M9).
   const hasCrypto = (dec(data.cryptoUsd) ?? 0n) > 0n;
   return (
     <>
@@ -221,23 +208,17 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
   );
 }
 
-/**
- * Simple Home (UI-SPEC 5.1): the owner's Home A, arranged on every build as the desk of docked panels the owner picked
- * (home-desk.css). Pro mode draws `HomePro` instead; see `Home` below.
- */
 function HomeSimple() {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances, displayCurrency } = usePreferences();
   const portfolio = useHomePortfolio(moneyUnitOf(displayCurrency));
-  // The one markets catalogue, as Markets reads it: with the venue on, its markets at its prices.
   const catalogue = useMarketCatalogue();
   const { markets, perpetuals, tickers, source } = catalogue;
   const ownMovers = useMovers(6);
   const { userId } = useSession();
   const activity = useActivity();
   const activityLimit = useRecentActivityLimit();
-  // The launch model: with the user-venue door on, the total is where the person stands, as Assets shows it.
   const launch = useLaunchVenue();
   const { favorites } = useFavorites(userId);
 
@@ -258,7 +239,6 @@ function HomeSimple() {
     });
   }, [markets, openPerpetuals, favorites]);
   const popular = favoriteItems.length === 0;
-  // Popular on Home A's table: the busiest markets.
   const popularRows = useMemo(() => topCards(all, tickerData, 8), [all, tickerData]);
 
   const baseOf = useMemo(() => {
@@ -273,14 +253,12 @@ function HomeSimple() {
     return movers ? topMovers([...movers.gainers, ...movers.losers], baseOf, 6) : [];
   }, [source, all, tickerData, ownMovers, markets, baseOf]);
   const moverListings = useMemo(() => moverItems.flatMap((m) => all.filter((item) => item.base === m.base).slice(0, 1)), [moverItems, all]);
-  // "No orderable markets": Markets, Top movers and Watchlist are omitted, not shown empty.
   const answered = markets.status === 'empty' || markets.status === 'ready';
   const noMarkets = answered && spot.length === 0;
   const marketsLoading = markets.status === 'loading';
   const marketsBroken = markets.status === 'error' || markets.status === 'refused';
   const showMarkets = !answered || all.length > 0;
 
-  // On the launch model the bank refuses an account that has not asked for it yet: there is simply nothing in it.
   const noBankYet = launch !== null && portfolio.status === 'refused' && classifyRefusal(portfolio.code) === 'verify';
   const accountEmpty = noBankYet || portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
   const actionMode: ActionMode =
@@ -299,13 +277,10 @@ function HomeSimple() {
   const side = shownTiles(home.layout, 'simple', 'side');
   const started = useStartedTile(side.includes('started'));
   const startedOpen = side.includes('started') && started.show;
-  // What "Needs you" shows, so the inbox row is never a notice it already carries.
   const [range, setRange] = useValueRange();
   const shown = new Set<HomeTileId>([...main, ...side]);
   const [needsYou, setNeedsYou] = useNeedsYou(shown.has('work'));
 
-  // The total, its label and the value over time: the panel Home A leads with. The eye, the key to "How this is worked
-  // out" and Assets stay beside the label (J-home-ia-01).
   const hero = (
     <Surface className="hm-hero" data-testid="home-hero">
       <div className="hm-hero-top">
@@ -344,7 +319,6 @@ function HomeSimple() {
       watch={popular ? popularRows : favoriteItems}
       popular={popular}
       movers={moverListings}
-      // The same count Markets shows: open spot markets and the venue's perpetuals.
       count={listedCount(catalogue)}
       tickers={tickers}
       loading={marketsLoading}
@@ -353,8 +327,6 @@ function HomeSimple() {
     />
   ) : null;
 
-  // Your next step heads the rail (the family picture): Get started's next open step, or, with none, its progress and
-  // what needs the person.
   const nextStep =
     startedOpen || shown.has('work') ? (
       <section className="hm-rail-sec hm-next" data-testid="home-next" aria-label={command.t('Your next step')}>
@@ -370,7 +342,6 @@ function HomeSimple() {
   return (
     <StandingScope status={launch}>
       <div data-testid="if-home" className="hm" data-lit-segmented="compact">
-        {/* The room's name for screen readers and the page outline: Home A draws no title row. */}
         <h1 data-sr-only="">{t('Home')}</h1>
         <PageGrid layout="split" className="hm-desk">
           <PageColumn span="all" className="hm-band">
@@ -394,7 +365,6 @@ function HomeSimple() {
             {nextStep}
             <AgentSection />
             <LevelsSection hidden={hideBalances} />
-            {/* Spendable now, Locked in trades and Pay yourself (J-bank-31). */}
             <StandingSpendable hidden={hideBalances} panel="hm-rail-sec hm-spendable" fold />
             <div className="hm-rail-foot">
               <CustomiseHome home={home} mode="simple" />
@@ -406,14 +376,12 @@ function HomeSimple() {
   );
 }
 
-/** The markets panel: the watchlist (or the busiest markets) and the biggest movers, each with its last day's line. */
 function MarketsPanel({ watch, movers, ...rest }: Omit<Parameters<typeof HomeMarkets>[0], 'sparklines'>) {
   const symbols = useMemo(() => [...new Set([...watch, ...movers].map((item) => item.symbol))], [watch, movers]);
   const sparklines = useSparklines(symbols);
   return <HomeMarkets {...rest} watch={watch} movers={movers} sparklines={sparklines} />;
 }
 
-/** The layout preference decides which Home is drawn (UI-SPEC 3.3); a switch in the top bar flips it at once. */
 export default function Home() {
   const { layoutMode } = usePreferences();
   return layoutMode === 'pro' ? (

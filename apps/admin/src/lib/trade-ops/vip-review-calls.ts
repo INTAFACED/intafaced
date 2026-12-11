@@ -24,12 +24,6 @@ import {
   vipTrialGrantPayloadHash,
 } from './vip-review-hash';
 
-/**
- * The calls behind the VIP applications room. Server only: each is a real call to svc-trade (`admin.vipApplications`)
- * or svc-identity (`actionApproval`) through svc-edge with the signed-in founder's own token. Nothing is cached or
- * retried.
- */
-
 export function readVipApplications(ctx: TradeCtx, status: VipStatus | null): Promise<Outcome<VipList>> {
   return edgeCall(
     ctx,
@@ -37,7 +31,6 @@ export function readVipApplications(ctx: TradeCtx, status: VipStatus | null): Pr
   );
 }
 
-/** One proof file, opened for a reason. svc-trade writes the opening to its operator audit. */
 export function openVipProof(ctx: TradeCtx, applicationId: string, reason: string): Promise<Outcome<VipProofFile>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.vipApplications.proof', 'mutation', { applicationId, reason }, parseVipProof));
 }

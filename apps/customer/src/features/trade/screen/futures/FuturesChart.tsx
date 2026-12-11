@@ -17,11 +17,6 @@ interface Props {
   positions: Loadable<Position[]>;
 }
 
-/**
- * Candles for the chosen contract with the trader's entry prices drawn as lines (OKX/TradingView position overlay).
- * Entry, mark and liquidation of each live position are also listed under the chart as plain text, because the chart
- * line has only a side colour and no label. No candles from the service means no chart, said plainly.
- */
 export function FuturesChart({ market, positions }: Props) {
   const { t } = deskCopy.useCopy();
   const mine = useMemo(
@@ -103,7 +98,6 @@ function ContractCandles({
       />
     );
   return (
-    // The desk template's own Chart region names this panel; a second region of the same name would hide which is which.
     <div className="lt-panel" data-testid={testId} data-market={symbol}>
       <div className="lt-row">
         <Segmented

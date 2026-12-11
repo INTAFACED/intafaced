@@ -9,13 +9,6 @@ import { RefusalCode } from '../../shared/RefusalCode';
 import { withCode } from '../../shared/reference';
 import { BANK_ACCOUNTS_FEATURES } from '@intafaced/contracts/bank-accounts-procedures';
 
-/**
- * The plan's rule for paying more than the balance holds (J-bank-02 #8), read from the owner's published terms
- * (`bank.accounts.features`). A plan with no overdraft says payments above the balance are refused. A plan that publishes
- * an overdraft names its fee and the bank's blocker (`bank.overdraft_switched_off`): no overdraft engine exists in this
- * build, so the bank never books a negative balance and the payment is refused. With no published terms nothing is
- * assumed: the rule says so and the refusal stands.
- */
 function ruleParts(resource: Resource<AccountTerms>): { words: string; code: string | null } | null {
   const { t } = planRuleCopy;
   if (resource.status === 'loading') return null;
@@ -33,17 +26,12 @@ function ruleParts(resource: Resource<AccountTerms>): { words: string; code: str
   };
 }
 
-/** The plan's rule as one line of text, its reference included, or null while it is loading or unreadable. */
 export function planRuleLine(resource: Resource<AccountTerms>): string | null {
   const parts = ruleParts(resource);
   if (!parts) return null;
   return withCode(parts.words, parts.code, (code) => planRuleCopy.t('reference', { code }));
 }
 
-/**
- * What the review says when a payment asks for more than its space holds: the shortfall, then the plan's rule. Null when
- * the amount is within the balance or not a number the review can read (the transfer's own checks answer that).
- */
 export function overBalanceProblem(resource: Resource<AccountTerms>, from: { balance: string; assetId: string }, asked: unknown) {
   if (typeof asked !== 'string') return null;
   let wanted: bigint;
@@ -55,7 +43,6 @@ export function overBalanceProblem(resource: Resource<AccountTerms>, from: { bal
     return null;
   }
   if (wanted <= held) return null;
-  // `funds` keeps a hidden balance hidden: the shortfall would give it away, so both are masked together.
   const over = planRuleCopy.t('overBalance', {
     shortfall: funds(formatAmount(wanted - held), from.assetId),
     balance: funds(from.balance, from.assetId),
@@ -65,7 +52,6 @@ export function overBalanceProblem(resource: Resource<AccountTerms>, from: { bal
 }
 
 export function PlanRuleText({ resource, reload }: { resource: Resource<AccountTerms>; reload?: () => void }) {
-  // Subscribes to the language, so the rule re-renders when it changes wherever it is mounted.
   planRuleCopy.useCopy();
   if (resource.status === 'loading') return <Loading />;
   const parts = ruleParts(resource);
@@ -83,7 +69,6 @@ export function PlanRuleText({ resource, reload }: { resource: Resource<AccountT
   );
 }
 
-/** The plan's terms for the active profile, so a room can show the rule and use it in its own review. */
 export function usePlanTerms() {
   const { profiles } = useSession();
   return useBankRecord(BANK_ACCOUNTS_FEATURES, { profile: profiles.active });

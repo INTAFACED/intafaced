@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * RECORD THE DEMO WORLD from the hosted beta (the venue on: Hyperliquid's test network, every figure TEST). It runs on the
- * box where the beta runs, as project-state's tooling/beta/ready.mjs does: a browser asks for the beta's public name and
- * the beta's front on the box (127.0.0.1:6211) answers. It signs a new TEST tester up with the agents' invited token,
- * asks for Full verification (the beta approves an invited tester), walks the key rooms signed out and signed in, and
- * keeps every market read the rooms make (`GET /api/v1/...`) with its answer. Nothing about the tester is kept: identity,
- * bank and every other module's calls are never recorded, and the tester's address, handle and email are replaced in
- * what is. The tester's user id becomes the look gate's TEST account's, so a kept read is that person's, as the rooms check.
- *
- *   pnpm shots:record   (node tooling/shots/record-demo.mjs [--out tooling/shots/recording]
- *
- * Then, for every market the beta's venue lists, it records the venue's own public feed (book, best prices, prints and
- * candles) straight from Hyperliquid's test network through our adapter (packages/venue-hyperliquid, built), in the
- * exact answer svc-trade's door gives (`{ venueId, value, asOf, reportedAt, test }`, wire-encoded), so a desk has a
- * live-looking book, tape and chart even where the beta's own read was refused or never made.
- *
- * The shots (tooling/shots/shots.mjs) replay this file; `pnpm shots` never reaches the network.
- */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -35,7 +17,6 @@ const MAIL = process.env.BETA_MAIL ?? 'http://127.0.0.1:6290';
 const argOut = process.argv.indexOf('--out');
 const OUT = resolve(ROOT, argOut > 0 ? process.argv[argOut + 1] : 'tooling/shots/recording');
 
-/** The rooms walked, signed out and then signed in; a desk is walked once for each market whose reads it keeps. */
 export const WALK = [
   '/',
   '/trade',
@@ -49,28 +30,16 @@ export const WALK = [
   '/fees',
 ];
 
-/**
- * Public reads the beta answers that its own walk may not ask yet (a screen whose read is not on the beta's build): each
- * read once from the front, signed out, so the demo world answers it for the build the pictures are taken of.
- */
 export const PUBLIC_READS = ['/api/v1/venue/tickers', '/api/v1/venue/spreads'];
 
-/** The reads kept: market and venue reads under /api/v1. Every other call (identity, bank, notify...) is the TEST account's. */
 export const KEPT = /^\/api\/v1\//;
 
-/**
- * The tRPC reads also kept signed in, as the last layer under the look gate's TEST account: a module's reads (verification
- * levels, deposit assets, notices) where that account has no fixture. Never sign-in, session, key or device calls, and
- * never an answer carrying a token.
- */
 export const KEPT_TRPC = /^\/api\/[a-z0-9-]+\/trpc\/[A-Za-z0-9.]+$/;
 export const NEVER_TRPC = /auth\.|session|apikey|webauthn|passkey|token|secret|recover|device|2fa|totp|password/i;
 const CARRIES_TOKEN = /eyJ[A-Za-z0-9_-]{10,}|bearer\s/i;
 
-/** The public feed recorded per venue market: each read as the desks ask it, and every chart interval they offer. */
 export const FEED = { bookDepth: [10, 20], tradeLimit: [30, 50], candleIntervals: ['5m', '15m', '1h', '4h', '1d'], candleLimit: 240 };
 
-/** The venue's own fee schedule and a fresh account's rates, read from the venue for the shared zero address. */
 async function venueFeeTier() {
   const dist = (pkg) => pathToFileURL(join(ROOT, 'packages', pkg, 'dist/index.js')).href;
   const { HyperliquidTestnetUserVenue } = await import(dist('venue-hyperliquid'));
@@ -79,7 +48,6 @@ async function venueFeeTier() {
   return { status: 200, json: encodeVenueWire({ ...(await venue.feeStatus(null)), test: true }) };
 }
 
-/** The venue's public feed for each of `symbols`, keyed as the door's routes answer it, wire-encoded: one map a market. */
 async function venueFeeds(symbols) {
   const dist = (pkg) => pathToFileURL(join(ROOT, 'packages', pkg, 'dist/index.js')).href;
   const { HyperliquidTestnetUserVenue } = await import(dist('venue-hyperliquid'));
@@ -95,7 +63,6 @@ async function venueFeeds(symbols) {
       out[callKey('GET', `/api/v1/venue/book?symbol=${symbol}&depth=${depth}`)] = door(await venue.book(symbol, depth));
       out[callKey('GET', `/api/v1/venue/public-book?symbol=${symbol}&depth=${depth}`)] = door(await venue.book(symbol, depth));
     }
-    // The door adds the owner's price protection beside the venue's prices; not read here, it is not known (never guessed).
     const best = door(await venue.bestPrices(symbol));
     out[callKey('GET', `/api/v1/venue/best-prices?symbol=${symbol}`)] = {
       ...best,
@@ -111,7 +78,6 @@ async function venueFeeds(symbols) {
   return feeds;
 }
 
-/** A call's key: the method, the path and its query in name order, so one read made twice is one entry. */
 export function callKey(method, href) {
   const u = new URL(href, 'http://x');
   const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -154,7 +120,6 @@ async function main() {
   page.setDefaultTimeout(20_000);
   page.on('response', async (r) => {
     const u = new URL(r.url());
-    // Who signed in: the session read is never kept, but its user id is replaced wherever a kept read names it.
     if (u.pathname.endsWith('/identity/trpc/auth.refresh')) {
       const id = await r
         .json()
@@ -170,7 +135,6 @@ async function main() {
       if (CARRIES_TOKEN.test(JSON.stringify(json))) return;
       (trpc ? calls.trpc : calls[phase])[callKey('GET', u.pathname + u.search)] = { status: r.status(), json };
     } catch {
-      // An answer with no JSON body (a redirect, a dropped read) is not kept.
     }
   });
   const settle = async () => {
@@ -182,7 +146,6 @@ async function main() {
       await settle();
     }
   };
-  // The box's TEST mailbox lists each code as a table row: reload until the row for this tester and purpose is there.
   const mailed = async (purpose) => {
     const m = await ctx.newPage();
     try {
@@ -227,7 +190,6 @@ async function main() {
   await sheet.getByLabel('Password', { exact: true }).fill(who.password);
   await next();
   await page.getByRole('dialog', { name: 'Your wallet' }).waitFor();
-  // Full verification, for the bank's own reads; the beta approves an invited tester's request.
   await page.goto(PUBLIC + '/verification');
   await page.getByLabel('Level to request').selectOption({ label: 'Full' });
   await page.getByLabel('Country code').fill('DE');
@@ -235,7 +197,6 @@ async function main() {
   await page.getByRole('button', { name: 'Submit this request' }).click();
   await page.getByText('Your reviewed request').waitFor();
   const approved = page.getByText('Approved', { exact: true }).first();
-  // The beta approves an invited tester on its own clock: refresh the records until Approved shows, at most 2 minutes.
   for (
     let i = 0;
     i < 24 &&
@@ -252,7 +213,6 @@ async function main() {
     await settle();
   }
   if (!(await approved.isVisible().catch(() => false))) throw new Error('Full verification was not approved within 2 minutes');
-  // Signed out and in once, so the session carries the new level.
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await settle();
@@ -282,16 +242,13 @@ async function main() {
     calls.signedOut[key] = { status: res.status, json: await res.json() };
   }
 
-  // The venue's own public feed for every market the beta lists there, signed in or out alike.
   const states =
     calls.signedIn[callKey('GET', '/api/v1/venue/market-states')] ?? calls.signedOut[callKey('GET', '/api/v1/venue/market-states')];
   const symbols = (states?.json?.value?.markets ?? []).map((m) => m.symbol);
   if (symbols.length === 0) throw new Error('the beta listed no venue market: nothing to record a feed for');
   const feeds = await venueFeeds(symbols);
-  // The venue's fee schedule with a fresh account's rates on it (no volume: every new account's), for the seeded trader.
   calls.signedIn[callKey('GET', '/api/v1/venue/fee-tier')] = await venueFeeTier();
 
-  // One file for the beta's own reads and one a market for its feed, each small enough for the CI review to read.
   const at = new Date().toISOString();
   const files = {
     'beta.json': { label: 'TEST', at, source: 'the hosted beta, venue on (TEST venue: testnet)', calls },
@@ -306,12 +263,11 @@ async function main() {
   for (const [name, body] of Object.entries(files)) {
     let text = JSON.stringify(body);
     for (const h of hidden) text = text.split(h).join('demo-tester');
-    // The handle sign-up made for the tester.
     text = text.replace(/trader_[0-9a-f]{12}/g, 'demo-tester');
     if (who.userId) text = text.split(who.userId).join(TEST_OWNER);
     writeFileSync(join(OUT, name), text + '\n');
   }
-  execFileSync('pnpm', ['exec', 'prettier', '--write', OUT], { cwd: ROOT, stdio: 'ignore' }); // the format check's own layout
+  execFileSync('pnpm', ['exec', 'prettier', '--write', OUT], { cwd: ROOT, stdio: 'ignore' });
   const n = (p) => Object.keys(calls[p]).length;
   console.log(
     `recorded ${n('signedOut')} signed-out, ${n('signedIn')} signed-in and ${n('trpc')} module reads and ${symbols.length} market feeds to ${OUT}`,

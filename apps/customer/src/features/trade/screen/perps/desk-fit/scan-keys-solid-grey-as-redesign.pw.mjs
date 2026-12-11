@@ -1,8 +1,3 @@
-// The redesign's scanner picture (S03, issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs):
-// each ready-made scan key (Daily gainers, Daily losers…) is a solid key in the raised grey, #2c2c2c on the #141414 panel,
-// with no edge, its words bold in the main text colour, 4px corners and 9 from its edge to its words. "Add filter" is the
-// same words with no fill behind them. The desk drew outlined keys on a darker fill with muted words, 7px corners and 12 in.
-// A key that is on stays told apart by the up colour's ring. Checked on the Scanner layout at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -21,7 +16,6 @@ for (const { width, height } of [
     await expect(chips).toBeVisible();
     const read = () =>
       chips.evaluate((group) => {
-        // The kit's own values, resolved the way the keys resolve them.
         const probe = document.createElement('span');
         probe.style.cssText = 'background: var(--lit-solid-bg-raised); color: var(--lit-text-1); border-radius: var(--lit-radius-chip)';
         group.append(probe);
@@ -59,7 +53,6 @@ for (const { width, height } of [
     const add = keys.find((k) => k.words === 'Add filter');
     expect([add.clear, add.edge, add.mainText, add.weight], 'Add filter').toEqual([true, '0px', true, '700']);
 
-    // A key that is on keeps its fill and is told apart by a ring in the up colour.
     await chips.locator('.scan-chip').first().click();
     await expect(page.locator('.scan-chip[aria-pressed="true"]').first()).toBeVisible();
     const on = await page

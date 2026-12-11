@@ -15,13 +15,6 @@ import {
   type Measure,
 } from '@/lib/agents-alerts/model';
 
-/**
- * The agent alert desk (AG-analytics-02, AG-guardrails-02): alert rules over every agent action svc-agents records, the
- * evaluator's last answer per window, the alerts it kept with their delivery state, and the managed policy baseline with
- * this environment's overrides. Every figure is svc-agents' own, re-read after each action; a window with no actions
- * shows that it has no rows, never a 0% rate.
- */
-
 interface Rule {
   readonly id: string;
   readonly name: string;

@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 12921, set beside the redesign's workspace and scanner pictures (shots/ S01, S03 at 1710x985): the chart foot ends
-// on the lock and the word "Auto-scale" beside it, 13px bold. Measured on S01: the lock's middle at 1177, the word from
-// 1190 to 1256, 24 before the tile's edge at 1280. The lock key stays the reference's 36-wide key (issue 13769); the word
-// is its label, so pressing the word presses the key, and the key's name is the word.
 const footOf = (chart) =>
   chart.evaluate((panel) => {
     const foot = panel.querySelector('.chart-footer');
@@ -36,7 +32,6 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   const on = await footOf(chart);
   const at = JSON.stringify(on);
   expect(on.keyWidth, at).toBe(36);
-  // The word is drawn, not only read out: a 13px bold word as wide as S01's 66.
   expect(on.word.font, at).toBe('13px 700');
   expect(on.word.width, at).toBeGreaterThan(55);
   expect(on.word.left - on.lockMiddle, at).toBeGreaterThanOrEqual(11.5);
@@ -44,7 +39,6 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   expect(on.footEnd - on.word.right, at).toBeGreaterThanOrEqual(21.5);
   expect(on.footEnd - on.word.right, at).toBeLessThanOrEqual(25.5);
 
-  // A drag on the price axis turns auto-scale off: the word dims with its lock; a press on the word turns it on again.
   const plot = chart.getByTestId('pc-host');
   await expect(plot.locator('canvas').first()).toBeAttached();
   const box = await plot.boundingBox();
@@ -63,11 +57,7 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   await expect(key).toHaveAttribute('aria-pressed', 'true');
 });
 
-// A chart narrower than the word's room (the spot desk at 1440, its book beside it) keeps the foot inside its own column:
-// every part whole, Auto-scale never running past the chart into the book, no key lying over another, and the key still
-// named Auto-scale.
 // Catches: a foot key added past the room the 487-wide chart has (S01's 5Y), where the interval favourites then lie over
-// the lock, a tap target under 24px apart; the spill and whole-part checks miss keys that overlap inside the row.
 for (const [where, path, signedIn] of [
   ['futures', '/trade/futures', true],
   ['spot', '/trade/spot/PURR-USDC', true],

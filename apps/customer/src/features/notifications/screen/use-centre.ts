@@ -7,14 +7,12 @@ import { OUT_OF_APP, type ChannelFacts, type OutOfApp } from './prefs';
 
 export interface ChannelView {
   facts: ChannelFacts;
-  /** The address (or, for a phone, the fact that a device is registered) as the service holds it. */
   address: string | null;
   verifiedAt: string | null;
 }
 
 export type CentreLoad = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; channels: Record<OutOfApp, ChannelView> };
 
-/** Join the three reads (what the platform can send, the person's pauses, the saved addresses) into one view per channel. */
 export function buildChannels(
   statuses: readonly { channel: string; configured: boolean; available: boolean }[],
   prefs: readonly MutePref[],
@@ -52,15 +50,12 @@ export function useCentre() {
     `notify-centre:${keyOf(api, userId)}`,
   );
   const [load, setLoad] = useState<CentreLoad>({ status: 'loading' });
-  // Each answer the read gives is shown once it lands; a pause or resume changes it in place until the next read lands. Read
-  // again (`reload`, or a new session), it keeps what is on screen until then.
   const answer = resource.status === 'loading' ? null : resource;
   const [shown, setShown] = useState(answer);
   if (answer !== shown) {
     setShown(answer);
     if (answer) setLoad(answer.status === 'ready' ? { status: 'ready', channels: answer.data } : { status: 'failed' });
   }
-  /** Pause or resume one way of reaching the person; the service's answer replaces what is shown. */
   const mute = useCallback(
     async (channel: OutOfAppChannel, muted: boolean) => {
       const result = await setMute(api, channel, muted);

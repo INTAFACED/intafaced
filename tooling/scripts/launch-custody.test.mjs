@@ -1,6 +1,3 @@
-// Proves launch's custody switch has one home that the beta and CI's launch-desk journeys both read (#11077).
-// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
-// Run: node --test tooling/scripts/launch-custody.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -106,19 +103,13 @@ test("a launch-desk journey's custodial part file keeps today's switch; its othe
   assert.equal(fileCustody('J-cex-spot-03.pw.mjs', readLaunchJourneyIds()), 'off');
 });
 
-// The ledger's TEST funding (`fund` from stack.mjs, `local-test-stack.mjs fund`) credits a customer account, which a
-// custody-off stack refuses (`local_test.custody_layer_off`, exit 3). A file that runs custody off and funds that way,
-// itself or through a helper of its folder that does (desk.mjs fundedTrader), fails every run (#11159: J-wallet-01 and
-// J-p2p-21 did, once #11129 stopped the world restore turning custody back on).
 const LEDGER_FUND_CALL = [/\bfund\(/, /['"]local-test-stack\.mjs['"]\s*,\s*['"]fund['"]/];
 const STACK_FUND_IMPORT = /import\s*\{[^}]*\bfund\b[^}]*\}\s*from\s*'\.\/stack\.mjs'/;
-/** `stack.fund(` through `import * as stack from './stack.mjs'`. */
 const stackSpaceFunds = (src) =>
   [...src.matchAll(/import\s*\*\s*as\s+(\w+)\s*from\s*'\.\/stack\.mjs'/g)].some((m) =>
     new RegExp(`(?<![\\w.])${m[1]}\\.fund\\(`).test(src),
   );
 const fundsDirectly = (src) => STACK_FUND_IMPORT.test(src) || LEDGER_FUND_CALL[1].test(src) || stackSpaceFunds(src);
-/** The local names `src` binds to `names` exported by `./<from>`: named imports (with `as`), and `ns.<name>` of a namespace import. */
 const localNames = (src, from, names) => {
   const mod = `'\\./${from.replace(/\./g, '\\.')}'`;
   const named = [...src.matchAll(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*${mod}`, 'g'))].flatMap((m) =>
@@ -135,10 +126,6 @@ const localNames = (src, from, names) => {
 };
 const calls = (code, name) => new RegExp(`(?<![\\w.])${name.replace('.', '\\.')}\\(`).test(code);
 
-/**
- * The exported functions of a helper module whose own body funds through the ledger: it calls `fund`, the stack's fund
- * command, or a function another helper exports that does (`helpers`, module file to its funding exports). Pure.
- */
 function ledgerFunders(src, helpers = {}) {
   const direct = fundsDirectly(src);
   const via = Object.entries(helpers).flatMap(([file, names]) => localNames(src, file, names));
@@ -150,7 +137,6 @@ function ledgerFunders(src, helpers = {}) {
     .map(([m]) => m[1] ?? m[2]);
 }
 
-/** Every helper module of `dir` (file to its funding exports), followed through helpers that call helpers until none is added. */
 function fundingHelpers(dir) {
   const sources = Object.fromEntries(
     fs
@@ -170,7 +156,6 @@ function fundingHelpers(dir) {
   }
 }
 
-/** Whether a journey file funds through the ledger, itself or by calling a funding export of `helpers`. */
 function fundsThroughLedger(src, helpers = {}) {
   if (fundsDirectly(src)) return true;
   return Object.entries(helpers).some(([file, names]) => localNames(src, file, names).some((n) => calls(src, n)));
@@ -188,7 +173,6 @@ test('a file that runs custody off never funds a customer through our ledger, wh
   assert.ok(fundsThroughLedger("import { plain, rich as r } from './h.mjs';\nawait r(p);", { 'h.mjs': ['rich'] }));
   assert.ok(!fundsThroughLedger("import { plain } from './h.mjs';\nplain();", { 'h.mjs': ['rich'] }));
   assert.ok(fundsThroughLedger("import * as h from './h.mjs';\nawait h.rich(p);", { 'h.mjs': ['rich'] }));
-  // A helper that funds through another helper is found too.
   assert.deepEqual(
     ledgerFunders("import { rich } from './h.mjs';\nexport async function setUp(p) {\n  await rich(p);\n}\n", { 'h.mjs': ['rich'] }),
     ['setUp'],

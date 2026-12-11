@@ -1,6 +1,3 @@
-// The desk's one type scale (issue 14360): every font size in the desk's styles is one of the kit's type roles, never a
-// size of its own, so a fix to one selector can't leave its sibling a step smaller, and a change to a role's size reaches
-// every text that takes it.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,10 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** A font size the desk may write: a kit type role, `inherit`, or 0 (a box whose words are hidden). */
 const ROLE = /^(var\(--lit-type-[a-z]+-size\)|inherit|0)$/;
 
-/** Each font size in a style sheet that is not a role, as `line: value`. */
 function sizesOutsideRoles(css: string): string[] {
   const out: string[] = [];
   css.split('\n').forEach((line, i) => {
@@ -19,7 +14,6 @@ function sizesOutsideRoles(css: string): string[] {
       const value = m[1]!.replace(/\s*!important\s*$/, '').trim();
       if (!ROLE.test(value)) out.push(`${i + 1}: ${value}`);
     }
-    // The shorthand carries a size too; only `font: inherit` keeps to the roles.
     for (const m of line.matchAll(/(?:^|[;{\s])font\s*:\s*([^;}]+)/g)) {
       if (m[1]!.trim() !== 'inherit') out.push(`${i + 1}: font: ${m[1]!.trim()}`);
     }

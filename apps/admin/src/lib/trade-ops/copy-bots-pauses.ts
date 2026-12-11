@@ -1,13 +1,6 @@
-/**
- * The copy and bots kill switch's data, as svc-trade sends it (`copy.ops.pauses.*`,
- * services/svc-trade/src/copy/platform-pauses.ts). Plain data and parsers, safe in server and browser code: a body of
- * any other shape is refused, never guessed at.
- */
-
 export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
 
-/** The bot types a founder may pause, as svc-trade names them (`PAUSABLE_BOT_TYPES`), with the words the desk shows. */
 export const BOT_TYPES = [
   { value: 'grid', label: 'Grid' },
   { value: 'twap', label: 'TWAP' },
@@ -108,7 +101,6 @@ export function parsePauseDesk(raw: unknown): PauseDeskRead | null {
   return { paused: paused as ActivePause[], waiting: waiting as PauseRequest[] };
 }
 
-/** A scope as a founder typed it, checked the way svc-trade checks it (`canonicalScope`), or the words that say why not. */
 export function checkScope(kind: unknown, value: unknown): { ok: true; scope: PauseScope } | { ok: false; message: string } {
   const raw = typeof value === 'string' ? value.trim() : '';
   if (kind === 'lead') {
@@ -129,7 +121,6 @@ export function checkScope(kind: unknown, value: unknown): { ok: true; scope: Pa
   return { ok: false, message: 'Choose a lead, a bot type or a symbol.' };
 }
 
-/** The scope in words: "Lead 3fa2…", "Bot type Grid", "Symbol ETH/USDT". */
 export function scopeText(scope: PauseScope): string {
   const value = scope.kind === 'bot_type' ? (BOT_TYPES.find((b) => b.value === scope.value)?.label ?? scope.value) : scope.value;
   return `${SCOPE_KIND_TEXT[scope.kind]} ${value}`;

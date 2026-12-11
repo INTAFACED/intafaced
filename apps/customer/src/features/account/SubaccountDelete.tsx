@@ -12,10 +12,6 @@ import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Delete one sub-account (slice I-account-lifecycle-03): what the money services still show for this one sub-account, then a
- * confirmation with a fresh factor. An unreadable service is shown as such, never as "nothing open". Deleting moves no money.
- */
 export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: string; onDeleted: () => void }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -47,7 +43,6 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
         clientRequestId: requestId,
       });
       if (!mounted.current) return;
-      // The service spends the approval first, so after any refusal the next try starts a new confirmation.
       if (!answer.ok) {
         check.reload();
         return setFailure(answer);

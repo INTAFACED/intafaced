@@ -8,7 +8,6 @@ import { hostRows, hostTable } from './developers-model';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { useRead } from './use-read';
 
-/** /developers/hosts on the reading template: every published base address by protocol and environment, and the regional rule. */
 export function HostsRoom() {
   const { t } = developersCopy.useCopy();
   const { t: live } = liveCopy.useCopy();
@@ -65,7 +64,6 @@ export function HostsRoom() {
   );
 }
 
-/** The owner's rule for the regional hosts, read from svc-trade; until it is published the page says it waits for the owner. */
 function RegionalRule() {
   const { t } = developersCopy.useCopy();
   const { t: live } = liveCopy.useCopy();

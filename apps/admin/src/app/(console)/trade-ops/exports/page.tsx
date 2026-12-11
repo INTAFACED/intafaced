@@ -8,7 +8,6 @@ import { ExportsServerForm } from '@/components/trade-ops/exports-server-form';
 
 export const dynamic = 'force-dynamic';
 
-/** Exports: save what the desk can read as CSV (open orders, kill-switch audit, restriction history). Nothing is read until the operator asks. */
 export default async function ExportsPage() {
   await requireFounderPage();
   return (

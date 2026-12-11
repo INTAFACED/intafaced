@@ -4,14 +4,6 @@ import { adminBffSession } from '@/lib/admin-bff-gate';
 import { holdExecute, holdWritesParked, readHolds } from '@/lib/accounts/holds-server';
 import { failureRefusal, handleStep } from '@/lib/desk';
 
-/**
- * Staff holds on one customer's funds (J-ops-console-04 #2-#5, OPS-accounts-desk-01).
- *
- * GET `?id=` reads svc-ops' holds for the account as the signed-in founder, with whether this founder can act on them here.
- * POST runs one step of a two-founder release or confirm: the first founder proposes at identity, a different founder approves
- * the same hold and amount, and the run goes to svc-ops on the treasury transport, which spends the approval once.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -46,8 +38,6 @@ export async function POST(request: Request) {
   if (session instanceof Response) return session;
   return handleStep(request, session, {
     kinds: ['ops.hold.release', 'ops.hold.confirm'],
-    // svc-ops spends an approval only for the founder who proposed it, and records the treasury credential's holder as that
-    // founder, so only the holder may propose or run. Approving goes to identity as the second founder, who never holds it.
     check: (body) => {
       if (body.step !== 'propose' && body.step !== 'execute') return null;
       const parked = holdWritesParked(session);

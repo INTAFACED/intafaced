@@ -1,11 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * The venue markets desk (J-cex-spot-16), the pure half: what svc-trade `admin.venueMarkets.list` answers, and the checks
- * the console runs before it files a request, each with svc-trade's own refusal code. Client-safe (no network, no hash).
- *
- * Every figure is a decimal string exactly as the service sent it: no amount is ever held in a JS number here. Where the
- * venue reports no state or no largest order the read is `null` and the desk says "not reported", never a guess.
- */
 
 export const VENUE_ROUTING_STATES = ['show', 'close_only', 'stop'] as const;
 export type VenueRoutingState = (typeof VENUE_ROUTING_STATES)[number];
@@ -67,7 +60,6 @@ export interface VenueMarketRow {
   readonly kind: string | null;
   readonly baseAsset: string | null;
   readonly quoteAsset: string | null;
-  /** The venue's own word, beside ours. */
   readonly venue: {
     readonly listed: boolean;
     readonly status: string | null;
@@ -171,7 +163,6 @@ function marketRow(raw: unknown): VenueMarketRow | null {
   };
 }
 
-/** The wire shape of `admin.venueMarkets.list`. Null when it is not that shape. */
 export function parseVenueMarketsView(raw: unknown): VenueMarketsView | null {
   if (!isRecord(raw) || !str(raw.venueId) || typeof raw.test !== 'boolean' || !str(raw.asOf) || !Array.isArray(raw.markets)) return null;
   if (raw.test && raw.label !== 'TEST') return null;
@@ -180,15 +171,9 @@ export function parseVenueMarketsView(raw: unknown): VenueMarketsView | null {
   return { venueId: raw.venueId, test: raw.test, asOf: raw.asOf, markets: markets as VenueMarketRow[] };
 }
 
-// ── What the console checks before it files a request (svc-trade checks it all again) ──
-
 export type Check<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly message: string };
 const no = (code: string, message: string): { ok: false; code: string; message: string } => ({ ok: false, code, message });
 
-/**
- * A time as the canonical ISO string svc-trade binds (services/svc-trade/src/admin/venue-markets.ts, the same rule), or null when it is not a real time: ISO with its zone, and every
- * field in range (no 2026-02-30, no 24:00, no +25:00), so a time never silently rolls over into another day.
- */
 export function strictVenueTime(value: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value.trim());
   if (!m) return null;
@@ -200,7 +185,6 @@ export function strictVenueTime(value: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
-/** An exact unsigned decimal, as svc-trade takes it. */
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
 
 export const REASON_MIN = 12;
@@ -222,7 +206,6 @@ export function checkRouting(value: string): Check<VenueRoutingState> {
   return isRouting(value) ? { ok: true, value } : no('trade.venue_routing_invalid', 'Choose show, close only or stop routing.');
 }
 
-/** Scaled to 18 places as a bigint, for comparing two exact decimals without a JS number. */
 function scaled(text: string): bigint {
   const [w, f = ''] = text.split('.');
   return BigInt(w!) * 10n ** 18n + BigInt((f + '0'.repeat(18)).slice(0, 18));
@@ -235,10 +218,6 @@ function limit(value: string, label: string): Check<string> {
   return { ok: true, value: text };
 }
 
-/**
- * Our largest routed order, never above the venue's own: a venue that reports none cannot prove it, so nothing is filed
- * (`trade.venue_limit_unknown`), as svc-trade refuses.
- */
 export function checkLimits(
   input: { maxOrderQty: string; maxOrderNotional: string },
   venue: { maxOrderQty: string | null; maxOrderNotional: string | null },
@@ -260,7 +239,6 @@ export function checkLimits(
   return { ok: true, value: { maxOrderQty: qty.value, maxOrderNotional: notional.value } };
 }
 
-/** Plain words for svc-trade's venue market refusals, shown beside the code. */
 export const VENUE_CODE_WORDS: Readonly<Record<string, string>> = {
   'trade.user_venue_off': 'The user-venue door is off on this deployment, so no venue market can be read or changed.',
   'trade.venue_market_unknown': 'The venue does not list this market.',

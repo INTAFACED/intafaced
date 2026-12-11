@@ -12,7 +12,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
 const baseOf = (symbol: string) => symbol.split('-')[0] ?? symbol;
 const quoteOf = (symbol: string) => symbol.split('-')[1] ?? '';
 
-/** A venue rate from the preview: the percent, "Zero fee", or the venue's rebate; "not known" where it publishes none. */
 function rateText(
   t: ReturnType<typeof spotVenueCopy.useCopy>['t'],
   v: ReturnType<typeof venueCopy.useCopy>['t'],
@@ -27,10 +26,6 @@ function rateText(
       : t('Rate pct', { pct: shown.value });
 }
 
-/**
- * J-cex-spot-10 #9: the fee currency choice. At launch the venue charges its fee in the fill's own coin and INTAFACED holds
- * none of the person's coins, so paying in IFC is shown, disabled, with its reason; pressing it sends nothing.
- */
 export function FeeCurrencyRow() {
   const { t } = spotVenueCopy.useCopy();
   return (
@@ -47,7 +42,6 @@ export function FeeCurrencyRow() {
   );
 }
 
-/** The review's lines, all from the venue's preview (a builder fee with no approval says so). */
 export function VenueReviewRows({
   intent,
   preview,
@@ -62,13 +56,9 @@ export function VenueReviewRows({
   preview: AsOf<VenuePreview>;
   status: Pick<VenueUp, 'builder' | 'test'>;
   approved: boolean | null;
-  /** The owner's market price protection in bps the worst price was set from; shown on a market order. */
   protectionBps?: string | null;
-  /** The venue's own self-trade rule on the market, or null where it publishes none. */
   selfTrade?: VenueSelfTradeMode | null;
-  /** The person's own tag on the order, or blank. */
   tag?: string;
-  /** A good-till-date order's expiry (J-cex-spot-03 #7): the order rests good till cancelled and our engine cancels it then. */
   expireAt?: string | null;
 }) {
   const { t } = spotVenueCopy.useCopy();

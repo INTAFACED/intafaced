@@ -1,10 +1,3 @@
-/**
- * A large conversion at the quote desk's price (CB-otc-12), on the Convert page. The desk names the price; the owner's
- * size range for conversions is shown as published, or "Not set" (and the desk then refuses every request). Confirming
- * accepts the firm price and settles it, both through the desk's own doors (`rfq.accept`, `otc.settle`). An unconfirmed
- * step is noted the way the quote desk notes its own (kind `rfq`, the quote id, `accept:`/`settle:`), so either room
- * can check it; this panel shows and checks only those notes, and leaves any other room's note to the Convert card.
- */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleSlash } from 'lucide-react';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
@@ -32,7 +25,6 @@ function useConvertBounds(api: RoomApi): Loadable<ConvertBounds> {
   return usePrivateRead<ConvertBounds>('otc-convert-bounds', (signal) => api.otcConvertBounds(signal), ROOM_INTERVALS.deskStatus);
 }
 
-/** The desk section's element id: Convert's "Use the quote desk" moves focus here (J-cex-spot-11 #9). */
 export const OTC_DESK_ID = 'cvt-otc';
 
 function OtcRefusal({ words, onRetry }: { words: Words; onRetry?: () => void }) {
@@ -98,7 +90,6 @@ export function OtcConvert() {
   const [quote, setQuote] = useState<OtcConvertQuote | null>(null);
   const [filled, setFilled] = useState<RfqFill | null>(null);
   const [mismatch, setMismatch] = useState(false);
-  // The quote whose accept the service has confirmed, so a confirm after an unconfirmed accept only settles.
   const [boundId, setBoundId] = useState<string | null>(null);
   const [checkNote, setCheckNote] = useState<string | null>(null);
   const nonce = useRef(newNonce());
@@ -108,7 +99,6 @@ export function OtcConvert() {
     lastIntent.current = intent;
     nonce.current = newNonce();
   }
-  // A price is for the request it answered: changing the pair, side or amount takes it off the page.
   const [quoteIntent, setQuoteIntent] = useState(intent);
   if (quoteIntent !== intent) {
     setQuoteIntent(intent);
@@ -116,14 +106,12 @@ export function OtcConvert() {
     setMismatch(false);
   }
 
-  // Pairs whose base the desk lists; with no list (or no desk) every real spot pair is offered and the desk refuses.
   const listed = desk.status === 'ready' && desk.data.assets?.length ? desk.data.assets : null;
   const options: PairOption[] = useMemo(
     () => (pairs.status === 'ready' ? pairs.data.filter((p) => !listed || listed.includes(p.base)) : []),
     [pairs, listed],
   );
   const chosen = options.find((p) => p.symbol === pair);
-  // The first offered pair, and again whenever the chosen one stops being offered (the desk's list changed).
   if (options[0] && !chosen) setPair(options[0].symbol);
   const selectOptions = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
 
@@ -133,7 +121,6 @@ export function OtcConvert() {
   };
   const range = bounds.status === 'ready' ? bounds.data.convert : null;
   const locked = writer.note.state !== 'none';
-  // Only this panel's (or the quote desk's) notes are shown and checked here; another room's note is the Convert card's.
   const deskNote = writer.note.state === 'pending' && operationOf(writer.note.pending.symbol) !== null;
   const shown = writer.note.state === 'pending' && !deskNote ? { ...writer, note: { state: 'none' as const } } : writer;
   const expired = quote ? (atOf(quote.expiresAt) ?? 0) <= now : false;
@@ -153,7 +140,6 @@ export function OtcConvert() {
       symbol: noteSymbol('request', chosen.symbol),
       call: () => api.otcConvertQuote({ flow: 'convert', side, baseAsset: chosen.base, quoteAsset: chosen.quote, qty }),
     });
-    // The form changed while the desk answered: that price is for a request no longer on the page.
     if (result.kind !== 'done' || lastIntent.current !== asked) return;
     const q = result.data;
     const matches = q.baseAsset === chosen.base && q.quoteAsset === chosen.quote && q.side === side && compareDecimals(q.qty, qty) === 0;
@@ -165,7 +151,6 @@ export function OtcConvert() {
     if (!quote) return;
     setCheckNote(null);
     const pairName = `${quote.baseAsset}/${quote.quoteAsset}`;
-    // The id is the quote's own, as the quote desk keys it, so a retried confirm is the same request, never a second one.
     if (boundId !== quote.quoteId) {
       const accepted = await writer.run({
         kind: 'rfq',
@@ -188,10 +173,6 @@ export function OtcConvert() {
     }
   }
 
-  /**
-   * Re-read the quote a desk note names. The note is released only when the reading proves what happened to the
-   * original step (the quote desk's own rule); a price request holds nothing and has no id to read, so it is released.
-   */
   async function check(id: string) {
     setCheckNote(null);
     const mine = writer.note.state === 'pending' && writer.note.pending.id === id ? writer.note.pending : null;

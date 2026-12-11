@@ -25,7 +25,6 @@ vi.mock('./pnl/ValueOverTime', () => ({ ValueOverTimeCards: () => null }));
 
 import Pnl from './pnl/Pnl';
 
-// TEST data.
 const BOOK: LotBook = {
   method: 'FIFO',
   preview: false,
@@ -57,7 +56,6 @@ const BOOK: LotBook = {
   spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' },
   venue: { status: 'unavailable', code: 'tax.venue_unavailable' },
 };
-/** What the person reads: the page without its tags. */
 const words = () => renderToString(<Pnl />).replace(/<[^>]*>/g, '');
 
 describe('the notes on profit and loss are plain words (#13190)', () => {

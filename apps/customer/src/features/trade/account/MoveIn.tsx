@@ -24,39 +24,19 @@ import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
 import { depositRoute, moveInRefusal, routeOf, type PartnerFree } from './move-route';
 
-/**
- * The move from spending to trading (J-derivatives-25 #2 #3), two legs, each sent once: the partner's transfer from the
- * main balance to the person's own wallet (svc-bank `ownMoves.toWallet`, after a fresh second factor and the wallet's
- * signature naming the move), then the wallet's own signed deposit to the venue's deposit address, which svc-bank records
- * against the move.
- *
- * The deposit is asked of the wallet once per move, across presses and tabs: a press while one is running does
- * nothing, the wallet is asked only under the move's lock across tabs, and the sent transaction's hash is kept by the
- * move before anything else can fail. A kept hash is recorded again, never sent again, until svc-bank has it. "Credited"
- * is said only when the venue's own deposit record for that hash says so; otherwise the move reads sent and waited for.
- * If this crashes after the wallet sends and before svc-bank records it, the money is at the venue in the person's own
- * account, and the kept hash records it on the next press.
- */
-
-/** The asset a move carries: TEST USDC on the stack, the venue's deposit route's own asset. */
 export const MOVE_ASSET = 'USDC';
 const ASSET = MOVE_ASSET;
 const READ_EVERY_MS = 3_000;
-/** The move's amount field, which a margin call's action opens (J-derivatives-26 #2). */
 export const MOVE_AMOUNT_ID = 'move-in-amount';
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
-/** How long the room waits before asking svc-bank again to record a sent deposit, one wait per extra ask. */
 const RECORD_AGAIN_MS = [1_000, 3_000];
-/** Where the room keeps a move's sent deposit, and the lock its wallet is asked under: one per move, across tabs. */
 const depositKey = (moveId: string) => `intafaced:trading-move-in:${moveId}`;
 
 type T = ReturnType<typeof tradingAccountCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-/** What the venue's own deposit record says of the sent hash: credited, not credited, or not yet either. */
 type Credit = 'credited' | 'not_credited' | 'waiting';
 
-/** Where a move stands in this room. */
 type Stage =
   | { at: 'idle' }
   | { at: 'review'; moveId: string; amount: string }
@@ -74,7 +54,6 @@ function keptDeposit(moveId: string): string | null {
   }
 }
 
-/** Keeps the sent hash in storage; false when the browser refuses, and the room's own memory of it (`sentHere`) stands. */
 function keepDeposit(moveId: string, hash: string): boolean {
   try {
     localStorage.setItem(depositKey(moveId), hash);
@@ -84,17 +63,12 @@ function keepDeposit(moveId: string, hash: string): boolean {
   }
 }
 
-/**
- * Runs `send` under the move's lock across tabs, or answers null at once when another tab holds it. A browser with no
- * lock manager runs it under this tab's own guard and the kept hash alone.
- */
 async function underMoveLock<R>(moveId: string, send: () => Promise<R>, held: () => R): Promise<R> {
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as { locks?: LockManager }).locks;
   if (!locks) return send();
   return locks.request(depositKey(moveId), { ifAvailable: true }, (lock) => (lock ? send() : held()));
 }
 
-/** The room's wallet, the one that signs each move in and out: the room asks to connect it before anything else. */
 export function Owned({ children }: { children: (owner: string) => ReactNode }) {
   const { t } = tradingAccountCopy.useCopy();
   const owner = useOwner();
@@ -112,7 +86,6 @@ export function MoveIn({
   owner: string;
   venue: { id: string | undefined; name: string };
   partner: string | null;
-  /** The partner's own free figure for the move's asset, from the spending group's read; null when not known here. */
   spending: PartnerFree | null;
   onMoved: () => void;
 }) {
@@ -125,7 +98,6 @@ export function MoveIn({
   const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
-  /** A refusal's words and its code when it has one. */
   const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
   const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
   const inFlight = useRef(false);
@@ -156,10 +128,7 @@ export function MoveIn({
     const decimals = route?.tokenDecimals ?? 6;
     if (sent === null || toTokenUnits(amount, decimals) === null)
       return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
-    // Above what the partner reports free (#3): refused here with its figure, before the second factor or the wallet is asked.
     const over = moveInRefusal(sent, spending);
-    // The partner holds the money in another asset only: say which, in plain words. No link to Convert: it converts what
-    // the venue holds, never the partner's money, so it can't turn this money into the venue's deposit asset.
     if (over === 'other_asset' && spending)
       return setRefusal({
         body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),
@@ -445,7 +414,6 @@ export function MoveIn({
   );
 }
 
-/** A transaction hash the way a person reads it: its first and last characters, the whole hash on hover. */
 function shortTx(hash: string): string {
   return `${hash.slice(0, 10)}…${hash.slice(-8)}`;
 }

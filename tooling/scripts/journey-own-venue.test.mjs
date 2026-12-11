@@ -1,9 +1,3 @@
-// Each journey file gets a TEST venue of its own (apps/customer/tests/real-app/world-restore.mjs `ownVenueFor`): entering
-// a new file stops the venue if it runs and names the next one by a fresh id, which the stack passes to the venue it
-// starts (local-test-stack.mjs startTestVenue; local-test-venue.mjs testVenueId). Failures it prevents: J-cex-spot-02 #7
-// met the bid J-bank-13 left on the TEST venue's BTC-USDC (#8546), and J-campaigns-11 #3 met the seeded 59,990 bid
-// J-agents-18 had sold into (#8594 to #8596). The real venue process is proved in the Real-app journeys run; this holds
-// the harness's part of it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -21,7 +15,6 @@ test("the venue's id: blank is the simulator's own, a fresh one is test-venue-si
   for (const blank of [undefined, '', '  ']) assert.equal(testVenueId(blank), null);
   assert.equal(testVenueId('test-venue-sim-0a1b2c3d'), 'test-venue-sim-0a1b2c3d');
   assert.equal(testVenueId(' test-venue-sim-abcd '), 'test-venue-sim-abcd');
-  // Anything that is not plainly a TEST venue's id, or that the ledger's builder-fee venue id would refuse, is refused.
   for (const bad of [
     'venue-1',
     'test-venue-sim',
@@ -52,12 +45,10 @@ test('entering a file stops the running TEST venues and names the next one fresh
   assert.deepEqual(stopped, [['test-venue']], 'the running venue is stopped, and only it');
   assert.equal(env[restore.VENUE_ID_SETTING], first.id);
   assert.deepEqual(first.said, []);
-  // Both venues running (J-derivatives-28 ran last): both stop. A new file never has the last file's id.
   const second = await restore.ownVenueFor({ up: async () => true, stop: async (names) => stopped.push(names), env });
   assert.deepEqual(stopped.at(-1), ['test-venue', 'test-venue-b']);
   assert.notEqual(second.id, first.id);
   assert.equal(env[restore.VENUE_ID_SETTING], second.id);
-  // None running: nothing is stopped, and the file still gets its own id for the venue it may start.
   const before = stopped.length;
   const third = await restore.ownVenueFor({ up: async () => false, stop: async (names) => stopped.push(names), env });
   assert.equal(stopped.length, before);
@@ -105,7 +96,6 @@ test('a file keeps its venue id when its worker starts again; the next file gets
     const a = idOf(enter('J-academy-02.pw.mjs'));
     assert.equal(testVenueId(a), a);
     assert.equal(record().venueId, a, 'the world record keeps the file its venue id');
-    // The same file again, in a new worker process (a retry): the same venue, so the file's own state on it stays.
     assert.equal(idOf(enter('J-academy-02.pw.mjs')), a);
     const b = idOf(enter('J-academy-03.pw.mjs'));
     assert.notEqual(b, a, 'the next file meets a venue of its own');

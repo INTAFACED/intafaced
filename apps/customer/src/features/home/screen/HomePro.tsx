@@ -58,18 +58,13 @@ import { BackupReminder } from './BackupReminder';
 import { useHomeLayout } from './tiles-data';
 import { shownTiles } from './tiles';
 
-/** How many markets and assets Home Pro lists before it points to the full screen. */
 const MARKET_ROWS = 10;
 const ASSET_ROWS = 8;
-/** Placeholder rows while the holdings load. */
 const GHOST_ROWS = 3;
-/** One request asks for this many open orders; a full page is shown as "100+". */
 const ORDERS_PAGE = 100;
-/** The pair the Trade button opens for an asset, as the desk's address. Cash (USDT, USDC) has no market to open. */
 const deskFor = (holding: HomeHolding) => (holding.priceSymbol ? `/trade/spot/${normalizePair(holding.priceSymbol)}` : null);
 
 type ActionLabel = 'Add money' | 'Buy' | 'Sell' | 'Convert' | 'Send' | 'Receive';
-/** Same addresses as the Simple pills. Only the ones the registry shows are drawn. */
 const ACTIONS: readonly { label: ActionLabel; href: string }[] = [
   { label: 'Add money', href: HOME_LINKS.deposit },
   { label: 'Buy', href: '/trade/spot/BTC-USDT' },
@@ -79,7 +74,6 @@ const ACTIONS: readonly { label: ActionLabel; href: string }[] = [
   { label: 'Receive', href: '/pay/receive' },
 ];
 type ActionMode = 'normal' | 'empty' | 'noMarkets' | 'emptyNoMarkets' | 'refused';
-/** Which actions make sense for the account: nothing to spend, nothing to trade, or a paused account. */
 const ACTIONS_FOR: Record<ActionMode, readonly ActionLabel[] | null> = {
   normal: null,
   empty: ['Add money', 'Receive', 'Buy'],
@@ -88,7 +82,6 @@ const ACTIONS_FOR: Record<ActionMode, readonly ActionLabel[] | null> = {
   refused: ['Receive'],
 };
 
-/** Today's change of one holding as a ratio of what it was worth a day ago; unknown when either figure is. */
 function changeRatio(holding: HomeHolding): string | null {
   const value = dec(holding.usdValue);
   const change = dec(holding.usdChange24h);
@@ -99,10 +92,6 @@ function changeRatio(holding: HomeHolding): string | null {
 
 type OpenOrders = { status: 'loading' } | { status: 'ready'; count: number } | { status: 'none' };
 
-/**
- * How many orders are waiting on the market: one cheap read of the open orders. It is an extra on the summary, so
- * when it fails the cell is left out rather than showing an error the person cannot act on.
- */
 function useOpenOrders(): OpenOrders {
   const { api, userId } = useSession();
   const { resource } = useResource(
@@ -121,9 +110,7 @@ function ActionRow({ loading, mode }: { loading: boolean; mode: ActionMode }) {
   const live = (
     wanted ? ACTIONS.filter((action) => wanted.includes(action.label)) : ACTIONS.filter((action) => action.label !== 'Add money')
   ).filter((action) => !isHiddenPath(action.href.split('?')[0]!));
-  // The actions come in the order of the mode's list, as in Simple.
   const ordered = wanted ? [...live].sort((a, b) => wanted.indexOf(a.label) - wanted.indexOf(b.label)) : live;
-  // While loading, the keys' placeholder row is the whole tray, not one more key beside the others.
   const tray = loading ? undefined : 'lt-actions';
   return (
     <nav data-testid="hp-actions" className={tray} aria-label={tp('Quick actions')}>
@@ -131,7 +118,6 @@ function ActionRow({ loading, mode }: { loading: boolean; mode: ActionMode }) {
         <Skeleton shape="keys" count={ordered.length} />
       ) : (
         ordered.map((action, index) => {
-          // The first action is the one main key.
           const look = index === 0 ? 'lt-button lt-button-primary' : 'lt-button lt-button-secondary';
           return (
             <a key={action.label} className={look} href={action.href}>
@@ -182,7 +168,6 @@ function OrdersStat({ orders }: { orders: OpenOrders }) {
   );
 }
 
-/** The label row over the total: its words, the hide-balances key, the rule and the way to Assets. */
 function TotalLabel({ hidden }: { hidden: boolean }) {
   const { t } = homeCopy.useCopy();
   return (
@@ -206,7 +191,6 @@ function TotalLabel({ hidden }: { hidden: boolean }) {
   );
 }
 
-/** The summary: the total, today's change and its notes, or the refusal that stands where the total would be. */
 function Summary({
   portfolio,
   hidden,
@@ -214,7 +198,6 @@ function Summary({
 }: {
   portfolio: Loadable<HomePortfolio>;
   hidden: boolean;
-  /** The launch model (OWNER 226): with the user-venue door on, the total is where the person stands, as Assets shows it. */
   launch: VenueUp | null;
 }) {
   const { t } = homeCopy.useCopy();
@@ -262,7 +245,6 @@ function Summary({
       <section data-testid="hp-summary" className="lt-stack" aria-label={tp('Home summary')}>
         {label}
         <div data-testid="hp-total__figure">
-          {/* The balance call answered with no assets, so zero is correct here and only here. */}
           <HeroFigure value="0.00" decimals={2} prefix="$" unit="USD" hidden={hidden} />
         </div>
         <p data-testid="hp-total__note" className="lt-hint">
@@ -308,10 +290,8 @@ function Summary({
   );
 }
 
-/** Pro's figures beside the total: cash, crypto and the orders waiting on the market. */
 function ProStats({ portfolio, orders, hidden }: { portfolio: Loadable<HomePortfolio>; orders: OpenOrders; hidden: boolean }) {
   const { t } = homeCopy.useCopy();
-  // While loading, each figure's place holds a placeholder one figure line tall under its label, so the row keeps its shape.
   if (portfolio.status === 'loading')
     return (
       <div className="lt-actions" aria-busy="true">
@@ -369,7 +349,7 @@ function Assets({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hid
         </thead>
         <tbody>
           {loading
-            ? // While loading, three rows of placeholders at the rows' own height, under the real header.
+            ?
               Array.from({ length: GHOST_ROWS }, (_, ghost) => (
                 <tr data-testid="hp-assets__row" key={ghost} aria-hidden="true">
                   {head.map((words) => (
@@ -395,7 +375,6 @@ function Assets({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hid
                 return (
                   <tr data-testid="hp-assets__row" key={holding.asset} data-asset={holding.asset}>
                     <td data-label={head[0]}>
-                      {/* The desk for coins with a market; cash has none, so no link (the coin page is M3). */}
                       {target ? (
                         <a className="lt-row-link" href={target}>
                           {assetLabel}
@@ -411,7 +390,6 @@ function Assets({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hid
                       <Money value={holding.usdValue === null ? null : fmtUsd(holding.usdValue)} hidden={hidden} />
                     </td>
                     <td data-label={head[3]} data-align="end">
-                      {/* Cash has no price move: "—", as on Money (critic L7). */}
                       <Pct value={holding.class === 'cash' || pct === null ? null : fmtPct(pct)} />
                     </td>
                     <td data-align="end">
@@ -449,7 +427,6 @@ function MarketsPanel() {
   const { timeZone } = usePreferences();
   const { userId } = useSession();
   const { favorites, isFavorite, toggle } = useFavorites(userId);
-  // The one markets catalogue, as Markets reads it.
   const { markets, tickers } = useMarketCatalogue();
   const [tab, setTab] = useState<MarketTab>('all');
   const [sort, setSort] = useState<Sort | null>(null);
@@ -457,7 +434,6 @@ function MarketsPanel() {
   const sparklines = useSparklines(onScreen);
 
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
-  // Home lists the markets open to an order now; Markets lists the rest too.
   const entries = useMemo(
     () =>
       markets.status === 'ready'
@@ -480,7 +456,6 @@ function MarketsPanel() {
     signedIn ? { on: isFavorite(market.symbol), onToggle: () => toggle(market.symbol) } : { signInHref: signIn };
 
   const loading = markets.status === 'loading' || (markets.status === 'ready' && tickers.status === 'loading');
-  // No orderable markets: the section is left out, not shown empty (as in Simple).
   if (markets.status === 'empty' || (markets.status === 'ready' && entries.length === 0)) return null;
 
   const asOf = tickers.status === 'ready' ? tickers.asOf : null;
@@ -558,12 +533,6 @@ function MarketsPanel() {
   );
 }
 
-/**
- * Home in Pro mode (UI-SPEC 5.2, OKX's denser asset overview), on the overview template's Pro form: the summary with the
- * total and today's change, the quick actions, cash, crypto and open orders in the Pro region; then the tiles in the
- * person's order (the assets as a table, the markets table in its Pro form). `index.tsx` picks this one when the layout
- * preference is Pro.
- */
 export function HomePro() {
   const { t } = homeCopy.useCopy();
   const { hideBalances, displayCurrency } = usePreferences();
@@ -576,11 +545,9 @@ export function HomePro() {
   const home = useHomeLayout();
   const tiles = shownTiles(home.layout, 'pro');
   const started = useStartedTile(tiles.includes('started'));
-  // What "Needs you" shows, so the inbox row is never a notice it already carries.
   const [needsYou, setNeedsYou] = useNeedsYou(tiles.includes('work'));
 
   const noMarkets = markets.status === 'empty' || (markets.status === 'ready' && !markets.data.some((market) => market.orderable));
-  // On the launch model the bank refuses an account that has not asked for it yet: there is simply nothing in it.
   const noBankYet = launch !== null && portfolio.status === 'refused' && classifyRefusal(portfolio.code) === 'verify';
   const accountEmpty = noBankYet || portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
   const actionMode: ActionMode =
@@ -593,9 +560,7 @@ export function HomePro() {
         : noMarkets && portfolio.status === 'ready'
           ? 'noMarkets'
           : 'normal';
-  // Assets sit under the summary while there is something to list; an empty or refused account says so in the summary.
   const showAssets = portfolio.status === 'loading' || (portfolio.status === 'ready' && portfolio.data.holdings.length > 0);
-  // The launch model and a balance that failed to load have no actions; a refused account keeps only Receive.
   const actions =
     launch || portfolio.status === 'error' ? undefined : (
       <ActionRow loading={portfolio.status === 'loading'} mode={portfolio.status === 'loading' ? 'normal' : actionMode} />
@@ -616,10 +581,6 @@ export function HomePro() {
         </>
       }
       hero={<Summary portfolio={portfolio} hidden={hideBalances} launch={launch} />}
-      // The label row, the figure and two lines under it (a unit note and today's change): one height while loading and
-      // once loaded, so nothing below moves when the balance arrives.
-      // A refused balance is a final answer with its own box and button, so it keeps only its own height: holding the
-      // figure's room under it left an empty band.
       heroReserve={portfolio.status === 'refused' ? undefined : 2}
       actions={actions}
       pro={stats}
@@ -636,7 +597,6 @@ export function HomePro() {
               case 'work':
                 return <WorkList key={id} hidden={hideBalances} testId="hp-work" onShown={setNeedsYou} />;
               case 'holdings':
-                // On the launch model the holdings are the parts of the total, each read from its own source.
                 return showAssets && !launch ? <Assets key={id} portfolio={portfolio} hidden={hideBalances} /> : null;
               case 'activity':
                 return <RecentActivity key={id} activity={activity} limit={activityLimit} hidden={hideBalances} testId="hp-activity" />;

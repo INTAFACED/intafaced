@@ -1,6 +1,5 @@
 import type { QuantSignalRules } from '@intafaced/contracts/quant-algo';
 
-/** A blank set of signal rules: every number empty, so nothing is ever filled in for the person. */
 export const emptySignalRules = (): QuantSignalRules => ({
   symbol: '',
   barSize: '1h',
@@ -19,7 +18,6 @@ export const trimSignalRules = (rules: QuantSignalRules): QuantSignalRules => ({
   ...((rules.pyramiding ?? '').trim() ? { pyramiding: (rules.pyramiding ?? '').trim() } : {}),
 });
 
-/** Whether every required input holds something; the service still checks each value and refuses by name. */
 export const signalRulesFilled = (rules: QuantSignalRules): boolean =>
   Boolean(rules.symbol.trim() && rules.signal.fast.trim() && rules.signal.slow.trim() && rules.sizing.value.trim());
 
@@ -38,7 +36,6 @@ const INPUT_NAMES: readonly RuleInputName[] = [
 export type RuleRefusal = {
   kind: 'unset' | 'outOfRange' | 'sizingUnset' | 'invalid';
   input: RuleInputName;
-  /** The service's own words for the range, after the input name. */
   detail: string;
 };
 
@@ -50,7 +47,6 @@ const KINDS = {
   params_invalid: 'invalid',
 } as const;
 
-/** Reads which input a builder refusal names. Anything else is not a builder refusal and returns null. */
 export function ruleRefusal(message: string): RuleRefusal | null {
   const match = message.match(REFUSAL);
   if (!match) return null;

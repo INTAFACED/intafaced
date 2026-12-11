@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { consoleCopy } from './console-copy';
 
-/**
- * Missing keys must not invent English. The catalog is the only source of
- * operator copy; an unknown key renders itself so the miss is greppable.
- */
 describe('consoleCopy — catalog keys, never invented English', () => {
   it('renders the key name when the key is not in the catalog', () => {
     const missing = 'admin.console.this.key.does.not.exist';

@@ -15,10 +15,6 @@ const PAGE = 50;
 const sorts = ACADEMY_PUBLIC_CATALOGUE_SORTS;
 type Sort = AcademyPublicCatalogueSort;
 
-/**
- * Learning for a visitor with no account (J-academy-01): the published courses, then the published catalogue with search
- * and sort. Nothing here reads or writes a learner record; reads go to svc-academy's signed-out doors.
- */
 export function PublicLearning() {
   const { t } = copy.useCopy();
   return (

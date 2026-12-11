@@ -1,5 +1,3 @@
-// The perp desk's markets column without React: rows from the venue's own figures, exact sorting with unknowns last, the
-// search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import type { QuoteRow } from './quotes/desk-quotes-state';
@@ -27,7 +25,6 @@ import {
   type DeskRow,
 } from './markets-logic';
 
-/** A desk-contract quote row: the last price and the price 24 hours ago given, every other figure unknown. */
 const quote = (symbol: string, last: string | null, price24hAgo: string | null = null): QuoteRow => ({
   symbol,
   last,
@@ -40,7 +37,6 @@ const quote = (symbol: string, last: string | null, price24hAgo: string | null =
   live: false,
 });
 
-/** The list's rows in one sort, through the desk tables' one pipe. */
 const sortDeskRows = (rows: readonly DeskRow[], sort: SortState | null) => sortRowsBy(rows, sortableOf(DESK_ROW_KEYS), sort ? [sort] : []);
 
 function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
@@ -58,20 +54,18 @@ function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string
 }
 
 const LISTING = [
-  market('BTC-PERP', 'perpetual', { mark: '97000.5', rate: '0.0000125', oi: '10' }), // 970,005
-  market('ETH-PERP', 'perpetual', { mark: '3100', rate: '-0.00002', oi: '1000' }), // 3,100,000
-  market('SOL-PERP', 'perpetual', { mark: '150' }), // no open interest: never ranked
-  market('PURR-USDC', 'spot', { mark: '0.2', oi: '1' }), // 0.2
+  market('BTC-PERP', 'perpetual', { mark: '97000.5', rate: '0.0000125', oi: '10' }),
+  market('ETH-PERP', 'perpetual', { mark: '3100', rate: '-0.00002', oi: '1000' }),
+  market('SOL-PERP', 'perpetual', { mark: '150' }),
+  market('PURR-USDC', 'spot', { mark: '0.2', oi: '1' }),
 ];
 
 describe('rows', () => {
   it('reads each figure from the venue, exact, and a missing one as unknown', () => {
     const btc = rowOf('BTC-PERP', LISTING);
     expect(btc).toMatchObject({ id: 'BTC-PERP', symbol: 'BTC', price: '97,000.5', mark: '97000.5', kind: 'perpetual' });
-    // 0.0000125 per interval is 0.00125%: scaled bigint, no float.
     expect(btc.fundingPct).toBe('0.00125');
     expect(rowOf('ETH-PERP', LISTING).fundingPct).toBe('-0.002');
-    // Open interest by value: 10 BTC at 97,000.5.
     expect(btc.openInterest).toBe('970005');
     expect(rowOf('SOL-PERP', LISTING)).toMatchObject({ fundingPct: null, openInterest: null });
     expect(btc).toMatchObject({ dayChange: null, dayChangePct: null, dayVolume: null });
@@ -86,9 +80,7 @@ describe('rows', () => {
       dayChange: '0.0453',
       dayChangePct: '0.009990737064972873',
     });
-    // A market with a mark keeps it.
     expect(rowOf('BTC-PERP', LISTING, {}, { ...read, symbol: 'BTC-PERP' }).mark).toBe('97000.5');
-    // With no price 24 hours ago, no move.
     expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], {}, quote('PURR-USDC', '4.5795'))).toMatchObject({
       dayChange: null,
       dayChangePct: null,
@@ -115,7 +107,6 @@ describe('rows', () => {
 });
 
 describe('the tabs', () => {
-  // Each move over a price 24 hours ago of 100: +1.25%, -4%, +31%, unmoved.
   const QUOTES = [
     quote('BTC-PERP', '101.25', '100'),
     quote('ETH-PERP', '96', '100'),
@@ -198,10 +189,9 @@ describe('daily candles', () => {
 
   it('averages whole days by value, a day with no trade as none, and takes the range from every candle', () => {
     const candles = [
-      day('2026-11-30', '90', '110', '100', '3'), // 300
-      // 1 December: no trade, no candle.
-      day('2026-12-02', '80', '120', '100', '6'), // 600
-      day('2026-12-03', '70', '95', '90', '1000'), // still running
+      day('2026-11-30', '90', '110', '100', '3'),
+      day('2026-12-02', '80', '120', '100', '6'),
+      day('2026-12-03', '70', '95', '90', '1000'),
     ];
     expect(dailyFigures(candles, '2026-12-03T09:00:00Z')).toEqual({ averageVolume: '300', low: '70', high: '120' });
   });

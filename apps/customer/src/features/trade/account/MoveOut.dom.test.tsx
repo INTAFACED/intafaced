@@ -5,14 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { withdrawalChainOf } from '@intafaced/venue-contracts';
 
-// The move out forwards what arrived from the wallet on the pay-in's chain, so a venue that pays
-// a withdrawal on another chain (Hyperliquid's bridge, on its own chain) is refused at review, before the second factor,
-// with the figure and nothing signed. The venue's payout chain is the one the real adapter declares, read the way the
-// door reads it; a venue paying on the pay-in's chain still reaches the second factor.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const APP_CHAIN = 84532;
-// TEST: the partner's pay-in as svc-bank's pay-yourself summary names it, on the app's chain.
 const payYourself = {
   payIn: {
     label: 'TEST' as const,
@@ -62,7 +56,6 @@ vi.mock('../../money', () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { MoveOut } = await import('./MoveOut');
 
-/** The Hyperliquid TEST venue as the door names it: the real adapter's descriptor; it reads nothing to be built. */
 const hyperliquid = new HyperliquidTestnetUserVenue({
   appEnv: 'test',
   fetch: async () => {

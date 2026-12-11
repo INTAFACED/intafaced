@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Non-instant payment methods (P-disputes-security-09): money on them arrives within a settlement window.
 const en = {
   label: 'Settlement',
   instant: 'Instant',

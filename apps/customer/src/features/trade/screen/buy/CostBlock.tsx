@@ -4,10 +4,6 @@ import { buyCopy } from './copy';
 import type { CostRows } from './cost';
 import { formatGet } from './cost-format';
 
-/**
- * The all-in cost, in the card before the Review button (spec R2 item 1). Every row is "Not known" until it is known: the
- * fee and the limit come from the service's own preview, never from a guess.
- */
 export function CostBlock({ rows, side, baseAsset, places }: { rows: CostRows; side: 'buy' | 'sell'; baseAsset: string; places: number }) {
   const { t } = buyCopy.useCopy();
   const buying = side === 'buy';

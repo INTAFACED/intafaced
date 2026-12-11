@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -14,8 +13,6 @@ const { account, certId, grantKey } = vi.hoisted(() => {
   return { account, certId: 'TEST-foundations', grantKey: `cert:${account}:TEST-foundations` };
 });
 
-// The certificates room is drawn for a signed-in account whose grant came back: the session names the account, the
-// action holds the grant the service returned, and every read stays loading.
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   return {
@@ -56,12 +53,10 @@ import { LessonArticle } from './academy-reader/LessonReader';
 import type { LearningState } from './academy-learning-state';
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
 
-/** A test fake holding only the fields the drawing reads; each field it writes is checked against T. */
 const partial = <T,>(fields: Partial<T>): T => fields as T;
 const html = (node: ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
 const loading = { resource: { status: 'loading' as const }, reload: () => undefined };
 
-// intafaced issue 13460: both receipts named the account by its raw internal id.
 describe('academy receipts', () => {
   it('a certification receipt names the certificate and when it was granted, never the account id', () => {
     window.history.replaceState(null, '', `/academy/certificates?cert=${certId}`);

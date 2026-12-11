@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Starter templates in Studio (J-algo-dev-01 #2) and their read-only source (J-algo-dev-03 #4). Names, versions and notes enter through parameters.
 const en = {
   title: 'Starter templates',
   intro:

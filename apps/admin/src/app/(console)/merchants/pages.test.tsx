@@ -2,14 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 
-/**
- * The Merchants pages, rendered the way a founder's browser would get them.
- * `next/headers` is the only seam mocked; redirects and not-found are Next's own.
- */
 let incoming = new Headers();
 vi.mock('next/headers', () => ({ headers: async () => incoming }));
-// The real reader runs the production-posture guard, which refuses on CI's dev material when APP_ENV=prod.
-// The badge's own rule is what these tests pin, so they can force the reader's answer.
 const operatorEnvOverride = vi.hoisted(() => ({ mode: 'real' as 'real' | 'prod' | 'throws' }));
 vi.mock('@/lib/operator-env', async (original) => {
   const actual = await original<typeof import('@/lib/operator-env')>();
@@ -22,7 +16,6 @@ vi.mock('@/lib/operator-env', async (original) => {
     },
   };
 });
-// The merchant table is a client component; a static render has no mounted app router.
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ push: () => undefined }),
@@ -87,7 +80,6 @@ const notBuilt = (proc: string) =>
     { status: 501 },
   );
 
-/** Route a service call by the procedure name in its URL. `null` handler means "not built". */
 function services(map: Record<string, unknown | ((url: string) => Response)>) {
   const seen: string[] = [];
   vi.stubGlobal(
@@ -168,7 +160,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Next's redirect() and notFound() throw; this reads where they point. */
 async function outcome(run: () => Promise<unknown>): Promise<string> {
   try {
     await run();
@@ -220,8 +211,6 @@ describe('G6: every Merchants page is founder-gated before it reads anything', (
       }),
     );
     expect(await outcome(run)).toBe('redirect:/login');
-    // Only identity's two admission reads, never a merchant read: the founder check and, with APP_ENV test (stubbed
-    // above), the TEST staff check (founder-session.ts, local and test stacks only).
     expect(seen.length).toBeGreaterThan(0);
     expect(
       seen.every((u) => u.includes('/identity/') && (u.includes('accountControls.operatorStatus') || u.includes('staffTestStatus'))),
@@ -264,10 +253,8 @@ describe('dashboard', () => {
     expect(out).not.toMatch(/TEST sandbox/);
     expect(out).toContain('Bank payouts');
     expect(out).toContain('bank-payout has nothing configured.');
-    // Both down rails that sent no reason say so, in words, instead of a dash.
     expect(out.match(/The rail did not report a reason\./g)?.length).toBe(2);
     expect(out).toContain('timeout');
-    // The service's typed reasons read as words, never as the raw code.
     expect(out).toContain('No health report in the last 30 seconds (the last one was 45 seconds ago)');
     expect(out).toContain('Test acquirer only: it does not move real money');
     expect(out).not.toContain('rail.health_stale');
@@ -395,7 +382,7 @@ describe('merchant drill-down', () => {
     expect(out).toContain('Copy id');
     expect(out).toContain('2,500.75');
     expect(out).toContain('Volume and fee revenue, last 30 days');
-    expect(out).toContain('Not available'); // conversion volume
+    expect(out).toContain('Not available');
     expect(out).toContain('aria-current="page"');
   });
 
@@ -411,7 +398,7 @@ describe('merchant drill-down', () => {
     expect(out).toMatch(
       /<h1><bdi>Acme Shop<\/bdi> <code[^>]*title="22222222-2222-4222-8222-222222222222"[^>]*>22222222…2222<\/code><\/h1>/,
     );
-    expect(out).toContain(MID); // the full id stays in the identity facts, copyable
+    expect(out).toContain(MID);
     expect(out).toContain('Copy id');
     const call = decodeURIComponent(seen.find((u) => u.includes('merchants.list'))!);
     expect(call).toContain(`"filter":{"merchantId":"${MID}"}`);
@@ -592,8 +579,6 @@ describe('merchant drill-down', () => {
   });
 });
 
-// ── W4b: controls, approvals and halts ─────────────────────────────────────
-
 const OTHER = '99999999-9999-4999-8999-999999999999';
 const HASH = `sha256:${'d'.repeat(64)}`;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -768,21 +753,18 @@ describe('merchant drill-down: Controls tab', () => {
     expect(out).toContain('Standard');
     expect(out).toContain('Controls as of');
     expect(out).toContain('Usage as of 2026-10-15 10:00:00 UTC');
-    // caps with usage
     expect(out).toContain('Money in per day');
     expect(out).toContain('850.00');
     expect(out).toContain('near the cap');
     expect(out).toContain('checked per payment');
     expect(out).toContain('New payout destinations per day');
     expect(out).toContain('2026-10-16 00:00:00 UTC');
-    // layered pricing: merchant wins, tier and global are shown as overridden
     expect(out).toContain('1.50% (150 bps)');
     expect(out).toContain('1.75% (175 bps)');
     expect(out).toContain('2.00% (200 bps)');
     expect(out).toContain('in force');
     expect(out).toContain('overridden');
     expect(out).toContain('The most specific layer wins');
-    // reserve and approval rules
     expect(out).toContain('5.00% (500 bps) held for 7 days');
     expect(out).toContain('Also needs two founders from');
     expect(out).toContain('1,000.00 USDT');

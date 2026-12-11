@@ -13,7 +13,6 @@ import { SessionRetryNote, SignInNote } from '../sign-in-note';
 import { preservePaperHref } from '../trade-context';
 import { Section } from '../volt-parts';
 
-/** The Launch room's sections, each at its own address (MoreRoutes' SECTION_TABS). */
 const SECTIONS = [
   { href: '/launch', key: 'catalogue' },
   { href: '/launch/new', key: 'tabJourney' },
@@ -24,10 +23,6 @@ const SECTIONS = [
 
 const MODE_TONE = { ready: 'up', draft: 'accent', blocked: 'neutral' } as const;
 
-/**
- * `/launch/new` on the flow template: the issuer journey's seven steps, the local token-details draft and its honest
- * submission blocker. Private to a signed-in account: signed out shows the shared sign-in panel returning here.
- */
 export function LaunchNewRoom({ paper }: { paper: boolean }) {
   const { t: scopeT } = launchCopy.useCopy();
   const { Copy, t } = launchDepthCopy.useCopy();

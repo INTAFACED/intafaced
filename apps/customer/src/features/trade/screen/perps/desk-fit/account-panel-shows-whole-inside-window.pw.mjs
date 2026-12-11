@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The account panel (intafaced issue 12294): part of the desk's default layout, so nothing opens it. Its heading, its
-// Deposit key and its first words lie inside the window and are what a pointer hits there, on a 390x844 phone too; before
-// a wallet is connected it says to connect one, and with one it shows the equity.
 for (const { width, height, wallet } of [
   { width: 390, height: 844, wallet: false },
   { width: 390, height: 844, wallet: true },
@@ -25,7 +22,6 @@ for (const { width, height, wallet } of [
     if (wallet) await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    // A phone with a wallet shows the account in the positions part; without one it is under the chart, its key the next step.
     if (width < 1024 && wallet) await showPart(page, 'Positions');
     const panel = page.getByTestId('perps-account');
     await expect(panel.getByRole('heading', { name: /Perp account/ })).toBeVisible();

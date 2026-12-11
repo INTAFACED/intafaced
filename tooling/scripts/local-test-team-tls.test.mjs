@@ -1,7 +1,3 @@
-/**
- * The stack's TEST HTTPS front for the founder console: a real certificate from openssl, no stack.
- * Run: node --test tooling/scripts/local-test-team-tls.test.mjs
- */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

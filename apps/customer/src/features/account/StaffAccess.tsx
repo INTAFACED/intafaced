@@ -31,7 +31,6 @@ const copy = defineCopy('staff-access', {
   explain: 'Each row is one time our staff looked at or acted on your trading account, newest first, up to the latest 100.',
 });
 
-/** The Security page's way in to the access list: the room's one action, beside its title. */
 export function StaffAccessLink() {
   const { t } = copy.useCopy();
   return (
@@ -41,12 +40,10 @@ export function StaffAccessLink() {
   );
 }
 
-/** The most rows one read shows. */
 const STAFF_ACCESS_ROWS = 100;
 
 type T = ReturnType<typeof copy.useCopy>['t'];
 
-/** The operator record's kind in the person's own words; a kind with no words of its own is named as it is. */
 function kindWords(t: T, kind: string): string {
   if (kind === 'venue_orders.get') return t('kind_venue_orders_get');
   if (kind === 'venue_accounts.get') return t('kind_venue_accounts_get');
@@ -56,10 +53,6 @@ function kindWords(t: T, kind: string): string {
   return t('kind_other', { kind });
 }
 
-/**
- * The person's own access list (J-cex-spot-18 #5, row d115: every read logged where the customer sees it): each staff
- * read or act that named their trading account, newest first, with the staff member, what they did, on what, and when.
- */
 export function StaffAccess() {
   const { t, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();

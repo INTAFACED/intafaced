@@ -27,13 +27,8 @@ import {
   NOTIFY_EVALUATE_ALERT,
 } from '@intafaced/contracts/notify-notify-procedures';
 
-// Alert targets permit arbitrary decimal precision. The 18-place money parser
-// would silently change a threshold; prices never pass through a JS number.
 const validPrice = (value: string) => /^\+?\d+(?:\.\d+)?$/.test(value.trim()) && /[1-9]/.test(value.trim());
 const positive = priceAlertSchema.shape.targetPrice.refine(validPrice);
-/** A watch as svc-notify answers it, narrowed to what this panel shows: a positive target, and a fired watch has its time. */
-// This panel only manages level alerts (no condition, or above/below a level); a crossing alert is kept on the alerts page,
-// because its evaluation depends on the side the price was last seen on.
 const alertSchema = priceAlertSchema
   .pick({
     id: true,
@@ -146,7 +141,6 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
   const [stored, setStored] = useState<Stored>(() => readMarker(key));
   const running = useRef(false),
     controller = useRef<AbortController | null>(null);
-  // While the dialog is on screen for this account; leaving it aborts the read a confirm has in flight.
   const alive = useLifetime(() => controller.current?.abort(), key);
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (event.key === key || event.key === null) setStored(readMarker(key));
@@ -323,8 +317,6 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
             }
           }
         }
-        // Only the matching original response can release this local attempt.
-        // A later list row, matching create parameters or empty read cannot.
         const absentCreateService =
           !outcome.ok &&
           original.action === 'create' &&

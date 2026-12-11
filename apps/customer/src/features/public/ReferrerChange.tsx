@@ -17,8 +17,6 @@ import {
 import { callAs } from '../../shared/api';
 import { rebindSchema } from '@intafaced/contracts/customer-public-referrerchange';
 
-// The person's reviewed referrer change (CM-referral-01, J-campaigns-05 #5 and #6): the latest request and its state,
-// and, after a link attach was refused, the offer to ask for one. A second person decides; this screen never does.
 type Rebind = z.infer<typeof rebindSchema>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -46,7 +44,6 @@ export function ReferrerChange({ offerToken }: { offerToken: string | null }) {
     setRefused(null);
     const answer = await run();
     setBusy(false);
-    // Success or not, the stored request is re-read; a lost reply is never answered by sending again.
     if (!answer.ok) setRefused(answer);
     reload();
   }
@@ -55,7 +52,6 @@ export function ReferrerChange({ offerToken }: { offerToken: string | null }) {
   const withdraw = (requestId: string) => send(() => api.call(IDENTITY_AFFILIATES_WITHDRAW_REBIND, { requestId }));
 
   const latest = resource.status === 'ready' ? resource.data : null;
-  // A request saved but not yet filed is filed by asking again, so only one under review hides the offer.
   const canOffer = offerToken !== null && resource.status === 'ready' && latest?.state !== 'under_review';
   return (
     <section className="lt-stack" aria-label={t('title')}>

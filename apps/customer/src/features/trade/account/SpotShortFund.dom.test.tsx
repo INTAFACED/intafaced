@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
 
-// A spot buy refused because neither spot nor perps holds enough USDC at the venue offers the way to fund the
-// venue account, the trading account's move from the partner bank, beside the refusal. Nothing here signs or sends.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 vi.mock('../venue/VenueKit', async (actual) => ({
   ...(await actual<typeof import('../venue/VenueKit')>()),

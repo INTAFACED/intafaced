@@ -1,5 +1,3 @@
-// Dev harness only: serves ./harness, the desk contract's quotes slice, against our back end through the same proxies
-// as `pnpm dev` (svc-trade's venue reads at CUSTOMER_EDGE_URL, svc-ws's stream at CUSTOMER_WS_URL).
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';

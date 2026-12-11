@@ -1,14 +1,7 @@
-/**
- * Pure model of the card disputes desk (J-bank-27; BK-cdisp-02, BK-cdisp-03). Strict readers of svc-bank's answers and of
- * what the browser posts, the words for each state and typed refusal, and how a loss and a credit read. Nothing here sums,
- * counts or fills in a figure: every number is svc-bank's own, and an unknown reads "not known", never a guess.
- */
-
 export const DISPUTE_STATES = ['opened', 'representment', 'arbitration', 'closed'] as const;
 export type DisputeState = (typeof DISPUTE_STATES)[number];
 const DISPUTE_OUTCOMES = ['cardholder', 'merchant'] as const;
 export type DisputeOutcome = (typeof DISPUTE_OUTCOMES)[number];
-/** How a case closed: support's decision, or the cardholder withdrawing their own case (J-bank-15). Support decides only the two. */
 const DISPUTE_CLOSURES = [...DISPUTE_OUTCOMES, 'withdrawn'] as const;
 export type DisputeClosure = (typeof DISPUTE_CLOSURES)[number];
 const EVENT_KINDS = ['opened', 'evidence', 'representment', 'arbitration', 'provisional_credit', 'closed'] as const;
@@ -57,7 +50,6 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
 export const refusalWords = (code: string | null): string | null =>
   code !== null && Object.hasOwn(REFUSAL_WORDS, code) ? REFUSAL_WORDS[code]! : null;
 
-/** svc-bank names its refusal at the end of its message, `(...code)`, where the wire carries no typed cause. */
 export function refusalCode(code: string | null, message: string): string | null {
   if (code !== null) return code;
   return /\((bank\.[a-z0-9_]+)\)\s*$/.exec(message)?.[1] ?? null;
@@ -131,7 +123,6 @@ function parseSummary(raw: unknown): DisputeSummary | null {
       !strOrNull(d.creditSettlementPartnerRef)
     )
       return null;
-    // A reported loss names its bearer and the terms; "not known" names neither. Anything else is not shown.
     if (d.lossStatus === 'reported' ? d.lossBearer === null || d.lossTerms === null : d.lossBearer !== null || d.lossTerms !== null)
       return null;
     decision = {
@@ -167,7 +158,6 @@ export function parseQueue(raw: unknown): DisputeSummary[] | null {
   return rows.every((r): r is DisputeSummary => r !== null) ? rows : null;
 }
 
-/** The queue page svc-bank sends: its rows, and whether the list was cut at its limit. */
 export function parseQueuePage(raw: unknown): { rows: DisputeSummary[]; more: boolean } | null {
   const r = rec(raw);
   const rows = parseQueue(r?.rows);
@@ -204,7 +194,6 @@ export function parseCase(raw: unknown): DisputeCase | null {
   return { ...base, cap: r.cap, events };
 }
 
-/** Who bears the fraud loss, as the case recorded it: the partner's terms, or "not known". Never the partner by default. */
 export function lossWords(decision: NonNullable<DisputeSummary['decision']>): string {
   if (decision.lossStatus === 'not_known' || decision.lossBearer === null || decision.lossTerms === null) return NOT_KNOWN;
   return `${BEARER_WORDS[decision.lossBearer]}, under the partner’s terms: ${decision.lossTerms}`;
@@ -216,7 +205,6 @@ export function creditWords(d: DisputeSummary): string {
   return 'None';
 }
 
-/** The state filter from the address bar: one of the states, or none (every case). Anything else is none. */
 export function readStateFilter(raw: string | string[] | undefined): DisputeState | null {
   return oneOf(DISPUTE_STATES, raw) ? raw : null;
 }
@@ -237,7 +225,6 @@ const words = (v: unknown, max: number): string | null => {
   return s.length >= 1 && s.length <= max ? s : null;
 };
 
-/** Strict reader of what the browser posts; anything off-shape is null and nothing is sent. */
 export function readDisputeAction(raw: unknown): DisputeAction | null {
   const r = rec(raw);
   if (!r || !isDisputeId(r.disputeId as string)) return null;
@@ -265,5 +252,4 @@ export function readDisputeAction(raw: unknown): DisputeAction | null {
   }
 }
 
-/** A fresh key for one step form; kept until the step is stored, so a lost reply is safe to send again. */
 export const newStepKey = (random: () => string = () => crypto.randomUUID()): string => `console-dispute-${random()}`;

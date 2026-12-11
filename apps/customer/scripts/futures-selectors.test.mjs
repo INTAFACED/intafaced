@@ -81,8 +81,6 @@ describe('futures-selectors: the checked-in list', () => {
     const list = checkedIn();
     const planted = { ...list, entries: list.entries.filter((e) => !(e.kind === 'testid' && e.name === 'venue-positions')) };
     expect(missing(list, planted)).toEqual([expect.objectContaining({ kind: 'testid', name: 'venue-positions' })]);
-    // The tester walk's own entries are kept from the list when the factory repo is absent, so a planted list cannot
-    // pass the staleness check either: the journeys still read venue-positions.
     expect(await render(build({ projectState: null, previous: planted }))).not.toBe(await render(planted));
   });
 });

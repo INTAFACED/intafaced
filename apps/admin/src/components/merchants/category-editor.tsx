@@ -40,7 +40,6 @@ function valuesOf(category: BusinessCategory): FormValues {
   };
 }
 
-/** The form as the contract svc-pay applies. Blank reserve terms stay blank (null): nothing is filled in. */
 function changeOf(values: FormValues, expectedVersion: number | null): { change: CategoryPolicyPreviewInput } | { problem: string } {
   const restricted = values.class === 'restricted';
   const percent = values.reservePercent.trim();
@@ -69,7 +68,6 @@ function changeOf(values: FormValues, expectedVersion: number | null): { change:
   return { change: parsed.data };
 }
 
-/** One change summarised the same way on both founders' screens. */
 function CategorySummary({ change }: { change: CategoryPolicyPreviewInput }) {
   return (
     <dl className="mp-kv mp-kv--summary" data-testid="category-summary">
@@ -115,7 +113,6 @@ type Stage =
   | { kind: 'review'; change: CategoryPolicyPreviewInput; preview: CategoryPolicyPreview; approval: ApprovalView | null }
   | { kind: 'saved'; label: string };
 
-/** Add or edit one business category. Every edit is two founders: you ask, the other approves, then you save. */
 export function CategoryEditor({ categories }: { categories: BusinessCategory[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<{ version: number | null } | null>(null);
@@ -327,7 +324,6 @@ export function CategoryEditor({ categories }: { categories: BusinessCategory[] 
   );
 }
 
-/** Step 2 on the OTHER founder's screen: paste, read the change in words, approve or decline. */
 export function CategoryApprovePanel() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);

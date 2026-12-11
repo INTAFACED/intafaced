@@ -10,14 +10,8 @@ import { roomCopy } from './copy';
 import type { Failure } from './guard';
 import { InfoNote, RefusalNote } from './parts';
 
-// One key per top-up intent: kept while a reply is lost, so a resend is the same top-up; renewed after any answer.
 const newRequestKey = () => `topup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/**
- * Top up a running grid's quote (CB-bots-04; J-copy-bots-otc-15 #1). The investment, which is the bot's cap, rises by
- * the amount and the grid re-plans its levels once; the service checks the amount against the person's free balance
- * less every other bot and copy, and refuses a top-up in the base coin. Nothing is moved: the bot only sets more aside.
- */
 export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<typeof createRoomApi>; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const [open, setOpen] = useState(false);
@@ -27,10 +21,8 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [done, setDone] = useState<{ amount: string; investment: string } | null>(null);
-  // The free figure a top-up is checked against, read from the service when the sheet opens and after every answer.
   const [free, setFree] = useState<string | null>(null);
   const [freeRead, setFreeRead] = useState(0);
-  // Read while the sheet is open, and again after every answer (freeRead); the figure on screen stays until the next lands.
   const freeAnswer = useResource<string | null>(
     async (signal) => {
       if (!open) return held<string | null>();
@@ -132,11 +124,6 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   );
 }
 
-/**
- * A running grid's settings (CB-bots-04; J-copy-bots-otc-15 #2): trailing, its shift limit and the minimum grid count.
- * The service checks each field and names the one that is wrong; trailing itself is not built, so a request that passes
- * every check is refused with that reason and the grid keeps its range.
- */
 export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeof createRoomApi> }) {
   const { t } = roomCopy.useCopy();
   const [editing, setEditing] = useState(false);
@@ -190,11 +177,6 @@ export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeo
   );
 }
 
-/**
- * A running grid's exits (CB-bots-03; J-copy-bots-otc-15 #3): a price at which it stops, on the way down or up. The bot
- * stops once when the book reaches one, and reads "Price exit". No RSI source is connected, so the RSI exit reads
- * Not set and can't be filled in.
- */
 export function GridExits({ bot, api, onDone }: { bot: GridBot; api: ReturnType<typeof createRoomApi>; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const [editing, setEditing] = useState(false);
@@ -260,10 +242,6 @@ export function GridExits({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   );
 }
 
-/**
- * Earn on a grid's idle funds (CB-bots-06; J-copy-bots-otc-15 #5). It goes only through the bank's earn service; while
- * that isn't connected, turning it on is refused with its reason and the switch stays off. Nothing is moved.
- */
 export function GridIdleYield({ bot, api }: { bot: GridBot; api: ReturnType<typeof createRoomApi> }) {
   const { t } = roomCopy.useCopy();
   const [busy, setBusy] = useState(false);

@@ -2,15 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { venueMarketSchema, type VenueMarket } from '../../venue-api';
 import { chartOrderRefusal } from './VenueChartOrders';
 
-/**
- * Unit card — order entry on the venue desk's chart names why it is off (J-charts-desk-15 #6, C-ops-02)
- *
- * 1. Promise: while the venue reports the market halted, cancel only or delisted, or our listing stops routing new orders
- *    to it, the chart takes no order and says which; a market that takes orders has no refusal.
- * 2. Break: the client dropped the venue's market state, so a halted market's chart offered a ticket the venue refused.
- * 3. Done bar: each state gives its own words naming the market and who stopped it; trading, unreported and an older door
- *    with neither field give none.
- */
 const t = ((key: string, values?: Record<string, string>) => `${key}|${JSON.stringify(values ?? {})}`) as Parameters<
   typeof chartOrderRefusal
 >[2];

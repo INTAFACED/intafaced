@@ -1,5 +1,3 @@
-// Reset settings, for the whole desk: every field of the desk settings record is either put back or kept, by name, and what is kept is
-// the drawings alone; a field in neither list fails here, so a field added later can't slip past Reset unseen.
 import { describe, expect, it } from 'vitest';
 import {
   deskChartPanelSchema,
@@ -75,11 +73,9 @@ describe('withDeskReset', () => {
     expect(reset.chart?.drawingSnap).toBeUndefined();
     expect(reset.chart?.compare).toBeUndefined();
     expect(chartLookOf(reset)).toEqual(chartLookOf({}));
-    // The drawings stay, the desk's and the first chart's; the second chart had none and keeps no entry.
     expect(drawingsOf(reset, 'BTC-PERP')).toEqual(doc('a'));
     expect(drawingsOf(reset, 'BTC-PERP', 'chart-1-abc')).toEqual(doc('b'));
     expect(reset.chart?.panels).toEqual({ 'chart-1-abc': { drawings: { 'BTC-PERP': doc('b') } } });
-    // Each chart's indicators and comparisons are the desk's defaults again: none.
     expect(comparisonsOf(reset, 'ETH-PERP', 'chart-2-abc')).toEqual([]);
     expect(studiesOf(reset, EMPTY_STORE, 'chart-1-abc').studies).toEqual([]);
   });

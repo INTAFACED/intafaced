@@ -46,7 +46,6 @@ const parts: Record<string, ContractPart> = {
   catalog: catalogContract,
 };
 
-/** Run the real client against the stand-in with no browser: a fetch that hands each request to the mock as a route. */
 function clientFor(mock: ReturnType<typeof createPortalMock>): PortalApi {
   const fetcher = async (url: string | URL | Request, init?: RequestInit) => {
     let out: { status: number; body: string } = { status: 500, body: '' };
@@ -101,7 +100,6 @@ describe('stand-in answers match the shapes the client parses', () => {
     });
     expect(limited.ok).toBe(false);
     if (!limited.ok) expect(refusalText(limited)).toMatch(/Too many email invitations/);
-    // The account-id path stays open when email invitations are off.
     const byId = await clientFor(createPortalMock('active', { emailInvites: 'off' })).invite({ userId: 'TEST-user-new', role: 'viewer' });
     expect(byId.ok).toBe(true);
   });

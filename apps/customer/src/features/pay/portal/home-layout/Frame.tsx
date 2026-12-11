@@ -13,7 +13,6 @@ export function LayoutFrame({
   children,
 }: {
   here: string;
-  /** False when the page draws its own title on its template: no heading here, so the page keeps one. */
   heading?: boolean;
   title: ReactNode;
   purpose?: ReactNode;

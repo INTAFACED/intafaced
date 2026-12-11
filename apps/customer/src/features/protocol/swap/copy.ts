@@ -143,7 +143,6 @@ const en = {
   feeTokenPlanRefused: 'The swap could not be prepared with the fee in {token}. Nothing was signed. Refresh the quote.',
   signRejected: 'You cancelled. Nothing was signed in full and nothing was sent.',
   relayRefused: 'The fee relay did not take the swap, so nothing was sent. What you signed expires unused. Get a new quote.',
-  // Router v2 (D-swap-03, D-swap-intents-01, -02).
   nativeLine: 'The network’s own currency, from your wallet. It is wrapped into TEST Wrapped ETH inside the swap.',
   swapKind: 'Swap type',
   exactIn: 'Exact input',

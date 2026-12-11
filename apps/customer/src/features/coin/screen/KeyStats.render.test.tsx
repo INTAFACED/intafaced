@@ -34,7 +34,6 @@ async function mount() {
   await act(async () => mounted.render(<KeyStats asset="USDC" symbol={null} tickSize={null} portfolio={{ status: 'empty' }} />));
 }
 
-/** TEST rows, not published settings; parsed as the page parses svc-bank's reply. */
 const usdc = (networks: unknown[]) =>
   supportedAssetsSchema.parse({
     assets: [

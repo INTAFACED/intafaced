@@ -5,7 +5,6 @@ import { Callout } from './crm-callout';
 
 export type { DeviceAuthorisation };
 
-/** A refusal from the console's own session routes, with identity's typed code when it sent one. */
 export class SessionRefusal extends Error {
   constructor(
     message: string,
@@ -18,10 +17,8 @@ export class SessionRefusal extends Error {
 
 const REFUSALS: Record<string, string> = {
   'auth.code_invalid': 'That code is not right. Check the latest email and try again.',
-  // Sign-in and the emailed device code both answer this, so it names neither.
   'auth.too_many_attempts': 'Too many wrong attempts. Wait, then start over to sign in again.',
   'auth.code_expired': 'That code has expired. Start over to get a new one.',
-  // The self-hosted sign-in check (I-signin-sessions-30).
   'auth.challenge_invalid': 'That sign-in check did not work. Sign in again to get a new one.',
   'auth.challenge_expired': 'That sign-in check ran out of time. Sign in again to get a new one.',
   'auth.challenge_used': 'That sign-in check was already used. Sign in again to get a new one.',
@@ -33,7 +30,6 @@ const REFUSALS: Record<string, string> = {
   'auth.account_frozen': 'This account is frozen, so it cannot sign in.',
 };
 
-/** Refusals after which this request can never sign in: only Start over helps. */
 const TERMINAL = new Set([
   'auth.too_many_attempts',
   'auth.code_expired',
@@ -73,11 +69,6 @@ export async function postSession(path: string, input: unknown): Promise<unknown
   return data;
 }
 
-/**
- * The step after the right password and second factor on a browser identity has not seen: the code mailed to the
- * founder's address approves it, or a founder session on a trusted device does (then Continue). Either way the sign-in
- * finishes on this browser, which identity then trusts.
- */
 export function FounderDeviceApproval({
   waiting,
   onSignedIn,
@@ -96,7 +87,6 @@ export function FounderDeviceApproval({
     setBusy(true);
     setError('');
     try {
-      // The emailed code approves and signs in at once; Continue picks up an approval made from a trusted session.
       onSignedIn(
         await postSession(
           '/api/session/device',

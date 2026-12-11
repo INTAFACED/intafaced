@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The more area's room labels, in English and as written in each other language: every title and description of a row
- * in `moreRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const moreCopy = areaCopy({
   en: {
     Market: 'Market',
@@ -312,8 +308,6 @@ export const moreCopy = areaCopy({
   },
 });
 
-/** The more area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
-/** The More index rooms below that draw only with the desk's kit parts, so render outside the old wrapper (issue 14327). */
 const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set([
   'agents',
   'agents/team',
@@ -332,10 +326,8 @@ const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set([
 
 export const moreRooms = areaRooms('more', moreCopy, [
   { path: '/more', title: 'More', description: 'Explore the rest of Intafaced', door: 'More', area: 'more', screen: 'more' },
-  // Academy tabs and the progress page (AC-order-01, IA-SPEC 2.9). Exact rows win over the reader pattern below them.
   ...(
     [
-      // Written out whole so the look gate's route sweep shoots each tab (intafaced issue 10317).
       ['/academy/learning', 'Academy learning'],
       ['/academy/certificates', 'Academy certificates'],
       ['/academy/rooms', 'Academy rooms'],
@@ -484,7 +476,6 @@ export const moreRooms = areaRooms('more', moreCopy, [
     hidden: true,
   },
   { path: '/academy', title: 'Academy', description: 'Rooms, learning and certifications', door: 'More', area: 'more', kit: true },
-  // Learn, the Academy's public index (intafaced issue 14391, the redesign's S24).
   { path: '/learn', title: 'Learn', description: 'Courses and lessons from the Academy', door: 'More', area: 'more', kit: true },
   ...(
     [
@@ -522,10 +513,8 @@ export const moreRooms = areaRooms('more', moreCopy, [
     description,
     door: 'More' as const,
     area: 'more' as const,
-    // Drawn only with the desk's kit parts (issue 14327), so outside the old wrapper.
     ...(KIT_INDEX_ROOMS.has(slug) ? { kit: true as const } : {}),
   })),
-  // Sections and records of the six More rooms (MC-order-01). Never offered in search; `features/more/more-room-routes.ts` is the matching table.
   {
     path: '/predict/positions',
     kit: true,
@@ -578,7 +567,6 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
-    // Drawn only with the desk's kit parts; its element defaults are in features/more/agent-flow-room.css.
     kit: true,
   },
   {
@@ -588,7 +576,6 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
-    // Drawn only with the desk's kit parts; its element defaults are in features/more/agent-flow-room.css.
     kit: true,
   },
   {
@@ -674,7 +661,6 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
   },
-  // The support desk's own addresses (SP-tickets-01): a new request, "My requests" and one request; and live chat (SP-chat-01).
   {
     path: '/support/chat',
     title: 'Chat with support',
@@ -770,8 +756,6 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
   },
-  // Any deeper address under one of the six rooms reaches the More routes, which answer it with the "no customer route" panel
-  // and a link to /more (MC-order-01). Kept after every section and record row, so a real page always matches first.
   ...(
     [
       ['predict', 'Prediction markets', 'Browse and trade predictions'],

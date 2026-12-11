@@ -104,7 +104,6 @@ describe('a run instant and margin as svc-ledger signs them', () => {
     expect(runInstant('2026-10-23T06:30:15')).toBe('2026-10-23T06:30:15.000Z');
     expect(runInstant('yesterday')).toBeNull();
     expect(runInstant('2026-13-40T06:30')).toBeNull();
-    // An impossible day is refused, never rolled over into another instant both founders would sign.
     expect(runInstant('2026-02-30T00:00')).toBeNull();
     expect(runInstant('2026-10-23T24:00')).toBeNull();
   });
@@ -166,7 +165,6 @@ describe('reading svc-ledger', () => {
     expect(line).toContain('USDT: observed -7, expected -12, difference 5, tolerance 1, reconciling items 3, residual 2.');
     expect(line).toContain('2 reconciling items: held dep-held-1 USDT 4 (svc-pay). reversal_unfunded dep-unfunded-1 USDT -1 (svc-pay).');
     expect(describeRun(runView())).not.toContain('reconciling');
-    // A long list names the first 200 and says how many more the run holds.
     const many = runView({
       status: 'PASS',
       reconcilingItems: Array.from({ length: 203 }, (_, i) => ({
@@ -207,11 +205,9 @@ describe('pause, resume and retire', () => {
     expect(updateReconciliationControlInputSchema.safeParse({ ...base, approvalId: 'a', operationId: 'o', activate: true }).success).toBe(
       false,
     );
-    // A key present with no value is not a second field.
     expect(
       updateReconciliationControlInputSchema.safeParse({ ...base, approvalId: 'a', operationId: 'o', severity: undefined }).success,
     ).toBe(true);
-    // Approval ids never ride on an ordinary edit.
     expect(
       updateReconciliationControlInputSchema.safeParse({ controlId: CONTROL_ID, reason: REASON_LC, severity: 'info', approvalId: 'a' })
         .success,

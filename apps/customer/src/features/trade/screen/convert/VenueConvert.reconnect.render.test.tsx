@@ -1,10 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * The Convert room on a venue that answered "unavailable" offers Retry (the venue mode's `reload()`). While that
- * reload's status read keeps failing, the room keeps its last status and says it is reconnecting, the shared words
- * every venue room uses, for as long as the read keeps failing (1, 2, 4, 8, 15 s, then every 15 s), until it answers.
- * The venue status replies are TEST stubs.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

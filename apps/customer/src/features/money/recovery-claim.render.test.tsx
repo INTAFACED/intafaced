@@ -8,9 +8,6 @@ import { recoveryClaimMessage } from '@intafaced/contracts/identity-recovery';
 import { makeRecoveryKey, readRecoveryKey, signWithRecoveryKey } from '../account';
 import { refusalCodes } from './RecoveryClaim';
 
-// TEST data only. The heir's claim room (RC-identity-08, J-identity-05 #7): what `bank.recovery.estates` answers decides
-// the room; each pasted key signs the claim text in the browser, and only after the text is checked to name this account,
-// this person and this claim. Only public halves and signatures are sent.
 const HEIR = '72222222-2222-4222-8222-222222222222';
 const OWNER = '71111111-1111-4111-8111-111111111111';
 const CLAIM = '76666666-6666-4666-8666-666666666666';
@@ -35,7 +32,6 @@ const api = {
     input?: unknown,
     opts?: unknown,
   ) {
-    // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
     return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
       record.module,
       record.path,
@@ -92,7 +88,6 @@ const openAnswer = (message = recoveryClaimMessage({ userId: OWNER, heirUserId: 
 });
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
-// Signing runs on the platform's crypto, which answers on its own schedule: wait for what the step leads to (up to 5 s).
 async function settleUntil(done: () => boolean) {
   for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
 }
@@ -204,7 +199,6 @@ describe('the recovery claim room', () => {
     expect(sent.claimId).toBe(CLAIM);
     expect(JSON.stringify(sent)).not.toContain('"d"');
     expect(sent.signatures.map((s) => s.publicKey)).toEqual([one.publicKey, two.publicKey]);
-    // Both halves of each key's signature verify over the claim text the hybrid pair signs.
     const text = new TextEncoder().encode(
       hybridSignedText('mldsa65+p256.v1', recoveryClaimMessage({ userId: OWNER, heirUserId: HEIR, claimId: CLAIM })),
     );
@@ -330,7 +324,6 @@ describe('recovery claim helpers', () => {
     expect(readRecoveryKey(`INTAFACED-RECOVERY-KEY-1.${btoa(JSON.stringify({ d: 'a', x: 'b', y: 'c' }))}`)).toBeNull();
     const signed = await signWithRecoveryKey(readRecoveryKey(made.text)!, 'hello');
     expect(signed.publicKey).toEqual(made.publicKey);
-    // A hybrid key signs with both halves, each named by the pair's algorithm.
     expect(signed.signature).toMatchObject({ alg: 'mldsa65+p256.v1' });
     const both = signed.signature as { mldsa: string; p256: string };
     expect(both.p256).toMatch(/^[A-Za-z0-9_-]{86}$/);

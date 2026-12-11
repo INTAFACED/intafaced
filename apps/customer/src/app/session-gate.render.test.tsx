@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A stored session: the boot refresh is still on its way, so the session is not known yet (#8658).
 const state = vi.hoisted(() => ({ restoring: true, restoreFailed: false }));
 const reads = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../features/session/session', async (original) => {
@@ -14,7 +13,6 @@ vi.mock('../features/session/session', async (original) => {
       return new Promise(() => undefined);
     },
     mutate: () => new Promise(() => undefined),
-    // A call by its record is a read or a write like the two above.
     call: (record: { kind: string }) => (record.kind === 'query' ? api.query() : api.mutate()),
     canWrite: () => false,
   };
@@ -43,7 +41,6 @@ import { App } from './App';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The rooms' chunks load first, so a room the gate lets through renders inside the wait below instead of hiding behind Suspense.
 beforeAll(async () => {
   await Promise.all([import('../features/public/PublicRoutes'), import('../features/protocol/ProtocolRoutes'), import('./Web3Shell')]);
 }, 60_000);
@@ -72,8 +69,6 @@ async function open(path: string) {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
 }
 
-// Rooms that open for both a signed-in and a signed-out person: `/`, public pages, a Web3 room, rooms under the shell, and
-// the rooms whose own restore checks this gate replaced (#7113, #7355, #7586, #8342).
 const BOTH = [
   '/',
   '/help',
@@ -82,8 +77,6 @@ const BOTH = [
   '/academy',
   '/learn',
   '/quant/editor',
-  // The optimiser keeps the filter a person chose only while it is not redrawn: drawn before the session is known, it
-  // would be keyed signed out, then drawn again signed in without the filter.
   '/quant/optimise',
   '/launch',
   '/ops',
@@ -97,7 +90,6 @@ describe('no room renders while the stored session is still restoring (#8658)', 
       await open(path);
       expect(host.querySelector('.room-loading[role="status"]')?.textContent).toContain('Opening room');
       expect(host.textContent).not.toMatch(/Sign in|Sign up|Log in|Connect wallet|signed out/i);
-      // The bar is drawn at once (no page opens on bare black), but no room: no heading, no account control.
       expect(host.querySelector('main h1, .tb-login, .tb-account')).toBeNull();
       expect(reads.count).toBe(0);
     });

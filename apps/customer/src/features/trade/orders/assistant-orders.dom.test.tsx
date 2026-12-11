@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Orders by your assistant on /trade/orders (J-agents-21 #7): every state of the list, with the person's door answered
-// here. The list only reads: nothing here signs, sends or cancels.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
 const KEY = '7f6c1f2e-0d3b-4f4a-9a51-1b2c3d4e5f60';
@@ -122,7 +119,6 @@ describe('Orders by your assistant', () => {
       },
     }));
     const view = await show();
-    // One wallet read once however its address is written, and a second wallet read as well: each to the page limit.
     expect(venue.keptOrders).toHaveBeenCalledTimes(2 * ASSISTANT_ORDER_PAGES);
     expect(new Set(venue.keptOrders.mock.calls.map((c) => c[0]))).toEqual(new Set([OWNER, OTHER]));
     expect(view.querySelectorAll('tbody tr')).toHaveLength(2 * ASSISTANT_ORDER_PAGES);

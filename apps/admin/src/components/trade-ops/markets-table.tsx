@@ -18,12 +18,6 @@ import { clockUtc, filterMarkets, lifecycleOf, NO_FILTER, type MarketFilter, typ
 import { feeCellSortValue, feeCellText } from '@/lib/trade-ops/fees-model';
 import { LifecycleBadge, RecordStatusBadge } from './markets-lifecycle-badge';
 
-/**
- * The markets list: every market with its rules, its record status and lifecycle state, and how many orders rest on it.
- * Filter by status and kind, search by symbol, sort any column (decimals compare exactly). A row opens the market.
- * "—" means not known; it is never drawn as zero.
- */
-
 const STATUS_ITEMS = { all: 'All statuses', active: 'Active', pending: 'Pending', halted: 'Halted', delisted: 'Delisted' };
 const KIND_ITEMS = { all: 'All kinds', spot: 'Spot', futures: 'Futures', options: 'Options' };
 
@@ -87,8 +81,6 @@ const columns: readonly TableColumn<MarketRowView>[] = [
     numeric: true,
     sortable: true,
     value: (r) => (r.seededShare == null ? null : String(r.seededShare)),
-    // Seeded remaining quantity over all remaining quantity (J-cex-spot-20 #4). Nothing open, or a capped or unread
-    // order list, is "unknown", never 0%.
     cell: (r) => (
       <span data-col="seeded" data-market-symbol={r.market.symbol} data-open-orders={r.orders ? r.orders.open : undefined}>
         {r.seededShare == null ? 'unknown' : `${r.seededShare}%`}

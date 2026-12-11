@@ -23,29 +23,18 @@ interface Row {
   label: string;
   hint: string;
   href: string;
-  /** Coins: the ticker, drawn with its icon and plain name. */
   asset?: string;
-  /** Right-aligned last price, when the ticker list has one. */
   price?: string;
-  /** Language of a Help article's title, when it differs from the page's. */
   lang?: string;
 }
 const perGroup = 8;
-/** How long "No results" stands before the miss is counted, so the words passed while typing are not counted. */
 const MISS_SETTLE_MS = 1_200;
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
-/** True when a key press is going into a field, so `/` must stay a character there. */
 const typingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-/**
- * Header search (UI-SPEC 3.1): coins, markets, pages and Help articles, and in a Business profile a merchant payment by its full id
- * (svc-pay `payment.get`, with the session). Ctrl or Cmd K, or `/` outside a field, opens the results. Enter on a coin opens its page;
- * Enter on a market opens the desk in Pro and the coin page in Simple.
- * The markets are the one market catalogue's, spot and perpetual (intafaced issue 12318); a perpetual opens the futures desk.
- */
 export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: number | null }) {
   const { t, requestedLocale } = shellCopy.useCopy();
   const { layoutMode } = usePreferences();
@@ -81,7 +70,6 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
         .slice(0, perGroup)
         .map<Row>((room) => {
           const path = roomPath(room, requestedLocale);
-          // Where it lives ("Bank > Earn"); a parked room says it opens to its blockers, which the room itself names live.
           const hint = path
             ? room.area === 'web3'
               ? `${path} · ${t('Opens to its blockers')}`
@@ -96,8 +84,6 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
     <div
       className={`tb-search ${compact ? 'tb-search--compact' : ''}`}
       ref={boxRef}
-      // Keyboard focus that moves on past the search closes its results, or they stay open over the page under the next
-      // control (WCAG 2.4.11; look gate on /kit at phone). A pointer press elsewhere closes them through `outside`.
       onBlur={(event) => {
         const next = event.relatedTarget;
         if (next instanceof Node && !boxRef.current?.contains(next)) setOpen(false);
@@ -157,10 +143,6 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
   );
 }
 
-/**
- * Loads the listed markets and the owner's help result cap once, after the first use, and keeps them for the session.
- * A `helpCap` given by the caller (tests, previews) stands in for the owner's value.
- */
 function SearchData({
   open,
   helpCap,
@@ -175,10 +157,8 @@ function SearchData({
   const tickers = catalogue.tickers;
   const ownerCap = useHelpResultCap(open);
   const help = useHelpSearch(props.query, open, helpCap === undefined ? ownerCap : helpCap);
-  // Merchant payments are searched only from a Business profile, by a full payment id (J-home-ia-02 #7).
   const { session, mode, profiles } = useSession();
   const payment = usePaymentSearch(props.query, open && session && mode === 'Business' ? profiles.active : null);
-  // The last search counted as a miss outlives the panel, so closing and reopening on the same words counts it once.
   const counted = useRef<string | null>(null);
   return open ? (
     <SearchPanel {...props} help={help} payment={payment} source={markets} perps={perps} tickers={tickers} counted={counted} />
@@ -217,7 +197,6 @@ function SearchPanel({
   counted,
 }: PanelProps & {
   source: Loadable<MarketRow[]>;
-  /** The symbols of the listed perpetuals: each opens the futures desk, and none is a coin of its own. */
   perps: ReadonlySet<string>;
   tickers: Loadable<Record<string, TickerRow>>;
   counted: RefObject<string | null>;
@@ -262,7 +241,6 @@ function SearchPanel({
             lang: row.lang,
           }))
         : [];
-    // Always one way on to the Help room, so a search with nothing found still has somewhere to go.
     return [...articles, { key: 'help:all', group: 'Help', label: t('Open Help'), hint: '', href: '/support' }];
   }, [help, query, t]);
   const rows = useMemo(() => {
@@ -277,7 +255,6 @@ function SearchPanel({
         group: 'Coins',
         label: listing.base,
         hint: assetName(listing.base, names) ?? '',
-        // The coin page in Simple (the public Buy card when signed out), the coin's own desk in Pro.
         href: coinHref(
           listing.base,
           layoutMode,
@@ -305,11 +282,6 @@ function SearchPanel({
     return [...paymentList, ...coins, ...markets, ...pages, ...helpList];
   }, [source, perps, tickers, pages, helpList, paymentList, layoutMode, query, signedIn]);
 
-  // A search that found nothing is counted once for the founders: when "No results" has stood for a moment (so the
-  // words typed on the way are not counted), or at once on Enter. Nothing found means every group answered: the markets
-  // answered (even with none listed) and Help gave its articles, has no limit set or was not asked (too short a search);
-  // "Open Help" alone is not a result. A group that failed to answer leaves it unknown, so nothing is counted.
-  // The call carries only its kind, no words and no session (no bearer), and is never retried.
   const found = rows.some((row) => row.key !== 'help:all');
   const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
   const answered =
@@ -340,12 +312,10 @@ function SearchPanel({
       setActive(rows.length ? (active - 1 + rows.length) % rows.length : 0);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      // Nothing found: the miss is counted, and Enter opens the active row as always (Open Help).
       if (missed) countMiss();
       choose(rows[Math.min(active, rows.length - 1)]);
     }
   }
-  // The input owns focus, so it forwards arrow keys and Enter to the open panel.
   useCommittedRef(keysRef, onKeyDown);
 
   const groups: Group[] = ['Payments', 'Coins', 'Markets', 'Pages', 'Help'];
@@ -402,7 +372,6 @@ function SearchPanel({
           );
         })}
       </ul>
-      {/* A Help article found is a result; "Open Help" alone is not (J-home-ia-02 #5, intafaced issue 13879). */}
       {!found && settled && payment.status !== 'failed' && (
         <p className="tb-empty" role="status">
           {t('No results for "{query}"', { query })}
@@ -427,7 +396,6 @@ function SearchPanel({
   );
 }
 
-/** What the Help group says when it has no articles to show: still looking, no result limit set, or the call failed. */
 function helpNote(help: HelpState, t: ReturnType<typeof shellCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
   if (help.status === 'unset') return t('Help articles are hidden: no limit for the number of results is set.');

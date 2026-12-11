@@ -1,5 +1,3 @@
-// Four mistakes builders keep copying from the code around them, each a rule whose message names the fix. Judged by the
-// lint ratchet (tooling/ci/lint-ratchet.mjs): a new copy fails, the copies on main are the baseline the garden cleans up.
 // A copy kept on purpose carries `// oxlint-disable-next-line garden/<rule> -- why` on its line.
 
 const fileOf = (context) =>
@@ -10,17 +8,12 @@ const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\
 const JOURNEY = /(?:^|\/)apps\/customer\/tests\/real-app\/.+\.mjs$/u;
 const SERVICE = /(?:^|\/)services\/[^/]+\//u;
 
-/** A string literal's text, or a template literal's with each `${…}` as `X`; null for anything else. */
 const textOf = (n) => {
   if (n?.type === 'Literal' && typeof n.value === 'string') return n.value;
   if (n?.type === 'TemplateLiteral') return n.quasis.map((q) => q.value.cooked ?? q.value.raw).join('X');
   return null;
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-class-selector: a journey finds an element by its CSS class (`page.locator('.st-row')`). A class is styling:
-// it changes with the look (the lit kit renames them room by room) and the step goes red on a change nobody made to the
-// behaviour. A person finds it by its role, label or text.
 const SELECTOR_CALLS = new Set([
   'locator',
   '$',
@@ -34,7 +27,6 @@ const SELECTOR_CALLS = new Set([
 ]);
 const OTHER_ENGINE = /^\s*(?:text|xpath|id|data-testid|internal:[\w-]+)=|^\s*\/\//u;
 
-/** True when a CSS selector names a class: `.x`, `div.x`, `[a].x`, `:not(.x)`, outside attribute values and strings. */
 export function namesClass(selector) {
   return selector
     .split('>>')
@@ -70,11 +62,6 @@ const noClassSelector = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/switch-needs-default: a switch over string cases with no `default` skips a value nobody listed. When a new
-// state joins the union, the switch still compiles and the new state falls through doing nothing.
-// A switch that ends a function declared to return a value, with every arm returning or throwing, is already checked:
-// TypeScript refuses it ("lacks ending return statement") once a member has no arm.
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const MAY_RETURN_NOTHING = /(?:^|\|)\s*(?:void|undefined|unknown|any)\s*(?:\||$)/u;
 const ends = (s) => s?.type === 'ReturnStatement' || s?.type === 'ThrowStatement' || (s?.type === 'BlockStatement' && ends(s.body.at(-1)));
@@ -114,9 +101,6 @@ const switchNeedsDefault = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-journey-sql-read: a journey that reads a service's tables (`sql\`SELECT … FROM academy.posts\``) checks the
-// storage, not what the person or the service's own API shows, and breaks on a column rename nobody ran it against.
 const READ = /^\s*(?:\(\s*)?(?:SELECT|WITH)\b/iu;
 const TABLE = /\b(?:FROM|JOIN)\s+"?[a-z_][\w]*"?\."?[a-z_][\w]*/iu;
 const noJourneySqlRead = {
@@ -139,19 +123,11 @@ const noJourneySqlRead = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-hand-row: a typed query (`sql<OrderRow[]>`, `.unsafe<OrderRow[]>`, `(await sql`…`) as OrderRow[]`) in a
-// service claims the database's shape without checking it, and so does the hand-written `OrderRow` it names. A
-// migration that renames or retypes a column leaves both compiling while the value read is wrong. Counted in two kinds,
-// [sql-generic] (the query) and [row-type] (a hand-written type a query in the same file is typed with). A `…Row` type
-// no query is typed with (a CSV line, a table row of an answer) is not judged.
 const DERIVED = new Set(['infer', 'output', 'input']);
-/** `z.infer<typeof X>` and the like: a type taken from a schema. */
 const fromSchema = (t) => t?.type === 'TSTypeReference' && t.typeName?.type === 'TSQualifiedName' && DERIVED.has(t.typeName.right?.name);
 const parseFix =
   'parse the rows where they are read: `const OrderRow = z.object({ … })`, `type OrderRow = z.infer<typeof OrderRow>`, ' +
   '`const rows = OrderRow.array().parse(await sql`…`)` (zod is in every service), so a column that changed fails here';
-/** The type names a type node mentions (`OrderRow[]`, `Pick<OrderRow, 'id'>[]`, `[{ n: CountRow }]`). */
 function typeNames(t, out = new Set()) {
   if (!t || typeof t !== 'object') return out;
   if (t.type === 'TSTypeReference' && t.typeName?.type === 'Identifier') out.add(t.typeName.name);
@@ -163,7 +139,6 @@ function typeNames(t, out = new Set()) {
   }
   return out;
 }
-/** A query: a tagged template, or a call to `.unsafe(…)`, possibly awaited. */
 const isQuery = (n) => {
   const e = n?.type === 'AwaitExpression' ? n.argument : n;
   return (

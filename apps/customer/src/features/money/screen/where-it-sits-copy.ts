@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Assets on the launch model (J-wallet-01): where each asset sits, as its own source reports it. English source only.
-// No venue or partner brand is written here: the venue's name is the one its own status names.
 export const whereCopy = defineCopy('money.where', {
   Title: 'Assets',
   Lede: 'Where each of your assets sits, as its own source reports it. INTAFACED holds none of these funds and adds none of them into one balance.',

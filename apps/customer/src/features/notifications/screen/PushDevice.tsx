@@ -18,15 +18,8 @@ type Step =
   | { kind: 'sent'; note: RegisterNote };
 
 const browser = (): PushHost => (typeof window === 'undefined' ? { navigator: {} } : (window as unknown as PushHost));
-/** The allowlisted not-connected code for the push delivery gateway. */
 const NOT_CONNECTED: NotConnectedCode = 'vendor.push';
 
-/**
- * "Allow notifications on this device" (HM-notifications-02). The browser is asked only when the person presses the
- * button, never on load. Denied says what is lost and how to change it. Allowed with push delivery configured makes this
- * device's subscription and registers it as the push address (the existing code step then confirms it); allowed without
- * it shows the permission state and the `vendor.push` notice, and registers nothing.
- */
 export function PushDevice({ onSent, onChanged }: { onSent: () => void; onChanged: () => void }) {
   const copy = centreCopy.useCopy();
   const { api } = useSession();
@@ -39,7 +32,6 @@ export function PushDevice({ onSent, onChanged }: { onSent: () => void; onChange
     try {
       setStep(await run());
     } catch {
-      // A browser or network call that throws leaves nothing half done on this screen: say so and allow another press.
       setStep({ kind: 'subscribeFailed' });
     }
   }
@@ -54,7 +46,6 @@ export function PushDevice({ onSent, onChanged }: { onSent: () => void; onChange
     if (key.data.publicKey === null) return { kind: 'noGateway' };
     const address = await deviceAddress(browser(), key.data.publicKey);
     const result = await registerTarget(api, 'push', address, 'en');
-    // A lost reply may still have stored the row: re-read what is stored rather than register again.
     onChanged();
     if (!result.ok) return { kind: 'sent', note: 'sendFailed' };
     if (result.data.status === 'sent') onSent();

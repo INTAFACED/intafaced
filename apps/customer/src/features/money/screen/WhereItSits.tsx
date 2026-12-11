@@ -39,18 +39,10 @@ import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/** How many lines of activity Assets shows; the rest are on /money/activity. */
 const RECENT_LINES = 5;
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-/**
- * Assets with the user-venue door on (J-wallet-01): the connected wallet, read from the chain, the venue account, read
- * from the venue, and the partner account when the partner holds the person's bank money, each grouped by where it sits
- * with its own as-of time. The ledger is never read here. An asset is valued only at a published price
- * (`valuation.prices`); with none published nothing is valued and there is no total. With prices published, the total is
- * the sum of what is priced, every part named (`StandingTotal`, the same figures Home shows), never an INTAFACED balance.
- */
 export function WhereItSits({ status }: { status: VenueUp }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
@@ -93,13 +85,8 @@ function Sources({ status, chainId }: { status: VenueUp; chainId: number }) {
   );
 }
 
-/** The code Assets names when the published prices can't be read (refusals.ts pricesDown, its reference PRC-1). */
 const PRICES_DOWN = 'bank.prices_unavailable';
 
-/**
- * J-portfolio-01 #8: the published prices couldn't be read, so nothing is valued and there is no total. The refusal in
- * plain words with its short reference, on the face of the room, never a balance-times-ticker guess.
- */
 function PricesRefused() {
   const words = refusalCopy(PRICES_DOWN);
   return (
@@ -109,11 +96,6 @@ function PricesRefused() {
   );
 }
 
-/**
- * Assets before a wallet is connected: the partner account needs no wallet to be read, so the money the partner
- * holds for this person is listed with its total, each figure as the partner reports it with its time, exactly as Home
- * shows it. The wallet and the venue account join once a wallet is connected, and the line under the total says so.
- */
 function BeforeWallet({ t, onWithdraw }: { t: T; onWithdraw: () => void }) {
   const { displayCurrency, hideBalances } = usePreferences();
   const { partner, standing, pricesFailed, valued } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
@@ -177,11 +159,9 @@ function Read({
     { network, venue: status.venue.displayName, venueTest: status.test },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
-  // The venue's deposits, read once: the Moving tile, the line under the total and Moving now all show this one read.
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
-  // What the partner says can be withdrawn now: the tile shows the one figure its Withdraw shows.
   const partnerWithdrawable = usePartnerWithdrawable();
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
   const valuation = standing.prices && standing.valuation && standing.valuation.rows.length > 0 ? standing.valuation : null;
@@ -306,7 +286,6 @@ function Read({
 
 const TOTAL_PART = { wallet: 'Total part wallet', venue: 'Total part venue', partner: 'Total part partner' } as const;
 
-/** What the total adds up, in words: each part it is made of, at the prices it is valued at. */
 function totalLine(standing: Standing, t: T): string {
   const names = standing.parts.map((p) =>
     p.id === 'partner' && !p.label ? t('Total part partner unnamed') : t(TOTAL_PART[p.id], { partner: p.label }),
@@ -317,11 +296,9 @@ function totalLine(standing: Standing, t: T): string {
   return t('Total line', { parts });
 }
 
-/** Today's change of what is priced, as Portfolio's headline says it: the amount and percent, then since when. */
 function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
   const money = moneyCopy.useCopy();
   const { timeZone } = usePreferences();
-  // A holding of cash and dollar coins only has no price moves, as on Portfolio: "$0.00 (0.00%) Today" would say nothing.
   if (view.change24hUsd === null || !/[1-9]/.test(view.cryptoUsd ?? '')) return null;
   const label =
     view.windowStart !== null
@@ -342,10 +319,6 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
   );
 }
 
-/**
- * What is moving into the venue, after the parts on the line under the total: never added into the total, and said so,
- * since the venue counts it only once it credits it. Nothing while nothing is moving or the venue has not said.
- */
 function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead; standing: Standing; hidden: boolean; t: T }) {
   if (deposits.status !== 'ready') return null;
   const moving = deposits.data.value.filter((d) => d.status === 'confirming');
@@ -375,7 +348,6 @@ function AsOf({ iso }: { iso: string }) {
   );
 }
 
-/** "4 s ago", "3 min ago": how long ago a source's figures were read, at this drawing (each poll draws it again). */
 function agoText(iso: string, t: T): string {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return '';
@@ -387,7 +359,6 @@ function agoText(iso: string, t: T): string {
   return t('Ago hours', { n: String(Math.floor(minutes / 60)) });
 }
 
-/** A source's read time on its panel's face, relative; the exact time is its title and is in the panel's fold. */
 function ReadAgo({ iso, words, t }: { iso: string; words: 'Read venue' | 'Read chain' | 'Read partner'; t: T }) {
   const exact = useAsOfText();
   return (
@@ -397,7 +368,6 @@ function ReadAgo({ iso, words, t }: { iso: string; words: 'Read venue' | 'Read c
   );
 }
 
-/** Where the person goes from the total (J-portfolio-01 #1): each a real room on the launch model, none a dead end. */
 const ACTIONS = [
   { id: 'Fund venue', icon: ArrowDown, href: () => (isHiddenPath('/wallet/venue') ? null : '/wallet/venue') },
   { id: 'Withdraw venue', icon: ArrowUp, href: () => (isHiddenPath('/wallet/venue') ? null : '/wallet/venue#withdraw') },
@@ -405,7 +375,6 @@ const ACTIONS = [
   { id: 'Trade', icon: TrendingUp, href: () => buyHref(null, null, false, 'pro') },
 ] as const;
 
-/** The action keys beside the total: money in first, the one lit key; the rest secondary (owner's pick A). */
 function QuickActions({ t }: { t: T }) {
   const live = ACTIONS.flatMap((action) => {
     const href = action.href();
@@ -426,10 +395,6 @@ function QuickActions({ t }: { t: T }) {
   );
 }
 
-/**
- * The link to the records behind one row's figure (J-portfolio-01 #6): the row's info mark beside the asset's name.
- * Its name says what it opens for this asset and source; its title says it to a pointer.
- */
 function EntriesLink({ href, asset, source, t }: { href: string; asset: string; source: string; t: T }) {
   return (
     <a
@@ -449,12 +414,10 @@ function EntriesLink({ href, asset, source, t }: { href: string; asset: string; 
   );
 }
 
-/** Where a row's records are listed: the given room (the venue door off: the bank's list), else the sources' records. */
 function entriesHrefOf(valued: ValuedPart | undefined, asset: string, entriesHref?: string): string | null {
   return entriesHref ?? (valued ? `${balanceEntriesHref(asset)}?source=${valued.id}` : null);
 }
 
-/** The asset cell: its mark, its symbol with the info mark to what makes the row's figure, and under it its full name. */
 function AssetCell({
   asset,
   label,
@@ -464,7 +427,6 @@ function AssetCell({
 }: {
   asset: string;
   label?: string;
-  /** The line under the symbol, when the asset's own full name is not what tells the row apart. */
   name?: string;
   entries: { href: string; source: string } | null;
   t: T;
@@ -487,12 +449,6 @@ function AssetCell({
   );
 }
 
-/**
- * The value cell of `asset` in a valued part (J-portfolio-01 #1: "with amount, price, value, share and source"): the
- * value, dollars to the cent, and under it, quiet, the published price, its share of the total and the source that
- * reports it, each in its own marked span. An asset with no published price shows "No price published" for its price and
- * value and no share, never a zero.
- */
 function ValueCells({
   valued,
   asset,
@@ -502,7 +458,6 @@ function ValueCells({
 }: {
   valued: ValuedPart | undefined;
   asset: string;
-  /** A row the source holds apart from its plain balance of `asset` (a vault position); none: the plain balance. */
   rowKey?: string;
   source: string;
   t: T;
@@ -532,12 +487,10 @@ function ValueCells({
   );
 }
 
-/** One table header cell; `hidden` ones name a column kept for assistive tech only. */
 type Head = { text: string; hidden?: boolean; end?: boolean; action?: boolean };
 
 const valueHeads = (t: T): Head[] => [{ text: t('Value'), end: true }];
 
-/** A source's table in a named region: one header row, then the rows. */
 function SourceTable({ headers, children, label }: { headers: readonly Head[]; children: ReactNode; label: string }) {
   return (
     <div tabIndex={0} role="region" aria-label={label} className="money-where__table">
@@ -562,11 +515,6 @@ function SourceTable({ headers, children, label }: { headers: readonly Head[]; c
   );
 }
 
-/**
- * The head of one source's section (the owner's Money target, 25 Nov): its name and the value of what is priced in it
- * across one row; under them its place as a chip, one line on what it is, and when it was read (relative; the exact time
- * is the title). Anything else the source says goes in the section's fold.
- */
 function PanelTop({
   chip,
   title,
@@ -709,11 +657,6 @@ function WalletSource({
   );
 }
 
-/**
- * The venue's staking on /money (J-cex-spot-21 #8): the rewards it reports, and for its staking asset whether the parts
- * it names (free, in orders, collateral, staked, delegated, unstaking) add to the total it reports. Shown only where the
- * account holds any staking; nothing is derived beyond the sum.
- */
 function StakingLines({ data, venue, t }: { data: VenueRead; venue: string; t: T }) {
   if (!data.staking.read) return null;
   const s = data.staking.account;
@@ -759,7 +702,6 @@ function VenueSource({
   valued: ValuedPart | undefined;
   hidden: boolean;
   t: T;
-  /** What the venue account held then and now (J-portfolio-06 #3), kept in the panel's fold, off its face. */
   change?: ReactNode;
 }) {
   const data = read.data;
@@ -937,8 +879,6 @@ function VenueSource({
           </SourceTable>
         </div>
       ) : null}
-      {/* J-cex-spot-21 #8 and J-derivatives-31 #3 name these on the face: staking rewards and how the staked parts add
-          up, where the account holds any staking; and with vaults held, that the parts add to the venue's total. */}
       {data ? <StakingLines data={data} venue={venueName} t={t} /> : null}
       {data && totals && vaults.length > 0 ? <AccountValue totals={totals} venueName={venueName} t={t} /> : null}
       {data || change ? (
@@ -953,7 +893,6 @@ function VenueSource({
   );
 }
 
-/** The venue panel's own lines in its fold: where its figures come from, its staking, its vaults, its account value. */
 function VenueLines({
   data,
   totals,
@@ -980,7 +919,6 @@ function VenueLines({
   );
 }
 
-/** What the venue counts the account at, and whether the balances and vault positions shown add up to it. */
 function AccountValue({ totals, venueName, t }: { totals: NonNullable<ReturnType<typeof venueTotals>>; venueName: string; t: T }) {
   const addsUp = parseAmount(totals.venue) === parseAmount(totals.parts);
   return (
@@ -1000,16 +938,11 @@ function AccountValue({ totals, venueName, t }: { totals: NonNullable<ReturnType
   );
 }
 
-/**
- * The partner account on Assets when no wallet or venue is read (the venue door off): the money the partner bank holds,
- * as it reports it, with its own time. Nothing when the partner holds none of this person's money.
- */
 export function PartnerAccount() {
   const { t } = whereCopy.useCopy();
   const { displayCurrency, hideBalances } = usePreferences();
   const { partner, valued } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
   if (partner.state === 'none') return null;
-  // With the venue door off the partner's lines are in the bank's own activity list, which lists them for this person.
   return (
     <PartnerSource
       read={partner}
@@ -1021,7 +954,6 @@ export function PartnerAccount() {
   );
 }
 
-/** The partner account, when the partner holds the person's bank money: each asset as the partner reports it. */
 function PartnerSource({
   read,
   valued,

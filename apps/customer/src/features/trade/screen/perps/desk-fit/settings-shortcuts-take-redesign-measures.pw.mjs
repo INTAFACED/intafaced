@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13015: the settings menu, the settings and shortcuts dialogs, the panel gallery, the new-layout chooser, the
-// alerts and the chart's indicators and interval menus measure as the redesign's screens (S04-S12, C18, C21; px at the
-// redesign's 1710x985, the same at 1440), and nothing in them is cut, on a computer or a phone.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -18,7 +15,6 @@ for (const [width, height] of [
     await key.click();
     const menu = page.locator('.lt-menu').filter({ has: page.getByTestId('perps-menu-settings') });
     await expect(menu).toBeVisible();
-    // S04: glass with no edge, 4 under its key with their end edges lined up; rows 32 (issue 14334); its switch 32 by 16.
     const [keyBox, menuBox] = [await boxOf(key), await boxOf(menu)];
     expect(menuBox.top - keyBox.bottom).toBeCloseTo(4, 0);
     expect(Math.abs(menuBox.right - keyBox.right)).toBeLessThanOrEqual(1);
@@ -32,8 +28,6 @@ for (const [width, height] of [
     expect([Math.round(toggle.width), Math.round(toggle.height)]).toEqual([32, 16]);
     expect(await cutIn(menu)).toEqual([]);
 
-    // S05: the dialog 154 from the top, glass, radius 8; its head 36, its title 13/700; its page list 144 wide, items 96
-    // by 24, its group heads at the list's edge; the theme list as wide as its column; Reset 32 tall.
     await page.getByTestId('perps-menu-settings').click();
     const dialog = page.getByTestId('perps-settings');
     await expect(page.getByTestId('perps-settings-display')).toBeVisible();
@@ -52,7 +46,6 @@ for (const [width, height] of [
     expect((await boxOf(nav)).width).toBeCloseTo(144, 0);
     const item = await boxOf(page.getByTestId('perps-settings-tab-display'));
     expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 24]);
-    // Every page's name is on one line, inside its item ("Daily loss limit" is the longest).
     const spilt = await nav
       .locator('.lo-nav-btn')
       .evaluateAll((all) => all.filter((b) => b.scrollHeight > b.clientHeight).map((b) => b.textContent));
@@ -62,13 +55,11 @@ for (const [width, height] of [
     const theme = await boxOf(page.getByTestId('perps-settings-display').locator('.lo-select-wrap'));
     expect(content.right - 24 - theme.right).toBeCloseTo(0, 0);
     expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(32, 0);
-    // The accessible colours switch right after its words, not at the far edge.
     const accessible = page.getByTestId('perps-settings-accessible');
     const words = await boxOf(accessible.locator('.lo-row-label'));
     expect((await boxOf(accessible.locator('.lo-switch-track'))).left - words.right).toBeCloseTo(12, 0);
     expect(await cutIn(dialog)).toEqual([]);
 
-    // S07: a tick box 16 (issue 14334), a radio 16, the switch 32 by 16; each page whole.
     await page.getByTestId('perps-settings-tab-chart-display').click();
     await expect(page.getByTestId('perps-settings-chart-display')).toBeVisible();
     const tick = await boxOf(page.getByTestId('perps-settings-chart-candleBody'));
@@ -85,7 +76,6 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
 
-    // S08: 520 wide, its groups a rail down its start, rows 46, keys 28 tall at 13px with a 3px foot, at 180 from the words.
     await key.click();
     await page.getByTestId('perps-menu-shortcuts').click();
     const shortcuts = page.getByTestId('perps-shortcuts');

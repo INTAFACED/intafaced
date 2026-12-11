@@ -16,21 +16,12 @@ import { IDENTITY_KYC_LEVELS_DESCRIBE } from '@intafaced/contracts/identity-kyc-
 
 const rank = (level: KycLadderLevel) => KYC_LADDER_LEVELS.indexOf(level);
 
-/** A refusal at every level, from the region or the module. The matrix code stays in a data attribute. */
 function blockedKey(code: string): 'module_blocked' | 'region_blocked' | 'unavailable' {
   if (code === 'denied.module_blocked') return 'module_blocked';
   if (code === 'denied.region_blocked') return 'region_blocked';
   return 'unavailable';
 }
 
-/**
- * I-kyc-compliance-04/05: the ladder of levels on /verification. Each level lists what it unlocks (worked out by
- * identity with the same rule the money services' guards use), what the owner publishes it asks for, and the stated
- * review time. Unpublished reads as unpublished, never as an empty list. "Verify to unlock" starts a request for that
- * level in the request form beside it; it grants nothing by itself, and shows only for a level that form offers.
- * `statusTier` is the level the page's own status read returned: when it changes (a refresh after an approval), the
- * ladder reads again, so the two never show different levels for long.
- */
 export function VerificationLadder({
   onVerify,
   verifyDisabled,
@@ -48,7 +39,6 @@ export function VerificationLadder({
     (signal) => api.call(IDENTITY_KYC_LEVELS_DESCRIBE, {}, { signal }),
     `verification-ladder:${userId}:${statusTier ?? 'reading'}`,
   );
-  // The owner's figures are the same for every customer, so one read serves every level (svc-pay, D-148).
   const { resource: limits, reload: reloadLimits } = useResource(
     (signal) => api.call(PAY_WITHDRAWAL_TIER_LIMITS, {}, { signal }),
     `verification-ladder-limits:${userId}`,

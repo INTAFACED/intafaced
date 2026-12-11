@@ -1,7 +1,6 @@
 import { registerRefusals } from '../refusal';
 import { walletCopy } from './wallet-copy';
 
-/** Plain words for the refusals saving or cancelling the receiving wallet can meet. The codes never reach the screen. */
 registerRefusals({
   'pay.receiving_wallet_private_key': () => walletCopy.t('rPrivateKey'),
   'pay.receiving_wallet_invalid': () => walletCopy.t('rInvalid'),

@@ -10,7 +10,6 @@ import { Amount } from './parts';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** The service's refusals for a customer price, in the screen's words; anything else goes through the shared refusal copy. */
 const BASIS_REFUSAL: Record<string, 'Price invalid' | 'Note needed' | 'Day needed' | 'Basis ours' | 'Basis lot gone'> = {
   'tax.basis_price_unset': 'Price invalid',
   'tax.basis_price_invalid': 'Price invalid',
@@ -27,7 +26,6 @@ export function basisRefusalWords(outcome: { code: string; unsure: boolean }, co
   return key ? copy.t(key) : refusalCopy(outcome.code).title;
 }
 
-/** A positive decimal with a dot, as the service takes it. Checked here only to say so before sending; the service decides. */
 const PRICE = /^\d+(\.\d+)?$/;
 
 function BasisForm({
@@ -42,7 +40,6 @@ function BasisForm({
   const { t } = copy;
   const [price, setPrice] = useState('');
   const { timeZone } = usePreferences();
-  // The day the screen shows for the lot, in the viewer's zone, so saving untouched keeps the day they read.
   const [day, setDay] = useState(() => dayIn(lot.acquiredAt, timeZone));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,10 +54,8 @@ function BasisForm({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > dayIn(new Date().toISOString(), timeZone)) return setMessage(t('Day needed'));
     setBusy(true);
     setMessage(null);
-    // The day is the start of that day in UTC: the service keeps it as the day the coins were acquired.
     const result = await onSave({ pricePerUnit: price.trim(), date: `${day}T00:00:00.000Z`, sourceNote: note.trim() });
     setBusy(false);
-    // A saved price takes the lot off this list, and the page says so above it; only a refusal is said here.
     if (!result.ok) setMessage(basisRefusalWords(result, copy));
   }
 
@@ -125,10 +120,6 @@ function BasisForm({
   );
 }
 
-/**
- * Missing cost (PF-cost-basis-04): every open lot with no cost, named, with what it touches, and a way to enter the price
- * paid for it. Parts of sales that reached no lot at all are named too; they have no lot to enter a price for.
- */
 export function MissingCost({
   book,
   missing,
@@ -145,7 +136,6 @@ export function MissingCost({
   const { t } = copy;
   const { timeZone } = usePreferences();
   const [open, setOpen] = useState<string | null>(null);
-  // Quantities inside a sentence follow hide balances too, as <Amount> does for a figure on its own.
   const masked = (qty: string) => (hidden ? '••••' : fmtAmount(qty));
   const lots = lotsMissingCost(missing);
   const noLot = missing.items.filter((item) => item.kind === 'disposal' && item.lotId === null);

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of a background run: the workspace's background option and the run's own page (/agents/runs/:runId, J-agents-06). */
 const en = {
   background: 'Run in the background',
   backgroundHint: 'The run goes on when you leave this page. Each step is one metered engine call on this session.',

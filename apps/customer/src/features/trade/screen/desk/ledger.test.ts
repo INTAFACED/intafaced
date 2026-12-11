@@ -67,7 +67,6 @@ describe('statementRange', () => {
         endsToday: true,
       },
     });
-    // The same dialog asking again: the same range and key.
     expect(statementRange('2026-10-20', '2026-10-20', new Date('2026-10-20T12:34:59.999Z'))).toEqual(
       statementRange('2026-10-20', '2026-10-20', now),
     );

@@ -10,12 +10,6 @@ import { CopyValue, DisabledAction, Panel } from './parts';
 import { RefusalCode } from '../../../shared/RefusalCode';
 import { BANK_ACCOUNT_DETAILS_LIST } from '@intafaced/contracts/bank-account-details-procedures';
 
-/**
- * The account numbers a bank transfer to the customer uses, one block per currency (BK-acct-03). Every value is the banking
- * partner's own string, shown and copied exactly. With no partner connected the bank says so for each currency and no number is
- * shown or made up; the ask control stays off with that reason beside it.
- */
-
 type FieldKey = 'accountNumber' | 'sortCode' | 'routingNumber' | 'bsb' | 'iban' | 'bic';
 const DETAIL_FIELDS: readonly FieldKey[] = ['accountNumber', 'sortCode', 'routingNumber', 'bsb', 'iban', 'bic'];
 
@@ -99,7 +93,6 @@ function AccountDetailsBody({ resource, reload }: { resource: Resource<{ currenc
 export function AccountDetailsPanel({ framed = false }: { framed?: boolean }) {
   const { t } = accountDetailsCopy.useCopy();
   const { profiles } = useSession();
-  // The profile in view goes with the read: the bank proves it is held, and a business has no details of its own.
   const read = useBankRecord(BANK_ACCOUNT_DETAILS_LIST, { profile: profiles.active });
   return (
     <Panel title={t('detailsTitle')} lead={t('detailsLead')} framed={framed}>
@@ -108,16 +101,11 @@ export function AccountDetailsPanel({ framed = false }: { framed?: boolean }) {
   );
 }
 
-/**
- * Receiving from abroad (J-bank-05 #5): pick one currency the account holds and see its details, or the bank's own reason
- * there are none. The rows are the bank's answer for the profile in view; nothing is listed that it did not send.
- */
 export function AccountDetailsByCurrency() {
   const { t } = accountDetailsCopy.useCopy();
   const { profiles } = useSession();
   const read = useBankRecord(BANK_ACCOUNT_DETAILS_LIST, { profile: profiles.active });
   const [currency, setCurrency] = useState('');
-  // Another profile has its own rows: the choice starts again.
   const [profileSeen, setProfileSeen] = useState(profiles.active);
   if (profiles.active !== profileSeen) {
     setProfileSeen(profiles.active);

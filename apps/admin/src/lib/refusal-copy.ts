@@ -1,11 +1,3 @@
-/**
- * Plain-English answers for the typed refusals the desks can receive. A founder at 3am should read what happened
- * and what to do next, never a status number or a raw service sentence.
- *
- * `changed` says whether anything may have changed: 'no' for a definite refusal before any effect, 'unknown' when
- * the outcome could not be established. A desk must never call an 'unknown' a failure or a success.
- */
-
 export interface RefusalView {
   readonly title: string;
   readonly body: string;
@@ -22,8 +14,6 @@ interface Entry {
 }
 
 const BY_CODE: Readonly<Record<string, Entry>> = {
-  // svc-token governance founder doors (J-more-catalogue-10). Each is checked before the approval is spent, except a
-  // founder approving a role for their own account, which only the approval names.
   'token.settings_invalid': {
     title: 'Those settings are outside what governance stores',
     body: 'The voting delay is 0 to one year and the voting period more than 0 and at most one year. Nothing was changed.',
@@ -44,8 +34,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The account is no longer at the role revision this request was built on. Nothing was changed.',
     next: 'Read the roles again and decide again.',
   },
-  // Same-person step-ups (a governance role change, J-more-catalogue-10 #6): the owning service refuses a run without
-  // the running person's fresh step-up for exactly that change.
   'identity.step_up_required': {
     title: 'Your fresh authenticator code is needed to run this',
     body: 'This change runs only with a fresh step-up by the person who runs it, for exactly this change. Nothing was changed.',
@@ -66,7 +54,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'Identity paused codes for your account for a while. Nothing was changed.',
     next: 'Wait a few minutes, then run it again with a fresh code.',
   },
-  // svc-token launch founder doors (J-more-catalogue-14). Every one is refused before the approval is spent.
   'launch.issuer_not_onboarded': {
     title: 'This issuer is not onboarded',
     body: 'svc-token announces, snapshots or opens a launch only for an onboarded issuer. The launch status did not change.',
@@ -172,7 +159,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The ledger refused: the customer does not have that much available. Nothing was moved.',
     next: 'Read the customer’s balance and ask for less.',
   },
-  // Operator reversals of a posted ledger transaction (svc-ops `ledgerReversals`, OPS-ledger-desk-02, J-ops-console-05 #1-#3).
   'ops.reversal_storage_unconfigured': {
     title: 'Reversals have no storage',
     body: 'svc-ops has no database configured for ledger reversals, so none can be asked for or read. Nothing was changed.',
@@ -1758,7 +1744,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The request carried an old session marker, so it was refused.',
     next: 'Reload the page and try again. Nothing was changed.',
   },
-  // svc-edge's own refusal: identity did not confirm who is calling in time (asked twice), so nothing was forwarded.
   'edge.authority_unavailable': {
     title: 'Your access could not be confirmed in time',
     body: 'The gateway could not reach identity to check your session, so this step was not sent to the service.',
@@ -1777,10 +1762,6 @@ export function isKnownCode(code: string | null | undefined): code is string {
   return typeof code === 'string' && Object.hasOwn(BY_CODE, code);
 }
 
-/**
- * `uncertain` defaults to "the service failed (5xx)". A known code is always a definite answer, whatever the status.
- * Pass `true` for a timeout or a dropped connection on a write.
- */
 export function explainRefusal(code: string | null, status: number, uncertain = status >= 500): RefusalView {
   const entry = isKnownCode(code) ? BY_CODE[code] : undefined;
   if (entry) return { title: entry.title, body: entry.body, next: entry.next, code, changed: entry.changed ?? 'no' };
@@ -1821,18 +1802,10 @@ export function explainRefusal(code: string | null, status: number, uncertain = 
   };
 }
 
-/**
- * Edge and ledger wrap identity's failure into a sentence that carries the typed code in square brackets
- * (`identity refused consumeForEdge (412) ... [action_approval.not_approved]`). Pull it out so the desk can
- * explain it. A bracketed code is identity's own and wins over the wrapper's: svc-ops sends
- * `action_approval.identity_unwired — identity refused consume (412) ... [action_approval.not_approved]` for any refusal, and
- * the founder must read "not approved yet", not "not connected". Otherwise the first known `action_approval.*` code, or null.
- */
 export function codeInText(text: string | null | undefined): string | null {
   if (!text) return null;
   for (const match of text.matchAll(/\[(action_approval\.[a-z_]+)\]/g)) if (isKnownCode(match[1])) return match[1];
   for (const match of text.matchAll(/\b(action_approval\.[a-z_]+)\b/g)) if (isKnownCode(match[1])) return match[1];
-  // svc-pay's deposit address freezes put their code first: `deposit_freeze.not_frozen: …`.
   const freeze = /^(deposit_freeze\.[a-z_]+):/.exec(text)?.[1];
   if (freeze && isKnownCode(freeze)) return freeze;
   return null;

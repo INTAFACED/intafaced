@@ -27,7 +27,6 @@ import { readAdminJson } from '@/lib/admin-json';
 
 export const dynamic = 'force-dynamic';
 
-/** Each area's controls, read through the records of the service that owns that area. */
 const READS = {
   identity: { getState: IDENTITY_ACCOUNT_CONTROLS_GET_STATE, history: IDENTITY_ACCOUNT_CONTROLS_HISTORY },
   trading: { getState: TRADE_ACCOUNT_CONTROLS_GET_STATE, history: TRADE_ACCOUNT_CONTROLS_HISTORY },

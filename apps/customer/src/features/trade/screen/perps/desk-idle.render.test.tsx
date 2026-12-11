@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The new perp desk at rest: with nothing changing at the venue, the desk draws nothing again but its "as of"
-// lines. Every read answers the same content under a new `asOf`, as the venue does, through the real shared read.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,12 +7,10 @@ import PerpsScreen from '.';
 import { preloadDeskParts } from '../futures/DeskContracts';
 import { preloadPanelBodies } from './frame/PanelBody';
 
-// The panel parts that load when drawn are loaded first: these tests count what a drawn panel shows, not its loading.
 await Promise.all([preloadDeskParts(), preloadPanelBodies()]);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** How many times each part was drawn. */
 const drawn = { frame: 0, ticket: 0 };
 
 const STATUS: VenueUp = {
@@ -84,7 +80,6 @@ const ORDER = {
   reduceOnly: false,
 } as VenueOrder;
 
-/** What the venue holds, unchanged for the whole test; each read parses it anew, as a reply off the wire does. */
 const HELD: Record<string, unknown> = {
   markets: [perp('BTC-PERP'), perp('ETH-PERP')],
   gatedList: [
@@ -98,8 +93,6 @@ const HELD: Record<string, unknown> = {
   builderFeeApproval: '0',
 };
 
-// Each read answers what the venue holds with a new `asOf` and a new object; anything else the desk reads answers as not
-// offered, the same refusal under a new request id each time.
 const { venueApi, venue } = vi.hoisted(() => {
   const venue = { held: {} as Record<string, unknown>, asked: [] as string[], request: 0 };
   const venueApi = new Proxy(
@@ -233,7 +226,6 @@ describe('the perp desk at rest', () => {
     root = createRoot(host);
     const mounted = root;
     act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
-    // Everything read once and drawn.
     await pass(3_000);
     expect(host.querySelector('[data-testid="venue-ticket"], [data-testid="venue-balances"]')).not.toBeNull();
     const readsBefore = venue.asked.length;
@@ -242,11 +234,8 @@ describe('the perp desk at rest', () => {
 
     await pass(10_000);
 
-    // The venue was read all along: the desk is polling, not asleep.
     expect(venue.asked.length - readsBefore).toBeGreaterThan(20);
-    // Not one desk-wide redraw in ten seconds (on main, about five every two seconds).
     expect(drawn.frame - framesBefore).toBe(0);
-    // The gated list's "as of" line shows the newest read.
     const asOfAfter = host.querySelector('[data-testid="venue-gated-as-of"]')?.textContent;
     expect(asOfAfter).toBeTruthy();
     expect(asOfAfter).not.toBe(asOfBefore);
@@ -270,12 +259,10 @@ describe('the perp desk at rest', () => {
 
     await pass(10_000);
 
-    // The positions read answered a new price about five times; the list shows the newest.
     const markAfter = host.querySelector('[data-cell="mark"]')?.textContent;
     expect(markBefore).toBeTruthy();
     expect(markAfter).not.toBe(markBefore);
     expect(Number(markAfter?.replace(/,/g, ''))).toBe(mark);
-    // The desk itself is not drawn again for it (on main, once per new price).
     expect(drawn.frame - framesBefore).toBe(0);
   });
 
@@ -292,7 +279,6 @@ describe('the perp desk at rest', () => {
     act(() => bell!.click());
 
     expect(bell!.getAttribute('aria-expanded')).toBe('true');
-    // On main the whole desk is drawn again with it, the ticket included.
     expect(drawn.ticket - ticketsBefore).toBe(0);
     expect(drawn.frame - framesBefore).toBe(1);
   });
@@ -313,14 +299,12 @@ describe('dragging a border', () => {
     const framesBefore = drawn.frame;
 
     point('pointerdown', 2000);
-    // Ten moves, 30 px each, to the start: three grid steps at 100 px a step.
     for (let i = 1; i <= 10; i += 1) point('pointermove', 2000 - 30 * i);
     const framesWhileDragging = drawn.frame - framesBefore;
     const drawnWhileDragging = frame().style.gridTemplateColumns;
     point('pointerup', 1700);
 
     expect(drawnWhileDragging).toMatch(/^15fr .* 9fr$/);
-    // On main every move draws the whole frame.
     expect(framesWhileDragging).toBe(0);
     expect(drawn.frame - framesBefore).toBe(1);
     expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
@@ -345,7 +329,6 @@ describe('dragging a border', () => {
     point('pointercancel', 1700);
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
 
-    // The grid can't be found, so the move is drawn by a render; a cancel still goes back to where the drag began.
     point('pointerdown', 2000);
     frame().removeAttribute('data-split');
     point('pointermove', 1700);
@@ -362,7 +345,6 @@ describe('the desk on a phone', () => {
     const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
     const laptop = { width: window.innerWidth, height: window.innerHeight };
     page.setViewport({ width: 390, height: 844 });
-    // Put back what this test changes even when an assertion fails, so later tests in the file keep the laptop's width.
     try {
       const watched: Element[] = [];
       vi.stubGlobal(
@@ -384,14 +366,12 @@ describe('the desk on a phone', () => {
       const panels = host.querySelectorAll('.pd-panel').length;
       const waiting = () => host.querySelectorAll('.pd-later').length;
       const readsFirst = new Set(venue.asked).size;
-      // The ticket is drawn at once (the Long and Short keys fill it); every panel but it and the totals waits.
       expect(host.querySelector('[data-testid="venue-ticket"]')).not.toBeNull();
       expect(panels).toBeGreaterThan(4);
       expect(waiting()).toBeGreaterThanOrEqual(panels - 2);
       expect([...host.querySelectorAll('.pd-later')].every((place) => watched.includes(place))).toBe(true);
       console.info('phone first screen', { panels, waiting: waiting(), reads: readsFirst });
 
-      // The page's idle moments draw them one by one, with no scroll.
       const before = waiting();
       act(() => idle.shift()!());
       expect(waiting()).toBe(before - 1);

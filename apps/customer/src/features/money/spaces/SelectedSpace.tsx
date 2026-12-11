@@ -25,7 +25,6 @@ export function SelectedSpace({
   owner: string;
   reload: () => void;
   actions: (space: Space) => ReactNode;
-  /** The rest of the space's own page, under its goal: what flows into it and its statement. */
   below?: (space: Space, all: Space[]) => ReactNode;
 }) {
   const { Copy, t, languageFor, directionFor } = spaceCopy.useCopy();

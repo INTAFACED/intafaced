@@ -1,6 +1,5 @@
 import type { ReconciliationControlRunView, ReconciliationControlView } from './reconciliation';
 
-/** LOCAL TEST shapes as svc-ledger answers them. No figure here is a real balance. */
 export const CONTROL_ID = '0b4f6c2e-1111-4222-8333-444455556666';
 
 export function controlView(extra: Partial<ReconciliationControlView> = {}): ReconciliationControlView {

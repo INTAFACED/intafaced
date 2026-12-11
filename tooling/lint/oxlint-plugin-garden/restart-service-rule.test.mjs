@@ -1,7 +1,3 @@
-// garden/restart-through-helper on planted files: J-support-public-12's svc-support restart and J-support-public-08 #4's
-// svc-ops stop and start as main had them before their fixes (#8422, #8074: a blocking `tool(…)`) fire and name
-// `restartService`; the same code on restartService, stopService and startService passes, and so do the stack's other
-// tools and stack.mjs, the helpers' home. A direct awaited call and the blocking restartWith fire too: one way is left.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +11,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(restart-through-helper)';
 
-/** Each planted file's findings of this rule, as oxlint's unix lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-restart-'));
@@ -39,7 +34,6 @@ function findings(files) {
 const at = (name) => `apps/customer/tests/real-app/${name}`;
 const lines = (...l) => l.join('\n');
 
-// J-support-public-12 before #8422: svc-support restarted with a blocking tool call.
 const SUPPORT_12_BEFORE = lines(
   "import { api, tool } from './stack.mjs';",
   'function restartSupport(switches) {',
@@ -52,7 +46,6 @@ const SUPPORT_12_BEFORE = lines(
   '}',
   'export { api, restartSupport };',
 );
-// J-support-public-08 #4 before #8074: svc-ops stopped and started again, each a blocking tool call.
 const SUPPORT_08_BEFORE = lines(
   "import { test } from './journey.mjs';",
   "import { tool } from './stack.mjs';",

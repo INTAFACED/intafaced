@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's Scanner as the one place a person screens markets (intafaced issue 13043): the screener's spot markets beside
-// the venue's perpetuals, over one watchlist, with the columns and the change column's timeframe picked, the same rows as
-// a table and as charts, exported as a file of the rows, and all of it saved with the screen and kept with the layout.
-// Every figure here is TEST.
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -18,19 +14,15 @@ const state = vi.hoisted(() => ({
   went: [] as string[],
   reads: [] as string[],
   spotReads: 0,
-  // Whose book the spot markets are on: our own (the venue door off) or the venue's.
   source: 'own' as 'own' | 'venue',
 }));
 vi.mock('../../../../app/location', async (original) => ({
   ...(await original<typeof import('../../../../app/location')>()),
   navigate: (to: string) => state.went.push(to),
 }));
-// One session for every render, as the app's is: the candle read keys on it.
 const session = vi.hoisted(() => ({
   userId: 'user-1',
   api: {
-    // TEST candles: an hour bar two hours back closing at 100 for BTC/USDT, none for ETH/USDT; on our own book's candle
-    // route, and as the venue's chart candles (`interval`, `symbol` in the query) when the markets are the venue's.
     rest: async (path: string, _schema: unknown, options?: { query?: Record<string, unknown> }) => {
       const symbol = String(options?.query?.symbol ?? '');
       state.reads.push(path === '/venue/chart-candles' ? `${path}?symbol=${symbol}&interval=${String(options?.query?.interval)}` : path);
@@ -117,18 +109,14 @@ vi.mock('../../../../data', async (original) => ({
   }),
   useSparklines: (symbols: readonly string[]) => ({
     status: 'ready',
-    // Our own book's sparklines: none for a venue market.
     data: Object.fromEntries(symbols.filter((s) => state.source === 'own' && s !== 'ETH/USDT').map((s) => [s, ['1', '2', '3']])),
   }),
-  // The venue's own day of hourly closes: only the venue's markets have one (none for ETH/USDT, as its sparkline).
   useVenueDays: (symbols: readonly string[]) => ({
     status: 'ready',
     data: Object.fromEntries(
       symbols.filter((s) => state.source === 'venue' && s !== 'ETH/USDT').map((s) => [s, { closes: ['4', '5', '6'], high: '6', low: '4' }]),
     ),
   }),
-  // The one market catalogue, here our own book's spot markets (the venue door off); counted, so a perpetual scan is
-  // shown to read none of it.
   useMarketCatalogue: () => {
     state.spotReads += 1;
     return {
@@ -192,7 +180,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-/** Lets the candle reads the scan started answer: each is a resolved promise, so a few turns of the queue are enough. */
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
@@ -238,7 +225,6 @@ const box = (name: string) => {
 };
 const toggle = (name: string) => act(() => box(name).click());
 
-/** Applies the filter form: spot markets, and what else is given. */
 async function screenSpot(fields: Record<string, string> = {}, over = 'all') {
   await press('Add filter');
   pickOption('Market kind', 'spot');

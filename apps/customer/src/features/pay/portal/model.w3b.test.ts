@@ -20,7 +20,6 @@ import {
 import { paymentSteps, readSort, refundable, sortRows, successRate } from './payments/model';
 import { paymentEventSchema, type Approval, type PaymentEvent, type Payment, type Settlement } from './schemas';
 
-// TEST DATA only.
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const pay = (patch: Partial<Payment> = {}): Payment => ({
   id: 'aa000001-0000-4000-8000-000000000001',
@@ -118,7 +117,6 @@ describe('payment list helpers', () => {
         { status: 'failed', count: 3 },
       ]),
     ).toEqual({ total: 12, succeeded: 9, failed: 3, pct: 75 });
-    // Payments still in progress have not finished, so they count for neither side.
     expect(
       successRate([
         { status: 'created', count: 40 },
@@ -208,14 +206,12 @@ describe('settlements and payouts', () => {
     expect(payoutState(stl(), apr())).toBe('awaiting_approval');
     expect(payoutState(stl(), apr({ status: 'approved' }))).toBe('approved');
     expect(payoutState(stl(), apr({ status: 'rejected' }))).toBe('rejected');
-    // A request that no longer counts puts the payout back to "ready", never to "approved".
     expect(payoutState(stl(), apr({ status: 'voided' }))).toBe('ready');
     expect(payoutState(stl(), apr({ status: 'expired' }))).toBe('ready');
   });
   it('never calls a payout "ready" when its approvals could not be read', () => {
     expect(payoutState(stl(), null, false)).toBe('unknown');
     expect(payoutState(stl(), apr(), false)).toBe('unknown');
-    // A settled or failed payout does not depend on approvals.
     expect(payoutState(stl({ status: 'paid_out' }), null, false)).toBe('paid_out');
     expect(payoutState(stl({ status: 'failed' }), null, false)).toBe('failed');
     expect(payoutState(stl({ status: 'pending' }), null, false)).toBe('not_ready');
@@ -240,7 +236,6 @@ describe('approvals', () => {
     expect(decisionBlock(p, 'checker', 'developer', NOW)).toBe('role');
     expect(decisionBlock(apr({ expiresAt: '2026-10-15T11:59:59.000Z' }), 'checker', 'finance', NOW)).toBe('expired');
     expect(decisionBlock(apr({ status: 'approved' }), 'checker', 'finance', NOW)).toBe('status');
-    // Not knowing the role or the user does not invent a block: the service decides.
     expect(decisionBlock(p, null, null, NOW)).toBeNull();
   });
   it('treats a request a teammate already approved as waiting on INTAFACED, not as undecided', () => {
@@ -249,13 +244,12 @@ describe('approvals', () => {
     expect(isCheckedPending(apr())).toBe(false);
     expect(isCheckedPending(apr({ status: 'approved', checkerUserId: 'teammate' }))).toBe(false);
     expect(decisionBlock(checked, 'someone-else', 'finance', NOW)).toBe('checked');
-    // Even the person who approved it, or the one who asked, is told the same thing: nothing is left to decide.
     expect(decisionBlock(checked, 'teammate', 'owner', NOW)).toBe('checked');
     expect(decisionBlock(checked, 'maker', 'owner', NOW)).toBe('checked');
   });
   it('says whether a decision the service answered actually took effect', () => {
     expect(decisionLanded('approve', 'approved')).toBe(true);
-    expect(decisionLanded('approve', 'pending')).toBe(true); // waits for INTAFACED's sign-off
+    expect(decisionLanded('approve', 'pending')).toBe(true);
     expect(decisionLanded('approve', 'consumed')).toBe(true);
     expect(decisionLanded('approve', 'voided')).toBe(false);
     expect(decisionLanded('approve', 'expired')).toBe(false);

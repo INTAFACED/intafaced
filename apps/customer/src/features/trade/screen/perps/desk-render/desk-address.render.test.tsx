@@ -21,14 +21,11 @@ describe('the perp desk and its addresses', () => {
     history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     act(() => root!.render(perps()));
     expect(host.querySelector('[data-state="refused"]')?.textContent).toContain('Perpetuals trade on your own venue account');
-    // Back to the address they are on.
     expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
     history.replaceState(null, '', '/');
-    // No house desk: neither the venue ticket nor the old own-book desk.
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
   });
 
-  // The market chosen in Markets is the page's address, so a reload reopens it.
   it('keeps the market chosen in Markets in the address, and a reload reopens it', () => {
     history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
     const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
@@ -40,7 +37,6 @@ describe('the perp desk and its addresses', () => {
     expect(ticketMarket()).toBe('BTC-PERP');
     expect(host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value).toBe('BTC-PERP');
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
-    // A reload: the desk drawn afresh from the address.
     act(() => root!.unmount());
     setRoot(null);
     render(atAddress());
@@ -63,7 +59,6 @@ describe('the perp desk and its addresses', () => {
     expect(mockState.reads.filter((key) => key.startsWith('venue-candles:BTC-PERP:15m'))).toEqual([]);
   });
 
-  // Back to the bare address is the default market, as a reload of that address draws it.
   it('Back to the bare /trade/perps address moves the chart and ticket back to the default market', () => {
     history.replaceState(null, '', '/trade/perps');
     const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
@@ -76,12 +71,10 @@ describe('the perp desk and its addresses', () => {
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=ETH-PERP');
     act(() => root!.render(atAddress()));
     expect(ticketMarket()).toBe('ETH-PERP');
-    // Back: the router draws the same desk at the earlier, bare address.
     history.replaceState(null, '', '/trade/perps');
     act(() => root!.render(atAddress()));
     expect(ticketMarket()).toBe('BTC-PERP');
     expect(chartMarket()).toBe('BTC-PERP');
-    // A reload of that address draws the same market.
     act(() => root!.unmount());
     setRoot(null);
     render(atAddress());
@@ -89,7 +82,6 @@ describe('the perp desk and its addresses', () => {
     expect(chartMarket()).toBe('BTC-PERP');
   });
 
-  // The market on screen gone from the venue's list is said, never swapped silently for another.
   it('a market the venue stops listing is named, the desk shows another, the address is put right and what was typed for it goes (#12925)', () => {
     history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
     mockState.positions = [
@@ -113,7 +105,6 @@ describe('the perp desk and its addresses', () => {
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
     expect(box('perps-ticket-size').value).toBe('');
     expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')?.textContent).toBe('Your ETH-PERP position');
-    // The router draws the address the desk put right: the notice stays until a market is picked.
     act(() => root!.render(atAddress()));
     expect(notice()?.textContent).toContain('ETH-PERP isn’t listed now.');
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="SOL-PERP "]')!.click());
@@ -131,10 +122,6 @@ describe('the perp desk and its addresses', () => {
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
   });
 
-  // The beta walk: Markets, its cards, the top search and a chart's Trade this market all link to
-  // `/trade/futures/<the venue's symbol>`, and the router writes that symbol in capitals; the desk opened on BTC-PERP for
-  // every market whose venue symbol has a small letter. Each kind Markets lists: a crypto perpetual, one whose coin keeps
-  // a small letter (kPEPE), a stock and a commodity a HIP-3 deployer lists (`xyz:`).
   it.each(['ETH-PERP', 'kPEPE-PERP', 'xyz:TSLA-PERP', 'xyz:GOLD-PERP'])(
     'a link to %s opens the desk, its chart and its ticket on that market, never another (#13503)',
     (symbol) => {
@@ -143,7 +130,6 @@ describe('the perp desk and its addresses', () => {
         ...mockState.markets,
         ...['kPEPE-PERP', 'xyz:TSLA-PERP', 'xyz:GOLD-PERP'].map((s) => ({ ...like, symbol: s, baseAsset: s.split('-')[0]! })),
       ];
-      // The address the router opens for the link Markets draws (`entryTarget`), as `resolveAlias` writes it.
       const link = `/trade/futures/${encodeURIComponent(symbol)}`;
       const room = findRoom(link)!;
       const opened = resolveAlias(room, link)!;
@@ -156,7 +142,6 @@ describe('the perp desk and its addresses', () => {
       expect(ticketMarket).toBe(symbol);
       expect(chartMarket).toBe(symbol);
       expect(host.querySelector('[data-testid="venue-market-unlisted"]')).toBeNull();
-      // The address names it as the venue does, so a reload, a shared link and Back open it too.
       expect(new URLSearchParams(location.search).get('symbol')).toBe(symbol);
       act(() => root!.unmount());
       setRoot(null);
@@ -175,7 +160,6 @@ describe('the perp desk and its addresses', () => {
     );
   });
 
-  // Past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
   it('a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)', () => {
     mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
     render(perps());

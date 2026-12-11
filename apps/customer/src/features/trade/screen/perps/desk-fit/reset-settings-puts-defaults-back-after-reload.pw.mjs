@@ -4,20 +4,12 @@ import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-/**
- * Issue 13832: several settings changed (accessible colours, privacy mode, both sounds, the perpetuals' time in force, the
- * chart's grid lines) are kept across a reload; Reset settings, cancelled, changes none of them; confirmed, puts every one
- * back to its default, and a reload finds them so. The account's desk settings and view records are answered in memory,
- * so what the desk wrote is what it reads after the reload. Before, the settings had a Reset per page and none for all.
- */
 async function resetSettings(page, width, height) {
   const phone = width < 720;
   await openDesk(page, width, height, async () => {
     await routeDeskSettings(page);
     await routeDeskSettings(page, 'ui.view');
   });
-  // What the desk last wrote to the account's view record: a reload reads it back, and the desk writes it half a second
-  // after the last change, so each reload waits for it.
   let view = null;
   page.on('request', (request) => {
     if (!/\/preferences\.set(\?|$)/.test(request.url())) return;
@@ -29,7 +21,6 @@ async function resetSettings(page, width, height) {
       .poll(() => [
         view?.accessibleColours ?? false,
         view?.hideBalances ?? false,
-        // Loading's sound starts on (the redesign's default), so this test turns it off.
         view?.sounds?.loading ?? true,
         view?.sounds?.trading ?? false,
       ])
@@ -60,7 +51,6 @@ async function resetSettings(page, width, height) {
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await openSettings();
   };
-  /** Every changed setting as the settings pages show it: `changed` true, as this test set them; false, at its default. */
   const expectAll = async (changed, gridDefault) => {
     await tab('display').click();
     await expect(accessible).toHaveAttribute('aria-checked', String(changed));
@@ -78,7 +68,6 @@ async function resetSettings(page, width, height) {
     await expect(grid).toHaveAttribute('aria-checked', String(changed ? !gridDefault : gridDefault));
   };
 
-  // Several settings changed: Display's colours, privacy and sounds, an order default, a chart setting.
   await openSettings();
   await expect(accessible).toHaveAttribute('aria-checked', 'false');
   await accessible.click();
@@ -97,11 +86,9 @@ async function resetSettings(page, width, height) {
   await grid.click();
   await expectAll(true, gridDefault);
 
-  // Kept across a reload, so a reset has something to put back.
   await reload(true);
   await expectAll(true, gridDefault);
 
-  // Reset settings, cancelled: back on the page it was opened from, nothing changed, still so after a reload.
   await tab('reset').click();
   const reset = page.getByTestId('perps-settings-reset');
   await expect(reset).toBeVisible();
@@ -115,7 +102,6 @@ async function resetSettings(page, width, height) {
   await reload(true);
   await expectAll(true, gridDefault);
 
-  // Reset settings, confirmed: every one at its default, the dialog back on the page it was opened from.
   await tab('reset').click();
   await page.getByTestId('perps-settings-reset-confirm').click();
   await expect(reset).toHaveCount(0);
@@ -124,7 +110,6 @@ async function resetSettings(page, width, height) {
   await expectAll(false, gridDefault);
   await shot('reset-settings-done');
 
-  // Kept: after a reload every one is still at its default.
   await reload(false);
   await expectAll(false, gridDefault);
 }

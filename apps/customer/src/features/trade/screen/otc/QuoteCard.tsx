@@ -38,7 +38,6 @@ const LIFE_LOOK: Record<Chip, { tone: Tone; icon: typeof CircleCheck }> = {
   'time-up': { tone: 'warn', icon: Hourglass },
 };
 
-/** The lifecycle as a shape and a word, the same chip in the table and on the card. */
 export function LifecycleChip({ lifecycle }: { lifecycle: Chip }) {
   const { t } = otcCopy.useCopy();
   const { tone, icon: Icon } = LIFE_LOOK[lifecycle];
@@ -69,15 +68,11 @@ interface Props {
   quote: RfqQuote;
   readAt: number;
   now: number;
-  /** The providers this quote asked, or the room's current pick when the room did not see it asked (a reload or a link). */
   providers: string[];
-  /** Re-read the quote from the service (and release a device note if that proves the outcome). */
   onCheck: (id: string) => Promise<void>;
-  /** Show a quote a write just returned; `select` opens it in place of this one (a re-price). */
   onQuote: (quote: RfqQuote, options?: { select?: boolean; asked?: string[] }) => void;
 }
 
-/** One quote in full: the returned numbers, the all-in cost, the live countdown, and what may be done to it now. */
 export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck, onQuote }: Props) {
   const { t } = otcCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -142,10 +137,6 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
       : []),
   ];
 
-  /**
-   * Re-price an expired quote: a new request for the same pair, side and size to the same providers (CB-otc-01): the
-   * maker that quoted in maker mode, else the providers it asked. The old quote stays expired.
-   */
   async function askAgain() {
     setMismatch(false);
     const asked = quote.counterparty === 'maker' ? [quote.counterpartyId] : providers;
@@ -165,7 +156,6 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
     });
     if (result.kind !== 'done') return;
     const q = result.data;
-    // Same check as a fresh request: a quote for anything other than what was asked is not shown.
     const matches =
       q.baseAsset === quote.baseAsset &&
       q.quoteAsset === quote.quoteAsset &&
@@ -186,7 +176,6 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
     });
     setConfirming(null);
     if (result.kind === 'done' && action !== 'settle' && sameQuote(id, result.data as RfqQuote)) onQuote(result.data as RfqQuote);
-    // Whatever the answer was, the service now holds the truth: read it back so the card never shows a guess.
     if (result.kind !== 'blocked') await onCheck(id);
   }
 

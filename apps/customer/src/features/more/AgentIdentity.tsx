@@ -14,12 +14,6 @@ import {
   AGENTS_OWN_ASSISTANT_ACCEPT,
 } from '@intafaced/contracts/agents-own-procedures';
 
-/**
- * The builder's drafting assistant (AG-builder-03; J-agents-03 #6), on /agents/new; the Identity page (AG-identity-01;
- * J-agents-03 #5) is agent-room/IdentityPage.tsx. Every answer is svc-agents' own; a refusal comes with its code.
- * Nothing here moves money.
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentBuilderCopy.useCopy>['t'];
 
@@ -34,11 +28,6 @@ function Answer({ failed, t }: { failed: Failed; t: Words }) {
   );
 }
 
-/**
- * The builder's drafting assistant. While the owner has not chosen the model it shows the owner-decision notice and
- * drafts nothing; the rest of the builder works without it. A draft is shown with its tools, which passed the check a
- * save meets, and nothing is saved until the person accepts it.
- */
 export function AssistantPanel() {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -47,7 +36,6 @@ export function AssistantPanel() {
   const [proposal, setProposal] = useState<OwnAgentProposal | null>(null);
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  // One key per draft shown: accepting again after an answer that never arrived returns the agent the first accept made.
   const acceptKey = useRef('');
   const engine = state.resource.status === 'ready' ? state.resource.data.engine : undefined;
 

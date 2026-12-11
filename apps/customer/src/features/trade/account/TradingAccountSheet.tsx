@@ -22,23 +22,6 @@ import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import { localeTime } from '@intafaced/i18n/display';
 
-/**
- * The trading account, the desk's move-money sheet (J-derivatives-25): Deposit in the desk's Account panel opens it, and so
- * does the old address `/trade/account`, which opens the desk with it open (`?open=account`). Two named groups, each with its
- * own source and time. Trading is the person's own venue accounts, free and locked as each venue reports them; spending is
- * their partner bank account and card, as the partner reports them. Nothing is added into one INTAFACED balance, and
- * INTAFACED holds neither.
- *
- * A move from spending to trading is two legs, each sent once (#2): the partner's transfer from the main balance to the
- * person's own wallet (svc-bank `ownMoves.toWallet`, after a fresh second factor and the wallet's signature naming the
- * move), then the wallet's own signed deposit to the venue's deposit address, which svc-bank records against the move.
- * Sending the same move again sends nothing and shows the first result. A move above what the partner reports free is
- * refused by the bank with its figure, and nothing is sent (#3). A move back out to spending is the venue's withdrawal to
- * the wallet, then the wallet's send to the partner account (`MoveOut`, #10 #11). A move between spot and perps is the
- * account mode's own (`AccountMode`). The ledger posts nothing for any of it. The desk around the sheet holds the wallet
- * bar and the wallet itself, so the sheet draws neither.
- */
-
 const READ_EVERY_MS = 3_000;
 
 type T = ReturnType<typeof tradingAccountCopy.useCopy>['t'];
@@ -69,11 +52,9 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   );
 }
 
-/** One connected venue, as its status names it. */
 interface Venue {
   readonly id: string | undefined;
   readonly name: string;
-  /** The chain it pays a withdrawal on, as it declares it; null when it declares none. */
   readonly withdrawalChainId: number | null;
 }
 
@@ -95,7 +76,6 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   const spaces = useSpendingSpaces(revision);
   const partner = (spaces.data ?? []).find((s) => s.heldAt)?.heldAt?.label ?? null;
   const primarySummary = useAccountSummary(owner, primary, revision);
-  // A margin call's one action (J-derivatives-26 #2): the person's own move, opened at its amount; nothing moves until they sign.
   const openMoveIn = () => {
     const amount = document.getElementById(MOVE_AMOUNT_ID);
     amount?.scrollIntoView({ block: 'center' });
@@ -115,7 +95,6 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
               onMoveIn={openMoveIn}
             />
           ))}
-          {/* The trading account's statement, from the venue's own records: its liquidations and fees too (J-derivatives-26 #7). */}
           <TradingStatement status={status} owner={owner} />
         </section>
         <SpendingGroup revision={revision} spaces={spaces} />
@@ -204,12 +183,6 @@ function VenueAccount({
   );
 }
 
-/**
- * The venue account's cross margin as the venue judges it (J-derivatives-26 #1 #2): its equity, maintenance requirement,
- * margin ratio and liquidation level, exact decimals as the venue reports them, with their time. While the venue calls
- * for margin, one alert names the trading account, with one action: the person's own move into it. Nothing moves from
- * spending unless they sign that move.
- */
 function CrossMargin({
   owner,
   summary,
@@ -253,16 +226,11 @@ function CrossMargin({
       <p className="lt-hint" data-line="cross-rule">
         {cross.rule}
       </p>
-      {/* The cross positions, under this one margin ratio and liquidation level (J-derivatives-25 #8). */}
       <CrossPositions owner={owner} venue={venue} asset={s.asset} revision={revision} />
     </div>
   );
 }
 
-/**
- * The account's free margin, beside its cross figures, as the venue reports it with its time (J-derivatives-25 #9): shown
- * with or without a cross position open, so a close that realises a profit shows what it freed.
- */
 function FreeMargin({ summary, venue }: { summary: ReturnType<typeof useAccountSummary>; venue: Venue }) {
   const { t } = tradingAccountCopy.useCopy();
   const s = summary.data?.value ?? null;
@@ -274,7 +242,6 @@ function FreeMargin({ summary, venue }: { summary: ReturnType<typeof useAccountS
   );
 }
 
-/** The venue account's margin summary as the venue reports it, read for the account's cross figures and its move out. */
 function useAccountSummary(owner: string, venue: Venue, revision: number) {
   const api = useVenueApi();
   return usePolled(
@@ -293,7 +260,6 @@ function CrossLine({ name, label, value, raw }: { name: string; label: string; v
   );
 }
 
-/** Every liquidation the venue reports on the account, each part with its size, price, fee and the venue's id (#3). */
 function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue; revision: number }) {
   const { t } = tradingAccountCopy.useCopy();
   const api = useVenueApi();
@@ -333,7 +299,6 @@ function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue;
   );
 }
 
-/** The person's bank spaces, each with where the partner holds it: read once for the room, by the spending group and the move. */
 function useSpendingSpaces(revision: number) {
   const { api, userId } = useSession();
   return usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `spending:${userId}:${revision}`, READ_EVERY_MS);
