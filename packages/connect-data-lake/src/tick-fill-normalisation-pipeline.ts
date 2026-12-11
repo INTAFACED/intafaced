@@ -1,9 +1,3 @@
-/**
- * Tick/fill normalisation pipeline — fabric wire → connect.data-lake CaptureLog (§27:762).
- *
- * Decimal strings on the wire via ledger-client formatting. Unconnected venues
- * stay absent — never synthetic quiet ticks or fills.
- */
 import { formatAmount } from '@intafaced/ledger-client';
 import { CaptureLog, type CaptureRecord, type FillObservation, type TickObservation, type VenueConnection } from './capture.js';
 import { absentReasonFromCaptureLakeHole, type CaptureLakeHoleRecord } from './capture-lake-consumer.js';
@@ -34,7 +28,6 @@ export type CaptureLakeTickFillWireRecord = CaptureLakeTickWireRecord | CaptureL
 export interface IngestTickFillOptions {
   readonly marketId?: string;
   readonly connection?: VenueConnection;
-  /** Absent hole rows default to `tick` when the fabric hole is kind-agnostic. */
   readonly absentKind?: 'tick' | 'fill';
 }
 

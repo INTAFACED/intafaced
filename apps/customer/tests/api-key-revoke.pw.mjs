@@ -1,8 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-// Ordinary App authentication and mounted HTTP shapes; all responses are
-// isolated browser fixtures. This suite does not certify live SQL authority.
 const baseURL = process.env.API_KEY_REVOKE_BASE_URL;
 const evidence = process.env.API_KEY_REVOKE_EVIDENCE;
 if (!baseURL || !evidence) throw new Error('Use the explicit verified-stage environment from the revoke config.');
@@ -157,8 +155,6 @@ async function close(page, escape = false) {
   else await dialog(page).locator('header').getByRole('button').click();
   await expect(dialog(page)).toHaveCount(0);
 }
-// Explicit retained-callback probes supplement actual pointer controls. They
-// call the actual mounted handler and do not replace auth, context or locks.
 async function capture(locator, name, event = 'onClick') {
   await locator.evaluate(
     (node, { name, event }) => {
@@ -826,7 +822,6 @@ test('four-key320/1440 Close and Escape arrive at visible current outcomes; deli
         await login(page, '/uc/safe?revoke=owner%2Bkey#original');
         await read(page);
         await expect(rows(page)).toHaveCount(4);
-        // Pre-effect cancellation keeps normal source focus and writes nothing.
         await review(page);
         await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
         await expect(dialog(page)).toHaveCount(0);
@@ -840,7 +835,6 @@ test('four-key320/1440 Close and Escape arrive at visible current outcomes; deli
         await capture(dialog(page).locator('header').getByRole('button'), 'retiredDoneClose');
         await close(page, channel === 'escape');
         const heading = known(page).locator('[data-testid="api-key-revoke__outcome-heading"]');
-        // No test scroll/focus call supplies this arrival proof.
         await expect(heading).toBeFocused();
         const measure = async (locator) =>
           locator.evaluate((node) => {
@@ -873,7 +867,6 @@ test('four-key320/1440 Close and Escape arrive at visible current outcomes; deli
         expect(await raw(page)).toBeNull();
         await page.screenshot({ path: `${evidence}/arrival-${width}-${channel}.png` });
         state.geometry = { known: resultGeometry };
-        // Only this actual explicit Refresh admits the new receipt/review.
         state.list = async () => ({ status: 200, data: records.map((value) => ({ ...value, revoked: value.id === keyA })) });
         await read(page, keyB);
         expect(state.keyReads).toHaveLength(2);

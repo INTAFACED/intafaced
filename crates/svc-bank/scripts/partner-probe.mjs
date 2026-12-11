@@ -1,18 +1,3 @@
-// Slice `partner` with the TEST partner ON, through the TypeScript svc-bank: one scripted story of calls, each sent to
-// the router and the doors as `index.ts` mounts them (tRPC through Fastify, the usage payment, the loopback record
-// doors and the TEST age door), and every answer kept. `tests/partner_probe.rs` sends the same requests to the Rust
-// door, in the same order, and holds each answer byte for byte. The wire replay holds the slice with the TEST partner
-// off; this holds it on.
-//
-// The clock is pinned and moves one second a step, so both sides stamp the same times. The TEST book's boot id is
-// random in each process, so it is written `<boot>` on both sides. The posting freeze and the operator's partner stop
-// are set per step (`env`), the same on both sides: here a stand-in for the database's `partner_stops`,
-// `partner_refusal_counts` and `business_accounts` reads (`fakeSql`), there a real Postgres.
-//
-// Usage (the workspace packages built, as for `record-door.mjs`):
-//   TZ=UTC node --import tsx crates/svc-bank/scripts/partner-probe.mjs          writes the file
-//   TZ=UTC node --import tsx crates/svc-bank/scripts/partner-probe.mjs --check  fails when it is stale
-
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -35,7 +20,6 @@ const CHECK = process.argv.includes('--check');
 process.env.NODE_ENV = 'test';
 process.env.APP_ENV = 'test';
 
-// ── The clock: pinned, moved by the story ──────────────────────────────────────────────────────────────────────────
 export const START = Date.parse('2026-11-22T10:00:00.000Z');
 let clock = START;
 const RealDate = Date;
@@ -87,12 +71,8 @@ const BOB_BUSINESS = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const INVITE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const VENUE_OWNER = '0x1111111111111111111111111111111111111111';
 
-// ── What the database would answer, as the story sets it ─────────────────────────────────────────────────────────
-/** The world each step runs in: svc-ledger's freeze and the operator's stopped kinds. */
 const world = { posting: true, cause: null, stopped: [] };
-/** Each refusal the desk counted, `<refused_by>|<cause>|<kind>` → count. */
 const counted = {};
-/** The business accounts the story holds (`bank.business_accounts`), and their first administrator. */
 const BUSINESSES = [
   { id: ADA_BUSINESS, name: 'TEST Ada Ltd', asset_id: 'EUR', status: 'active', owner_user_id: ADA, admin: ADA },
   { id: BOB_BUSINESS, name: 'TEST Bob Ltd', asset_id: 'EUR', status: 'active', owner_user_id: BOB, admin: BOB },
@@ -142,13 +122,11 @@ function stub(name) {
   });
 }
 
-// ── The service, as `index.ts` builds it for this slice ──────────────────────────────────────────────────────────
 const partner = testPartner();
 const freeze = {
   read: async () => ({ postingEnabled: world.posting, cause: world.posting ? null : world.cause }),
   postingEnabled: async () => world.posting,
 };
-/** The TEST venue's deposit control as the cash leg pays into it: it fails while the story says so. */
 const venue = { fail: false, paid: [] };
 const payout = {
   async pay({ ref, venue: account, coin, amount }) {
@@ -249,7 +227,6 @@ await app.register(fastifyTRPCPlugin, {
 });
 await app.ready();
 
-// ── The story ──────────────────────────────────────────────────────────────────────────────────────────────────────
 function person(userId) {
   const raw = encodePrincipal({
     sub: userId,
@@ -447,7 +424,6 @@ for (const [name, req, env = {}] of STORY) {
   venue.fail = env.venueFails ?? false;
   const headers = req.as ? person(req.as) : {};
   if (req.service) Object.assign(headers, serviceAuthHeadersForBody(req.service, INTERNAL, req.body ?? ''));
-  // The content type is JSON's whenever there is a body, unless the step names its own (`null` for none).
   const type = req.type !== undefined ? req.type : req.body === undefined ? null : 'application/json';
   const sent = type === null ? headers : { ...headers, 'content-type': type };
   const res = await app.inject({
@@ -472,7 +448,6 @@ for (const [name, req, env = {}] of STORY) {
 }
 await app.close();
 
-// Written as Prettier formats it, so the repository's format check and `--check` agree.
 const prettier = createRequire(`${ROOT}package.json`)('prettier');
 const file = await prettier.format(
   `${JSON.stringify(

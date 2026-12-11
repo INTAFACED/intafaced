@@ -3,9 +3,6 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { amountString, billView, limitField } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `bills.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const BANK_BILLS_OPS_SUMMARY = defineProcedure({
@@ -45,10 +42,8 @@ export const BANK_BILLS_OPS_FAILED = defineProcedure({
   ],
 });
 
-/** One biller the bill directory answers with: ours when one is connected, else the partner's that holds the person's money. */
 export const billerView = z.object({ id: z.string(), name: z.string(), country: z.string(), category: z.string() });
 
-/** One recurring bill, each run of which is one bill payment. */
 export const recurringBillView = z.object({
   id: z.string(),
   billerId: z.string(),
@@ -63,7 +58,6 @@ export const recurringBillView = z.object({
   nextRunAt: z.string(),
 });
 
-/** The billers whose names hold the query; refuses `bank.bills_directory_unset` while no directory answers for the person. */
 export const BANK_BILLS_BILLERS_SEARCH = defineProcedure({
   ...base,
   name: 'bank.bills.billers.search',
@@ -79,7 +73,6 @@ export const BANK_BILLS_BILLERS_SEARCH = defineProcedure({
   ],
 });
 
-/** A bill paid on its dates from one of the person's spaces; refuses `bank.bills_psp_unset` while no one can pay it. */
 export const BANK_BILLS_RECURRING_CREATE = defineProcedure({
   ...base,
   name: 'bank.bills.recurring.create',
@@ -118,7 +111,6 @@ export const BANK_BILLS_RECURRING_CREATE = defineProcedure({
   ],
 });
 
-/** The person's own bill payments, newest first. */
 export const BANK_BILLS_LIST = defineProcedure({
   ...base,
   name: 'bank.bills.list',
@@ -140,7 +132,6 @@ export const BANK_BILLS_LIST = defineProcedure({
   ],
 });
 
-/** The person's recurring bills. */
 export const BANK_BILLS_RECURRING_LIST = defineProcedure({
   ...base,
   name: 'bank.bills.recurring.list',

@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { opsVenueEconomicsSchema } from './ops-venue-economics.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-ops `venueEconomics.*`, one record per call: svc-ops mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_VENUE_ECONOMICS = defineProcedure({

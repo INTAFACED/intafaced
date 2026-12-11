@@ -1,19 +1,8 @@
-/**
- * The account's chart templates (`charts.templates`, C-embed-feed-ops-03 / charts-desk-embed-feed-ops-017, J-charts-desk-07
- * #6): a named set of studies (the indicators with their inputs, colours and panes), the chart's style and the drawings on
- * the chart it was saved on, applied to any other symbol or workbench. A drawing is anchored to one market's prices and
- * times, so a template keeps its drawings with that market: they are placed where the template is applied on that market,
- * and kept, not placed, on any other.
- *
- * Kept through the identity preferences door (compare-and-set on `version`) so templates follow the person to every
- * device; C-workspace-02 owns the door. A view record only: a template never places an order or changes a balance.
- */
 import { z } from 'zod';
 import { marketSymbolSchema } from './market-symbol.js';
 
 export const CHART_TEMPLATES_NAMESPACE = 'charts.templates' as const;
 
-/** Fixed guards against a runaway write. Not owner limits: a name over 40 characters is refused, as the spec says. */
 export const CHART_TEMPLATES_HARD_MAX = 50;
 export const CHART_TEMPLATE_STUDIES_MAX = 25;
 export const CHART_TEMPLATE_NAME_MAX = 40;
@@ -24,7 +13,6 @@ const id = z.string().regex(/^[a-z0-9][a-z0-9:-]{0,63}$/, 'id');
 const token = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/, 'token');
 const interval = z.string().regex(/^[0-9]{1,2}[mhdw]$/, 'interval');
 
-/** One study as the chart keeps it: its kind, the inputs as typed, its colour and the intervals it is hidden on. */
 export const templateStudySchema = z
   .object({
     id,
@@ -47,7 +35,6 @@ export const templatePanesSchema = z
 const decimal = z.string().regex(/^-?\d{1,20}(\.\d{1,18})?$/, 'decimal');
 const symbol = marketSymbolSchema;
 
-/** One drawing as the chart keeps it: by bar time (epoch seconds) and decimal price, never by pixel. */
 export const templateDrawingSchema = z
   .object({
     id: z.string().regex(/^[A-Za-z0-9:_-]{1,64}$/, 'id'),
@@ -67,7 +54,6 @@ export const templateDrawingSchema = z
   })
   .strict();
 
-/** The drawings on the chart a template was saved on, with the market they belong to. */
 export const templateDrawingsSchema = z
   .object({ symbol, items: z.array(templateDrawingSchema).max(CHART_TEMPLATE_DRAWINGS_MAX) })
   .strict()
@@ -80,10 +66,8 @@ export const chartTemplateSchema = z
     studies: z.array(templateStudySchema).max(CHART_TEMPLATE_STUDIES_MAX),
     panes: templatePanesSchema.optional(),
     legendAlways: z.boolean(),
-    /** The chart style and colour scheme it was saved with. */
     style: token,
     scheme: token,
-    /** Absent on a template saved before drawings were kept, or from a chart with none. */
     drawings: templateDrawingsSchema.optional(),
     savedAt: z.string().datetime({ offset: true }),
   })
@@ -108,12 +92,10 @@ export type ChartTemplatesPreference = z.infer<typeof chartTemplatesPreferenceSc
 
 export const EMPTY_CHART_TEMPLATES: ChartTemplatesValue = { templates: [] };
 
-/** The client request id of a write: a business key per (person, version read, value written), never random. */
 export function chartTemplatesRequestId(userId: string, ifVersion: number, value: unknown): string {
   return `${CHART_TEMPLATES_NAMESPACE}:${userId.toLowerCase()}:${ifVersion}:${digest(JSON.stringify(value))}`;
 }
 
-/** A short, stable digest (FNV-1a, 64 bits). */
 function digest(text: string): string {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < text.length; index += 1) {

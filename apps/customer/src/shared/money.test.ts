@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decimalSchema, parseAmount, signedDecimalSchema } from './money';
 
-/** What parseAmount itself says of a string: its value, or null when it refuses. */
 const parsed = (value: string): bigint | null => {
   try {
     return parseAmount(value);

@@ -3,12 +3,8 @@ import { assetIdSchema } from './asset-id.js';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { actionOutput, sessionOutput } from './agents-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `session.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
-/** Selects one of the caller's own sessions for their history; someone else's session is not found. */
 export const AGENTS_SESSION_SELECT = defineProcedure({
   ...base,
   name: 'agents.session.select',
@@ -24,10 +20,6 @@ export const AGENTS_SESSION_SELECT = defineProcedure({
   ],
 });
 
-/**
- * The session the caller last selected in their history, kept by the service so the choice survives a reload and
- * another device. Null when they have selected none.
- */
 export const AGENTS_SESSION_SELECTED = defineProcedure({
   ...base,
   name: 'agents.session.selected',
@@ -55,10 +47,6 @@ export const AGENTS_SESSION_LOG = defineProcedure({
   ],
 });
 
-/**
- * One of the caller's own sessions: its state and every usage window with what it was charged. Open windows have
- * no amount yet; a sealed window with no ledger transaction is unpaid and is retried on its charge key.
- */
 export const AGENTS_SESSION_DETAIL = defineProcedure({
   ...base,
   name: 'agents.session.detail',
@@ -77,18 +65,10 @@ export const AGENTS_SESSION_DETAIL = defineProcedure({
         state: z.enum(['open', 'unpaid', 'settled']),
         amount: z.string().nullable(),
         chargeKey: z.string().nullable(),
-        /**
-         * How a settled window was paid: `ledger` (the custodial fee charge), or `partner` with the partner's own
-         * name and payment id (earned as owed, then collected from the person's payment method). Null until paid.
-         */
         paidBy: z.enum(['ledger', 'partner']).nullable(),
         payment: z.object({ ref: z.string(), label: z.string() }).nullable(),
       }),
     ),
-    /**
-     * Each run of the session by its request id, oldest first. The run's claim commits before the engine is
-     * called, so a run the engine has not answered reads `running`; one whose usage is recorded reads `completed`.
-     */
     runs: z.array(
       z.object({
         requestId: z.string(),
