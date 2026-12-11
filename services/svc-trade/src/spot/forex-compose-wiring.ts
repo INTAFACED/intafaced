@@ -1,8 +1,3 @@
-/**
- * trade.forex fleet compose wiring — P0-05 settlement asset law pass-through.
- *
- * Forex shares `TRADE_OPTIONS_SETTLEMENT_ASSET_LAW` with options (D26-P0-05).
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

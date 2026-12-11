@@ -1,5 +1,5 @@
 /**
- * THE ACCOUNT PACE: how many accounts a background reader reads a minute, so what it spends at a venue that
+ * External: THE ACCOUNT PACE: how many accounts a background reader reads a minute, so what it spends at a venue that
  * limits each IP by weight a minute (Hyperliquid: 1,200, shared by everything on the box) stays the same however many
  * accounts there are. With more accounts each one is read less often; the box's weight does not grow.
  *
@@ -14,7 +14,6 @@ export class AccountPace {
   private after: string | null = null;
   private roundBegan: Date | null = null;
   private roundClean = true;
-  /** The keys handed out in the current round. */
   private roundKeys = new Set<string>();
 
   constructor(
@@ -27,10 +26,6 @@ export class AccountPace {
     this.credit = perMinute ?? 0;
   }
 
-  /**
-   * The accounts to read now, in key order from the one after the last read, never past the end of a round. `round.ends`
-   * is true when this slice reaches the last account, so every account has been handed out once since `round.began`.
-   */
   take<T>(
     accounts: readonly T[],
     keyOf: (a: T) => string,
@@ -46,7 +41,6 @@ export class AccountPace {
     }
     const after = this.after;
     const next = after === null ? 0 : sorted.findIndex((a) => keyOf(a) > after);
-    // A round starts at the first account, also when the last account read is gone and none comes after it.
     const from = next < 0 ? 0 : next;
     if (from === 0 && (n > 0 || this.roundBegan === null)) {
       this.roundBegan = now;
@@ -57,7 +51,6 @@ export class AccountPace {
     if (this.perMinute !== null) this.credit -= due.length;
     for (const a of due) this.roundKeys.add(keyOf(a));
     const ends = from + due.length >= sorted.length;
-    // An account that joined behind the current position was not read this round: the round is not a complete one.
     if (ends && sorted.some((a) => !this.roundKeys.has(keyOf(a)))) this.roundClean = false;
     if (ends) this.after = null;
     else {
@@ -67,23 +60,15 @@ export class AccountPace {
     return { due, round: { began: this.roundBegan ?? now, ends } };
   }
 
-  /** An account of the current round was not read: the round is not a complete one. */
   spoilRound(): void {
     this.roundClean = false;
   }
 
-  /** True while every account handed out in the current round was read, and, at its end, every account was handed out. */
   get roundIsClean(): boolean {
     return this.roundClean;
   }
 }
 
-/**
- * THE ACCOUNT READ PACE: for a reader that reads every account in one run (the scheduled builder-fee recon), the reads are
- * spread out, one every `60_000 / perMinute` ms, so no minute holds more than `perMinute` of them however many accounts
- * there are. Each `wait` returns when the next read may start; the first returns at once. A run over more accounts takes
- * longer instead of weighing more.
- */
 export class AccountReadPace {
   private nextMs: number | null = null;
 
@@ -105,10 +90,6 @@ export class AccountReadPace {
   }
 }
 
-/**
- * An account pace from its raw setting: null when blank, and the reader applies its own default (the builder-fee poster
- * reads every account each run; the balance watch, BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE); otherwise a whole number above zero.
- */
 export function accountPaceSetting(raw: string, name: string): number | null {
   const v = raw.trim();
   if (v === '') return null;

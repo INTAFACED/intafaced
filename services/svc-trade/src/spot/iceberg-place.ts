@@ -4,12 +4,6 @@ import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place an iceberg through the matching door that landed in #3282.
- * Only the display qty is visible. Hidden remainder refills as display takes.
- * Trade does not invent a display.
- */
-
 type PlaceWithIceberg = PlaceOrderInput & { iceberg?: boolean; displayQty?: Amount | null };
 
 function wantsIceberg(rec: Record<string, unknown>): boolean {
@@ -29,7 +23,6 @@ function icebergDisplayRefuse(qty: Amount, displayQty: Amount | null): TradeErro
   return null;
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): { displayQty: string | null } | null {
   if (!body || !wantsIceberg(body)) return null;
   const display = body.displayQty;

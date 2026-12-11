@@ -13,10 +13,8 @@ import type { Market } from './types.js';
 import { withGtdGttPlace } from './gtd-gtt-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withGtdGttPlace);
 
-// #4494: scopes are explicit now - trade:write no longer implies trade:read.
 const TRADE_READ = ['trade:read'] as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -213,7 +211,6 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
           { orderId: plain, accountId: ALICE, remainingQty: '1', sequence: 2, reason: 'expired' },
         ],
       );
-      // The leg's end is recorded first: the parent's leg check closes it only once both legs' ends are there.
       expect(calls).toEqual([
         ['recordOcoLegEnd', `${parent}:tp`, '1', 'expired'],
         ['finalize', `${parent}:tp`, 'expired', 'expired', { engineLeftQty: amt('1') }],

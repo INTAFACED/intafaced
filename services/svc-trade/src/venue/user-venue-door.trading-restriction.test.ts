@@ -15,11 +15,6 @@ import { SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { MemoryTradingRestrictionRead, addsExposure, createIdentityTradingRestrictionRead } from './trading-restriction.js';
 
-// J-support-public-20 #7: "the app refuses the customer's new orders" on the launch model. While identity holds a
-// trading restriction on the person (a support agent's account freeze), the user-venue door prepares and sends no new
-// order that adds exposure, and refuses when the restriction can't be read; a cancel and a reduce-only order still go,
-// and an order prepared before the freeze is refused at its first send. Against the TEST venue simulator over loopback.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111120a7';
 const principal = {
@@ -166,7 +161,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     });
     expect(await store.find(USER, clientOrderKey)).toBeNull();
     expect(await openOnVenue()).toBe(before);
-    // Lifting the self-freeze lets the same order go again.
     restriction.selfFrozenUsers.delete(USER);
     const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
     const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
@@ -227,7 +221,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const withFam: Principal = { ...principal, fam: '44444444-4444-4444-8444-4444444420a7' };
     const addr = (tag: string) => privateKeyToAccount(keccak256(toHex(`TEST frozen agent 12773 ${tag}`))).address.toLowerCase();
 
-    // Approve one agent before the freeze so we can prove revoke_agent still goes while frozen.
     const liveAgent = addr('live');
     const livePrep = await d.prepare(principal, {
       owner,
@@ -238,18 +231,15 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const liveSent = await d.submit(principal, livePrep.actionKey, await sign(livePrep.prepared));
     expect(liveSent.outcome).toMatchObject({ definite: true, accepted: true });
 
-    // Prepare a trading session before the freeze (left unsigned).
     const preFreezeSessionAgent = addr('pre-session');
     const preFreezeSession = await sessions.start(withFam, owner, preFreezeSessionAgent);
 
-    // Self-freeze turns on: fresh session start, re-asking the unsigned session, and submitting it all refuse 423.
     restriction.selfFrozenUsers.add(USER);
     const frozen = { code: 'trade.account_frozen_self', status: 423 };
     await expect(sessions.start(withFam, owner, addr('during-session'))).rejects.toMatchObject(frozen);
     await expect(sessions.start(withFam, owner, preFreezeSessionAgent)).rejects.toMatchObject(frozen);
     await expect(d.submit(withFam, preFreezeSession.actionKey, await sign(preFreezeSession.prepared))).rejects.toMatchObject(frozen);
 
-    // Nothing new was stored or approved on the venue.
     const duringKey = `approve-agent:${owner}:during-store-12773`;
     await expect(
       d.prepare(principal, {
@@ -268,7 +258,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const agentsDuringFreeze = (await sim.agents({ venueId: sim.venue.id, owner, subAccount: null })).value.map((x) => x.address);
     expect(agentsDuringFreeze).not.toContain(preFreezeSessionAgent);
 
-    // revoke_agent still goes while self-frozen so existing keys can always be pulled.
     const revoke = await d.prepare(principal, {
       owner,
       signer,
@@ -278,7 +267,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const revoked = await d.submit(principal, revoke.actionKey, await sign(revoke.prepared));
     expect(revoked.outcome).toMatchObject({ definite: true, accepted: true });
 
-    // Fail closed when identity's restriction read is unavailable.
     restriction.selfFrozenUsers.delete(USER);
     restriction.down = true;
     await expect(sessions.start(withFam, owner, addr('down-session'))).rejects.toMatchObject({
@@ -290,7 +278,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       status: 503,
     });
 
-    // Once identity is back and the freeze is lifted, approving an agent works again (even if trading-restricted or email-unproved).
     restriction.down = false;
     restriction.restrictedUsers.add(USER);
     restriction.unprovedUsers.add(USER);
@@ -346,7 +333,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     if (prepared.prepared.intent.kind === 'place_order') {
       expect(prepared.prepared.intent.builderFee?.feeBps).toBe(a('0.2'));
     }
-    // When identity does not include rankFeeDiscountBps (e.g. an older identity instance), the door falls back to rankBps.
     restriction.rankFeeDiscountBps.delete(USER);
     const fallback = await d.prepare(principal, { owner, signer, intent: sell() });
     expect(rankCalls).toBe(1);
@@ -358,7 +344,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
   it('a withdrawal to a sanctioned destination is refused before the step-up', async () => {
     const listed = `0x${'ba'.repeat(20)}`;
     let stepUps = 0;
-    // Refuses the listed address whichever check the door asks.
     const gate = new Proxy(
       {},
       {
@@ -427,7 +412,6 @@ describe("identity's trading restriction read", () => {
       ).read(ID),
     ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
     await expect(reading(() => json({ userId: ID })).read(ID)).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
-    // An answer with no email proof or no selfFrozen flag is off the record: unavailable, never read as clear.
     await expect(reading(() => json({ userId: ID, restricted: false, selfFrozen: false })).read(ID)).rejects.toMatchObject({
       name: 'TradingRestrictionUnavailable',
     });

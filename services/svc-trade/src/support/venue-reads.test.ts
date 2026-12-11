@@ -3,11 +3,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { venueLinks, type SupportVenueLinkSource } from './venue-reads.js';
 
-/**
- * Support's reads on the launch desk (J-support-public-20 #2): with the custody layer off, the customer's balance
- * is their own venue accounts', read from the venue, and a withdrawal support may link is one their own wallet signed.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const A = '0xaaaa000000000000000000000000000000000001';
 const B = '0xbbbb000000000000000000000000000000000002';

@@ -24,12 +24,6 @@ import { bindOco } from './oco-place.js';
 import { carryPlacementBody } from './placement-extras.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/**
- * A placement option reaches an order only from the request that carries it and only for the caller who sent it.
- * A request that never reaches placement (no sign-in, a refused body) leaves nothing behind for a later order that
- * reuses the same client order id. Bots reuse and guess client ids, and a retry reuses the id of a refused request.
- */
-
 const SECRET = 'a-trade-placement-extras-edge-secret-long-enough';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '33333333-3333-4333-8333-333333333333';
@@ -75,7 +69,6 @@ const BINDERS: Array<(input: PlaceOrderInput) => PlaceOrderInput> = [
   bindCollar,
 ];
 
-/** The service wiring, as `index.ts` mounts it: the bind chain in front of `placeOrder`. */
 async function build(seen: PlaceOrderInput[]) {
   const app = Fastify();
   const deps = {

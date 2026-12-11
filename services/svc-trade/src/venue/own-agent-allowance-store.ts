@@ -1,17 +1,6 @@
 import type { Sql, TransactionSql } from 'postgres';
 import { add, compare, formatAmount, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * The allowances a person gives their own agent, and the orders the agent drew on them (J-agents-08 #3 to #7;
- * own-agent-trading.ts): `trade.user_venue_own_agent_allowances` and `trade.user_venue_own_agent_draws`
- * (drizzle/20261112022349_user_venue_own_agent_allowances.sql).
- *
- * Nothing here is a balance: the venue is the record of what the sub-account holds. An allowance is the most notional
- * the agent may commit, in all, until it ends. A draw is written under the allowance's row lock before the agent key
- * signs the order, and counts until the venue refuses the order; so two draws at once can't both fit in the same room,
- * and a retried draw (the same order id) is the same draw, never a second one.
- */
-
 export type AllowanceStatus = 'signing' | 'active' | 'revoked' | 'abandoned';
 export type AllowancePeriod = 'day' | 'week' | 'month';
 export type DrawState = 'admitted' | 'refused';
@@ -19,17 +8,13 @@ export type DrawState = 'admitted' | 'refused';
 export interface AllowanceRecord {
   readonly userId: string;
   readonly allowanceId: string;
-  /** svc-agents' id of the person's own agent. */
   readonly agentId: string;
   readonly venueId: string;
-  /** The person's wallet, lowercase. */
   readonly owner: string;
-  /** The one venue sub-account the agent key may trade. */
   readonly subAccount: string;
   readonly asset: string;
   readonly amount: Amount;
   readonly period: AllowancePeriod;
-  /** The venue agent key INTAFACED holds for this allowance (agent-key.ts, derived from the allowance id). */
   readonly agentAddress: string;
   readonly status: AllowanceStatus;
   readonly createdAt: Date;
@@ -47,13 +32,11 @@ export interface DrawRecord {
   readonly type: 'market' | 'limit';
   readonly size: Amount;
   readonly price: Amount;
-  /** What the order commits against the allowance. */
   readonly amount: Amount;
   readonly state: DrawState;
   readonly createdAt: Date;
 }
 
-/** What the allowance has left: its amount less every draw the venue has not refused. Never below zero. */
 export function allowanceLeft(amount: Amount, draws: readonly DrawRecord[]): Amount {
   let used = ZERO;
   for (const d of draws) if (d.state === 'admitted') used = add(used, d.amount);
@@ -61,7 +44,6 @@ export function allowanceLeft(amount: Amount, draws: readonly DrawRecord[]): Amo
   return compare(left, ZERO) < 0 ? ZERO : left;
 }
 
-/** Why a draw was not admitted, decided under the allowance's row lock. */
 export type AdmitRefusal = 'not_active' | 'revoked' | 'ended' | 'exceeded' | 'order_reused' | 'draw_refused';
 
 export type AdmitOutcome =
@@ -70,27 +52,15 @@ export type AdmitOutcome =
 
 export interface AllowanceStore {
   find(userId: string, allowanceId: string): Promise<AllowanceRecord | null>;
-  /** The agent's allowances, newest first. */
   listForAgent(userId: string, agentId: string): Promise<readonly AllowanceRecord[]>;
-  /** The person's allowances that are signing or active, of every agent, oldest first (the owner's freeze revokes them). */
   listLive(userId: string): Promise<readonly AllowanceRecord[]>;
-  /** Store a new allowance unless one with this id exists; refuses `live` when the agent already has one signing or active. */
   insertOnce(record: AllowanceRecord): Promise<{ stored: AllowanceRecord } | { live: AllowanceRecord }>;
-  /** Signing → active, once the venue's record shows the agent permission. */
   activate(userId: string, allowanceId: string, at: Date): Promise<AllowanceRecord>;
-  /** Signing → abandoned: the wallet refused the agent permission, so nothing was granted. */
   abandon(userId: string, allowanceId: string): Promise<AllowanceRecord>;
-  /** Active → revoked, under the row lock, so no draw is admitted after it. A revoked one stays as it is. */
   revoke(userId: string, allowanceId: string, at: Date): Promise<AllowanceRecord>;
   draws(userId: string, allowanceId: string): Promise<readonly DrawRecord[]>;
   findDraw(userId: string, orderId: string): Promise<DrawRecord | null>;
-  /**
-   * Admit one draw under the allowance's row lock: the allowance active, not ended at `now`, and its amount less every
-   * admitted draw at least the draw's amount. The same order id again returns the admitted draw stored for it; a refused
-   * one stays refused (`draw_refused`), so a retry never sends an order the allowance no longer counts.
-   */
   admit(draw: DrawRecord, now: Date): Promise<AdmitOutcome>;
-  /** The venue refused the order: the draw no longer counts. */
   refuse(userId: string, orderId: string): Promise<void>;
 }
 
@@ -106,13 +76,11 @@ function sameTerms(a: DrawRecord, b: DrawRecord): boolean {
   );
 }
 
-/** The decision `admit` makes, on what it read under the lock. Pure, so the in-memory and SQL stores decide alike. */
 function decideAdmit(a: AllowanceRecord, draws: readonly DrawRecord[], draw: DrawRecord, now: Date): AdmitOutcome {
   const left = allowanceLeft(a.amount, draws);
   const existing = draws.find((d) => d.orderId === draw.orderId);
   if (existing) {
     if (!sameTerms(existing, draw)) return { admitted: false, refusal: 'order_reused', left };
-    // A refused draw no longer counts against the allowance, so it is never admitted again: a new order needs a new id.
     if (existing.state === 'refused') return { admitted: false, refusal: 'draw_refused', left };
     return { admitted: true, draw: existing, replayed: true, left };
   }
@@ -128,7 +96,6 @@ export class InMemoryAllowanceStore implements AllowanceStore {
   private readonly drawRows: DrawRecord[] = [];
   private chain: Promise<unknown> = Promise.resolve();
 
-  /** One write at a time, as the row lock makes it in SQL. */
   private locked<T>(fn: () => T | Promise<T>): Promise<T> {
     const run = this.chain.then(fn, fn);
     this.chain = run.catch(() => undefined);
@@ -352,7 +319,6 @@ export class SqlAllowanceStore implements AllowanceStore {
   }
 
   revoke(userId: string, allowanceId: string, at: Date) {
-    // A plain UPDATE takes the row lock: an admission holding it finishes first, and every one after it reads revoked.
     return this.move(userId, allowanceId, 'active', { status: 'revoked', revoked_at: at });
   }
 
