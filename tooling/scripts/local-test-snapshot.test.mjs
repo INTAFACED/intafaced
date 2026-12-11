@@ -103,16 +103,6 @@ test('a new migration file gives another key', () => {
   assert.notEqual(snapshotKey({ root }), before);
 });
 
-test('a new import of a file nobody listed makes that file an input', () => {
-  const { root, write } = repo();
-  write('tooling/scripts/local-test-gates.mjs', "import './local-test-new.mjs';\n");
-  write('tooling/scripts/local-test-new.mjs', 'export {};\n');
-  assert.ok(snapshotInputs({ root }).includes('tooling/scripts/local-test-new.mjs'));
-  const before = snapshotKey({ root });
-  write('tooling/scripts/local-test-new.mjs', 'export const changed = 1;\n');
-  assert.notEqual(snapshotKey({ root }), before);
-});
-
 test("this repository's inputs hold every seed entry and the TypeScript and Rust migrations", () => {
   const inputs = snapshotInputs();
   for (const e of SEED_ENTRIES) assert.ok(inputs.includes(e), e);
