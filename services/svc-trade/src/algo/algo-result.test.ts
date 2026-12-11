@@ -1,19 +1,3 @@
-/**
- * ALGORESULT — derived schedule result and scheduler honesty.
- *
- * Worked buy (and the same prices on a sell):
- *   fills 10×1, 20×1, 30.1×1
- *   notional = 60.1 exactly (each product divides by 10^18 with no remainder)
- *   average = 60.1 / 3 at 18dp, half-up
- *     60100000000000000000 / 3 = 20033333333333333333 remainder 1
- *     2×1 < 3, so no round up → 20.033333333333333333
- *   arrival 20
- *   buy shortfall  notional − 20 × 3 = 0.1 (no double rounding)
- *   sell shortfall 20 × 3 − notional = −0.1
- *   fees stored 0.01 USDT + 0.02 USDT + 0.001 BTC, fee_bps 1
- *     1 bp of these notionals is not 0.01, so a rate recomputation fails this test
- *   quote_amount is stored as 1, not the notional, so summing that column fails too
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
@@ -45,7 +29,6 @@ import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -177,8 +160,6 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
 
   function parent(over: Partial<TwapParent> & Pick<TwapParent, 'id' | 'side' | 'status'>): TwapParent {
     const now = new Date('2026-10-18T00:00:00.000Z');
-    // Made a minute ago by the real clock: the algo list shows only the last ALGO_LIST_HISTORY_MONTHS of algos, so a
-    // fixed creation date would drop out of it once the clock moves on.
     const made = new Date(Date.now() - 60_000);
     return {
       userId: ALICE,
@@ -368,7 +349,6 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
         },
       );
     const engine = engineFor(store);
-    // Created as svc-trade creates a parent (createTwap): planned, saved, and only then given to the engine.
     const { parent: created, plan } = engine.prepare(
       ALICE,
       {
@@ -387,7 +367,6 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
     await store.save({ parent: created, plan });
     engine.hydrate(created, plan);
     await engine.tick(created.id);
-    // The tick's saves reach onChange a microtask later, in order: wait on the engine's own queue (#7219).
     await engine.whenSaved(created.id);
 
     clock += 1_000;

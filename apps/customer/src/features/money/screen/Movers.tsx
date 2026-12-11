@@ -7,7 +7,6 @@ import type { MoneyRow, MoneyView } from './portfolio-source';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** The words a change's direction is read out in. */
 export function spokenOf(copy: Copy): Record<'up' | 'down' | 'flat', string> {
   return { up: copy.t('Up'), down: copy.t('Down'), flat: copy.t('No change') };
 }
@@ -54,7 +53,6 @@ function MoverList({
   );
 }
 
-/** Best and worst movers today, from the same valuation as the total. Nothing when no coin other than cash is held. */
 export function Movers({ view, hidden, copy, sinceLabel }: { view: MoneyView; hidden: boolean; copy: Copy; sinceLabel: string }) {
   const { t } = copy;
   const movers = moversOf(view);

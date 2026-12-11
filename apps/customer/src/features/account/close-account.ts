@@ -4,7 +4,6 @@ import type { StepUpBegin } from './security-step-up';
 const closureBlocker = z.object({ code: z.string(), count: z.number().int() });
 const closureBalance = z.object({ assetId: z.string(), amount: z.string() });
 export const closureCheck = z.object({ blockers: z.array(closureBlocker), balances: z.array(closureBalance) });
-export type ClosureCheck = z.infer<typeof closureCheck>;
 
 const closureView = z.object({
   id: z.string().guid(),
@@ -20,12 +19,10 @@ export const closureStatus = z.object({ closure: closureView.nullable() });
 
 const CLOSE_SCOPE = 'identity.step_up.close_account';
 
-/** The body of `stepUp.begin` for closing or cancelling: the three fields the service re-hashes, the request id as target. */
 export function closeStepUp(intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin {
   return { scope: CLOSE_SCOPE, purpose: 'account.close', target: clientRequestId, fields: { intent, clientRequestId } };
 }
 
-/** Blocker codes the money services return, with the key of the sentence that names each. Anything else is shown by its count only. */
 export const BLOCKER_KEYS: Readonly<Record<string, string>> = {
   balance_remaining: 'blockBalance',
   open_loan: 'blockLoan',
@@ -40,7 +37,6 @@ export const BLOCKER_KEYS: Readonly<Record<string, string>> = {
   open_dispute: 'blockDispute',
 };
 
-/** Typed refusals the card words itself; any other code falls through to the shared failure view. */
 export const CLOSE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   'identity.close_disabled': 'refusedUnavailable',
   'identity.close_cooling_off_unset': 'refusedUnavailable',
@@ -55,7 +51,6 @@ export const CLOSE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
 
 export const isSixDigits = (value: string): boolean => /^\d{6}$/.test(value.trim());
 
-/** Whole days left until the end date, rounded up; 0 once it has passed. Display only: the service closes at the date. */
 export function daysLeft(effectiveAt: string, now: number): number {
   const ms = Date.parse(effectiveAt) - now;
   return Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 86_400_000) : 0;

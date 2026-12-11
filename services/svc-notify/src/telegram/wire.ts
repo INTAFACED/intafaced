@@ -7,17 +7,8 @@ import type { ServiceSigner } from '@intafaced/contracts/service-keys';
 import { TRADE_DESK_SNAPSHOT, type TradeDeskSnapshotPort, type TradeDeskSnapshotResult } from '@intafaced/contracts/trade-desk-snapshot';
 import type { TelegramTransport } from './desk.js';
 
-/**
- * The Telegram desk's two outside parts: svc-notify's client for svc-trade's `venue.deskSnapshot`, and the bot's send.
- */
-
 const UNAVAILABLE: TradeDeskSnapshotResult = { state: 'unavailable', code: 'trade.desk_snapshot_unavailable' };
 
-/**
- * One bounded request to svc-trade, signed over its body: with svc-notify's own key once S2S is on, else the shared service
- * secret. A missing URL, a short secret, a non-2xx reply, a reply that does not parse, a timeout and a thrown fetch all
- * answer `unavailable`: no answer is never read as "no positions".
- */
 export function createTradeDeskClient(options: {
   tradeUrl?: string | undefined;
   secret?: string | undefined;
@@ -31,10 +22,8 @@ export function createTradeDeskClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${TRADE_DESK_SNAPSHOT.path}`;
   } catch {
-    /* Missing or invalid transport reads nothing. */
   }
   const secret = options.secret ?? '';
-  // With S2S on, the call is key-signed (and, in dual mode, also shared-secret signed); without it, the shared secret alone.
   const sign = serviceCallSigner({ service: 'svc-notify', audience: 'svc-trade', legacySecret: secret, s2s: options.s2s });
   return {
     async read(raw) {
@@ -65,16 +54,10 @@ export function createTradeDeskClient(options: {
   };
 }
 
-/** The bot API's answer to a message it took. */
 const BotReply = z.object({ ok: z.literal(true) });
 
-/** The bot API's base; the token goes in the path, as the bot API requires, and is never logged. */
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
 
-/**
- * Sends through the bot API's `sendMessage`. A non-2xx answer or a reply without `ok: true` throws, so the alert stays in
- * the outbox. Redirects are not followed, so the token never reaches another host. `null` with no token: the channel is off.
- */
 export function telegramTransportFromToken(
   token: string | undefined,
   options: { fetcher?: typeof fetch; timeoutMs?: number; base?: string } = {},
@@ -96,7 +79,6 @@ export function telegramTransportFromToken(
   };
 }
 
-/** The webhook's shared secret header, checked in constant time. A missing or short configured secret refuses every update. */
 export function webhookSecretMatches(configured: string | undefined, presented: unknown): boolean {
   if (!configured || configured.length < 32 || typeof presented !== 'string' || presented.length !== configured.length) return false;
   let diff = 0;
@@ -104,12 +86,6 @@ export function webhookSecretMatches(configured: string | undefined, presented: 
   return diff === 0;
 }
 
-/**
- * The TEST bot of a test stack (J-charts-desk-21): with no bot token and `NOTIFY_TELEGRAM_TEST_OUTBOX` naming an absolute
- * file, every message the desk sends is written there as one `LOCAL-TEST {json}` line (the chat, the text, the time),
- * labelled TEST, instead of reaching Telegram; a journey reads the file as the chat. Refused at boot unless APP_ENV is
- * exactly dev or test, so it never stands in for the owner's bot. Blank: no TEST bot.
- */
 export function telegramTestBotTransport(raw: string | undefined, appEnv: string | undefined): TelegramTransport | null {
   const file = raw?.trim() ?? '';
   if (file === '') return null;

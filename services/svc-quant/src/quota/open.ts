@@ -20,10 +20,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/**
- * Quota store and gate. No URL means quota reads and writes refuse by name (and so do the strategy and run writes the
- * gate would guard); the pool size is never invented.
- */
 export function openQuota(
   env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined },
   options: { defaultProfile: string | null; seed: QuotaSeed | null },

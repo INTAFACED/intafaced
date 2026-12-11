@@ -44,8 +44,6 @@ use svc_matching::journal::{
 const MARKET: &str = "BTC/USDT";
 const OTHER_MARKET: &str = "ETH/USDT";
 
-// ── harness ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 thread_local! {
     static UUID: Cell<u64> = const { Cell::new(0) };
     static TICK: Cell<i64> = const { Cell::new(0) };
@@ -61,7 +59,6 @@ fn uuid() -> String {
     format!("00000000-0000-4000-8000-{n:012}")
 }
 
-/// `fixedClock()`: one second further per read, from 2026-01-01. Each test runs on its own thread, so each has its own.
 fn fixed_clock() -> i64 {
     let tick = TICK.with(|t| {
         t.set(t.get() + 1);
@@ -74,7 +71,6 @@ fn reset_clock() {
     TICK.with(|t| t.set(0));
 }
 
-/// `new Date()`: the default clock when none is injected.
 fn wall_clock() -> i64 {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -82,7 +78,6 @@ fn wall_clock() -> i64 {
     i64::try_from(since.as_millis()).unwrap()
 }
 
-/// `reads[step++] ?? AFTER`, the reads set by [`set_steps`].
 fn stepped_clock() -> i64 {
     let step = STEP.with(|s| {
         let n = s.get();
@@ -107,7 +102,6 @@ fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -137,7 +131,6 @@ impl Bus {
     }
 }
 
-/// Journal fsync happened; orderFilled never left the process (`FailFilledBus`).
 #[derive(Clone, Default)]
 struct FailFilledBus(Bus);
 
@@ -150,7 +143,6 @@ impl EventBus for FailFilledBus {
     }
 }
 
-/// A snapshot sink the test reads (`{ write: (s) => writes.push(s) }`).
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<EngineSnapshot<Json>>>>);
 
@@ -193,7 +185,6 @@ fn engine_on(options: Options, bus: Box<dyn EventBus + Send>) -> MatchingEngine 
     })
 }
 
-/// `build(overrides)`: a memory journal, a memory bus, the fixed clock, no snapshots.
 fn build_with(options: Options) -> (MatchingEngine, Bus) {
     reset_clock();
     let bus = Bus::default();
@@ -204,7 +195,6 @@ fn build() -> (MatchingEngine, Bus) {
     build_with(Options::default())
 }
 
-/// The same journal handed to a second engine: a memory journal holding exactly the records the first one holds.
 fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
     for r in records {
@@ -214,7 +204,6 @@ fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     journal
 }
 
-/// `new MatchingEngine({ journal, bus: recoveryBus, clock: fixedClock(), snapshotEvery: 0 })`.
 fn recovery_engine(records: &[JournalRecord]) -> (MatchingEngine, Bus) {
     build_with(Options {
         journal: Box::new(same_journal(records)),
@@ -236,7 +225,6 @@ fn kinds(engine: &MatchingEngine) -> Vec<String> {
         .collect()
 }
 
-/// `order(spec)`: a limit when it has a price, a market order when not; GTC.
 fn order(id: &str, account: &str, side: Side, qty: &str, price: Option<&str>) -> EngineOrder {
     EngineOrder::new(
         id,
@@ -258,7 +246,6 @@ fn with_tif(mut o: EngineOrder, tif: Tif) -> EngineOrder {
     o
 }
 
-/// `order({ type: 'stop', stopPrice })`: no limit price.
 fn stop(id: &str, account: &str, side: Side, qty: &str, stop_price: &str) -> EngineOrder {
     let mut o = EngineOrder::new(id, account, OrderType::Stop, side, a(qty), None, Tif::Gtc);
     o.stop_price = Some(a(stop_price));
@@ -308,7 +295,6 @@ fn list(j: Option<&Json>) -> &[Json] {
     }
 }
 
-/// `toMatchObject`: every field named holds the value given.
 fn assert_matches(payload: &Json, expected: &[(&str, Json)]) {
     for (key, value) in expected {
         assert_eq!(
@@ -320,7 +306,6 @@ fn assert_matches(payload: &Json, expected: &[(&str, Json)]) {
     }
 }
 
-/// `/^-?\d+(\.\d{1,18})?$/`.
 fn is_decimal(s: &str) -> bool {
     let body = s.strip_prefix('-').unwrap_or(s);
     let (int, frac) = match body.split_once('.') {
@@ -330,8 +315,6 @@ fn is_decimal(s: &str) -> bool {
     let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
     digits(int) && frac.is_none_or(|f| digits(f) && f.len() <= 18)
 }
-
-// ── replay over plain books (`replay`, `replayFrom`, `serializeBooks`) ──────────────────────────────────────────
 
 #[derive(Default)]
 struct Books(HashMap<String, OrderBook>);
@@ -353,7 +336,6 @@ impl Books {
         ids
     }
 
-    /// `serializeBooks`.
     fn serialize(&self) -> String {
         Json::Array(self.keys().iter().map(|id| self.0[id].to_state()).collect()).compact()
     }
@@ -385,7 +367,6 @@ impl ReplayBooks for Books {
         self.drop_if_never_traded(market_id);
     }
 
-    /// `applyMark(existing, parseAmount(record.mark))`.
     fn mark(&mut self, market_id: &str, record: &JournalRecord) {
         let mark = parse_amount(&text(&record.0, "mark")).unwrap();
         if let Some(book) = self.0.get_mut(market_id) {
@@ -429,14 +410,12 @@ impl ReplayBooks for Books {
     }
 }
 
-/// `replay(records)`.
 fn replay(records: &[JournalRecord]) -> Books {
     let mut books = Books::default();
     replay_journal(records, &mut books).unwrap();
     books
 }
 
-/// `replayFrom(snapshot, records)`.
 fn replay_from_snapshot(snapshot: &EngineSnapshot<Json>, records: &[JournalRecord]) -> Books {
     let mut books = Books::default();
     for state in &snapshot.books {
@@ -488,8 +467,6 @@ fn legacy_cancel(market: &str, id: &str) -> JournalRecord {
         ("seq", Json::int(1)),
     ]))
 }
-
-// ── the journal comes first ──────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn records_the_input_before_the_book_moves() {
@@ -759,8 +736,6 @@ fn resumes_accepting_once_the_operator_flips_the_switch_back() {
     assert!(result.accepted);
 }
 
-// ── events ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn publishes_order_accepted_for_an_order_that_rests() {
     let (mut engine, bus) = build();
@@ -780,8 +755,6 @@ fn publishes_order_accepted_for_an_order_that_rests() {
             ("sequence", seq_json(result.sequence.unwrap())),
         ])
     );
-    // `subject` is `intafaced.matching.order.accepted`: the events package maps the name to its subject; the Rust
-    // bus is handed the name.
     assert_eq!(accepted[0].name, "orderAccepted");
 }
 
@@ -910,7 +883,6 @@ fn publishes_order_cancelled_when_a_self_rest_is_expired() {
             ("status", Json::str("open")),
         ])]
     );
-    // `engine.openSurveillanceCases()`: one market here, so its book's open cases.
     assert_eq!(
         book.open_surveillance_cases(),
         result.surveillance_cases.as_slice()
@@ -1073,7 +1045,6 @@ fn sweep_through(role: Option<TriggerRole>) {
     submit(&mut engine, MARKET, &s);
     bus.reset();
 
-    // One sell sweeps 99 then 97: no trade prints at 98, and the last price passes the stop on its way to 97.
     submit(
         &mut engine,
         MARKET,
@@ -1290,8 +1261,6 @@ fn keeps_markets_independent() {
     assert_eq!(engine.markets(), expected);
 }
 
-// ── recovery ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn rebuilds_the_books_from_the_journal_and_republishes_fills_with_the_original_keys() {
     let (mut engine, bus) = build();
@@ -1416,7 +1385,6 @@ fn recover_after_journal_fsync_without_emit_republishes_the_same_fill_not_a_new_
         assert!(matches!(err, EngineError::Publish(_)), "{err}");
         assert!(err.to_string().contains("nats down after journal fsync"));
         assert_eq!(live.journal().len(), 2);
-        // `journal.close()`: dropping the engine closes its journal.
     }
 
     let (mut recovered, recovery_bus) = build_with(Options {
@@ -1434,8 +1402,6 @@ fn recover_after_journal_fsync_without_emit_republishes_the_same_fill_not_a_new_
         fill.key,
         format!("matching.order.filled:{MARKET}:{}", seq_of(&fill.payload))
     );
-    // The TypeScript hands the same open journal to a third engine; here the second engine owns it, so the third
-    // opens the same file once the second is gone.
     drop(recovered);
 
     let (mut again, again_bus) = build_with(Options {
@@ -1520,9 +1486,6 @@ fn replays_forward_from_a_snapshot_to_the_same_state_as_a_full_replay() {
     assert_eq!(incremental, engine.serialize());
 }
 
-// ── §5.4 determinism ─────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `mulberry32(seed)`, in whole numbers: each draw is the 32-bit value `t` the TypeScript divides by 2^32.
 struct Mulberry32(u32);
 
 impl Mulberry32 {
@@ -1534,29 +1497,25 @@ impl Mulberry32 {
         t ^ (t >> 14)
     }
 
-    /// `rand() < p`, with `p` given as `p * 2^32` rounded up: `t / 2^32 < p` exactly when `t < ceil(p * 2^32)`.
     fn below(&mut self, threshold: u64) -> bool {
         u64::from(self.next()) < threshold
     }
 
-    /// `Math.floor(rand() * len)`.
     fn index(&mut self, len: usize) -> usize {
         let len = u64::try_from(len).unwrap();
         usize::try_from((u64::from(self.next()) * len) >> 32).unwrap()
     }
 
-    /// `xs[Math.floor(rand() * xs.length)]`.
     fn pick<T: Copy>(&mut self, xs: &[T]) -> T {
         xs[self.index(xs.len())]
     }
 }
 
-/// `p * 2^32`, rounded up, for each probability the workload draws against.
-const P_012: u64 = 515_396_076; // 0.12 * 2^32 = 515396075.52
-const P_050: u64 = 2_147_483_648; // 0.5 * 2^32
-const P_062: u64 = 2_662_879_724; // 0.62 * 2^32 = 2662879723.52
-const P_080: u64 = 3_435_973_837; // 0.8 * 2^32 = 3435973836.8
-const P_092: u64 = 3_951_369_913; // 0.92 * 2^32 = 3951369912.32
+const P_012: u64 = 515_396_076;
+const P_050: u64 = 2_147_483_648;
+const P_062: u64 = 2_662_879_724;
+const P_080: u64 = 3_435_973_837;
+const P_092: u64 = 3_951_369_913;
 
 const PRICES: [&str; 13] = [
     "95", "96", "97", "97.5", "98", "99", "99.5", "100", "100.5", "101", "102", "103", "105",
@@ -1568,14 +1527,12 @@ const ACCOUNTS: [&str; 6] = ["acct-0", "acct-1", "acct-2", "acct-3", "acct-4", "
 struct Workload {
     journal: Vec<JournalRecord>,
     live_state: String,
-    /// What a cold start rebuilds, read off the live engine (#11465).
     live_view: String,
     fills: usize,
     accepted: usize,
     rejected: usize,
 }
 
-/// ~1000 mixed operations across two markets, driven through the real engine.
 fn run_workload(seed: u32) -> Workload {
     let operations = 1000;
     let mut rand = Mulberry32(seed);
@@ -1681,8 +1638,6 @@ fn replay_reconstructs_exactly_the_state_the_live_engine_reached() {
     assert_eq!(replay(&workload.journal).serialize(), workload.live_state);
 }
 
-/// #11465: a cold start from a durable snapshot taken after any record of the workload, then the records after it, is
-/// the replay of the whole journal, and that is the live engine's state.
 #[test]
 fn a_start_from_a_durable_snapshot_after_any_record_is_the_whole_replay() {
     let workload = run_workload(0x00c0_ffee);
@@ -1714,7 +1669,6 @@ fn a_different_seed_produces_a_different_book_the_test_can_actually_fail() {
     assert_ne!(y.live_state, x.live_state);
 }
 
-/// `/:\s*-?\d+\.\d/`.
 fn has_float_after_colon(s: &str) -> bool {
     let b = s.as_bytes();
     (0..b.len()).filter(|&i| b[i] == b':').any(|i| {
@@ -1733,14 +1687,12 @@ fn has_float_after_colon(s: &str) -> bool {
     })
 }
 
-/// `/[eE][+-]\d/`.
 fn has_exponent(s: &str) -> bool {
     s.as_bytes().windows(3).any(|w| {
         matches!(w[0], b'e' | b'E') && matches!(w[1], b'+' | b'-') && w[2].is_ascii_digit()
     })
 }
 
-/// Every `"<key>":"<value>"` for the keys given: the values.
 fn quoted_values<'s>(s: &'s str, keys: &[&str]) -> Vec<&'s str> {
     let mut out = Vec::new();
     for key in keys {
@@ -1774,7 +1726,6 @@ fn carries_no_floating_point_value_into_the_replayed_state() {
     }
 }
 
-/// `/"(?:qty|price|stopPrice)":\s*-?\d/`.
 fn has_number_amount(s: &str) -> bool {
     ["qty", "price", "stopPrice"].iter().any(|key| {
         let needle = format!("\"{key}\":");
@@ -1797,15 +1748,11 @@ fn the_journal_itself_is_a_decimal_string_document() {
     );
 }
 
-// ── engine-l2-limit-unset-refuse.test.ts ─────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn owner_explicit_50_is_published_not_invented() {
     let (engine, _) = build();
     assert!(engine.depth("BTC-USDT", 50).is_none());
 }
-
-// ── engine-snapshot-every-ctor-refuse.test.ts ────────────────────────────────────────────────────────────────────
 
 #[test]
 fn owner_explicit_500_is_published_not_invented() {
@@ -1826,8 +1773,6 @@ fn owner_explicit_0_disables_snapshotting_constructs_0_is_not_unset() {
     });
     assert!(engine.is_enabled());
 }
-
-// ── gtd-journal-clock.test.ts ────────────────────────────────────────────────────────────────────────────────────
 
 const GTC: &str = "11111111-1111-4111-8111-111111111111";
 const GTD: &str = "44444444-4444-4444-8444-444444444444";
@@ -1853,7 +1798,6 @@ fn gtd_order(
     o
 }
 
-/// `engine(journal, clock?)`: no injected clock is the wall clock, and no expiry clock.
 fn gtd_engine(journal: MemoryJournal, clock: Option<fn() -> i64>) -> (MatchingEngine, Bus) {
     let bus = Bus::default();
     let engine = engine_on(
@@ -1949,8 +1893,6 @@ fn refuses_a_clockless_gtd_gtt_before_the_journal_and_recover_does_not_match_a_s
         .collect();
     assert_eq!(takers, live_takers);
 }
-
-// ── journal-gaps.test.ts: the holey tape over a real book ────────────────────────────────────────────────────────
 
 const GAP_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const LATER: &str = "33333333-3333-4333-8333-333333333333";

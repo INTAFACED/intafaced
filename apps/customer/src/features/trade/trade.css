@@ -41,11 +41,6 @@
   margin-left: auto;
   flex-shrink: 0;
 }
-.trade-root input[type='checkbox'] {
-  accent-color: var(--lit-text-1);
-  width: 16px;
-  height: 16px;
-}
 .trade-root button:not(.button),
 .trade-root summary {
   background: transparent;
@@ -464,7 +459,8 @@
   margin-top: var(--if-space-2-5);
 }
 .trade-capability h2 {
-  font-size: 18px;
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
 }
 .trade-capability-grid {
   display: grid;

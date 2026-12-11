@@ -1,12 +1,3 @@
-//! Part `auto_invest` of the automations slice: threshold sweeps, card round-ups and DCA (`router/auto-invest.router.ts`,
-//! `auto-invest/`), `ops.runAutoInvest` (`router/ops.router.ts`) and the job door `POST /internal/jobs/run-auto-invest`
-//! (`index.ts`).
-//!
-//! - `service`: the rules, the runner and the capture hook (`apply_round_up`, which slice `card-ops`' capture calls).
-//! - `convert`: the convert counterparty a DCA needs, and svc-trade's (`TRADE_URL`, signed as svc-bank).
-//!
-//! The runner and the hook share one kill switch (`AUTO_INVEST_ENABLED`), so neither door is a way past the stop.
-
 pub mod convert;
 pub mod service;
 
@@ -24,18 +15,13 @@ use crate::partner::refuse;
 
 pub use service::{Capture, RoundUpOutcome, apply_round_up};
 
-/// What the binary hands this part (`index.ts`'s `autoInvest` options and the router's flags).
 pub struct Wiring {
-    /// `AUTO_INVEST_ENABLED`: on unless the owner turns it off (`env.ts`'s default).
     pub enabled: bool,
-    /// svc-trade's convert port when `TRADE_URL` is usable; none refuses every DCA `bank.auto_invest_rate_unset`.
     pub convert: Option<Box<dyn convert::ConvertPort>>,
-    /// The service's own batch (`options.batchSize`); `index.ts` passes none, so a pass without a limit refuses.
     pub batch_size: Option<f64>,
 }
 
 impl Wiring {
-    /// The router's defaults: on, no convert counterparty, no batch.
     pub fn none() -> Wiring {
         Wiring {
             enabled: true,
@@ -55,7 +41,6 @@ fn amount(v: &Value, key: &str) -> Result<service_kit::money::Amount, Refusal> {
     parse_amount(text(v, key)).map_err(Refusal::Other)
 }
 
-/// The caller's own rule, or `bank.not_owner`.
 fn own_rule(d: &Deps<'_>, user: &str, rule_id: &str) -> Result<service::Rule, Refusal> {
     let rule = service::get(d, rule_id)?;
     if rule.user_id != user {
@@ -68,7 +53,6 @@ fn disabled() -> Refusal {
     refuse(service::DISABLED, "auto-invest is disabled")
 }
 
-/// This part's calls; `None` for any other call.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -99,7 +83,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 .get("targetSpaceId")
                 .as_str()
                 .filter(|s| !s.is_empty());
-            // A round-up into a pot is a pot feature: refused before anything is written where the partner offers none.
             if space.is_some() {
                 crate::spaces::router::offers(d.t.partner, user, "pots")?;
             }
@@ -155,8 +138,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// `POST /internal/jobs/run-auto-invest` past the signature: 503 `bank.auto_invest_disabled` when stopped (the same
-/// code as `ops.runAutoInvest`), then the body's batch (blank refuses, never 200) and one pass.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     if path != JOB {
         return None;

@@ -13,7 +13,6 @@ import { TraderName, useTraders } from './Trader';
 import { FailureText } from './p2p-failure-text';
 import { ChatStore, MAX_CHAT_TEXT, chatTime, senderRole, type ChatState, type PendingMessage, type ServiceFailure } from './p2p-chat-model';
 
-/** Sending the same words again cannot help after these; the person edits or drops the message instead. */
 const NOT_RETRIABLE: ReadonlySet<ServiceFailure> = new Set(['notParty', 'textRequired', 'attachment', 'region', 'verify', 'self']);
 
 function PendingItem({
@@ -71,8 +70,7 @@ function PendingItem({
   );
 }
 
-/** The conversation exactly as the store holds it. Pure of timers and requests, so it renders the same on any path. */
-export function ChatView({
+function ChatView({
   state,
   trade,
   viewer,
@@ -92,13 +90,10 @@ export function ChatView({
   trade: Pick<Trade, 'buyerId' | 'sellerId' | 'status'>;
   viewer: string | null;
   now: number;
-  /** The other side's name: a handle or a plain word, never an account id. */
   counterparty: ReactNode;
-  /** Put on the box that holds the messages: the conversation counts as seen only while that box is on screen. */
   watch?: Ref<HTMLDivElement>;
   draft: string;
   onDraft: (value: string) => void;
-  /** Put a ready-made sentence in the box. Nothing is sent until the person sends it. */
   onQuick: (text: string) => void;
   onSend: () => void;
   onRefresh: () => void;
@@ -128,8 +123,6 @@ export function ChatView({
   const empty = draft.trim().length === 0;
   const me = viewer === trade.buyerId ? 'buyer' : viewer === trade.sellerId ? 'seller' : null;
   const closed = trade.status === 'released' || trade.status === 'cancelled';
-  // A ready-made sentence is offered only when it is true of the order's stage: "I have paid" before escrow, or
-  // "Payment received" before payment was marked sent, would be a false claim one tap away.
   const funded = trade.status === 'escrowed' || trade.status === 'fiat_sent';
   const quick =
     me === 'buyer' && funded
@@ -209,7 +202,7 @@ export function ChatView({
                                   ? t('roleSeller')
                                   : t('roleModerator')}
                           </strong>
-                          <time className="lt-muted" dateTime={message.createdAt} title={message.createdAt} lang={requestedLocale}>
+                          <time className="lt-muted" dateTime={message.createdAt} lang={requestedLocale}>
                             {chatTime(message.createdAt, requestedLocale, now)}
                           </time>
                         </div>
@@ -281,7 +274,6 @@ export function ChatView({
           aria-describedby={hintId}
           onChange={onDraft}
           onKeyDown={(event) => {
-            // Enter sends and Shift+Enter starts a new line. A key that confirms an input method's text is left alone.
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
               event.preventDefault();
               onSend();
@@ -312,15 +304,12 @@ export function ChatView({
 const newClientId = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-/** The order conversation, read from and written to svc-p2p. Reading pauses while the page is hidden. */
 export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: Trade; userId: string | null }) {
   const { t } = p2pChatCopy.useCopy();
   const closed = useRef(false);
   closed.current = trade.status === 'released' || trade.status === 'cancelled';
-  // Reading the thread marks it read, so it is read only while it is on screen. Without a way to tell, it counts as seen.
   const inView = useRef(typeof IntersectionObserver === 'undefined');
   const frame = useRef<HTMLDivElement>(null);
-  // Text handed back for editing keeps its message's id, so sending it unchanged cannot post twice.
   const released = useRef(new Map<string, string>());
   const store = useMemo(
     () =>
@@ -359,7 +348,6 @@ export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: 
   );
   const state = useSyncExternalStore(reading, store.getState, store.getState);
   const [draft, setDraft] = useState('');
-  // The draft is also kept in a ref so a second press of Send in the same instant sees it already taken.
   const taken = useRef('');
   const now = useNow(60_000);
   const otherId = trade.buyerId === userId ? trade.sellerId : trade.buyerId;

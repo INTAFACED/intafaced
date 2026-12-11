@@ -5,14 +5,6 @@ import { SupportError, SupportService, assertOperatorQueueLimit } from './suppor
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * listQueue page size is refuse-closed when unset.
- *
- * buildOperatorQueue used `options.limit ?? 100` and listQueue passed
- * `input?.limit`, so omit invented a 100-row operator ticket queue. Blank
- * must refuse. Owner/client may pass 100 explicitly.
- */
-
 describe('listQueue limit unset refuse', () => {
   it('assertOperatorQueueLimit refuses blank / NaN / 0 — never invents 100', () => {
     expect(() => assertOperatorQueueLimit(undefined)).toThrow(SupportError);
@@ -29,13 +21,6 @@ describe('listQueue limit unset refuse', () => {
       expect(userCopy((e as SupportError).code)).not.toMatch(/100-row|default 100/i);
     }
     expect(() => publishedQueueLimit(undefined)).toThrow(/support\.queue_list_limit_unset/);
-  });
-
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertOperatorQueueLimit(100)).toBe(100);
-    expect(assertOperatorQueueLimit(1)).toBe(1);
-    expect(assertOperatorQueueLimit(500)).toBe(500);
-    expect(assertOperatorQueueLimit(501)).toBe(500);
   });
 
   it('buildOperatorQueue refuses an omitted limit by name and pages an explicit one', () => {

@@ -1,4 +1,5 @@
 // volt-room: /academy/learning/course/:slug
+import { Text as KitText } from '@intafaced/ui/lit';
 import { ACADEMY_CURRICULUM_PATHS } from '@intafaced/contracts/academy-catalogue';
 import { ACADEMY_PUBLIC_COURSE } from '@intafaced/contracts/academy-public-course-procedures';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
@@ -15,10 +16,6 @@ import { AcademyCourseEnrol } from './AcademyCourseEnrol';
 import { AcademyAuthoredCourse, AcademyLinkedCourse } from './AcademyAuthoredCourse';
 import { Section, Waiting } from './volt-parts';
 
-/**
- * /academy/learning/course/:slug on the reading template (intafaced issue 9568): a course's page, the same signed in and
- * signed out, under the Academy's sections. Signed out it is the visitor's Academy, so it keeps that marker.
- */
 export function AcademyCourseRoom({ slug, signedIn }: { slug: string | undefined; signedIn: boolean }) {
   return (
     <div data-academy-visitor={signedIn ? undefined : 'true'}>
@@ -33,10 +30,6 @@ export function AcademyCourseRoom({ slug, signedIn }: { slug: string | undefined
   );
 }
 
-/**
- * The course page route: a private link (`#key=`) opens a course's unlisted page; a curriculum path is its own course
- * page; any other address is a course staff made. The key sits after `#`, which the browser never sends to a server.
- */
 function AcademyCoursePage({ slug, signedIn }: { slug: string | undefined; signedIn: boolean }) {
   const key = new URLSearchParams(window.location.hash.slice(1)).get('key');
   if (key) return <AcademyLinkedCourse slug={slug ?? ''} linkKey={key} />;
@@ -44,10 +37,6 @@ function AcademyCoursePage({ slug, signedIn }: { slug: string | undefined; signe
   return <AcademyAuthoredCourse slug={slug} signedIn={signedIn} />;
 }
 
-/**
- * The public course page (AC-catalogue-03), the same signed in and signed out. Summary and instructor show their
- * absence in words; the outcomes are the lessons' own objectives. Signed in, Enrol now sits here (AC-enrolment-01).
- */
 function AcademyCourse({ slug, signedIn }: { slug: string | undefined; signedIn: boolean }) {
   const api = useApi();
   const { t, Copy } = copy.useCopy();
@@ -73,11 +62,15 @@ function AcademyCourse({ slug, signedIn }: { slug: string | undefined; signedIn:
         <div className="lt-stack">
           <nav aria-label={t('breadcrumb')}>{back}</nav>
           <section aria-label={t('courseSummary')}>
-            <h3>{t('courseSummary')}</h3>
+            <KitText as="h3" variant="label">
+              {t('courseSummary')}
+            </KitText>
             <p className="lt-hint">{data.summary ?? t('courseNoSummary')}</p>
           </section>
           <section aria-label={t('courseOutcomes')}>
-            <h3>{t('courseOutcomes')}</h3>
+            <KitText as="h3" variant="label">
+              {t('courseOutcomes')}
+            </KitText>
             <ul className="lt-stack">
               {data.outcomes.map((outcome) => (
                 <li key={outcome} lang="und">
@@ -87,7 +80,9 @@ function AcademyCourse({ slug, signedIn }: { slug: string | undefined; signedIn:
             </ul>
           </section>
           <section aria-label={t('courseSyllabus')}>
-            <h3>{t('courseSyllabus')}</h3>
+            <KitText as="h3" variant="label">
+              {t('courseSyllabus')}
+            </KitText>
             <ol className="lt-stack">
               {data.syllabus.map((row) => (
                 <li key={row.slug} className="lt-stack">

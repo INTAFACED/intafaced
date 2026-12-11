@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-ads-merchant-01: posting an ad from the form: what is free to sell, the advertiser terms, the summary and the receipt.
 const en = {
   refusedFloatingCash: 'Cash in person has a locked price, so a floating price cannot list it. Choose a fixed price or another method.',
   refusedNoReference:

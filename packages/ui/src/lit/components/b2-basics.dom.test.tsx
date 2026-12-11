@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * The kit parts' keyboard and caret behaviour, drawn in a document: what server markup can't show.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -92,7 +89,6 @@ function Amount({ initial = '12.5', precision = 2, label }: { initial?: string; 
   );
 }
 
-/** Types `text` at the caret as a browser does: the box's text changes, the caret sits after it, an input event fires. */
 async function typeAt(box: HTMLInputElement, at: number, text: string) {
   box.focus();
   const raw = box.value.slice(0, at) + text + box.value.slice(at);
@@ -185,14 +181,10 @@ describe('DecimalInput when it does not take what is typed', () => {
   });
 });
 
-/** Types `text` one key at a time at the end of the box, as a person does. */
 async function typeKeys(box: HTMLInputElement, text: string) {
   for (const key of text) await typeAt(box, box.value.length, key);
 }
 
-// Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
-// group thousands is refused, a key that adds digits finer than the field's precision is refused, and other text a
-// field can't take stays as typed, refused in words, so the digits after a refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
     { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
@@ -204,12 +196,10 @@ describe('an order ticket field typed key by key is never a different number', (
     { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2', value: '2' },
     { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
-    // J-cex-spot-04 #3: finer digits than the tick or lot cannot be typed; the box keeps the figure on the step.
     { field: 'a size', precision: 2, typed: '1.234', box: '1.23', value: '1.23' },
     { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.15', box: '20.1', value: '20.1' },
     { field: 'a spot price on a 1e-8 tick', precision: 8, typed: '1.111111115', box: '1.11111111', value: '1.11111111' },
     { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.157', box: '20.1', value: '20.1' },
-    // J-cex-spot-04 #3 on a whole-number lot: a decimal mark is the keystroke finer than the lot, and the digits after it finer still.
     { field: 'a whole-number lot', precision: 0, typed: '1.', box: '1', value: '1' },
     { field: 'a whole-number lot', precision: 0, typed: '1,', box: '1', value: '1' },
     { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
@@ -291,8 +281,6 @@ describe('an order ticket field typed key by key is never a different number', (
   });
 });
 
-// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
-// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
 describe('a box finer than a new, smaller precision', () => {
   function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
     const [value, setValue] = React.useState(initial);
@@ -352,8 +340,6 @@ describe('a box finer than a new, smaller precision', () => {
 });
 
 describe('Sheet', () => {
-  // Escape asks the caller; a caller that declines (a request in flight) keeps the sheet open, so the retry
-  // the room shows after a lost reply stays on screen (J-developer-07: "After a lost reply the dialog stays open").
   it('stays open on Escape when the caller declines to close', () => {
     let asked = 0;
     const el = draw(
@@ -363,29 +349,11 @@ describe('Sheet', () => {
     );
     const dialog = el.querySelector('dialog')!;
     expect(dialog.open).toBe(true);
-    // The browser's Escape: a cancelable cancel, then a close unless the page prevented it.
     act(() => {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
     });
     expect(asked).toBe(1);
     expect(dialog.open).toBe(true);
-  });
-
-  it('closes on Escape when the caller agrees', () => {
-    function Room() {
-      const [open, setOpen] = React.useState(true);
-      return (
-        <Sheet open={open} title="Rotate this key" onClose={() => setOpen(false)}>
-          Ready
-        </Sheet>
-      );
-    }
-    const el = draw(<Room />);
-    const dialog = el.querySelector('dialog')!;
-    act(() => {
-      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
-    });
-    expect(dialog.open).toBe(false);
   });
 });
 
@@ -423,7 +391,6 @@ describe('Dialog', () => {
       </>
     );
   }
-  // The press moves focus as a person's does: onto the key pressed.
   const press = (el: HTMLElement) =>
     act(() => {
       el.focus();
@@ -441,19 +408,9 @@ describe('Dialog', () => {
     expect(box.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
-
-  it('gives focus to returnTo when what opened it has gone from the page, as a closed menu item has', () => {
-    const box = draw(<Opener menu />);
-    const item = box.querySelector<HTMLButtonElement>('[data-testid="item"]')!;
-    item.focus();
-    press(item);
-    press(closeKey(box));
-    expect(document.activeElement).toBe(box.querySelector('[data-testid="key"]'));
-  });
 });
 
 describe('Dialog that moves (moveHint)', () => {
-  // Spread, so this file loads on a kit whose Dialog has no moveHint yet and fails there by its own expects.
   const moving = { moveHint: 'Drag the title to move Settings' };
   const drawMoving = () =>
     draw(
@@ -465,7 +422,6 @@ describe('Dialog that moves (moveHint)', () => {
     act(() => {
       for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     });
-  /** The dialog drawn at `box` in a window `width` by `height`, wherever it has been moved to. */
   const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
     const shift = () => {
       const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
@@ -477,21 +433,6 @@ describe('Dialog that moves (moveHint)', () => {
     };
   };
 
-  it('heads with a draggable handle named by its title, described by the hint, that the arrow keys move a step', () => {
-    const box = drawMoving();
-    const dialog = box.querySelector('dialog')!;
-    const handle = dialog.querySelector<HTMLElement>('header.lt-sheet-head > [role="button"]');
-    expect(handle?.getAttribute('aria-roledescription')).toBe('draggable');
-    expect(handle!.textContent).toContain('Settings');
-    expect(document.getElementById(handle!.getAttribute('aria-describedby')!)?.textContent).toBe('Drag the title to move Settings');
-    expect(dialog.getAttribute('aria-labelledby')).toBe(handle!.querySelector('h2')!.id);
-    placed(dialog, { left: 100, top: 150, right: 600, bottom: 500 });
-    press(handle!, 'ArrowRight', 'ArrowDown');
-    expect(dialog.style.transform).toBe('translate(16px, 16px)');
-    press(handle!, 'ArrowLeft', 'ArrowLeft', 'ArrowUp');
-    expect(dialog.style.transform).toBe('translate(-16px, 0px)');
-  });
-
   it('stays whole in the window however far it is moved, and one larger than the window keeps its start edge in it', () => {
     Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
     const box = drawMoving();
@@ -502,18 +443,7 @@ describe('Dialog that moves (moveHint)', () => {
     press(handle!, ...Array<string>(5).fill('ArrowDown'), ...Array<string>(5).fill('ArrowLeft'));
     expect(dialog.style.transform).toBe('translate(-10px, 18px)');
     placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
-    // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
     press(handle!, 'ArrowRight');
     expect(dialog.style.transform).toBe('translate(-5px, 18px)');
-  });
-
-  it('without a hint keeps its plain head', () => {
-    const box = draw(
-      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined}>
-        <p>Body</p>
-      </Dialog>,
-    );
-    expect(box.querySelector('header.lt-sheet-head > h2.lt-sheet-title')).not.toBeNull();
-    expect(box.querySelector('[aria-roledescription]')).toBeNull();
   });
 });

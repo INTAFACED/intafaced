@@ -2,7 +2,7 @@
 import { betaDropsLink } from '../../app/beta-links';
 import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import {
   CheckField,
   KeyValue,
@@ -18,7 +18,7 @@ import { useResource } from '../../shared/resource';
 import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
-import { channelStatus } from '../../screens/notifications/notify-api';
+import { channelStatus } from '../notifications';
 import { agentRunCopy } from './agent-run-copy';
 import { agentRefusal } from './AgentsCatalogue';
 import { RefusalReference } from '../../shared/refusal-reference';
@@ -35,21 +35,13 @@ export type AgentRun = SessionRun;
 
 const NOTICES = ['inapp', 'email', 'sms', 'push'] as const satisfies readonly AgentRun['notice'][];
 const ENDED: readonly AgentRun['state'][] = ['completed', 'stopped', 'failed'];
-/** How often the page reads the run again while it is still going. */
 const POLL_MS = 1000;
 
-/** The run id in /agents/runs/:runId, or null. */
 export function agentRunId(path: string): string | null {
   const match = /^\/agents\/runs\/([0-9a-f-]{36})$/i.exec(path);
   return match ? match[1]! : null;
 }
 
-/**
- * One background run (/agents/runs/:runId, J-agents-06): its status, every step it took with its reply and cost, and
- * its result. While it is still going the page reads it again every second; it can be paused, resumed, asked more and
- * stopped. Every answer is svc-agents': a refusal shows its words with its code as the reference, and someone else's run id reads as not found. On the
- * reading template: the run's status and steps are its body.
- */
 export function AgentRunPage({ runId }: { runId: string }) {
   const api = useApi();
   const { t } = agentRunCopy.useCopy();
@@ -77,7 +69,6 @@ export function AgentRunPage({ runId }: { runId: string }) {
     () => POLL_MS,
   );
 
-  // The channel the person asked to be told on, when it has no vendor: named as switched off, the inbox row stands.
   const notice = run?.notice ?? 'inapp';
   const channels = useResource(
     (signal) => (notice === 'inapp' ? Promise.resolve({ ok: true as const, data: [] }) : channelStatus(api, signal)),
@@ -93,7 +84,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
         state={{ kind: 'ready' }}
         body={
           <section aria-labelledby="agent-run-missing">
-            <h2 id="agent-run-missing">{t('notFound')}</h2>
+            <Text as="h2" variant="heading" id="agent-run-missing">
+              {t('notFound')}
+            </Text>
             <p>{t('notFoundBody')}</p>
           </section>
         }
@@ -142,7 +135,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
       state={{ kind: 'ready' }}
       body={
         <section aria-label={t('run')}>
-          <h2>{t('run')}</h2>
+          <Text as="h2" variant="heading">
+            {t('run')}
+          </Text>
           <KeyValue
             rows={[
               { label: t('status'), value: <span data-testid="run-status">{t(`state_${run.state}`)}</span> },
@@ -188,7 +183,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
             </table>
           </div>
           <section role="region" aria-label={t('reply')}>
-            <h3>{t('reply')}</h3>
+            <Text as="h3" variant="label">
+              {t('reply')}
+            </Text>
             {run.state === 'completed' && run.reply ? <p lang="und">{run.reply}</p> : <p>{t('noReply')}</p>}
           </section>
           {run.state === 'stopped' ? (
@@ -229,11 +226,6 @@ export function AgentRunPage({ runId }: { runId: string }) {
   );
 }
 
-/**
- * The workspace's background option (J-agents-06 #1): ticked, the ask runs as a background run on this session, which
- * goes on when the person leaves the page; it shows the run's id and status and links to its page. Unticked, the
- * workspace's own Run button runs the ask in the page as before.
- */
 export function BackgroundRunStart({
   sessionId,
   task,
@@ -262,7 +254,6 @@ export function BackgroundRunStart({
     if (!task || count === null) return;
     setBusy(true);
     setRefusal(null);
-    // One click is one run: a retry of this request is the same run, never a second one.
     const requestId = `bg:${crypto.randomUUID()}`;
     const res = await api.call(AGENTS_RUN_BACKGROUND_START, { sessionId, requestId, task, ask, steps: count, notice });
     setBusy(false);
@@ -298,7 +289,6 @@ export function BackgroundRunStart({
                 {started.runId}
               </code>{' '}
               · <span data-testid="run-status">{t(`state_${started.state}`)}</span>
-              {/* The beta leaves the run's page out (app/beta-links.ts): the line then ends at the status, with no "·" before nothing. */}
               {betaDropsLink(`/agents/runs/${started.runId}`) ? null : (
                 <>
                   {' · '}
@@ -313,7 +303,6 @@ export function BackgroundRunStart({
   );
 }
 
-/** A refusal or failure of a background run in words, after its lead ("Refused:"), its code kept only as the labelled support reference */
 function AgentRefusal({ message, lead }: { message: string; lead: string }) {
   const refusal = agentRefusal(message);
   return (

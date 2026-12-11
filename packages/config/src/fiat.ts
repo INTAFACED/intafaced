@@ -1,20 +1,8 @@
-/**
- * Fiat currency registry — §6.2: "100+ fiat currencies = config, not code".
- *
- * P2P offers, Pay settlement, and display formatting all read this table.
- * Adding a currency is a data change; no service is touched.
- *
- * `minorUnits` follows ISO 4217 exponent. Formatting uses Intl at the edge —
- * this table carries only what Intl cannot tell us (whether we serve it, and
- * the P2P rounding step used in offer pricing).
- */
-
 export interface FiatCurrency {
   readonly code: string;
   readonly name: string;
   readonly symbol: string;
   readonly minorUnits: 0 | 2 | 3;
-  /** Enabled for P2P offers + Pay settlement. */
   readonly enabled: boolean;
 }
 
@@ -159,7 +147,6 @@ export function isSupportedFiat(code: string): boolean {
   return BY_CODE.get(code.toUpperCase())?.enabled === true;
 }
 
-/** Display formatting for a fiat amount. Locale-aware; never used for maths. */
 export function formatFiat(amount: number, code: string, locale = 'en-US'): string {
   const cur = fiat(code);
   if (!cur) return `${amount} ${code}`;

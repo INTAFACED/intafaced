@@ -17,11 +17,10 @@ import { shellCopy } from './shell-copy';
 import { ShellIcon, type ShellIconName } from './icons';
 import { useSignOut } from './Shell';
 import { AccountButton } from './TopBar';
-import { BellPopover } from '../screens/notifications/BellPopover';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
 import '../features/protocol/web3-shell.css';
-import { AlertPopups } from '../screens/notifications/AlertPopups';
+import { AlertPopups } from '../features/notifications/screen/AlertPopups';
 
-/** Web3 nav (IA-SPEC 2.8): label key, route, and the path prefixes that mark it current. */
 const NAV = [
   { key: 'nav_swap', href: '/dex', icon: 'convert', match: (p: string) => p === '/dex' || p.startsWith('/dex/tokens') },
   { key: 'nav_pools', href: '/dex/pools', icon: 'margin', match: (p: string) => p.startsWith('/dex/pools') },
@@ -30,15 +29,8 @@ const NAV = [
   { key: 'nav_explorer', href: '/chain', icon: 'search', match: (p: string) => p.startsWith('/chain') },
   { key: 'nav_protocol', href: '/protocol', icon: 'bank', match: (p: string) => p.startsWith('/protocol') },
 ] as const satisfies readonly { key: string; href: string; icon: ShellIconName; match: (p: string) => boolean }[];
-/** The phone bar drops Positions and Protocol for an All entry that opens the full service index; each entry carries its
- * icon over its name, as the desk's five doors do. */
 const PHONE = ['nav_swap', 'nav_pools', 'nav_wallet', 'nav_explorer'] as const;
 
-/**
- * The Web3 frame: its own top bar with the Exchange | Web3 switch, the network chip, the "Not INTACHAIN" pill and the wallet
- * chip, then the Web3 nav, and a phone bottom bar. The chip reads the network the Protocol service reports and labels it
- * through `networkLabel`; nothing here ever says INTACHAIN mainnet.
- */
 export function Web3Shell({ path, children }: { path: string; children: ReactNode }) {
   return (
     <WalletProvider scope={path} gate={false}>
@@ -57,9 +49,6 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
   const chain = useResource((signal) => api.chainStatus(signal), 'web3-shell:chain').resource;
-  // A blocked region refuses every Protocol read: the edge's screening list (edge.geo_blocked), or svc-protocol's own guard
-  // for a region the business does not serve (denied.region_blocked). The shell says so once, in words, and the rooms offer
-  // no signing action while it holds.
   const regionBlocked = chain.status === 'failed' && isRegionBlocked(chain.failure.code);
   const chip =
     chain.status === 'loading'
@@ -95,8 +84,6 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                   ))}
                 </ul>
               </nav>
-              {/* Algo dev (AL-order-01, J-algo-dev-15 #1): the same editor room the Trade menu opens, in its own small nav so the
-                  six Web3 sections stay exactly six (J-dex-protocol-01 #1). The room lives in the Exchange frame at /quant. */}
               <nav className="web3-tools" aria-label={t('shellTools')}>
                 <a className="tb-tab" href="/quant/editor">
                   {t('nav_algo')}
@@ -120,7 +107,6 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                 </span>
                 {session ? null : (
                   <>
-                    {/* Signed out, every Web3 room is the public read-only view; signing in returns through Home. */}
                     <a className="tb-login" href="/login">
                       {shell('Log in')}
                     </a>
@@ -131,7 +117,6 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                 )}
               </div>
               {session ? (
-                // Signed in, the frame keeps the desk's notifications and account keys, so no Web3 room is a dead end.
                 <div className="tb-right web3-keys">
                   <BellPopover path={path} />
                   <AccountButton onSignOut={signOut} />
@@ -140,7 +125,6 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
             </header>
             <main id="main" tabIndex={-1}>
               {logoutNote === 'not-confirmed' && (
-                // The server did not confirm: its cookie still signs this browser in on reload, so do not say "signed out".
                 <p className="tb-note" role="status">
                   {shell('Not signed out yet. Reloading would sign you back in.')}{' '}
                   <Button variant="secondary" onClick={retrySignOut}>

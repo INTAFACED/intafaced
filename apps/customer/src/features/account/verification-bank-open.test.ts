@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bankStepsOpen } from './verification-guards';
 
-// J-cex-spot-01 #3 and J-identity-08 #2, #3: the bank's ID and selfie steps stay closed for a person who only trades,
-// and open on their own for a person already in them.
 describe('bankStepsOpen', () => {
   it('stays closed for a fresh account: no press, no hand-off link, no draft', () => {
     expect(bankStepsOpen(false, '', { draft: null })).toBe(false);

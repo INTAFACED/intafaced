@@ -58,4 +58,3 @@ const messages = {
 } as const;
 
 export const compromiseCopy = defineCopy('account.compromise', messages);
-export type CompromiseCopyKey = keyof typeof messages;

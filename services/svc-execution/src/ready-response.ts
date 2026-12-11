@@ -1,10 +1,9 @@
 import { TRADE_BOOK_SNAPSHOT_VENUE_ID } from './trade-book-snapshot.js';
 import type { ExecutionVenueCredentialBoard } from './venue-adapters.js';
 
-export const EXECUTION_VENUE_UNPROBED = 'execution.venue_unprobed' as const;
-export const EXECUTION_TRADE_BOOK_UNPROBED = 'execution.trade_book_unprobed' as const;
+const EXECUTION_VENUE_UNPROBED = 'execution.venue_unprobed' as const;
+const EXECUTION_TRADE_BOOK_UNPROBED = 'execution.trade_book_unprobed' as const;
 
-/** Adapter constructed in-process (createAdapter + keys). /ready never pings a venue. */
 export type ExecutionConstructedVenueHonesty = {
   readonly status: 'absent' | 'constructed';
   readonly venueIds: readonly string[];
@@ -12,7 +11,6 @@ export type ExecutionConstructedVenueHonesty = {
   readonly code: typeof EXECUTION_VENUE_UNPROBED;
 };
 
-/** TRADE_URL present is config. /ready never fetches the trade book. */
 export type ExecutionTradeBookHonesty =
   | {
       readonly status: 'configured';
@@ -27,7 +25,7 @@ export type ExecutionTradeBookHonesty =
       readonly code: typeof EXECUTION_TRADE_BOOK_UNPROBED;
     };
 
-export function constructedVenueHonesty(venueIds: readonly string[]): ExecutionConstructedVenueHonesty {
+function constructedVenueHonesty(venueIds: readonly string[]): ExecutionConstructedVenueHonesty {
   return {
     status: venueIds.length > 0 ? 'constructed' : 'absent',
     venueIds,
@@ -36,7 +34,7 @@ export function constructedVenueHonesty(venueIds: readonly string[]): ExecutionC
   };
 }
 
-export function tradeBookSnapshotHonesty(tradeUrl: string): ExecutionTradeBookHonesty {
+function tradeBookSnapshotHonesty(tradeUrl: string): ExecutionTradeBookHonesty {
   if (tradeUrl.trim()) {
     return {
       status: 'configured',
@@ -66,7 +64,6 @@ export type ExecutionReadyInput = {
   readonly emsAckCount: number;
 };
 
-/** Pure /ready payload — testable without binding a listen port. Constructed adapters and env keys stay unprobed. */
 export function buildExecutionReadyResponse(input: ExecutionReadyInput) {
   return {
     ready: true as const,

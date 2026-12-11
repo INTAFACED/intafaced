@@ -24,22 +24,14 @@ import {
 } from '@/lib/support/contact-browser';
 import { ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * SUPPORT CONTACT — the owner-set email, phone and chat hours the help centre shows.
- *
- * Nothing is built in: a channel that is not set reads "Not set" here and on the help centre, which then shows no link for
- * it. Saving names the revision this page read, so a change by someone else is refused instead of overwritten, and the page
- * reads again after every answer so what it shows is what is stored. Only a staff lead can save; others read.
- */
-
-export interface ContactForm {
+interface ContactForm {
   readonly drafts: ContactDrafts;
   readonly reason: string;
 }
 
-export const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
+const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
 
-export interface ContactPanelViewProps {
+interface ContactPanelViewProps {
   readonly view: ContactDeskView | null;
   readonly loading: boolean;
   readonly form: ContactForm;
@@ -77,7 +69,7 @@ function Outcome({ reply }: { reply: ContactReply | null }) {
   );
 }
 
-export function ContactPanelView(p: ContactPanelViewProps) {
+function ContactPanelView(p: ContactPanelViewProps) {
   const current = p.view?.contact.kind === 'ok' ? p.view.contact.data : null;
   const gate = current
     ? contactGate(current, p.form.drafts, p.form.reason, p.busy)
@@ -234,7 +226,6 @@ export function ContactPanel({ initial }: { initial: ContactDeskView | null }) {
     if (mine === seq.current) {
       setView(next);
       const c = readCurrent(next);
-      // The form follows what is stored, so after a stale answer the operator edits the newer values, not a guess.
       if (c) setDrafts(draftsFrom(c));
       setLoading(false);
     }
@@ -307,7 +298,6 @@ export function ContactPanel({ initial }: { initial: ContactDeskView | null }) {
         setOperationId('');
         setApprovalStatus(null);
       }
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       await load();
     } finally {
       lock.current = false;

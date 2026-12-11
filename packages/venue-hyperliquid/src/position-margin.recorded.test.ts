@@ -4,15 +4,6 @@ import { add, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue } from './venue.js';
 
-/**
- * A position's `margin` is the margin posted, without its result, on the venue's own recorded test-network answers
- * (`fixtures/liquidation-positions.json`). Every figure is TEST.
- *
- * An isolated position's `marginUsed` is `rawUsd` plus its signed value, so it already holds the unrealised result; the
- * margin posted is that less the result, and the margin with its result (what risk alerts and auto top-up judge) is the
- * venue's `marginUsed` again. A cross position's `marginUsed` is its value over its leverage, with no result in it.
- */
-
 interface Position {
   coin: string;
   szi: string;
@@ -56,7 +47,6 @@ describe('a Hyperliquid position’s margin is the margin posted, its result cou
   it('the recorded HYPE short: marginUsed 7.201586 holds its −2.69064 result, so 9.892226 was posted', async () => {
     const [p] = await positionsOf([recorded.opened[0]!.position]);
     expect(p).toMatchObject({ symbol: 'HYPE-PERP', marginMode: 'isolated', margin: a('9.892226'), unrealisedPnl: a('-2.69064') });
-    // The margin with its result is the venue's own marginUsed.
     expect(add(p!.margin, p!.unrealisedPnl)).toBe(a('7.201586'));
   });
 
@@ -64,7 +54,6 @@ describe('a Hyperliquid position’s margin is the margin posted, its result cou
     it(`${position.leverage.type} ${position.szi} ${position.coin}: margin and result add to what the venue holds`, async () => {
       const [p] = await positionsOf([position]);
       if (position.leverage.type === 'isolated') {
-        // marginUsed is rawUsd plus the signed value: the recorded answer is what this test says it is.
         const signedValue = position.szi.startsWith('-') ? sub(ZERO, a(position.positionValue)) : a(position.positionValue);
         expect(add(a(position.leverage.rawUsd!), signedValue)).toBe(a(position.marginUsed));
         expect(p!.margin).toBe(sub(a(position.marginUsed), a(position.unrealizedPnl)));

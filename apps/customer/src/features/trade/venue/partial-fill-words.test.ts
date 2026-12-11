@@ -4,9 +4,6 @@ import { outcomeText, partialEnd } from './venue-words';
 import { venueCopy } from './venue-copy';
 import type { ActionResult } from './VenueKit';
 
-// An immediate-or-cancel market order of 0.001 BTC that the book took only 0.0007 of: its answer names what filled
-// and what did not, never a bare "Filled on the venue.".
-
 const asOf = '2026-12-05T00:00:00.000Z';
 const order = (over: Partial<VenueOrder>): VenueOrder => ({
   venueOrderId: '77',
@@ -55,7 +52,6 @@ describe('an order that filled only in part', () => {
     expect(outcomeText(t, answered(order({ filled: '0', status: 'open', averagePrice: null })))).toBe('Open on the venue.');
     expect(partialEnd(order({}))).toBeNull();
     expect(partialEnd(order({ filled: '0.0007', status: 'partially_filled' }))).toBeNull();
-    // An answer that names only its status (no amounts) keeps the plain words and never throws.
     expect(partialEnd({ status: 'filled' })).toBeNull();
     expect(partialEnd({ status: 'canceled', filled: '0.0007' })).toBeNull();
   });

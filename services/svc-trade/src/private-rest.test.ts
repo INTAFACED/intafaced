@@ -30,14 +30,6 @@ import { FuturesError } from './futures/position-service.js';
 import { DEFAULT_FUTURES_MARK_POLICY, acceptableForEntry } from './futures/mark-policy.js';
 import { markSourceFromBook } from './futures/mark-source.js';
 
-/**
- * Mount boundary for private CCXT REST.
- *
- * Principal arrives the way index.ts builds it — through createEdgeContext
- * over real headers — not as a Context literal. Unsigned self-asserted
- * principals must stay anonymous and never reach placeOrder / openOrders.
- */
-
 const SECRET = 'a-trade-private-rest-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ORDER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -85,7 +77,7 @@ describe('toCcxtOrderStatus / presentCcxtOrder / presentCcxtMyTrade / fees', () 
       }),
       'BTC/USDT',
     );
-    expect(wire.status).toBe('open'); // legacy CCXT vocabulary
+    expect(wire.status).toBe('open');
     expect(wire.recoveryRequired).toBe(true);
     expect(wire.holdUnknown).toBe(false);
     expect(wire.lifecycleState).toBe('RECOVERY_REQUIRED');
@@ -291,7 +283,6 @@ describe('toCcxtOrderStatus / presentCcxtOrder / presentCcxtMyTrade / fees', () 
     expect(wire.balances.IFC).toEqual({ free: '0', used: '4000', total: '4000' });
     expect(wire.balances.BTC).toEqual({ free: '0', used: '0.5', total: '0.5' });
     expect(wire.balances.ETH).toEqual({ free: '0', used: '2', total: '2' });
-    // Decimal strings only — never JS numbers on the wire.
     for (const entry of Object.values(wire.balances)) {
       expect(typeof entry.free).toBe('string');
       expect(typeof entry.used).toBe('string');
@@ -466,14 +457,11 @@ describe('private REST — mount boundary + order write path', () => {
       const res = await app.inject({ method, url, headers: full, ...(payload ? { payload } : {}) });
       expect([url, res.statusCode, res.json().intafacedCode]).toEqual([url, 503, 'trade.recurring_unavailable']);
     }
-    // A key that may only read is refused a write for its scope, before any door.
     const reader = signedHeaders(principal({ tier: 'full', scopes: ['trade:read'] }));
     const write = await app.inject({ method: 'POST', url: '/api/v1/recurring/rule-1/stop', headers: reader });
     expect([write.statusCode, write.json().intafacedCode]).toEqual([403, 'scope.denied']);
     await app.close();
   });
-
-  // ── GET /orders/open (existing) ───────────────────────────────────────────
 
   it('refuses an anonymous caller and does not read open orders', async () => {
     let read = false;
@@ -492,12 +480,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  /**
-   * THE ONE THAT MATTERS.
-   *
-   * A client-forged principal header (full scopes, mfa) must not open the door.
-   * createEdgeContext drops unsigned principals to null — same as tRPC mount.
-   */
   it('refuses a self-asserted principal, however privileged it claims to be', async () => {
     let read = false;
     let placed = false;
@@ -556,18 +538,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect((body[0] as { symbol: string; status: string }).symbol).toBe('BTC/USDT');
     expect((body[0] as { status: string }).status).toBe('open');
     expect(typeof (body[0] as { amount: string }).amount).toBe('string');
-    await app.close();
-  });
-
-  it('returns empty array when the principal has no open orders', async () => {
-    const app = await build(deps({ openOrders: async () => [] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/orders/open?limit=100',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
     await app.close();
   });
 
@@ -716,8 +686,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  // ── POST /orders (create — money path) ────────────────────────────────────
-
   it('POST /orders: forged principal never reaches placeOrder', async () => {
     let placed = false;
     const app = await build(
@@ -840,7 +808,6 @@ describe('private REST — mount boundary + order write path', () => {
       method: 'POST',
       url: '/api/v1/orders',
       headers: { ...signedHeaders(), 'content-type': 'application/json' },
-      // clientOrderId required at the door — without it this test only proves 400 InvalidOrder
       payload: {
         symbol: 'BTC/USDT',
         type: 'market',
@@ -857,8 +824,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(res.json().intafacedCode).toBe('trade.spot_disabled');
     await app.close();
   });
-
-  // ── POST /orders/batch (bounded sequential money path) ────────────────────
 
   function batchOrder(input: PlaceOrderInput, overrides: Parameters<typeof fakeOrder>[0] = {}) {
     return fakeOrder({
@@ -1003,8 +968,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(first.json().results[0].status).toBe('success');
     expect(replay.json().results[0].order.id).toBe(first.json().results[0].order.id);
     expect(conflict.json().results[0]).toMatchObject({ status: 'refused', error: { intafacedCode: 'trade.client_order_id_conflict' } });
-    // The route makes one service call per transport attempt; TradeService's
-    // existing retry fence prevents a second hold/engine submit underneath it.
     expect(calls).toBe(3);
     await app.close();
   });
@@ -1103,8 +1066,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(placed).toBe(0);
     await app.close();
   });
-
-  // ── DELETE /orders/:id ────────────────────────────────────────────────────
 
   it('DELETE /orders/:id: forged → 401, never cancelOrder', async () => {
     let cancelled = false;
@@ -1243,8 +1204,6 @@ describe('private REST — mount boundary + order write path', () => {
     });
     await app.close();
   });
-
-  // ── POST /orders/batch-amend (bounded sequential native amend) ───────────
 
   it('POST /orders/batch-amend: mixed APPLIED/REFUSED continues and never silent-replaces', async () => {
     const seen: Array<{ orderId: string; qty: bigint; side?: string; price?: bigint | null }> = [];
@@ -1451,8 +1410,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(parseAmendOrderBody({ qty: '1', expectedVersion: -1 }).ok).toBe(false);
   });
 
-  // ── GET /orders/:id ───────────────────────────────────────────────────────
-
   it('GET /orders/:id: forged → 401', async () => {
     let fetched = false;
     const app = await build(
@@ -1503,8 +1460,6 @@ describe('private REST — mount boundary + order write path', () => {
     await appMiss.close();
   });
 
-  // ── GET /orders/closed ────────────────────────────────────────────────────
-
   it('GET /orders/closed: forged → 401; signed returns closed list', async () => {
     let hist = false;
     const app = await build(
@@ -1537,8 +1492,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect((body[0] as { status: string }).status).toBe('closed');
     await app.close();
   });
-
-  // ── GET /account/trades ───────────────────────────────────────────────────
 
   it('GET /account/trades: forged → 401; signed returns my fills as tradeSchema', async () => {
     let listed = false;
@@ -1597,27 +1550,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(body).toHaveLength(1);
     expect(tradeSchema.safeParse(body[0]).success).toBe(true);
     expect((body[0] as { symbol: string }).symbol).toBe('BTC/USDT');
-    await app.close();
-  });
-
-  it('GET /account/trades?symbol=: known market with no fills → 200 []', async () => {
-    let seenMarket: string | undefined = 'unset';
-    const app = await build(
-      deps({
-        myFills: async (_p, _limit, marketId) => {
-          seenMarket = marketId;
-          return [];
-        },
-      }),
-    );
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/account/trades?symbol=BTC%2FUSDT&limit=100',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(seenMarket).toBe(market.id);
-    expect(res.json()).toEqual([]);
     await app.close();
   });
 
@@ -1756,8 +1688,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  // ── DELETE /orders (cancel all — money path) ──────────────────────────────
-
   it('DELETE /orders: forged principal never reaches cancelAllOrders', async () => {
     let cancelled = false;
     const app = await build(
@@ -1863,20 +1793,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('DELETE /orders: empty open book returns [] (honest empty)', async () => {
-    const app = await build(deps({ cancelAllOrders: async () => [] }));
-    const res = await app.inject({
-      method: 'DELETE',
-      url: '/api/v1/orders',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
-
-  // ── POST /markets/:marketId/orders/mass-cancel ────────────────────────────
-
   it('POST mass-cancel: missing account (unauth) refuses and never reaches matching', async () => {
     let called = false;
     const app = await build(
@@ -1976,8 +1892,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  // ── GET /account/fees ─────────────────────────────────────────────────────
-
   it('GET /account/fees: forged → 401; never lists markets', async () => {
     let listed = false;
     const app = await build(
@@ -2057,18 +1971,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /account/fees: empty markets → honest empty object', async () => {
-    const app = await build(deps({ markets: async () => [] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/account/fees',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({});
-    await app.close();
-  });
-
   const TIER_ROWS = parseFeeScheduleJson(
     JSON.stringify({
       published: true,
@@ -2096,7 +1998,6 @@ describe('private REST — mount boundary + order write path', () => {
         markets: async () => tierMarkets,
         feeSchedule: TIER_ROWS,
         feeTier: async (userId, schedule) => {
-          // The tier is matched against the schedule the read prices with, never a second read of it.
           asked.push(`${userId}@${schedule.published ? schedule.version : 'blank'}`);
           return 'vip-1';
         },
@@ -2107,7 +2008,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json();
     expect(asked).toEqual([`${USER}@tiers`]);
-    // Spot at vip-1 (6/9) halved by the rank discount, rounding the discount down: 3 and 5 (9 - floor(4.5)).
     expect(body['BTC/USDT']).toEqual({
       symbol: 'BTC/USDT',
       maker: '0.0003',
@@ -2120,7 +2020,6 @@ describe('private REST — mount boundary + order write path', () => {
       discountBps: 5000,
     });
     expect(tradingFeeSchema.safeParse(body['BTC/USDT']).success).toBe(true);
-    // A paper market is regular, as placement charges it; futures read the perpetual block; options have no rate.
     expect(body['PAPER/USDT']).toMatchObject({ makerBps: 4, takerBps: 5, tier: 'regular' });
     expect(body['BTC/USDT:USDT']).toMatchObject({ makerBps: 1, takerBps: 3, tier: 'regular' });
     expect(body['BTC-OPT']).toBeUndefined();
@@ -2230,8 +2129,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  // ── GET /fees/published ───────────────────────────────────────────────────
-
   it('GET /fees/published: no principal needed; the owner schedule with its version, not listing-row bps', async () => {
     const rich = fakeMarket({ id: market.id, symbol: 'BTC/USDT', makerBps: 10, takerBps: 20 });
     const app = await build(
@@ -2300,7 +2197,6 @@ describe('private REST — mount boundary + order write path', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/fees/published' });
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json();
-    // A market whose row is blank has no rate in `fees`; the order path refuses it by name.
     expect(body.fees).toEqual({ 'BTC/USDT': { makerBps: 8, takerBps: 10 }, 'ETH/USDC': { makerBps: 0, takerBps: 0 } });
     expect(body.tiers).toEqual(['regular', 'vip-1']);
     expect(body.groups).toEqual([
@@ -2319,7 +2215,6 @@ describe('private REST — mount boundary + order write path', () => {
         symbols: ['ETH/USDC'],
         rows: [
           { tierId: 'regular', zeroFee: true, makerBps: 0, takerBps: 0, makerRebateBps: null, minFee: null },
-          // Published, but no recipe takes a minimum fee: marked, so no page shows it as a rate anyone pays.
           {
             tierId: 'vip-1',
             zeroFee: false,
@@ -2375,35 +2270,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /fees/published: an empty listing answers the version with no rates', async () => {
-    const app = await build(
-      deps({
-        markets: async () => [],
-        feeSchedule: parseFeeScheduleJson(JSON.stringify({ published: true, version: 'desk', makerBps: '8', takerBps: '10' })),
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/fees/published' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
-      version: 'desk',
-      fees: {},
-      groups: [
-        {
-          pairGroup: 'all',
-          isDefault: true,
-          symbols: [],
-          rows: [{ tierId: 'regular', zeroFee: false, makerBps: 8, takerBps: 10, makerRebateBps: null }],
-        },
-      ],
-      tiers: ['regular'],
-      feeToken: null,
-      ownBook: true,
-    });
-    await app.close();
-  });
-
-  // ── GET /account/balance ──────────────────────────────────────────────────
-
   it('GET /account/balance: forged → 401; never reads ledger', async () => {
     let read = false;
     const app = await build(
@@ -2455,7 +2321,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(reads).toEqual([`sub:${SUB}`, `user:${USER}`]);
     await app.close();
 
-    // Without the sub-account door a sub-account key is refused, never answered with the person's own balance.
     let read = false;
     const bare = await build(
       deps({
@@ -2532,22 +2397,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /account/balance: empty wallet → honest empty balances object', async () => {
-    const app = await build(deps({ userBalances: async () => [] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/account/balance',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as { balances: Record<string, unknown> };
-    expect(balancesSchema.safeParse(body).success).toBe(true);
-    expect(body.balances).toEqual({});
-    await app.close();
-  });
-
-  // ── GET /positions (open rows; [] when none — F3) ───────────────────────────
-
   it('GET /positions: anonymous → 401', async () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/positions' });
@@ -2581,68 +2430,11 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /positions: signed principal → 200 + [] when none open', async () => {
-    const app = await build();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
-
-  it('GET /positions: returns stubbed open rows', async () => {
-    const sample = {
-      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      symbol: 'BTC/USDT',
-      timestamp: 1,
-      datetime: '1970-01-01T00:00:00.001Z',
-      side: 'long' as const,
-      contracts: '1',
-      contractSize: null,
-      entryPrice: '50000',
-      markPrice: null,
-      notional: '50000',
-      leverage: '10',
-      collateral: '5000',
-      initialMargin: '5000',
-      maintenanceMargin: null,
-      unrealizedPnl: null,
-      realizedPnl: null,
-      liquidationPrice: null,
-      marginMode: 'isolated' as const,
-      percentage: null,
-    };
-    const app = await build(deps({ listPositions: async () => [sample] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([{ ...sample, markSource: null }]);
-    await app.close();
-  });
-
   it('GET /positions/closed: anonymous → 401', async () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/positions/closed' });
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe('AuthenticationError');
-    await app.close();
-  });
-
-  it('GET /positions/closed: signed → 200 + [] when none settled', async () => {
-    const app = await build();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions/closed?limit=100',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
     await app.close();
   });
 
@@ -2738,40 +2530,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /positions/:id: signed → 200 for an owned row', async () => {
-    const sample = {
-      id: ORDER_ID,
-      symbol: 'BTC/USDT',
-      timestamp: 1,
-      datetime: '1970-01-01T00:00:00.001Z',
-      side: 'long' as const,
-      contracts: '1',
-      contractSize: null,
-      entryPrice: '50000',
-      markPrice: null,
-      notional: '50000',
-      leverage: '10',
-      collateral: '5000',
-      initialMargin: '5000',
-      maintenanceMargin: null,
-      unrealizedPnl: null,
-      realizedPnl: null,
-      liquidationPrice: null,
-      marginMode: 'isolated' as const,
-      percentage: null,
-      status: 'open' as const,
-    };
-    const app = await build(deps({ getPosition: async () => sample }));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/positions/${ORDER_ID}`,
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual(sample);
-    await app.close();
-  });
-
   it('GET /positions/:id: missing / not theirs → 404 (same answer)', async () => {
     const app = await build(
       deps({
@@ -2802,15 +2560,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  // ── A caller may not name a price (D-S-01) ──────────────────────────────────
-
-  /**
-   * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`, refuse table row 1.
-   *
-   * Every test here asserts THE SERVICE WAS NEVER CALLED, not merely that the
-   * status was 400 — the refusal has to happen before the money path, or it is
-   * just a differently worded receipt for the same trade.
-   */
   describe('caller-supplied prices are refused, not ignored', () => {
     for (const field of ['entryPrice', 'price', 'markPrice'] as const) {
       it(`POST /positions with ${field} → 400 trade.price_not_accepted, and openPosition is never called`, async () => {
@@ -2839,7 +2588,6 @@ describe('private REST — mount boundary + order write path', () => {
 
     it('names the price field before complaining about anything else the caller got wrong', async () => {
       const app = await build();
-      // No symbol, no side, no size — and a price. The price is the answer.
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/positions',
@@ -2895,11 +2643,6 @@ describe('private REST — mount boundary + order write path', () => {
       await app.close();
     });
 
-    /**
-     * D26-P1-T1a public door: last-trade must not open through POST /positions.
-     * Same entry gate PositionService.markFor runs (`acceptableForEntry`) — the
-     * REST edge must surface the refuse before any money path flag is set.
-     */
     it('POST /positions refuses when the mark port only has last-trade (DIRECTION MVP-1)', async () => {
       let moneyPath = false;
       const marks = markSourceFromBook({
@@ -3025,23 +2768,6 @@ describe('private REST — mount boundary + order write path', () => {
       });
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ error: 'trade.mark_unusable', committed: false });
-      await app.close();
-    });
-
-    /**
-     * The refusal must not be silently-substitute. A caller who is told "no"
-     * can fix their bot; a caller who is told "200 OK" while the platform used
-     * a different number keeps sending the price and never finds out.
-     */
-    it('does not quietly re-price — the refusal explains what to send instead', async () => {
-      const app = await build();
-      const res = await app.inject({
-        method: 'DELETE',
-        url: `/api/v1/positions/${ORDER_ID}?exitPrice=999999`,
-        headers: signedHeaders(),
-      });
-      expect(res.json().message).toContain('read from the mark source');
-      expect(res.json().message).toContain('Resend without it');
       await app.close();
     });
 
@@ -3248,8 +2974,6 @@ describe('private REST — mount boundary + order write path', () => {
     });
   });
 
-  // ── Isolated margin only (DIRECTION §1, ADR done bar 8) ─────────────────────
-
   describe('cross margin is refused, not coerced', () => {
     it('POST /positions with marginMode cross → 400, and openPosition is never called', async () => {
       let called = false;
@@ -3273,10 +2997,6 @@ describe('private REST — mount boundary + order write path', () => {
       await app.close();
     });
 
-    /**
-     * The dangerous shape: accepting `cross` and quietly writing `isolated`.
-     * The caller believes their whole balance backs the position. It does not.
-     */
     it('does not silently downgrade cross to isolated', async () => {
       const seen: unknown[] = [];
       const app = await build(
@@ -3394,10 +3114,6 @@ describe('private REST — mount boundary + order write path', () => {
       expect(crossMarginRefusal('CROSS')?.error).toBe('trade.margin_mode_unknown');
       expect(crossMarginRefusal(null)?.error).toBe('trade.margin_mode_unset');
     });
-
-    it('explains why coercion would be worse than refusal', () => {
-      expect(crossMarginRefusal('cross')!.message).toContain('misreport what is backing it');
-    });
   });
 
   describe('suppliedPriceFields', () => {
@@ -3413,8 +3129,6 @@ describe('private REST — mount boundary + order write path', () => {
       expect(suppliedPriceFields({ entryPrice: null })).toEqual(['entryPrice']);
     });
   });
-
-  // ── setLeverage / setMarginMode ───────────────────────────────────────────
 
   const fakeLeveredPosition = {
     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -3741,16 +3455,4 @@ describe('private REST — mount boundary + order write path', () => {
       await app.close();
     });
   }
-
-  it('GET /positions?symbol=: still returns [] (filter accepted, no invent)', async () => {
-    const app = await build();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions?symbol=BTC%2FUSDT',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
 });

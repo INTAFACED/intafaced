@@ -1,12 +1,13 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Pay yourself from your trading, on Home (J-bank-31). English source only. No venue or partner brand is written here:
-// each name is the one its own source gives.
 export const payYourselfCopy = defineCopy('home.payYourself', {
   spendableTitle: 'Spendable now',
   howTitle: 'How this is worked out',
   spendableTotal: '{amount} USD',
-  spendableNoTotal: 'No total: a source below couldn’t be read, so nothing is added up.',
+  spendableNoTotalTitle: 'No total',
+  spendableNoTotalBody: 'No source below could be read, so there is nothing to add up.',
+  spendableNotCounted: 'Not counted, because it couldn’t be read: {names}.',
+  partNotCounted: 'Couldn’t be read right now, so not counted.',
   spendableNote:
     'Only money that is yours to spend today: your partner balance, what the venue lets you withdraw, and stablecoins in your wallet.',
   partPartner: 'At {name}',
@@ -107,8 +108,19 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   fromWalletNote:
     'Send from your own wallet to your own address at {partner}. Your wallet signs and sends it; {partner} credits it after {n} confirmations. INTAFACED holds none of it.',
   fromWalletAddress: 'Your pay-in address',
+  fromWalletCopy: 'Copy address',
+  fromWalletCopied: 'Address copied.',
+  fromWalletCopyFailed: 'Couldn’t copy. Select the address and copy it yourself.',
+  fromWalletNetwork: 'Network',
   fromWalletAsset: 'Credited as',
   fromWalletToken: 'Token to send',
+  fromWalletTokenOn: '{asset} on {network}',
+  fromWalletMinimum: 'Minimum',
+  fromWalletMinimumValue: '{amount} {asset}',
+  fromWalletTime: 'Time to credit',
+  fromWalletTimeValue: 'Once {n} blocks on {network} have confirmed it',
+  fromWalletWrongChain:
+    'Send only {asset} on {network} to this address. Anything sent on another network, or in another token, is not credited and cannot be got back.',
   fromWalletPartnerFee: 'Partner fee',
   fromWalletSend: 'Send from your wallet',
   fromWalletNone: 'Nothing has arrived at this address yet.',

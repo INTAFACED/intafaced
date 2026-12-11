@@ -4,7 +4,6 @@ import { CAPITAL_REFUSAL_WORDS, PARTNER_SOURCE, STATE_WORDS, accountName, reserv
 import type { Part } from '@/lib/part';
 import '../desk.css';
 
-/** A part that could not be read: "unknown", with svc-ops' own words and the code. Never a zero. */
 function Unknown({ testId, title, code, message }: { testId: string; title: string; code: string; message: string }) {
   return (
     <div className="adm-callout" data-tone="warn" role="status" data-testid={testId} data-state="unknown">
@@ -90,7 +89,6 @@ function outsideWords(o: OpsCapitalPlace['outside']): string {
   return `not connected: ${o.message}`;
 }
 
-/** Each named place our own money sits at: what our book shows there beside the outside figure, with that figure's time. */
 function Places({ part }: { part: OpsCapitalSnapshot['places'] }) {
   if (part.status === 'unknown')
     return <Unknown testId="places-unknown" title="Our own funds at each place" code={part.code} message={part.message} />;
@@ -284,7 +282,6 @@ function Alerts({ alerts }: { alerts: OpsCapitalSnapshot['alerts'] }) {
   );
 }
 
-/** The monitor as svc-ops evaluated it. Each part names its source, and a part that could not be read says unknown. */
 export function CapitalMonitor({ snapshot }: { snapshot: OpsCapitalSnapshot }) {
   return (
     <div className="dk-stack" data-testid="capital-monitor">
@@ -319,7 +316,6 @@ export function CapitalMonitor({ snapshot }: { snapshot: OpsCapitalSnapshot }) {
   );
 }
 
-/** A scenario's answer, or svc-ops' refusal in words with its code. */
 export function ScenarioResult({ part }: { part: Part<OpsCapitalScenario> }) {
   if (part.kind === 'failed') {
     return (

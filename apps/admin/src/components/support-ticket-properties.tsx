@@ -18,30 +18,19 @@ import type { SupportPropertiesView } from '@/lib/support/types';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * PRIORITY, TYPE AND LABELS — set by an agent, never shown to the customer.
- *
- * svc-support keeps these beside the ticket, not on it, so the customer's own read of their request never carries them.
- * A priority or type nobody set reads "Not set", never a guessed value. Changing them needs a second click, and the
- * request id is made once when the change is armed, so a retry of the same step cannot record it twice.
- */
-
 const KEEP = 'keep';
 const CLEAR = 'clear';
 
 export interface PropertiesForm {
-  /** `keep` leaves it as it is, `clear` removes it, otherwise the value. */
   readonly priority: string;
   readonly ticketType: string;
-  /** Labels typed as text; `null` until the person edits them, which leaves the labels as they are. */
   readonly labels: string | null;
   readonly reason: string;
 }
 
-export const emptyPropertiesForm: PropertiesForm = { priority: KEEP, ticketType: KEEP, labels: null, reason: '' };
+const emptyPropertiesForm: PropertiesForm = { priority: KEEP, ticketType: KEEP, labels: null, reason: '' };
 
-/** What the form asks for, against what svc-support holds now. A field left alone, or typed back to what it was, is not sent. */
-export function changeFrom(current: SupportTicketProperties | null, form: PropertiesForm): PropertiesChange {
+function changeFrom(current: SupportTicketProperties | null, form: PropertiesForm): PropertiesChange {
   const out: { priority?: Priority | null; ticketType?: TicketType | null; labels?: readonly string[] } = {};
   if (form.priority === CLEAR) out.priority = null;
   else if (form.priority !== KEEP && form.priority !== current?.priority) out.priority = form.priority as Priority;
@@ -52,13 +41,12 @@ export function changeFrom(current: SupportTicketProperties | null, form: Proper
     const now = current?.labels ?? [];
     if (next.length !== now.length || next.some((l, i) => l !== now[i])) out.labels = next;
   }
-  // Clearing something that is not set is no change.
   if (out.priority === null && current?.priority === null) delete out.priority;
   if (out.ticketType === null && current?.ticketType === null) delete out.ticketType;
   return out;
 }
 
-export interface TicketPropertiesViewProps {
+interface TicketPropertiesViewProps {
   readonly ticket: Pick<SupportTicket, 'id' | 'status'>;
   readonly view: SupportPropertiesView | null;
   readonly loading: boolean;
@@ -73,7 +61,7 @@ export interface TicketPropertiesViewProps {
 
 const label = (value: string | null) => (value === null ? 'Not set' : value);
 
-export function TicketPropertiesView(p: TicketPropertiesViewProps) {
+function TicketPropertiesView(p: TicketPropertiesViewProps) {
   const part = p.view?.properties;
   const current = part?.kind === 'ok' ? part.data : null;
   const change = changeFrom(current, p.form);
@@ -148,7 +136,6 @@ export function TicketPropertiesView(p: TicketPropertiesViewProps) {
           value={p.form.labels ?? (current?.labels ?? []).join(' ')}
           autoComplete="off"
           spellCheck={false}
-          // Labels replace the whole set, so they are not editable while the current set is unread.
           disabled={disabled || current === null}
           onChange={(e) => p.onField({ labels: e.target.value })}
         />
@@ -238,7 +225,6 @@ export function TicketProperties({ ticket, onDone }: { ticket: SupportTicket; on
       setOutcome(reply);
       setArmed(false);
       if (reply.ok) setForm(emptyPropertiesForm);
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       await load();
       onDone?.();
     } finally {
@@ -259,7 +245,6 @@ export function TicketProperties({ ticket, onDone }: { ticket: SupportTicket; on
       onField={(patch) => setForm((f) => ({ ...f, ...patch }))}
       onArm={(on) => {
         if (busy) return;
-        // One request id per armed decision: a retry of the same confirm reuses it, a new decision gets a new one.
         if (on) requestId.current = `props:${crypto.randomUUID()}`;
         setArmed(on);
       }}

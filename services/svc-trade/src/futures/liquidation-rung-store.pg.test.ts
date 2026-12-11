@@ -1,15 +1,3 @@
-/**
- * THE RUNG STATE MACHINE AGAINST REAL POSTGRES.
- *
- * `liquidation-rung-machine.test.ts` proves the laws against a memory model of
- * the store. This file proves the model is honest: the row lock, the one-live-rung
- * unique index and the single transaction that moves the row AND the rung are
- * Postgres facts, and a mock can only assert that statements were issued.
- *
- * H8a PG-hard: never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`). Local without that env starts
- * Testcontainers `postgres:16-alpine`; Docker/PG down is a failed suite.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,10 +22,8 @@ import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
-/** The tick's ledger, as this test drives it: its door posts through this `post`. */
 type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
 
-/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
 function firstAttempt<E extends Error>(err: E): E {
   stampPostAttempts(err, 1);
   return err;
@@ -127,7 +113,6 @@ describe('liquidation rungs (Postgres)', () => {
     `;
   });
 
-  /** One open long: size 10, entry 100, margin 100 — at mark 93 it is partially liquidated, at 60 it is closed. */
   async function openPosition(size = '10', margin = '100'): Promise<string> {
     const user = `11111111-1111-4111-8111-${String(++userSeq).padStart(12, '0')}`;
     const [row] = await sql<{ id: string }[]>`
@@ -205,7 +190,6 @@ describe('liquidation rungs (Postgres)', () => {
         async balance(ref: AccountRef) {
           return { account: ref, accountId: 'x', amount: ref.kind === 'collateral' ? pot.amount : amt('1000000') };
         },
-        // The production client cannot answer this (services/svc-trade/src/ledger-client.ts). Nothing may ask.
         async getTxByKey() {
           throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
         },
@@ -255,7 +239,6 @@ describe('liquidation rungs (Postgres)', () => {
     for (let i = 0; i < 20; i++) ids.push(await openPosition());
     const fa = fixture();
     const fb = fixture();
-    // One shared ledger: a second book would hide a double post.
     fb.deps.ledger = fa.deps.ledger;
     const [a, b] = await Promise.all([runLiquidationTick(fa.deps), runLiquidationTick(fb.deps)]);
     expect(a.errored + b.errored).toBe(0);
@@ -263,7 +246,6 @@ describe('liquidation rungs (Postgres)', () => {
     for (const id of ids) {
       expect(await rungStates(id)).toEqual(['partial:applied']);
     }
-    // One reduction per position, and the ledger took exactly what the rows lost.
     let rowLoss = 0n;
     for (const id of ids) rowLoss += amt('100') - amt((await readRow(id)).margin);
     expect(fa.marginTaken()).toBe(rowLoss);
@@ -356,7 +338,7 @@ describe('liquidation rungs (Postgres)', () => {
       return realApply(...args);
     };
     await runLiquidationTick(f.deps);
-    await sql`UPDATE trade.positions SET margin_current = GREATEST(margin_current - 1, 0) WHERE id = ${id}`; // funding
+    await sql`UPDATE trade.positions SET margin_current = GREATEST(margin_current - 1, 0) WHERE id = ${id}`;
     const t2 = await runLiquidationTick(f.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['partially_liquidated']);
     expect(f.lossKeys()).toHaveLength(1);
@@ -386,7 +368,6 @@ describe('liquidation rungs (Postgres)', () => {
     expect(f.posts.length).toBe(posts);
     expect(await rungStates(id)).toEqual(['partial:abandoned']);
 
-    // An operator reconciles by hand and releases the park.
     await sql`UPDATE trade.liquidation_rungs SET state = 'resolved' WHERE position_id = ${id}`;
     await sql`UPDATE trade.positions SET size = '10', margin_current = '100' WHERE id = ${id}`;
     const t3 = await runLiquidationTick(f.deps);
@@ -598,7 +579,7 @@ describe('liquidation rungs (Postgres)', () => {
           marginAsset: 'USDT',
         },
       });
-      await sql`UPDATE trade.positions SET margin_current = 99 WHERE id = ${id}`; // funding, after the rung was stored
+      await sql`UPDATE trade.positions SET margin_current = 99 WHERE id = ${id}`;
       expect(begun.status).toBe('created');
       pot.amount = amt('99');
       const f = fixture();
@@ -741,7 +722,7 @@ describe('liquidation rungs (Postgres)', () => {
     const id = await openPosition();
     const reducer = sqlPositionReducer(sql);
     const input = { liquidationId: 'x', sizeClosed: amt('1'), marginRemaining: amt('90'), reason: 'ladder_partial' };
-    expect(await reducer.reduce(id, { ...input, sizeClosed: amt('10') })).toBe(false); // would take it to zero
+    expect(await reducer.reduce(id, { ...input, sizeClosed: amt('10') })).toBe(false);
     expect(await reducer.reduce(id, { ...input, sizeClosed: 0n })).toBe(false);
     await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${id}`;
     expect(await reducer.reduce(id, input)).toBe(false);
@@ -775,7 +756,7 @@ describe('liquidation rungs (Postgres)', () => {
     expect(f.lossKeys()).toHaveLength(1);
     const claims = await sql`SELECT 1 FROM trade.liquidation_attempts WHERE liquidation_id = ${`liq:${id}`}`;
     expect(claims).toHaveLength(1);
-    expect(published).toHaveLength(1); // fanned out once, after the commit
+    expect(published).toHaveLength(1);
   });
 
   it('a claim left by the old code on an open position keeps the old behaviour: parked, nothing posted', async () => {
@@ -790,8 +771,6 @@ describe('liquidation rungs (Postgres)', () => {
   });
 
   it('#12346: a closing rung stored before rungs kept door calls, its loss drawn wholly from insurance, replays and books once', async () => {
-    // The old tick amended the loss to draw all 160 from insurance (the pot was empty) and stopped before posting:
-    // the stored body has two house entries and no user entry.
     const id = await openPosition();
     pot.amount = 0n;
     const [pos] = await sql<{ user_id: string }[]>`SELECT user_id::text AS user_id FROM trade.positions WHERE id = ${id}`;
@@ -908,7 +887,6 @@ describe('liquidation rungs (Postgres)', () => {
       `;
       await ins('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'partial', 'planned');
       await expect(ins('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', 'partial', 'posted')).rejects.toMatchObject({ code: '23505' });
-      // A finished rung does not count as live.
       await ins('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'closing', 'applied');
       await ins('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'closing', 'abandoned');
       await expect(ins('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'sideways', 'applied')).rejects.toMatchObject({ code: '23514' });

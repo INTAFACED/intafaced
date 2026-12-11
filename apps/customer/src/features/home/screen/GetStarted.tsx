@@ -12,7 +12,6 @@ const TITLE = {
   trade: 'Step trade',
   alert: 'Step alert',
 } as const satisfies Record<StepId, string>;
-/** Each step's short name under its progress segment (the family picture). */
 const LABEL = {
   register: 'Step label register',
   secure: 'Step label secure',
@@ -67,8 +66,6 @@ function Row({ step }: { step: Step }) {
   );
   return (
     <li>
-      {/* One link across the whole row, at the kit's row height: a step whose answer comes back done (no hint line) keeps
-          its row's place. */}
       <a
         data-testid="home-started__row"
         className="lt-row-link"
@@ -83,10 +80,6 @@ function Row({ step }: { step: Step }) {
   );
 }
 
-/**
- * "Get started" (ROADMAP M8, HM-widgets-02): five steps, from creating the account to a first price alert. Each shows done or not from the real answers; a step
- * whose answer has not come, or could not be read, never claims to be done. The person can hide the list.
- */
 export function GetStarted({
   steps,
   onHide,
@@ -94,13 +87,11 @@ export function GetStarted({
 }: {
   steps: Step[];
   onHide: () => void;
-  /** The step's action is the page's one main action (the family picture's first days): Home's Deposit key steps back. */
   main?: boolean;
 }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const count = progress(steps);
-  // Your next step (Home A): the first one not done, large, with the steps' progress under it, its one action and Later.
   const next = steps.find((step) => step.status === 'todo') ?? steps.find((step) => step.status === 'unknown');
   return (
     <section data-testid="home-started" className="hm-started" aria-labelledby="home-started-title">
@@ -149,10 +140,6 @@ export function GetStarted({
   );
 }
 
-/**
- * "Your next step" when Get started has no open step to lead with (every step done, or still being read): the card's
- * heading, and the steps' progress when they are read. What needs the person follows it in the same card.
- */
 export function NextStepHead({ steps }: { steps: Step[] }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();

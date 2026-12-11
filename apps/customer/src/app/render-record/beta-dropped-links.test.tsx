@@ -1,11 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * Five places in rooms the beta shows, as the beta's build draws them: a link to a room the beta leaves out goes
- * with the words and the bullet or line around it, so nothing points at nothing. The run started in the background
- * (/agents), the Coach's citations (/agents), the compromised checklist's addresses (/uc/safe/compromised), the mule
- * policy's scam report (/help/mule-policy); and the docs index for assistants (/developers/openapi) opens the file
- * itself rather than the app's "No such developer page".
- */
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +14,6 @@ vi.mock('react/jsx-dev-runtime', async (original) =>
   (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()),
 );
 
-/** The service's answers by procedure path. */
 let answers: Record<string, unknown> = {};
 vi.mock('../../features/session/session', async (original) => {
   const real = await original<Record<string, unknown>>();
@@ -69,19 +61,15 @@ async function draw(node: ReactNode) {
 const leftovers = () => [...looseWords(host.innerHTML), ...emptyShells(host.innerHTML)];
 
 describe("the beta's rooms keep nothing around a link the beta drops (#13313)", () => {
-  it('the beta shows these five rooms and hides the four rooms they link to', () => {
+  it("the beta shows these five rooms and hides the three rooms they link to; the Coach's lessons open (#14543)", () => {
     expect(['/agents', '/uc/safe/compromised', '/help/mule-policy', '/developers/openapi'].map(betaHidden)).toEqual([
       false,
       false,
       false,
       false,
     ]);
-    expect(['/agents/runs/r-1', '/academy/intro', '/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect(['/agents/runs/r-1', '/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true, true]);
+    expect(betaHidden('/academy/intro')).toBe(false);
   });
 
   it('/agents: a run started in the background reads its id and status, with no dangling "·" before a link that is not there', async () => {
@@ -175,7 +163,6 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
     const root = await draw(<OpenApiPage title="OpenAPI" />);
     const llms = host.querySelector<HTMLAnchorElement>('a[href="/developers/llms.txt"]');
     expect(llms).not.toBeNull();
-    // App.tsx followLink leaves an anchor with a target or a download to the browser.
     expect(Boolean(llms!.target) || llms!.hasAttribute('download')).toBe(true);
     root.unmount();
   });

@@ -16,17 +16,8 @@ import {
 } from '@intafaced/contracts/bank-recovery-procedures';
 import { withCode } from '../../shared/reference';
 
-/**
- * `/bank/recovery` (RC-identity-08, J-identity-05 #7): the heir's claim room. It lists the accounts whose owner named
- * this person and whose death notice two staff confirmed, with what a claim would move and what still holds it back.
- * The people holding the owner's keys paste them here: each key signs the claim text in this browser, and only the
- * public halves and signatures go to the bank, which asks identity and sweeps the free balances to the heir's main
- * account. The claim text is checked to name this account, this person and this claim before any key signs it.
- */
-
 type Copy = ReturnType<typeof recoveryClaimCopy.useCopy>['t'];
 type Refused = Extract<keyof typeof recoveryClaimMessages, `refused_${string}` | `identity_${string}`>;
-/** A claim's answer, with the names of the owner's spaces as they were listed when it was sent. */
 type Executed = { round: number | null; sweeps: RecoverySweep[]; spaceNames: Record<string, string> };
 
 const bankRefusals: Record<string, Refused> = {
@@ -52,7 +43,6 @@ const identityRefusals: Record<string, Refused> = {
   'identity.recovery_signatures_short': 'identity_short',
 };
 
-/** The typed codes a refusal names: the gateway passes the bank's own code, and identity's, in brackets in the message. */
 export function refusalCodes(answer: { code?: string; message: string }): string[] {
   const named = [...answer.message.matchAll(/\[((?:bank|identity)\.[a-z_]+)\]/g)].map((match) => match[1]!);
   return answer.code && /^(bank|identity)\./.test(answer.code) ? [answer.code, ...named] : named;

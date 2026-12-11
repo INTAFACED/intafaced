@@ -95,11 +95,6 @@ import {
 } from '@intafaced/contracts/ops-restore-procedures';
 import { OPS_VENUE_ECONOMICS } from '@intafaced/contracts/ops-venue-economics-procedures';
 
-/**
- * Page size. Optional so omit reaches the named refuse
- * (`ops.*_list_limit_unset`) instead of a Zod "Required".
- * Blank is not 50; pass 50 explicitly when that is the page you want.
- */
 const listLimitField = z.number().int().min(1).max(OPS_LIST_LIMIT_CAP).optional();
 const listLimitInput = z.object({ limit: listLimitField }).optional();
 
@@ -226,62 +221,33 @@ const guards = { module: 'core-ops' as const, plane: 'fiat' as const };
 export interface OperatorDeskConfig {
   readonly now?: () => string;
   readonly restoreArchiveUrl?: string | null;
-  /**
-   * Reads the archive manifest for `restore.backups`. Absent means a configured URL stays
-   * `ops.restore_archive_unprobed` and the list stays empty.
-   */
   readonly restoreArchiveProbe?: (url: string) => Promise<RestoreArchiveProbeResult>;
-  /** Reconciliation alerts (OPS-reconciliation-03). Absent means every call refuses `ops.alert_storage_unconfigured`. */
   readonly reconciliationAlerts?: ReconciliationAlertStore;
-  /** Whether svc-ops is attached to the event bus now, for the platform incidents list. Absent reads detached. */
   readonly reconciliationBus?: () => 'attached' | 'detached';
   readonly approvals?: ApprovalConsumer;
-  /** Durable joint-restore stamps. Absent means stamping refuses `ops.restore_storage_unconfigured`. */
   readonly restoreStamps?: RestoreStampStore;
-  /** The four services' watermark reads, so a stamp keeps the integrity read with its position. Absent keeps none. */
   readonly restoreReader?: WatermarkReader;
-  /** The joint restore saga: runs, steps, gates. Absent means every run call refuses `ops.restore_storage_unconfigured`. */
   readonly restoreDesk?: RestoreDesk;
-  /** Durable venue cost entries. Absent means the venue economics calls refuse `ops.cost_storage_unconfigured`. */
   readonly venueCosts?: VenueCostStore;
-  /** The ledger's fee revenue read. Absent means the report says `ops.fee_revenue_unconfigured` and gives no net. */
   readonly feeRevenue?: FeeRevenuePort;
-  /** Durable alert rules. Absent means every alertRules call refuses `ops.alert_storage_unconfigured`. */
   readonly alertRules?: AlertRules;
   readonly alertState?: AlertStateStore;
-  /** Heartbeats, templates and the quality policy. Absent refuses ops.alert_storage_unconfigured. */
   readonly alertDesk?: AlertDeskStore;
-  /** Blank means a heartbeat is recorded but never judged overdue. */
   readonly alertHeartbeatMaxAgeSeconds?: number | null;
-  /** Protocol pool hide and market delist (D-order-controls-04). Absent means every call refuses `ops.protocol_listing_storage_unconfigured`. */
   readonly protocolListing?: ListingDesk;
-  /** Durable compliance cases. Absent means every compliance call refuses `ops.compliance_storage_unconfigured`. */
   readonly compliance?: ComplianceStore;
-  /** The founder console's maintenance mode. Absent means every call refuses `ops.console_mode_storage_unconfigured`. */
   readonly consoleMode?: ConsoleModeStore;
-  /** The console's announcement banner. Absent means every call refuses `ops.announcement_storage_unconfigured`. */
   readonly announcements?: AnnouncementStore;
-  /** Console preferences. Absent means every call refuses `ops.preferences_storage_unconfigured`. */
   readonly preferences?: PreferenceStore;
-  /** Service records per module (owner, dependencies, runbook). Absent means every call refuses `ops.service_storage_unconfigured`. */
   readonly serviceRecords?: ServiceRecordStore;
-  /** Staff incidents. Absent means every call refuses `ops.incident_storage_unconfigured`. */
   readonly incidents?: IncidentStore;
-  /** The owner's incident severities (`OPS_INCIDENT_SEVERITIES`). Absent or null: blank. */
   readonly incidentSeverities?: readonly string[] | null;
-  /** Staff holds on funds. Absent means every call refuses `ops.hold_storage_unconfigured`. */
   readonly staffHolds?: StaffHoldDesk;
-  /** Operator reversals of posted ledger transactions. Absent means every call refuses `ops.reversal_storage_unconfigured`. */
   readonly ledgerReversals?: LedgerReversalDesk;
-  /** Home's owner values for the public `home.config` read. Absent means every value is blank. */
   readonly homeConfig?: HomeConfig;
-  /** The prices Home and Assets value holdings with (`valuation.prices`); absent is unpublished. */
   readonly valuationPrices?: ValuationPrices;
-  /** The capital monitor's thresholds and breach alerts. Absent means every capital call refuses `ops.capital.storage_unconfigured`. */
   readonly capital?: CapitalStore;
-  /** The capital monitor's ledger and bank reads. Absent reads every source as not wired ("unknown"). */
   readonly capitalSources?: CapitalSources;
-  /** The capital monitor's venue reads (`capital/venues.ts`). Absent says `ops.capital.venue_not_connected`. */
   readonly capitalVenues?: () => Promise<OpsCapitalVenues>;
 }
 
@@ -654,7 +620,6 @@ export function createOpsRouter(
         },
         opsRefusal,
       ),
-      // A blank URL is unconfigured. A probe that fails or is unwired stays unprobed. A manifest is listed as returned.
       backups: mountRecord(
         OPS_RESTORE_BACKUPS,
         async () => {
@@ -798,7 +763,6 @@ export function createOpsRouter(
         }),
     }),
 
-    // admin:read, not ops:read: the report is operator-only, and ops:read is held by ordinary sessions.
     venueEconomics: mountRecord(
       OPS_VENUE_ECONOMICS,
       async ({ input }) => {

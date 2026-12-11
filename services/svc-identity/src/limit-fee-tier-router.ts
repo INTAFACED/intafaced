@@ -6,11 +6,6 @@ import type { ActionApprovalService } from './auth/action-approval-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { LimitFeeTierError, RANK_NOT_FOUND, changeFeeTier, changeLimit } from './rank/limit-fee-tier.js';
 
-/**
- * Top-level limit / fee-tier change so mergeRouters cannot nest-replace rank.perks.
- * Dual-control: actor is the signed principal; confirmActorId is a second distinct operator.
- * Does not invent bps — caller must name feeDiscountBps / p2pLimitMultiplier.
- */
 export function createLimitFeeTierRouter(sql: Sql, rank: RankService, approvals: Pick<ActionApprovalService, 'consume'>) {
   const view = z.object({
     rank: z.number().int().min(0),

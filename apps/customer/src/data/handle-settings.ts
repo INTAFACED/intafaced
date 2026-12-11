@@ -1,11 +1,3 @@
-/**
- * The caller's own handle settings (PP-send-request-03): change the handle under a lifetime cap the owner publishes,
- * and choose whether people can find the account by its handle. svc-identity `handle.get`, `handle.change` and
- * `handle.setDiscoverable`.
- *
- * A blank cap is the owner's setting not yet published: `changeCap` and `changesLeft` are null and every change is
- * refused with `identity.handle_change_cap_unset`. This file never fills in a number.
- */
 import { z } from 'zod';
 import type { ApiClient } from '../shared/api';
 import {
@@ -17,7 +9,6 @@ import { handleSettingsSchema } from '@intafaced/contracts/customer-data-handle-
 
 export type HandleSettings = z.infer<typeof handleSettingsSchema>;
 
-/** The refusal codes the service sends for a change or a switch, each naming the rule or state that refused it. */
 const HANDLE_CHANGE_CODES = [
   'identity.handle_characters',
   'identity.handle_length',

@@ -1,4 +1,3 @@
-//! What the ported TypeScript tests share: amounts written as text, the TEST calendar, and figures read back as text.
 #![allow(dead_code, reason = "each test file uses its own part")]
 #![allow(
     clippy::unwrap_used,
@@ -10,32 +9,26 @@ use svc_tax::money::parse_amount;
 use svc_tax::tax::{Amount, format_amount};
 use svc_tax::time::{Instant, days_from_civil};
 
-/// `parseAmount`.
 pub fn amt(text: &str) -> Amount {
     parse_amount(text).unwrap()
 }
 
-/// `formatAmount` of a figure that may be unknown.
 pub fn s(v: Option<Amount>) -> Option<String> {
     v.map(format_amount)
 }
 
-/// `formatAmount`.
 pub fn f(v: Amount) -> String {
     format_amount(v)
 }
 
-/// `Date.UTC(year, month - 1, day, hour, minute)`.
 pub fn utc(year: i64, month: i64, day: i64, hour: i64, minute: i64) -> Instant {
     Instant(days_from_civil(year, month, day) * 86_400_000 + hour * 3_600_000 + minute * 60_000)
 }
 
-/// `new Date(text)` for an ISO text.
 pub fn date(text: &str) -> Instant {
     svc_tax::time::js_date(text).unwrap()
 }
 
-/// A field of an answer as text: `Some(text)` for a string, `None` for null or absent; anything else is its JSON.
 pub fn text(v: &svc_tax::json::Json, key: &str) -> Option<String> {
     match v.get(key) {
         None | Some(svc_tax::json::Json::Null) => None,
@@ -44,13 +37,10 @@ pub fn text(v: &svc_tax::json::Json, key: &str) -> Option<String> {
     }
 }
 
-/// `Some(text.to_owned())`.
 pub fn some(text: &str) -> Option<String> {
     Some(text.to_owned())
 }
 
-/// `toMatchObject`: every key the expected object names has a matching value (objects compared the same way, arrays
-/// element for element at the same length, everything else equal).
 pub fn matches(actual: &svc_tax::json::Json, expected: &svc_tax::json::Json) -> bool {
     use svc_tax::json::Json;
     match (actual, expected) {
@@ -64,7 +54,6 @@ pub fn matches(actual: &svc_tax::json::Json, expected: &svc_tax::json::Json) -> 
     }
 }
 
-/// Asserts `toMatchObject` against expected JSON text.
 #[track_caller]
 pub fn assert_match(actual: &svc_tax::json::Json, expected: &str) {
     let want = svc_tax::json::parse(expected).unwrap();
@@ -76,7 +65,6 @@ pub fn assert_match(actual: &svc_tax::json::Json, expected: &str) {
     );
 }
 
-/// Asserts `toEqual` against expected JSON text (key order aside).
 #[track_caller]
 pub fn assert_json(actual: &svc_tax::json::Json, expected: &str) {
     let want = svc_tax::json::parse(expected).unwrap();
@@ -88,7 +76,6 @@ pub fn assert_json(actual: &svc_tax::json::Json, expected: &str) {
     );
 }
 
-/// An array field of an answer.
 pub fn list<'a>(v: &'a svc_tax::json::Json, key: &str) -> &'a [svc_tax::json::Json] {
     match v.get(key) {
         Some(svc_tax::json::Json::Array(a)) => a,
@@ -96,7 +83,6 @@ pub fn list<'a>(v: &'a svc_tax::json::Json, key: &str) -> &'a [svc_tax::json::Js
     }
 }
 
-/// The element of an array whose `key` is `value`.
 pub fn find<'a>(
     items: &'a [svc_tax::json::Json],
     key: &str,
@@ -108,7 +94,6 @@ pub fn find<'a>(
 }
 
 pub mod fake {
-    //! The ledger and the other ports as the TypeScript tests fake them: fixed answers, or a failure, per read.
     use std::sync::{Arc, Mutex};
 
     use svc_tax::ports::{
@@ -121,22 +106,16 @@ pub mod fake {
     };
     use svc_tax::time::Instant;
 
-    /// One read's fixed answer.
     pub type Answer<T> = Option<Result<T, Failure>>;
 
     #[derive(Default)]
     pub struct FakeLedger {
         pub balances: Vec<TaxBalance>,
-        /// `history`, by the account's coin.
         pub history: Vec<(String, Vec<HistoryEntry>)>,
-        /// `None`: the ledger has no fill reader.
         pub fills: Answer<TradeFills>,
-        /// `None`: the ledger has no space reader. The answer keeps only the spaces asked for.
         pub space: Answer<SpaceHistory>,
         pub subs: Option<Vec<(String, Vec<SubAccountLine>)>>,
-        /// The space ids each space read asked for.
         pub space_asks: Mutex<Vec<Vec<String>>>,
-        /// How many times the fills were read.
         pub fill_reads: Mutex<usize>,
     }
 
@@ -235,7 +214,6 @@ pub mod fake {
 
     type PriceFn = dyn Fn(&str, Instant) -> Result<Option<PriceAt>, Failure> + Send + Sync;
 
-    /// A price source from a function.
     pub struct Prices(pub Box<PriceFn>);
 
     impl PriceAtTime for Prices {
@@ -250,7 +228,6 @@ pub mod fake {
         Arc::new(Prices(Box::new(f)))
     }
 
-    /// A price on the minute candle of `at`.
     pub fn minute_price(price: &str, market: &str, at: Instant) -> PriceAt {
         PriceAt {
             price: super::amt(price),
@@ -321,7 +298,6 @@ pub mod fake {
         Arc::new(Venue(activity))
     }
 
-    /// `new TaxService({ mapRaw, reads, lake absent, indexer absent, now })`, then each test sets what else it needs.
     pub fn deps(ledger: Arc<FakeLedger>, now: Instant) -> TaxDeps {
         TaxDeps::new("", ledger, None, Box::new(move || now))
     }
@@ -330,7 +306,6 @@ pub mod fake {
         TaxService::new(deps).unwrap()
     }
 
-    /// The refusal a call ended in.
     #[track_caller]
     pub fn refused<T: std::fmt::Debug>(r: Result<T, Failure>) -> TaxError {
         match r {
@@ -356,12 +331,10 @@ pub mod door {
 
     pub const SECRET: &str = "a-tax-door-test-edge-secret-long-enough";
 
-    /// svc-tax's vitest environment.
     pub fn serve(tax: TaxService) -> Wire {
         serve_with(tax, &[])
     }
 
-    /// svc-tax's vitest environment with these variables set over it (`vi.stubEnv`).
     pub fn serve_with(tax: TaxService, over: &[(&str, &str)]) -> Wire {
         let mut env: BTreeMap<String, String> = [
             ("APP_ENV", "test"),
@@ -405,7 +378,6 @@ pub mod door {
         ]
     }
 
-    /// `encodeURIComponent`.
     pub fn encode(s: &str) -> String {
         s.bytes()
             .map(|b| {
@@ -418,7 +390,6 @@ pub mod door {
             .collect()
     }
 
-    /// A query: `GET /trpc/<path>?input=<json>`.
     pub fn query(
         wire: &Wire,
         headers: &[(String, String)],
@@ -437,7 +408,6 @@ pub mod door {
         })
     }
 
-    /// A mutation: `POST /trpc/<path>` with a JSON body.
     pub fn mutate(wire: &Wire, headers: &[(String, String)], path: &str, input: &str) -> Response {
         let mut h = headers.to_vec();
         h.push(("content-type".to_owned(), "application/json".to_owned()));
@@ -449,7 +419,6 @@ pub mod door {
         })
     }
 
-    /// The answer of a call that succeeded: `result.data`.
     #[track_caller]
     pub fn data(r: &Response) -> Json {
         assert_eq!(r.status, 200, "{}", r.body);
@@ -460,7 +429,6 @@ pub mod door {
             .unwrap()
     }
 
-    /// The error of a call that failed: (status, tRPC code, message).
     #[track_caller]
     pub fn error(r: &Response) -> (u16, String, String) {
         let body = json::parse(&r.body).unwrap();

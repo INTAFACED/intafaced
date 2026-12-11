@@ -6,14 +6,6 @@ import type { EngineComboLeg, EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Combo take/fill as one instrument (mega H4 trade half).
- * Matching already matches/unwinds combo as one rest (#3796). Trade posts one
- * `orderHold` / `tradeFill` pair via ledger-client — never per-leg invented money.
- * Decimal strings on the matching wire. If legs would each take a hold: refuse.
- * Do not recut matching combo rest.
- */
-
 export type ComboLegInput = {
   readonly name?: string | null;
   readonly ratio?: Amount | null;
@@ -33,10 +25,10 @@ type PlaceWithCombo = PlaceOrderInput & {
   legs?: readonly ComboLegInput[] | null;
 };
 
-export const COMBO_LEGS_MISSING = 'missing_combo_legs' as const;
-export const RATIO_MISSING = 'missing_ratio' as const;
-export const COMBO_DISAGREES = 'combo_disagrees' as const;
-export const COMBO_UNSUPPORTED = 'combo_unsupported' as const;
+const COMBO_LEGS_MISSING = 'missing_combo_legs' as const;
+const RATIO_MISSING = 'missing_ratio' as const;
+const COMBO_DISAGREES = 'combo_disagrees' as const;
+const COMBO_UNSUPPORTED = 'combo_unsupported' as const;
 
 const MISSING_LEGS_MESSAGE = 'a combo requires named legs; trade does not invent a combo book';
 const MISSING_RATIO_MESSAGE = 'a combo leg requires a ratio; trade does not invent a combo book';
@@ -118,19 +110,13 @@ function moneyPresent(value: unknown): boolean {
   return true;
 }
 
-/** Caller combo. Missing, null, or false is not set. */
-export function readCombo(order: { readonly combo?: boolean | null }): boolean {
-  return order.combo === true;
-}
-
-/** Caller legs. Missing is not a combo. */
-export function readLegs(order: { readonly legs?: readonly ComboLegInput[] | null }): readonly ComboLegInput[] | null {
+function readLegs(order: { readonly legs?: readonly ComboLegInput[] | null }): readonly ComboLegInput[] | null {
   if (order.legs === undefined) return null;
   if (order.legs === null) return [];
   return order.legs;
 }
 
-export function comboLegsRefuse(legs: readonly ComboLegInput[] | null | undefined): TradeError | null {
+function comboLegsRefuse(legs: readonly ComboLegInput[] | null | undefined): TradeError | null {
   if (legs == null || legs.length < 2) {
     return new TradeError(MISSING_LEGS_MESSAGE, 'trade.missing_combo_legs');
   }
@@ -148,7 +134,7 @@ export function comboLegsRefuse(legs: readonly ComboLegInput[] | null | undefine
   return null;
 }
 
-export function comboDoubleHoldRefuse(legs: readonly ComboLegInput[]): TradeError | null {
+function comboDoubleHoldRefuse(legs: readonly ComboLegInput[]): TradeError | null {
   for (const [index, leg] of legs.entries()) {
     const rec = leg as Record<string, unknown>;
     for (const key of LEG_MONEY_KEYS) {
@@ -160,10 +146,7 @@ export function comboDoubleHoldRefuse(legs: readonly ComboLegInput[]): TradeErro
   return null;
 }
 
-export function comboIntentRefuse(order: {
-  readonly combo?: boolean | null;
-  readonly legs?: readonly ComboLegInput[] | null;
-}): TradeError | null {
+function comboIntentRefuse(order: { readonly combo?: boolean | null; readonly legs?: readonly ComboLegInput[] | null }): TradeError | null {
   if (!wantsCombo(order)) return null;
   const legs = readLegs(order);
   const missingLegs = comboLegsRefuse(legs);
@@ -179,7 +162,7 @@ export function comboIntentRefuse(order: {
   return null;
 }
 
-export function matchingComboRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
+function matchingComboRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
   if (rejected?.code === COMBO_LEGS_MISSING) {
     return new TradeError(
       rejected.message && rejected.message.length > 0 ? rejected.message : MISSING_LEGS_MESSAGE,
@@ -204,7 +187,7 @@ export function matchingComboRefuse(rejected: { readonly code: string; readonly 
   return null;
 }
 
-export function matchingSubmitComboRefuse(
+function matchingSubmitComboRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;
@@ -243,7 +226,6 @@ function wireLegs(legs: readonly ComboLegInput[]): EngineComboLeg[] {
   }));
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(
   body: Readonly<Record<string, unknown>> | null,
 ): { combo: boolean | null; legs: readonly Record<string, unknown>[] | null } | null {
@@ -303,7 +285,6 @@ export function withComboPlace(Base: typeof TradeService): typeof TradeService {
       const req = super.toEngineRequest(...(args as Parameters<TradeService['toEngineRequest']>));
       const input = args[2] as PlaceWithCombo | undefined;
       if (!input || !wantsCombo(input)) return req;
-      // An explicit combo:false is the caller's no; legs alone must not turn it into a combo order.
       if (input.combo === false) return req;
       const legs = readLegs(input);
       return {

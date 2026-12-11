@@ -1,7 +1,3 @@
-/**
- * main-trust.mjs: the decision table, the parsers and the labels, then each issue-opening path of main() against a
- * stub GitHub. tooling-tests.mjs runs it with every other tooling test.
- */
 import test from 'node:test';
 import { API, budget, decide, failingTestPaths, main, missingLabels, ownerFor, probedJobs, redShas, settlesRed } from './main-trust.mjs';
 
@@ -66,8 +62,6 @@ test('the decision table, the probed jobs, the red shas, the failing test paths,
   );
 });
 
-// The labels go in the request that opens the issue, so no issue ever exists bare, and an open issue missing its label
-// gets it on the next red.
 test('each issue-opening path of main() opens its issue labelled, against a stub GitHub', async () => {
   const sha = 'a'.repeat(40);
   async function run(env, { jobs, openIssue = null, rejectAssignee = false }) {
@@ -102,7 +96,6 @@ test('each issue-opening path of main() opens its issue labelled, against a stub
       .map((c) => [c.method, c.path, c.body?.labels ?? null]);
   }
   const red = { CONCLUSION: 'failure', RUN_ATTEMPT: '2' };
-  // A red with no "Failing:" step names no test file, and the issue still opens labelled.
   const noFile = [{ name: 'Format', conclusion: 'failure', steps: [{ name: 'Run prettier' }] }];
   eq(
     await run(red, { jobs: noFile }),
@@ -145,10 +138,6 @@ test('each issue-opening path of main() opens its issue labelled, against a stub
   );
 });
 
-// The 5-6 Dec 2026 case (project-state#4403): main's CI run 47537955803 on 24fd815949 failed twice at 16:21 UTC, and Main
-// trust's first read of its jobs answered 403 with the hourly budget at 0. It stopped, so no "Main is red", no bisect and
-// no revert: the red's causes had no owner until a later red came after the reset (its issue, #13825, opened at 17:02).
-// A red now waits for the reset once and goes on; a green, or any 403 that is not the spent budget, still stops at once.
 test('a red main run waits out a spent API budget once and still opens its issue; any other 403 stops at once', async () => {
   async function run(env, refusal, lastGreen = 'behind') {
     const calls = [];

@@ -1,9 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Copy for buying a paid course's certificate track from your own wallet (J-academy-07, AC-commerce-01). It names no
- * partner or vendor, says what INTAFACED holds (none of the buyer's money), and states blockers as present facts.
- */
 export const academyPurchaseCopy = defineCopy('academy-purchase', {
   title: 'Buy the certificate track',
   price: 'Price: {price} {asset}',

@@ -8,6 +8,7 @@ import {
   venueBestPricesReadSchema,
   venueBookReadSchema,
   venueCandlesReadSchema,
+  venueChartCandlesReadSchema,
   venueConvertHistorySchema,
   venueFeeTierSchema,
   venuePublicFeesSchema,
@@ -27,15 +28,11 @@ import { listingSchema } from '../../src/features/trade/trade-api';
 import { privateKeyToAccount } from 'viem/accounts';
 import { demoChain } from './chain.mjs';
 import { DEMO_NOW, RECORDING, callKey, demoAnswer, recordedAnswer } from './index.mjs';
-// The page's record store is reached through the module, so the namespace test below loads and fails by its own
-// assertion on a demo world with no store.
 import * as demoWorld from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 import { verificationStatus } from '../../src/features/account/verification-guards';
 import { owner } from '../../src/features/account/screen/account.fixtures.mjs';
 
-// The demo world is only worth its pictures while the app reads it: every answer a desk draws from is parsed here with
-// the app's own schemas, so a schema change that would leave a picture's panel empty fails here first.
 const read = (href) => demoAnswer(`http://x${href}`, 'GET', null, { signedIn: true, now: DEMO_NOW });
 const SYMBOLS = RECORDING.calls.signedIn['GET /api/v1/venue/market-states'].json.value.markets.map((m) => m.symbol);
 
@@ -59,6 +56,17 @@ describe('the demo world', () => {
       expect(read(`/api/v1/venue/book?symbol=${symbol}&depth=10`).json.value.bids.length).toBeGreaterThan(0);
       expect(read(`/api/v1/venue/trades?symbol=${symbol}&limit=30`).json.value.length).toBeGreaterThan(0);
       expect(read(`/api/v1/venue/candles?symbol=${symbol}&interval=15m&limit=240`).json.value.length).toBeGreaterThan(100);
+    }
+  });
+
+  it("answers the chart's candle read from the recorded venue candles, the newest as many as asked", () => {
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+      const day = venueChartCandlesReadSchema.parse(read(`/api/v1/venue/chart-candles?symbol=${symbol}&interval=1h&limit=24`).json);
+      const hours = read(`/api/v1/venue/candles?symbol=${symbol}&interval=1h&limit=240`).json.value;
+      expect(day.value).toEqual(hours.slice(-24));
+      expect(
+        venueChartCandlesReadSchema.parse(read(`/api/v1/venue/chart-candles?symbol=${symbol}&interval=1d&limit=365`).json).value.length,
+      ).toBeGreaterThan(100);
     }
   });
 
@@ -86,7 +94,6 @@ describe('the demo world', () => {
       read(`/api/identity/trpc/${procedure}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`)?.json
         .result.data;
     const status = trpc('kyc.status', { limit: 50 });
-    // The room's own check on the reply: every record is the signed-in person's.
     expect(verificationStatus(owner, 50).safeParse(status).success).toBe(true);
     const level = status.tier;
     expect(trpc('kyc.levels.describe', {}).held).toBe(level);
@@ -132,7 +139,6 @@ describe('the demo world', () => {
       expect([row.underlying, row.test, row.settlement]).toEqual(['BTC', true, 'TEST']);
       expect(options.map((m) => m.symbol)).toContain(row.symbol);
     }
-    // Signed out the catalogue is the service's private read: refused, never answered.
     const signedOut = demoAnswer('http://x/api/trade/trpc/options.catalogue', 'GET', null, { signedIn: false, now: DEMO_NOW });
     expect(signedOut).toBeNull();
   });
@@ -153,10 +159,8 @@ describe('the demo world', () => {
     }
     expect(Date.parse(answer.readAt)).toBe(DEMO_NOW);
     expect(answer.sources).toEqual([{ name: 'TEST feed', url: 'https://example.com/test-feed', unread: false }]);
-    // Newest first, as svc-trade lists them.
     const dates = answer.headlines.map((h) => Date.parse(h.publishedAt));
     expect(dates).toEqual([...dates].sort((a, b) => b - a));
-    // A read with no coin is refused, as the service refuses it.
     expect(ask({ asset: '' })).toBeNull();
   });
 
@@ -168,7 +172,6 @@ describe('the demo world', () => {
     const text = JSON.stringify(RECORDING);
     expect(text).not.toMatch(/local-test\.invalid|zenyoda/i);
     expect(Object.keys(RECORDING.calls.signedIn).every((k) => k.startsWith('GET /api/v1/'))).toBe(true);
-    // A module read is kept only when it is no sign-in, session, key or device call, and carries no token.
     const trpc = Object.keys(RECORDING.trpc);
     expect(trpc.length).toBeGreaterThan(0);
     for (const k of trpc) expect(k).not.toMatch(/auth\.|session|apikey|webauthn|passkey|token|secret|recover|device|password/i);
@@ -221,7 +224,6 @@ describe("the demo world's account records (#13975)", () => {
       expect(answer?.status).toBe(200);
       expect(answer.json.result.data.namespace).toBe(namespace);
     }
-    // Unrecorded, the record is a fresh account's: nothing stored.
     expect(demoAnswer(getHref('trade.desk.layouts'), 'GET', null, { signedIn: true, now: DEMO_NOW }).json.result.data).toEqual({
       namespace: 'trade.desk.layouts',
       version: 0,
@@ -238,10 +240,8 @@ describe("the demo world's account records (#13975)", () => {
       json: { result: { data: { namespace: 'trade.desk.layouts', version: 1, value, outcome: 'stored' } } },
     });
     expect(readWith(store, 'trade.desk.layouts').json.result.data).toEqual({ namespace: 'trade.desk.layouts', version: 1, value });
-    // Another namespace is untouched, and another page's store holds nothing of this one's.
     expect(readWith(store, 'trade.desk.settings').json.result.data).toEqual({ namespace: 'trade.desk.settings', version: 0, value: null });
     expect(readWith(demoWorld.demoPreferences(), 'trade.desk.layouts').json.result.data.version).toBe(0);
-    // A stale write is the service's conflict, and the record keeps the page's write.
     const stale = write(store, {
       namespace: 'trade.desk.layouts',
       value: { active: 'other', layouts: [] },
@@ -252,7 +252,6 @@ describe("the demo world's account records (#13975)", () => {
     expect(stale.json.error.data.code).toBe('CONFLICT');
     expect(stale.json.error.message).toBe('preferences.version_conflict');
     expect(readWith(store, 'trade.desk.layouts').json.result.data.value).toEqual(value);
-    // The same request sent again answers as it did, with no second write.
     expect(write(store, { namespace: 'trade.desk.layouts', value, ifVersion: 0 }).json.result.data.version).toBe(1);
     expect(write(store, { namespace: 'trade.desk.layouts', value: null, ifVersion: 1 }).json.result.data.version).toBe(2);
   });

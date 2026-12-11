@@ -1,14 +1,3 @@
-//! The ledger's implicit invariants, searched instead of sampled (intafaced#14463): each test below draws at least a
-//! million generated cases (`LEDGER_INVARIANT_CASES` raises it) from a seeded generator, so a failure names its seed
-//! and case index and replays exactly. The generator is hand-rolled (SplitMix64): the crate takes no new dependency.
-//!
-//! Each invariant is checked against the ledger's own code (`posting::rules`, `chain`, `reversal`,
-//! `posting::recipe_door`, `service_kit::money`), its expectation computed by an independent reference written here
-//! (two-limb unsigned sums, its own trim, its own lock pairing), never by calling the code under test twice.
-//!
-//! What is not here, and why: the Postgres half (the engine's tip lock, `ledger_posted_keys`' replay, the
-//! `balance >= 0` CHECK, `reconcile_balances` over a real book). A booked post costs about a millisecond on a real
-//! database, so a million of them is past this file's 60 s; those stay with the example tests in `*_pg.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,32 +25,29 @@ use svc_ledger::posting::rules::{
 };
 use svc_ledger::reversal::operator_reverse;
 
-// ── The search ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// SplitMix64: small, fast and fully determined by its seed.
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64) -> Rng {
+    pub(crate) fn new(seed: u64) -> Rng {
         Rng(seed)
     }
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn below(&mut self, n: u64) -> u64 {
+    pub(crate) fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
-    fn chance(&mut self, percent: u64) -> bool {
+    pub(crate) fn chance(&mut self, percent: u64) -> bool {
         self.below(100) < percent
     }
-    fn wide(&mut self) -> u128 {
+    pub(crate) fn wide(&mut self) -> u128 {
         (u128::from(self.next()) << 64) | u128::from(self.next())
     }
-    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+    pub(crate) fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         &items[self.below(items.len() as u64) as usize]
     }
     fn shuffle<T>(&mut self, items: &mut [T]) {
@@ -80,8 +66,6 @@ fn cases() -> u64 {
         .max(1_000_000)
 }
 
-/// Runs `check` on `n` cases across the machine's cores. Case `i` draws from `seed ^ i * φ`, so a failure replays
-/// from its seed and index alone. Returns the counters `check` bumped.
 fn search<const K: usize>(
     name: &str,
     seed: u64,
@@ -131,9 +115,6 @@ fn search<const K: usize>(
     totals
 }
 
-// ── An independent reference ─────────────────────────────────────────────────────────────────────────────────────
-
-/// An unsigned sum that cannot overflow for any number of legs this file draws: `carries * 2^128 + lo`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Sum {
     carries: u64,
@@ -146,7 +127,6 @@ impl Sum {
         self.lo = lo;
         self.carries += u64::from(c);
     }
-    /// `self - o` as a signed magnitude, when it fits a `u128`.
     fn minus(self, o: Sum) -> Option<(bool, u128)> {
         let (big, small, negative) = if self >= o {
             (self, o, false)
@@ -158,7 +138,6 @@ impl Sum {
     }
 }
 
-/// The JavaScript whitespace this file's generator puts around a purpose, trimmed by the reference.
 const PADS: [char; 5] = [' ', '\t', '\n', '\u{a0}', '\u{feff}'];
 
 fn ref_trim(s: &str) -> &str {
@@ -185,7 +164,6 @@ fn ref_uuid(s: &str) -> bool {
         })
 }
 
-/// The owner spaces this file's generator draws from: a person's UUID for `user`/`subaccount`, a slug elsewhere.
 fn ref_owner_ok(t: &str, id: &str) -> bool {
     if t == "user" || t == "subaccount" {
         ref_uuid(id)
@@ -194,7 +172,6 @@ fn ref_owner_ok(t: &str, id: &str) -> bool {
     }
 }
 
-/// What `assertValidPost` must answer, worked out here from the rules alone: `None` to accept, else the code.
 fn ref_verdict(r: &PostRequest) -> Option<&'static str> {
     if r.idempotency_key.encode_utf16().count() < 8 {
         return Some(errors::INVALID_ENTRY);
@@ -264,16 +241,12 @@ fn code_of(f: &Failure) -> String {
     }
 }
 
-// ── The generator ────────────────────────────────────────────────────────────────────────────────────────────────
-
 const USERS: [&str; 3] = [
     "11111111-1111-4111-8111-111111111111",
     "22222222-2222-4222-8222-222222222222",
     "33333333-3333-4333-8333-333333333333",
 ];
 const ASSETS: [&str; 3] = ["USDC", "BTC", "ETH"];
-/// Accounts that are not a person's: fees, a module, a merchant's clearing pot, two own-funds places (held as
-/// negative) and a treasury reserve whose balance may take either sign.
 const PLATFORM: [(&str, &str); 6] = [
     ("house", "fees:trade"),
     ("module", "bank:ops"),
@@ -377,8 +350,6 @@ fn locked(owner_type: &str, owner_id: &str, asset: &str, kind: &str, purpose: &s
     }
 }
 
-/// One balanced shape the recipes post: a deposit from the reserve, a transfer, a hold and its release, a fee, or a
-/// lock released to another owner.
 fn shape(rng: &mut Rng, out: &mut Vec<Entry>) {
     let asset = *rng.pick(&ASSETS);
     let x = amount(rng);
@@ -397,13 +368,10 @@ fn shape(rng: &mut Rng, out: &mut Vec<Entry>) {
         4 => (avail("house", "fees:trade", asset), avail("user", u, asset)),
         _ => (avail("user", v, asset), locked("user", u, asset, lock, &p)),
     };
-    // `a` gains (debit), `b` gives (credit).
     out.push(leg(a, Direction::Debit, x));
     out.push(leg(b, Direction::Credit, x));
 }
 
-/// A post: half built from recipe shapes, half from random legs closed per asset by one balancing leg; then shuffled
-/// and, now and then, broken one way.
 fn post(rng: &mut Rng) -> PostRequest {
     let mut entries = Vec::new();
     if rng.chance(50) {
@@ -477,8 +445,6 @@ fn post(rng: &mut Rng) -> PostRequest {
     }
 }
 
-// ── 1 to 4: what a post may be ──────────────────────────────────────────────────────────────────────────────────
-
 /// I1 to I4, each judged on every case: `assertValidPost` accepts a post exactly when it has two legs or more, every
 /// amount above zero, sums to zero per asset (I1); every lock's growth is funded by the same owner's available in the
 /// same post (I2); every lock pot names a claim that is not `legacy:` and no available pot names one (I3); and every
@@ -509,7 +475,6 @@ fn every_post_the_ledger_accepts_is_balanced_paired_purposed_and_owned() {
             Ok(())
         },
     );
-    // The search reaches both sides of every rule, not only the easy one.
     for (i, what) in ["accepted", "unbalanced", "invalid entry", "owner space"]
         .iter()
         .enumerate()
@@ -518,11 +483,6 @@ fn every_post_the_ledger_accepts_is_balanced_paired_purposed_and_owned() {
     }
 }
 
-// ── 5: a book never makes or loses money ─────────────────────────────────────────────────────────────────────────
-
-/// The engine's booking loop (`posting::engine::book`), on a book held in memory: each leg's next balance is the
-/// balance plus its signed delta, refused when `balanceAllowed` refuses it or it no longer fits `numeric(38,18)`; a
-/// refused post leaves the book as it was.
 fn book_in_memory(book: &mut HashMap<String, (AccountRef, Wide)>, r: &PostRequest) -> bool {
     let mut next: HashMap<String, (AccountRef, Wide)> = HashMap::new();
     for e in &r.entries {
@@ -553,7 +513,6 @@ fn a_book_of_accepted_posts_conserves_every_asset_and_keeps_every_balance_in_its
     let books = cases().div_ceil(POSTS);
     let c = search::<2>("I5 book conservation", 0x1463_0005, books, |_, rng, n| {
         let mut book: HashMap<String, (AccountRef, Wide)> = HashMap::new();
-        // Each person opens with a deposit from the reserve in every asset, so most drawn posts can book.
         for u in USERS {
             for asset in ASSETS {
                 let x = Amount::from_scaled(
@@ -600,8 +559,6 @@ fn a_book_of_accepted_posts_conserves_every_asset_and_keeps_every_balance_in_its
             }
             n[BOOKED] += 1;
             booked += 1;
-            // The legs' own accounts after every booking (a sign changes only where a leg lands); the whole book,
-            // every asset's sum included, after every eighth booking and the last.
             let whole = booked % 8 == 0 || booked == POSTS;
             let touched: Vec<String> = r.entries.iter().map(|e| e.account.key()).collect();
             let mut totals: HashMap<&str, Wide> = HashMap::new();
@@ -643,11 +600,6 @@ fn a_book_of_accepted_posts_conserves_every_asset_and_keeps_every_balance_in_its
     assert!(c[1] >= 1_000, "only {} posts were refused for funds", c[1]);
 }
 
-// ── 6: a retried post is the same post ───────────────────────────────────────────────────────────────────────────
-
-/// I6: a transfer is idempotent by what it moves: `postFingerprint`, which a reused key is compared on, is the same for
-/// the same post with its legs in any order and its purposes padded with whitespace, and differs as soon as one leg's
-/// amount, direction, owner, asset, kind or purpose, or the module or the reason, differs.
 #[test]
 fn a_retried_post_matches_its_booking_exactly_when_it_moves_the_same_money() {
     search::<0>("I6 postFingerprint", 0x1463_0006, cases(), |_, rng, _| {
@@ -710,12 +662,6 @@ fn a_retried_post_matches_its_booking_exactly_when_it_moves_the_same_money() {
     });
 }
 
-// ── 7: amounts are exact ─────────────────────────────────────────────────────────────────────────────────────────
-
-/// I7: an amount crosses the wire and back unchanged (`parseAmount(formatAmount(a)) == a` over all of
-/// `numeric(38,18)`, and `formatAmount` writes no trailing zero); a decimal string parses exactly when it is a signed
-/// decimal of at most 18 places inside the column, to the value its digits say; and a sum of legs (`Wide`) is exact in
-/// any order, agrees with `i128` wherever that holds it, and cancels to zero against its negation.
 #[test]
 fn every_amount_and_every_sum_of_legs_is_exact() {
     const SCALE: u128 = 1_000_000_000_000_000_000;
@@ -737,8 +683,6 @@ fn every_amount_and_every_sum_of_legs_is_exact() {
         if text.contains('.') && (text.ends_with('0') || text.ends_with('.')) {
             return Err(format!("{text} has a trailing zero"));
         }
-        // A drawn decimal string: parses exactly when the reference says it may, to the digits' value.
-        // Its digits drawn freely, or a scaled value within a thousand units of the column's edge, written out.
         let (whole, frac) = if rng.chance(25) {
             let edge = max - 1000 + u128::from(rng.below(2001));
             let (w, f) = (edge / SCALE, edge % SCALE);
@@ -781,7 +725,6 @@ fn every_amount_and_every_sum_of_legs_is_exact() {
             (Err(_), false) => {}
             (got, _) => return Err(format!("{s}: parsed {got:?}, reference fits={fits}")),
         }
-        // Sums of legs.
         let legs: Vec<Amount> = (0..=rng.below(8))
             .map(|_| {
                 let x = amount(rng);
@@ -841,11 +784,6 @@ fn every_amount_and_every_sum_of_legs_is_exact() {
     });
 }
 
-// ── 8: fees never take more than the amount ──────────────────────────────────────────────────────────────────────
-
-/// I8: a fee in basis points (`mul_ratio(amount, bps, 10_000, rounding)`, as the recipes take one) lies between zero
-/// and the amount for any rate up to 100%; floor <= trunc <= ceil, ceil and floor differ by at most one unit, and all
-/// agree when the division is exact; half-up lands on floor or ceil.
 #[test]
 fn a_fee_in_basis_points_never_takes_more_than_the_amount_and_rounds_one_unit_at_most() {
     search::<0>("I8 basis-point fees", 0x1463_0008, cases(), |_, rng, _| {
@@ -870,7 +808,6 @@ fn a_fee_in_basis_points_never_takes_more_than_the_amount_and_rounds_one_unit_at
             && (half == floor || half == ceil)
             && (bps != 10_000 || floor == a)
             && (bps != 0 || ceil == Amount::ZERO);
-        // Exact division: a * bps divisible by 10,000, checked where the product fits.
         let exact = a.scaled().checked_mul(bps).is_some_and(|p| p % 10_000 == 0);
         if !ok || (exact && floor != ceil) {
             return Err(format!(
@@ -882,11 +819,6 @@ fn a_fee_in_basis_points_never_takes_more_than_the_amount_and_rounds_one_unit_at
     });
 }
 
-// ── 9: the chain shows every change ──────────────────────────────────────────────────────────────────────────────
-
-/// I9: the book's hash chain (`hashTxV2`) is tamper-evident: changing one entry's amount, direction, account or
-/// asset, the key, the module, the reason, the meta, the instant or the previous hash changes the hash; the same
-/// transaction with its meta keys in another order hashes the same.
 #[test]
 fn the_chain_hash_changes_with_every_field_and_only_with_one() {
     search::<0>("I9 hashTxV2", 0x1463_0009, cases(), |_, rng, _| {
@@ -1023,8 +955,6 @@ fn the_chain_hash_changes_with_every_field_and_only_with_one() {
     });
 }
 
-// ── 10: a reversal undoes its original ───────────────────────────────────────────────────────────────────────────
-
 /// I10: an operator reversal of any accepted post on INTAFACED's own accounts is a balanced post that, booked after
 /// its original, returns every account to where it was; one that touches a customer's balance is refused. Counted
 /// aside, not failed: how often the reversal itself breaks the lock pairing (`assertPairedLocks`), so cannot be booked.
@@ -1039,7 +969,6 @@ fn an_operator_reversal_returns_every_own_account_to_where_it_was() {
         cases(),
         |_, rng, n| {
             let mut r = post(rng);
-            // Most drawn posts touch a person; a third are moved onto platform accounts only.
             if rng.chance(66) {
                 for e in &mut r.entries {
                     if e.account.is_customer_balance() {
@@ -1084,9 +1013,6 @@ fn an_operator_reversal_returns_every_own_account_to_where_it_was() {
     assert!(c[0] >= 20_000 && c[1] >= 20_000, "too few of each: {c:?}");
 }
 
-// ── 11: every recipe builds a valid post ─────────────────────────────────────────────────────────────────────────
-
-/// Every recorded recipe body some caller may post, with that caller.
 fn recorded_bodies() -> Vec<(Option<Caller>, Json)> {
     const FILES: [&str; 18] = [
         include_str!("fixtures/post-recipe.golden.jsonl"),
@@ -1140,7 +1066,6 @@ fn recorded_bodies() -> Vec<(Option<Caller>, Json)> {
                 continue;
             };
             let body = json::parse(text).unwrap();
-            // The first caller the recipe builds a post for: prepare answers it, so ask prepare.
             if let Some(caller) = callers
                 .iter()
                 .find(|c| recipe_door::prepare(c.as_ref(), Some(&body)).is_ok())
@@ -1160,7 +1085,6 @@ fn is_decimal(s: &str) -> bool {
             .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// The body with its money fields redrawn: each decimal string a new amount, each small whole number a new count.
 fn redraw(rng: &mut Rng, j: &Json, depth: usize) -> Json {
     match j {
         Json::String(s) if depth > 0 && is_decimal(s) && rng.chance(80) => {
@@ -1199,9 +1123,6 @@ fn redraw(rng: &mut Rng, j: &Json, depth: usize) -> Json {
     }
 }
 
-/// I11: for any inputs a recipe accepts, the post it builds passes `assertValidPost`: it is balanced, its locks are
-/// paired and purposed, its owners are in their spaces. Drawn from every recorded recipe body, its amounts, counts
-/// and rates redrawn.
 #[test]
 fn every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post() {
     let bodies = recorded_bodies();
@@ -1249,4 +1170,95 @@ fn every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post() {
         },
     );
     assert!(c[0] >= 200_000, "only {} drawn bodies built a post", c[0]);
+}
+
+// ── 13: no own-funds recipe post is past its operator's undo ─────────────────────────────────────────────────────
+
+/// The owners whose lock a post releases into some other owner's available balance (intafaced#14571): every lock
+/// owner whose lock is credited by more than the same owner's available is debited. Reversed, such a post grows that
+/// lock from another owner's money, which `assertPairedLocks` refuses, so an operator could never undo it.
+fn ref_lock_released_to_another(entries: &[Entry]) -> Vec<String> {
+    let mut released: HashMap<String, Sum> = HashMap::new();
+    let mut taken_back: HashMap<String, Sum> = HashMap::new();
+    for e in entries {
+        let a = &e.account;
+        let owner = format!("{}:{}:{}", a.owner_type, a.owner_id, a.asset_id);
+        let x = e.amount.scaled() as u128;
+        if LOCKS.contains(&a.kind.as_str()) && e.direction == Direction::Credit {
+            released.entry(owner).or_default().add(x);
+        } else if a.kind == "available" && e.direction == Direction::Debit {
+            taken_back.entry(owner).or_default().add(x);
+        }
+    }
+    let mut out: Vec<String> = released
+        .into_iter()
+        .filter(|(k, r)| taken_back.get(k).copied().unwrap_or_default() < *r)
+        .map(|(k, _)| k)
+        .collect();
+    out.sort();
+    out
+}
+
+/// I13 (intafaced#14571): for any inputs a recipe accepts, a post it builds on INTAFACED's own accounts alone (the
+/// only posts an operator may reverse) never releases one owner's lock into another owner's available balance, and
+/// its operator reversal is a valid post. Counted, not failed: how many posts were own-funds only, how many of those
+/// moved a lock, and how many customer posts do release a lock across owners (an escrow paid out to its seller):
+/// those an operator may never reverse at all, so their shape is not a stranded undo.
+#[test]
+fn every_own_funds_post_a_recipe_builds_can_be_reversed_by_an_operator() {
+    const OWN_FUNDS: usize = 0;
+    const OWN_FUNDS_WITH_LOCK: usize = 1;
+    const CUSTOMER_CROSS_OWNER: usize = 2;
+    let bodies = recorded_bodies();
+    let c = search::<3>(
+        "I13 own-funds recipe posts reverse",
+        0x1463_0013,
+        cases(),
+        |_, rng, n| {
+            let (caller, body) = rng.pick(&bodies);
+            let drawn = redraw(rng, body, 0);
+            let Ok(prepared) = recipe_door::prepare(caller.as_ref(), Some(&drawn)) else {
+                return Ok(());
+            };
+            let r = rules::read_post(&prepared.post)
+                .map_err(|e| format!("{e}: {}", drawn.compact()))?;
+            let crossed = ref_lock_released_to_another(&r.entries);
+            if r.entries.iter().any(|e| e.account.is_customer_balance()) {
+                n[CUSTOMER_CROSS_OWNER] += u64::from(!crossed.is_empty());
+                return Ok(());
+            }
+            n[OWN_FUNDS] += 1;
+            if r.entries
+                .iter()
+                .any(|e| LOCKS.contains(&e.account.kind.as_str()))
+            {
+                n[OWN_FUNDS_WITH_LOCK] += 1;
+            }
+            let recipe = body.get("recipe").map_or(String::new(), Json::compact);
+            if !crossed.is_empty() {
+                return Err(format!(
+                    "{recipe} releases the lock of {crossed:?} to another owner: {}",
+                    drawn.compact()
+                ));
+            }
+            let id = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
+            let rev =
+                operator_reverse(id, &r.entries, "1", "test reversal", "case-1").map_err(|f| {
+                    format!(
+                        "{recipe}: reversal refused ({}): {}",
+                        code_of(&f),
+                        drawn.compact()
+                    )
+                })?;
+            assert_valid_post(&rev).map_err(|f| {
+                format!(
+                    "{recipe}: its reversal is not a valid post ({}): {}",
+                    code_of(&f),
+                    drawn.compact()
+                )
+            })?;
+            Ok(())
+        },
+    );
+    assert!(c[OWN_FUNDS] >= 50_000, "too few own-funds posts: {c:?}");
 }

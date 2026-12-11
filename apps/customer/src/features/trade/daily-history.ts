@@ -18,17 +18,12 @@ export class DailyHistoryError extends Error {
 export function utc8DailyStart(timestampMs: number): number {
   return Math.floor((timestampMs + OFFSET) / DAY) * DAY - OFFSET;
 }
-/** A deliberately short public read keeps every possible hourly bucket below
- * the existing newest-500 cap. Local clock checks do not establish server asOf. */
 export function dailyHistoryWindow(requestedAtMs: number): DailyHistoryWindow {
   const sinceMs = utc8DailyStart(requestedAtMs) - PRIOR_DAYS * DAY;
   if (!Number.isSafeInteger(requestedAtMs) || requestedAtMs < 0 || sinceMs < 0) throw new DailyHistoryError('invalid_clock_window');
   return { sinceMs, requestedAtMs };
 }
 
-/** Exact, read-only derivation. First/last chronological source hours supply
- * open/close; this cannot reproduce cross-hour engine-sequence ordering.
- * Missing buckets remain absent. No candle completeness is asserted. */
 export function deriveUtc8Daily(rows: readonly OHLCV[], window: DailyHistoryWindow, readAtMs: number): OHLCV[] {
   const { sinceMs, requestedAtMs } = window;
   const expected = dailyHistoryWindow(requestedAtMs);
@@ -66,8 +61,6 @@ export function deriveUtc8Daily(rows: readonly OHLCV[], window: DailyHistoryWind
       previous = timestamp;
       const start = utc8DailyStart(timestamp),
         last = days.at(-1);
-      // A read may cross midnight. The earlier request still fits below the
-      // cap, but its oldest day no longer belongs to the disclosed window.
       if (start < utc8DailyStart(readAtMs) - PRIOR_DAYS * DAY) continue;
       if (!last || last[0] !== start) days.push([start, open, high, low, close, volume]);
       else {

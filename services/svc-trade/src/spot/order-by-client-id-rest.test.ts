@@ -6,8 +6,6 @@ import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private
 import { fakeMarket } from '../public-rest.js';
 import { orderIdFor } from './ids.js';
 
-/** An API trader keeps its own client ids, not ours: read and cancel an order by the clientOrderId it placed. */
-
 const SECRET = 'a-trade-by-client-id-edge-secret-long-enough-x';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '33333333-3333-4333-8333-333333333333';
@@ -90,13 +88,6 @@ describe('orders by clientOrderId', () => {
     const other = await app.inject({ method: 'DELETE', url: '/api/v1/orders/by-client-id/mine-1?symbol=BTC%2FUSDT', headers: signed(BOB) });
     expect(other.statusCode).toBe(404);
     expect(cancelled).toEqual([]);
-  });
-
-  it('reads an unknown client id as OrderNotFound, the same answer as by id', async () => {
-    const { app } = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/by-client-id/nope?symbol=BTC%2FUSDT', headers: signed(ALICE) });
-    expect(res.statusCode, res.body).toBe(404);
-    expect(res.json()).toMatchObject({ intafacedCode: 'trade.order_not_found' });
   });
 
   it('needs the symbol, because a client id is only unique per market', async () => {

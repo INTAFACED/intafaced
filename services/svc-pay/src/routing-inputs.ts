@@ -82,7 +82,7 @@ const SCORE_KEYS: readonly RoutingScoreKey[] = ['approvalRate', 'geoScore'];
  * honest. Blank / null / non-finite → refuse. Omitted keys stay omitted —
  * we never invent 1.0 / 0.5 / ranking weights.
  */
-export function assertRoutingScoresRefuseBlank(inputs: RoutingInputs): void {
+function assertRoutingScoresRefuseBlank(inputs: RoutingInputs): void {
   const missing: RoutingDimension[] = [];
   for (const key of SCORE_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(inputs, key)) continue;
@@ -95,7 +95,7 @@ export function assertRoutingScoresRefuseBlank(inputs: RoutingInputs): void {
 }
 
 /** Which required dimensions lack data for this decision. */
-export function missingRoutingDimensions(policy: RoutingInputPolicy, inputs: RoutingInputs): RoutingDimension[] {
+function missingRoutingDimensions(policy: RoutingInputPolicy, inputs: RoutingInputs): RoutingDimension[] {
   const missing: RoutingDimension[] = [];
   for (const dim of policy.required) {
     if (dim === 'geo' && !present(inputs.geoCountry)) missing.push('geo');
@@ -151,7 +151,7 @@ export const APPROVAL_RATE_UNSET_SKIP = 'approval-rate-unset' as const;
 export type ApprovalRateUnsetSkip = typeof APPROVAL_RATE_UNSET_SKIP;
 
 /** Scaled integer for (0, 1] fractions — 1.0 = this value. Not money. */
-export const SUCCESS_RATE_SCALE = 1_000_000_000n;
+const SUCCESS_RATE_SCALE = 1_000_000_000n;
 
 export type OperatorDeclaredSuccessRate =
   { readonly ok: true; readonly scaled: bigint; readonly declared: string } | { readonly ok: false; readonly skip: ApprovalRateUnsetSkip };

@@ -14,11 +14,6 @@ import { VenueFunds } from './VenueFunds';
 
 type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 
-/**
- * /dex/venue on the monitor template: whether the order book and the AMM and outside venues are wired (the indexer's and
- * the DEX's answers), moving funds between the wallet and the venue, a quote across the venues, the supported networks, and
- * the tab's actions, each disabled with the blocker it waits on.
- */
 export function VenueRoom() {
   const tab = useProtocolTab('dex', 'venue');
   const { t, api, indexer, dex, chain } = tab.room;

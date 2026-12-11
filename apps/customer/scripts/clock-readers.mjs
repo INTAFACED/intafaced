@@ -1,30 +1,19 @@
 #!/usr/bin/env node
-/**
- * The Customer test files that read the real clock: the only ones the year-ahead run takes (clock-reads-setup.mjs says
- * why and holds the list true; vite.config.ts and vitest.render.config.ts read it when INTAFACED_CLOCK_AHEAD=1).
- *
- *   node apps/customer/scripts/clock-readers.mjs --write       run both test configs once and write the list from what read the clock
- *   node apps/customer/scripts/clock-readers.mjs --add <file>  add one file (package-relative), as the failing run names it
- *
- * A listed file that no longer reads the clock costs only its year-ahead run; `--write` drops it.
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// From the path string, not `new URL(...)`: a test environment's own URL (happy-dom's) is not a file URL to node.
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = resolve(HERE, '..');
 const LIST = join(HERE, 'clock-readers.json');
 const AHEAD_ENV = 'INTAFACED_CLOCK_AHEAD';
 const RENDER = /\.compare\.tsx$/;
-// The tests beside the real-app journeys (tests/) run a year ahead whole, so the list never names a journey file.
 const WHOLE = 'tests/**/*.test.*';
 const IN_WHOLE = /^tests\//;
 
-export function readers() {
+function readers() {
   return JSON.parse(readFileSync(LIST, 'utf8')).files;
 }
 
@@ -34,21 +23,15 @@ export function listed(file) {
   return IN_WHOLE.test(file) || cache.has(file);
 }
 
-/** True in the year-ahead run (ci.yml sets INTAFACED_CLOCK_AHEAD=1 there). */
 export function clockAhead(env = process.env) {
   return env[AHEAD_ENV] === '1';
 }
 
-/** The year-ahead run's files for one config: the render recording's (`render`) or every other (`app`). */
 export function aheadFiles(kind) {
   if (kind === 'render') return readers().filter((f) => RENDER.test(f));
   return [...readers().filter((f) => !RENDER.test(f)), WHOLE];
 }
 
-/**
- * A config's test settings for the clock: in the year-ahead run only its listed files (none listed is a pass, not an
- * error); in every other run the clock watch (clock-reads-setup.mjs).
- */
 export function clockTests(kind, env = process.env) {
   if (clockAhead(env)) return { include: aheadFiles(kind), passWithNoTests: true };
   return { setupFiles: [join(HERE, 'clock-reads-setup.mjs')] };

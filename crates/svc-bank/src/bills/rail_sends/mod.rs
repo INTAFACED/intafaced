@@ -1,10 +1,3 @@
-//! Part `rail_sends` of the bills slice (`rail-sends/`): send from a space to a bank account over a bank rail
-//! (`sends`), the recipient book for those rails with the owner's cooling-off (`payees`), each rail's form and its
-//! checks (`forms`), and the calls `railSends.*` (`rail-sends.router.ts`).
-//!
-//! Nothing here holds or posts money: with no banking partner on any rail, a send is kept refused with `rail.bank`.
-//! Asking to send and saving a recipient take `trade:withdraw`, the step-up scope, which the door checks.
-
 pub mod forms;
 pub mod payees;
 pub mod sends;
@@ -19,11 +12,8 @@ use crate::errors::{Refusal, to_trpc};
 use payees::{Book, PayeeAsk};
 use sends::{Ask, To};
 
-/// What the binary hands this part.
 #[derive(Default)]
 pub struct Wiring {
-    /// `BANK_PAYEE_COOLING_HOURS` as `env.ts` reads it (`compose.ts`'s `payeeCoolingHours`): how long a new recipient
-    /// waits. None or blank refuses every send to a saved recipient; zero is no wait.
     pub cooling_hours: Option<String>,
 }
 
@@ -50,7 +40,6 @@ fn object(v: &Value) -> &[(String, Value)] {
     }
 }
 
-/// The send's ask: a saved recipient when the input names one (the schema's second branch), else typed details.
 fn ask(input: &Value) -> Ask<'_> {
     let to = if matches!(input.get("payeeId"), Value::Undefined) {
         To::Typed {
@@ -116,7 +105,6 @@ fn run(d: &Deps<'_>, ctx: &Ctx<'_>, call: &str) -> Option<Result<Json, Refusal>>
     })
 }
 
-/// This part's calls; `None` for any other call. Each answers through the main router's guard (`toTrpcError`).
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let call = ctx.call.path.strip_prefix("railSends.")?;
     let out = run(d, ctx, call)?;

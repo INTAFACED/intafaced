@@ -1,20 +1,7 @@
-/**
- * Volt: the frozen contracts every lane builds against.
- *
- * This file names things; it holds no values and no styling. Values live in `./tokens.ts`, components in
- * `./components/`, templates in `./templates/`. Removing or renaming a name is a breaking change for every room built on it.
- *
- * Volt is the customer app's only look (the owner's pick, 2026-11-21): the app's page carries `data-look="lit"` on its
- * root from its first byte (apps/customer/index.html), and only the customer app loads `@intafaced/ui/lit/lit.css`.
- * The founder console (apps/admin) never imports anything under `lit/` (`lit.test.ts` checks that). Without
- * `data-look` (the kit gallery's flat view) the same role tokens resolve to today's skin.
- */
-
-/** The `data-look` value the customer app's root carries. */
 export const LIT_LOOK = 'lit' as const;
 
 /**
- * `data-surfaces` on the root. `solid` replaces every glass and translucent surface with an opaque one and
+ * External: `data-surfaces` on the root. `solid` replaces every glass and translucent surface with an opaque one and
  * turns blur off. It is the in-app switch for people who need it (Safari never exposes Reduce Transparency to
  * the web) and is also on whenever `prefers-contrast: more`, `forced-colors: active` or `prefers-reduced-transparency: reduce`
  * matches.
@@ -22,37 +9,20 @@ export const LIT_LOOK = 'lit' as const;
 export const surfaceModes = ['glass', 'solid'] as const;
 export type SurfaceMode = (typeof surfaceModes)[number];
 
-/** `data-theme` on the root, as the app already uses it. The beta is dark only; light values exist, are tested and stay behind the scheme switch. */
 export const schemes = ['dark', 'light'] as const;
 export type Scheme = (typeof schemes)[number];
 
-/**
- * `data-palette` on one part of the page: a role set that re-values the look's colour roles inside that part only.
- * `lime-a` is the app's own palette (issue 12740); the perp desk carries the scope, which keeps it there in the light scheme.
- */
 export const palettes = ['lime-a'] as const;
 export type Palette = (typeof palettes)[number];
 
-/** Simple is the default for everyone; Pro is the switch that turns on the trading desk. */
 export const modes = ['simple', 'pro'] as const;
 export type Mode = (typeof modes)[number];
 
-/**
- * Image roles (`field`, `glass-bg`, `primary-bg`, `secondary-bg`, `object-bg`, `object-spark-bg`) hold a colour in the
- * flat skin and a gradient in the lit skin, so they are only ever used with the `background` shorthand. Every
- * other colour role is a plain colour in every skin. Shadow roles are `box-shadow` values.
- *
- * Role tokens, emitted as `--lit-<name>`. Every lit component and template reads only these (plus layout
- * values from them); a raw colour, size or shadow in a component is a lint error. Each entry says what the
- * role is for, which is the contract: a later look changes values, never meaning.
- */
 export const roles = {
-  // Canvas
   page: 'Page background, the darkest tone',
   'page-2': 'Frame around the app slab on a computer; a step above page',
   field: 'The slow field of light behind content (gradient), never behind money text directly',
 
-  // Text, on solid surfaces. Money figures use text-1 only.
   'text-1': 'Primary text and money figures',
   'text-2': 'Secondary text and labels',
   'text-3': 'Tertiary text; still 4.5:1 on solid surfaces',
@@ -61,7 +31,6 @@ export const roles = {
   'line-strong': 'Outlines of fields and tables',
   'grid-line': "A chart's grid: quieter than a hairline",
 
-  // The light (accent). The accent is used as light, never as fill on large areas.
   accent: 'The light colour: glows, lit keys, active door, focus',
   'accent-hot': 'The hot centre of the light (highlights, sphere core)',
   'accent-deep': 'The deep end of the light (pools, shadows of lit things)',
@@ -71,14 +40,12 @@ export const roles = {
   'accent-fill-2': 'Bottom of the lit fill gradient',
   'on-accent': "Text on accent-fill; meets 4.5:1 at the fill's lightest point",
 
-  // Direction of money
   up: 'Gains: chart lines and fills',
   down: 'Losses: chart lines and fills',
   'up-text': 'Gains as text; meets 4.5:1',
   'down-text': 'Losses as text; meets 4.5:1',
   'on-market': "Label on an up or down fill (a desk's Buy and Sell); meets 4.5:1 on both fills and on their hover",
 
-  // Surfaces. Content-layer panels are solid; glass is only for the nav and sheet layers (plan v2 budgets).
   'solid-bg': 'Content-layer panel: opaque, money sits here',
   'solid-bg-raised': 'Raised panel inside a panel (rows, tiles)',
   'solid-bg-sunken': 'Sunken well inside a panel (inputs, tracks)',
@@ -100,7 +67,6 @@ export const roles = {
   scrim: 'Behind a sheet or dialog',
   veil: 'Dims what sits behind a sheet or dialog; a gated room is never veiled, its withheld bodies keep their space and show nothing',
 
-  // Controls. One primary per view.
   'primary-bg': 'The one primary button (metal pill). Image role: use with the `background` shorthand only',
   'primary-fg': 'Text on the primary button',
   'primary-shadow': 'Shadow stack of the primary button',
@@ -108,7 +74,6 @@ export const roles = {
   'secondary-fg': 'Text on the secondary button',
   'secondary-shadow': 'Shadow stack of the secondary button',
 
-  // The money object (a card, a stack, a coin): the account drawn as a thing you hold, in both schemes.
   'object-bg': 'The money object face. Image role: use with the `background` shorthand only',
   'object-fg': 'Text and figures on the money object face',
   'object-shadow': 'Edge light and weight of the money object (shadow stack)',
@@ -119,7 +84,6 @@ export const roles = {
   'control-rim-active': 'Their outline when focused or selected (not the focus ring)',
   focus: 'Focus ring colour; never the same as a lit or selected state',
 
-  // Fixed slots. Never brand colours, never faded (COBS 4.12A 38R).
   'legal-bg': 'Risk warning band: opaque, neutral',
   'legal-fg': 'Risk warning text',
   'legal-border': 'Risk warning band border',
@@ -136,17 +100,14 @@ export const roles = {
   'status-unknown': 'Money status unknown ("We are checking"), as text or icon; meets 4.5:1',
   'status-stale': 'A figure older than its freshness limit, as text; meets 4.5:1',
 
-  // A chart's studies: the moving averages and compared symbols, one hue each, drawn as lines and never as text
   'study-1': 'First study line on a chart (a moving average, a compared symbol)',
   'study-2': 'Second study line on a chart',
   'study-3': 'Third study line on a chart',
-  // Link groups: the colour of each group of desk panels that follow each other, shown as a small mark, never as text
   'link-1': 'Link group 1',
   'link-2': 'Link group 2',
   'link-3': 'Link group 3',
   'link-4': 'Link group 4',
 
-  // Type
   'font-ui': 'Interface face',
   'font-mono': 'Fine print, codes, tick scales',
   'font-figure': 'Money figures (tabular numerals)',
@@ -154,7 +115,6 @@ export const roles = {
   'cents-shift': "How far a big figure's cents sit above its baseline",
   'cents-tone': "The colour of a big figure's cents",
 
-  // Shape
   'radius-panel': 'Panels and cards',
   'radius-tile': 'Tiles and rows inside panels',
   'radius-key': 'Action keys',
@@ -162,14 +122,12 @@ export const roles = {
   'radius-mark': "The desk's panels and colour chips: the redesign's 2px corner",
   'radius-chip': "The desk's small keys and its market's name key: the redesign's 4px corner (issue 13769)",
 
-  // Motion
   ease: 'Default easing',
   'ease-spring': 'Lit things arriving',
   't-quick': 'Hover, press',
   't-base': 'Panels, tabs',
   't-slow': 'Light and glow changes',
 
-  // Density (Simple vs Pro): Pro is denser, not only smaller.
   'gap-section': 'Between sections of a room',
   'gap-item': 'Between items in a list or grid',
   'pad-panel': 'Inside a panel',
@@ -177,7 +135,6 @@ export const roles = {
   'table-head-h': "A data table's header row (the redesign's 30 px, 1 Dec)",
   'control-h': 'Control height',
 
-  // Fixed bars, so focus scroll-padding and sticky offsets can read them
   'legal-band-min-h': 'Minimum height of the fixed risk band (it grows with text size; never clipped)',
   'topbar-h': 'Top bar height',
   'dock-h': 'Phone dock height including its float gap',
@@ -187,7 +144,6 @@ export type Role = keyof typeof roles;
 export const roleNames = Object.keys(roles) as Role[];
 export const roleVar = (r: Role): string => `--lit-${r}`;
 
-/** Type roles, emitted as `--lit-type-<name>-size|line|weight|tracking`. */
 export const typeRoles = {
   hero: 'The one figure a room is about (total balance)',
   figure: 'Secondary money figures',
@@ -204,7 +160,6 @@ export const typeRoles = {
 } as const;
 export type TypeRole = keyof typeof typeRoles;
 
-/** Every room is built from one of these (the room inventory, 26 Oct 2026). */
 export const templates = {
   reading: 'Reading and status pages (help, status, docs, fees)',
   overview: 'Balance or business home (home, money, pay)',
@@ -217,58 +172,34 @@ export const templates = {
 } as const;
 export type TemplateId = keyof typeof templates;
 
-/**
- * The states every template draws (the room inventory's states). The warning band is not a state: it is the
- * fixed `legal` slot on every template. The first-buy warning is a risk moment (an overlay), not a state.
- */
 export const templateStates = ['ready', 'loading', 'empty', 'refused', 'gated', 'money-status', 'confirm', 'receipt'] as const;
 export type TemplateState = (typeof templateStates)[number];
 
-/** Money status, with the ledger as the source of truth. */
 export type MoneyStatus = 'pending' | 'failed' | 'done' | 'unknown';
 
-/** Who a room is gated on. The gated state keeps the room's layout visible behind the gate. */
 export type GateReason = 'signed-out' | 'not-verified' | 'no-business-account' | 'region';
 
-/**
- * A refusal, in the app's own shape (`refusalCopy()` in apps/customer/src/data/refusals.ts), so a room passes it
- * straight in: the blocker in words, the typed code only as a small reference. The variant decides the design:
- * an account hold (svc-identity) and a platform-wide posting pause (svc-ledger) are worded and drawn apart.
- */
 export type RefusalVariant = 'parked' | 'refused' | 'unreachable' | 'account-hold' | 'platform-pause';
 export interface Refusal {
   variant: RefusalVariant;
   title: string;
   body: string;
-  /** The typed code, shown small. */
   reference?: string;
-  /** One next step, when there is one ("Try again" for unreachable). */
   action?: { label: string; href: string; onPress?: () => void };
 }
 
-/** Jurisdictions a legal slot can serve. Which ones the product serves is an open owner question. */
 export type Jurisdiction = 'uk' | 'eu' | 'unset';
 
-/**
- * Legal slot types (the legal and trust rules' slot types). What a slot is for is its `moment`
- * (for example `crypto-risk-band`, `first-buy`, `scam-stop`, `payee-check`, `cooling-off`, `credit-band`,
- * `mica-marketing`, `withdrawal-button`, `talk-to-a-person`, `regulated-status`); the registry in
- * `./templates/` holds the exact texts. Text comes only from the registry, never from a room.
- */
 export type LegalSlotType =
   'risk-band' | 'popup' | 'disclosure' | 'legal-link' | 'equal-choice' | 'timer' | 'gate' | 'consent' | 'result' | 'button';
 
 export interface LegalSlotProps {
   type: LegalSlotType;
   moment: string;
-  /** `unset` while the market is an open owner question: market-dependent slots render the designed "wording missing" refusal. */
   jurisdiction: Jurisdiction;
-  /** Registry key for the exact text. A slot whose text isn't settled for the market renders a designed refusal. */
   textId: string;
 }
 
-/** Slots each template exposes. `legal` is on every template and always renders first, above everything. */
-/** `notices` (account hold, platform pause, incident) and `in-flight` (the shared receipt lane) are on every template. */
 export const templateSlots = {
   reading: ['legal', 'notices', 'header', 'toc', 'body', 'aside', 'contact', 'in-flight'],
   overview: ['legal', 'notices', 'header', 'hero', 'actions', 'needs-you', 'rooms', 'sections', 'in-flight'],
@@ -281,31 +212,19 @@ export const templateSlots = {
 } as const satisfies Record<TemplateId, readonly string[]>;
 export type TemplateSlot<T extends TemplateId> = (typeof templateSlots)[T][number];
 
-/** Props every template takes besides its slots. */
 export interface TemplateBase {
   state: TemplateState;
   refusal?: Refusal;
   gate?: GateReason;
   moneyStatus?: MoneyStatus;
-  /** Prices or balances older than their freshness limit: shown, marked stale with their age, never hidden. */
   stale?: { asOf: string };
-  /** Part of the data is missing (for example crypto prices down): totals never include an unknown part. */
   partial?: { missing: Refusal };
   mode?: Mode;
   legal?: readonly LegalSlotProps[];
 }
 
-/**
- * Templates lay out by their own width (container queries), not the viewport. Below `compact` is a phone
- * column; from `expanded` the computer layout. Container queries can't read custom properties, so these are
- * constants, not tokens.
- */
 export const containerWidths = { compact: 600, expanded: 1024 } as const;
 
-/**
- * Component names the kit exports from `@intafaced/ui/lit` (APIs in `./components/`). Builders: B1 owns the
- * sheet; B2 builds the ones marked (B2) in `./components/` files it owns, because templates need them first.
- */
 export const components = {
   Surface: 'A panel. material solid | raised | corner on the content layer; glass only with layer nav | sheet',
   Button: 'tone primary (metal, one per view) | secondary (dark pill) | quiet',
@@ -410,6 +329,5 @@ export const components = {
 } as const;
 export type ComponentName = keyof typeof components;
 
-/** The five doors, in order. */
 export const doors = ['home', 'money', 'trade', 'pay', 'more'] as const;
 export type Door = (typeof doors)[number];

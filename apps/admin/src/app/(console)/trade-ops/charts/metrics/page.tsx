@@ -4,10 +4,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { readAlertEngineHealth } from '@/lib/trade-ops/alert-engine-calls';
 import { CHART_METRIC_BLOCKERS } from '@/lib/trade-ops/alert-engine-model';
 
-/**
- * Charts module metrics (C-ops-01 (b), J-charts-desk-18 #3): chart opens, alerts, saved layouts and indicator use. A count
- * is shown only when a service keeps the rows it counts; otherwise its row says what is missing, never zero.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function ChartsMetricsPage() {

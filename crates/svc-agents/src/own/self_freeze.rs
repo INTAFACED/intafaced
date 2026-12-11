@@ -1,13 +1,7 @@
-//! The owner's own freeze as every agent action of an own agent meets it (`own/self-freeze.ts`, `assertNotSelfFrozen`),
-//! and the owner's account as an approval reads it (`own/identity.ts`, `assertOwnerActive`). Both fail closed: no
-//! reader wired, identity down or an answer outside its record refuses as frozen or unread. The freeze is read through
-//! the one reader the runtime holds (`crate::self_freeze`); the `selfFreezeApplied` consumer is `own-sharing`'s ([`super::freeze_applied`]).
-
 use super::OwnRefusal;
 use super::desk::{DeskAccount, SupportDesk};
 use crate::self_freeze::{OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading, SelfFreezeRead};
 
-/// `assertNotSelfFrozen`.
 pub fn assert_not_self_frozen(
     user_id: &str,
     freeze: Option<&dyn SelfFreezeRead>,
@@ -25,7 +19,6 @@ pub fn assert_not_self_frozen(
     }
 }
 
-/// `assertOwnerActive`: the owner's account reads active from identity, then their own freeze is not on.
 pub fn assert_owner_active(
     owner_id: &str,
     accounts: Option<&dyn SupportDesk>,

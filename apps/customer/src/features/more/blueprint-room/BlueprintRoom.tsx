@@ -1,6 +1,6 @@
 // volt-room: /blueprint
 import { useRef, useState } from 'react';
-import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { BLUEPRINT_ERASE, BLUEPRINT_EXPORT, BLUEPRINT_SET_VISIBILITY } from '@intafaced/contracts/blueprint-procedures';
 import { useApi, useSession } from '../../session';
@@ -24,11 +24,6 @@ import { copy, t as copyText, Text } from '../copy';
 import { useKitAction } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
 
-/**
- * /blueprint on the kit: the crew read, the shared-card reader, the person's own Blueprint with its visibility, the share
- * card, the mentor shortlist, the export and the erasure, and the guided session laid out in full and switched off with
- * its reason.
- */
 export function BlueprintRoom({ path }: { path: string }) {
   return (
     <CatalogueTemplate
@@ -40,7 +35,6 @@ export function BlueprintRoom({ path }: { path: string }) {
   );
 }
 
-/** Shared Volt body for `/blueprint` and `/blueprint/crew`. */
 export function BlueprintBody({ path, focusCrew = false }: { path: string; focusCrew?: boolean }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -221,9 +215,9 @@ export function BlueprintBody({ path, focusCrew = false }: { path: string; focus
             </div>
             {exportError && <p role="alert">{exportError}</p>}
             <div className="lt-stack">
-              <h3>
+              <KitText as="h3" variant="label">
                 <Text k="blueprint.erase.your.blueprint" />
-              </h3>
+              </KitText>
               <p>
                 <Text k="blueprint.hard.delete.the.profile.crew.membership.match" />
               </p>

@@ -1,10 +1,3 @@
-//! A wallet's balance of the payment token, as the chain reports it (`services/svc-agents/src/chain-balance.ts`,
-//! J-agents-02 #4). One JSON-RPC node, read-only: `eth_chainId` (the node must be the configured chain),
-//! `eth_getBlockByNumber('latest')` for the block and its time, then `balanceOf(wallet)`, the token's `decimals()` and
-//! its own `symbol()` by `eth_call` at that same block, so the figure, the name it is shown under and its as-of time
-//! describe one moment. The balance is scaled from the token's decimals to the fee asset's scale, rounding down, so a
-//! figure is never shown as more than the chain holds. Nothing is signed or sent; nothing invents a balance.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -15,13 +8,10 @@ use service_kit::time::Instant;
 
 use crate::navigator::onchain::abi;
 
-/// The fee asset's scale (`DECIMALS`).
 pub const AMOUNT_DECIMALS: u32 = 18;
-/// `balanceOf(address)`.
 pub const BALANCE_OF: &str = "0x70a08231";
 const RPC_TIMEOUT_MS: u64 = 3_000;
 
-/// `PaymentTokenConfig`: all four owner values, or no reader at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaymentToken {
     pub rpc_url: String,
@@ -30,31 +20,25 @@ pub struct PaymentToken {
     pub token_decimals: u32,
 }
 
-/// `WalletBalanceReading` without its method (the caller names the wallet it asked for).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WalletBalance {
     pub available: Amount,
     pub token: String,
     pub chain_id: i64,
-    /// The block number, in decimal.
     pub block: String,
-    /// ISO time of the block, from the block itself.
     pub as_of: String,
 }
 
-/// `ChainBalancePort`: an `Err` is the reason the wallet is unread (`chain_unreachable`, `chain_mismatch`).
 pub trait ChainBalance: Send + Sync {
     fn read(&self, address: &str) -> Result<WalletBalance, &'static str>;
 }
 
-/// `toAmountScale`: token units to the ledger's 18 places, rounding down; none when it does not fit.
 pub fn to_amount_scale(units: u128, decimals: u32) -> Option<Amount> {
     let scaled = if decimals == AMOUNT_DECIMALS {
         units
     } else if decimals < AMOUNT_DECIMALS {
         units.checked_mul(10u128.checked_pow(AMOUNT_DECIMALS - decimals)?)?
     } else {
-        // Past 10^38 nothing of a u128 is left.
         10u128
             .checked_pow(decimals - AMOUNT_DECIMALS)
             .map_or(0, |d| units / d)
@@ -62,7 +46,6 @@ pub fn to_amount_scale(units: u128, decimals: u32) -> Option<Amount> {
     i128::try_from(scaled).ok().map(Amount::from_scaled)
 }
 
-/// `createChainBalance` over JSON-RPC: three seconds a request, no retry.
 pub struct RpcChainBalance {
     pub config: PaymentToken,
     pub fetch: Arc<dyn Fetch>,
@@ -132,7 +115,6 @@ impl RpcChainBalance {
     }
 }
 
-/// A JSON-RPC quantity (`0x`-prefixed hex).
 fn quantity(v: &Json) -> Option<u128> {
     match v {
         Json::String(s) => u128::from_str_radix(s.strip_prefix("0x")?, 16).ok(),
@@ -140,7 +122,6 @@ fn quantity(v: &Json) -> Option<u128> {
     }
 }
 
-/// `/^[A-Za-z0-9.$_-]{1,16}$/`: a name the page can show as it is.
 fn showable(token: &str) -> bool {
     (1..=16).contains(&token.len())
         && token
@@ -168,7 +149,6 @@ impl ChainBalance for RpcChainBalance {
                 Json::Array(vec![Json::str("latest"), Json::Bool(false)]),
             )
             .map_err(|_| UNREACHABLE)?;
-        // A pending block has no number: no moment to read at.
         let number = block.get("number").and_then(quantity).ok_or(UNREACHABLE)?;
         let timestamp = block
             .get("timestamp")
@@ -188,8 +168,6 @@ impl ChainBalance for RpcChainBalance {
             .ok()
             .and_then(|out| abi::decode_string(&out))
             .ok_or(UNREACHABLE)?;
-        // The token's own decimals, at the same block: a setting that disagrees with the chain would scale every
-        // figure wrong and look right, so it refuses instead.
         if decimals != u128::from(self.config.token_decimals) {
             return Err("chain_mismatch");
         }
@@ -231,7 +209,6 @@ mod tests {
         assert!(!showable("<b>USDT</b>"));
         assert!(!showable("ABCDEFGHIJKLMNOPQ"));
     }
-    // ── createChainBalance (chain-balance.test.ts), over a JSON-RPC node that answers as told ──
 
     use service_kit::http::{FetchError, HttpResponse};
     use std::sync::Mutex;
@@ -239,7 +216,6 @@ mod tests {
     const WALLET: &str = "0x00000000000000000000000000000000000A11CE";
     const TOKEN: &str = "0x000000000000000000000000000000000000d011";
 
-    /// What the node answers; `Err` is a failed request, `None` a pending block.
     #[derive(Clone)]
     struct Answers {
         chain_id: Result<u64, ()>,

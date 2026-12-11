@@ -14,15 +14,10 @@ import { FEE_SAVER_CALLERS, feeSaverAnswerSchema, feeSaverAskInputSchema } from 
 import { mapError, refusalOf, requireOpsMfa, sourceOf } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
-/** Vouchers: the customer's own, svc-trade's fee-saver ask, and the operator's voucher list. */
 export function voucherRoutes({ campaigns, vouchers, watch }: CampaignServices) {
   return {
     customer: {
       service: router({
-        /**
-         * svc-trade's ask for a fee-saver coupon on one venue order (J-campaigns-09 #2 #3): quote, take once per order key,
-         * or read the use an order took. Only svc-trade may call it.
-         */
         feeSaver: serviceProcedureFor(FEE_SAVER_CALLERS)
           .input(feeSaverAskInputSchema)
           .output(feeSaverAnswerSchema)
@@ -35,7 +30,6 @@ export function voucherRoutes({ campaigns, vouchers, watch }: CampaignServices) 
           }),
       }),
 
-      /** My vouchers (J-campaigns-08). */
       vouchers: router({
         mine: mountRecord(
           CAMPAIGNS_VOUCHERS_MINE,

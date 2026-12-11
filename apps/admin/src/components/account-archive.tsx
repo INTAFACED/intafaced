@@ -13,12 +13,6 @@ const REASON_LABEL: Record<AccountArchiveReasonCode, string> = {
   other: 'Other',
 };
 
-/**
- * Archive of one closed customer record (J-ops-console-04 #10). A two-founder request through the desk: you propose, a
- * different founder approves on their own console (identity accepts only a founder here), and you run it. Only a closed account can be archived, and an archive
- * cannot be undone: the record is read-only afterwards. Also shows the customers identity proposes for archive under the
- * owner's dormancy period, or that the period is not set.
- */
 export function AccountArchive({
   userId,
   founderId,
@@ -28,7 +22,6 @@ export function AccountArchive({
   userId: string;
   founderId: string;
   onChanged: () => void;
-  /** The archive state as read, null when identity has no such account, undefined while it could not be read. */
   onState?: (state: AccountArchiveState | null | undefined) => void;
 }) {
   const [state, setState] = useState<AccountArchiveState | null>(null);
@@ -40,7 +33,6 @@ export function AccountArchive({
   const load = useCallback(async () => {
     setError('');
     const id = encodeURIComponent(userId.toLowerCase());
-    // The dormancy list is not about this record, so its failure never hides this record's archive state.
     void fetch('/api/accounts/archive?proposals=true', { cache: 'no-store' })
       .then(async (response) => setProposals(response.ok ? ((await response.json()) as AccountArchiveProposals) : 'unread'))
       .catch(() => setProposals('unread'));

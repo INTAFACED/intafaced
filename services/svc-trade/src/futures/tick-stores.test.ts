@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { sqlFundingPeriodStore, sqlLiquidationAttemptStore, sqlPositionCloser } from './tick-stores.js';
 
-/** Minimal tagged-template mock that records SQL calls. */
 function mockSql() {
   const calls: unknown[][] = [];
   const fn = Object.assign(
@@ -21,7 +20,6 @@ function mockSql() {
         return Promise.resolve([]);
       }
       if (text.includes('insert into trade.liquidation_attempts')) {
-        // tryClaim uses RETURNING; markDone does not. First claim wins a row.
         if (text.includes('returning')) {
           return Promise.resolve([{ liquidation_id: values[0] }]);
         }
@@ -112,7 +110,6 @@ describe('sqlFundingPeriodStore', () => {
     };
     const sql = Object.assign(query, {
       calls,
-      // postgres.js helper — pass-through so INSERT values[3] is the snap array.
       json: (v: unknown) => v,
       begin: (_iso: string, fn: (tx: unknown) => Promise<unknown>) => fn(sql),
     });
@@ -130,7 +127,6 @@ describe('sqlFundingPeriodStore', () => {
     const first = await store.freezeMembership('m1:p', [a, b]);
     expect(first.map((p) => p.positionId)).toEqual(['pos-a', 'pos-b']);
     expect(first[0]!.size).toBe(a.size);
-    // Second call must not widen — insert is ON CONFLICT DO NOTHING; select returns first set.
     const second = await store.freezeMembership('m1:p', [a, b, c]);
     expect(second.map((p) => p.positionId)).toEqual(['pos-a', 'pos-b']);
     expect(second.find((p) => p.positionId === 'pos-c')).toBeUndefined();
@@ -185,7 +181,7 @@ describe('sqlLiquidationAttemptStore', () => {
       (strings: TemplateStringsArray, ..._values: unknown[]) => {
         const text = strings.join('?').toLowerCase();
         if (text.includes('insert into trade.liquidation_attempts') && text.includes('returning')) {
-          return Promise.resolve([]); // ON CONFLICT DO NOTHING — no row
+          return Promise.resolve([]);
         }
         return Promise.resolve([]);
       },
@@ -202,13 +198,5 @@ describe('sqlPositionCloser', () => {
     const closer = sqlPositionCloser(sql as never, null);
     await closer.markLiquidated('pos-1', { liquidationId: 'liq-1', reason: 'below_maintenance' });
     expect(sql.calls.some((c) => c.includes('pos-1'))).toBe(true);
-  });
-
-  it('skips bus publish when bus null', async () => {
-    const sql = mockSql();
-    const publish = vi.fn();
-    const closer = sqlPositionCloser(sql as never, null);
-    await closer.markLiquidated('pos-1', { liquidationId: 'liq-1', reason: 'x' });
-    expect(publish).not.toHaveBeenCalled();
   });
 });

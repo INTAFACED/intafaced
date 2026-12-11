@@ -1,11 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * A DecimalInput's unit stays on its box's line in a narrow column. Every field box fills its row (inline-size: 100%),
- * so a box whose flex basis is that width always pushes its unit ("BTC") under it. The decimal box starts instead from
- * a readable width, the same as its floor, so its unit fits beside it; the row still wraps, so in a column too narrow
- * for the steppers and keys as well they go to the next line. The floor never exceeds the row, so large text stays
- * inside its column. The document has no layout, so the check reads what the kit's own stylesheet resolves for the row and its box.
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as React from 'react';
@@ -16,7 +9,6 @@ import { DecimalInput } from './b2-basics.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// happy-dom gives import.meta.url its own scheme; the file's path comes from vitest's module path.
 const css = readFileSync(join(__dirname, '../templates/templates.css'), 'utf8');
 
 let root: Root | null = null;

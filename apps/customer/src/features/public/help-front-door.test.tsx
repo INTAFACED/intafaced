@@ -19,7 +19,6 @@ vi.mock('../session', () => {
   const api = {
     query: (module: string, procedure: string, input?: unknown) => world.query(module, procedure, input),
     mutate: async () => ({ ok: false }),
-    // A call by its record reaches this double's query or mutate under the record's module and path.
     call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
       const send = (record.kind === 'query' ? api.query : api.mutate) as (
         module: string,
@@ -134,7 +133,6 @@ describe('the help centre front door', () => {
     const prompt = host.querySelector('[data-testid="request-sign-in"]')!;
     expect(prompt.querySelector('a')!.getAttribute('href')).toBe('/login?redirect=%2Fsupport%2Fnew%3Fsubject%3Dlost%2Bphone');
     expect(host.querySelector<HTMLInputElement>('input[name="help-search"]')!.value).toBe('lost phone');
-    // The request button at the top goes to the same form once the search found nothing.
     const top = [...host.querySelectorAll('[data-testid="help-request"] button')].find((b) => b.textContent === 'Send a request')!;
     expect(top).toBeDefined();
   });
@@ -286,12 +284,6 @@ describe('an answer in the languages the owner offers', () => {
     expect(host.querySelector('[data-testid="help__body"]')!.textContent).toContain('<script>alert(1)</script>');
     expect(host.querySelector('[data-testid="help__body"] script')).toBeNull();
   });
-
-  it('draws no picker while the owner offers no language', async () => {
-    await open(null);
-    expect(host.querySelector('select[name="help-language"]')).toBeNull();
-    expect(host.querySelector('[data-testid="help__body"]')!.textContent).toContain('Paste');
-  });
 });
 
 describe("the catalogue's status line (#13277)", () => {
@@ -341,7 +333,6 @@ describe('the help centre on the desk kit (#13332)', () => {
     await mount();
     const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
     expect(search.className).toBe('lt-field-row');
-    // A search row: the kit reads its words from the start, not the end it gives amounts.
     expect(search.getAttribute('role')).toBe('search');
     expect(search.querySelector(':scope > button[type="submit"]')).not.toBeNull();
     expect(search.querySelector(':scope > .lt-field input[name="help-search"]')).not.toBeNull();

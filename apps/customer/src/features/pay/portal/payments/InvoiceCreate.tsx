@@ -31,12 +31,10 @@ import { invoiceHref, LineTable } from './Invoices';
 import './refusals';
 import type { InvoiceLine } from './schemas';
 
-/** `/pay/invoices/new` on the flow template: creates a draft invoice for roles with `invoices.write`. */
 export function InvoiceNewRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="invoices.write">{({ merchantId }) => <InvoiceCreate portal={portal} merchantId={merchantId} />}</FlowRoom>;
 }
 
-/** `/pay/invoices/new`: an amount (or line items that add up to it), who it is for, when it is due. Review shows the exact total; a lost reply is safe to resend. */
 export function InvoiceCreate({ portal, merchantId }: { portal: PortalApi; merchantId?: string }) {
   const { t } = c.useCopy();
   const [draft, setDraft] = useState<InvoiceDraft>(() => blankDraft(DEFAULT_ASSET));
@@ -232,7 +230,6 @@ export function InvoiceCreate({ portal, merchantId }: { portal: PortalApi; merch
   );
 }
 
-/** The lines as the review shows them: each with its exact signed amount. */
 function reviewLines(draft: InvoiceDraft): InvoiceLine[] {
   return draft.lineItems.map((line) => ({
     kind: line.kind,

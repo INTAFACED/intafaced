@@ -1,13 +1,3 @@
-//! The `ops-reads` slice against a real Postgres, each test in its own throwaway database (`support`). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proofs it ports, case for case: `ledger/fee-revenue-postgres.test.ts`,
-//! `ledger/own-funds-postgres.test.ts`, `ledger/restore-watermark-asof.pg.test.ts`, the evaluation feed case of
-//! `ledger/reconciliation-controls.pg.test.ts`, and the database side of `transactions-exist-door.test.ts`.
-//!
-//! The Rust port cannot post yet (the `posting` slice), so each book is written straight into the tables: the posts are
-//! the ones the TypeScript tests make, by the same recipes (`fixtures/ops-reads-books.json`, written by
-//! `scripts/record-door.mjs`), each balanced, with its account balances moved and the chain tip advanced as a post does.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +19,6 @@ use service_kit::time::Instant;
 use support::TestDb;
 use svc_ledger::door;
 use svc_ledger::errors::{self, Failure};
-use svc_ledger::migrate::FILES;
 use svc_ledger::ops_reads::{
     self, BUILDER_FEE_COLLECT_REASON, FeeRevenueRow, OwnFunds, OwnFundsPlaceRow, OwnFundsRow,
     RECONCILIATION_EVALUATION_SETTLE_SECONDS, VENUE_BUILDER_ACCOUNT_PREFIX,
@@ -38,16 +27,13 @@ use svc_ledger::ops_reads::{
 
 const BOOKS: &str = include_str!("fixtures/ops-reads-books.json");
 const PAYER: &str = "11111111-1111-4111-8111-111111111111";
-/// A TEST clock skew bound: the cut-off must be more than this far past before it is answered.
 const BOUND: i64 = 50;
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
-/// A connection as the ledger's pool opens one: the `ledger` schema first.
 fn client(db: &TestDb) -> Client {
     let mut c = db.client();
     c.batch_execute("SET search_path = ledger, public").unwrap();
@@ -86,16 +72,12 @@ fn pause(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
-/// What one booked post left: its id, its chain position and its `posted_at` as `toISOString()` gives it.
 struct Booked {
     id: String,
     seq: i64,
     posted_at: Instant,
 }
 
-/// One post, written as `PostgresLedger.post` leaves it: its accounts (made on first use), its transaction stamped at
-/// a whole millisecond of the clock (`posted_at` is the process's `Date`), its entries with each running balance (a
-/// debit raises a balance, a credit lowers it), and the chain tip moved to it. `key` overrides the post's own key.
 fn book(c: &mut Client, post: &Json, key: Option<&str>) -> Booked {
     let mut tx = c.transaction().unwrap();
     let key = key.map_or_else(|| s(post, "idempotencyKey"), str::to_owned);
@@ -165,7 +147,6 @@ fn book(c: &mut Client, post: &Json, key: Option<&str>) -> Booked {
     )
     .unwrap();
     tx.commit().unwrap();
-    // Each post its own millisecond, as two posts of the TypeScript test are.
     pause(3);
     Booked {
         id,
@@ -181,7 +162,6 @@ fn parsed(name: &str, input: &Json) -> Value {
     }
 }
 
-/// The door past its input check, as the handler answers: the reply, or `httpError`'s status and body.
 fn door_answer(db: &TestDb, door: &str, body: Option<&Json>, bound: Option<i64>) -> (u16, Json) {
     let input = match body {
         Some(b) if door != "restoreWatermark" && door != "ownFunds" => parsed(door, b),
@@ -193,7 +173,6 @@ fn door_answer(db: &TestDb, door: &str, body: Option<&Json>, bound: Option<i64>)
     }
 }
 
-/// A fee row as the TypeScript test lists it: venue, asset, earned, returned, collected.
 type FeeLine = (Option<String>, String, String, String, Option<String>);
 
 fn amounts(rows: &[FeeRevenueRow]) -> Vec<FeeLine> {
@@ -214,9 +193,6 @@ fn o(v: &str) -> Option<String> {
     Some(v.to_owned())
 }
 
-// ── fee-revenue-postgres.test.ts ──────────────────────────────────────────────────────────────────────────────────
-
-/// The fee book of `PostgresLedger.feeRevenue`'s `beforeAll`: the first and the last fee's `posted_at`.
 fn fee_book(db: &TestDb) -> (Instant, Instant) {
     let mut c = client(db);
     let posts = books();
@@ -292,10 +268,8 @@ fn fee_revenue_counts_as_collected_only_what_collect_posted() {
             .find(|r| r.venue_id.as_deref() == Some(v))
             .unwrap()
     };
-    // Before this read split them, the one figure labelled "collected" was the earned 5.
     assert_eq!(format_amount(venue("test-venue").earned), "5");
     assert_eq!(format_amount(venue("test-venue").collected.unwrap()), "1.5");
-    // A venue that paid nothing yet reads 0, not the earned figure; a fee of our own has no collected figure at all.
     assert_eq!(format_amount(venue("other-venue").collected.unwrap()), "0");
     assert!(
         rows.iter()
@@ -397,7 +371,6 @@ fn fee_revenue_door_answers_the_window_and_refuses_an_empty_or_inverted_one() {
         usdt.compact(),
         r#"{"venueId":null,"assetId":"USDT","earned":"13.123456789012345678","returned":"0.5","net":"12.623456789012345678","collected":null}"#
     );
-    // An offset is read as the instant it names, and answered as UTC.
     let (status, reply) = door_answer(
         &db,
         "feeRevenue",
@@ -419,8 +392,6 @@ fn fee_revenue_door_answers_the_window_and_refuses_an_empty_or_inverted_one() {
         assert_eq!(s(&body, "code"), "ledger.fee_revenue_window_invalid");
     }
 }
-
-// ── own-funds-postgres.test.ts ────────────────────────────────────────────────────────────────────────────────────
 
 fn own_funds_book(db: &TestDb) -> OwnFunds {
     let mut c = client(db);
@@ -450,7 +421,6 @@ fn own_funds_answers_every_house_and_module_account_with_a_balance_and_nothing_a
             .collect::<Vec<_>>(),
         vec![
             "BTC house market-maker available 0.25",
-            // The builder fee the venue charged for us (earned): house revenue, as before.
             "USDC house fees:builder available 4",
             "USDT house fees:trade available 12.500000000000000001",
             "USDT house insurance-fund available 77",
@@ -512,7 +482,6 @@ fn own_funds_answers_each_place_in_the_same_read_with_what_the_book_shows_of_our
             .map(|r| r.asset_id.as_str()),
         Some("USDC")
     );
-    // The door answers both lists, each place by its kind and id.
     let (status, reply) = door_answer(&db, "ownFunds", None, None);
     assert_eq!(status, 200);
     assert_eq!(
@@ -563,7 +532,6 @@ fn own_funds_refuses_rather_than_count_a_customer_row_or_a_place_that_is_not_one
             Err(Failure::Fault)
         );
     }
-    // A place at zero is answered; an account at zero is not.
     let ok = ops_reads::own_funds_reply(&read(
         vec![OwnFundsRow {
             balance: Amount::ZERO,
@@ -577,8 +545,6 @@ fn own_funds_refuses_rather_than_count_a_customer_row_or_a_place_that_is_not_one
         r#"{"asOf":"2026-01-01T00:00:00.000Z","accounts":[],"places":[{"kind":"treasury_wallet","placeId":"w","assetId":"USDC","held":"0"}]}"#
     );
 }
-
-// ── restore-watermark-asof.pg.test.ts ─────────────────────────────────────────────────────────────────────────────
 
 fn deposit(c: &mut Client, n: u32) -> Booked {
     let posts = books();
@@ -608,7 +574,6 @@ fn restore_answers_the_genesis_tip_before_any_post_and_the_newest_seq_at_or_befo
     let at_cut = ops_reads::restore_watermark_as_of(&store, cut_off, Some(BOUND)).unwrap();
     let live_at_cut = ops_reads::restore_watermark(&mut c).unwrap();
     assert_eq!(at_cut.position, live_at_cut.position);
-    // The hash is the chain's at that position, which is the tip's while nothing has been posted since.
     assert_eq!(at_cut.integrity, live_at_cut.integrity);
     let hash: String = c
         .query_one(
@@ -619,7 +584,6 @@ fn restore_answers_the_genesis_tip_before_any_post_and_the_newest_seq_at_or_befo
         .get(0);
     assert_eq!(at_cut.integrity.as_deref(), Some(hash.as_str()));
 
-    // Posts after the cut-off move the live tip, never the position as of the cut-off.
     deposit(&mut c, 3);
     let newest = deposit(&mut c, 4);
     let live = ops_reads::restore_watermark(&mut c).unwrap();
@@ -666,7 +630,6 @@ fn restore_refuses_a_cut_off_not_yet_past_the_bound_and_any_cut_off_while_the_bo
         )),
         "ledger.skew_bound_unset"
     );
-    // Each is the caller's to wait out or the owner's to set: 409, by its own message.
     let (status, body) = door_answer(
         &db,
         "restoreWatermark",
@@ -743,7 +706,6 @@ fn restore_answers_live_for_an_empty_body_as_of_the_instant_for_as_of_echoed_and
     let (status, at) = ask(Some(&Json::obj([("asOf", Json::str(cut_off.clone()))])));
     assert_eq!(status, 200);
     assert_eq!(s(&at, "asOf"), cut_off);
-    // The one post landed after the cut-off: as of it, the book stood at the genesis tip.
     assert_eq!(s(&at, "position"), "0");
     assert_eq!(at.get("integrity"), Some(&Json::Null));
     let Json::Object(fields) = &at else { panic!() };
@@ -788,11 +750,8 @@ fn restore_on_a_book_without_its_tip_is_the_ledgers_own_500() {
     assert_eq!(s(&body, "code"), "ledger.uninitialised");
 }
 
-// ── reconciliation-controls.pg.test.ts: the evaluation feed ───────────────────────────────────────────────────────
-
 const SOURCES: &str = r#"{"ledger":{"asOf":"2026-01-01T00:00:00.000Z"},"outside":{"asOf":"unset"},"parity":{"asOf":"unset"}}"#;
 
-/// A control as `defineReconciliationControl` stores an active `outside_balance` one with severity critical.
 fn control(c: &mut Client) -> String {
     c.query_one(
         "INSERT INTO reconciliation_controls (template, state, severity, account_set, schedule, tolerance, defined_by, defined_reason)
@@ -807,7 +766,6 @@ fn control(c: &mut Client) -> String {
     .get(0)
 }
 
-/// A finished UNSET run as `runReconciliationControl` stores one whose outside source is unset.
 fn run(c: &mut Client, control_id: &str, n: u32) -> String {
     c.query_one(
         "INSERT INTO reconciliation_control_runs (control_id, operation_id, fingerprint, status, phase, error_code, as_of, read_at,
@@ -850,7 +808,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
     let defined = control(&mut c);
     let runs: Vec<String> = (0..5).map(|n| run(&mut c, &defined, n)).collect();
     let (first, second, started, open, fresh) = (&runs[0], &runs[1], &runs[2], &runs[3], &runs[4]);
-    // A microsecond apart, older than every other run in this database: the cursor must keep the microseconds.
     let set = |sql: &str, id: &str| {
         client(&db)
             .execute(
@@ -866,7 +823,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
         started,
     );
     set("finished_at = NULL", open);
-    // Inside the settle window however slow the runner: stamped an hour ahead.
     set("finished_at = clock_timestamp() + interval '1 hour'", fresh);
 
     let page1 = feed(&db, &ask(Json::Null, 1)).unwrap();
@@ -881,7 +837,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
         r#"{"status":"set","value":"critical"}"#
     );
     assert!(r.get("accounts").is_none());
-    // The run in the contract's order, its stored evidence in the contract's order too.
     assert_eq!(
         r.compact(),
         format!(
@@ -900,7 +855,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
         format!(r#"{{"finishedAt":"2020-01-01T00:00:00.000002Z","id":"{second}"}}"#)
     );
 
-    // Everything after the second: the started row, the unfinished row and the run finished just now are not there.
     let rest = feed(&db, &ask(page2.get("next").unwrap().clone(), 500)).unwrap();
     let rest_ids = ids(&rest);
     for id in [first, second, started, open, fresh] {
@@ -914,7 +868,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
     sorted.sort();
     assert_eq!(order, sorted);
 
-    // Past the settle window, the fresh run is fed exactly once; an empty page keeps the cursor where it was.
     set(
         &format!(
             "finished_at = clock_timestamp() - make_interval(secs => {})",
@@ -936,7 +889,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
         Json::obj([("evaluations", Json::Array(Vec::new())), ("next", far)]).compact()
     );
 
-    // The input check is the door's, a 400 before the database (the replay holds its messages).
     for bad in [
         ask(Json::Null, 501),
         ask(
@@ -954,7 +906,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
         ));
     }
 
-    // A stored run the contract cannot read is the ledger's fault: a 500, never a 400.
     set("sources = '{}'::jsonb", first);
     let broken = feed(&db, &ask(Json::Null, 1));
     assert_eq!(broken, Err(Failure::Fault));
@@ -976,8 +927,6 @@ fn evaluations_feed_settled_runs_oldest_first_a_cursor_never_hands_a_row_back_st
         std::slice::from_ref(first)
     );
 }
-
-// ── transactions-exist ────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn transactions_exist_answers_the_booked_ids_asked_lower_cased_in_the_order_asked_each_once() {

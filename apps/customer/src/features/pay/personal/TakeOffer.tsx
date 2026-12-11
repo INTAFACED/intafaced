@@ -42,7 +42,6 @@ import { localeTime } from '@intafaced/i18n/display';
 
 type CopyT = ReturnType<typeof p2pDepth.useCopy>['t'];
 
-/** The plain sentence for a kind of failure. No service text and no code ever reaches the customer. */
 function takeFailureText(t: CopyT, kind: TakeFailure, context: 'quote' | 'take'): string {
   switch (kind) {
     case 'unconfirmed':
@@ -116,7 +115,6 @@ function takeFailureText(t: CopyT, kind: TakeFailure, context: 'quote' | 'take')
   }
 }
 
-/** The operator's reason for retiring a payment method, in words. A retirement has no end time. */
 const RETIRED_COPY = {
   regulation: 'failMethodRetiredRegulation',
   provider_withdrawn: 'failMethodRetiredProviderWithdrawn',
@@ -124,10 +122,6 @@ const RETIRED_COPY = {
   low_demand: 'failMethodRetiredLowDemand',
 } as const satisfies Record<P2pDelistReason, string>;
 
-/**
- * A take limit in words, with the figures the service sent: the bound, what is left and when it ends, or that it has
- * no end time. Without the figures the kind's plain sentence stands.
- */
 function limitText(
   t: CopyT,
   kind: TakeFailure,
@@ -169,7 +163,6 @@ function limitText(
 const REQ_LEVEL = { none: 'reqLevelNone', basic: 'reqLevelBasic', full: 'reqLevelFull', institutional: 'reqLevelInstitutional' } as const;
 const levelName = (t: CopyT, level: string) => (level in REQ_LEVEL ? t(REQ_LEVEL[level as keyof typeof REQ_LEVEL]) : level);
 
-/** P-ads-merchant-04: the ad's counterparty requirement the taker is below: what they have and what they would need. */
 function requirementText(t: CopyT, limit: { check?: string; current?: string; required?: string }): string | null {
   const { check, current, required } = limit;
   if (!required) return null;
@@ -186,7 +179,6 @@ function requirementText(t: CopyT, limit: { check?: string; current?: string; re
   return null;
 }
 
-/** A failed attempt, in words. An unconfirmed one is called that: it is never described as refused or unchanged. */
 export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResult<unknown>, { ok: false }>; context: 'quote' | 'take' }) {
   const { t, requestedLocale } = p2pDepth.useCopy();
   const kind = takeFailureKind(failure);
@@ -226,7 +218,6 @@ export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResu
           {t('failVerifyLink')}
         </a>
       ) : null}
-      {/* Only the buyer's own figures come back, so the link is shown to the person whose level it is. */}
       {kind === 'verificationLimit' && failure.p2pLimit && failure.code !== 'p2p.verification_order_min' ? (
         <a className="lt-link" href="/verification">
           {t('failVerificationRaise')}
@@ -236,7 +227,6 @@ export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResu
   );
 }
 
-/** Every figure the service returned for this take, as the taker sees it. Nothing is computed here. */
 export function TakeQuoteDetails({ offer, quote }: { offer: Pick<Offer, 'side' | 'asset' | 'fiatCurrency'>; quote: TakeQuote }) {
   const { t } = p2pDepth.useCopy();
   const buying = takerRole(offer) === 'buyer';
@@ -270,7 +260,6 @@ export function TakeQuoteDetails({ offer, quote }: { offer: Pick<Offer, 'side' |
   );
 }
 
-/** What the seller has available of the asset, from the balance read Money uses. Nothing is shown while it is still loading. */
 export function TakeAvailable({ state, asset }: { state: ApiResult<string> | 'loading' | null; asset: string }) {
   const { t } = p2pDepth.useCopy();
   if (state === null || state === 'loading') return null;
@@ -281,10 +270,6 @@ export function TakeAvailable({ state, asset }: { state: ApiResult<string> | 'lo
   );
 }
 
-/**
- * The order being reviewed: who it is with, the payment method by its name, and every figure the service quoted. The
- * counterparty is the maker as the taker sees them (@handle, or "Member"); never an account id.
- */
 export function TakeReviewDetails({
   offer,
   quote,
@@ -315,11 +300,7 @@ const FIAT_TEXT = /^\d{1,18}(\.\d{1,18})?$/;
 
 const clock = (at: Date) => localeTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-/**
- * How long the service holds the reviewed quote, to the second. Once it ends the order cannot be placed from it: the
- * service would refuse `p2p.quote_expired`, so the button is off and a new quote is one click.
- */
-export function QuoteCountdown({
+function QuoteCountdown({
   endsAt,
   renewing,
   onRenew,
@@ -360,13 +341,6 @@ export function QuoteCountdown({
   );
 }
 
-/**
- * Placing an order on someone else's offer. The quantity is checked against the offer's limits, the service quotes the
- * exact fee and net amount, and the order is placed only from a review of those figures. It locks money in escrow, so
- * the order id is chosen and stored first, a lost answer is "check before trying again", and nothing retries by itself.
- * The offer's own maker never gets this form.
- */
-/** The take form, inside one wallet connection: the contract escrow pays the wallet the buyer connects here (RC-p2p-02). */
 export function TakeOfferPanel(props: { offer: Offer; pay: PersonalPayApi; userId: string | null }) {
   return (
     <WalletProvider>
@@ -381,7 +355,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
   const methods = offerMethodIds(offer);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('');
-  // A fiat amount the service turns into the coin amount; editing the coin amount clears it.
   const [fiat, setFiat] = useState('');
   const [locking, setLocking] = useState(false);
   const [lockFailure, setLockFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
@@ -389,7 +362,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
   const journalKey = `${userId}:take:${offer.id.toLowerCase()}`;
   const selling = takerRole(offer) === 'seller';
   const wantsBalance = selling && !own && Boolean(userId);
-  // RC-p2p-02: who holds the seller's coins, chosen here and fixed once the order is placed.
   const escrow = useContractEscrowChoice(pay, offer, !selling);
   const escrowChoice = escrow.choice;
   const balance = useResource(
@@ -403,12 +375,10 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
       : balance.resource.status === 'ready'
         ? { ok: true, data: balance.resource.data }
         : balance.resource.failure;
-  // While an earlier take is held its escrow may already have used part of the balance, so the figure can't judge a retry.
   const over =
     wantsBalance && !pay.guard.status(journalKey) && check.kind === 'ok' && available !== null && available !== 'loading' && available.ok
       ? exceedsAvailable(amount, available.data)
       : false;
-  // A quantity above what the seller has is refused here, before any quote is asked for.
   const request = over ? ({ ok: false, kind: 'aboveAvailable' } as const) : takeRequest(offer, amount, method);
   const labels = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
   const methodLabel = (methodId: string) =>
@@ -426,28 +396,23 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
   const [quoteRound, setQuoteRound] = useState(0);
   const [review, setReview] = useState<{ token: number; request: TakeRequest; quote: TakeQuote } | null>(null);
   const [busy, setBusy] = useState(false);
-  // One take at a time, even for a second click that lands before the first one's render.
   const placing = useRef(false);
-  // Until when this session's orders need no new confirmation (P-trade-orders-07): read when a review opens.
   const [confirmedUntil, setConfirmedUntil] = useState<string | null | 'loading'>(null);
   const placedQuotePrice = useRef<string | null>(null);
   const [outcome, setOutcome] = useState<ApiResult<Trade> | null>(null);
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<ApiResult<Trade> | null>(null);
-  // An order that exists but should not be opened silently: an earlier one, or one priced differently from the review.
   const [placed, setPlaced] = useState<{ trade: Trade; why: 'earlier' | 'moved' | 'resent' } | null>(null);
   const locked = !own && Boolean(userId) && Boolean(pay.guard.status(journalKey));
 
   useJournalRestore(userId && !own ? pay.guard : null, journalKey);
 
-  // The quote follows the request: fetched once the quantity and method are valid, a moment after typing stops.
   const shown = useSettledRead(
     own || !request.ok || requestKey === null ? null : `${keyOf(pay)}|${quoteRound}|${requestKey}`,
     350,
     (signal) => (request.ok ? pay.quoteTake(offer, request.request, signal) : held<TakeQuote>()),
   );
 
-  // The fiat amount, a moment after typing stops, becomes the coin amount the service works out at this ad's price.
   const conversionMethod = method || methods[0] || '';
   const converted = useSettledRead(
     own || !FIAT_TEXT.test(fiat.trim()) || !conversionMethod ? null : `${keyOf(pay)}|${conversionMethod}|${fiat}`,
@@ -491,7 +456,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
     setOutcome(null);
     setLockFailure(null);
   };
-  // The review holds the service's figures for the quote's window: the order names this quote, and an ended one refuses.
   async function lockAndReview(asked: TakeRequest) {
     if (locking || busy) return;
     setLocking(true);
@@ -508,13 +472,11 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
     setReview({ token, request: asked, quote: held.data });
     await readStepUpWindow(token);
   }
-  /** Whether this session's last confirmation still covers an order; unknown or slow reads ask for a new one. */
   async function readStepUpWindow(token: number) {
     setConfirmedUntil('loading');
     const covered = await pay.takeStepUpWindow(AbortSignal.timeout(10_000));
     if (mounted.current && reviewToken.current === token) setConfirmedUntil(covered.ok ? covered.data.confirmedUntil : null);
   }
-  /** What the person confirms: the reviewed ad, coin amount and method, and the held quote; svc-p2p hashes the same. */
   const stepUpRequest = (reviewed: { request: TakeRequest; quote: TakeQuote }): StepUpBegin => ({
     scope: 'p2p.step_up.trades.take',
     purpose: 'trades.take',
@@ -550,8 +512,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
     }
     if (!mounted.current) return;
     if (result.ok) {
-      // The order exists. Open it, unless it is an older order or is priced differently from the review: say so first.
-      // The form stays locked so a second click can't place another.
       const why = placedNotice({
         heldReference: earlier,
         trade: result.data,
@@ -568,8 +528,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
       return;
     }
     setBusy(false);
-    // A refused confirmation is spent or ended: the next attempt asks for a new one. A confirmation spent on a take
-    // refused for another reason still covers this session's next order, so read the window again.
     const refusedKind = takeFailureKind(result);
     if (refusedKind === 'stepUp' || refusedKind === 'stepUpExpired' || refusedKind === 'stepUpFailed') setConfirmedUntil(null);
     else if (stepUpApprovalId && refusedKind !== 'unconfirmed') void readStepUpWindow(token);
@@ -578,7 +536,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
       return;
     }
     if (refusedKind === 'unconfirmed') {
-      // Possibly placed. Leave the review, keep the stored reference, and ask for a check.
       closeReview();
       setOutcome(result);
       notify((value) => value + 1);
@@ -636,7 +593,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
       </section>
     );
 
-  // A live window with time to spare covers this order; a last few seconds ask for a new confirmation instead.
   const coveredUntil =
     confirmedUntil !== null && confirmedUntil !== 'loading' && Date.parse(confirmedUntil) - Date.now() > 20_000 ? confirmedUntil : null;
 
@@ -688,7 +644,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
           autoComplete="off"
           value={fiat}
           onChange={(value) => {
-            // The coin amount waits for this fiat amount's conversion, so a stale one can't be reviewed meanwhile.
             setFiat(value);
             setAmount('');
             setLockFailure(null);

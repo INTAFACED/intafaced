@@ -1,7 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // The trading account room (J-derivatives-25). English source; curly apostrophes on purpose. No venue or partner brand is
-// written here: each name is the one its own source gives. Every figure is its source's own, with its time.
 export const tradingAccountCopy = defineCopy('trade.account', {
   title: 'Trading account',
   close: 'Close the trading account',
@@ -43,8 +42,7 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveAboveFree: '{partner} reports {free} {asset} free in your account, so {amount} {asset} cannot move. Nothing was sent.',
   moveFreeUnreported: '{partner} does not report a figure for {asset} in your account, so {amount} {asset} cannot move. Nothing was sent.',
   moveOtherAsset:
-    '{partner} holds your money in {held}, not {asset}. A move to your trading account carries only {asset}, the asset {venue} takes as a deposit, so convert your {held} to {asset} first, then move it here. Nothing was sent.',
-  moveConvert: 'Convert {held} to {asset}',
+    '{partner} holds your money in {held}, not {asset}. A move to your trading account carries only {asset}, the asset {venue} takes as a deposit, so only money {partner} holds in {asset} can move here. Nothing was sent.',
   moveNoRoute: '{venue} publishes no deposit address for {asset}, so nothing can move to it.',
   moveStepUpWhy: 'Money leaves your partner account for your wallet, so confirm it’s you for exactly this amount and wallet.',
   moveStepUpCode: 'Authenticator code',
@@ -101,7 +99,6 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   hVenueId: 'Venue id',
   sideLong: 'long',
   sideShort: 'short',
-  // The trading account's statement, from the venue's own records (J-derivatives-26 #7)
   statementTitle: 'Statement',
   statementIntro:
     'One file of your trading account’s orders, trades, liquidations and money movements for the days you pick, as {venue} records them. Nothing moves.',

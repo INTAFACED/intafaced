@@ -1,9 +1,3 @@
-//! Which of the person's venue sub-accounts their own agent may act on, and until when (`own/access.ts`, AG-spend-02,
-//! J-agents-08 #2). A grant names the sub-accounts exactly and always has an end: it replaces what was live before, in
-//! one transaction, and a retry with the same grant key returns what that grant made. An action naming a sub-account is
-//! refused when no live access covers it (`agents.access_account_denied`) or when the access covering it has ended
-//! (`agents.access_expired`); the main account is not decided here. Access only narrows: nothing here moves value.
-
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 use service_kit::schema::js_trim;
@@ -14,14 +8,11 @@ use super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `OWN_AGENT_ACCESS_MAX_DAYS`.
 pub const OWN_AGENT_ACCESS_MAX_DAYS: i64 = 365;
-/// `OWN_AGENT_SUB_ACCOUNT_PREFIX`.
 pub const OWN_AGENT_SUB_ACCOUNT_PREFIX: &str = "sub:";
 
 const DAY_MS: i64 = 86_400_000;
 
-/// `ADDRESS_RE`: `^0x[0-9a-f]{40}$`.
 fn is_address(s: &str) -> bool {
     s.len() == 42
         && s.starts_with("0x")
@@ -37,7 +28,6 @@ fn invalid_expiry() -> OwnRefusal {
     )
 }
 
-/// `parseAccessEnd`: the end the person set, in whole days from now; blank is refused, never defaulted.
 pub fn parse_access_end(raw: Option<&str>, now: Instant) -> Result<Instant, OwnRefusal> {
     let text = js_trim(raw.unwrap_or(""));
     if text.is_empty() {
@@ -46,7 +36,6 @@ pub fn parse_access_end(raw: Option<&str>, now: Instant) -> Result<Instant, OwnR
     if !text.bytes().all(|b| b.is_ascii_digit()) {
         return Err(invalid_expiry());
     }
-    // `Number(text)` of up to sixteen digits: a value past the bound is refused, however long.
     let days = text.parse::<i64>().unwrap_or(i64::MAX);
     if !(1..=OWN_AGENT_ACCESS_MAX_DAYS).contains(&days) {
         return Err(invalid_expiry());
@@ -54,7 +43,6 @@ pub fn parse_access_end(raw: Option<&str>, now: Instant) -> Result<Instant, OwnR
     Ok(Instant(now.0 + days * DAY_MS))
 }
 
-/// `subAccountOf`: the sub-account an action names, or none for the main account.
 pub fn sub_account_of(account: &str) -> Option<&str> {
     if account == "main" {
         return None;
@@ -66,7 +54,6 @@ pub fn sub_account_of(account: &str) -> Option<&str> {
     )
 }
 
-/// `OwnAgentAccountAccess`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountAccess {
     pub id: String,
@@ -79,7 +66,6 @@ pub struct AccountAccess {
 }
 
 impl AccountAccess {
-    /// In `ownAgentAccountAccessSchema`'s order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -93,7 +79,6 @@ impl AccountAccess {
     }
 }
 
-/// `{ grants }`, as `own.access.*` answers.
 pub fn access_json(grants: &[AccountAccess]) -> Json {
     Json::obj([(
         "grants",
@@ -101,12 +86,10 @@ pub fn access_json(grants: &[AccountAccess]) -> Json {
     )])
 }
 
-/// `accessGrantKey`.
 pub fn access_grant_key(agent_id: &str, grant_key: &str) -> String {
     format!("agents:access:{agent_id}:{grant_key}")
 }
 
-/// `assertAccessAllows`: the main account is untouched here; a sub-account needs a row for it whose end is still ahead.
 pub fn assert_access_allows(
     rows: &[AccountAccess],
     account: &str,
@@ -133,17 +116,14 @@ pub fn assert_access_allows(
     Ok(())
 }
 
-/// `AccessGrantInput`.
 pub struct GrantInput<'a> {
     pub grant_key: &'a str,
     pub venue_id: &'a str,
     pub owner: &'a str,
-    /// `(subAccount, name)`, as sent.
     pub sub_accounts: Vec<(&'a str, &'a str)>,
     pub ends_in: Option<&'a str>,
 }
 
-/// `read`: the access rows still in force or ended only by time (not replaced), newest grant first.
 pub fn read(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Vec<AccountAccess>, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -173,9 +153,6 @@ pub fn read(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Vec<AccountAc
         .collect()
 }
 
-/// `grant`: grants exactly the sub-accounts chosen, until the end the person set, and ends whatever was live before, in
-/// one transaction. A retry with the same grant key returns what that grant made and ends nothing. The caller has
-/// already read the agent as the person's own.
 pub fn grant(
     pool: &Pool,
     owner_id: &str,
@@ -232,7 +209,6 @@ pub fn grant(
     let ends_at = parse_access_end(input.ends_in, now)?;
     let (now_ms, ends_ms) = (now.0.to_string(), ends_at.0.to_string());
     in_transaction(pool, |tx| {
-        // One grant at a time per agent: the lock on the agent's row orders two grants sent at once.
         tx.query(
             "SELECT id FROM agents.own_agents WHERE id = $1::text::uuid AND owner_id = $2::text FOR UPDATE",
             &[&agent_id, &owner_id],
@@ -267,7 +243,6 @@ pub fn grant(
     read(pool, owner_id, agent_id)
 }
 
-/// `assertAllows`: the gate an action naming an account passes before the rules, refused with its code, or it returns.
 pub fn assert_allows(
     pool: &Pool,
     owner_id: &str,
@@ -296,8 +271,6 @@ mod tests {
         r.err().map(|e| e.code)
     }
 
-    /// `access.test.ts`: "a blank end is refused agents.access_expiry_unset, never defaulted; a non-whole, zero or too
-    /// long end is invalid".
     #[test]
     fn a_blank_end_is_unset_and_a_non_whole_zero_or_too_long_end_is_invalid() {
         let now = Instant(1_700_000_000_000);
@@ -324,8 +297,6 @@ mod tests {
         );
     }
 
-    /// `access.test.ts`: "a sub-account with live access is allowed; one not granted is refused; one past its end is
-    /// refused; main is not decided here".
     #[test]
     fn a_live_sub_account_passes_an_ungranted_or_ended_one_refuses_and_main_is_not_decided() {
         let now = Instant(1_700_000_000_000);

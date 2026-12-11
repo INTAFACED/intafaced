@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The bar backtest in the Backtest room (J-algo-dev-01 #5 and #6). Figures, symbols and times enter through parameters.
 const en = {
   title: 'Run a strategy on history',
   intro:
@@ -222,7 +221,6 @@ const en = {
   compareUndefined: 'Not defined ({reason})',
   equityTitle: 'Equity by bar',
   equity: 'Equity',
-  // Honest results (J-algo-dev-02, AL-backtest-04).
   split: 'Out-of-sample split',
   splitNone: 'No split: the run gets no verdict',
   split_half: 'The latest half',

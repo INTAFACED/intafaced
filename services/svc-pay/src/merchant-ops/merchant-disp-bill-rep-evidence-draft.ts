@@ -4,23 +4,6 @@ import type { EvidenceKind } from './disputes.js';
 import { MerchantOpsError } from './errors.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
-/**
- * M-disp-02 (spec group merchant-disp-bill-rep): the evidence draft, reason
- * guidance and the response deadline, READ ONLY.
- *
- * Evidence already saves as a draft: `addEvidence` stores rows and nothing is
- * sent until `respond(contest)`. This module answers "what will be sent, what
- * is missing, how long is left" without writing anything.
- *
- * Guidance is keyed on a dispute REASON CATEGORY (the rail's own scheme code is
- * never translated). A stored reason code that is not one of the categories
- * gets the `general` guidance, never a guess at what the scheme meant.
- *
- * The due date is the one the rail carried (`pay.dispute_response_deadlines`);
- * none is invented. No due date stored means `due: null` ("not given by the
- * rail"), never a default window.
- */
-
 export const DISPUTE_REASON_CATEGORIES = [
   'product_not_received',
   'fraudulent',
@@ -63,12 +46,11 @@ const GUIDANCE = {
   },
 } as const satisfies Record<DisputeReasonCategory, { meaning: string; recommended: readonly EvidenceKind[] }>;
 
-export function disputeReasonCategory(reasonCode: string | null): DisputeReasonCategory {
+function disputeReasonCategory(reasonCode: string | null): DisputeReasonCategory {
   const code = (reasonCode ?? '').trim().toLowerCase();
   return (DISPUTE_REASON_CATEGORIES as readonly string[]).includes(code) ? (code as DisputeReasonCategory) : 'general';
 }
 
-/** Pure: plain-words meaning and recommended evidence kinds, first is most important. */
 export function disputeGuidance(category: DisputeReasonCategory) {
   const g = GUIDANCE[category];
   return { category, meaning: g.meaning, recommended: [...g.recommended] };
@@ -76,8 +58,7 @@ export function disputeGuidance(category: DisputeReasonCategory) {
 
 const DAY_MS = 86_400_000;
 
-/** Pure: whole days left until the rail's due date, or past due. Null due stays null. */
-export function disputeCountdown(dueAt: Date | null, now: Date) {
+function disputeCountdown(dueAt: Date | null, now: Date) {
   if (!dueAt) return null;
   const ms = dueAt.getTime() - now.getTime();
   return { dueAt: dueAt.toISOString(), pastDue: ms <= 0, daysLeft: ms <= 0 ? 0 : Math.ceil(ms / DAY_MS) };
@@ -92,10 +73,6 @@ export class DisputeEvidenceDraft {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /**
-   * What `respond(contest)` would send right now, what recommended kinds are
-   * missing, and why a submit would be refused. Writes nothing.
-   */
   async reviewDraft(caller: MerchantCaller, disputeId: string) {
     assertPermission(caller, 'disputes.read');
     const c = await this.store.get(disputeId);
@@ -112,7 +89,6 @@ export class DisputeEvidenceDraft {
     const guidance = disputeGuidance(disputeReasonCategory(c.reasonCode));
     const present = new Set(evidence.map((e) => e.kind));
     const sent = c.status !== 'open';
-    /** Only the refusals `respond(contest)` enforces today. A past due date is shown in `due`; refusing on it is left for later. */
     const blockers: Array<'already_sent' | 'no_evidence'> = [];
     if (sent) blockers.push('already_sent');
     if (evidence.length === 0) blockers.push('no_evidence');

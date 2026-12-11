@@ -1,9 +1,3 @@
-//! The order-rule doors, ported from the TypeScript service's router tests: `fok.router.test.ts`,
-//! `ioc.router.test.ts`, `min-qty.router.test.ts`, `min-notional.router.test.ts`, `post-only.router.test.ts`,
-//! `self-trade.router.test.ts` and `collar.router.test.ts`, test for test. Each drives `POST /markets/:marketId/orders`
-//! signed by svc-trade with its body bound, through the real door over a real engine, and reads what the engine holds
-//! afterwards off its book (`engine.book(MARKET).toState()`). The rules themselves, on the book, are
-//! `tests/order_rules.rs`'s.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -30,7 +24,6 @@ fn submit(door: &MatchingDoor, body: &Body) -> Answer {
     post(door, ORDERS, &body.json())
 }
 
-/// The first fill's quantity.
 fn first_fill_qty(a: &Answer) -> String {
     let fills = a.list("fills");
     assert!(!fills.is_empty(), "no fill in {}", a.body.compact());
@@ -61,9 +54,6 @@ fn taken(a: &Answer) {
     assert!(a.accepted(), "{}", a.body.compact());
 }
 
-// ── fok.router.test.ts: fill completely or cancel the whole ─────────────
-
-/// `submitBody` of `fok.router.test.ts`: a FOK limit buy of 3 at 100.
 fn fok() -> Body {
     Body::order().s("qty", "3").s("tif", "FOK")
 }
@@ -122,9 +112,6 @@ fn fok_empty_book_does_not_invent_a_fill() {
     assert_eq!(levels(&door, "asks"), 0);
 }
 
-// ── ioc.router.test.ts: take what is there, the remainder cancels ───────
-
-/// `submitBody` of `ioc.router.test.ts`: an IOC limit buy of 1 at 99.
 fn ioc() -> Body {
     Body::order().s("price", "99").s("tif", "IOC")
 }
@@ -184,12 +171,10 @@ fn ioc_gtc_still_rests_on_an_empty_book() {
 
 // ── min-qty.router.test.ts: no fill below the floor, no invented default ─
 
-/// `submitBody` of `min-qty.router.test.ts`: a GTC limit buy of 10 at 100 with a minimum fill of 5.
 fn min_qty() -> Body {
     Body::order().s("qty", "10").s("minQty", "5")
 }
 
-/// The resting ask of `mm`, with no minimum of its own (`minQty: undefined`).
 fn mm_ask(qty: &str) -> Body {
     min_qty()
         .s("orderId", ONE)
@@ -243,7 +228,6 @@ fn min_qty_above_remaining_refuses_no_invented_fill() {
 
 // ── min-notional.router.test.ts: the caller's floor, no invented last ───
 
-/// `submitBody` of `min-notional.router.test.ts`: a GTC limit buy of 10 at 100.
 fn notional() -> Body {
     Body::order().s("qty", "10")
 }
@@ -313,13 +297,10 @@ fn min_notional_submit_at_the_caller_floor_takes() {
     assert_eq!(first_fill_qty(&res), "2");
 }
 
-// ── post-only.router.test.ts: rest if it would not take, refuse if it would ─
-
 fn proof_for(action: &str) -> Json {
     proof(action, &["PLACE", "PLACE_POST_ONLY"])
 }
 
-/// `submitBody` of `post-only.router.test.ts`: a post-only limit buy of 1 at 99, its proof `PLACE_POST_ONLY`.
 fn post_only() -> Body {
     Body::order()
         .s("price", "99")
@@ -327,7 +308,6 @@ fn post_only() -> Body {
         .set("lifecycleProof", proof_for("PLACE_POST_ONLY"))
 }
 
-/// `mm`'s GTC ask at 100, placed with a `PLACE` proof.
 fn mm_ask_at_100() -> Body {
     post_only()
         .s("orderId", ONE)
@@ -395,9 +375,6 @@ fn post_only_post_only_true_on_gtc_rests_as_post_only() {
     );
 }
 
-// ── self-trade.router.test.ts: expire the rest, the taker continues ─────
-
-/// `submitBody` of `self-trade.router.test.ts` (and `collar.router.test.ts`): a GTC limit buy of 10 at 100.
 fn ten() -> Body {
     Body::order().s("qty", "10")
 }

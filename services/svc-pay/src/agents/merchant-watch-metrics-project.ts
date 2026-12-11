@@ -1,8 +1,7 @@
 import type postgres from 'postgres';
 import type { MerchantWatchMetricPoint } from './merchant-watch-metrics-store.js';
 
-/** Rolling window for payment-derived approval samples (24h). */
-export const PAY_MERCHANT_WATCH_PROJECT_WINDOW_MS = 86_400_000 as const;
+const PAY_MERCHANT_WATCH_PROJECT_WINDOW_MS = 86_400_000 as const;
 
 type PaymentAggRow = {
   rail_id: string;
@@ -11,8 +10,7 @@ type PaymentAggRow = {
   as_of: Date;
 };
 
-/** Format success / (success + failed) as a decimal string — never a JS money amount. */
-export function formatApprovalRate(success: number, failed: number): string | null {
+function formatApprovalRate(success: number, failed: number): string | null {
   const attempts = success + failed;
   if (attempts <= 0) return null;
   return (success / attempts).toFixed(4);

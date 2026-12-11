@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/**
- * Words only the business category section uses (the Compliance page): the categories INTAFACED takes, what each class
- * allows, and the business's own choice. Plain English: what happened, why, what to do next.
- */
 const en = {
   title: 'Business category',
   body: 'What your business sells decides which payments it can take. Choose the category that fits it best.',
@@ -47,5 +43,4 @@ const en = {
 } as const;
 
 export const categoryCopy = defineCopy('pay.portal.settings.category', en);
-/** The wording as written, for the copy lint. */
 export const categoryMessages: Record<string, string> = en;

@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * S2S SCAN: services stop hand-signing service calls and stop comparing a claimed caller name.
- *
- * Service-to-service calls move to per-service keys (packages/contracts `service-keys`, `service-auth-http`). A
- * service that signs by hand with `serviceAuthHeaders*` is still on the shared secret, and a service that compares
- * `ctx.service` to a name is trusting a name instead of declaring its callers (`serviceProcedureFor`). Both are
- * counted per file in tooling/ci/s2s-ratchet.json. The counts may only SHRINK:
- *
- *   - a count above its baseline, or a file that is not in the baseline, fails (new hand-signing or a new name check);
- *   - a count below its baseline passes. Lowering the baseline is optional housekeeping, so a service PR that removes
- *     hand-signing does not have to edit this gate file (owner decision 2026-10-20).
- *
- * Counts are of code lines: comment lines and test files are not counted. A fully migrated tree has an empty baseline.
- *
- * Usage:
- *   node tooling/ci/s2s-scan.mjs                   check
- *   node tooling/ci/s2s-scan.mjs --write-baseline  rewrite s2s-ratchet.json from the tree (a reviewed change)
- * Exit 0 = baseline holds, 1 = it does not.
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,13 +7,11 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SERVICES = join(ROOT, 'services');
 const BASELINE = join(ROOT, 'tooling', 'ci', 's2s-ratchet.json');
 
-/** What is counted, by kind. */
 export const PATTERNS = {
   sign: [/\bserviceAuthHeaders(?:ForBody)?\s*\(/g, /\bsignServiceCall\w*\s*\(/g],
   caller: [/\bctx\.service\b/g],
 };
 
-/** Counts per kind in one source text. Comment lines are skipped. */
 export function countSource(text) {
   const counts = { sign: 0, caller: 0 };
   for (const line of text.split('\n')) {
@@ -55,7 +34,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** { 'services/svc-x/src/y.ts': { sign, caller } } for every file with a nonzero count, in sorted order. */
 export function scanTree(services = SERVICES, root = ROOT) {
   const found = {};
   for (const file of walk(services).sort()) {
@@ -66,7 +44,6 @@ export function scanTree(services = SERVICES, root = ROOT) {
   return found;
 }
 
-/** Problems between the tree and the baseline, as lines. Empty when it holds. */
 export function compare(found, baseline) {
   const problems = [];
   for (const file of new Set([...Object.keys(found), ...Object.keys(baseline)])) {

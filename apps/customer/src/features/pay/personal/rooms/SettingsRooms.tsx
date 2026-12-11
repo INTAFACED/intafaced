@@ -14,10 +14,8 @@ import { roomsCopy } from './rooms-copy';
 
 type T = ReturnType<typeof roomsCopy.useCopy>['t'];
 
-/** The personal Pay rooms on the settings template: Contacts, a group, a pool, Send limits, Fees and Pay preferences. */
 export const SETTINGS_ROOM_IDS = new Set(['contacts', 'group', 'pool', 'limits', 'fees', 'preferences']);
 
-/** One section of a room: its heading, which the index links to, and its rows. */
 interface Part {
   id: string;
   title: string;
@@ -25,7 +23,6 @@ interface Part {
   testId?: string;
 }
 
-/** Why a room has nothing behind it yet, always on screen. `slice` is the work that connects it. */
 function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
@@ -38,10 +35,6 @@ function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   );
 }
 
-/**
- * The room on its template: an index of its sections when it has more than one, the sections, the reason beside them, and the way back to Pay.
- * The template draws the title.
- */
 function Room({
   title,
   line,
@@ -62,7 +55,6 @@ function Room({
       description={line}
       state={{ kind: 'ready' }}
       index={
-        // One section needs no index: a column holding a single link to it is a column for nothing (issue 10307).
         parts.length > 1 ? (
           <nav aria-label={t('sectionsLabel')}>
             <ul>
@@ -86,7 +78,6 @@ function Room({
             </section>
           ))}
           <p>
-            {/* On its own line it is a control, not a word in a sentence: the kit's pill gives it a full-height target. */}
             <a className="lt-tab" href="/pay" data-testid="pay-room-back">
               {t('back')}
             </a>
@@ -98,7 +89,6 @@ function Room({
   );
 }
 
-/** A list the room has no service for: its empty line, and its one control, off and tied to the reason on screen. */
 function Unstored({ empty, off }: { empty: string; off: string }) {
   return (
     <>
@@ -112,7 +102,6 @@ function Unstored({ empty, off }: { empty: string; off: string }) {
   );
 }
 
-/** Facts the room cannot read: each one says it is not set, never a figure it does not have. */
 function NotSet({ t, facts }: { t: T; facts: readonly string[] }) {
   return <KeyValue rows={facts.map((fact) => ({ label: fact, value: t('notSet'), unset: true }))} />;
 }
@@ -231,7 +220,6 @@ function PreferencesRoom({ slice }: { slice: string }) {
   );
 }
 
-/** A signed-out visitor is sent to sign in and nothing is read. */
 function SignIn() {
   const { t } = roomsCopy.useCopy();
   const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
@@ -251,7 +239,6 @@ function SignIn() {
   );
 }
 
-/** One of the settings rooms, picked by the matched address. */
 export function SettingsRoom({ match }: { match: PersonalRoomMatch }) {
   const { t } = roomsCopy.useCopy();
   const { session } = useSession();

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** What my agents did (J-agents-13): the dashboard, the activity log, usage and a run's trace. */
 const en = {
   tabDashboard: 'Dashboard',
   tabUsage: 'Usage',

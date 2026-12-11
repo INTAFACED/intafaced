@@ -67,8 +67,6 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const secretDigest = (value: string) => createHash('sha256').update(value).digest();
 class Deadline extends Error {}
 
-/** SQL owns the one-attempt claim; neither an HTTP retry nor a restored guest
- * notification UUID grants a new upstream attempt. No lock spans network IO. */
 export function buildMailboxRelay(options: {
   sql: Sql;
   credential: string;
@@ -130,8 +128,6 @@ export function buildMailboxRelay(options: {
     )
       return reply.code(400).send({ code: 'notify.relay.invalid_input' });
     const body = { to: [envelope.data.to], displayName: 'INTAFACED', subject: envelope.data.subject, text: envelope.data.text };
-    // The key-bound fingerprint covers actual delivery and configured sender,
-    // not notificationId or rendering metadata. Credentials can rotate safely.
     const fingerprint = createHmac('sha256', key)
       .update(JSON.stringify({ sender: new URL(config.sendUrl).toString(), ...body }))
       .digest('hex');
@@ -148,9 +144,6 @@ export function buildMailboxRelay(options: {
     });
     const bounded = <T>(promise: PromiseLike<T>) => Promise.race([Promise.resolve(promise), expired]);
     const unknown = () => reply.code(503).send({ code: 'notify.relay.acceptance_unknown' });
-    // Terminal unknown is written before the 503. A restart must not observe
-    // 'attempting' after this handler has given up: that row is an unknown
-    // attempt, and an in-progress claim is what a later sender could resend.
     const markUnknown = (gatewayId: string) =>
       sql`UPDATE notify.mailbox_relay_receipts SET status = 'unknown', settled_at = clock_timestamp()
         WHERE key_hash = ${keyHash} AND gateway_id = ${gatewayId} AND status = 'attempting'`.catch(() => undefined);
@@ -190,7 +183,6 @@ export function buildMailboxRelay(options: {
           signal: controller.signal,
         }),
       );
-      // Discard every body without reading it, including upstream errors/IDs.
       void response.body?.cancel().catch(() => undefined);
       const status = response.status === 204 ? 'accepted' : [401, 403, 422].includes(response.status) ? 'refused' : 'unknown';
       if (performance.now() >= deadline) return abandon();
@@ -204,8 +196,6 @@ export function buildMailboxRelay(options: {
       if (settled.status === 'refused') return reply.code(settled.upstream_status!).send({ code: 'notify.relay.upstream_refused' });
       return unknown();
     } catch {
-      // A committed attempt, including a SQL/HTTP response we lost, is never
-      // reclaimed. Best-effort classification cannot grant another attempt.
       await markUnknown(id);
       return unknown();
     } finally {

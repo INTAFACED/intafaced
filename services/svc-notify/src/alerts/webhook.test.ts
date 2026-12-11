@@ -8,7 +8,6 @@ import {
   checkWebhookUrl,
   httpPostWebhook,
   MemoryAlertWebhookStore,
-  parseNumberList,
   runWebhookTick,
   webhookTestLoopback,
   type AlertWebhookPolicy,
@@ -16,11 +15,6 @@ import {
   type Resolve,
   type WebhookCause,
 } from './webhook.js';
-
-/**
- * J-charts-desk-10 #3 #4 and C-alerts-scan-04: a webhook URL is https, on an owner-allowed port, to a public address, checked at save
- * and at send; a firing posts once; a failure is resent on the owner's schedule and every attempt is kept.
- */
 
 const POLICY: AlertWebhookPolicy = { ports: [443], retrySeconds: [5, 5, 5], testLoopback: false, timeoutMs: 2_000 };
 const publicHost: Resolve = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -112,14 +106,6 @@ describe('checkWebhookUrl: at save', () => {
     expect(webhookTestLoopback(undefined, 'prod')).toBe(false);
     expect(() => webhookTestLoopback('on', 'prod')).toThrow(/APP_ENV/);
     expect(() => webhookTestLoopback('on', 'staging')).toThrow(/APP_ENV/);
-  });
-
-  it('owner lists: blank is null, a bad entry stops the boot', () => {
-    expect(parseNumberList('', 'X', 1, 10)).toBeNull();
-    expect(parseNumberList(undefined, 'X', 1, 10)).toBeNull();
-    expect(parseNumberList('5, 5,5', 'X', 1, 10)).toEqual([5, 5, 5]);
-    expect(() => parseNumberList('5,x', 'X', 1, 10)).toThrow(/X/);
-    expect(() => parseNumberList('0', 'X', 1, 10)).toThrow(/X/);
   });
 });
 
@@ -215,9 +201,9 @@ describe('runWebhookTick: one post, the schedule, every attempt kept', () => {
     const post = poster([{ status: 503, cause: 'unavailable' }]);
     let now = at(0);
     const clock = () => now;
-    await runWebhookTick(store, post, POLICY, clock); // attempt 1
+    await runWebhookTick(store, post, POLICY, clock);
     now = at(4);
-    await runWebhookTick(store, post, POLICY, clock); // not due yet
+    await runWebhookTick(store, post, POLICY, clock);
     expect(post.calls).toHaveLength(1);
     for (const s of [5, 10, 15, 20, 25]) {
       now = at(s);

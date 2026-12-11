@@ -3,21 +3,8 @@ import { z } from 'zod';
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { DEFAULT_AFFILIATE_FEE_SOURCE_MODULE, type CommissionRow } from './commission.js';
 
-/**
- * Durable Slice B accrual rows (TRK-ops.affiliates).
- *
- * Stores fee-event → commission decimal strings. Never posts ledger.
- * Slice C payout (`payout-engine.ts`) posts only when owner rates are published
- * and a ledger client is wired — refuse-closed otherwise, never invents rates.
- *
- * `source_module` records which ledger fee pool holds the fee so payout
- * sweeps the right pot (trade vs pay vs identity).
- */
-
-/** Blank / non-integer / out of 1..500 myAccruals window. Never invent 100. */
 export const IDENTITY_ACCRUALS_LIMIT_UNSET = 'identity.accruals_limit_unset' as const;
-export const ACCRUALS_LIMIT_MAX = 500;
-/** Incoming accrual rows disagree with immutable stored terms for the same fee event. */
+const ACCRUALS_LIMIT_MAX = 500;
 const AFFILIATE_ACCRUAL_CONFLICT = 'affiliate.accrual.conflict' as const;
 
 export class AccrualsLimitUnsetError extends Error {
@@ -114,8 +101,7 @@ function assertBatchSelfConsistent(rows: readonly CommissionRow[]): void {
   }
 }
 
-/** Owner-published accrual page window. Missing / null / non-int / out of 1..max refuses. Never invent 100. */
-export function publishedAccrualsLimit(value: number | undefined | null): number {
+function publishedAccrualsLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > ACCRUALS_LIMIT_MAX) {
     throw new AccrualsLimitUnsetError('Accruals limit is unset — refuse to invent 100', IDENTITY_ACCRUALS_LIMIT_UNSET);
   }
@@ -123,12 +109,6 @@ export function publishedAccrualsLimit(value: number | undefined | null): number
 }
 
 export interface AccrualStore {
-  /**
-   * Idempotent insert of computed rows for one fee event. Returns stored count.
-   * One row per (fee event, hop): a hop already accrued keeps its beneficiary, so a fee reported again after a
-   * referrer rebind never pays that hop twice, while a hop missing after a partial save is still filled.
-   * Conflicting terms for an existing fee event refuse (`affiliate.accrual.conflict`) and preserve immutable stored rows.
-   */
   saveRows(rows: readonly CommissionRow[]): Promise<number>;
   listByFeeEvent(feeEventId: string): Promise<readonly CommissionRow[]>;
   listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]>;
@@ -164,7 +144,6 @@ function toRow(r: AccrualRow): CommissionRow {
   };
 }
 
-/** In-memory store for unit tests. */
 export class MemoryAccrualStore implements AccrualStore {
   private readonly rows: CommissionRow[] = [];
 

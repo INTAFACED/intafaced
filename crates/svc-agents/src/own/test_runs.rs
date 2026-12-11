@@ -1,12 +1,3 @@
-//! Dry runs and test runs of a person's own agent (`own/dry-run.ts`: `dryRunToolCall`, `testValueTool`,
-//! `testEngineRun`, `OwnTestRunStore`), and the operator's switch an agent reads (`fleet/control.ts`, `ownAgentSwitch`).
-//!
-//! A dry run checks one call of one of the agent's tools the way a real call is checked and says what it would do; it
-//! writes only its own test-run row. A test engine run answers from the question alone on the test engine. A tool test
-//! says what a tool that moves value would do. None opens a session, calls a tool, the runtime, the spend gate or the
-//! ledger: every test run is labelled TEST, costs 0 and is never billed. One run per
-//! `agents:test-run:<agent>:<request id>`.
-
 use std::collections::BTreeMap;
 
 use postgres::GenericClient;
@@ -30,17 +21,14 @@ use super::{OwnError, OwnRefusal};
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 
-/// `AGENT_DISABLED`.
 pub const AGENT_DISABLED: &str = "agents.agent.disabled";
 
-/// `ownAgentSwitch`: `active`, or the operator's switch that stops the agent (the fleet's, `ops::fleet`).
 pub fn own_agent_switch(pool: &Pool, agent_id: &str) -> Result<&'static str, OwnError> {
     Ok(db::with_client(pool, |c| {
         crate::ops::fleet::own_agent_switch(c, agent_id)
     })?)
 }
 
-/// `readOwnCaps(...) !== null`: the agent's own cap and every one of the person's caps for it are set.
 pub(crate) fn caps_set(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<bool, OwnError> {
     if !is_uuid(agent_id) {
         return Ok(false);
@@ -66,7 +54,6 @@ pub(crate) fn caps_set(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<bo
         .is_some_and(|p| !p.is_empty()))
 }
 
-/// `OwnAgentDryRunCheck`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Check {
     pub check: &'static str,
@@ -98,7 +85,6 @@ fn check_json(c: &Check) -> Json {
     ])
 }
 
-/// A call's input, in the order it came.
 pub type Input = Vec<(String, String)>;
 
 fn input_json(input: &Input) -> Json {
@@ -110,14 +96,12 @@ fn input_json(input: &Input) -> Json {
     )
 }
 
-/// `DryRunOutcome`: the checks, and the effect as `ownAgentDryRunEffectSchema` orders it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outcome {
     pub checks: Vec<Check>,
     pub effect: Json,
 }
 
-/// `dryRunToolCall`: every check a real call of `tool` meets, in its order, and the would-be effect.
 pub fn dry_run_tool_call(
     pool: &Pool,
     baseline: &PolicyBaseline,
@@ -193,7 +177,6 @@ pub fn dry_run_tool_call(
         choice = Some(c);
     }
     let asks = choice.as_deref() == Some("ask_before");
-    // A call a rule holds for approval runs nothing yet, so its door is not met; one that would run meets it.
     if !asks {
         checks.push(if OWN_TOOL_DOORS.contains(&tool) {
             passed("door_wired")
@@ -216,7 +199,6 @@ pub fn dry_run_tool_call(
     })
 }
 
-/// `testValueTool`: a tool that moves value, tested. Reads nothing and sends nothing.
 pub fn test_value_tool(tool: &str) -> Result<Outcome, OwnRefusal> {
     let Some(entry) = own_tool(tool) else {
         return Err(OwnRefusal::with(
@@ -241,7 +223,6 @@ pub fn test_value_tool(tool: &str) -> Result<Outcome, OwnRefusal> {
     })
 }
 
-/// `optionalText`: absent or blank is none.
 fn optional_text(text: Option<&str>) -> Option<String> {
     text.filter(|t| !js_trim(t).is_empty()).map(str::to_owned)
 }
@@ -254,7 +235,6 @@ fn log_row(step: &str, text: &str) -> Json {
     ])
 }
 
-/// An engine run as stored (`Stored` of kind `engine_run`).
 struct EngineRun {
     ask: String,
     reply: String,
@@ -267,7 +247,6 @@ struct EngineRun {
     memory: Option<RunMemory>,
 }
 
-/// `testEngineRun`.
 fn test_engine_run(
     ask: &str,
     live_engine: &str,
@@ -319,7 +298,6 @@ fn test_engine_run(
     })
 }
 
-/// What a request is, to tell the same request again from a request id reused for another (`Call`).
 enum Call {
     Tool {
         kind: &'static str,
@@ -333,7 +311,6 @@ enum Call {
     },
 }
 
-/// What a test run stores (`Stored`).
 enum Made {
     Tool {
         kind: &'static str,
@@ -344,7 +321,6 @@ enum Made {
     Engine(Box<EngineRun>),
 }
 
-/// `TestRunRow`.
 struct Row {
     id: String,
     request_id: String,
@@ -395,7 +371,6 @@ fn row_of(r: &postgres::Row) -> Result<Row, OwnError> {
     })
 }
 
-/// The fields of a stored object, in the schema's order; a key it lacks is left out.
 fn pick(j: &Json, keys: &[&str]) -> Json {
     Json::Object(
         keys.iter()
@@ -427,7 +402,6 @@ fn opt_str(s: Option<&String>) -> Json {
 }
 
 impl Row {
-    /// `testRunView`, in `ownAgentTestRunSchema`'s order.
     fn view(&self, asset_id: &str) -> Json {
         let mut fields: Vec<(String, Json)> = vec![
             ("id".to_owned(), Json::str(self.id.clone())),
@@ -487,7 +461,6 @@ impl Row {
             .map_or_else(Guard::unguarded, Guard::from_json)
     }
 
-    /// `sameCall`.
     fn same(&self, call: &Call) -> bool {
         match call {
             Call::Engine {
@@ -531,12 +504,10 @@ fn find_on(pool: &Pool, owner_id: &str, key: &str) -> Result<Option<Row>, OwnErr
     find(conn.client().map_err(StoreError::from)?, owner_id, key)
 }
 
-/// `memoryItemKey`.
 fn memory_item_key(run_id: &str) -> String {
     format!("agents:memory:{run_id}:1")
 }
 
-/// `OwnTestRunStore`, over the fee asset every view names.
 pub struct TestRuns<'a> {
     pub pool: &'a Pool,
     pub asset_id: &'a str,
@@ -551,7 +522,6 @@ impl TestRuns<'_> {
         }
     }
 
-    /// `once`: the stored run for this key, or the one `make` makes, stored once.
     fn once(
         &self,
         owner_id: &str,
@@ -664,7 +634,6 @@ impl TestRuns<'_> {
                 Ok(r) => r,
                 Err(e) => return Ok(Err(e)),
             };
-            // The item is written in the run's own transaction, keyed by the run: a run is stored with its item or not.
             let remembered = row
                 .memory
                 .as_ref()
@@ -710,7 +679,6 @@ impl TestRuns<'_> {
         })?;
         match written {
             Some(row) => Ok(row.view(self.asset_id)),
-            // Another test run under this key committed first: it is this request's, or the key was reused.
             None => match find_on(self.pool, owner_id, &key)? {
                 Some(row) => self.replayed(&row, call),
                 None => Err(OwnError::Thrown(
@@ -720,7 +688,6 @@ impl TestRuns<'_> {
         }
     }
 
-    /// `dryRun`.
     pub fn dry_run(
         &self,
         owner_id: &str,
@@ -745,7 +712,6 @@ impl TestRuns<'_> {
         })
     }
 
-    /// `toolTest`.
     pub fn tool_test(
         &self,
         owner_id: &str,
@@ -768,8 +734,6 @@ impl TestRuns<'_> {
         })
     }
 
-    /// `engineRun`. A request to remember an account number, key, secret or balance is never kept as text, not even as
-    /// the question: the run stores, answers and logs the refusal code in its place.
     #[allow(
         clippy::too_many_arguments,
         reason = "the TypeScript's arguments, one for one"
@@ -803,8 +767,6 @@ impl TestRuns<'_> {
         })
     }
 
-    /// `approve`: only the approved payload counts, and the drafted step must match it. The decision is kept on the run
-    /// once, under a row lock; approving a decided run again returns its decision. Nothing is ever sent.
     pub fn approve(
         &self,
         owner_id: &str,
@@ -861,7 +823,6 @@ impl TestRuns<'_> {
         })
     }
 
-    /// `list`: the agent's test runs, newest first.
     pub fn list(&self, owner_id: &str, agent_id: &str, limit: i64) -> Result<Json, OwnError> {
         let rows = db::with_client(self.pool, |c| {
             Ok(c.query(
@@ -880,7 +841,6 @@ impl TestRuns<'_> {
     }
 }
 
-/// `OwnMemoryStore.controls(...).memory_enabled`: on until the person switches it off.
 fn memory_enabled(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<bool, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -954,7 +914,6 @@ mod tests {
         );
         let run = test_engine_run("q", "sandbox", "USDT", None, None, &remember).unwrap();
         assert_eq!(run.log.len(), 4);
-        // Blank content is none.
         assert!(
             test_engine_run("q", "live", "USDT", Some("  "), None, &none)
                 .unwrap()

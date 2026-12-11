@@ -16,7 +16,6 @@ import { Field, Segmented } from '@intafaced/ui/lit';
 import { Empty, Facts, Gate, NotLive, Section, SelectField, StatusChip } from '../../volt/parts';
 import { Review } from '../../volt/Review';
 
-/** One key at a time: its facts, whether signed requests are required, the secret, and where it may be used from. */
 function Signing({ api }: { api: SettingsBApi }) {
   const { t } = c.useCopy();
   const keys = useResource((signal) => api.keysList(signal), 'dev:signing:keys');
@@ -104,7 +103,6 @@ function KeyPanel({ api, apiKey, reload }: { api: SettingsBApi; apiKey: ApiKey; 
   );
 }
 
-/** On or off, taken from the key list. The list never includes a signing secret. */
 type Choice = boolean;
 
 function OnOff({
@@ -141,7 +139,7 @@ function OnOff({
   );
 }
 
-export function SigningSettings({
+function SigningSettings({
   api,
   keyId,
   requireSignature,
@@ -189,7 +187,6 @@ export function SigningSettings({
           }
           perform={() => api.signingSet(keyId, sign === true, needIp === true)}
           onConfirmed={(result) => {
-            // Signing on without a secret in the answer means one already exists; it is never shown again.
             setSaved({
               sign: result.requireSignature,
               needIp: result.requireNonEmptyIpAllowlist,
@@ -232,7 +229,7 @@ function RotateSecret({
   );
 }
 
-export function AllowedIps({
+function AllowedIps({
   api,
   keyId,
   ipAllowlist = [],
@@ -292,7 +289,6 @@ export function AllowedIps({
           perform={() => api.ipsBind(keyId, list)}
           onConfirmed={(result) => setSaved(result.ipAllowlist)}
         />
-        {/* An empty list lets the key work from any address, so it is its own choice and never an empty Save. */}
         <Review
           title={t('ipsRemoveAll')}
           variant="sell"
@@ -359,7 +355,7 @@ export function AllowedIps({
   );
 }
 
-export function Recipe() {
+function Recipe() {
   const { t } = c.useCopy();
   const [lang, setLang] = useState<SnippetLanguage>('typescript');
   return (
@@ -411,7 +407,6 @@ function CodeTabs({
   );
 }
 
-/** `/pay/developer/signing` on the settings template. */
 export function SigningRoom() {
   const { t } = c.useCopy();
   return (

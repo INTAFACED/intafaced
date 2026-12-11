@@ -1,22 +1,9 @@
-/**
- * The venue's market data, live: one socket per browser tab to svc-ws's multiplexed door (`/ws/stream`), however many
- * panels watch however many markets. svc-ws reads the venue once for everybody (its book is pushed to it as the venue
- * moves, its candles are one read per market and interval), so a desk on the stream costs the venue nothing more.
- *
- * A panel watches a channel (a market's book, its venue trades, or its candles at one interval) through `useVenueRead`'s `live` option
- * (`shared-read.ts`), which stops its poll while the channel is live and polls again the moment it is `down`. `down` is
- * told when the socket closes or errs, the door refuses the channel, svc-ws says the venue's book is unavailable, or a
- * book delta does not follow the one before it (a resync is asked for, and the next snapshot brings it back). A market's
- * trades are live once svc-ws says the venue's push is (`trades.live`) or sends a print, and down at `trades.unavailable`.
- */
 import { isRecord } from '@intafaced/contracts/guards';
 import { openLiveStream, type OpenSocket } from '../../../shared/live-socket';
 import { LinkedDepth } from '../depth';
 
-/** The intervals svc-ws streams candles for (svc-ws `MUX_INTERVALS`); any other interval stays on its poll. */
 export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const LIVE_RECONNECT_MS = 2_000;
-/** A socket nobody watches any more is closed this long after the last panel left, so a market switch keeps it. */
 const LIVE_LINGER_MS = 5_000;
 
 export type LiveChannel =
@@ -24,7 +11,6 @@ export type LiveChannel =
   | { readonly ch: 'trades'; readonly market: string }
   | { readonly ch: 'candles'; readonly market: string; readonly interval: string };
 
-/** One of the venue's public prints as svc-ws pushes it (its trade id the venue's own). */
 export interface LivePrint {
   readonly tradeId: string;
   readonly price: string;
@@ -42,7 +28,6 @@ export interface LiveCandle {
   readonly v: string;
 }
 
-/** What the stream says now: the whole book (best first on each side), or the candle that changed. `at` is when it came. */
 export type LiveUpdate =
   | {
       readonly ch: 'book';
@@ -51,7 +36,6 @@ export type LiveUpdate =
       readonly at: number;
     }
   | { readonly ch: 'candles'; readonly candle: LiveCandle; readonly at: number }
-  /** New prints, newest first; none when svc-ws says the venue's trades push is live (a quiet market is live, not missing). */
   | { readonly ch: 'trades'; readonly prints: readonly LivePrint[]; readonly at: number };
 
 export interface LiveWatcher {
@@ -60,7 +44,6 @@ export interface LiveWatcher {
 }
 
 export interface LiveMarket {
-  /** Watches `channel` until the returned stop is called. */
   watch(channel: LiveChannel, watcher: LiveWatcher): () => void;
 }
 
@@ -72,11 +55,8 @@ const wireOf = (c: LiveChannel) =>
 interface Sub {
   readonly channel: LiveChannel;
   readonly watchers: Set<LiveWatcher>;
-  /** The market id svc-ws's ack named; frames carry it. Until the ack, the market the channel names (svc-ws may send the
-   * first snapshot before its ack). Null once refused or the socket is lost. */
   marketId: string | null;
   depth: LinkedDepth | null;
-  /** The newest update while the channel is live, told at once to a panel that joins it. */
   last: LiveUpdate | null;
 }
 
@@ -87,7 +67,6 @@ function candleOf(data: Record<string, unknown>): LiveCandle | null {
   return { t, o: o as string, h: h as string, l: l as string, c: c as string, v: v as string };
 }
 
-/** A venue print on svc-ws's trades channel; our engine's prints carry no trade id and are not the venue's tape. */
 function printOf(data: Record<string, unknown>): LivePrint | null {
   const { tradeId, price, quantity, side, ts } = data;
   if (typeof tradeId !== 'string' || tradeId === '' || typeof ts !== 'string' || Number.isNaN(Date.parse(ts))) return null;
@@ -95,10 +74,6 @@ function printOf(data: Record<string, unknown>): LivePrint | null {
   return { tradeId, price, amount: quantity, takerSide: side === 'buy' || side === 'sell' ? side : null, tradedAt: ts };
 }
 
-/**
- * A live market over one socket to `url()` (null: no stream here, every channel stays on its poll). `open` is a test's
- * own socket; `now` its clock.
- */
 export function createLiveMarket(
   url: () => string | null,
   options: { readonly open?: OpenSocket; readonly retryMs?: number; readonly lingerMs?: number; readonly now?: () => number } = {},
@@ -273,5 +248,4 @@ const streamUrl = (): string | null =>
     ? null
     : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stream`;
 
-/** The tab's one live market: every panel's stream rides this socket. */
 export const liveMarket: LiveMarket = createLiveMarket(streamUrl);

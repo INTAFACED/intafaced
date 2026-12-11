@@ -29,14 +29,13 @@ import { feeShown } from './fee-rates';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
-import { useDeskView } from '../../../screens/trade/futures/desk-view';
+import { useDeskView } from '../screen/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
-/** The TEST label every venue figure carries while the venue is a TEST one. */
 export function TestMark({ test }: { test: boolean }) {
   const { t } = venueCopy.useCopy();
   if (!test) return null;
@@ -47,10 +46,6 @@ export function TestMark({ test }: { test: boolean }) {
   );
 }
 
-/**
- * A figure the venue may not publish: its value, or "not known", never 0. A liquidation price the venue gives none of,
- * because the account's money covers the position at this size, says so in words.
- */
 export function Known({
   value,
   render = (v) => displayAmount(v),
@@ -63,10 +58,6 @@ export function Known({
   return <>{unknownText(t, value)}</>;
 }
 
-/**
- * When the venue answered: `of` an answer, the newest time it was read (a shared read that answers the same isn't published
- * again, so the answer's own `asOf` is when it last changed; useFreshAsOf); `asOf` a time as it is.
- */
 export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
   const text = useAsOfText();
   const fresh = useFreshAsOf(of);
@@ -79,10 +70,6 @@ export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: stri
   );
 }
 
-/**
- * The venue frame: the person's wallet on the network the venue signs on (its status names it; the app's own chain
- * otherwise), the venue named with its TEST label and the trading-mode line. Every desk in venue mode sits inside it.
- */
 export function VenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode: 'on' }>; children: ReactNode }) {
   const status = mode.status;
   const chainId = status.available && status.chainId ? status.chainId : undefined;
@@ -107,34 +94,25 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
         {t('Trading mode')}: {t('Trading mode line', { venue: status.venue.displayName })}
       </p>
       {feeLine ? <p data-testid="venue-fee-line">{feeLine}</p> : null}
-      {/* J-identity-01 #8: our door holds a new order until the email is proved; every venue desk says so first. */}
       <EmailProofNotice />
     </header>
   );
 }
 
-// The wallet panel is drawn from the Volt kit in its own file, so a room that shows it draws only from the kit.
 export { WalletBar } from './WalletBar';
 export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
-/** The connected wallet's address, lowercase, which is the venue account's owner; null until connected on the right network. */
 export function useOwner(): string | null {
   const wallet = useWallet();
   return wallet.status === 'connected' && wallet.address && (!wallet.guard || wallet.guard.ok) ? wallet.address.toLowerCase() : null;
 }
 
-/** True when the wallet cannot sign for `owner` on the venue: it is another address, or on another network. */
 export function walletCannotSignFor(wallet: { address?: string | null; guard?: { ok: boolean } | null }, owner: string): boolean {
   return Boolean((wallet.address && wallet.address.toLowerCase() !== owner.toLowerCase()) || (wallet.guard && !wallet.guard.ok));
 }
 
 export type TradingWallet = { address: string; source: 'connected' | 'made' } | { address: null; source: null };
 
-/**
- * The trading wallet for a read-only view: the connected wallet on the right network, else the signed-in person's made
- * INTAFACED wallet (`useEmbeddedWalletAddress`), with which source answered. Read-only: never connects a wallet and
- * never signs; signing and session files use `useOwner()`.
- */
 export function useTradingWallet(): TradingWallet {
   const connected = useOwner();
   const made = useEmbeddedWalletAddress();
@@ -143,20 +121,10 @@ export function useTradingWallet(): TradingWallet {
   return { address: null, source: null };
 }
 
-/**
- * The trading wallet's address for a read-only view, lowercase: the connected wallet on the right network, else the
- * signed-in person's made INTAFACED wallet; null when neither is present. Read-only: never connects a wallet and never
- * signs; signing and session files use `useOwner()`.
- */
 export function useTradingAddress(): string | null {
   return useTradingWallet().address;
 }
 
-/**
- * The business keys of this browser's own venue orders, by the venue's client order id: the one thing kept on the
- * client (sessionStorage, per owner), so a Cancel after a reload names the same order. Storage may be blocked; the desk
- * then keeps them for the page only.
- */
 export function heldKeys(owner: string) {
   const name = `if.venue.keys.${owner}`;
   const memory = new Map<string, string>();
@@ -171,23 +139,17 @@ export function heldKeys(owner: string) {
   };
   return {
     get: (clientOrderId: string): string | undefined => read()[clientOrderId] ?? memory.get(clientOrderId),
-    /** The client ids this page placed, oldest first. */
     ids: (): string[] => [...new Set([...Object.keys(read()), ...memory.keys()])],
     set(clientOrderId: string, key: string) {
       memory.set(clientOrderId, key);
       try {
         sessionStorage.setItem(name, JSON.stringify({ ...read(), [clientOrderId]: key }));
       } catch {
-        /* blocked storage: the page keeps it */
       }
     },
   };
 }
 
-/**
- * The person's own tags on the orders this page placed, by the venue's client id (J-cex-spot-03 #9). The venue stores no
- * tag, so the tag is kept beside the order key in this browser session and shown on the order and its fills.
- */
 export function heldTags(owner: string) {
   const name = `if.venue.tags.${owner}`;
   const memory = new Map<string, string>();
@@ -207,16 +169,13 @@ export function heldTags(owner: string) {
       try {
         sessionStorage.setItem(name, JSON.stringify({ ...read(), [clientOrderId]: tag }));
       } catch {
-        /* blocked storage: the page keeps it */
       }
     },
   };
 }
 
-/** How long back the desk reads fills: the venue keeps them; a week covers any session. */
 const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 
-/** The venue's record for one account, read every VENUE_POLL_MS: balances, open orders, fills, positions, our builder approval. */
 export function useVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
   const venue = useVenueApi();
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
@@ -249,7 +208,6 @@ export function useVenueAccount(owner: string | null, { positions = false }: { p
 }
 export type VenueAccount = ReturnType<typeof useVenueAccount>;
 
-/** The shared reads' keys of one account's record: one builder, so a panel that reads it and one that reloads it agree. */
 function accountKeys(owner: string | null, positions: boolean) {
   return {
     balances: `b:${owner}`,
@@ -260,15 +218,12 @@ function accountKeys(owner: string | null, positions: boolean) {
   };
 }
 
-/** Reads the account's record again now, for every panel showing it, as `useVenueAccount(owner, { positions })`'s `reload` does. */
 export function reloadVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
   reloadVenueReads(...Object.values(accountKeys(owner, positions)));
 }
 
-/** What one signed action came to, in words the desk shows. */
 export type ActionResult =
   | { kind: 'outcome'; outcome: Extract<VenueOutcome, { definite: true }>; reused: boolean; clientOrderId: string | null; nonce: string }
-  /** `cancel`: a cancel, which the next press sends again as a new try (the door's `cancelNotTaken`). */
   | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null; cancel?: boolean }
   | { kind: 'refused'; code: string | undefined; message: string; beforeWallet: boolean }
   | { kind: 'rejected' }
@@ -277,22 +232,17 @@ export type ActionResult =
 
 export type RunAction = (
   intent: VenueIntent,
-  /** `venueId`: the venue to prepare on (J-derivatives-28 routing); none is the primary venue. Submit follows the stored action. */
   opts?: {
     actionKey?: string;
     stepUpApprovalId?: string | null;
     venueId?: string;
-    /** An order the venue definitely refused is sent again under its own client order id (J-derivatives-33 #5). */
     retryRefused?: boolean;
-    /** An order sent at once with instant placement, without its review: the door holds it to the largest instant order. */
     instant?: boolean;
-    /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
   },
 ) => Promise<ActionResult>;
 
-/** The business key the door stores an intent under (user-venue-door.ts `businessKey`). */
 function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
   if (intent.kind === 'place_order') return intent.clientOrderKey;
   if (intent.kind === 'place_orders') return intent.actionKey;
@@ -312,27 +262,15 @@ function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
   return actionKey ?? '';
 }
 
-/** A cancel of one order or several: safe to send twice, so one with no definite answer is sent again on the next press. */
 const isCancel = (intent: VenueIntent): boolean => intent.kind === 'cancel_order' || intent.kind === 'cancel_orders';
 
-/** The refusal codes the desk gives an action it could not sign for want of a trading session (session-signer.ts). */
 export const SESSION_NEEDED = 'trade.venue_session_needed';
 export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
 
-/**
- * The desk's trading session (VenueSession.tsx `useDeskSession`), for an action the desk prepares outside
- * `useVenueActions`: a position's exit order (VenueProtect.tsx `useSignPrepared`). Null where no desk provides one, and
- * the owner's wallet signs.
- */
 export const DeskSigningContext = createContext<SessionSigning | null>(null);
 export const useDeskSigning = () => useContext(DeskSigningContext);
 
 export type ExitSigner = { signer: DeskSigner };
-/**
- * Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one.
- * Not given: the session of the desk this room sits in (DeskSigningContext); a hook in the component that provides that
- * context sits above it, so it passes the desk's session itself.
- */
 export function useExitSignerChoice(owner: string, given?: SessionSigning | null): () => ExitSigner | { needs: 'session' } {
   const fromDesk = useDeskSigning();
   const signing = given === undefined ? fromDesk : given;
@@ -362,35 +300,19 @@ export function useWhenConnected(
   );
 }
 
-/**
- * Prepare → the wallet signs → submit, once per business key. A second call with a key still in flight is the same call
- * (a double press asks for one signature); a key the door already holds comes back with its stored action, so a signed
- * one is never signed again: its first definite answer stands, and one with no definite answer is read back.
- *
- * With a session (given, or the desk's DeskSigningContext: a venue whose trades a trading session's key signs,
- * session-signer.ts), an order, cancel, change or
- * leverage is prepared for the live session key and signed by it here, with no wallet prompt; approvals and every move of
- * funds stay the owner wallet's. Without a live key on such a venue, nothing is prepared: the desk offers the session.
- */
 export function useVenueActions(owner: string | null, given?: SessionSigning | null) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
   const { t } = venueCopy.useCopy();
-  // Not given: the session of the desk this room sits in (DeskSigningContext), none outside one.
   const fromDesk = useDeskSigning();
   const session = given === undefined ? fromDesk : given;
-  // The session as of the press, read when the action runs (a session started after this render signs the next press).
   const sessionNow = useRef(session);
   sessionNow.current = session;
-  // The signer each key was prepared with on this page: a retry of the key is the same action, signed by the same signer.
   const signers = useRef(new Map<string, DeskSigner>());
   const inFlight = useRef(new Map<string, Promise<ActionResult>>());
-  // The signed bytes of this page's own actions, in memory only, so a submit refused before it was sent can be re-sent as
-  // the same bytes. A key whose bytes may have reached the venue is never sent again.
   const signatures = useRef(new Map<string, KeptSignature>());
   const refusedBeforeSend = useRef(new Set<string>());
-  // Keys this page prompted for, or told to wait for another prompt: the next press prompts here.
   const promptedHere = useRef(new Set<string>());
 
   const submitSigned = useCallback(
@@ -465,7 +387,6 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             opts.onSigned?.();
             return submitSigned(answer.actionKey, p, next.signature, cancel);
           case 'wait':
-            // A session key prompts nobody, so there is no other prompt to wait for: it signs here.
             if (signer.role === 'agent') break;
             promptedHere.current.add(answer.actionKey);
             return { kind: 'waiting' };
@@ -473,8 +394,6 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             break;
         }
         if (signer.role === 'agent') {
-          // The session key signs it here: no wallet prompt. A key that is no longer this sign-in's live session key signs
-          // nothing; the stored action waits unsigned, and the desk says the session ended.
           const live = sessionNow.current?.live ?? null;
           if (!live || live.address.toLowerCase() !== signer.address)
             return { kind: 'refused', code: SESSION_KEY_GONE, message: t('Session key gone'), beforeWallet: true };
@@ -503,18 +422,11 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
     [owner, venue, wallet, connect, submitSigned, t],
   );
 
-  /**
-   * After an answer that was not definite, send the same signed bytes again under the same key (J-derivatives-28 #5): the
-   * door re-sends the stored action, so the venue gets the same client order id and holds one order. Never a new
-   * signature: with no signature kept on this page, it is `run` again, which reads the stored answer.
-   */
   const resend = useCallback(
     async (intent: VenueIntent, opts: { actionKey?: string; venueId?: string; signature?: KeptSignature } = {}): Promise<ActionResult> => {
       const key = keyOf(intent, opts.actionKey);
-      // The signature this page made, or one the page kept for the key across a reload (J-cex-spot-02 #4): the same bytes.
       const kept = signatures.current.get(key) ?? opts.signature;
       if (!kept) return run(intent, opts);
-      // The same key under the signer it was signed by, or the door would read it as a different action.
       const signer = signers.current.get(key) ?? signerOfSignature(owner ?? '', kept.signedBy);
       const prepared = await whenConnected({ connect, owner: owner ?? '' }, () =>
         venue.prepare({
@@ -531,20 +443,14 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
     },
     [owner, venue, connect, run, submitSigned],
   );
-  /** The signed bytes this page holds for a key, if any: what a resend after a reload sends again. */
   const keptSignature = useCallback((key: string): KeptSignature | undefined => signatures.current.get(key), []);
   return { run, resend, keptSignature };
 }
 
-/**
- * Whether a draft's id must be held for the next press: until the venue answers definitely, a press is the same action
- * (read back, or prompted again); after a definite answer a new press is a new action with a new id.
- */
 export function keepsDraft(result: ActionResult): boolean {
   return result.kind !== 'outcome';
 }
 
-/** A venue read that failed, in the venue's words: down, refused or unreachable. */
 export function ReadProblem({ failure, venueName }: { failure: { message: string; code?: string } | null; venueName: string }) {
   const { t } = venueCopy.useCopy();
   if (!failure) return null;
@@ -566,19 +472,11 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
   );
 }
 
-/**
- * Whether a venue table draws its figures as the mask: as its caller says, else as the desk around it says (privacy
- * mode, `useDeskView`); a page with no desk around it hides nothing.
- */
 function useHidden(hidden: boolean | undefined): boolean {
   const desk = useDeskView();
   return hidden ?? desk.hideBalances;
 }
 
-/**
- * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
- * (a desk's privacy mode, the desk's own when not given) draws each figure as the mask, the asset still named.
- */
 export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
@@ -618,10 +516,6 @@ export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<Venue
   );
 }
 
-/**
- * The new perp desk's look for a venue table (screens/trade/perps): the person arranges it (columns, sort, filters:
- * `useDeskTable`), and its own empty state stands in for the quiet line. Absent, the table is today's.
- */
 export interface DeskTableLook {
   empty: ReactNode;
 }
@@ -629,7 +523,6 @@ export interface DeskTableLook {
 type FillTableRow = { kind: 'fill'; fill: VenueFill; ofOrder: string | null } | { kind: 'order'; group: VenueFillGroup; first: VenueFill };
 
 const fillOf = (r: FillTableRow): VenueFill => (r.kind === 'fill' ? r.fill : r.first);
-/** The fills table's sortable columns on the new perp desk. */
 const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   time: { type: 'text', value: (r) => fillOf(r).filledAt },
   market: { type: 'text', value: (r) => fillOf(r).symbol },
@@ -639,7 +532,6 @@ const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   realised: { type: 'decimal', value: (r) => fillOf(r).realisedPnl },
 };
 
-/** The venue answers oldest first, so trades of one moment are turned round too. */
 const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
   [...fills].reverse().sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
 
@@ -657,15 +549,10 @@ export function FillsTable({
   fills: AsOf<VenueFill[]> | null;
   test: boolean;
   symbol?: string;
-  /** Given, each row also has its total, price times size in the quote asset (Activity, Trades: J-cex-spot-06 #8). */
   withTotal?: boolean;
-  /** The person's own tag on an order, by client id; given, the table has a Tag column. */
   tagOf?: (clientOrderId: string) => string | undefined;
-  /** The account's venue orders keyed by lowercase venueClientOrderId, so each trade names its order's type (J-portfolio-03 #5). */
   orders?: ReadonlyMap<string, VenueOrder>;
-  /** When true, orders that filled in parts sit under one order header row with their fills grouped beneath (J-portfolio-03 #5). */
   groupByOrder?: boolean;
-  /** The new perp desk's look (never with `groupByOrder`, whose order rows a sort would split from their fills). */
   desk?: DeskTableLook;
   hidden?: boolean;
 }) {
@@ -839,10 +726,6 @@ export function FillsTable({
   );
 }
 
-/**
- * The venue's fee on one fill as it charged it (J-cex-spot-10 #4): "Zero fee" where it charged none, and a fee below zero
- * as the venue's rebate paid to the person, never a negative fee.
- */
 function VenueFeeCell({ amount }: { amount: string }) {
   const { t } = venueCopy.useCopy();
   const shown = feeShown(amount);
@@ -856,7 +739,6 @@ function VenueFeeCell({ amount }: { amount: string }) {
   return <>{amount}</>;
 }
 
-/** The orders table's sortable columns on the new perp desk. */
 const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   market: { type: 'text', value: (o) => o.symbol },
   side: { type: 'text', value: (o) => o.side },
@@ -867,10 +749,6 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   status: { type: 'text', value: (o) => o.status },
 };
 
-/**
- * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
- * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
- */
 export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   return o.trigger
     ? t(`trigger_${o.trigger.state}`, {
@@ -881,11 +759,6 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
     : word(t, 'type', o.type);
 }
 
-/**
- * The open orders the venue lists, each with Cancel; or, given `finished`, those finished orders instead (nothing when
- * there are none). A cancelled one has Cancel again, under the same key, so it is the same action and reports the
- * venue's first answer; a filled one has nothing to cancel.
- */
 export function OrdersTable({
   orders,
   test,
@@ -903,21 +776,12 @@ export function OrdersTable({
   test: boolean;
   onCancel: (order: VenueOrder) => void;
   finished?: VenueOrder[];
-  /** Given (the spot desk), an order on a perpetual says so beside its market. */
   isPerpetual?: (symbol: string) => boolean;
-  /** The person's own tag on an order, by client id; given, the table has a Tag column. */
   tagOf?: (clientOrderId: string) => string | undefined;
-  /** Given, each resting order has an Edit button (J-cex-spot-05 #2, #4). */
   onEdit?: (order: VenueOrder) => void;
-  /** Given, the table has a Select column for a batch cancel (J-cex-spot-05 #6), by client id. */
   select?: { selected: ReadonlySet<string>; onToggle: (clientOrderId: string) => void; label: (id: string) => string; header: string };
-  /** The new perp desk's look. */
   desk?: DeskTableLook;
   hidden?: boolean;
-  /**
-   * The open-orders read's last failure and the venue's name: shown in the venue's words, and a failed read with no
-   * answer kept is never drawn as "No open orders".
-   */
   read?: { failure: { message: string; code?: string } | null; venueName: string };
 }) {
   const { t } = venueCopy.useCopy();

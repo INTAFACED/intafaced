@@ -35,7 +35,6 @@ async function setup(page) {
     listFail: false,
     healthFail: false,
     uncertain: false,
-    // How many repay replies to drop on the way back, after the service answered.
     dropReplies: 0,
     releasable: '0.15',
     writes: [],
@@ -325,7 +324,6 @@ test('a second send whose reply is lost again, or that the service refuses, leav
   await expect(again).toBeVisible();
   expect(state.writes).toHaveLength(2);
   expect(await journal(page)).toHaveLength(1);
-  // A refusal on a second send cannot prove the first did nothing: still unknown, still journaled, still sendable.
   state.uncertain = true;
   await again.click();
   await expect(dialog).toContainText('This request may have completed');

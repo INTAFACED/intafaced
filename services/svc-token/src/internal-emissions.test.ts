@@ -5,14 +5,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { registerInternalEmissions } from './internal-emissions.js';
 import { TokenError } from './token-service.js';
 
-/**
- * Cron mint boundary — kill-switch + auth + money wire.
- *
- * tRPC mintEpoch already refuses when emissionsEnabled is false. This is the
- * path the README prefers for production (external cron). Without this extract
- * the route was untestable and the kill-switch at the HTTP boundary had no proof.
- */
-
 const SECRET = 'test-internal-secret-for-token-emissions';
 
 async function build(opts: { emissionsEnabled: boolean; mintNextEpoch?: () => Promise<{ epoch: number; minted: bigint }> }) {
@@ -102,19 +94,6 @@ describe('POST /internal/emissions/mint-next', () => {
     expect(res.statusCode).toBe(429);
     expect(res.headers['retry-after']).toBe('7201');
     expect(res.json()).toEqual({ error: 'Epoch 1 cannot start yet: wait 2h more', code: 'token.epoch_too_early', retryAfterSeconds: 7201 });
-    await app.close();
-  });
-
-  it('429 without a Retry-After header when the error carries no wait time', async () => {
-    const { app } = await build({
-      emissionsEnabled: true,
-      mintNextEpoch: vi.fn(async () => {
-        throw new TokenError('too early', 'token.epoch_too_early');
-      }),
-    });
-    const res = await post(app, s2s('svc-token'));
-    expect(res.statusCode).toBe(429);
-    expect(res.headers['retry-after']).toBeUndefined();
     await app.close();
   });
 

@@ -10,14 +10,8 @@ import { BankSection } from '../bank-frame/BankFrame';
 export type EarnPool = z.infer<typeof earnPoolSchema>;
 type Copy = ReturnType<typeof earnPoolCopy.useCopy>['t'];
 
-/** The link to one pool's own page (`/bank/earn/pool?id=`). */
 export const poolHref = (poolId: string) => `/bank/earn/pool?id=${encodeURIComponent(poolId)}`;
 
-/**
- * What a pool publishes, one row per term, in the bank's words (BK-earn-02, BK-earn-05). The same rows make the pool
- * page's facts and the side-by-side table, so the two never disagree. A figure the bank returned as null reads "not
- * set", never zero.
- */
 export function poolFactRows(pool: EarnPool, t: Copy): Array<{ key: string; label: string; value: string }> {
   return [
     { key: 'rate', label: t('rowRate'), value: bps(pool.aprBps) },
@@ -64,11 +58,6 @@ export function poolFactRows(pool: EarnPool, t: Copy): Array<{ key: string; labe
   ];
 }
 
-/**
- * Pools side by side (BK-earn-05, J-bank-08 #1): the person picks two to four of the pools the bank lists and reads
- * their terms in one table, with the cells that differ marked. A fifth pick is refused with the reason; every column
- * opens its pool's own page.
- */
 export function EarnCompare({ pools }: { pools: EarnPool[] }) {
   const { t } = earnPoolCopy.useCopy();
   const [picked, setPicked] = useState<string[]>([]);

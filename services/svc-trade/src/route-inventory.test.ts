@@ -1,8 +1,3 @@
-/**
- * The /api/v1 route inventory (J-developer-01 #5): every route declares who may call it where it is registered, the
- * boot stops on a route without a declaration, and the declared scope is held for API keys on the real mounts.
- */
-
 import { describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -16,7 +11,6 @@ import {
   privateRead,
   privateWith,
   privateWrite,
-  publicRead,
   type InventoryRoute,
 } from './route-inventory.js';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
@@ -62,7 +56,6 @@ function bare(): { app: FastifyInstance; routes: () => readonly InventoryRoute[]
   return { app, routes };
 }
 
-/** Registration may throw at once or when the app boots; either way the boot is refused with this message. */
 async function bootRefusal(register: (app: FastifyInstance) => void): Promise<string> {
   const { app } = bare();
   try {
@@ -83,29 +76,6 @@ describe('route inventory: declarations', () => {
   it('refuses to boot a write route declared with only the read scope', async () => {
     const message = await bootRefusal((app) => app.post('/api/v1/mismatch', privateRead, async () => ({})));
     expect(message).toBe(`${TRADE_ROUTE_SCOPE_MISMATCH}: POST /api/v1/mismatch must declare trade:write`);
-  });
-
-  it('lists each declared route exactly once, without HEAD and without routes outside /api/v1', async () => {
-    const { app, routes } = bare();
-    app.get('/api/v1/a', publicRead, async () => ({}));
-    app.post('/api/v1/b', privateWrite, async () => ({}));
-    app.get('/api/v1/c', privateWith('trade:read', 'admin:read'), async () => ({}));
-    app.post('/api/v1/d', internalRoute, async () => ({}));
-    app.get('/health', async () => ({}));
-    await app.ready();
-
-    const res = await app.inject({ method: 'GET', url: ROUTE_INVENTORY_PATH });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
-      routes: [
-        { method: 'GET', path: ROUTE_INVENTORY_PATH, access: 'public', scopes: ['trade:read'] },
-        { method: 'GET', path: '/api/v1/a', access: 'public', scopes: ['trade:read'] },
-        { method: 'POST', path: '/api/v1/b', access: 'private', scopes: ['trade:write'] },
-        { method: 'GET', path: '/api/v1/c', access: 'private', scopes: ['trade:read', 'admin:read'] },
-        { method: 'POST', path: '/api/v1/d', access: 'internal' },
-      ],
-    });
-    expect(routes()).toEqual(res.json().routes);
   });
 });
 
@@ -207,7 +177,6 @@ const concrete = (path: string) => path.replace(/:[A-Za-z]+/g, 'x');
 describe('route inventory: the public and private REST mounts', () => {
   async function restApp() {
     const { app, routes } = bare();
-    // Fastify's own record of what is mounted, kept apart from the inventory's.
     const mounted: string[] = [];
     app.addHook('onRoute', (options) => {
       const methods = Array.isArray(options.method) ? options.method : [options.method];

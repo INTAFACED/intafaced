@@ -218,13 +218,8 @@ function paperOf(row: RunSql & PaperSql): StoredPaperRun {
   return { run: runOf(row), settings };
 }
 
-/** What starting a run counts against: one more stored run, one more running now, and at least one more byte stored. */
 const RUN_QUOTAS: readonly QuotaResource[] = ['concurrent_runs', 'paper_runs', 'runs', 'storage'];
 
-/**
- * `quota`: the account's plan limits (AL-limits-01), checked in the same transaction as a new run row. Omitted only by
- * tests that do not exercise quotas; `src/index.ts` always passes it.
- */
 export function createPostgresRunRepository(
   sql: Sql,
   schema = 'quant',
@@ -315,7 +310,6 @@ export function createPostgresRunRepository(
       if (existing) return existing;
       const userId = input.userId;
       if (quota && userId) {
-        // A replay under the same key is never counted again: it is read back after the lock, before the check.
         return sql.begin(async (tx) => {
           await quota.lock(tx, userId, RUN_QUOTAS);
           const raced = await loadByKey(tx, userId, input.idempotencyKey);
@@ -330,7 +324,6 @@ export function createPostgresRunRepository(
           return insertRun(tx, input);
         });
       }
-      // A paper run's row and its settings are one write.
       return input.paper ? sql.begin((tx) => insertRun(tx, input)) : insertRun(sql, input);
     },
 
@@ -459,7 +452,6 @@ export function createPostgresRunRepository(
     },
 
     async setLabel(input) {
-      // One statement: the label row is written only when the run is the caller's own.
       const rows = await query<{ label: string }>(
         sql,
         `INSERT INTO ${runLabels} (run_id, user_id, label, updated_at)

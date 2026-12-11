@@ -33,12 +33,10 @@ use svc_matching::book::types::{EngineAmend, EngineOrder, OrderType, Priority, S
 const FIRST: &str = "11111111-1111-4111-8111-111111111111";
 const SECOND: &str = "22222222-2222-4222-8222-222222222222";
 
-/// `proof(action)`: the market allows `PLACE`, `PLACE_POST_ONLY` and `AMEND`.
 fn proof_of(action: &str) -> Json {
     proof(action, &["PLACE", "PLACE_POST_ONLY", "AMEND"])
 }
 
-/// `submitBody` of `amend-priority.router.test.ts`: a GTC limit buy of 2 at 100 by `desk`.
 fn rest(order_id: &str, account: &str, qty: &str) -> Json {
     Body::order()
         .s("orderId", order_id)
@@ -61,8 +59,6 @@ fn sequence(a: &Json) -> f64 {
         other => panic!("sequence is {}", other.compact()),
     }
 }
-
-// ── amend-priority.router.test.ts ───────────────────────────────────────
 
 #[test]
 fn router_qty_down_at_the_same_price_returns_priority_retained() {
@@ -92,8 +88,6 @@ fn router_qty_up_returns_priority_lost() {
     assert_ne!(sequence(&res.body), 1.0);
 }
 
-/// A `replace` or a `mark` on a PATCH is dropped at the door, as `amendBodySchema` drops it: the order is amended in
-/// place (the same order, its queue place kept), never cancelled and replaced.
 #[test]
 fn router_a_replace_or_mark_field_is_no_cancel_replace() {
     let door = mount();
@@ -121,13 +115,10 @@ fn router_a_replace_or_mark_field_is_no_cancel_replace() {
     assert_eq!(live_ids(&door), vec![FIRST.to_owned(), SECOND.to_owned()]);
 }
 
-// ── engine/amend-priority.test.ts: an execution-affecting change loses ──
-
 fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// `rest(id, qty, price)`: a GTC limit buy by `desk`.
 fn limit(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
         id.to_owned(),

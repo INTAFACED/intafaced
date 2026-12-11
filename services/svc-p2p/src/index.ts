@@ -59,11 +59,6 @@ import { parsePriceGuardBps } from './price-guard.js';
 import { registerTestReferenceDoor } from './test-reference-door.js';
 import { createIdentityContactReader, createTakeGate, unwiredContactReader } from './take-eligibility.js';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -73,7 +68,6 @@ registerProcessHooks(
   }),
 );
 
-// Local-test stand-ins refuse unless APP_ENV is exactly dev/test. Unset is not dev.
 assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
@@ -117,39 +111,20 @@ const bus = await JetStreamEventBus.connect({
   ownedStreams: ['p2p'],
 });
 
-// Escrowed value lives in svc-ledger's `escrow` accounts, never in this
-// service's tables (Doctrine §0.6). This client is the only path.
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger call on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-p2p');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, { s2s: s2sKey });
-// The same switch for the inbound internal doors: unset keeps them on the shared secret alone.
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
 
-// Where the buyer is told to send the fiat, and the record of who ever looked.
-// Constructed before P2pService because a P2pService without one would lock
-// escrow against a payment nobody could make.
-// A set local-test flag that misses a check throws here and the process exits.
-// Unset returns null: no provider, no key file, no log line.
 const instrumentKeyProvider = createLocalTestKeyProvider(process.env);
 const instrumentKey = instrumentKeyHealth(instrumentKeyProvider?.kind);
 
 const instruments = new InstrumentService(sql, {
   retentionDays: publishedInstrumentRetentionDays(env.P2P_INSTRUMENT_RETENTION_DAYS),
   keyProvider: instrumentKeyProvider,
-  // P-ads-merchant-18: a destination with an account-holder field is in the person's verified legal name, or refused.
   ...(env.IDENTITY_URL ? { holderNames: createIdentityHolderNameRule(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) } : {}),
 });
 
-/**
- * Offer ceilings by merchant standing (TRK-p2p.merchants Stage 2).
- *
- * Unset still refuses nothing (pre-Stage-2 behaviour). The literal `unlimited`
- * is owner confirmation of that choice. Numbers are open product law and are
- * not invented here. `limitPosture` below says which of unset / unlimited /
- * configured this deployment is in, rather than leaving a client to infer it
- * from an offer that did or did not refuse.
- */
 const offerLimits = offerLimitsFromEnv(env);
 const limitPosture = describeLimits(offerLimits);
 
@@ -169,19 +144,9 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
     receiptDailyQuota: env.P2P_RECEIPT_DAILY_QUOTA,
     receiptPerTradeQuota: env.P2P_RECEIPT_PER_TRADE_QUOTA,
   },
-  /**
-   * Resolved per call, not at construction. `merchants` is built FROM `p2p`
-   * below, so the two cannot both exist at the same instant; this closure only
-   * runs when an offer is created, by which point both do.
-   *
-   * Reading standing fresh each time is required anyway: a suspension has to
-   * take the higher ceiling away from the very next offer, not from the next
-   * time this process boots.
-   */
   merchantStatusOf: async (userId: string): Promise<MerchantStatus | null> => (await merchants.get(userId))?.status ?? null,
   affiliateAccrue: env.IDENTITY_URL ? createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
   affiliatePayout: env.IDENTITY_URL ? createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
-  // #4689: a take asks identity whether the ad's maker may trade. Without IDENTITY_URL nobody can say, so every take refuses.
   counterpartyState: env.IDENTITY_URL
     ? createIdentityCounterpartyState(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
     : unconfiguredCounterpartyState(),
@@ -193,20 +158,14 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
     buyerCancels: parseBuyerCancelLimit(env.P2P_BUYER_CANCEL_LIMIT, env.P2P_BUYER_CANCEL_WINDOW_HOURS),
   },
   reminders: parseReminderPolicy(env.P2P_REMIND_WAIT_SECONDS, env.P2P_REMIND_MAX),
-  // P-ads-merchant-06: blank refuses every ad edit; a positive whole number caps a person's edits per UTC day.
   offerEditsPerDay: parseActiveOrderCap(env.P2P_OFFER_EDITS_PER_DAY),
-  // P-ads-merchant-07: blank refuses every new share link.
   shareLinkMaxSeconds: parseActiveOrderCap(env.P2P_SHARE_LINK_MAX_SECONDS),
   mismatchToleranceBps: parseToleranceBps(env.P2P_MISMATCH_TOLERANCE_BPS),
-  // P-ads-merchant-01: every new ad needs the published advertiser terms accepted (blank refuses every post), and a
-  // sell ad's total is checked against the maker's free balance while custody is on. Nothing is reserved at post. Custody
-  // off, the maker holds nothing in our ledger to check (the contract escrow holds the coins at take).
   advertiserTerms: createAdvertiserTerms({
     acceptances: new AdvertiserTermsAcceptances(sql),
     version: advertiserTermsVersion(env.P2P_ADVERTISER_TERMS_VERSION),
   }),
   sellBalanceAtPost: env.LEDGER_CUSTODY_LAYER === 'on',
-  // Custody off, INTAFACED holds no customer coins: a take with the ledger escrow refuses `p2p.ledger_escrow_off`.
   ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
   adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
   postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
@@ -218,36 +177,20 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
     disputeSeconds: publishedDisputeSlaSeconds(env.P2P_DISPUTE_SLA_SECONDS),
     escalationRecheckSeconds: publishedDisputeEscalationRecheckSeconds(env.P2P_DISPUTE_ESCALATION_RECHECK_SECONDS),
   },
-  // No market reference source yet: floating offers are refused rather than
-  // priced from a stale number. svc-trade owns pricing (§5.2) and supplies this
-  // when its mark-price surface lands. A test stack may set a labelled TEST
-  // price per pair (local-test-reference.ts); unset, there is none, as in production.
   referencePrices: testReferencePrices,
   priceMaxDeviationBps: parsePriceGuardBps(env.P2P_PRICE_MAX_DEVIATION_BPS),
 });
 
-// §0.9. Stage 1: self-only, refuses while any escrow is live, and names what
-// it retained and why. Nothing else in the platform calls it yet — svc-p2p
-// subscribes to no events, so there is no account-deletion signal to hear.
 const erasure = new P2pErasure(sql);
 
 const moderatorUserIds = parseModeratorUserIds(env.P2P_MODERATOR_USER_IDS);
 
-/**
- * The merchant programme (TRK-p2p.merchants Stage 1).
- *
- * Membership only — badges and limit enforcement are Stage 2 and read this
- * table. Nothing here holds a balance: escrow still moves every coin through
- * ledger recipes, for merchants exactly as for anyone else (§0.6).
- */
 const merchants: MerchantService = new MerchantService(sql, p2p);
 
 const blockRfq = new BlockRfqService(new SqlBlockQuoteStore(sql), {
   isTradingEnabled: () => p2p.isTradingEnabled(),
 });
 
-// P-trade-orders-02: contact is read from identity as the person of the request. Without IDENTITY_URL contact is
-// unknown and every take refuses. No risk notice gates a take (owner decision 2026-10-27, until launch prep).
 const takeGate = createTakeGate({
   contact: env.IDENTITY_URL ? createIdentityContactReader({ identityUrl: env.IDENTITY_URL }) : unwiredContactReader(),
 });
@@ -256,14 +199,10 @@ const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
-// P-trade-orders-07: a take is confirmed with identity's single-use same-person approval; without IDENTITY_URL
-// no confirmation can be spent and every take refuses.
 const takeStepUp = createTakeStepUp({ sql, approvals: actionApprovals });
-// P-trade-orders-07 and -16: a release is confirmed the same way; one confirmation covers that session's releases for ten minutes.
 const releaseStepUp = createReleaseStepUp({ sql, approvals: actionApprovals });
 const instrumentStepUp = createInstrumentStepUp({ sql, approvals: actionApprovals });
 
-// RC-p2p-02: the contract escrow reads svc-protocol as the person of the request; blank owner values refuse by name.
 const contractEscrow = {
   tokens: parseContractEscrowTokens(env.P2P_CONTRACT_ESCROW_TOKENS),
   disputeWindowSeconds: env.P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS ?? null,
@@ -287,15 +226,12 @@ export const appRouter = createP2pRouter(
     releaseStepUp,
     instrumentStepUp,
     contractEscrow,
-    // The other side of an order by their handle; without IDENTITY_URL reputation.get says the profile is unwired.
     ...(env.IDENTITY_URL ? { publicProfile: createIdentityPublicProfile(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) } : {}),
   },
   merchants,
 );
 export type AppRouter = typeof appRouter;
 
-// Built before the listener opens: a service that cannot authenticate the edge
-// must fail to start, not start and serve every request as anonymous.
 const edgeContext = buildEdgeContext(env);
 
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
@@ -316,10 +252,8 @@ app.get('/health', async () => ({
   ok: true,
   service: env.SERVICE_NAME,
   ...moderationPublic,
-  /** False until env ceilings arm Stage 2 — badge must not imply a higher limit when none is set. */
   offerLimitsConfigured: limitsConfigured(offerLimits),
   offerLimitsPosture: offerLimitsPosture(offerLimits),
-  /** False until OWNER KMS is wired. A local-test seal is not that KMS. */
   ...instrumentKey,
 }));
 app.get('/ready', async () => ({
@@ -331,11 +265,6 @@ app.get('/ready', async () => ({
   ...instrumentKey,
 }));
 
-/**
- * Doctrine §0.6, as an endpoint. Compares this service's view of what is in
- * escrow against the ledger's, per trade. Drift here is an operator
- * alarm, not a metric — it means a trade's terms and its value disagree.
- */
 app.get('/internal/escrow-integrity', async (req, reply) => {
   if (p2pInternalServiceOf(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s) === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
@@ -345,15 +274,6 @@ app.get('/internal/escrow-integrity', async (req, reply) => {
   return result;
 });
 
-/**
- * THE MODERATION BACKLOG, as an endpoint.
- *
- * Nothing disposes of a dispute on a timer any more, so this number is real: it
- * grows when nobody is working the queue and it does not quietly drain into
- * refunds. `neverSeen` is the sharp one — disputes no moderator has ever been
- * served, which is what "the moderation path is unreachable" actually looks
- * like from the outside.
- */
 app.get('/internal/moderation-backlog', async (req, reply) => {
   if (p2pInternalServiceOf(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s) === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
@@ -367,8 +287,6 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
   }
   const snapshot = await p2p.reputationOf(req.params.userId);
   const record = await merchants.get(req.params.userId);
-  // Same door tRPC reputation.get uses: derived badges + freeze, never a
-  // second scorecard and never an invented p2pLimitMultiplier.
   return reputationOnPublicDoor(snapshot, programmeVouch(record?.status, true));
 });
 
@@ -376,18 +294,14 @@ async function sweep(): Promise<SweepPassHanded | null> {
   try {
     const settled = await p2p.sweepSettlements(100);
     const swept = await p2p.sweepDeadlines(undefined, 100);
-    // Buyer-paid notices the fast path did not hand over (a crash after commit, the bus down). Its own catch: a
-    // notice that cannot be read must not cost the settlement and timeout lines below their log, or the purge its run.
     const notices = await p2p.sweepFiatSentNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'fiat_sent_notice' }, 'p2p buyer-paid notice sweep failed — sellers may not be told yet');
       return { sent: 0, handed: [], failures: [] };
     });
-    // Seller reminders the fast path did not hand over, on their own catch for the same reason.
     const reminders = await p2p.sweepReminders(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'trade_reminder' }, 'p2p seller reminder sweep failed — sellers may not be told yet');
       return { sent: 0, failures: [] };
     });
-    // Ad-paused notices (a removed payment method) the fast path did not hand over, on their own catch likewise.
     const pauses = await p2p.sweepOfferPauses(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'offer_paused' }, 'p2p ad-paused notice sweep failed — makers may not be told yet');
       return { sent: 0, failures: [] };
@@ -397,12 +311,10 @@ async function sweep(): Promise<SweepPassHanded | null> {
       return { hidden: 0, restored: 0 };
     });
     if (guarded.hidden > 0 || guarded.restored > 0) app.log.info(guarded, 'p2p price guard hid or restored ads');
-    // Followed-trader notices (a new ad) the fast path did not hand over, on their own catch likewise.
     const followers = await p2p.sweepFollowerNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'follower_notice' }, 'p2p followed-trader notice sweep failed — followers may not be told yet');
       return { sent: 0, handed: [], failures: [] };
     });
-    // Remark-case notices (a reported payment note) the fast path did not hand over, on their own catch likewise.
     const remarks = await p2p.sweepRemarkCases(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'remark_case' }, 'p2p remark-case notice sweep failed — reported parties may not be told yet');
       return { sent: 0, failures: [] };
@@ -420,11 +332,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.info({ purged: purged.purged }, 'p2p purged payment details from closed trades past the retention window');
     }
 
-    // EVERY FAILURE, WITH ITS REASON, ONE LINE EACH. The sweep used to return
-    // a count and discard the error object, so "2 failed" was the whole story
-    // an operator got — and the two failures could have been a transient
-    // ledger timeout or a guard refusing something that will never succeed on
-    // its own. Those need different people out of bed.
     for (const f of settled.failures) {
       app.log.error({ ...f, sweep: 'settlement' }, 'p2p settlement failed — a decision is committed and the value is late');
     }
@@ -472,14 +379,11 @@ async function sweep(): Promise<SweepPassHanded | null> {
     }
     return { fiatSentNotices: notices.handed, followerNotices: followers.handed };
   } catch (err) {
-    // Never let a sweep failure kill the interval. The one thing worse than a
-    // failing sweep is a sweep that stopped running.
     app.log.error({ err }, 'p2p sweep failed');
     return null;
   }
 }
 
-// Never overlap: two concurrent sweeps would contend on the same row locks and turn a slow ledger into a lock storm.
 const sweeps = sweepPasses(sweep);
 registerSweepDoor(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, pass: sweeps.pass });
 
@@ -491,10 +395,6 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    // The edge terminates auth and forwards the resolved principal; this
-    // service never parses a token itself (§4.1 owns that). It does verify the
-    // edge's signature over that principal — see packages/contracts/src/edge.ts
-    // for why an unsigned header makes every scope check decorative.
     createContext: ({ req }) => edgeContext(req),
   } satisfies FastifyTRPCPluginOptions<P2pRouter>['trpcOptions'],
 });
@@ -502,10 +402,6 @@ await app.register(fastifyTRPCPlugin, {
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info({ port: env.HTTP_PORT, tradingEnabled: env.P2P_TRADING_ENABLED, feeBps: env.P2P_FEE_BPS }, 'svc-p2p ready');
 
-// Said out loud at boot, at `warn` when nothing is configured. A deployment
-// where the merchant badge buys nothing is a legitimate posture — it is the
-// default — but it must not be one an operator has to discover by watching an
-// offer fail to refuse.
 app.log[limitPosture.level]({ offerLimits: limitPosture.summary }, limitPosture.summary);
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

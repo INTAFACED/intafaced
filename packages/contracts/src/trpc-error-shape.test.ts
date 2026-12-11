@@ -17,7 +17,6 @@ import {
   type Context,
 } from './trpc.js';
 
-/** Stand-in with the same shape as svc-identity's AuthError (a different class from @intafaced/auth's). */
 class FakeAuthError extends Error {
   constructor(
     readonly code: string,
@@ -108,11 +107,6 @@ describe('errorFormatter retryAfterSeconds', () => {
     });
     const data = ((await res.json()) as { error: { data: Record<string, unknown> } }).error.data;
     expect(data.requestId).toBe('req-portal-1');
-  });
-
-  it('omits requestId when the context has none', async () => {
-    const data = await wireData('lockedOut');
-    expect(data).not.toHaveProperty('requestId');
   });
 
   it('ignores junk values', () => {

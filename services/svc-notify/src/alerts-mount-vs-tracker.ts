@@ -1,10 +1,3 @@
-/**
- * D26-P1-A1 — v22.alerts mount vs tracker honest gaps.
- *
- * Price / funding / liquidation-proximity / whale watches + sweep driver mounted.
- * Intelligence kind + mobile sync + gateway creds remain Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

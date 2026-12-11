@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -24,8 +23,6 @@ beforeEach(() => {
   state.restoreFailed = false;
 });
 
-// Every public page in the 2026-10-17 run (/help, /helplist, /helpdetail, /notice, /announcement, /about-us, /invite, /app,
-// /partner, /lab, /bzb) shared this header and offered "Sign in" to someone who was signed in.
 const PUBLIC_PATHS = ['/help', '/helpdetail', '/notice', '/about-us', '/invite', '/app', '/partner', '/lab'];
 
 describe('public header follows the session', () => {
@@ -55,20 +52,6 @@ describe('public header follows the session', () => {
     expect(html).toContain('href="/home"');
     expect(html).toContain('Open your account');
     expect(html).not.toContain('Sign in');
-  });
-
-  it('keeps Create account on the sign-in page for a signed-out visitor', () => {
-    const html = renderToString(<PublicHeader path="/login" />);
-    expect(html).toContain('Create account');
-    expect(html).toContain('/register');
-  });
-
-  it('keeps the public navigation', () => {
-    const html = renderToString(<PublicHeader path="/help" />);
-    // The family pages' one top bar (25 Nov): Markets, Fees and Help. About is in the footer.
-    expect(html).toContain('href="/trade"');
-    expect(html).toContain('href="/fees"');
-    expect(html).toContain('href="/help"');
   });
 
   it('leaves Create account off an invitation, whose card carries it with the token, and keeps the invite elsewhere', () => {

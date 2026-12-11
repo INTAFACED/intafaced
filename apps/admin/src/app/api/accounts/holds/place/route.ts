@@ -5,12 +5,6 @@ import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-sess
 import { readPlaceForm } from '@/lib/accounts/holds';
 import { placeHold } from '@/lib/accounts/holds-server';
 
-/**
- * Place one staff hold on a customer's funds (J-ops-console-04 #2). One founder and a reason; svc-ops posts it in the ledger on
- * the treasury transport. The key is the account's place key (the newest hold the founder saw on it), so a retry, a reload or
- * a second tab before the list shows the hold returns the stored hold and never holds twice.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

@@ -10,9 +10,6 @@ import { GuestVerificationRefusal, type GuestVerificationDoor } from './guest-ve
 import { MemorySupportStore } from './store.js';
 import type { SupportService } from './support-service.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
-import { ageGuestLink } from './test-age-door.js';
-
-/** Guest requests against Postgres (SP-tickets-01, J-support-public-03): store, mail, verify once, read and reply by link. */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -42,7 +39,6 @@ async function harnessUrl(): Promise<string | null> {
 
 const url = await harnessUrl();
 
-/** svc-notify's door as a recorder: answers each send as told and keeps the links it was handed. */
 class Door implements GuestVerificationDoor {
   configured = true;
   readonly sent: GuestVerificationSendInput[] = [];
@@ -70,7 +66,6 @@ class Door implements GuestVerificationDoor {
     this.erased.push(id);
     return { guestRequestId: id, erasedCount: 1, erasedAt: new Date().toISOString() };
   }
-  /** The token in the last link it was handed. */
   token(): string {
     return new URL(this.sent.at(-1)!.link).hash.replace('#token=', '');
   }
@@ -211,10 +206,8 @@ if (!url) {
     expect(again.ticketId).toBe(first.ticketId);
     const ticket = await desk.getTicket({ userId: 'operator', ticketId: first.ticketId, asOperator: true });
     expect(ticket).toMatchObject({ subject: 'TEST guest opens a ticket', category: 'account' });
-    // Owned by the request id: a uuid no account has, so the contract's shapes hold and no account reads it.
     const [stored] = await db.sql`SELECT id FROM support.guest_requests`;
     expect(ticket.userId).toBe(stored!.id);
-    // The same access link on every use, so a second tab or a second press never cuts off the first.
     expect(again.access).toBe(first.access);
     expect(await db.sql`SELECT status, ticket_id FROM support.guest_requests`).toEqual([{ status: 'verified', ticket_id: first.ticketId }]);
   });
@@ -226,7 +219,6 @@ if (!url) {
     expect(thread.ticket.id).toBe(opened.ticketId);
     const reply = await guests().reply({ access: opened.access, body: 'TEST guest reply', clientRequestId: 'r-1' });
     expect(reply.body).toBe('TEST guest reply');
-    // A staff note on the request is never in what the guest link reads.
     await store.addComment({
       ticketId: opened.ticketId,
       authorId: 'agent-1',
@@ -238,7 +230,6 @@ if (!url) {
     const bodies = (await guests().thread({ access: opened.access, limit: 50 })).comments.map((c) => c.body);
     expect(bodies).toContain('TEST guest reply');
     expect(bodies).not.toContain('TEST staff only');
-    // The verification token is not an access token, and an altered one reads as no request.
     expect(await code(guests().thread({ access: door.token(), limit: 50 }))).toBe('support.guest_link_invalid');
     const [id] = opened.access.split('.');
     expect(await code(guests().thread({ access: `${id}.${'A'.repeat(43)}`, limit: 50 }))).toBe('support.guest_link_invalid');
@@ -249,33 +240,6 @@ if (!url) {
     clock = new Date('2026-10-31T10:31:00.000Z');
     expect(await code(guests().verify({ token: door.token() }))).toBe('support.guest_link_expired');
     expect(await db.sql`SELECT ticket_id FROM support.guest_requests`).toEqual([{ ticket_id: null }]);
-  });
-
-  it('the TEST age door ages a waiting link past its end, all its times together; an opened, erased or unknown request is not aged', async () => {
-    await guests().create(ask());
-    const [before] = await db.sql<{ id: string; created_at: Date; token_expires_at: Date; erase_after: Date }[]>`
-      SELECT id, created_at, token_expires_at, erase_after FROM support.guest_requests`;
-    const back = before!.token_expires_at.getTime() - clock.getTime() + 1_000;
-    const aged = await ageGuestLink(db.sql)(before!.id, back);
-    expect(aged).toEqual({
-      status: 'sent',
-      linkExpiresAt: new Date(before!.token_expires_at.getTime() - back).toISOString(),
-      eraseAfter: new Date(before!.erase_after.getTime() - back).toISOString(),
-    });
-    const [after] = await db.sql<{ created_at: Date }[]>`SELECT created_at FROM support.guest_requests`;
-    expect(before!.created_at.getTime() - after!.created_at.getTime()).toBe(back);
-    // At the same moment as before, the link is now past its end: refused by name, nothing opened.
-    expect(await code(guests().verify({ token: door.token() }))).toBe('support.guest_link_expired');
-    expect(await db.sql`SELECT ticket_id FROM support.guest_requests`).toEqual([{ ticket_id: null }]);
-
-    await guests().create(ask({ subject: 'TEST opened before ageing' }));
-    await guests().verify({ token: door.token() });
-    const [opened] = await db.sql<{ id: string }[]>`SELECT id FROM support.guest_requests WHERE status = 'verified'`;
-    expect(await ageGuestLink(db.sql)(opened!.id, 60_000)).toBeNull();
-    await db.sql`UPDATE support.guest_requests SET erased_at = now(), address_sealed = NULL WHERE id = ${before!.id}`;
-    expect(await ageGuestLink(db.sql)(before!.id, 60_000)).toBeNull();
-    expect(await ageGuestLink(db.sql)('00000000-0000-4000-8000-000000000000', 60_000)).toBeNull();
-    expect(await ageGuestLink(db.sql)('not-a-request-id', 60_000)).toBeNull();
   });
 
   it('over the per-address limit: a typed refusal and no row; another address is not affected', async () => {

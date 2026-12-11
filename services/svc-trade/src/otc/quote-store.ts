@@ -1,11 +1,3 @@
-/**
- * Durable OTC quote store (trade.otc residual after in-memory Maps).
- *
- * Same pattern as TWAP parents / copy follows: process Maps lose a promised
- * quote on restart. This keeps the quoted numbers as built — never a new mid,
- * spread, stake, or TTL.
- */
-
 import type { Sql, TransactionSql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { OtcError } from './errors.js';
@@ -20,8 +12,7 @@ export type OtcStoredQuote =
   | { readonly lifecycle: 'bound'; readonly quote: OtcQuote; readonly bound: BoundOtcFill }
   | { readonly lifecycle: 'settled'; readonly quote: OtcQuote; readonly bound: BoundOtcFill; readonly settledAt: string };
 
-/** Expire must not clobber a bound/settled quote — that would invent a flatten. */
-export function refuseRfqExpireOverwrite(lifecycle: OtcQuoteLifecycle): void {
+function refuseRfqExpireOverwrite(lifecycle: OtcQuoteLifecycle): void {
   if (lifecycle === 'bound' || lifecycle === 'settled') {
     throw new OtcError(
       'A bound professional RFQ cannot expire — that would unwind a firm accept into a book fill',
@@ -30,7 +21,6 @@ export function refuseRfqExpireOverwrite(lifecycle: OtcQuoteLifecycle): void {
   }
 }
 
-/** A second quote of one request bound: the request already took a provider's price (#5). */
 function refuseSecondAccept(rfqId: string): never {
   throw new OtcError(`Another quote of request ${rfqId} was already accepted`, 'trade.rfq_other_quote_accepted');
 }
@@ -41,9 +31,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 export interface OtcQuoteStore {
   saveOpen(quote: OtcQuote): Promise<void>;
-  /** Every quote of one request, all or none: a request that fails part-way leaves no quote of it open. */
   saveOpenRequest(quotes: readonly OtcQuote[]): Promise<void>;
-  /** Every quote of one request, in the order asked. A quote saved before requests had ids is its own request. */
   listRfq(rfqId: string): Promise<OtcStoredQuote[]>;
   saveExpired(quote: OtcQuote): Promise<void>;
   saveBound(quote: OtcQuote, bound: BoundOtcFill): Promise<void>;
@@ -115,7 +103,6 @@ function boundFromQuote(quote: OtcQuote, acceptedAt: string, fillPrice: string, 
   };
 }
 
-/** In-memory store for unit tests. Share one instance across two desks to prove restart. */
 export class MemoryOtcQuoteStore implements OtcQuoteStore {
   private readonly byId = new Map<string, OtcStoredQuote>();
 
@@ -134,7 +121,6 @@ export class MemoryOtcQuoteStore implements OtcQuoteStore {
   }
 
   async saveBound(quote: OtcQuote, bound: BoundOtcFill): Promise<void> {
-    // The partial unique index of the SQL store, kept here too: one bound or settled quote per request.
     for (const other of this.byId.values()) {
       if (
         other.quote.rfqId === quote.rfqId &&
@@ -272,7 +258,6 @@ export class SqlOtcQuoteStore implements OtcQuoteStore {
     try {
       await this.upsert(quote, 'bound', bound.acceptedAt, formatAmount(bound.fillPrice), formatAmount(bound.fillNotional), null);
     } catch (err) {
-      // otc_desk_quotes_one_accept_per_rfq_ux: a sibling quote of this request was bound first.
       if (isUniqueViolation(err)) refuseSecondAccept(quote.rfqId);
       throw err;
     }

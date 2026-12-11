@@ -21,10 +21,6 @@ async function wrap<T>(fn: () => Promise<T> | T): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.policy.*` (W-custody-ops-07). Founder-only: built from the custody router's founder procedure.
- * Publishing is not here: it is a custody `config` task with scope `policy` (see CustodyPolicyService).
- */
 export function createCustodyPolicyRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyPolicyService,

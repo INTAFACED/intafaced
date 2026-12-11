@@ -7,20 +7,11 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { readTradeJournal, type JournalVenue } from './trade-journal.js';
 import { InMemoryTradeJournalStore } from './trade-journal-store.js';
 
-/**
- * Closed trades on the perp desk: the trade journal read through the real Hyperliquid adapter over the HTTP
- * venue protocol, the way the service reads it, from J-derivatives-03's recorded test-network answers. That run opened
- * and closed an ETH long three times before its first signed action. The venue's funding read (`userFunding`) is in the
- * recording as the venue's documented answer for this account: an empty list, as each round trip opened and closed
- * within one funding hour. Every figure is TEST.
- */
-
 const RECORDING = 'frozen-2026-12-04-J-derivatives-03.json';
 const loadRecording = (): HlRecording =>
   parseRecording(
     JSON.parse(fs.readFileSync(new URL(`../../../../packages/venue-hyperliquid/recordings/${RECORDING}`, import.meta.url), 'utf8')),
   );
-/** Just after the recording's last fill (2026-12-03T23:38:56Z), so its trades fall within the journal's window. */
 const NOW = new Date('2026-12-04T00:00:00.000Z');
 const TRADER = `0x${'cd'.repeat(20)}`;
 
@@ -30,10 +21,6 @@ afterEach(async () => {
   server = null;
 });
 
-/**
- * The journal's venue as the service connects to it: every read from the recording through the venue server, but the
- * 1-minute candles, which the run never read; a venue that answers none keeps the trades with their excursion incomplete.
- */
 async function recordedJournalVenue(recording: HlRecording): Promise<{ venue: JournalVenue; misses: () => readonly unknown[] }> {
   const replay = replayRecording(recording, { trader: TRADER });
   const started = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch: replay, clock: () => NOW });
@@ -69,7 +56,6 @@ describe('closed trades on the perp desk read from the venue (#12905)', () => {
       (answer) => ({ answer, refusal: null }),
       (err: unknown) => ({ answer: null, refusal: err instanceof Error ? err.message : String(err) }),
     );
-    // The journal answers: no read of the venue, funding included, refuses it.
     expect(read.refusal).toBeNull();
     const journal = tradeJournalSchema.parse(read.answer);
     expect(misses()).toEqual([]);

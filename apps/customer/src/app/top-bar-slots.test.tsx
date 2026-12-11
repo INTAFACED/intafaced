@@ -14,7 +14,6 @@ import { TopBar } from './TopBar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The perp desk brings its own top bar: the app's links and account are drawn in it, and the app's own bar returns with the next room.
 it("draws the app's links and account in a room's own bar while there is one", () => {
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
@@ -40,6 +39,8 @@ it("draws the app's links and account in a room's own bar while there is one", (
   room(true);
   expect(bar()).toBeNull();
   expect(own().querySelector('.tb-login')?.textContent).toBe('Log in');
+  expect(own().querySelector('.tb-signup')?.getAttribute('href')).toBe('/register');
+  expect(own().querySelector('.tb-signup')?.textContent).toBe('Sign up');
   act(() => own().querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
   expect([...own().querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toContain('/trade');
   room(false);

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text, Checkbox } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { DataTable, Failure, Field, Panel, Read, TextArea } from './agent-room/parts';
 import { TabList } from '../protocol';
@@ -21,14 +21,6 @@ import {
   AGENTS_OWN_DRY_RUN,
 } from '@intafaced/contracts/agents-own-procedures';
 import { localeDateTime } from '@intafaced/i18n/display';
-
-/**
- * An own agent's dry run (on its Test page), its live and test run lists (Runs) and its Analytics page (AG-spend-04,
- * AG-testing-01). A dry run is svc-agents' answer: every check a real call of the tool meets, which passed and which
- * did not with the code a real call would get, and what the call would do. It opens no session and makes no ledger
- * entry, intent or reservation; it is a test run, labelled TEST and never billed. Test runs are listed apart from live
- * runs, and live analytics leave them out unless the person includes them.
- */
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentTestRunsCopy.useCopy>['t'];
@@ -50,25 +42,18 @@ function Answer({ failed }: { failed: Failed }) {
 }
 
 const inputWords = (t: Words, input: Readonly<Record<string, string>>) => {
-  // By field name: the service stores the input as JSON, which keeps no order of its own.
   const entries = Object.entries(input).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return entries.length ? entries.map(([field, value]) => `${field}: ${value}`).join('; ') : t('noInput');
 };
 
 const slug = (tool: string) => tool.replaceAll('.', '_');
-/**
- * A tool that moves value in the Test panel's words: its name (`money`) or what it would do (`would`), or the tool's own
- * name when the panel has no words for it.
- */
 const moneyToolWords = (t: Words, kind: 'money' | 'would', tool: string) => {
   const key = `${kind}_${slug(tool)}`;
   return hasTestRunsWords(key) ? t(key) : tool;
 };
-/** A question as the run list shows it: at most one line of it. */
 const ASK_SHOWN = 80;
 const shortAsk = (ask: string) => (ask.length > ASK_SHOWN ? `${ask.slice(0, ASK_SHOWN - 1)}…` : ask);
 
-/** What the call would do, in words; a refusal names the first check that failed, with its code beside it. */
 function Effect({ effect, checks }: { effect: OwnAgentDryRunEffect; checks: readonly OwnAgentDryRunCheck[] }) {
   const { t } = agentTestRunsCopy.useCopy();
   const tools = agentGuardrailsCopy.useCopy().t;
@@ -88,11 +73,6 @@ function Effect({ effect, checks }: { effect: OwnAgentDryRunEffect; checks: read
   return <>{t(reads ? 'effect_run_read' : 'effect_run_write', params)}</>;
 }
 
-/**
- * Each press is its own request: a business key from this visit and a count. One whose answer was lost keeps its key while
- * the request is the same (`what`), so pressing again is the same request and never a second run; any other request
- * (an edit, another tool) gets a new key.
- */
 function usePressKeys(prefix: string, agentId: string) {
   const keys = useRef({ visit: Date.now().toString(36), presses: 0, pending: null as { key: string; what: string } | null });
   return {
@@ -103,7 +83,6 @@ function usePressKeys(prefix: string, agentId: string) {
       }
       return keys.current.pending.key;
     },
-    /** The answer came (or was a refusal by name): the next press is a new request. */
     settled: () => {
       keys.current.pending = null;
     },
@@ -115,11 +94,6 @@ function useCatalogue() {
   return useResource((signal) => api.call(AGENTS_OWN_CATALOGUE, undefined, { signal }), 'own-catalogue');
 }
 
-/**
- * The Test page's Test panel (AG-testing-01, AG-spend-04): a run of the agent on the test engine, a test of a tool that
- * would move value, and a dry run of one call of one of the agent's tools. Every one is a test run: mode test, never
- * billed, labelled TEST, with no session, reservation, usage row or ledger call.
- */
 export function TestPanel({ agent }: { agent: OwnAgent }) {
   const { t } = agentTestRunsCopy.useCopy();
   const catalogue = useCatalogue();
@@ -133,7 +107,6 @@ export function TestPanel({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/** One question on the test engine: the reply and its log, every row labelled TEST, mode test and billing 0. */
 function EngineRun({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentTestRunsCopy.useCopy();
@@ -160,7 +133,6 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
       setStarted(true);
       return;
     }
-    // The question, the outside content and the schema are one request: any of them changed is a new one.
     const requestId = keys.next(JSON.stringify([ask, content, outputSchema]));
     const extras = { ...(content.trim() ? { content } : {}), ...(outputSchema.trim() ? { outputSchema } : {}) };
     const res = await api.call(AGENTS_OWN_TEST_RUN, { id: agent.id, requestId, ask, ...extras });
@@ -172,15 +144,16 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
 
   return (
     <>
-      <h3>{t('runTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('runTitle')}
+      </Text>
       <p className="lt-muted">{t('runIntro')}</p>
       <Field label={t('ask')} value={ask} maxLength={4000} onChange={(event) => setAsk(event.target.value)} />
       <TextArea label={t('contentField')} value={content} maxLength={8000} onChange={setContent} />
       <TextArea label={t('schemaField')} value={outputSchema} maxLength={4000} onChange={setOutputSchema} />
-      {/* The page's reset gives a checkbox no size; the builder's choice class gives it one a person can tick. */}
-      <label className="lt-field">
-        <input type="checkbox" checked={background} onChange={(event) => setBackground(event.target.checked)} /> {t('runInBackground')}
-      </label>
+      <Checkbox checked={background} onCheckedChange={setBackground}>
+        {t('runInBackground')}
+      </Checkbox>
       <Button tone="primary" disabled={busy} onClick={() => void runTest()}>
         {t('runTest')}
       </Button>
@@ -188,9 +161,9 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
       {refused ? <Answer failed={refused} /> : null}
       {ran ? (
         <section role="region" aria-label={t('engineRun')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('engineRun')} · {ran.label}
-          </h4>
+          </Text>
           <dl>
             <dt>{t('modeTerm')}</dt>
             <dd data-testid="run-mode">{t(`mode_${ran.mode}`)}</dd>
@@ -207,7 +180,9 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
           {ran.memory ? <MemoryOutcome memory={ran.memory} /> : null}
           {replyShown(ran) ? (
             <section role="region" aria-label={t('replyTitle')}>
-              <h4>{t('replyTitle')}</h4>
+              <Text as="h4" variant="label">
+                {t('replyTitle')}
+              </Text>
               <p>
                 <span data-testid="reply-label">{ran.label}</span> <span data-testid="reply-text">{ran.reply}</span>
               </p>
@@ -228,7 +203,6 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/** A tool that moves value, tested: what it would do, and that nothing was sent to the ledger. */
 function MoveTest({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue }) {
   const api = useApi();
   const { t } = agentTestRunsCopy.useCopy();
@@ -251,7 +225,9 @@ function MoveTest({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue 
 
   return (
     <>
-      <h3>{t('moveTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('moveTitle')}
+      </Text>
       <p className="lt-muted">{t('moveIntro')}</p>
       <Read resource={catalogue.resource} retry={catalogue.reload}>
         {(offered) => {
@@ -275,9 +251,9 @@ function MoveTest({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue 
       {refused ? <Answer failed={refused} /> : null}
       {tested ? (
         <section role="region" aria-label={t('wouldDo')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('wouldDo')} · {tested.label}
-          </h4>
+          </Text>
           <p data-testid="would-effect">
             <Effect effect={tested.effect} checks={tested.checks} />
           </p>
@@ -304,13 +280,11 @@ function MoveTest({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue 
   );
 }
 
-/** A dry run of one call of one of the agent's tools. */
 function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue }) {
   const api = useApi();
   const { t } = agentTestRunsCopy.useCopy();
   const tools = agentGuardrailsCopy.useCopy().t;
   const [picked, setTool] = useState(agent.tools[0] ?? '');
-  // A tool the agent no longer carries is never sent: the first it carries now stands in for it.
   const tool = agent.tools.includes(picked) ? picked : (agent.tools[0] ?? '');
   const [args, setArgs] = useState<Record<string, string>>({});
   const [dry, setDry] = useState<Extract<OwnAgentTestRun, { kind: 'dry_run' }> | null>(null);
@@ -335,7 +309,9 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
   const failed = dry?.checks.filter((check) => !check.passed) ?? [];
   return (
     <>
-      <h3>{t('dryTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('dryTitle')}
+      </Text>
       <p className="lt-muted">{t('dryIntro')}</p>
       <Read resource={catalogue.resource} retry={catalogue.reload}>
         {(offered) => {
@@ -375,10 +351,12 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
       {refused ? <Answer failed={refused} /> : null}
       {dry ? (
         <section role="region" aria-label={t('dryResult')}>
-          <h3>
+          <Text as="h3" variant="label">
             {t('dryResult')} · {dry.label}
-          </h3>
-          <h4>{t('checksPassed')}</h4>
+          </Text>
+          <Text as="h4" variant="label">
+            {t('checksPassed')}
+          </Text>
           <ul aria-label={t('checksPassed')}>
             {passed.map((check) => (
               <li key={check.check} data-check={check.check}>
@@ -388,7 +366,9 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
           </ul>
           {failed.length ? (
             <>
-              <h4>{t('checksFailed')}</h4>
+              <Text as="h4" variant="label">
+                {t('checksFailed')}
+              </Text>
               <ul aria-label={t('checksFailed')}>
                 {failed.map((check) => (
                   <li key={check.check} data-check={check.check}>
@@ -417,10 +397,8 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
 
 const LISTS = ['live', 'test'] as const;
 
-/** The Runs page: live runs and test runs, each its own tab, never mixed. `live` is the live runs list. */
 export function RunsPage({ agent, live, focusRun = null }: { agent: OwnAgent; live: ReactNode; focusRun?: string | null }) {
   const { t } = agentTestRunsCopy.useCopy();
-  // Opened from a remembered item's source run: the test runs, with that run marked.
   const [list, setList] = useState<(typeof LISTS)[number]>(focusRun ? 'test' : 'live');
   return (
     <TabList
@@ -496,7 +474,6 @@ function TestRuns({ agent, focusRun }: { agent: OwnAgent; focusRun: string | nul
   );
 }
 
-/** The Analytics page: runs by outcome and their cost, live runs only unless the person includes test runs. */
 export function AnalyticsPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentTestRunsCopy.useCopy();
@@ -541,7 +518,6 @@ export function AnalyticsPage({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/** What an engine run did with a request to remember (AG-builder-02): kept, memory off, or refused with its code. */
 function MemoryOutcome({ memory }: { memory: NonNullable<Extract<OwnAgentTestRun, { kind: 'engine_run' }>['memory']> }) {
   const { t } = agentTestRunsCopy.useCopy();
   if (memory.outcome === 'refused')

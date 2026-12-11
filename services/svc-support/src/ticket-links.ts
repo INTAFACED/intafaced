@@ -9,32 +9,6 @@ import { SupportError } from './support-service.js';
 import type { TicketOrderSource } from './ticket-order.js';
 import { identitySecretSet } from './identity-grounding-honesty.js';
 
-/**
- * A REQUEST'S LINKS TO THE CUSTOMER'S OWN RECORDS (J-support-public-20 #1, SUP-0007).
- *
- * The desk links a request to a related order, withdrawal or deposit by the record's id. It is linked only when the
- * service that owns the record says it belongs to the ticket's customer: svc-trade for an order (its support order read,
- * comparing the owner here), svc-pay for a withdrawal or a deposit (its one-boolean ownership door). The customer comes off
- * the ticket, never from the operator's input. svc-support never reads those services' tables.
- *
- * Another customer's record and a record that doesn't exist refuse the same way, `support.link_record_not_owned`, so a link
- * attempt tells the desk nothing about an id that isn't the customer's. An owner that gives no answer (not wired, down)
- * refuses `support.link_record_unverifiable` and links nothing. Linking again is the same link.
- *
- * With the custody layer off, as launch runs, INTAFACED holds none of the customer's money and svc-pay keeps no
- * withdrawal of theirs: a withdrawal is one their own wallet signed on their venue account through our door, named by
- * its key, and svc-trade says whether it is theirs (`VenueWithdrawalOwner`). An order is one their own wallet signed
- * through our door and a deposit a credit the venue records into their own venue account, each named by its key, and
- * svc-trade says whether it is theirs and whether an order's outcome is unresolved (`VenueLinkOwner`): such an order ranks
- * the request as a recovery-required one does, read again from svc-trade as the queue ranks.
- *
- * A request linked to an order whose hold is unresolved (`recovery_required` or `hold_unknown` in svc-trade) ranks above a
- * withdrawal request of the same age in the desk's queue (`RECOVERY_LINK_WEIGHT`). The queue reads each open request's
- * linked orders from svc-trade as it ranks, so a hold resolved since the link stops ranking first and one that became
- * unresolved starts; the status read at link time stands in only when svc-trade gives no answer. Nothing here moves,
- * posts or reads money.
- */
-
 export type TicketLinkKind = (typeof SUPPORT_TICKET_LINK_KINDS)[number];
 
 const LINK_RECORD_NOT_OWNED = 'support.link_record_not_owned' as const;
@@ -44,39 +18,26 @@ export interface TicketLink {
   readonly ticketId: string;
   readonly kind: TicketLinkKind;
   readonly recordId: string;
-  /** svc-trade read the order's hold as unresolved when it was linked; false for a withdrawal or a deposit. */
   readonly recoveryRequired: boolean;
   readonly linkedBy: string;
   readonly linkedAt: string;
 }
 
-/** Whether svc-pay says a withdrawal or deposit is the customer's: true or false, or null when it gave no answer. */
 export interface PayOwnership {
   owned(input: { kind: 'withdrawal' | 'deposit'; recordId: string; userId: string }): Promise<boolean | null>;
 }
 
-/**
- * svc-trade's venue withdrawals door (`SUPPORT_VENUE_WITHDRAWALS_READ`): of these keys, the customer's own signed venue
- * withdrawals; null when it gave no answer.
- */
 export type VenueWithdrawalOwner = (input: { userId: string; withdrawalIds: string[] }) => Promise<SupportWithdrawalDestination[] | null>;
 
-/**
- * svc-trade's venue links door (`SUPPORT_VENUE_LINKS_READ`): of these keys, the customer's own venue orders or deposits,
- * each with whether its outcome is unresolved; null when it gave no answer.
- */
 export type VenueLinkOwner = (input: {
   userId: string;
   kind: 'order' | 'deposit';
   recordIds: string[];
 }) => Promise<SupportVenueLink[] | null>;
 
-/** Where links are kept. */
 export interface LinkBook {
   list(ticketId: string): Promise<TicketLink[]>;
-  /** Writes the link once per (ticket, kind, record); the same link again returns the first. */
   put(link: TicketLink): Promise<TicketLink>;
-  /** The order links of requests that are not closed, each with its request's customer. */
   openOrderLinks(): Promise<OpenOrderLink[]>;
 }
 
@@ -86,10 +47,8 @@ type TicketReader = {
   getTicket(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicket>;
 };
 
-/** Order statuses whose hold has an outcome nobody knows yet. */
 const UNRESOLVED_HOLD_STATUSES: ReadonlySet<string> = new Set(['recovery_required', 'hold_unknown']);
 
-/** At most this many linked orders are read live per queue ranking; any beyond it rank by their link-time status. */
 const RECOVERY_LIVE_READS_MAX = 50;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,9 +60,7 @@ export class TicketLinks {
     private readonly orders: TicketOrderSource | null,
     private readonly pay: PayOwnership | null,
     private readonly now: () => Date = () => new Date(),
-    /** Set with the custody layer off: a withdrawal is a venue withdrawal, and svc-trade says whose it is. */
     private readonly venueWithdrawals: VenueWithdrawalOwner | null = null,
-    /** Set with the custody layer off: an order or a deposit is the customer's own venue one, and svc-trade says whose. */
     private readonly venueLinks: VenueLinkOwner | null = null,
   ) {}
 
@@ -125,7 +82,6 @@ export class TicketLinks {
     if (input.kind === 'order') {
       if (!this.orders) throw unverifiable('svc-trade');
       const read = await this.orders.read(recordId);
-      // An id svc-trade holds no order for refuses as another customer's order does; a trade that gave no answer links nothing.
       if (read.kind === 'missing') throw notOwned();
       if (read.kind === 'unknown') throw unverifiable('svc-trade');
       const owner = read.kind === 'order' ? read.order : read.owner;
@@ -147,7 +103,6 @@ export class TicketLinks {
     });
   }
 
-  /** A venue withdrawal, by its key as the customer's wallet signed it: linked when svc-trade answers it is theirs. */
   private async linkVenueWithdrawal(
     owner: VenueWithdrawalOwner,
     { operatorId, ticket, recordId }: { operatorId: string; ticket: SupportTicket; recordId: string },
@@ -166,7 +121,6 @@ export class TicketLinks {
     });
   }
 
-  /** A venue order or deposit, by its key: linked when svc-trade answers it is the customer's; an order marked unresolved. */
   private async linkVenueRecord(
     owner: VenueLinkOwner,
     { operatorId, ticket, kind, recordId }: { operatorId: string; ticket: SupportTicket; kind: 'order' | 'deposit'; recordId: string },
@@ -186,7 +140,6 @@ export class TicketLinks {
     });
   }
 
-  /** The open requests linked to an order whose hold is unresolved now, read from svc-trade as the queue ranks. */
   async recoveryTickets(): Promise<Set<string>> {
     const links = await this.book.openOrderLinks();
     if (this.venueLinks) return this.venueRecoveryTickets(this.venueLinks, links);
@@ -203,10 +156,6 @@ export class TicketLinks {
     return out;
   }
 
-  /**
-   * Custody off: each customer's linked venue orders read again from svc-trade in one call per customer. A customer whose
-   * read gives no answer, and links beyond the live-read bound, rank by their link-time status.
-   */
   private async venueRecoveryTickets(owner: VenueLinkOwner, links: readonly OpenOrderLink[]): Promise<Set<string>> {
     const live = links.slice(0, RECOVERY_LIVE_READS_MAX);
     const byUser = new Map<string, string[]>();
@@ -221,7 +170,6 @@ export class TicketLinks {
     const out = new Set<string>();
     links.forEach((link, i) => {
       const read = i < live.length ? (answers.get(link.userId) ?? null) : null;
-      // An order svc-trade no longer answers as theirs has no outcome left to wait for.
       const unresolved = read === null ? link.recoveryRequired : (read.get(link.recordId) ?? false);
       if (unresolved) out.add(link.ticketId);
     });
@@ -295,7 +243,6 @@ export class SqlLinkBook implements LinkBook {
 
 export class MemoryLinkBook implements LinkBook {
   private readonly rows = new Map<string, TicketLink>();
-  /** Memory has no tickets table: whose each request is, when a caller says (unknown requests read as the empty user). */
   constructor(private readonly userOf: (ticketId: string) => string = () => '') {}
   async list(ticketId: string): Promise<TicketLink[]> {
     return [...this.rows.values()].filter((row) => row.ticketId === ticketId);
@@ -307,16 +254,11 @@ export class MemoryLinkBook implements LinkBook {
     this.rows.set(key, link);
     return link;
   }
-  /** Memory has no tickets table, so every order link counts as open. */
   async openOrderLinks(): Promise<OpenOrderLink[]> {
     return [...this.rows.values()].filter((row) => row.kind === 'order').map((row) => ({ ...row, userId: this.userOf(row.ticketId) }));
   }
 }
 
-/**
- * svc-pay's ownership door (`packages/contracts/src/support-record-ownership.ts`), signed as svc-support. Any answer but a
- * verified `{ owned }` is no answer (null), never a guess.
- */
 export function createPayOwnershipClient(
   baseUrl: string,
   internalSecret: string,

@@ -1,7 +1,3 @@
-//! How svc-tax is put together, once, at start-up (`index.ts`): every client and store is made here
-//! from the environment and handed to the service. Boot refuses what `index.ts` refuses: an environment `env.ts` refuses,
-//! a half-set S2S configuration, a database with no pool size, a bad edge key or missing limits, a bad counsel map.
-
 use std::sync::Arc;
 
 use crate::clients::bank::BankOwnSpaces;
@@ -24,7 +20,6 @@ use crate::wire::{Wire, WireConfig};
 
 pub const TAX_DATABASE_POOL_MAX_UNSET: &str = "tax.database_pool_max_unset";
 
-/// Everything the service reads through, each `None` where `index.ts` leaves it out.
 pub struct Ports {
     pub ledger: Arc<HttpLedger>,
     pub prices: Option<Arc<TradePrices>>,
@@ -68,9 +63,7 @@ impl Ports {
     }
 }
 
-/// Every port, made from the environment.
 pub fn ports(env: &TaxEnv, fetch: &Arc<dyn Fetch>) -> Result<Ports, String> {
-    // Per-service keys (S2S v3): S2S_AUTH_MODE off leaves the ledger reads on the shared secret alone.
     let s2s = s2s_from_env(
         &env.s2s_mode,
         env.s2s_keyring.as_deref(),
@@ -83,7 +76,6 @@ pub fn ports(env: &TaxEnv, fetch: &Arc<dyn Fetch>) -> Result<Ports, String> {
         _ => None,
     };
     let signer = CallSigner::new("svc-tax", "svc-ledger", &env.internal_secret, keyed);
-    // No pool when the URL is blank. A URL with no size refuses: a pool would otherwise be filled in.
     let pool = match (&env.database_url, env.database_pool_max) {
         (None, _) => None,
         (Some(_), None) => {
@@ -126,7 +118,6 @@ pub fn ports(env: &TaxEnv, fetch: &Arc<dyn Fetch>) -> Result<Ports, String> {
     })
 }
 
-/// The milliseconds clock (`new Date()`).
 pub fn system_now() -> Instant {
     Instant(
         std::time::SystemTime::now()
@@ -136,7 +127,6 @@ pub fn system_now() -> Instant {
     )
 }
 
-/// The door, built from the environment and the ports: every port handed to the service once, as `index.ts` does.
 pub fn wire(env: &TaxEnv, ports: &Ports) -> Result<Wire, String> {
     let deposit_basis = match ports.deposit_basis.as_deref() {
         None => None,

@@ -1,16 +1,3 @@
-/**
- * D26-P1-P8 — pay.plugins Done bar (public doors).
- *
- * Promise: one real plugin path (TS reference client) + honest §13 for PHP CMS.
- * Breaks caught:
- *   · create → authorize → capture → refund contract pins drift (path / headers / amount);
- *   · webhook register accepts http and invents a store remote;
- *   · sendPluginRequest never exercises the live fetch door (build-only theater);
- *   · HMAC verify silently accepts a tampered capture body.
- *
- * Enter through build* + sendPluginRequest against a real HTTP stub.
- * No money book, no invent fees, no PHP CMS tree.
- */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import {

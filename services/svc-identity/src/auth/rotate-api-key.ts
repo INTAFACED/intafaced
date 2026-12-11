@@ -1,8 +1,3 @@
-/**
- * Rotate an API key. The old key is revoked (cannot place).
- * The new key is minted by AuthService — no invented secret.
- * Same name, scopes, mode, domain list, expiry, IP allowlist, account bind, sandbox, product list and organization.
- */
 import type { Queryable } from '@intafaced/db';
 import { bindApiKeyAccount } from './bind-api-key-account.js';
 import { bindApiKeyIpAllowlist } from './auth-service-ip.js';
@@ -27,7 +22,6 @@ export type RotatedApiKey = {
   prefix: string;
   mode: 'live' | 'sandbox';
   revokedKeyId: string;
-  /** Plaintext once, when the old key required a signature. Null otherwise. */
   signingSecret: string | null;
 };
 
@@ -36,10 +30,6 @@ export async function rotateApiKey(
   sql: Queryable,
   input: { userId: string; keyId: string; grantorScopes: readonly string[]; grantorKid?: string | null },
   encKey: Buffer | null = null,
-  /**
-   * `overlapSeconds` above 0 keeps the old key working until `now + overlap` (its end date moves earlier, never later)
-   * instead of revoking it, and marks the replacement with the key it replaces, so a key is replaced at most once.
-   */
   options: { overlapSeconds?: number; now?: Date } = {},
 ): Promise<RotatedApiKey & { endsAt: Date }> {
   const rows = await sql<

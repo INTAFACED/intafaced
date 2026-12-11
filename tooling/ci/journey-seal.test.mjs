@@ -1,7 +1,3 @@
-// The planted cases of the journey-steps seal (journey-seal.mjs): a known-good shape seals; a red named step, a run on an
-// older head, a step missing from the report, a run still going, an earlier attempt's report and an unreadable report do
-// not; a step exempted on a strict `Left-or-replaced:` line seals without a run, and anything else that looks like an
-// exemption fails closed. tooling-tests.mjs runs this file.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -34,9 +30,6 @@ import {
   trackingIssue,
   redKinds,
   kindTitle,
-  rangeFromCommits,
-  areasOf,
-  RANGE_MAX,
   pullFilePaths,
   sharedPulls,
   SHARED_SETUP,
@@ -48,7 +41,6 @@ import {
   rerunBlocker,
   sealPull,
   carriedPulls,
-  stepsIn,
   titleProblems,
   titleSteps,
   JOURNEYS_WORKFLOW,
@@ -120,7 +112,6 @@ test('title parsing: lists, ranges, several journeys, case, and what is not a st
 });
 
 test("title parsing: steps written after the journey's words (R0-5, 10 Nov; #7599, 9 Nov)", () => {
-  // One journey: the numbers after its words are its steps; a pull request number in brackets is not.
   assert.deepEqual(titleSteps('svc-trade: J-cex-spot-14 a trader sees the venue (#1 #5 #9 #11)'), [
     'J-cex-spot-14#1',
     'J-cex-spot-14#5',
@@ -130,12 +121,10 @@ test("title parsing: steps written after the journey's words (R0-5, 10 Nov; #759
   assert.deepEqual(titleSteps('svc-bank: J-bank-03 partner files, steps #2–#4 (#7593)'), ['J-bank-03#2', 'J-bank-03#3', 'J-bank-03#4']);
   assert.deepEqual(titleSteps('svc-bank: J-bank-14 #5 #7 a cardholder answers 3D Secure (#7738)'), ['J-bank-14#5', 'J-bank-14#7']);
   assert.deepEqual(titleProblems('svc-trade: J-cex-spot-14 a trader sees the venue (#1 #5)'), []);
-  // Two journeys: stray numbers can't be placed, so the seal fails closed and says how to write them.
   const two = 'svc-trade: J-cex-spot-14 and J-cex-spot-15 venue steps (#1 #5)';
   assert.deepEqual(titleSteps(two), []);
   assert.equal(titleProblems(two).length, 1);
   assert.match(titleProblems(two)[0], /more than one journey/);
-  // A title of runs alone is unchanged, and a pull request number never counts.
   assert.deepEqual(titleProblems('ci: index (J-ops-console-01 #1 #2, J-ops-console-22 #1–#5) (#7700)'), []);
   assert.deepEqual(titleSteps('tests: J-academy-05 #5 (#7772)'), ['J-academy-05#5']);
 });
@@ -150,11 +139,9 @@ test('exemption line: column 0, outside code and comments, step ids only; Markdo
     'several lines',
   );
   assert.deepEqual(ok('Left-or-replaced: J-bank-13 #1-#3\n'), ['J-bank-13#1', 'J-bank-13#2', 'J-bank-13#3']);
-  // The PR template's prose heading and anything under it exempt nothing, without being a problem.
   const prose = '## Left or replaced\n- J-bank-13 #3: needs the issuer\n1. **J-bank-15 #1**\nNone. J-bank-13 #1 all pass.\n';
   assert.deepEqual(ok(prose), []);
   assert.deepEqual(bad(prose), []);
-  // Code and comments hide nothing and exempt nothing.
   for (const b of [
     '```\nLeft-or-replaced: J-bank-13 #1\n```\n',
     '<!--\nLeft-or-replaced: J-bank-13 #1\n-->\n',
@@ -163,7 +150,6 @@ test('exemption line: column 0, outside code and comments, step ids only; Markdo
     assert.deepEqual(ok(b), [], b);
     assert.deepEqual(bad(b), [], b);
   }
-  // Anything else that looks like an exemption is a problem: printed as a note, and it exempts nothing.
   for (const b of [
     ' Left-or-replaced: J-bank-13 #1',
     '    Left-or-replaced: J-bank-13 #1',
@@ -203,7 +189,6 @@ test('planted fault: a named step red in the run fails (#7202, run 42162035136)'
   const states = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`J-bank-13#${n}`, 'failed']));
   const title =
     "svc-bank: J-bank-13 I get a card: eligibility and terms, virtual and single-use cards, a physical card's delivery and address, activation with step-up, a lost report, and cashback in IFC by rank tier (J-bank-13 #1 #2 #3 #4 #5 #6 #7)";
-  // #7202's own "Left or replaced" section opened with "#7: inferences and limits" about a step it claimed built.
   const body = '## Left or replaced\n\n- **#7: inferences and limits, all mine.**\n  - "In token" is read as IFC\n## Proof\n';
   const v = await judge({ title, body, runs: [run(42162035136 % 1e6, { conclusion: 'failure' })], reportOf: async () => ({ states }) });
   assert.equal(v.ok, false);
@@ -249,7 +234,6 @@ test('a Left-or-replaced line passes its steps without a run; a malformed one ex
   const broken = await judge({ body: 'Left-or-replaced: J-bank-13 #2 needs the issuer\n', ...one });
   assert.equal(broken.ok, false, 'a malformed line exempts nothing: #2 still has no passing run');
   assert.match(broken.lines.join('\n'), /exempts nothing[\s\S]*J-bank-13#2: no finished Real-app journeys run/);
-  // The 7 bodies the old early return failed (#8289 #8321 #8327 #8339 #8364 #8396 #8410): every step passed, so they seal.
   const green = { runs: [run(1)], reportOf: reports({ 1: { states: { 'J-bank-13#1': 'passed', 'J-bank-13#2': 'passed' } } }) };
   for (const body of ['Left-or-replaced: none.\n', 'Left-or-replaced: none (all green)\n', 'Needs no `Left-or-replaced:` line.\n']) {
     const v = await judge({ body, ...green });
@@ -273,8 +257,6 @@ test('a failure in any finished run on the head stands: a newer failure outranks
   const older = { run_started_at: '2026-11-06T01:00:00Z' };
   const newer = { run_started_at: '2026-11-06T02:00:00Z' };
   assert.equal((await judge({ runs: [run(1, older), run(2, newer)], reportOf: reports({ 1: green, 2: fail }) })).ok, false);
-  // Planted (#9827 on 822aec16bd: run 45030979813 failed J-cex-spot-21 #4, run 45031001317 passed it 14 seconds later,
-  // and the seal read the newest alone): the older failure holds it, named, with the way forward.
   const hidden = await judge({ runs: [run(1, newer), run(2, older)], reportOf: reports({ 1: green, 2: fail }) });
   assert.equal(hidden.ok, false, hidden.lines.join('\n'));
   assert.match(
@@ -286,9 +268,7 @@ test('a failure in any finished run on the head stands: a newer failure outranks
     /open-flaky\.mjs --step "J-bank-13 #2" --sha a{40} --run https:\/\/github\.com\/INTAFACED\/intafaced\/actions\/runs\/2 /,
   );
   assert.deepEqual(hidden.kinds, ['yours']);
-  // Known good: two runs on the head that both pass every named step seal it.
   assert.equal((await judge({ runs: [run(1, newer), run(2, older)], reportOf: reports({ 1: green, 2: green }) })).ok, true);
-  // A targeted run of another journey file is newer but doesn't list these steps: the older run still decides.
   const other = { states: { 'J-wallet-05#1': 'passed' } };
   assert.equal((await judge({ runs: [run(1, older), run(2, newer)], reportOf: reports({ 1: green, 2: other }) })).ok, true);
 });
@@ -342,7 +322,6 @@ test('an unreadable report fails closed, whichever run is newer', async () => {
   });
   assert.equal(v.ok, false);
   assert.match(v.lines.join('\n'), /couldn't be read/);
-  // An older run whose report can't be read may hold a failure the newer pass would hide (#9827): it fails closed too.
   const olderUnread = await judge({ runs: [run(1, older), run(2, newer)], reportOf: reports({ 1: new Error('boom'), 2: green }) });
   assert.equal(olderUnread.ok, false);
   assert.match(olderUnread.lines.join('\n'), /run 1 \(attempt 1\)'s report couldn't be read \(boom\)/);
@@ -355,7 +334,6 @@ test('#9253: a finished run that started no job is passed over and named; one wi
   const v = await judge({ runs: [run(1, older), noJob], reportOf: reports({ 1: green, 2: noReport }) });
   assert.equal(v.ok, true);
   assert.equal(v.lines.filter((l) => l.startsWith('run 2 (attempt 1) started no job')).length, 1);
-  // Planted: the same run with jobs, or never counted, fails closed; alone, a no-job run proves nothing; going, it holds.
   assert.equal((await judge({ runs: [run(1, older), { ...noJob, jobCount: 1 }], reportOf: reports({ 1: green, 2: noReport }) })).ok, false);
   assert.equal(
     (await judge({ runs: [run(1, older), { ...noJob, jobCount: undefined }], reportOf: reports({ 1: green, 2: noReport }) })).ok,
@@ -408,7 +386,6 @@ test("#9253: the seal's run list counts each finished run's jobs from GitHub's j
   } finally {
     globalThis.fetch = real;
   }
-  // A jobs list that can't be read fails the whole read closed.
   globalThis.fetch = async (url) =>
     /\/jobs/.test(String(url))
       ? new Response('{}', { status: 200 })
@@ -422,7 +399,6 @@ test("#9253: the seal's run list counts each finished run's jobs from GitHub's j
 
 test('a re-run of only Start the seal keeps the report made before it; an attempt that ran journeys needs its own', async () => {
   const { makeIo } = await import('./journey-seal.mjs');
-  // #13108's run 47312999634 as GitHub listed it: attempt 2 (10:43:36) re-ran only Start the seal.
   const r = run(47312999634, { run_attempt: 2, run_started_at: '2026-12-04T10:43:36Z' });
   const art = { id: 10, name: 'real-app-journeys', created_at: '2026-12-04T10:09:15Z', expired: false };
   const job = (name, started_at, conclusion = 'success') => ({ name, started_at, conclusion, status: 'completed' });
@@ -449,7 +425,6 @@ test('a re-run of only Start the seal keeps the report made before it; an attemp
       globalThis.fetch = real;
     }
   };
-  // The skipped shard job carries the new attempt's start, as GitHub lists it.
   const only = await read([
     start,
     kept,
@@ -484,7 +459,6 @@ test('sealPull: the title and body come from the pull request now; a moved head 
   const io = (pull, runs = [run(1)]) => ({
     pull: async () => pull,
     runs: async () => runs,
-    // Product code with no map to read runs its bounded set, the CANARY (journey-touch.mjs pullPick), never the full suite.
     reportOf: reports({ 1: { ...green, ran: CANARY } }),
     files: async () => ['services/svc-bank/src/cards.ts'],
     verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
@@ -515,7 +489,6 @@ test('sealPull: a run on an earlier commit counts for the head only when nothing
   });
   const pull = { state: 'open', head: { sha: HEAD }, title: 'x (J-bank-13 #1 #2)', body: '' };
   const seal = (o) => sealPull({ repo: REPO, number: 5, sha: HEAD, io: io(o) });
-  // A comment-only push and a unit test: the run on the commit before it counts.
   const quiet = await seal({
     since: [
       { filename: 'services/svc-bank/src/cards.ts', status: 'modified' },
@@ -524,12 +497,9 @@ test('sealPull: a run on an earlier commit counts for the head only when nothing
   });
   assert.equal(quiet.ok, true, quiet.lines.join('\n'));
   assert.ok(quiet.lines.some((l) => /carried: bbbbbbbbbb: .*count for the head/.test(l)));
-  // Code changed since: the earlier run counts for nothing, and the head has none.
   const code = await seal({ since: [{ filename: 'services/svc-bank/src/accounts.ts', status: 'modified' }] });
   assert.equal(code.ok, false);
-  // A comparison that can't be read carries nothing.
   assert.equal((await seal({ since: [], readable: false })).ok, false);
-  // A red run on the earlier commit stands for the head too.
   const red = await sealPull({
     repo: REPO,
     number: 5,
@@ -542,11 +512,6 @@ test('sealPull: a run on an earlier commit counts for the head only when nothing
   assert.equal(red.ok, false);
 });
 
-test('stepsIn keys match the report reader (journey-verdict readReport)', () => {
-  assert.deepEqual(stepsIn('J-p2p-01 #9'), ['J-p2p-01#9']);
-});
-
-// A ci.yml seal job a re-check still re-runs: one red on a step only an older ci.yml runs on a pull request (ciSealReads).
 const OLD_CI_STEPS = [{ name: 'Require the named journey steps on this exact head', conclusion: 'failure' }];
 
 test('the recheck re-runs a finished seal whatever its colour, waits out a running one, leaves an unstarted one', async () => {
@@ -599,7 +564,6 @@ test('the recheck re-runs a finished seal whatever its colour, waits out a runni
     }),
     /already re-running/,
   );
-  // AGENTS.md "Check, then merge" 6: any other 403 (a missing permission, a rate limit) or a 429 stops and is reported.
   await assert.rejects(
     rerunSealJob({
       repo: 'o/r',
@@ -615,7 +579,6 @@ test('the recheck re-runs a finished seal whatever its colour, waits out a runni
   );
 });
 
-// The second-model read of #7229 at 2c5588fa: four ways to fool the reader, each a planted fault.
 test('Codex 1: an upper-case "TO" range names every step between, not only its ends', () => {
   assert.deepEqual(titleSteps('x (J-bank-13 #1 TO #4)'), ['J-bank-13#1', 'J-bank-13#2', 'J-bank-13#3', 'J-bank-13#4']);
   assert.deepEqual([...exemptions('Left-or-replaced: J-bank-13 #1 TO #3\n').steps].sort(), ['J-bank-13#1', 'J-bank-13#2', 'J-bank-13#3']);
@@ -648,7 +611,6 @@ test('Codex 4: a setext heading or thematic break opens no exemption', () => {
     assert.deepEqual([...exemptions(b).steps], [], b);
 });
 
-// Codex round 2 at bdcb884b: three more inputs that sealed with no run, each a planted fault. Each failed on bdcb884b.
 const r2 = (body) =>
   judgeSteps({ sha: HEAD, repo: REPO, title: 'svc-bank: x (J-bank-13 #1)', body, runs: [], reportOf: async () => assert.fail('no run') });
 test('Codex round 2, 1a: an indented "Left or replaced" over --- exempts nothing', async () => {
@@ -684,8 +646,6 @@ test('Codex round 2, 3: an edit to an unreadable range re-runs a green seal', ()
   assert.deepEqual(recheckPulls({ pulls: [{ ...pull, state: 'closed' }], sha: HEAD, repo: REPO }), []);
 });
 
-// The fresh reviewer at bdcb884b (comment 6678783654): GitHub's Revert button titles a PR `Revert "<old title>"`. It
-// undoes those steps and names none of its own, so it seals like a title that names none (the floor: undo breaks fast).
 test('a Revert-button title names no steps and seals without a run', async () => {
   const title = 'Revert "svc-bank: J-bank-13 I get a card (J-bank-13 #1 #2 #3) (#7202)"';
   assert.deepEqual(titleSteps(title), []);
@@ -702,8 +662,6 @@ test('a Revert-button title names no steps and seals without a run', async () =>
   assert.deepEqual(titleSteps('Reverted J-bank-13 #1 and rebuilt it'), ['J-bank-13#1']);
 });
 
-// The seal's own failure prints the exact line a
-// builder adds to leave the steps that aren't green, and that line, pasted at column 0, exempts exactly those steps.
 test('a failing seal prints the exact Left-or-replaced line for its steps that are not green, and it round-trips', async () => {
   const title = 'x (J-bank-13 #1 #2 #3, J-bank-14 #2)';
   const states = { 'J-bank-13#1': 'passed', 'J-bank-13#2': 'failed', 'J-bank-14#2': 'skipped' };
@@ -728,8 +686,6 @@ test('a failing seal prints the exact Left-or-replaced line for its steps that a
   );
 });
 
-// Second-model read at f30df036: a Revert title is only the whole of GitHub's form, `Revert "<anything>"`, quote closed and
-// nothing after it. Anything else is read as usual, so a title that reverts and also implements a step needs its run.
 test('a Revert title is only the exact form; extra text or an unclosed quote is read as usual', async () => {
   assert.deepEqual(titleSteps('Revert "old" and implement J-bank-13 #2'), ['J-bank-13#2']);
   assert.deepEqual(titleSteps('Revert "svc-bank: J-bank-13 #1 #2 (#7202)'), ['J-bank-13#1', 'J-bank-13#2'], 'an unclosed quote');
@@ -740,8 +696,6 @@ test('a Revert title is only the exact form; extra text or an unclosed quote is 
   assert.deepEqual(titleSteps('Revert "svc-bank: J-bank-13 "cards" (J-bank-13 #1) (#7202)"'), [], 'the exact form, quotes inside');
 });
 
-// Second-model read at f30df036: the recheck re-runs the newest pull_request run that has a seal job. A newer run that
-// finished with none (cancelled before its jobs) does not hide an older run's seal.
 test('the recheck skips a finished CI run with no seal job and re-runs the newest seal there is', async () => {
   const sealJob = (id, over) => ({ id, name: SEAL, status: 'completed', conclusion: 'failure', steps: OLD_CI_STEPS, ...over });
   const ci = (id, over) => ({ id, event: 'pull_request', status: 'completed', ...over });
@@ -762,7 +716,6 @@ test('the recheck skips a finished CI run with no seal job and re-runs the newes
     log: () => {},
   });
   assert.equal(msg, 're-ran the seal job 9 of run 77');
-  // A newer run still going with its seal not started: that seal reads for itself.
   const going = { 79: [], 77: [sealJob(9)] };
   const get2 = async (path) =>
     path.includes('/workflows/ci.yml/runs')
@@ -772,15 +725,12 @@ test('the recheck skips a finished CI run with no seal job and re-runs the newes
     await rerunSealJob({ repo: 'o/r', sha: HEAD, get: get2, post: async () => assert.fail('no re-run'), sleep: async () => {} }),
     /has not started/,
   );
-  // No run on the head has a seal job: that is said, never passed.
   const get3 = async (path) => (path.includes('/workflows/ci.yml/runs') ? { workflow_runs: [ci(78)] } : { jobs: [] });
   await assert.rejects(
     rerunSealJob({ repo: 'o/r', sha: HEAD, get: get3, post: async () => ({ status: 201 }), sleep: async () => {} }),
     /no CI run on this head has a CI merge seal job/,
   );
 });
-
-// ---- Shared journey setup (SHARED_SETUP) ----
 
 test('shared setup: the list, and what is not on it', () => {
   for (const f of [
@@ -790,7 +740,7 @@ test('shared setup: the list, and what is not on it', () => {
     'tooling/scripts/local-test-merchant-pricing.mjs',
     'apps/customer/tests/real-app/staff.mjs',
     'apps/customer/tests/real-app/real-app.playwright.config.mjs',
-    'tooling/scripts/local-test-market.mjs', // #7191: the TEST market maker's first cycle clears an earlier run's quotes
+    'tooling/scripts/local-test-market.mjs',
     'tooling/scripts/local-test-stack.mjs',
     'tooling/scripts/local-test-seed.mjs',
     'tooling/scripts/local-test-compose-env.mjs',
@@ -822,7 +772,6 @@ const clean = { red: [], failing: 3, missing: [] };
 const dirty = { red: [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: false }], failing: 4, missing: [] };
 
 test('sealPull: shared setup and product code the map cannot narrow need their bounded set run clean, never the full suite (project-state#3377)', async () => {
-  // With no map to read (this io has none), the bounded set is the CANARY (journey-touch.mjs pullPick).
   const bounded = { states: { 'J-p2p-01#1': 'passed' }, ran: CANARY };
   const io = ({ files, verdict = clean, runs = [run(1)], rep = bounded }) => ({
     pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'stack: identity gets its TEST staff roster', body: '' }),
@@ -841,12 +790,9 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   assert.match(ok.lines.join('\n'), /main's full run after the merge judges the rest/);
   assert.doesNotMatch(ok.lines.join('\n'), /full run: /, 'no full run is asked for');
   assert.equal((await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: shared, runs: [] }) })).ok, false, 'with none fails');
-  // Planted: a run short of one CANARY file fails, so the bounded set is held whole.
   const short = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: shared, rep: { ...bounded, ran: CANARY.slice(1) } }) });
   assert.equal(short.ok, false, 'a run missing a file of the bounded set fails');
   assert.match(short.lines.join('\n'), new RegExp(CANARY[0].replace(/\./g, '\\.')));
-  // Product code no recorded map narrows runs the same bounded set; a pull request touching nothing a journeys run reads
-  // needs none.
   const product = (over) =>
     sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['services/svc-support/src/chat.ts'], ...over }) });
   const none = await product({ runs: [] });
@@ -863,7 +809,6 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   });
   assert.equal(plain.ok, true, 'a pull request touching nothing a journeys run reads is unaffected');
   assert.deepEqual(plain.lines, [`#7 (${HEAD.slice(0, 10)}): the title names no journey step`]);
-  // Named steps and shared setup together: both must hold.
   const both = (verdict) => ({
     ...io({ files: shared, verdict }),
     pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'x (J-bank-13 #1 #2)', body: '' }),
@@ -875,6 +820,34 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
     false,
     'green named steps do not cover a dirty run of the bounded set',
   );
+});
+
+test('sealPull holds a pull request to the browser-kept pick its run was given (#13815): the list from io, none without it', async () => {
+  const shared = ['tooling/scripts/local-stack-services/identity.mjs'];
+  const ran = ['J-bank-13.pw.mjs', ...CANARY];
+  const io = (belowBrowser, extra = []) => ({
+    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'x (J-bank-13 #1 #2)', body: '' }),
+    runs: async () => [run(1)],
+    reportOf: reports({ 1: { states: green.states, ran: [...ran, ...extra] } }),
+    files: async () => shared,
+    verdictOf: async () => clean,
+    journeyFiles: async () => new Set(['J-bank-13.pw.mjs', 'J-lend-02.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY]),
+    belowBrowser,
+  });
+  const before = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(undefined) });
+  assert.equal(before.ok, true, before.lines.join('\n'));
+  const kept = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02'])) });
+  assert.equal(kept.ok, true, kept.lines.join('\n'));
+  const short = await sealPull({
+    repo: REPO,
+    number: 7,
+    sha: HEAD,
+    io: { ...io(new Set(['J-lend-02'])), reportOf: reports({ 1: { states: green.states, ran: [...CANARY] } }) },
+  });
+  assert.equal(short.ok, false, 'a run without the journey its title names fails');
+  assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
+  assert.doesNotMatch(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
+  assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
@@ -954,14 +927,10 @@ test("SHARED_SETUP and real-app-journeys.yml's push trigger do not drift", () =>
   for (const e of SHARED_SETUP.filter((x) => x.trigger))
     assert.ok(globRe(e.trigger).test(e.glob.replace(/\*+/g, 'x')), `${e.trigger} covers ${e.glob}`);
   assert.equal(globRe('tooling/scripts/local-test-*.mjs').test('tooling/scripts/local-stack-services/a.mjs'), false, 'why both are listed');
-  // GitHub's `*` stays within one folder; only `**` crosses a `/` (review round 2 of #7431: no test failed when `*` crossed).
   assert.equal(globRe('tooling/scripts/local-test-*.mjs').test('tooling/scripts/local-test-x/y.mjs'), false, '`*` does not cross a `/`');
   assert.equal(globRe('tooling/scripts/local-stack-services/**').test('tooling/scripts/local-stack-services/a/b.mjs'), true, '`**` does');
 });
 
-// ---- A pull request that changes a journey test names the steps it touches (judgeTouched) ----
-
-// A journey file's text, kept as data in its own file: a skip line typed into a test file reads as a skipped test.
 const BANK13 = readFileSync(new URL('./fixtures/journey-seal-bank13.txt', import.meta.url), 'utf8');
 
 test('fileSteps: the steps a journey test file holds, by ${J} or written out, never a mention', () => {
@@ -991,17 +960,14 @@ const touchedPull = async ({
       pull: async () => ({ state: 'open', head: { sha: HEAD }, base: { sha: OLD }, title, body }),
       runs: async () => runs,
       reportOf: reports({
-        // The CANARY too: a product path no map narrows runs its bounded set (journey-touch.mjs pullPick).
         1: { states, ran: [...ran, ...CANARY] },
       }),
-      // The run on the head is clean by the journeys verdict, so these cases judge the step naming alone.
       verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
       files: async () => files,
       text: async (f, ref) => (ref === HEAD ? (text[f] ?? null) : ref === OLD ? (baseText[f] ?? null) : null),
     },
   });
 
-// A step of the touched file that fails on the head (#2), for the planted cases below.
 const RED2 = { 'J-bank-13#1': 'passed', 'J-bank-13#2': 'failed', 'J-bank-13#3': 'passed' };
 
 test('the seal gap (#1249): a journey test change whose title names no step is judged on every step the file holds', async () => {
@@ -1010,8 +976,6 @@ test('the seal gap (#1249): a journey test change whose title names no step is j
   const text = green.lines.join('\n');
   assert.match(text, /J-bank-13\.pw\.mjs changes the tests of J-bank-13 #1, J-bank-13 #2, J-bank-13 #3, .*so the seal judges them all/);
   for (const k of ['J-bank-13#1', 'J-bank-13#2', 'J-bank-13#3']) assert.match(text, new RegExp(`${k}: passed in run 1`));
-  // Planted: what the old seal stopped for a missing line, with a step failing, still fails, and prints the line that
-  // would leave it.
   const red = await touchedPull({ title: 'test(journeys): J-bank-13 waits for the card list', states: RED2 });
   assert.equal(red.ok, false, 'a derived step failing on the head fails the seal, as a named one does');
   assert.match(red.lines.join('\n'), /J-bank-13#2: failed in run 1/);
@@ -1093,7 +1057,6 @@ test('titleBeforePush: a title naming none of the steps is no longer refused (th
     { ok: true, need: ['J-bank-13 #1 #2 #3'] },
     'no pull request yet',
   );
-  // The titles #8469 and #8478 first had, refused before 21 Nov 2026: the seal now judges their steps on the head.
   assert.deepEqual(titleBeforePush({ title: 'fix(svc-ws): TEST limits (#8311)', touched: t('J-dev-01') }), {
     ok: true,
     need: ['J-dev-01 #1 #2 #3'],
@@ -1108,9 +1071,6 @@ test('titleBeforePush: a title naming none of the steps is no longer refused (th
   assert.match(none.lines.join('\n'), /the seal fails closed/);
 });
 
-// ---- A journey split across files: a companion file of unnumbered checks beside the file holding its steps ----
-
-// A journey test file's text from its titles, written so no `test(` call is typed into this file.
 const pwText = (...titles) => `const J = 'J-x-04';\n${titles.map((t) => `${'test'}(\`${t}\`, async () => {});`).join('\n')}\n`;
 const X04 = 'apps/customer/tests/real-app/J-x-04.pw.mjs';
 const X04_VENUE = 'apps/customer/tests/real-app/J-x-04-venue.pw.mjs';
@@ -1139,9 +1099,7 @@ test('#10825: retitling the last numbered steps out of a companion file judges t
   });
   const custodial = touched.filter((t) => t.file === X04);
   assert.deepEqual(custodial, [{ file: X04, journey: 'J-x-04', steps: ['J-x-04#1', 'J-x-04#2'], from: 'base' }]);
-  // #10825's own title names them: they are judged as title steps, on the head, where the venue file holds them.
   assert.equal(judgeTouched({ title: 'tests: J-x-04 #1 #2 #3 #4 #5 #7 retitle custodial checks', body: '', touched }).ok, true);
-  // A title naming none: the base's steps are derived and judged on the head, never dropped.
   const v = judgeTouched({ title: 'tests: retitle custodial checks', body: '', touched: custodial });
   assert.equal(v.ok, true);
   assert.deepEqual(v.derived, ['J-x-04#1', 'J-x-04#2']);
@@ -1150,7 +1108,6 @@ test('#10825: retitling the last numbered steps out of a companion file judges t
     /J-x-04\.pw\.mjs retitles out the last of its steps, J-x-04 #1, J-x-04 #2, .*judges them all on this head/,
   );
   assert.deepEqual(titleBeforePush({ title: null, touched: custodial }), { ok: true, need: ['J-x-04 #1 #2'] });
-  // The whole seal: both steps pass on the head (from the venue file), so it passes with no body line.
   const files = [X04, X04_VENUE];
   const text = { [X04]: CUSTODIAL_HEAD, [X04_VENUE]: VENUE };
   const baseText = { [X04]: CUSTODIAL_BASE, [X04_VENUE]: VENUE };
@@ -1158,7 +1115,6 @@ test('#10825: retitling the last numbered steps out of a companion file judges t
   const green = await touchedPull({ title: 'tests: retitle custodial checks', files, text, baseText, states: X04_STATES, ran });
   assert.equal(green.ok, true, green.lines.join('\n'));
   assert.match(green.lines.join('\n'), /J-x-04#1: passed in run 1/);
-  // Planted: #1 failing on the head and named nowhere still fails the seal, and the line that would leave it is printed.
   const red = { ...X04_STATES, 'J-x-04#1': 'failed' };
   const bad = await touchedPull({ title: 'tests: retitle custodial checks', files: [X04], text, baseText, states: red, ran });
   assert.equal(bad.ok, false, 'a step retitled out of the file is still judged on the head');
@@ -1181,10 +1137,8 @@ test('a companion file with no numbered step at the head or the base passes when
     /J-x-04's steps live in .*J-x-04-venue\.pw\.mjs, so it changes none, and its run on this head must still be clean/,
   );
   assert.deepEqual(titleBeforePush({ title: 'x', touched }), { ok: true, need: [] });
-  // A new companion file (no base) is the same.
   const fresh = await touchedSteps({ paths: [X04], head: HEAD, base: OLD, text: xText({ [HEAD]: at[HEAD] }), journeyFiles: xFiles });
   assert.equal(judgeTouched({ title: 'x', body: '', touched: fresh }).ok, true);
-  // #11174: a companion file removed (renamed to a part file) with no numbered step at the base is the same.
   const removed = await touchedSteps({
     paths: [X04],
     head: HEAD,
@@ -1194,7 +1148,6 @@ test('a companion file with no numbered step at the head or the base passes when
   });
   assert.deepEqual(removed, [{ file: X04, journey: 'J-x-04', steps: [], siblings: [X04_VENUE] }]);
   assert.equal(judgeTouched({ title: 'x', body: '', touched: removed }).ok, true);
-  // Planted: removed, and no file of its journey at the head holds a step: it still fails closed.
   const orphan = await touchedSteps({
     paths: [X04],
     head: HEAD,
@@ -1229,7 +1182,6 @@ test('planted: a file with no numbered step anywhere still fails closed when no 
     );
   }
   assert.equal(titleBeforePush({ title: 'x', touched }).ok, false);
-  // Without a way to list the journey's files, nothing is a sibling: it fails closed as before.
   const blind = await touchedSteps({
     paths: [X04],
     head: HEAD,
@@ -1237,7 +1189,6 @@ test('planted: a file with no numbered step anywhere still fails closed when no 
     text: xText({ [HEAD]: { [X04]: CUSTODIAL_HEAD, [X04_VENUE]: VENUE } }),
   });
   assert.equal(judgeTouched({ title: 'x', body: '', touched: blind }).ok, false);
-  // Through the whole seal, whose io here lists no journey files: the companion file alone fails closed.
   const sealed = await touchedPull({
     title: 'tests: J-x-04 custodial check',
     files: [X04],
@@ -1309,17 +1260,11 @@ test('the recheck takes a pull request whose body lost its exemption line (OLD_B
   );
 });
 
-// 7 Nov 2026, #7398: a job re-run is a new attempt of its CI run, and it joins ci.yml's concurrency group
-// (CI-refs/pull/<n>/merge, cancel-in-progress off main), so it cancels whatever CI run of that pull request is in flight.
-// The re-check acts only when the run's head is the pull request's current head and no CI run on that head is going;
-// each skip has its own test, and each test fails on its own planted fault.
 const STALE_OLD = 'b'.repeat(40);
 const STALE_NEW = 'c'.repeat(40);
 const recheckSeal = (over) => ({ id: 9, name: SEAL, status: 'completed', conclusion: 'failure', steps: OLD_CI_STEPS, ...over });
 const ciRun = (id, over) => ({ id, event: 'pull_request', status: 'completed', head_sha: STALE_OLD, ...over });
 const pr7398 = (over) => ({ number: 7398, state: 'open', head: { sha: STALE_OLD, ref: 'b1' }, ...over });
-// `runs(i)` and `jobs(i)` answer the i-th read of the head's runs; `blocker(i)` is read with the same counter, so a
-// stand-in can answer differently before and after the wait.
 const recheckWith = async ({ runs, jobs, blocker }) => {
   const posts = [];
   let n = 0;
@@ -1345,7 +1290,6 @@ const movedHead = () =>
   });
 
 test('skip 1, stale head: a run whose head is not the pull request current head is never re-run', async () => {
-  // The head moved and every CI run on the old head has finished, so nothing else would stop the re-run.
   const r = await recheckWith({ runs: () => [ciRun(77)], jobs: () => [recheckSeal()], blocker: movedHead });
   assert.deepEqual(r.posts, [], 'a stale head is never re-run');
   assert.match(r.out, /^not re-run: #7398's head moved to cccccccccc/);
@@ -1353,7 +1297,6 @@ test('skip 1, stale head: a run whose head is not the pull request current head 
 });
 
 test('the late read: a head that moves during the wait is read just before the re-run, not before the wait', async () => {
-  // Clear when the re-check starts (reads 0 and 1, the run still going), moved once the run has been waited out.
   const r = await recheckWith({
     runs: (i) => [ciRun(77, i < 2 ? { status: 'in_progress' } : { conclusion: 'cancelled' })],
     jobs: (i) => [recheckSeal(i < 3 ? { status: 'in_progress' } : { conclusion: 'cancelled' })],
@@ -1364,7 +1307,6 @@ test('the late read: a head that moves during the wait is read just before the r
 });
 
 test("skip 2, CI in progress: the head's newest ci.yml run queued or in progress is never re-run", async () => {
-  // In progress for as long as the re-check looks, the seal running: nothing is posted, ever, and it goes red.
   let r = await recheckWith({
     runs: () => [ciRun(77, { status: 'in_progress' })],
     jobs: () => [recheckSeal({ status: 'in_progress' })],
@@ -1372,29 +1314,23 @@ test("skip 2, CI in progress: the head's newest ci.yml run queued or in progress
   });
   assert.deepEqual(r.posts, [], 'a seal in a run still in progress is never re-run');
   assert.match(r.out, /^threw: /);
-  // In progress with its seal already finished (the run's last seconds): nothing is posted.
   r = await recheckWith({ runs: () => [ciRun(77, { status: 'in_progress' })], jobs: () => [recheckSeal()], blocker: headFree });
   assert.deepEqual(r.posts, [], 'a run still finishing is never re-run');
-  // Queued, no seal job yet: its own seal reads the change, so the re-check exits 0 with no call.
   r = await recheckWith({ runs: () => [ciRun(77, { status: 'queued' })], jobs: () => [], blocker: headFree });
   assert.deepEqual(r.posts, [], 'a queued run is never re-run');
   assert.match(r.out, /has not started/);
 });
 
 test('skip 2, CI in progress: another CI run on the same head in flight is waited out, then re-run; never skipped green', async () => {
-  // Same head, the newest run with a seal finished, but another run on this head is queued (a reopen, a re-run by
-  // hand): a re-run attempt would join the group and cancel it, so the re-check waits; at the bound it goes red.
   const going = () => rerunBlocker({ sha: STALE_OLD, pulls: [pr7398()], headRuns: [ciRun(79, { status: 'queued' }), ciRun(77)] });
   let r = await recheckWith({ runs: () => [ciRun(77)], jobs: () => [recheckSeal()], blocker: going });
   assert.deepEqual(r.posts, [], 'a run in flight on this head is never cancelled by a re-run');
   assert.match(r.out, /^threw: CI run 79 \(queued\) on this head is still going.* after 4 min/);
-  // Once it finishes, exactly one re-run.
   r = await recheckWith({ runs: () => [ciRun(77)], jobs: () => [recheckSeal()], blocker: (i) => (i < 4 ? going() : headFree()) });
   assert.deepEqual(r.posts, ['/repos/o/r/actions/jobs/9/rerun']);
 });
 
 test("the round 1 cases: a run on another commit of the branch, or a fork's same-named branch, causes no skip", async () => {
-  // An older head's run with a new attempt in flight: cancelling it cancels no check this head is judged by.
   const olderCommit = () =>
     rerunBlocker({
       sha: STALE_OLD,
@@ -1403,7 +1339,6 @@ test("the round 1 cases: a run on another commit of the branch, or a fork's same
     });
   let r = await recheckWith({ runs: () => [ciRun(77)], jobs: () => [recheckSeal()], blocker: olderCommit });
   assert.deepEqual(r.posts, ['/repos/o/r/actions/jobs/9/rerun'], 'a run on another commit of the branch: re-run');
-  // A fork pull request whose branch has the same name: its runs are on its own SHA.
   const fork = () =>
     rerunBlocker({
       sha: STALE_OLD,
@@ -1422,9 +1357,6 @@ test('a completed newest run on the current head, nothing else going: exactly on
 });
 
 test('fullVerdict: two journey files sharing one step id, both run, make a full run; one of them gone is short of it', () => {
-  // J-wallet-04 #7 is in J-wallet-04.pw.mjs ("the bank's half") and J-wallet-04-security-lock.pw.mjs ("identity's half").
-  // The step-to-file map keeps one file a step, so the seal read a clean full run as short of the other (#7492's seal,
-  // run 42419894849 attempt 2). The files each run ran decide it.
   const spec = (title, status, file) => ({ title, file, tests: [{ status }] });
   const rep = (...specs) => readReport({ suites: [{ specs }] });
   const both = () => [
@@ -1454,9 +1386,6 @@ test('fullVerdict: two journey files sharing one step id, both run, make a full 
 });
 
 test("fullVerdict: a file main has since deleted is not missing; one main still has is, whatever the pull request's head holds (#8505)", () => {
-  // #8485 deleted J-home-ia-06-blocked.pw.mjs on main, but the baseline's named run (1719) ran it, so every full run
-  // after it read as short of that file and the seal held every pull request that needs one (#8494, 9c9b8091, run
-  // 43712693473). Which files must have run comes from the default branch's own checkout (`onMain`), never the head.
   const spec = (title, file) => ({ title, file, tests: [{ status: 'expected' }] });
   const rep = (...specs) => readReport({ suites: [{ specs }] });
   const a = spec('J-a-01 #1', 'J-a-01.pw.mjs');
@@ -1468,13 +1397,9 @@ test("fullVerdict: a file main has since deleted is not missing; one main still 
   const v = (report, onMain) =>
     fullVerdict({ repo: REPO, report, run: run(1, { head_branch: 'main', event: 'push' }), inputs: { ...base, onMain }, read });
   const mainNow = new Set(['J-a-01.pw.mjs', 'J-b-01.pw.mjs']);
-  // Known good: main deleted the file, and the run holds every file main still has.
   assert.deepEqual(v(rep(a, b), mainNow).missing, [], 'a file main deleted is not held against the run');
-  // Planted fault: the run left out a file main still has.
   assert.deepEqual(v(rep(a), mainNow).missing, ['J-b-01.pw.mjs'], 'a file main still has, left out, is missing');
-  // The trap: a pull request that deletes or skips a file itself. Main still has it, so the run is short of it.
   assert.deepEqual(v(rep(a, b), new Set([...mainNow, 'J-c-01-blocked.pw.mjs'])).missing, ['J-c-01-blocked.pw.mjs']);
-  // No list of main's files: nothing is let off (fails closed, as before #8505).
   assert.deepEqual(v(rep(a, b), undefined).missing, ['J-c-01-blocked.pw.mjs']);
   assert.deepEqual(v(rep(a, b), null).missing, ['J-c-01-blocked.pw.mjs']);
 });
@@ -1490,8 +1415,6 @@ test("journeyFilesAt: the journey files of a checkout's real-app folder, or null
   assert.equal(journeyFilesAt('/nonexistent-checkout-8505'), null);
 });
 
-// ---- C1: reds inherited from main stop only their area (owner decision 180) ----
-
 const MAIN_SHA = 'c'.repeat(40);
 const PASS_SHA = 'd'.repeat(40);
 const mainRun = (id, over = {}) => run(id, { head_sha: MAIN_SHA, head_branch: 'main', event: 'push', ...over });
@@ -1504,174 +1427,85 @@ const mainRef = (over = {}) => ({
 });
 const redW = [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: false }];
 const area = (journeys = [], paths = []) => ({ journeys: new Set(journeys), paths: new Set(paths) });
-const range =
-  (files = ['services/svc-wallet/src/send.ts'], commits = 3) =>
-  async () => ({ files, commits, short: false });
 
-test('C1 planted: a red main already had, outside the pull request area, stops no one; inside it, it stops', async () => {
-  const out = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-support/src/chat.ts']),
-    rangeOf: range(),
-  });
-  assert.deepEqual(out.blocking, [], 'outside its journey and its break range: passed over');
+test('project-state decision PR #4578 planted: a red main already had stops no pull request, inside its old area too; a new red does', async () => {
+  const out = await splitInherited({ red: redW, main: mainRef() });
+  assert.deepEqual(out.blocking, [], 'red on main too: passed over');
   assert.match(
     out.passed[0].why,
-    /main's run 50 on cccccccccc has it red too; its area is J-wallet-05 and what 3 commit\(s\) in dddddddddd\.\.cccccccccc changed \(services\/svc-wallet\)/,
+    /^main's run 50 on cccccccccc has it red too; it is main's, which this pull request adds no new red to \(project-state decision PR #4578\)$/,
   );
-  const byJourney = await splitInherited({ upTo: MAIN_SHA, red: redW, main: mainRef(), touches: area(['J-wallet-05']), rangeOf: range() });
-  assert.equal(byJourney.blocking.length, 1, 'a pull request touching its journey is stopped');
-  assert.match(byJourney.blocking[0].why, /inherited from main's run 50 .*touches J-wallet-05/);
-  const byCode = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-wallet/src/send.ts']),
-    rangeOf: range(),
-  });
-  assert.equal(byCode.blocking.length, 1, 'a pull request changing a file its break range changed is stopped');
-  assert.match(
-    byCode.blocking[0].why,
-    /changes services\/svc-wallet\/src\/send\.ts \(services\/svc-wallet\), which a commit in dddddddddd\.\.cccccccccc/,
-  );
-  const samePackage = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-wallet/src/other.ts']),
-    rangeOf: range(),
-  });
-  assert.equal(samePackage.blocking.length, 1, 'another file of a package its break range changed is in its area (AGENTS.md floor 5)');
-  const root = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['pnpm-lock.yaml']),
-    rangeOf: range(['pnpm-lock.yaml']),
-  });
-  assert.equal(root.blocking.length, 1, 'a root file is its own area');
+  const mine = { step: 'J-bank-13#1', why: 'failing, not in the baseline', money: false };
+  for (const [name, touches] of [
+    ['its journey', area(['J-wallet-05'])],
+    ['a file its break range changed', area([], ['services/svc-wallet/src/send.ts'])],
+    ['another file of that package', area([], ['services/svc-wallet/src/other.ts'])],
+    ['a root file', area([], ['pnpm-lock.yaml'])],
+  ]) {
+    const inherited = await splitInherited({ red: redW, main: mainRef(), touches });
+    assert.deepEqual(inherited.blocking, [], `${name}: main's red is passed over`);
+    assert.equal(inherited.passed.length, 1);
+    const fresh = await splitInherited({ red: [...redW, mine], main: mainRef(), touches });
+    assert.deepEqual(
+      fresh.blocking.map((x) => x.step),
+      ['J-bank-13#1'],
+      `${name}: a red new on the head still stops it`,
+    );
+  }
 });
 
 test('C1 planted: a red new on the head always stops it, whatever main has', async () => {
   const mine = [{ step: 'J-bank-13#1', why: 'failing, not in the baseline' }, ...redW];
-  const out = await splitInherited({ upTo: MAIN_SHA, red: mine, main: mainRef(), touches: area(), rangeOf: range() });
+  const out = await splitInherited({ red: mine, main: mainRef() });
   assert.deepEqual(
     out.blocking.map((x) => x.step),
     ['J-bank-13#1'],
     'green on main, red here: this head broke it',
   );
-  const input = await splitInherited({
-    upTo: MAIN_SHA,
-    red: [{ step: '(input)', why: 'x' }],
-    main: mainRef(),
-    touches: area(),
-    rangeOf: range(),
-  });
+  const input = await splitInherited({ red: [{ step: '(input)', why: 'x' }], main: mainRef() });
   assert.equal(input.blocking.length, 1, 'an unreadable input is never inherited');
 });
 
 test("project-state #3754 planted: no main run in the head's history, main's newest finished full run stands in", async () => {
   const latest = mainRef({ run: mainRun(60, { head_sha: 'e'.repeat(40) }) });
-  const out = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, latest, touches: area(), rangeOf: range() });
-  assert.deepEqual(out.blocking, [], 'a red main already has, outside the area, no longer holds the pull request');
+  const out = await splitInherited({ red: redW, main: null, latest });
+  assert.deepEqual(out.blocking, [], 'a red main already has no longer holds the pull request');
   assert.equal(out.passed.length, 1);
   assert.match(out.passed[0].why, /main's newest run 60 on eeeeeeeeee \(none is in this head's history\)/);
   const mine = [{ step: 'J-bank-13#1', why: 'failing, not in the baseline', money: false }];
-  const own = await splitInherited({ upTo: MAIN_SHA, red: [...redW, ...mine], main: null, latest, touches: area(), rangeOf: range() });
+  const own = await splitInherited({ red: [...redW, ...mine], main: null, latest });
   assert.deepEqual(
     own.blocking.map((x) => x.step),
     ['J-bank-13#1'],
     'a red main lacks still counts',
   );
   const shared = await splitInherited({
-    upTo: MAIN_SHA,
     red: redW,
     main: null,
     latest,
     touches: { ...area([], ['tooling/scripts/local-test-world.mjs']), shared: true },
-    rangeOf: range(),
   });
-  assert.equal(shared.blocking.length, 1, 'shared setup: every red counts');
-  const money = await splitInherited({
-    upTo: MAIN_SHA,
-    red: [{ ...redW[0], money: true }],
-    main: null,
-    latest,
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(money.blocking.length, 1, 'a money step is never passed over');
-  const inArea = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, latest, touches: area(['J-wallet-05']), rangeOf: range() });
-  assert.equal(inArea.blocking.length, 1, 'its own journey: it stops');
-  const inHistory = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ red: new Map() }),
-    latest,
-    touches: area(),
-    rangeOf: range(),
-  });
+  assert.deepEqual(shared.blocking, [], "shared setup: main's red is passed over");
+  const money = await splitInherited({ red: [{ ...redW[0], money: true }], main: null, latest });
+  assert.deepEqual(money.blocking, [], "a money step red on main's newest run too is passed over");
+  assert.match(money.passed[0].why, /, a money step; it is main's/);
+  const inArea = await splitInherited({ red: redW, main: null, latest, touches: area(['J-wallet-05']) });
+  assert.deepEqual(inArea.blocking, [], "its own journey: main's red is passed over");
+  const inHistory = await splitInherited({ red: redW, main: mainRef({ red: new Map() }), latest });
   assert.equal(inHistory.blocking.length, 1, "a run in the head's history wins over the newest one");
 });
 
-test('C1 planted: a red that cannot be bounded stops every pull request', async () => {
-  const none = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, touches: area(), rangeOf: range() });
+test('C1 planted: a red that cannot be read against main stops every pull request', async () => {
+  const none = await splitInherited({ red: redW, main: null });
   assert.equal(none.blocking.length, 1, 'no main run in the head history: every red counts');
-  const neither = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, latest: null, touches: area(), rangeOf: range() });
+  const neither = await splitInherited({ red: redW, main: null, latest: null });
   assert.equal(neither.blocking.length, 1, 'no finished full run on main at all: every red counts');
-  const latestBlind = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: null,
-    latest: mainRef({ problems: ['history unreadable'] }),
-    touches: area(),
-    rangeOf: range(),
-  });
+  assert.match(neither.notes[0], /every red counts/);
+  const latestBlind = await splitInherited({ red: redW, main: null, latest: mainRef({ problems: ['history unreadable'] }) });
   assert.equal(latestBlind.blocking.length, 1, "main's newest run with an unreadable input: every red counts");
-  const blind = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ problems: ['history unreadable'] }),
-    touches: area(),
-    rangeOf: range(),
-  });
+  const blind = await splitInherited({ red: redW, main: mainRef({ problems: ['history unreadable'] }) });
   assert.equal(blind.blocking.length, 1, 'main run with an unreadable input: every red counts');
-  const wide = await splitInherited({ upTo: MAIN_SHA, red: redW, main: mainRef(), touches: area(), rangeOf: range(['a'], RANGE_MAX + 1) });
-  assert.match(wide.blocking[0]?.why ?? '', new RegExp(`can't be bounded \\(${RANGE_MAX + 1} commits`));
-  const err = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area(),
-    rangeOf: async () => Promise.reject(new Error('HTTP 404')),
-  });
-  assert.match(err.blocking[0]?.why ?? '', /can't be bounded \(HTTP 404\)/);
-  const short = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area(),
-    rangeOf: async () => ({ files: ['a'], commits: 2, short: true }),
-  });
-  assert.equal(short.blocking.length, 1, 'a file list GitHub cut short');
-  const noSha = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': '' } }),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(noSha.blocking.length, 1, 'where it last passed is unreadable');
-  const never = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': null } }),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(never.blocking.length, 1, 'council G1: a step that never passed on main has no break range, so it is unbounded');
+  assert.match(blind.notes[0], /has unreadable inputs \(history unreadable\), so every red counts/);
 });
 
 test('C1: the main run compared with is the newest finished full one on main the head contains', async () => {
@@ -1705,7 +1539,7 @@ test('C1: the main run compared with is the newest finished full one on main the
   assert.deepEqual([...got.red.keys()], ['J-x-01#1']);
 });
 
-test('C1 sealPull planted: a product pull request on a red main seals outside the red area and not inside it', async () => {
+test("C1 sealPull planted: a product pull request on a red main passes over main's red, in its old area too, and stops on its own (project-state decision PR #4578)", async () => {
   const inheritedDirty = { ...dirty, lastPass: { 'J-wallet-05#3': PASS_SHA } };
   const io = ({
     files,
@@ -1734,30 +1568,26 @@ test('C1 sealPull planted: a product pull request on a red main seals outside th
     io: io({ files: ['services/svc-support/src/chat.ts'], mainVerdict: { ...clean, lastPass: {} } }),
   });
   assert.equal(own.ok, false, "planted: the same red with main green on it is this pull request's own");
-  const named = await sealPull({
-    repo: REPO,
-    number: 7,
-    sha: HEAD,
-    io: io({ files: ['services/svc-support/src/chat.ts'], title: 'svc-support: chat (J-wallet-05 #1)' }),
-  });
-  assert.equal(named.fullOk, false, 'a title naming a step of its journey is in its area');
-  const testFile = await sealPull({
-    repo: REPO,
-    number: 7,
-    sha: HEAD,
-    io: io({ files: ['services/svc-support/src/chat.ts', 'apps/customer/tests/real-app/J-wallet-05.pw.mjs'], title: 'x (J-wallet-05 #3)' }),
-  });
-  assert.equal(testFile.fullOk, false, 'its journey test file is in its area');
-  const code = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['services/svc-wallet/src/fees.ts'] }) });
-  assert.equal(code.ok, false, 'a package its break range changed is in its area');
-  // A journey-test-only pull request run on the full suite: a red main had, in another journey, stops it no more.
+  const mainGreen = { ...clean, lastPass: {} };
+  for (const [name, o] of [
+    ['a title naming a step of its journey', { files: ['services/svc-support/src/chat.ts'], title: 'svc-support: chat (J-wallet-05 #1)' }],
+    [
+      'its journey test file',
+      { files: ['services/svc-support/src/chat.ts', 'apps/customer/tests/real-app/J-wallet-05.pw.mjs'], title: 'x (J-wallet-05 #3)' },
+    ],
+    ['a package its break range changed', { files: ['services/svc-wallet/src/fees.ts'] }],
+    ['a journey test file on the red journey', { files: ['apps/customer/tests/real-app/J-wallet-05.pw.mjs'], title: 'x (J-wallet-05 #3)' }],
+    ['shared setup', { files: ['tooling/scripts/local-test-world.mjs'] }],
+  ]) {
+    const inherited = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(o) });
+    assert.equal(inherited.fullOk, true, `${name}: main's red is passed over\n${inherited.lines.join('\n')}`);
+    assert.match(inherited.lines.join('\n'), /J-wallet-05#3 is red on this head and inherited: .*project-state decision PR #4578/);
+    const fresh = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ ...o, mainVerdict: mainGreen }) });
+    assert.equal(fresh.fullOk, false, `${name}: the same red with main green on it is this pull request's own`);
+  }
   const testOnly = (title, file) =>
     sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: [`apps/customer/tests/real-app/${file}`], title }) });
   assert.equal((await testOnly('x (J-bank-13 #1)', 'J-bank-13.pw.mjs')).fullOk, true, 'test-only, red elsewhere inherited: passes');
-  assert.equal((await testOnly('x (J-wallet-05 #3)', 'J-wallet-05.pw.mjs')).fullOk, false, 'test-only on the red journey: stopped');
-  const shared = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['tooling/scripts/local-test-world.mjs'] }) });
-  assert.equal(shared.ok, false, 'review R1: shared setup reaches every journey, so nothing inherited is passed over');
-  assert.match(shared.lines.join('\n'), /shared setup, which reaches every journey, so every red counts/);
   const money = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['services/svc-support/src/chat.ts'] }) });
   assert.equal(money.ok, true, 'OWNER 297: a pull request that touches money code is sealed like any other');
 
@@ -1767,7 +1597,6 @@ test('C1 sealPull planted: a product pull request on a red main seals outside th
     sha: HEAD,
     io: { ...io({ files: ['services/svc-support/src/chat.ts'] }), contains: async () => false },
   });
-  // project-state #3754: main's newest finished full run stands in for one in the head's history.
   assert.equal(notInHistory.ok, true, notInHistory.lines.join('\n'));
   assert.match(notInHistory.lines.join('\n'), /main's newest run 50 .*none is in this head's history/);
   const notInHistoryOwn = await sealPull({
@@ -1819,65 +1648,19 @@ test('C1: fullVerdict says where each red step last passed on main', () => {
   assert.deepEqual(v.lastPass, { 'J-a-01#1': PASS_SHA, 'J-a-01#2': MAIN_SHA, 'J-a-01#3': null });
 });
 
-test('C1 review round 0: a flake on one commit, a reason main lacks, a re-run of an older main run, and areas', async () => {
-  const flake = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': MAIN_SHA } }),
-    touches: area([], ['services/svc-wallet/src/send.ts']),
-    rangeOf: async () => assert.fail('no compare for an empty range'),
-  });
-  assert.equal(flake.blocking.length, 0, 'last passed on the commit it now fails on: no commit broke it, its journey is its area');
+test('C1 review round 0: a flake on one commit, a reason main lacks, and a re-run of an older main run', async () => {
+  const flake = await splitInherited({ red: redW, main: mainRef({ lastPass: { 'J-wallet-05#3': MAIN_SHA } }) });
+  assert.equal(flake.blocking.length, 0, 'last passed on the commit it now fails on: red on main too, passed over');
   const other = await splitInherited({
-    upTo: MAIN_SHA,
     red: [{ step: 'J-wallet-05#3', why: 'the baseline says money false, the money rule at this commit says true' }],
     main: mainRef(),
-    touches: area(),
-    rangeOf: range(),
   });
   assert.equal(other.blocking.length, 1, 'red for a reason main does not have: not inherited');
   const numbers = await splitInherited({
-    upTo: MAIN_SHA,
     red: [{ step: 'J-wallet-05#3', why: 'called unbuilt, but passed on main in run 1990', money: false }],
     main: mainRef({ red: new Map([['J-wallet-05#3', 'called unbuilt, but passed on main in run 1981']]) }),
-    touches: area(),
-    rangeOf: range(),
   });
   assert.equal(numbers.blocking.length, 0, 'the same reason read from two runs differs only in run numbers');
-  const noTip = await splitInherited({ upTo: null, red: redW, main: mainRef(), touches: area(), rangeOf: range() });
-  assert.equal(noTip.blocking.length, 1, 'the newest main commit the head holds unreadable: unbounded');
-  const fixTried = await splitInherited({
-    upTo: 'e'.repeat(40),
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-fees/src/a.ts']),
-    rangeOf: async (from, to) => ({ files: to === 'e'.repeat(40) ? ['services/svc-fees/src/b.ts'] : [], commits: 4, short: false }),
-  });
-  assert.equal(fixTried.blocking.length, 1, 'the range runs to the newest main commit the head holds, past the reference run');
-  // Every path counts by its package, and a journey test file by its journey too (CI review on e288d257).
-  assert.deepEqual(areasOf('apps/customer/tests/real-app/J-bank-13.pw.mjs'), ['apps/customer', 'journey J-bank-13']);
-  assert.deepEqual(areasOf('apps/customer/src/features/more/Support.tsx'), ['apps/customer']);
-  assert.deepEqual(areasOf('services/svc-bank/src/a.test.ts'), ['services/svc-bank']);
-  assert.deepEqual(areasOf('pnpm-lock.yaml'), ['pnpm-lock.yaml']);
-  for (const rangeFile of ['apps/customer/tests/real-app/J-bank-13.pw.mjs', 'apps/customer/src/x.test.ts']) {
-    const out = await splitInherited({
-      upTo: MAIN_SHA,
-      red: redW,
-      main: mainRef(),
-      touches: area([], ['apps/customer/src/features/more/Support.tsx']),
-      rangeOf: range([rangeFile]),
-    });
-    assert.equal(out.blocking.length, 1, `planted: ${rangeFile} in the break range puts apps/customer in the area`);
-  }
-  const elsewhere = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-support/src/chat.ts']),
-    rangeOf: range(['apps/customer/tests/real-app/J-bank-13.pw.mjs', 'tooling/ci/why-red.mjs']),
-  });
-  assert.equal(elsewhere.blocking.length, 0, 'a pull request in none of the range packages still passes over the inherited red');
-  // A re-run attempt of an older main run started last is still older than a later run.
   const reps = { 60: { ok: 1 }, 61: { ok: 1 } };
   const ref = await mainReference({
     repo: REPO,
@@ -1892,116 +1675,82 @@ test('C1 review round 0: a flake on one commit, a reason main lacks, a re-run of
   assert.equal(ref.run.id, 61, 'by creation, not by the newest attempt start');
 });
 
-test('C1: a path a pull request names is printed with its control characters shown as ?, never written', async () => {
-  const evil = 'services/svc-wallet/x\n::error::forged.ts';
-  const out = await splitInherited({ upTo: MAIN_SHA, red: redW, main: mainRef(), touches: area([], [evil]), rangeOf: range() });
-  assert.equal(out.blocking.length, 1);
-  assert.doesNotMatch(out.blocking[0].why, /\n/);
+test('project-state decision PR #4578 planted, the 7 Dec replay: a red main already has holds no pull request, money steps included; a new red still does', async () => {
+  const why = 'failing, not in the baseline';
+  const onMain = ['J-agents-21#3', 'J-derivatives-07#1', 'J-derivatives-07#6', 'J-derivatives-27#7'];
+  const main = mainRef({ red: new Map(onMain.map((step) => [step, why])), lastPass: {} });
+  const repair = [{ step: 'J-derivatives-07#6', why, money: true }];
+  const passes = await splitInherited({ red: repair, main });
+  assert.deepEqual(passes.blocking, [], JSON.stringify(passes));
+  assert.deepEqual(
+    passes.passed.map((x) => x.step),
+    ['J-derivatives-07#6'],
+  );
+  assert.match(passes.passed[0].why, /, a money step; .*\(project-state decision PR #4578\)/);
+  const fresh = await splitInherited({ red: [...repair, { step: 'J-wallet-05#3', why, money: true }], main });
+  assert.deepEqual(
+    fresh.blocking.map((x) => x.step),
+    ['J-wallet-05#3'],
+  );
+  assert.deepEqual(
+    fresh.passed.map((x) => x.step),
+    ['J-derivatives-07#6'],
+  );
+  const other = await splitInherited({ red: [{ step: 'J-derivatives-07#6', why: 'passed on its retry', money: true }], main });
+  assert.equal(other.blocking.length, 1, 'red for a reason main does not have: not inherited');
+  const unmarked = await splitInherited({ red: [{ step: 'J-derivatives-07#6', why }], main });
+  assert.deepEqual(unmarked.blocking, []);
+  assert.match(unmarked.passed[0].why, /, a money step;/);
+  const blind = await splitInherited({ red: repair, main: { ...main, problems: ['baseline unreadable'] } });
+  assert.deepEqual(
+    blind.blocking.map((x) => x.step),
+    ['J-derivatives-07#6'],
+  );
+  assert.deepEqual(blind.passed, []);
+  const none = await splitInherited({ red: repair, main: null, latest: null });
+  assert.equal(none.blocking.length, 1, 'no main reference: every red counts');
 });
 
-test("C1 review round 1: the break range also runs to main's reference run when the base read is older (R4)", async () => {
-  const OLDER = 'f'.repeat(40);
-  const out = await splitInherited({
-    upTo: OLDER,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-wallet/src/fees.ts']),
-    rangeOf: async (from, to) => ({ files: to === MAIN_SHA ? ['services/svc-wallet/src/send.ts'] : [], commits: 2, short: false }),
-  });
-  assert.equal(out.blocking.length, 1, 'the commits up to the reference run count even when the newest main commit read is older');
-  const err = await splitInherited({
-    upTo: OLDER,
-    red: redW,
-    main: mainRef(),
-    touches: area(),
-    rangeOf: async (from, to) => (to === OLDER ? Promise.reject(new Error('behind')) : { files: [], commits: 1, short: false }),
-  });
-  assert.equal(err.blocking.length, 1, 'either end unreadable: unbounded');
-});
-
-test("C1 council G2: the break range is every commit's own paths, so a package one commit broke and a later one restored counts", async () => {
-  const A = '1'.repeat(40);
-  const B = '2'.repeat(40);
-  const calls = [];
-  const get = async (p) => {
-    calls.push(p);
-    if (p.includes('/compare/'))
-      return { status: 'ahead', total_commits: 2, commits: [{ sha: A }, { sha: B }], files: [{ filename: 'services/svc-a/x.ts' }] };
-    if (p.endsWith(A))
-      return {
-        files: [{ filename: 'services/svc-a/x.ts' }, { filename: 'services/svc-b/y.ts', previous_filename: 'services/svc-c/y.ts' }],
-      };
-    if (p.endsWith(B)) return { files: [{ filename: 'services/svc-b/y.ts' }] };
-    throw new Error(p);
-  };
-  const r = await rangeFromCommits(get, REPO, PASS_SHA, MAIN_SHA);
-  assert.deepEqual(r.files.sort(), ['services/svc-a/x.ts', 'services/svc-b/y.ts', 'services/svc-c/y.ts']);
-  assert.equal(r.commits, 2);
-  assert.equal(r.short, false);
-  const out = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-b/z.ts']),
-    rangeOf: async () => r,
-  });
-  assert.equal(out.blocking.length, 1, 'svc-b, restored by the net diff, is still in the area');
-  const wide = await rangeFromCommits(
-    async () => ({ status: 'ahead', total_commits: RANGE_MAX + 1, commits: [] }),
-    REPO,
-    PASS_SHA,
-    MAIN_SHA,
+test('project-state decision PR #4578 planted, the 7 Dec replay at full size: main run 21298 red on 28 steps holds none of the three repairs or the seal fix', async () => {
+  const why = 'failing, not in the baseline';
+  const span = (j, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${j}#${a + i}`);
+  const agents = span('J-agents-21', 3, 19);
+  const d07 = span('J-derivatives-07', 1, 7);
+  const d27 = span('J-derivatives-27', 7, 10);
+  const all = [...agents, ...d07, ...d27];
+  assert.equal(all.length, 28);
+  const main = mainRef({ red: new Map(all.map((step) => [step, why])), lastPass: {} });
+  const red = (steps) => steps.map((step) => ({ step, why, money: step !== 'J-derivatives-27#10' }));
+  const seal = await splitInherited({ red: red(all), main });
+  assert.deepEqual(seal.blocking, []);
+  assert.equal(seal.passed.length, 28);
+  assert.match(seal.notes[0], /^reds inherited from main are read against main's run /);
+  const agentsFix = await splitInherited({ red: red([...d07, ...d27]), main });
+  assert.deepEqual(agentsFix.blocking, []);
+  assert.equal(agentsFix.passed.length, 11);
+  const d07Fix = await splitInherited({ red: red([...agents, ...d27]), main });
+  assert.deepEqual(d07Fix.blocking, []);
+  assert.equal(d07Fix.passed.length, 21);
+  const d27Fix = await splitInherited({ red: red([...agents, ...d07]), main });
+  assert.deepEqual(d27Fix.blocking, []);
+  assert.equal(d27Fix.passed.length, 24);
+  const reasons = new Map(seal.passed.map((x) => [x.step, x.why]));
+  assert.match(reasons.get('J-agents-21#3'), /, a money step; /);
+  assert.match(reasons.get('J-derivatives-07#7'), /, a money step; /);
+  assert.doesNotMatch(reasons.get('J-derivatives-27#10'), /a money step/);
+  assert.match(
+    reasons.get('J-derivatives-27#10'),
+    /it is main's, which this pull request adds no new red to \(project-state decision PR #4578\)/,
   );
-  assert.equal(wide.short, true, 'too wide: no reads, and marked');
-  const cut = await rangeFromCommits(async () => ({ status: 'ahead', total_commits: 3, commits: [{ sha: A }] }), REPO, PASS_SHA, MAIN_SHA);
-  assert.equal(cut.short, true, 'a commit list shorter than the count is short');
-  assert.deepEqual(await rangeFromCommits(async () => ({ status: 'identical' }), REPO, MAIN_SHA, MAIN_SHA), {
-    files: [],
-    commits: 0,
-    short: false,
-  });
-  await assert.rejects(
-    rangeFromCommits(async () => ({ status: 'behind', total_commits: 0 }), REPO, MAIN_SHA, PASS_SHA),
-    /behind/,
+  const newest = await splitInherited({ red: red(d27), main: null, latest: main });
+  assert.deepEqual(newest.blocking, []);
+  assert.match(newest.passed[0].why, /\(none is in this head's history\)/);
+  const broke = await splitInherited({ red: [...red(all), { step: 'J-wallet-24#2', why, money: true }], main });
+  assert.deepEqual(
+    broke.blocking.map((x) => x.step),
+    ['J-wallet-24#2'],
   );
-  await assert.rejects(
-    rangeFromCommits(
-      async (p) => (p.includes('/compare/') ? { status: 'ahead', total_commits: 1, commits: [{ sha: A }] } : {}),
-      REPO,
-      PASS_SHA,
-      MAIN_SHA,
-    ),
-    /files: not a list/,
-  );
-});
-
-test('CI review: a money step red on main too is never passed over, outside every area and as a same-commit flake', async () => {
-  const moneyRed = [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: true }];
-  const outside = await splitInherited({
-    upTo: MAIN_SHA,
-    red: moneyRed,
-    main: mainRef(),
-    touches: area([], ['services/svc-support/src/chat.ts']),
-    rangeOf: range(),
-  });
-  assert.equal(outside.blocking.length, 1);
-  assert.match(outside.blocking[0].why, /money step, so it stops every pull request/);
-  const flake = await splitInherited({
-    upTo: MAIN_SHA,
-    red: moneyRed,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': MAIN_SHA } }),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(flake.blocking.length, 1, 'the same-commit flake case does not clear a money step');
-  const unmarked = await splitInherited({
-    upTo: MAIN_SHA,
-    red: [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline' }],
-    main: mainRef(),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(unmarked.blocking.length, 1, 'a red not marked non-money counts as money');
+  assert.equal(broke.passed.length, 28);
 });
 
 test('recheckTargets: after CI every open pull request on the head is re-sealed; after a journeys run only named ones (R3 C3 piece 2)', async () => {
@@ -2023,7 +1772,7 @@ test('recheckTargets: after CI every open pull request on the head is re-sealed;
     pr(3, 'other head', { head: { sha: 'd'.repeat(40) } }),
     pr(4, 'closed', { state: 'closed' }),
   ];
-  const filesOf = async () => ['services/svc-pay/src/a.test.ts']; // a change no journeys run judges (journey-touch none)
+  const filesOf = async () => ['services/svc-pay/src/a.test.ts'];
   const ci = await recheckTargets({ finished: 'CI', pulls, sha, repo: 'o/r', filesOf });
   assert.deepEqual(
     ci.map((p) => p.number),
@@ -2035,8 +1784,6 @@ test('recheckTargets: after CI every open pull request on the head is re-sealed;
     [2],
     'a journeys run re-seals only what names or touches journeys',
   );
-  // project-state#4480 (Sol on #14116): the Model check judges every change, so its end re-checks every armed one, as CI's
-  // does: a docs-only change its red held is started once it passes.
   assert.deepEqual(
     (await recheckTargets({ finished: 'Model check', pulls, sha, repo: 'o/r', filesOf })).map((p) => p.number),
     [1, 2],
@@ -2073,7 +1820,6 @@ test('recheckTargets: only pull requests with auto-merge armed are re-sealed; ar
     'after the CI review: every ready pull request on the head, armed or not (sealedOnReview), never a draft',
   );
   assert.deepEqual(await numbers('CI', [pr(5, 'J-x #1', null)]), [], 'disarmed again before the re-check read it: left alone');
-  // Planted: without the filter, an unarmed pull request named by its title would be re-sealed after a journeys run.
   const unfiltered = await recheckTargets({
     finished: 'Real-app journeys',
     pulls: pulls.map((p) => ({ ...p, auto_merge: on })),
@@ -2090,7 +1836,6 @@ test('recheckTargets: only pull requests with auto-merge armed are re-sealed; ar
 test('merge-seal.yml: arming runs the seal afresh, in a group of its own, so one armed after its inputs finished is sealed', () => {
   const text = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
   assert.match(text, /\n    types: \[opened, synchronize, reopened, edited, auto_merge_enabled\]\n/);
-  // Planted: in the pull request's group an arming could replace a waiting push's run and leave the new head with none.
   assert.match(
     text,
     /\(github\.event\.action != 'edited' && github\.event\.action != 'auto_merge_enabled'\) \|\| github\.event\.changes\.base/,
@@ -2132,9 +1877,6 @@ test("rerunSealJob reads merge-seal.yml's pull_request_target runs when asked, a
 });
 
 test('planted (#8225): an armed head whose newest seal run holds no `CI merge seal` gets it there, never on an older run', async () => {
-  // GitHub reads the required check from the newest run of merge-seal.yml on a head alone (probe intafaced#8246): #8225
-  // left its verdict on the push run (31) while an edit's or an arming's run (32) held only a skipped seal, whose check run
-  // is named by its expression's raw text, and every armed pull request then waited on a missing check.
   const waits = "${{ (github.run_attempt != '1' || needs.now.outputs.now == 'true') && 'CI merge seal' || 'CI merge seal waits' }}";
   const runs = [
     { id: 30, event: 'pull_request_target', status: 'completed' },
@@ -2161,15 +1903,11 @@ test('planted (#8225): an armed head whose newest seal run holds no `CI merge se
     });
     return { posted, msg };
   };
-  // Its seal skipped (it waited), or no seal job at all (cancelled before its jobs): run 32 is started whole, and its
-  // second attempt is the verdict. The older runs, red or green, are never re-run: GitHub doesn't read them.
   for (const newest of [[{ id: 320, name: waits, status: 'completed', conclusion: 'skipped' }], []]) {
     const r = await go(newest);
     assert.deepEqual(r.posted, ['runs/32/rerun'], r.msg);
   }
-  // With a verdict in the newest run, that one is re-run, and only it.
   assert.deepEqual((await go([{ id: 320, name: SEAL, status: 'completed', conclusion: 'success' }])).posted, ['jobs/320/rerun']);
-  // A newest run still deciding is waited for, never passed over.
   runs[2].status = 'in_progress';
   assert.equal(
     recheckStep(runs, new Map([['32', [{ id: 320, name: waits, status: 'completed', conclusion: 'skipped' }]]]), 'pull_request_target').act,
@@ -2177,11 +1915,7 @@ test('planted (#8225): an armed head whose newest seal run holds no `CI merge se
   );
 });
 
-/** Problems with merge-seal.yml's seal job skipping, or []: it may skip only a first attempt whose `now` job decided,
- *  without error, that the seal waits for its inputs; and its name must be that same expression, valued `CI merge
- *  seal`, so a skipped run never reports under the seal's name (probe intafaced#7679). */
 function sealJobSkipProblems(text) {
-  // The seal job alone, up to the next job (the App's `publish`).
   const job = (text.split('\n  seal:\n')[1] ?? '').split(/\n {2}[\w-]+:\n/)[0];
   const cond = "github.run_attempt != '1' || needs.now.result != 'success' || needs.now.outputs.now == 'true'";
   const ifs = [...job.matchAll(/\n {4}if: ([^\n]*)/g)].map((m) => m[1].trim());
@@ -2200,16 +1934,12 @@ function sealJobSkipProblems(text) {
 test('review 7552-R1: merge-seal.yml seals a pull request retargeted to main (edited, base change only)', () => {
   const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
   assert.match(text, /types: \[opened, synchronize, reopened, edited, auto_merge_enabled\]/);
-  // Review 7552-R6: a skipped job counts as passing a required check, so a skipped seal job is never named `CI merge seal`.
   assert.deepEqual(sealJobSkipProblems(text), []);
-  // Planted: a static name beside the `if:` would leave a skipped, passing `CI merge seal` on every waiting head.
   assert.match(
     sealJobSkipProblems(text.replace(/name: \$\{\{ \(github\.run_attempt[^\n]*\n/, 'name: CI merge seal\n')).join(),
     /static name/,
   );
-  // Planted: without `needs.now.result != 'success'`, a decision that errored would skip the seal instead of sealing now.
   assert.match(sealJobSkipProblems(text.replaceAll(" || needs.now.result != 'success'", '')).join(), /failed decision/);
-  // Planted: a `now` job on every attempt would let a re-run skip again, so the seal would never give its verdict.
   assert.match(sealJobSkipProblems(text.replace("    if: github.run_attempt == '1'\n", '')).join(), /first attempt only/);
   assert.match(text, /branches: \[main\]/);
   assert.doesNotMatch(text.replace('reopened, edited', 'reopened'), /reopened, edited/);
@@ -2232,8 +1962,6 @@ test('after CI finished, only the default branch seal is re-run; re-running ci.y
   );
 });
 
-// ---- One seal verdict per head per finished CI run (INTAFACED/project-state#1574, 9 Nov 2026) ----------------------
-
 test("#1574: ci.yml's seal is re-run only when it is red on a step only an older ci.yml runs on a pull request", async () => {
   const { ciSealReads, PR_READ_STEPS } = await import('./journey-seal.mjs');
   const step = (name, conclusion) => ({ name, conclusion });
@@ -2246,8 +1974,6 @@ test("#1574: ci.yml's seal is re-run only when it is red on a step only an older
   assert.equal(ciSealReads({ conclusion: 'failure', steps: [step('Require the CI review on this exact head', 'failure')] }), true);
   assert.equal(ciSealReads({ conclusion: 'failure', steps: OLD_CI_STEPS }), true);
 
-  // Through rerunSealJob: a ci.yml seal red on CI's own jobs, or green, posts nothing (a post would be a new CI attempt,
-  // whose end starts another re-check); one red on the old journey step is re-run once.
   const run = (id) => ({ id, event: 'pull_request', status: 'completed' });
   const sealOf = (over) => ({ id: 9, name: SEAL, status: 'completed', ...over });
   const go = async (jobs, runs = [run(77)]) => {
@@ -2269,7 +1995,6 @@ test("#1574: ci.yml's seal is re-run only when it is red on a step only an older
   assert.deepEqual(r.posts, [], 'a green ci.yml seal is left: merge-seal.yml decides the steps and the review');
   r = await go({ 77: [sealOf({ conclusion: 'failure', steps: OLD_CI_STEPS })] });
   assert.deepEqual(r.posts, ['/repos/o/r/actions/jobs/9/rerun']);
-  // The newest ci.yml run on the head decides: its seal, red on the old journey step, is re-run; the older one is not.
   r = await go(
     {
       78: [sealOf({ id: 10, conclusion: 'failure', steps: OLD_CI_STEPS })],
@@ -2278,7 +2003,6 @@ test("#1574: ci.yml's seal is re-run only when it is red on a step only an older
     [run(78), run(77)],
   );
   assert.deepEqual(r.posts, ['/repos/o/r/actions/jobs/10/rerun'], r.msg);
-  // Planted: merge-seal.yml's seal is re-run whatever it failed on (it reads the steps and the review).
   const posts = [];
   await rerunSealJob({
     repo: 'o/r',
@@ -2296,7 +2020,6 @@ test("#1574: ci.yml's seal is re-run only when it is red on a step only an older
   assert.deepEqual(posts, ['/repos/o/r/actions/jobs/50/rerun']);
 });
 
-/** Problems with an input workflow's `Start the seal` job (START_JOB), or []. */
 function startJobProblems(text, finished) {
   const out = [];
   const jobsAt = text.indexOf('\njobs:\n');
@@ -2307,7 +2030,6 @@ function startJobProblems(text, finished) {
   const needs = new Set((/\n    needs: \[([^\]]*)\]/.exec(`\n${job}`)?.[1] ?? '').split(',').map((x) => x.trim()));
   const missing = names.filter((n) => n !== 'seal-start' && !needs.has(n));
   if (missing.length) out.push(`does not need ${missing.join(', ')}, so the seal could read the run as going`);
-  // GitHub refuses a workflow whose job needs a job that does not exist, so the run never starts and nothing is proven.
   const unknown = [...needs].filter((n) => n && !names.includes(n));
   if (unknown.length) out.push(`needs ${unknown.join(', ')}, which is not a job here`);
   if (!/\n    if: \$\{\{ !cancelled\(\) && /.test(`\n${job}`)) out.push('runs for a cancelled run');
@@ -2338,14 +2060,12 @@ test('#1574: each seal input ends with Start the seal, after every other job, fr
   for (const [wf, f] of Object.entries(finished)) {
     const text = readFileSync(`.github/workflows/${wf}`, 'utf8');
     assert.deepEqual(startJobProblems(text, f), [], wf);
-    // Planted: a job left out of `needs`, the PR's own checkout, and a missing `!cancelled()` each fail.
     const needs = /\n {4}needs: \[([^\]]*)\]\n {4}if: \$\{\{ !cancelled\(\) && /.exec(text.split('\n  seal-start:\n')[1])[1];
     if (needs.includes(','))
       assert.match(
         startJobProblems(text.replace(`needs: [${needs}]`, `needs: [${needs.split(', ').slice(1).join(', ')}]`), f).join(),
         /does not need/,
       );
-    // Planted: a job that is not in the workflow (a removed planner) fails. model-check.yml has a real `plan` job.
     assert.match(
       startJobProblems(text.replace(`needs: [${needs}]`, `needs: [${needs}, removed-plan]`), f).join(),
       /needs removed-plan, which is not a job here/,
@@ -2362,9 +2082,7 @@ test('#1574: each seal input ends with Start the seal, after every other job, fr
       /cancelled/,
     );
   }
-  // Planted: the seal's name for the CI review must be the one recheckTargets reads.
   assert.match(startJobProblems(readFileSync('.github/workflows/ci-review.yml', 'utf8'), 'review').join(), /FINISHED is not/);
-  // The separate re-check is gone: a workflow_run workflow on the seal's inputs is a run of its own on every one.
   const looped = readdirSync('.github/workflows')
     .filter((f) => f.endsWith('.yml'))
     .filter((f) => {
@@ -2381,8 +2099,6 @@ test("#1574: on a pull request ci.yml's seal reads only CI's own jobs and the sw
   const ifOf = (name) => new RegExp(`- name: ${name}\\n\\s+if: ([^\\n]+)`).exec(seal)?.[1] ?? '';
   for (const name of PR_READ_STEPS_LIST) assert.ok(!seal.includes(`- name: ${name}\n`), `${name} is merge-seal.yml's alone`);
   assert.match(ifOf('The factory switch says run'), /github\.event_name == 'pull_request'/);
-  // merge-seal.yml, the default branch's copy, still runs both on every pull request, with no `if:` that skips them for one
-  // but a change to the judges alone that judge-repair.mjs passed.
   const ms = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
   assert.match(
     ms,
@@ -2395,10 +2111,6 @@ test("#1574: on a pull request ci.yml's seal reads only CI's own jobs and the sw
 });
 const PR_READ_STEPS_LIST = ['Require the named journey steps on this exact head', 'Require the CI review on this exact head'];
 
-// ---- One verdict once the inputs finish: the first attempt waits with no check on the head (#1574) -----------------
-
-// project-state#4332: at 00:28 UTC on 5 Dec 2026, 28 of the 34 seals waiting in their job were drafts', each polling its
-// inputs for up to an hour. A draft can't merge; the CI review that `gh pr ready` starts starts its seal (sealedOnReview).
 test('#4332 sealNow: a draft with no verdict on its head waits with no job while the App alone seals; with one, it is re-judged', async () => {
   const { sealNow, sealedOnReview, REVIEWED } = await import('./journey-seal.mjs');
   const files = ['services/a.ts'];
@@ -2410,12 +2122,9 @@ test('#4332 sealNow: a draft with no verdict on its head waits with no job while
   );
   assert.match(sealNow({ files, headCi, going: [], appOnly: true, draft: true }).why, /gh pr ready/);
   assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).now, false);
-  // Planted, each seals as before: an edit on a draft with a verdict on its head, a ready one, and any draft while a
-  // pull request's own job could stand in for the seal.
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: true, verdict: true }).now, true, 'a verdict to re-judge');
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: false }).now, true, 'ready');
   assert.equal(sealNow({ files, headCi, going: [], appOnly: false, draft: true }).now, true, 'not the App alone');
-  // What starts it later: the CI review's end on the pull request once ready, never while a draft.
   assert.equal(sealedOnReview(REVIEWED, { draft: false }), true);
   assert.equal(sealedOnReview(REVIEWED, { draft: true }), false);
 });
@@ -2425,7 +2134,6 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
   const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
   const going = ['CI run 1 (in_progress)'];
   assert.deepEqual(sealNow({ files: ['services/a.ts'], headCi: newCi, going }).now, false, 'waits');
-  // Planted, each seals at once (red while waiting, as before), since a pass of its own could stand in for the seal:
   assert.equal(sealNow({ files: ['.github/workflows/x.yml'], headCi: newCi, going }).now, true, 'a workflow change');
   assert.equal(sealNow({ files: ['.github/actions/a/action.yml'], headCi: newCi, going }).now, true, 'an action change');
   assert.equal(
@@ -2434,8 +2142,6 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
     'an old ci.yml',
   );
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going }).now, true, 'no ci.yml at the head');
-  // Planted: a name expression is never read as `CI jobs`, even one ending in it, since it may be `CI merge seal` on a
-  // pull request (project-state#4480 review): it seals at once.
   for (const ev of ['pull_request', 'x'])
     assert.equal(
       sealNow({
@@ -2446,9 +2152,7 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
       true,
       `an expression name (${ev})`,
     );
-  // Every input already finished (the first attempt got its runner late): seal now, since no re-check is coming.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going: [] }).now, true);
-  // The name sealNow looks for is the one main's ci.yml gives its job.
   assert.match(
     readFileSync('.github/workflows/ci.yml', 'utf8'),
     new RegExp(`\\n    name: ${CI_JOBS_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`),
@@ -2459,7 +2163,6 @@ test('intafaced#13011: a change under .github/ waits like any other once the rul
   const { sealNow, sealApp, waitStep, SEAL, SEAL_APP_ID, CI_JOBS_NAME } = await import('./journey-seal.mjs');
   const { APP_ID } = await import('./seal-app-check.mjs');
   assert.equal(SEAL_APP_ID, APP_ID, 'the App the ruleset must name is the one seal-app-check.mjs posts as');
-  // GET /repos/INTAFACED/intafaced/rules/branches/main, its required checks as read on 4 Dec 2026.
   const req = (checks) => [
     { type: 'deletion' },
     { type: 'required_status_checks', parameters: { required_status_checks: checks, strict_required_status_checks_policy: false } },
@@ -2470,7 +2173,6 @@ test('intafaced#13011: a change under .github/ waits like any other once the rul
     { context: 'Dependency audit', integration_id: 15368 },
   ]);
   assert.equal(sealApp(live), true);
-  // Planted: each is a ruleset under which a pull request's own job named `CI merge seal` (GitHub Actions, 15368) counts.
   assert.equal(sealApp(req([{ context: SEAL, integration_id: 15368 }])), false, 'taken from GitHub Actions');
   assert.equal(sealApp(req([{ context: SEAL }])), false, 'taken from any source');
   assert.equal(sealApp([...live, ...req([{ context: SEAL }])]), false, 'a second ruleset taking it from any source');
@@ -2479,17 +2181,12 @@ test('intafaced#13011: a change under .github/ waits like any other once the rul
   const headCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
   const files = ['.github/workflows/ci.yml', 'tooling/ci/x.mjs'];
   const going = ['CI run 1 (in_progress)'];
-  // #12977 on 03b7323d5e, 4 Dec 2026: a draft touching .github/ sealed at once, then held its check in progress for the
-  // hour its seal waited for the review a draft never gets. Under the live ruleset it waits with no check on the head.
   assert.equal(sealNow({ files, headCi, going, appOnly: sealApp(live) }).now, false);
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going, appOnly: true }).now, false, 'an old ci.yml no longer stands in');
-  // Planted: under a ruleset a pull request's own job can satisfy, the change still seals at once, as before.
   for (const rules of [req([{ context: SEAL, integration_id: 15368 }]), req([{ context: SEAL }]), undefined])
     assert.equal(sealNow({ files, headCi, going, appOnly: sealApp(rules) }).now, true);
-  // What still seals at once does so whatever the ruleset: every input finished, or a verdict already on the head.
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true }).now, true);
   assert.equal(sealNow({ files, headCi, going, verdict: true, appOnly: true }).now, true);
-  // A seal that does run on a draft still holds its check until `gh pr ready`.
   const pull = { number: 12977, state: 'open', draft: true, head: { sha: HEAD }, mergeable: true };
   assert.equal(waitStep({ pull, sha: HEAD, going: [] }).act, 'wait');
 });
@@ -2518,27 +2215,21 @@ test('project-state#4047: no CI run on the head is CI still to come, so the seal
   const { judgeCiJobs } = await import('./ci-jobs-seal.mjs');
   const headCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
   const files = ['apps/customer/src/features/more/MoreRoutes.tsx'];
-  // #9879 on 05a2bbde at 23:42:59 UTC, 22 Nov 2026 (seal run 45084720542): it conflicted with main, so GitHub started no
-  // pull_request run; the CI review had skipped. The seal read "every input on this head has finished" and went red.
   const review = { id: 2, head_sha: HEAD, event: 'pull_request_target', status: 'completed' };
   const going = inputsGoing({ sha: HEAD, runsOf: { 'ci-review.yml': [review] }, needJourneys: true });
   assert.deepEqual(going, [`CI: ${NO_RUN} (GitHub starts none while the pull request conflicts with its base: merge main)`]);
   assert.equal(sealNow({ files, headCi, going }).now, false, 'waits: no `CI merge seal` check, so the merge stays blocked');
-  // #9884 on 4059116a, 23 Nov 2026: the seal asked at 06:06:13 UTC and CI's run was created at 06:08:08. Another head's
-  // or another event's CI run is not this head's.
   const other = [
     { id: 3, head_sha: 'f'.repeat(40), event: 'pull_request', status: 'completed' },
     { id: 4, head_sha: HEAD, event: 'push', status: 'completed' },
   ];
   assert.equal(inputsGoing({ sha: HEAD, runsOf: { 'ci.yml': other }, needJourneys: false }).length, 1);
-  // Once CI's run on the head is there, the seal waits for it as for any input, then judges.
   const ci = { id: 1, head_sha: HEAD, event: 'pull_request', status: 'in_progress' };
   assert.deepEqual(inputsGoing({ sha: HEAD, runsOf: { 'ci.yml': [ci] }, needJourneys: false }), ['CI run 1 (in_progress)']);
   const done = { ...ci, status: 'completed', conclusion: 'failure' };
   const finished = inputsGoing({ sha: HEAD, runsOf: { 'ci.yml': [done] }, needJourneys: false });
   assert.deepEqual(finished, []);
   assert.equal(sealNow({ files, headCi, going: finished }).now, true);
-  // Planted real failure: a red required job on the head's finished run is judged, and stays red (no wait).
   const red = judgeCiJobs({
     run: { ...done, run_attempt: 1 },
     jobs: [{ id: 2, name: 'Doctrine gates', status: 'completed', conclusion: 'failure' }],
@@ -2546,9 +2237,6 @@ test('project-state#4047: no CI run on the head is CI still to come, so the seal
   });
   assert.equal(red.ok, false);
   assert.equal(red.wait, false, red.lines.join('\n'));
-  // A seal that must run at once (a change under .github/) on a conflicting head judges now, as before, rather than
-  // waiting out its hour for a run GitHub never starts; while GitHub hasn't computed the conflict yet, or another input
-  // is what is going, it waits.
   const pull = { number: 9879, state: 'open', head: { sha: HEAD } };
   assert.equal(waitStep({ pull: { ...pull, mergeable: false }, sha: HEAD, going }).act, 'judge');
   assert.equal(waitStep({ pull: { ...pull, mergeable: null }, sha: HEAD, going }).act, 'wait');
@@ -2558,19 +2246,14 @@ test('project-state#4047: no CI run on the head is CI still to come, so the seal
 test('project-state#4047: a seal on a draft holds its check and waits for `gh pr ready`, never red on the skipped review', async () => {
   const { sealNow, waitStep, CI_JOBS_NAME } = await import('./journey-seal.mjs');
   const headCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
-  // #10284 on 23 Nov 2026 (seal run 45130197219): a draft touching .github/ sealed at once at 07:19 UTC and was red on the
-  // CI review, which skips drafts; it was marked ready at 08:11.
   const files = ['.github/workflows/ci.yml'];
-  // Planted: a .github/ change still seals at once, draft or not, so a pull request's own `CI merge seal` never stands alone.
   assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'] }).now, true);
   const pull = { number: 10284, state: 'open', draft: true, head: { sha: HEAD }, mergeable: true };
   const step = waitStep({ pull, sha: HEAD, going: [] });
   assert.equal(step.act, 'wait', 'a running check: it blocks the merge and is not red');
   assert.match(step.msg, /gh pr ready/);
-  // Ready: it judges once the review it then waits for has finished.
   assert.equal(waitStep({ pull: { ...pull, draft: false }, sha: HEAD, going: ['the CI review run 2 (in_progress)'] }).act, 'wait');
   assert.equal(waitStep({ pull: { ...pull, draft: false }, sha: HEAD, going: [] }).act, 'judge');
-  // A draft closed, or pushed past, stops the wait as before.
   assert.equal(waitStep({ pull: { ...pull, state: 'closed' }, sha: HEAD, going: [] }).act, 'judge');
 });
 
@@ -2590,23 +2273,17 @@ test('#1574 recheckStep: a waiting first attempt is started whole; a verdict, on
     runId: '5',
     msg: 'run 5, the newest seal run on this head, has no verdict',
   });
-  // An edit's newer waiting run beside a push's run that already gave its verdict: the newest is started, since GitHub
-  // reads the check from it alone (#8225 re-ran run 5 here, and the head waited on a missing check).
   const verdict = { id: 9, name: SEAL, status: 'completed', conclusion: 'failure' };
   assert.deepEqual(recheckStep([run(5), run(6)], J({ 6: [nowJob, waitingJob], 5: [verdict] }), e), {
     act: 'start',
     runId: '6',
     msg: 'run 6, the newest seal run on this head, has no verdict',
   });
-  // A first attempt still deciding: wait, so a seal it skips is then started (never `done`, which would strand it).
   assert.equal(recheckStep([run(5, { status: 'in_progress' })], J({ 5: [{ ...nowJob, status: 'in_progress' }] }), e).act, 'wait');
-  // ci.yml's `CI jobs` on a head is no seal: done, not a failure.
   const ci = { id: 1, event: 'pull_request', status: 'completed' };
   assert.equal(recheckStep([ci], J({ 1: [{ id: 2, name: 'CI jobs', status: 'completed', conclusion: 'success' }] })).act, 'done');
-  // Planted: a run with no seal, no waiting job and no `CI jobs` is still said, never passed.
   assert.equal(recheckStep([ci], J({ 1: [{ id: 2, name: 'Format', status: 'completed', conclusion: 'success' }] })).act, 'fail');
 
-  // rerunSealJob starts the waiting run with a whole-run re-run (a skipped job has no attempt to re-run by itself).
   const posts = [];
   const msg = await rerunSealJob({
     repo: 'o/r',
@@ -2619,7 +2296,6 @@ test('#1574 recheckStep: a waiting first attempt is started whole; a verdict, on
     event: e,
   });
   assert.deepEqual(posts, ['/repos/o/r/actions/runs/5/rerun'], msg);
-  // A head that moved is never started (the re-run would judge a head nobody can merge).
   const none = [];
   const skipped = await rerunSealJob({
     repo: 'o/r',
@@ -2645,8 +2321,8 @@ test('#1574 readGoing: the re-check leaves the seal alone while an input on the 
       return { workflow_runs: [{ id: 1, head_sha: HEAD, event: 'pull_request', status: 'completed' }] };
     if (path.includes('/workflows/ci-review.yml/runs'))
       return { workflow_runs: [{ id: 2, head_sha: HEAD, event: 'pull_request_target', status: 'in_progress' }] };
-    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] }; // #8708: not touched here
-    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] }; // project-state#2962: no run read here
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
     if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: [] };
     if (path.includes('/runs/2/jobs')) return { jobs: reviewJobs };
     if (path.includes('/files')) return [{ filename: 'docs/a.md' }];
@@ -2658,19 +2334,15 @@ test('#1574 readGoing: the re-check leaves the seal alone while an input on the 
   ];
   let going = await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }] });
   assert.deepEqual(going, ['the CI review run 2 (in_progress)']);
-  // The review done and only its Start the seal job going: that job is what asks, so the review counts as finished.
   reviewJobs = [
     { name: 'CI review', status: 'completed', conclusion: 'success' },
     { name: 'Start the seal', status: 'in_progress' },
   ];
   going = await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }] });
   assert.deepEqual(going, []);
-  // The seal's own wait (settle false) counts that run as going until its Start the seal job has ended too, so that job's
-  // re-check finds the seal still waiting and leaves it: one verdict, not a re-run after it.
   going = await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }], settle: false });
   assert.deepEqual(going, ['the CI review run 2 (in_progress)']);
   assert.ok(reads.some((r) => r.includes('ci-review.yml/runs?head_sha=') && r.includes('event=pull_request_target')));
-  // Planted: an unreadable list fails the re-check, never reads as nothing going.
   await assert.rejects(readGoing({ get: async () => ({}), repo: 'o/r', sha: HEAD, pulls: [] }), /not a list/);
 });
 
@@ -2691,7 +2363,6 @@ test('#13213 readGoing: CI still going answers alone, so a push, an edit or a po
 test('#13349 readGoing reads what its answer needs: the journeys run only for a change that needs it, one page of a run still going', async () => {
   const { readGoing } = await import('./journey-seal.mjs');
   const done = (id, over = {}) => ({ id, head_sha: HEAD, event: 'pull_request', status: 'completed', ...over });
-  // #13275 at 845d91c8 on 4 Dec 2026: CI and the review done, the journeys run (75 jobs) still in its shards.
   const shards = Array.from({ length: 75 }, (_, i) => ({ id: i + 1, name: `shard ${i}`, status: i === 20 ? 'in_progress' : 'completed' }));
   const at = (files) => {
     const reads = [];
@@ -2718,30 +2389,23 @@ test('#13349 readGoing reads what its answer needs: the journeys run only for a 
   assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, unstarted: false }), [
     'Real-app journeys run 30 (in_progress)',
   ]);
-  // One page of its jobs (a shard still going there), and neither the review's nor the Model check's jobs: they only add
-  // a reason to wait. Before, all 3 pages and both runs' jobs: 11 reads, now 7.
   assert.deepEqual(
     gh.reads.filter((r) => r.includes('/jobs')),
     ['/repos/o/r/actions/runs/30/jobs?filter=latest&per_page=30&page=1'],
   );
   assert.equal(gh.reads.length, 7);
-  // The same answer the seal's own wait gives, which settles nothing.
   gh = at(['services/svc-a/src/a.ts']);
   assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, settle: false }), [
     'Real-app journeys run 30 (in_progress)',
   ]);
-  // A change that needs no journeys run never reads one, and waits for nothing here.
   gh = at(['docs/a.md']);
   assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }] }), []);
   assert.equal(gh.reads.filter((r) => r.includes('real-app-journeys') || r.includes('/runs/30/')).length, 0);
-  // Planted: the journeys run done but for its Start the seal is read whole and settles, as before: nothing going.
   shards[20] = { id: 21, name: 'shard 20', status: 'completed', conclusion: 'success' };
   shards.push({ id: 76, name: 'Start the seal', status: 'in_progress' });
   gh = at(['services/svc-a/src/a.ts']);
   assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, unstarted: false }), []);
-  // Its whole list read once settles it and finds its touch job (not deferred): three pages, no second read.
   assert.equal(gh.reads.filter((r) => r.includes('/runs/30/jobs')).length, 3);
-  // The files a caller already read are not read again.
   gh = at([]);
   await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, unstarted: false, filesOf: async () => ['services/svc-a/src/a.ts'] });
   assert.equal(gh.reads.filter((r) => r.includes('/files')).length, 0);
@@ -2763,14 +2427,12 @@ test('#13349 readVerdicts stops at the run that answers what its caller asks, ne
     return { reads, get };
   };
   const jobReads = (gh) => gh.reads.filter((r) => r.includes('/jobs')).length;
-  // An arming and two edits re-sealed one head: the newest run is green.
   let gh = at({ 5: null, 6: 'failure', 7: 'success' });
   assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: true, live: true });
   assert.equal(jobReads(gh), 1);
   gh = at({ 5: null, 6: 'failure', 7: 'success' });
   assert.equal((await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'any' })).any, true);
   assert.equal(jobReads(gh), 1);
-  // Planted: a green further back is still found, and no green reads every run, as a whole read does.
   gh = at({ 5: 'success', 6: 'failure', 7: null });
   assert.equal((await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' })).green, true);
   assert.equal(jobReads(gh), 3);
@@ -2784,9 +2446,6 @@ test('#13349 readVerdicts stops at the run that answers what its caller asks, ne
 
 test('project-state #2548: the re-check never leaves the seal for a CI review run that has not started (#8574, 363a0e9b)', async () => {
   const { readGoing, inputsGoing } = await import('./journey-seal.mjs');
-  // #8574 at 02:05:07 UTC, 16 Nov 2026: `gh pr ready` and an edit started two CI review runs on one head. 663 reviewed and
-  // ran its Start the seal; 130, the edit's, waited `pending` behind it in the head's concurrency group, then skipped every
-  // job, its Start the seal too. The re-check left the seal for 130's end, so no seal ever ran.
   const get = async (path) => {
     if (path.includes('/workflows/ci.yml/runs'))
       return { workflow_runs: [{ id: 1, head_sha: HEAD, event: 'pull_request', status: 'completed' }] };
@@ -2797,8 +2456,8 @@ test('project-state #2548: the re-check never leaves the seal for a CI review ru
           { id: 43789888130, head_sha: HEAD, event: 'pull_request_target', status: 'pending' },
         ],
       };
-    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] }; // #8708: not touched here
-    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] }; // project-state#2962: no run read here
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
     if (path.includes('/workflows/real-app-journeys.yml/runs'))
       return { workflow_runs: [{ id: 3, head_sha: HEAD, event: 'pull_request', status: 'completed' }] };
     if (path.includes('/runs/43789888663/jobs'))
@@ -2816,14 +2475,11 @@ test('project-state #2548: the re-check never leaves the seal for a CI review ru
     throw new Error(path);
   };
   const pulls = [{ number: 8574, title: 'test(svc-agents): automation.test.ts gets its own database' }];
-  // The re-check (unstarted false): nothing is going, so it starts the seal.
   assert.deepEqual(await readGoing({ get, repo: 'o/r', sha: HEAD, pulls, unstarted: false }), []);
-  // The seal's own wait still waits for the pending run, so a review that does run still gives the one verdict.
   assert.deepEqual(await readGoing({ get, repo: 'o/r', sha: HEAD, pulls, settle: false }), [
     'the CI review run 43789888663 (in_progress)',
     'the CI review run 43789888130 (pending)',
   ]);
-  // Only the review's runs are passed over: CI's and the journeys' Start the seal run on every in-repo pull request.
   const sha = HEAD;
   const runsOf = {
     'ci.yml': [{ id: 1, head_sha: sha, event: 'pull_request', status: 'queued' }],
@@ -2844,16 +2500,11 @@ test('CI review on e1ba6699: a green verdict never stands while its inputs chang
   const { sealNow, whileGoing, readVerdicts, CI_JOBS_NAME } = await import('./journey-seal.mjs');
   const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
   const going = ['the CI review run 2 (in_progress)'];
-  // An edit (or reopen) on a head that already has a verdict: seal now, so the old green can't stand for the new title.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going, verdict: true }).now, true);
-  // Planted: the first push of a head, no verdict yet, still waits.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going, verdict: false }).now, false);
-  // The re-check: an input still going and a green verdict on the head: re-run it now (it then waits or goes red).
   assert.equal(whileGoing({ going, green: true }), 'rerun-green');
-  // A red verdict already blocks, and no verdict is no check: leave both until the last input ends.
   assert.equal(whileGoing({ going, green: false }), 'leave');
   assert.equal(whileGoing({ going: [], green: false }), 'seal');
-  // readVerdicts reads merge-seal.yml's latest-attempt seal jobs on the head.
   const get = async (path) =>
     path.includes('/workflows/merge-seal.yml/runs')
       ? {
@@ -2873,19 +2524,14 @@ test('CI review on e1ba6699: a green verdict never stands while its inputs chang
       ? { workflow_runs: [{ id: 6, head_sha: HEAD }] }
       : { jobs: [{ name: 'x', status: 'completed', conclusion: 'skipped' }] };
   assert.deepEqual(await readVerdicts({ get: none, repo: 'o/r', sha: HEAD }), { any: false, green: false, live: false });
-  // project-state#4480 (Sol on #14116): a seal still judging is `live`: it may have read an input green that is red now.
   const running = async (path) =>
     path.includes('/runs?')
       ? { workflow_runs: [{ id: 6, head_sha: HEAD }] }
       : { jobs: [{ name: SEAL, status: 'in_progress', conclusion: null }] };
   assert.deepEqual(await readVerdicts({ get: running, repo: 'o/r', sha: HEAD, want: 'live' }), { any: true, green: false, live: true });
-  // Planted: an unreadable list fails, never reads as "no verdict".
   await assert.rejects(readVerdicts({ get: async () => ({}), repo: 'o/r', sha: HEAD }), /not a list/);
 });
 
-// ---- An input already red opens no seal (project-state#4480 fix 1, 6 Dec 2026) -----------------------------------------
-
-/** #13698's reds on 5-6 Dec 2026, as the API listed them: each turned a seal red that only repeated it. */
 const RED_13698 = {
   ci: {
     run: { id: 47615347884, run_attempt: 1, head_sha: HEAD, event: 'pull_request', status: 'completed', conclusion: 'failure' },
@@ -2908,7 +2554,6 @@ test('project-state#4480: an input already red opens no seal, so no red seal and
   const { inputsRed, sealNow, whileGoing, CI_JOBS_NAME, judgeSteps } = await import('./journey-seal.mjs');
   const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
   const files = ['apps/customer/src/desk.tsx'];
-  // Each red the builder was already woken for is read, and only it: never `CI jobs` or Start the seal, which repeat it.
   const red = inputsRed({
     ci: RED_13698.ci,
     money: RED_13698.money,
@@ -2920,29 +2565,18 @@ test('project-state#4480: an input already red opens no seal, so no red seal and
     'the money browser checks, run 47572114345 (attempt 1): failure',
     'J-charts-desk-24#7: failed in Real-app journeys run 47568378883 (attempt 1)',
   ]);
-  // Every input finished, one red, no verdict on the head: the first attempt waits, so its seal job is skipped and no
-  // `CI merge seal` is on the head; the ruleset requires it from the seal's App, so the merge stays blocked.
   for (const one of red) {
     const v = sealNow({ files, headCi: newCi, going: [], red: [one], appOnly: true });
     assert.equal(v.now, false, one);
     assert.match(v.why, /an input is red on this head .*the missing seal blocks the merge/);
   }
-  // The re-check leaves it the same way: no seal started, nothing red added. A seal still judging (readVerdicts `live`)
-  // may have read the input green before it turned red, so the re-check passes it as green and re-runs it (Sol on #14116).
   assert.equal(whileGoing({ going: [], red, green: false }), 'leave');
-  // Planted, the merge never opens: a green verdict already on the head is re-judged at once (an edit, a reopen, an
-  // arming) or re-run by the re-check, so it can't stand over the red; the seal then fails as before.
   assert.equal(sealNow({ files, headCi: newCi, going: [], red, appOnly: true, verdict: true, green: true }).now, true);
-  // A red verdict already blocks: judging again would only repeat the input's red (#13698's run 47575518019, an edit).
   assert.equal(sealNow({ files, headCi: newCi, going: [], red, appOnly: true, verdict: true, green: false }).now, false);
   assert.equal(whileGoing({ going: [], red, green: true }), 'rerun-green');
-  // Planted, before this change (red ignored): the seal ran at once and went red on the input's red alone.
   assert.equal(sealNow({ files, headCi: newCi, going: [], appOnly: true }).now, true);
-  // The input re-run green: nothing red, so the seal starts and judges.
   assert.deepEqual(inputsRed({ ci: { ...RED_13698.ci, jobs: RED_13698.ci.jobs.map((j) => ({ ...j, conclusion: 'success' })) } }), []);
   assert.equal(whileGoing({ going: [], red: [], green: false }), 'seal');
-  // Reds the seal could still pass are never read as red: the Look gate on a beta pull request (advisory), a Model check
-  // that could not check (judge down), a skipped job.
   const look = {
     run: RED_13698.ci.run,
     jobs: [{ id: 9, name: 'Look / Look gate on the rooms it changes (1/3)', status: 'completed', conclusion: 'failure' }],
@@ -2964,8 +2598,6 @@ test('project-state#4480: an input already red opens no seal, so no red seal and
     inputsRed({ ci: { run: RED_13698.ci.run, jobs: [{ id: 1, name: 'Rust', status: 'completed', conclusion: 'skipped' }] } }),
     [],
   );
-  // A finding of its own is no input's red, so nothing here holds the seal back and it fails as before: a named step the
-  // journeys run skipped (no red check says so) needs its Left-or-replaced line.
   const own = await judgeSteps({
     sha: HEAD,
     repo: 'o/r',
@@ -3030,9 +2662,7 @@ test('project-state#4480 readRed reads the reds the seal would only repeat, and 
     'CI run 47615347884 (attempt 1): Tests a year ahead (changed) was failure',
     'J-charts-desk-24#7: failed in Real-app journeys run 47568378883 (attempt 1)',
   ]);
-  // A green finished run's jobs are never read (the Model check's here).
   assert.equal(io.reads.filter((r) => r.includes('/runs/5/jobs')).length, 0);
-  // The CI review's FAIL is read too (the merge bar: a FAIL holds every change), from its pull_request_target run.
   const { reviewJob } = await import('./review-marker.mjs');
   const reviewRun = {
     id: 47700000002,
@@ -3047,10 +2677,8 @@ test('project-state#4480 readRed reads the reds the seal would only repeat, and 
     'the CI review, run 47700000002 (attempt 1): FAIL',
   ]);
   assert.ok(io.reads.some((r) => r.includes('/workflows/ci-review.yml/runs') && r.includes('event=pull_request_target')));
-  // CI's own Start the seal asking: its run is still going for that job alone, and is read through its jobs.
   io = at({ ciStatus: 'in_progress' });
   assert.equal((await readRed({ get: io.get, repo: 'o/r', sha: HEAD, pulls: [pull], reportOf: io.reportOf })).length, 3);
-  // A step left on a Left-or-replaced line is no red: the seal may pass it.
   io = at({ ci: { ...RED_13698.ci, jobs: [] } });
   assert.deepEqual(
     await readRed({
@@ -3062,7 +2690,6 @@ test('project-state#4480 readRed reads the reds the seal would only repeat, and 
     }),
     [],
   );
-  // A money red counts only while the change touches the money paths (moneyVerdict): retargeted off them, it holds nothing.
   const withMoney = (ioOf) => async (path) =>
     path.includes('/workflows/customer-money-browser.yml/runs')
       ? { workflow_runs: [RED_13698.money.run] }
@@ -3076,7 +2703,6 @@ test('project-state#4480 readRed reads the reds the seal would only repeat, and 
     'the money browser checks, run 47572114345 (attempt 1): failure',
   ]);
   assert.equal((await readRed({ get: withMoney(io), repo: 'o/r', sha: HEAD, pulls: [docs], files: null })).length, 1, 'unread files touch');
-  // Planted: an unreadable read answers [] (the seal is started and judges, as before), never a held seal.
   const logs = [];
   assert.deepEqual(await readRed({ get: async () => ({}), repo: 'o/r', sha: HEAD, pulls: [pull], log: (l) => logs.push(l) }), []);
   assert.deepEqual(
@@ -3098,7 +2724,6 @@ test('project-state#4480: `Does the seal wait for its inputs` and `CI jobs` neve
   const seal = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
   const now = (seal.split('\n  now:\n')[1] ?? '').split('\n  seal:\n')[0];
   assert.match(now, /- name: Seal now, or wait for the inputs\n {8}id: now\n {8}continue-on-error: true\n/);
-  // A decision that failed still seals at once: its outcome, not the job's result, now says so.
   assert.match(now, /now: \$\{\{ steps\.now\.outcome != 'success' && 'true' \|\| steps\.now\.outputs\.now \}\}/);
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(
@@ -3107,8 +2732,6 @@ test('project-state#4480: `Does the seal wait for its inputs` and `CI jobs` neve
     'only on a pull request',
   );
 });
-
-// ---- Each input starts the seal itself (INTAFACED/project-state#1574, after 9 Nov 2026 14:50 UTC) ----------------------
 
 test('#1574 settledRun: a run going only because its Start the seal job is reads as finished, with its other jobs’ conclusion', async () => {
   const { settledRun, settleRuns, START_JOB } = await import('./journey-seal.mjs');
@@ -3124,13 +2747,10 @@ test('#1574 settledRun: a run going only because its Start the seal job is reads
   assert.equal(settledRun(run, [done('gates', 'failure'), start('queued')]).conclusion, 'failure');
   assert.equal(settledRun(run, [done('gates', 'cancelled'), start()]).conclusion, 'cancelled');
   assert.equal(settledRun(run, [done('gates', 'skipped'), done('Tests (1/16)'), start()]).conclusion, 'success');
-  // Planted, each still going: another job running, no Start the seal job, a Start the seal job not yet queued (its
-  // needs not met), or no other job at all.
   assert.equal(settledRun(run, [done('gates'), { name: 'Tests (2/16)', status: 'in_progress' }, start()]).status, 'in_progress');
   assert.equal(settledRun(run, [done('gates')]).status, 'in_progress');
   assert.equal(settledRun(run, [done('gates'), start('waiting')]).status, 'in_progress');
   assert.equal(settledRun(run, [start()]).status, 'in_progress');
-  // A finished run is never re-read; settleRuns reads jobs only for runs still going.
   const read = [];
   const out = await settleRuns(
     [{ id: 1, status: 'completed', conclusion: 'failure' }, run],
@@ -3159,7 +2779,6 @@ test("#1574 ci-jobs-seal: CI's own Start the seal job still going does not hold 
   ];
   const v = judgeCiJobs({ run, jobs, files: ['docs/a.md'] });
   assert.equal(v.wait, false, v.lines.join());
-  // Planted: a job the seal reads still running holds it, as before.
   const going = judgeCiJobs({
     run,
     jobs: [...jobs.slice(0, 1), { name: 'Doctrine gates', status: 'in_progress' }, ...jobs.slice(2)],
@@ -3168,11 +2787,8 @@ test("#1574 ci-jobs-seal: CI's own Start the seal job still going does not hold 
   assert.equal(going.wait, true);
 });
 
-// A GET that fails on the way, or gets GitHub's 502/503/504, is tried again; a refusal is not; the last failure stands
-// (intafaced#7707: "which reds main already had couldn't be read (fetch failed)" on two seal attempts in a row).
 test('getTried: a dropped request or a 503 is tried again, a 403 is not, and the last failure still fails closed', async () => {
   const waits = [];
-  // A stand-in that records each wait instead of waiting.
   const noteWait = async (ms) => void waits.push(ms);
   const answers = (list) => {
     let i = 0;
@@ -3216,7 +2832,6 @@ test('planted: the seal reads GitHub through getTried, not one bare fetch', asyn
   const dropped = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
   const real = globalThis.fetch;
   const asked = [];
-  // Each address: dropped on the way once, then answered. A bare fetch would throw on the first.
   globalThis.fetch = async (url, init) => {
     const u = String(url);
     asked.push([u, init?.headers?.accept]);
@@ -3238,7 +2853,6 @@ test('planted: the seal reads GitHub through getTried, not one bare fetch', asyn
   } finally {
     globalThis.fetch = real;
   }
-  // A refusal is not tried again, and still fails closed; a file that isn't there is null.
   asked.length = 0;
   globalThis.fetch = async (url) => {
     asked.push([String(url)]);
@@ -3257,7 +2871,6 @@ test('planted: the seal reads GitHub through getTried, not one bare fetch', asyn
   }
 });
 
-// ---- The revert main-bisect opens runs narrow (project-state #1786 item 5) ----
 test('an automatic revert runs the journeys that failed on main and the reverted change own; anything forged is ordinary', async () => {
   const { autoRevertPlan, autoRevertScope, readAutoRevertScope, AUTO_REVERT_AUTHOR } = await import('./journey-seal.mjs');
   const SHA = 'c'.repeat(40);
@@ -3295,7 +2908,6 @@ test('an automatic revert runs the journeys that failed on main and the reverted
   no({ commits: [{ commit: { message: `Revert "x"\n\nThis reverts commit ${'d'.repeat(40)}.` } }] }, 'reverts another commit');
   no({ culprit: null }, 'the reverted commit unread');
   no({ paths: [...paths, 'services/svc-ledger/src/post.ts'] }, 'a file the reverted commit did not change');
-  // intafaced #8149: shared journey setup the reverted commit changed is undone with it, back to what main proved.
   const shared = autoRevertScope({
     ...ok,
     paths: [...paths, 'tooling/scripts/local-test-market.mjs'],
@@ -3303,15 +2915,12 @@ test('an automatic revert runs the journeys that failed on main and the reverted
   });
   assert.equal(shared.ok, true, 'shared journey setup the reverted commit changed is still an automatic revert');
   assert.deepEqual(shared.files, v.files, "the same journeys: the failing ones and the reverted change's own");
-  // A pull request's run is never the full suite (project-state#3377): shared setup's revert runs its narrow files too,
-  // and the seal holds it to them (before, the seal asked a full run of it: project-state #2997).
   assert.deepEqual(autoRevertPlan(shared), { files: shared.files, why: shared.why }, 'shared setup: the planner runs it narrow');
   assert.deepEqual(autoRevertPlan(v), { files: v.files, why: v.why }, 'the planner runs only its journeys');
   assert.deepEqual(autoRevertPlan(null), { files: null, why: '' }, 'not an automatic revert: the ordinary scope');
   assert.equal(autoRevertPlan(autoRevertScope({ ...ok, culprit: null })).files, null, 'a refused scope: the ordinary scope');
   no({ paths: [...paths, 'tooling/scripts/local-test-market.mjs'] }, 'shared journey setup the reverted commit did not change');
   no({ pull: { ...pull, body: '' }, paths: ['services/svc-bank/src/cards.ts'], culpritTitle: '' }, 'no journey named');
-  // sealPull judges the narrow files, and names them; a forged revert gets the ordinary scope.
   const io = (p) => ({
     pull: async (n) => (n === 7 ? { title: ok.culpritTitle } : p),
     pullCommits: async () => ok.commits,
@@ -3334,8 +2943,6 @@ test('an automatic revert runs the journeys that failed on main and the reverted
   assert.doesNotMatch(forged.lines.join('\n'), /automatic revert of/);
 });
 
-// intafaced #9482 (project-state#3637): its auto-merge stayed armed after #9483 fixed J-identity-10 #1 forward. The seal
-// holds an automatic revert once main's newest finished journeys run passes its steps outright with the culprit still in.
 test("an automatic revert's seal fails once main's newest journeys run passes its steps with the culprit in; red there, it passes", async () => {
   const { AUTO_REVERT_AUTHOR, revertSpent } = await import('./journey-seal.mjs');
   const CULPRIT = 'd'.repeat(40);
@@ -3371,7 +2978,6 @@ test("an automatic revert's seal fails once main's newest journeys run passes it
     null,
     "not main-bisect's revert",
   );
-  // Through sealPull: the same pull request, its own narrow run green, is refused while main has the step back.
   const paths = ['packages/ui/src/lit/a.ts'];
   const seal = (over) =>
     sealPull({
@@ -3403,11 +3009,7 @@ test("an automatic revert's seal fails once main's newest journeys run passes it
   assert.equal(needed.ok, true, needed.lines.join('\n'));
 });
 
-// ---- Every run on the head is read: a red is never hidden behind a pass on the same head (#9827) ----
-
 test('touched journeys: a red in an older run on the head holds it although a newer run ran every file clean (#9827)', async () => {
-  // The #9827 shape on 822aec16bd: run 45030979813 (older) failed J-cex-spot-21 #4, run 45031001317 (newer, 14 seconds
-  // later) ran the same files clean, and the seal stopped reading once the newer run covered every file.
   const older = run(2, { run_started_at: '2026-11-22T14:06:14Z' });
   const newer = run(3, { run_started_at: '2026-11-22T14:06:28Z' });
   const rep = (st) => ({ states: { 'J-cex-spot-21#4': st }, files: {}, ran: ['J-cex-spot-21.pw.mjs'] });
@@ -3429,11 +3031,9 @@ test('touched journeys: a red in an older run on the head holds it although a ne
   );
   assert.match(held.lines.join('\n'), /open-flaky\.mjs --step "J-cex-spot-21 #4"/);
   assert.deepEqual(held.kinds, ['yours']);
-  // Known good: both runs clean seal it, and both are read.
   const ok = await touched({ 2: rep('passed'), 3: rep('passed') });
   assert.equal(ok.ok, true, ok.lines.join('\n'));
   assert.match(ok.lines.join('\n'), /run 3 \(attempt 1\) ran J-cex-spot-21\.pw\.mjs clean/);
-  // An older run's unreadable report fails closed, as a newer one's does.
   assert.equal((await touched({ 2: { error: 'no report' }, 3: rep('passed') })).ok, false);
 });
 
@@ -3451,12 +3051,9 @@ test("touched journeys: an earlier attempt's failed step that a run on the head 
     held.lines.join('\n'),
     /run 1 \(attempt 1\) failed 1 step\(s\) a run on this head now passes: J-a-01#1: failing, not in the baseline; it passed in run 1 \(attempt 2\): a step that fails then passes/,
   );
-  // The verdict excuses it there (a step not built yet, listed in the baseline): not this rule's to hold.
   assert.equal((await touched(now([{ attempt: 1, ...failedThen }]), async () => clean)).ok, true);
-  // No earlier report (the attempt ran nothing), or an earlier pass: sealed.
   assert.equal((await touched(now([]), byState)).ok, true);
   assert.equal((await touched(now([{ attempt: 1, ...now(undefined) }]), byState)).ok, true);
-  // An earlier report that can't be read fails closed.
   const unread = await touched(now([{ attempt: 1, error: 'HTTP 500' }]), byState);
   assert.equal(unread.ok, false);
   assert.deepEqual(unread.kinds, ['runner']);
@@ -3481,7 +3078,6 @@ test("earlierReportArtifacts: each earlier attempt's newest report from its own 
     attempt: 1,
     error: "attempt 1's start couldn't be read",
   });
-  // A real re-run, #9856's run 45032927669 (the same steps failed in both attempts, so its seal rightly passes): attempt 1 started 14:27:38 and its report 14759445439 was made 14:44:00; attempt 2 began 14:46:15.
   const live = { id: 45032927669, run_attempt: 2, run_started_at: '2026-11-22T14:46:15Z' };
   const liveArts = [art(14759445439, '2026-11-22T14:44:00Z'), art(14758953776, '2026-11-22T14:52:02Z')];
   assert.deepEqual(earlierReportArtifacts(live, liveArts, new Map([[1, '2026-11-22T14:27:38Z']])), [{ attempt: 1, artifact: liveArts[0] }]);
@@ -3495,8 +3091,6 @@ test('flakyWay names the step as open-flaky.mjs reads it, the head, and the fail
   assert.ok(w.includes(`--step "J-cex-spot-21 #4" --sha ${'c'.repeat(40)} --run https://github.com/${REPO}/actions/runs/45030979813 `));
 });
 
-// ---- A red names its kind in its title (OWNER 289; 10-D-one-verdict.md item 8) ----
-
 test("a red's title names its kind: yours, main's or runner", async () => {
   const full = (over) =>
     judgeTouchedRun({
@@ -3508,24 +3102,19 @@ test("a red's title names its kind: yours, main's or runner", async () => {
       verdictOf: async () => clean,
       ...over,
     });
-  // yours: a step red on this head and not on main.
   const bad = await full({ verdictOf: async () => dirty });
   assert.deepEqual(bad.kinds, ['yours']);
-  // runner: no result to read.
   assert.deepEqual((await full({ runs: [] })).kinds, ['runner']);
   assert.deepEqual((await full({ runs: [run(1, { conclusion: 'cancelled' })] })).kinds, ['runner']);
   assert.deepEqual((await full({ reportOf: reports({ 1: { error: 'no report' } }) })).kinds, ['runner']);
   assert.deepEqual((await full({ verdictOf: async () => Promise.reject(new Error('gh: HTTP 500')) })).kinds, ['runner']);
-  // main's: a red main shares that still stops this pull request (it touches the journey).
   const inherited = await full({
     verdictOf: async () => dirty,
-    inherited: (red) => splitInherited({ upTo: MAIN_SHA, red, main: mainRef(), touches: area(['J-wallet-05']), rangeOf: range() }),
+    inherited: (red) => splitInherited({ red, main: mainRef(), touches: area(['J-wallet-05']) }),
   });
-  assert.equal(inherited.ok, false, "main's red still blocks a pull request in its area: only the title changes");
-  assert.deepEqual(inherited.kinds, ["main's"]);
-  const shared = await splitInherited({ red: redW, main: mainRef(), touches: { ...area(), shared: true } });
-  assert.deepEqual(redKinds(shared.blocking), ["main's"], 'shared setup: every red counts, and one main shares is still named so');
-  // One red of its own among main's makes it yours.
+  assert.equal(inherited.ok, true, "main's red is passed over");
+  assert.equal(inherited.kinds, undefined, 'a pass names no kind');
+  assert.deepEqual(redKinds([{ step: 'a', onMain: true }]), ["main's"]);
   assert.deepEqual(redKinds([{ step: 'a', onMain: true }, { step: 'b' }]), ['yours']);
   assert.equal(
     kindTitle(['runner', 'yours', 'yours'], 'Named journey steps not green on this head'),
@@ -3549,18 +3138,13 @@ test('judgeSteps: a named step that failed is yours; one with no finished run is
   assert.deepEqual(none.kinds, ['runner']);
 });
 
-// ---- No red while waiting (project-state OWNER 262 part 2): the seal waits in its job, then judges once -------------
-
 test('OWNER 262: the seal waits in its job while an input is going, and judges once none is', async () => {
   const { waitStep, WAIT_STEP, WAIT_POLLS, WAIT_POLL_MS } = await import('./journey-seal.mjs');
   const pull = { number: 3, state: 'open', head: { sha: HEAD } };
   assert.equal(waitStep({ pull, sha: HEAD, going: ['CI run 1 (in_progress)'] }).act, 'wait');
   assert.equal(waitStep({ pull, sha: HEAD, going: [] }).act, 'judge');
-  // Planted: a closed pull request or a moved head stops the wait, and the judging steps then say so (red, as before).
   assert.equal(waitStep({ pull: { ...pull, state: 'closed' }, sha: HEAD, going: ['x'] }).act, 'judge');
   assert.equal(waitStep({ pull: { ...pull, head: { sha: 'f'.repeat(40) } }, sha: HEAD, going: ['x'] }).act, 'judge');
-  // merge-seal.yml's step carries WAIT_STEP's name, runs before every judging step, and the job's limit covers the wait
-  // and the CI review's 20 minutes after it.
   const yml = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
   const seal = yml.slice(yml.indexOf('\n  seal:\n'));
   const at = seal.indexOf(`- name: ${WAIT_STEP}\n`);
@@ -3585,7 +3169,6 @@ test('OWNER 262: a re-check leaves a seal still waiting for its inputs alone, an
   assert.equal(recheckStep([run], J([waiting]), e).act, 'done', 'still waiting: it reads the inputs itself');
   const queuedWait = sealJob([{ name: WAIT_STEP, status: 'queued' }]);
   assert.equal(recheckStep([run], J([queuedWait]), e).act, 'done', 'not yet at the wait');
-  // Planted: past its wait it may have read inputs before this change, so it is waited out and re-run, as before.
   const judging = sealJob([
     { name: WAIT_STEP, status: 'completed', conclusion: 'success' },
     { name: "Require CI's jobs on this exact head", status: 'in_progress' },
@@ -3608,8 +3191,6 @@ test("B-52: CI's end leaves a seal judging CI's jobs alone, so the CI run it re-
     { name: 'Require the named journey steps on this exact head', status: 'queued' },
   ]);
   assert.equal(recheckStep([run], J([judgingCi]), e, { finished: 'CI' }).act, 'done');
-  // Planted: the journeys or the CI review ending is read by the seal's later steps, which may already have read them,
-  // so those still wait the seal out; as does an end with no name, and ci.yml's own seal.
   for (const finished of ['Real-app journeys', 'CI review', ''])
     assert.equal(recheckStep([run], J([judgingCi]), e, { finished }).act, 'wait', finished || 'no name');
   assert.equal(recheckStep([run], J([judgingCi]), e).act, 'wait', 'no option: as before');
@@ -3620,9 +3201,6 @@ test("B-52: CI's end leaves a seal judging CI's jobs alone, so the CI run it re-
   assert.equal(recheckStep([run], J([pastCi]), e, { finished: 'CI' }).act, 'wait', 'past CI: it may have read CI before');
   const ciRun = { id: 5, event: 'pull_request', status: 'in_progress' };
   assert.equal(recheckStep([ciRun], J([judgingCi])).act, 'wait', "ci.yml's seal");
-  // The replay (CI run 47304765203, 4 Dec): the seal re-ran its Doctrine gates job, which ended at 10:50:48; its Start the
-  // seal job then waited out the running seal until 10:55:23, while the seal waited 180 s for that run to finish and ended
-  // red at 10:55:02. Now the job reads the seal once (2 calls) and ends, posting nothing; it waited 12 polls of 2 calls before.
   const asked = [];
   const get = async (path) => {
     asked.push(path);
@@ -3653,8 +3231,8 @@ test('#7996: a deferred journeys run counts as going, never as a finished run th
   const at = (journeys, jobsOf) => async (path) => {
     if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [done(1)] };
     if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [done(2, { event: 'pull_request_target' })] };
-    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] }; // #8708: not touched here
-    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] }; // project-state#2962: no run read here
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
     if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: journeys };
     if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
     const m = /\/runs\/(\d+)\/jobs/.exec(path);
@@ -3668,25 +3246,19 @@ test('#7996: a deferred journeys run counts as going, never as a finished run th
     assert.equal(going.length, 1);
     assert.match(going[0], /Real-app journeys run 30 \(deferred/);
   }
-  // Planted: a run that ran, and a deferred run a newer finished run on the head superseded, hold nothing.
   assert.deepEqual(await readGoing({ get: at([done(30)], { 30: touch(false) }), repo: 'o/r', sha: HEAD, pulls }), []);
   assert.deepEqual(
     await readGoing({ get: at([done(30), done(31)], { 30: touch(true), 31: touch(false) }), repo: 'o/r', sha: HEAD, pulls }),
     [],
   );
-  // A change that needs no journeys never waits for a deferred one.
   const docs = async (path) => (path.includes('/files') ? [{ filename: 'docs/a.md' }] : at([done(30)], { 30: touch(true) })(path));
   assert.deepEqual(await readGoing({ get: docs, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }] }), []);
-  // Planted: unreadable jobs fail closed.
   await assert.rejects(readGoing({ get: at([done(30)], { 30: {} }), repo: 'o/r', sha: HEAD, pulls }), /not a list/);
 });
 
 test('#13585: the wait ends at its hour by the clock, even when a spent budget held one poll for most of it', async () => {
   const { waitInputs, WAIT_POLLS, WAIT_POLL_MS } = await import('./journey-seal.mjs');
   const { DEFER_MARK, TOUCH_JOB } = await import('./main-first.mjs');
-  // The replay: seal run 47390867755 (#13095, head 0fc2bb8c26, 4 Dec 2026) found journeys run 47381946555 deferred at
-  // 19:46 UTC; its next poll, at 19:51, waited for the spent budget's reset until 20:52, and again and again, so the step
-  // ran 180 minutes, to the job's timeout, while it was bound to 60.
   const SHA = '0fc2bb8c261dce3f208291e34de85ed8957d860c';
   const MIN = 60_000;
   let t = Date.parse('2026-12-04T19:46:40Z');
@@ -3694,7 +3266,6 @@ test('#13585: the wait ends at its hour by the clock, even when a spent budget h
   const done = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', status: 'completed', ...over });
   const get = async (path) => {
     if (path === '/repos/o/r/pulls/13095') {
-      // Every poll after the first spends an hour waiting for the budget's reset (API_BUDGET_WAIT_MIN 61) before answering.
       if (++polls > 1) t += 61 * MIN;
       return { number: 13095, state: 'open', title: 'fix(customer): J-a-01 #1', head: { sha: SHA } };
     }
@@ -3706,7 +3277,7 @@ test('#13585: the wait ends at its hour by the clock, even when a spent budget h
     if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
     if (path.includes('/runs/47381946555/jobs'))
       return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
-    if (path.includes('/files')) return [{ filename: 'apps/customer/src/screens/charts/CandleCountdown.render.test.tsx' }];
+    if (path.includes('/files')) return [{ filename: 'apps/customer/src/features/charts/screen/CandleCountdown.render.test.tsx' }];
     throw new Error(path);
   };
   const start = t;
@@ -3732,9 +3303,8 @@ test('#13585: the wait ends at its hour by the clock, even when a spent budget h
   assert.equal(polls, 2, 'the poll that ended past the hour is the last');
   assert.ok(t - start <= WAIT_POLLS * WAIT_POLL_MS + 61 * MIN, 'at most one budget wait past the bound');
 
-  // Planted: with no budget wait, the bound is still WAIT_POLLS polls, as before.
   t = start;
-  polls = -Infinity; // never past 1, so no poll waits for a reset
+  polls = -Infinity;
   const healthy = await waitInputs({
     get,
     repo: 'o/r',
@@ -3754,9 +3324,6 @@ test('#13585: the wait ends at its hour by the clock, even when a spent budget h
 test('#13221: the seal lets go a deferred journeys run older than the release window, once, when main is not waiting', async () => {
   const { waitInputs, releaser, WAIT_POLL_MS } = await import('./journey-seal.mjs');
   const { DEFER_MARK, TOUCH_JOB, RELEASE_WINDOW_MS } = await import('./main-first.mjs');
-  // The replay: #13221 (head d81c1ff1) had journeys run 47382776475, created 2026-12-04T17:03:16Z and deferred on attempt 2
-  // at 17:15; main's release (it reads runs created in the last 6 h) never let it go, and on 6 Dec seal job 146157283921
-  // failed closed waiting for it.
   const SHA = 'd81c1ff1'.padEnd(40, '0');
   const RUN = 47382776475;
   const run = (over = {}) => ({
@@ -3822,7 +3389,6 @@ test('#13221: the seal lets go a deferred journeys run older than the release wi
   };
   const sixDec = Date.parse('2026-12-06T16:09:00Z');
 
-  // The fault: 47 h old, main not waiting. The seal re-runs it once and keeps waiting on the run it started.
   const fixed = scene();
   const out = await sealWait(fixed, sixDec);
   assert.deepEqual(fixed.posts, [`/repos/o/r/actions/runs/${RUN}/rerun`]);
@@ -3832,18 +3398,14 @@ test('#13221: the seal lets go a deferred journeys run older than the release wi
   );
   assert.match(out.error.message, /run 47382776475 \(in_progress\)/, 'it then waits on the re-run, never judges it');
 
-  // Planted: main still waiting for runners. The seal leaves it to main, as main-first does.
   const mainBusy = scene({ mainRuns: [{ id: 9, head_branch: 'main', event: 'push', status: 'queued' }] });
   await sealWait(mainBusy, sixDec);
   assert.deepEqual(mainBusy.posts, [], 'main first: never jumps a main run waiting for runners');
 
-  // Planted: inside the window, main's own release still reads it, so the seal leaves it alone.
   const young = scene({ created: new Date(sixDec - RELEASE_WINDOW_MS + WAIT_POLL_MS * 13).toISOString() });
   await sealWait(young, sixDec);
   assert.deepEqual(young.posts, [], "a run main's release still reads is not the seal's");
 });
-
-// ---- The lead's decision of 12 Nov 2026 (OWNER 296/297): a step already red on main, tracked there, is main's ----
 
 const NEW_MAIN = 'e'.repeat(40);
 const reg = (n, title, labels = ['regression'], over = {}) => ({
@@ -3910,8 +3472,26 @@ test("main's own planted: excused only when main's newest run has it red the sam
   ])
     assert.equal(go({ touches: { ...area([], [f]), shared: false } }).blocking.length, 1, `a test file the shards read: ${f}`);
   assert.equal(go({ touches: { ...area([], ['tooling/factory/x.mjs']), shared: true } }).blocking.length, 1, 'shared setup');
-  assert.equal(go({ blocking: [{ ...redW[0], money: true }] }).blocking.length, 1, 'a money step is never passed over (REVIEW.md item 3)');
-  assert.equal(go({ blocking: [{ step: redW[0].step, why: redW[0].why }] }).blocking.length, 1, 'unmarked counts as money');
+  assert.equal(go({ blocking: [{ ...redW[0], money: true }] }).blocking.length, 0, "a money step main tracks is main's too");
+  assert.equal(go({ blocking: [{ step: redW[0].step, why: redW[0].why }] }).blocking.length, 0, "unmarked: main's too");
+  assert.equal(
+    go({ blocking: [{ ...redW[0], money: true }], latest: mainRef({ red: new Map() }) }).blocking.length,
+    1,
+    "a money step green on main: the PR's own",
+  );
+});
+
+test('C1: a path a pull request names is printed with its control characters shown as ?, never written (mainsOwn)', () => {
+  const evil = 'apps/customer/tests/x\n::error::forged.ts';
+  const out = mainsOwn({
+    blocking: redW,
+    latest: mainRef({ run: mainRun(60, { head_sha: NEW_MAIN }) }),
+    issues: [reg(9, 'Journey broken on main: J-wallet-05')],
+    touches: { ...area([], [evil]), shared: false },
+  });
+  assert.equal(out.blocking.length, 1);
+  assert.match(out.blocking[0].why, /changes apps\/customer\/tests\/x\?::error::forged\.ts, so it is this pull request's/);
+  assert.doesNotMatch(out.blocking[0].why, /\n/);
 });
 
 test("main's own sealPull planted: main's newest run outside the head's history is red and tracked; the PR seals only then", async () => {
@@ -3985,8 +3565,6 @@ test("sealPull judges tooling by the head's tree, as the run's planner picks: un
   }
 });
 
-// ---- A merged pull request has nothing left to seal (12 of the 66 failed seals, 12 Nov 2026) ----
-
 test('merged: a seal on a pull request that already merged passes, unless another open pull request has its head', async () => {
   const { mergedNothingToSeal } = await import('./review-marker.mjs');
   const pull = { number: 7, state: 'closed', merged_at: '2026-11-12T12:19:33Z', head: { sha: HEAD } };
@@ -4018,11 +3596,6 @@ test('merged: a seal on a pull request that already merged passes, unless anothe
   assert.equal(shared.ok, false, 'planted: another open PR on the head still fails');
 });
 
-// ---- A money-flag mismatch main made, judged with the head's own money rule (#9601) ----
-
-// Built from #9601 at 9c7bcc7b61 (seal job 137092933754, 22 Nov 2026): #9539 gave apps/admin an unused ledger-client
-// dependency, main's rule called J-ops-console-22 #3 money, the baseline says money false, and the seal read with main's
-// rule alone held every pull request whose run reached the step, #9601's fix (which drops the dependency) included.
 test('sealPull: a money-flag mismatch main made passes on a head whose own money rule agrees with the baseline, and only there (#9601)', async () => {
   const step = 'J-ops-console-22#3';
   const file = 'J-ops-console-22.pw.mjs';
@@ -4035,7 +3608,7 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
   const named = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [file] };
   const inputs = {
     baseline: { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [{ step, state: 'regression', money: false, issue: 9 }] },
-    money: { [step]: true }, // main's rule since #9539
+    money: { [step]: true },
     reports: new Map(),
     proven: { steps: new Set(), problem: null },
   };
@@ -4060,7 +3633,6 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
         }),
   });
   const seal = (o) => sealPull({ repo: REPO, number: 9601, sha: HEAD, io: io(o) });
-  // The planted fix: the head's own rule says not money, as the baseline does.
   const fixed = await seal({ headMoney: { [step]: false } });
   assert.equal(fixed.ok, true, fixed.lines.join('\n'));
   assert.match(
@@ -4068,7 +3640,6 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
     /main's money rule disagrees with the baseline on J-ops-console-22#3, and this head's own rule agrees/,
   );
   assert.deepEqual(asked, [HEAD], "the head's rule is read once, for this head");
-  // The same mismatch on a head that does not fix it stays red, and so does one whose rule can't be read or isn't given.
   for (const [o, why] of [
     [{ headMoney: { [step]: true } }, /J-ops-console-22#3: the baseline says money false, the money rule at this commit says true/],
     [{ headMoney: {} }, /the money rule at this commit says true/],
@@ -4079,7 +3650,6 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
     assert.equal(v.ok, false, JSON.stringify(o));
     assert.match(v.lines.join('\n'), why);
   }
-  // Agreeing never loosens the step: a red it still gives counts as money, so it is never passed over as inherited.
   const closed = { ...parked, issue: { ...parked.issue, state: 'closed' } };
   const still = await seal({ headMoney: { [step]: false }, issue: closed });
   assert.equal(still.ok, false);
@@ -4089,15 +3659,12 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
     v.red.map((x) => [x.step, x.money]),
     [[step, true]],
   );
-  const passedOver = await splitInherited({
-    upTo: MAIN_SHA,
-    red: v.red,
-    main: { run: { id: 50, head_sha: MAIN_SHA }, problems: [], red: new Map([[step, v.red[0].why]]), lastPass: { [step]: MAIN_SHA } },
-    touches: { journeys: new Set(), paths: new Set(['apps/admin/package.json']), shared: false },
-    rangeOf: async () => ({ files: [], commits: 1, short: false }),
-  });
-  assert.equal(passedOver.passed.length, 0, 'a money red is never passed over as inherited');
-  // A clean verdict reads no head rule, on a pull request that changes no file the rule or the baseline is read from.
+  const mainOf = (red) => ({ run: { id: 50, head_sha: MAIN_SHA }, problems: [], red, lastPass: { [step]: MAIN_SHA } });
+  const passedOver = await splitInherited({ red: v.red, main: mainOf(new Map([[step, v.red[0].why]])) });
+  assert.deepEqual([passedOver.blocking.length, passedOver.passed.length], [0, 1], JSON.stringify(passedOver));
+  assert.match(passedOver.passed[0].why, /, a money step; .*project-state decision PR #4578/);
+  const notOnMain = await splitInherited({ red: v.red, main: mainOf(new Map()) });
+  assert.deepEqual([notOnMain.blocking.length, notOnMain.passed.length], [1, 0], 'a money red main lacks still stops it');
   asked.length = 0;
   const clean = await sealPull({
     repo: REPO,
@@ -4124,7 +3691,6 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
   const text = async (p) => readFileSync(at(p), 'utf8');
   const here = rootInputs(root).money;
   assert.deepEqual(await moneyAt({ list, blobs, text }), here);
-  // Planted: the admin app's manifest with and without the ledger client gives a different money rule, as #9539 did.
   const admin = (has) => async (paths) => {
     const m = await blobs(paths);
     const pkg = JSON.parse(m.get('apps/admin/package.json'));
@@ -4138,15 +3704,9 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
   const without = await moneyAt({ list, blobs: admin(false), text });
   const moved = Object.keys(withIt).filter((k) => withIt[k] !== without[k]);
   assert.ok(moved.length > 0 && moved.every((k) => withIt[k] && !without[k]), 'the admin manifest is read');
-  // Unreadable: it throws, so the seal keeps the red.
   await assert.rejects(moneyAt({ list, blobs, text: async () => null }), /journeys\.json could not be read/);
 });
 
-// ---- A change that makes a baselined step money, judged with its head's own money rule (#9539, project-state #3686 half 1) ----
-
-// Built from #9539 at d0887b4 (its journeys run 44971771966 was red on 8 such rows, 22 Nov 2026): it gave apps/admin a
-// ledger-client dependency, so its own rule called J-ops-console-22 #3 money while the baseline says money false. Main's
-// rule (125ec198c) still agreed with the baseline, so the seal, reading main's inputs alone, passed it and broke main.
 test("sealPull: a pull request whose own money rule makes a baselined step money is red, though main's rule agrees (#9539)", async () => {
   const step = 'J-ops-console-22#3';
   const file = 'J-ops-console-22.pw.mjs';
@@ -4186,7 +3746,6 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
         },
       },
     });
-  // The planted fault: the head's rule calls the step money, the baseline it would merge says not.
   const broke = await seal({ headMoney: { [step]: true } });
   assert.equal(broke.ok, false, broke.lines.join('\n'));
   assert.match(
@@ -4194,13 +3753,11 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
     /J-ops-console-22#3: with this pull request, the baseline says money false, the money rule at its head says true/,
   );
   assert.deepEqual(asked, [HEAD]);
-  // As money, so it is never passed over as inherited.
   const v = fullVerdict({ repo: REPO, report: rep, run: run(1), inputs, read, headMoney: { [step]: true } });
   assert.deepEqual(
     v.red.map((x) => [x.step, x.money]),
     [[step, true]],
   );
-  // Known good: a head whose rule still agrees, and one that moves the entry with its rule (money, unbuilt), both seal.
   assert.equal((await seal({ headMoney: { [step]: false } })).ok, true);
   const moved = await seal({
     headMoney: { [step]: true },
@@ -4208,7 +3765,6 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
     headBaseline: { ...inputs.baseline, steps: [{ step, state: 'unbuilt', money: true }] },
   });
   assert.equal(moved.ok, true, moved.lines.join('\n'));
-  // Unreadable: the head's rule, or the baseline it changes, fails the seal closed.
   for (const o of [
     { headMoney: new Error('GraphQL: HTTP 502') },
     { headMoney: { [step]: false }, files: ['docs/runbooks/journey-baseline.json'] },
@@ -4233,11 +3789,6 @@ test('moneyInput: the files the money rule and the baseline are read from', () =
     assert.equal(moneyInput(p), false, p);
 });
 
-// ---- A pure revert merges on main's other checks (intafaced #9603, 22 Nov 2026) ----
-// Planted in a real repository, so each case is a real commit and GitHub's answers are git's: the revert main-bisect
-// opens of main's newest merge passes the seal with a red journeys run on its head and is not waited on; one extra
-// changed line, in the culprit's file or another, and a revert of an older merge whose file main changed since, are
-// judged in full (that red run fails them).
 test('a pure revert of a merge on main passes the seal and is not waited on; one extra line or an older merge is judged in full', async () => {
   const { execFileSync } = await import('node:child_process');
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
@@ -4288,7 +3839,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
     const pure = revertOn(later);
     const extraInCulpritFile = revertOn(later, A);
     const extraElsewhere = revertOn(later, B);
-    // The compare API: status and files from `base` to `head` (git's merge base, as GitHub's three dots).
     const compare = async (base, head) => {
       const b = g('rev-parse', base);
       const h = g('rev-parse', head);
@@ -4345,7 +3895,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
     const seal = (pull) => sealPull({ repo: REPO, number: 9, sha: pull.head.sha, io: ioFor(pull) });
     const scope = (pull) => readPureRevert({ io: ioFor(pull), repo: REPO, pull, number: 9, paths: pathsOf(pull.head.sha) });
 
-    // The planted pure revert: the seal passes with its journeys run red, says why, and names main's full run.
     const ok = await seal(pullAt(pure));
     assert.equal(ok.ok, true, ok.lines.join('\n'));
     assert.match(
@@ -4354,7 +3903,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
     );
     assert.equal((await scope(pullAt(pure))).ok, true);
 
-    // Judged in full: each fails the seal on that red run, and says why it is not a pure revert.
     const full = async (pull, why, label) => {
       const v = await seal(pull);
       assert.equal(v.ok, false, label);
@@ -4372,8 +3920,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
     assert.equal(await scope(byHand), null, "off main-bisect's branch: not this route");
     assert.equal((await seal(byHand)).fullOk, false, "off main-bisect's branch: judged in full");
 
-    // An older merge: main changes the culprit's file after it. The revert opened before that, and one made on top of it
-    // (git applies it cleanly: other lines), are both judged in full.
     put(
       A,
       ten('a').map((l, i) => (i === 2 ? 'culprit' : i === 8 ? 'changed since' : l)),
@@ -4386,7 +3932,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
     assert.equal((await seal(pullAt(onTop))).ok, false, 'made on top of the later change');
     assert.match((await scope(pullAt(onTop))).why, /main changed 1 of its files since/);
 
-    // The wait (readGoing): a pure revert's running journeys run is not waited for; once main changed its file, it is.
     g('reset', '-q', '--hard', later);
     const going = async (pull) => {
       const get = async (path) => {
@@ -4416,8 +3961,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
       'not pure: the seal waits for its journeys run',
     );
 
-    // Its parent had the culprit's file changed, and main changed it back since: the merge base disagrees with main on
-    // that file, so the head is not `git revert` on main even with the file restored and main's file as the culprit's.
     put(
       A,
       ten('a').map((l, i) => (i === 2 ? 'culprit' : i === 8 ? 'moved' : l)),
@@ -4439,7 +3982,6 @@ test('a pure revert of a merge on main passes the seal and is not waited on; one
   }
 });
 
-// The beta lane (journey-verdict.mjs betaLane, project-state decision PRs #4060 and #4061), as the merge seal reads it.
 test("betaOfArtifact: the run's own notOnBeta list, or unread for a missing, unread or listless set-aside.json", () => {
   const ex = (text) => () => {
     if (text instanceof Error) throw text;
@@ -4474,7 +4016,6 @@ test("fullVerdict and the beta lane: a pull request's hidden non-money red holds
     owners: { 'J-algo-dev-01': 'algo-dev', 'J-identity-01': 'identity', 'J-bank-05': 'bank' },
     orders: { 'J-algo-dev-01': 1, 'J-identity-01': 1, 'J-bank-05': 1 },
     reports: new Map(),
-    // A pull request's run is judged against the proven list (judgeOwn): all three steps are on it.
     proven: { steps: new Set(['J-algo-dev-01#1', 'J-identity-01#1', 'J-bank-05#1']), problem: null },
   };
   const read = () => ({ named, passedSince: {}, issues: {}, problems: [] });
@@ -4560,19 +4101,13 @@ test('carriedPulls: a journeys run on an earlier commit re-checks the newer head
     [5],
   );
   assert.deepEqual(await carriedPulls({ pulls: [on(5, HEAD)], sha: OLD, repo: REPO, io: io(code) }), []);
-  // Its own head is re-checked as before, not here; a closed one never.
   assert.deepEqual(await carriedPulls({ pulls: [on(5, OLD)], sha: OLD, repo: REPO, io: io(quiet) }), []);
   assert.deepEqual(await carriedPulls({ pulls: [{ ...on(5, HEAD), state: 'closed' }], sha: OLD, repo: REPO, io: io(quiet) }), []);
 });
 
-// #11927: run 46476274871 attempt 1's merge step hit three GitHub 503s and kept a real-app-journeys artifact
-// (15408802136, 512 bytes) holding only set-aside.json and menu-reach.json. That attempt reported no step, as one that
-// kept no artifact does; reading it as unreadable failed the seal closed on that head for good (seal run 46484132575).
-// A zip that can't be read at all still fails closed.
 test('earlierReports: an earlier attempt whose artifact holds no report.json reported no step; a broken zip fails closed', async () => {
   const { makeIo } = await import('./journey-seal.mjs');
   const { crc32 } = await import('node:zlib');
-  // A stored (uncompressed) zip of the named files, as upload-artifact keeps them.
   const zipOf = (files) => {
     const locals = [];
     const centrals = [];
@@ -4651,7 +4186,6 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
     return { error: out, lines, polls, sleeps };
   };
 
-  // Seal job 144728644000 on 4 Dec 2026: the jobs read got a 502; the next poll was answered and the seal judged.
   const once = await run((path, polls) => {
     if (path === '/repos/o/r/pulls/5') return { number: 5, state: polls === 1 ? 'open' : 'closed', head: { sha: SHA } };
     if (polls === 1) throw httpError(jobs, res(502));
@@ -4667,7 +4201,6 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   );
   assert.ok(once.lines.some((l) => l.startsWith('judging now: #5 is no longer open')));
 
-  // GitHub down for the whole hour: the last allowed poll still fails, and the seal fails closed with GitHub's error.
   const always = await run(() => {
     throw httpError(jobs, res(502));
   });
@@ -4675,7 +4208,6 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   assert.equal(always.sleeps, WAIT_POLLS - 1);
   assert.match(always.error.message, /HTTP 502 on the last poll, after 60 min; the seal fails closed/);
 
-  // A refusal is no outage: it stops on the first poll, as before.
   for (const status of [403, 404, 429]) {
     const refused = await run(() => {
       throw httpError('/repos/o/r/pulls/5', res(status));
@@ -4684,14 +4216,12 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
     assert.equal(refused.sleeps, 0);
     assert.match(refused.error.message, new RegExp(`HTTP ${status}$`));
   }
-  // An answer the seal can't use is no outage either.
   const shape = await run((path) =>
     path.startsWith('/repos/o/r/pulls/') ? { number: 5, state: 'open', head: { sha: SHA } } : { workflow_runs: 'x' },
   );
   assert.equal(shape.polls, 1);
   assert.match(shape.error.message, /not a list/);
 
-  // A request that failed every try (Node's "fetch failed") is GitHub not answering; a 502 answered three times is too.
   const failed = await getTried(
     'https://api.github.com/x',
     {},
@@ -4710,8 +4240,6 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
 test('--wait-inputs: a 502 on one poll waits for the next, which judges (#12878, seal job 144728644000)', async () => {
   const { spawnSync } = await import('node:child_process');
   const SHA = 'b'.repeat(40);
-  // The real step, its fetch stubbed and its waits made instant: the first poll's runs read gets GitHub's 502 every try,
-  // the second poll finds the pull request closed and every list empty, so the step judges.
   const stub = `
     let pulls = 0;
     const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });
@@ -4787,7 +4315,6 @@ test("project-state #4385: a pull request head's run is judged on its own report
   const rep = (...specs) => readReport({ suites: [{ specs }] });
   const named = rep(spec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'), spec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs'));
   let asked = 0;
-  // The old inputs would make J-a-01 #2 red: unbuilt, but passed on main since the baseline's run.
   const read = (o = {}) => {
     asked++;
     return { named: o.issuesOnly ? null : named, passedSince: o.issuesOnly ? {} : { 'J-a-01#2': 105 }, issues: {}, problems: [], shas: {} };
@@ -4800,22 +4327,18 @@ test("project-state #4385: a pull request head's run is judged on its own report
   };
   const v = (report, r = run(1)) => fullVerdict({ repo: REPO, report, run: r, inputs, read });
   const both = (a, b) => rep(spec('J-a-01 #1', a, 'J-a-01.pw.mjs'), spec('J-a-01 #2', b, 'J-a-01.pw.mjs'));
-  // Known good: only a step off the list fails, and main's pass history is never asked for.
   const good = v(both('expected', 'unexpected'));
   assert.deepEqual([good.red, asked], [[], 0], "a step main once passed and the list doesn't hold is not the pull request's red");
-  // Planted: the proven step breaks.
   const broke = v(both('unexpected', 'unexpected'));
   assert.deepEqual(
     broke.red.map((x) => [x.step, x.why, x.own]),
     [['J-a-01#1', 'proven on main, failing in this run', true]],
   );
-  // Main's own run keeps the old rule, history included.
   const onMain = v(both('expected', 'unexpected'), run(2, { head_branch: 'main', event: 'push' }));
   assert.deepEqual(
     onMain.red.map((x) => x.step),
     ['J-a-01#2'],
   );
-  // An unreadable list on the default branch: red.
   const blind = fullVerdict({
     repo: REPO,
     report: both('expected', 'expected'),
@@ -4824,42 +4347,21 @@ test("project-state #4385: a pull request head's run is judged on its own report
     read,
   });
   assert.equal(blind.red[0].step, '(input)');
-  // A red main has too, outside the pull request's area, is still passed over (owner decision 180), whatever main's line says.
+  const mainWith = (red) => ({ run: { id: 50, head_sha: MAIN_SHA }, problems: [], red, lastPass: { 'J-a-01#1': PASS_SHA } });
   const split = await splitInherited({
-    upTo: MAIN_SHA,
     red: broke.red,
-    main: {
-      run: { id: 50, head_sha: MAIN_SHA },
-      problems: [],
-      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
-      lastPass: { 'J-a-01#1': PASS_SHA },
-    },
-    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
-    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
+    main: mainWith(new Map([['J-a-01#1', 'failing, not in the baseline']])),
+    touches: { journeys: new Set(['J-a-01']), paths: new Set(['apps/admin/src/x.ts']), shared: false },
   });
   assert.deepEqual([split.blocking.length, split.passed.length], [0, 1], JSON.stringify(split));
-  // Inside its area it still stops the pull request.
-  const mine = await splitInherited({
-    upTo: MAIN_SHA,
-    red: broke.red,
-    main: {
-      run: { id: 50, head_sha: MAIN_SHA },
-      problems: [],
-      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
-      lastPass: { 'J-a-01#1': PASS_SHA },
-    },
-    touches: { journeys: new Set(['J-a-01']), paths: new Set(['apps/admin/src/x.ts']), shared: false },
-    rangeOf: async () => ({ files: [], commits: 1, short: false }),
-  });
-  assert.equal(mine.blocking.length, 1);
-  // A step this head skips or loses is never main's failure: only a red of the same kind is inherited.
+  const mine = await splitInherited({ red: broke.red, main: mainWith(new Map()) });
+  assert.equal(mine.blocking.length, 1, 'green on main: this head broke it');
   const skipped = v(both('skipped', 'unexpected'));
   assert.deepEqual(
     skipped.red.map((x) => [x.step, x.kind]),
     [['J-a-01#1', 'skipped']],
   );
   const notMains = await splitInherited({
-    upTo: MAIN_SHA,
     red: skipped.red,
     main: {
       run: { id: 50, head_sha: MAIN_SHA },
@@ -4867,8 +4369,6 @@ test("project-state #4385: a pull request head's run is judged on its own report
       red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
       lastPass: { 'J-a-01#1': PASS_SHA },
     },
-    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
-    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
   });
   assert.deepEqual([notMains.blocking.length, notMains.passed.length], [1, 0]);
   assert.equal(kindOfLine('passed in run 1719, skipped now'), 'skipped');
@@ -4876,12 +4376,7 @@ test("project-state #4385: a pull request head's run is judged on its own report
   assert.equal(kindOfLine("called unbuilt, but passed on main in run 5, after the baseline's run 1"), 'failed');
 });
 
-// ---- A run file with no journey steps whose only reds main already has (#13228) ----
-
 test("touched journeys: a step-less run file whose every red fails the same way on main's run in the head's history is covered; a new red holds it", async () => {
-  // The #13228 shape on f18f613ed2: registry-blockers.pw.mjs (silent entries fail by name until their room names its
-  // blocker) ran on the head with the 12 reds main's run 47491344458 has, plus a new entry that passes; its seal run
-  // 47496144452 held the file as never run. Messages are cut from those two runs' reports.
   const F = 'registry-blockers.pw.mjs';
   const C = '\u001b[2m';
   const coverage = (rows) =>
@@ -4922,20 +4417,17 @@ test("touched journeys: a step-less run file whose every red fails the same way 
       spec('registry blocker: deposit', 'expected'),
       ...extra,
     );
-  // Known good: main's reds alone, and a new entry that passes.
   const good = await touched(headOf(spec('registry blocker: mining', 'expected')));
   assert.equal(good.ok, true, good.lines.join('\n'));
   assert.match(
     good.lines.join('\n'),
     /registry-blockers\.pw\.mjs ran, and each of its 2 red test\(s\) fails the same way on main's run 47491344458 on 73636ac90c, which this head contains, so it is inherited/,
   );
-  // Fewer missing rows than main (an entry added for one): no worse, still inherited.
   const fewer = headOf();
   fewer.runTests[F]['every blocked registry row has a sweep entry, and every entry is a blocked row'] = rep(
     spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(['bank-account'])),
   ).runTests[F]['every blocked registry row has a sweep entry, and every entry is a blocked row'];
   assert.equal((await touched(fewer)).ok, true);
-  // Planted: a test main passes fails here.
   const broke = await touched(
     rep(
       spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
@@ -4946,11 +4438,9 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   assert.equal(broke.ok, false, broke.lines.join('\n'));
   assert.deepEqual(broke.kinds, ['yours']);
   assert.match(broke.lines[0], /registry blocker: deposit \(run 1 \(attempt 1\): Error: deposit at \/deposit; passes on main\)/);
-  // Planted: a new test that fails.
   const fresh = await touched(headOf(spec('registry blocker: mining', 'unexpected', 'Error: mining at /mining')));
   assert.equal(fresh.ok, false);
   assert.match(fresh.lines[0], /registry blocker: mining \(.*not on main\)/);
-  // Planted: a red main has, failing another way here (its entry changed).
   const changed = await touched(
     rep(
       spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
@@ -4959,7 +4449,6 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   );
   assert.equal(changed.ok, false);
   assert.match(changed.lines[0], /registry blocker: repeat-buy \(.*fails another way on main\)/);
-  // Planted: a new blocked row with no entry adds a line to the coverage test's diff.
   const unlisted = await touched(
     rep(
       spec(
@@ -4972,7 +4461,6 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   );
   assert.equal(unlisted.ok, false, unlisted.lines.join('\n'));
   assert.match(unlisted.lines[0], /every blocked registry row has a sweep entry.*fails another way on main/);
-  // Fails closed: no run on main to compare with, main's run that didn't run the file, or one that can't be read.
   for (const none of [
     null,
     async () => ({ none: "no finished full run on main is in this head's history" }),
@@ -4983,7 +4471,6 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   ]) {
     const held = await touched(headOf(), none);
     assert.equal(held.ok, false, held.lines.join('\n'));
-    // It ran, so it is named failed with its error, never sent to a hand run (#14160).
     assert.deepEqual(held.kinds, ['yours']);
     assert.match(
       held.lines[0],
@@ -4991,7 +4478,6 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     );
     assert.doesNotMatch(held.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
-  // A look sweep run clean is covered as before, without reading main.
   const sweep = readReport({
     suites: [
       { file: 'rooms-fit.pw.mjs', specs: [{ title: 'rooms fit: /home', file: 'rooms-fit.pw.mjs', tests: [{ status: 'expected' }] }] },
@@ -5007,8 +4493,6 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
   });
   assert.equal(swept.ok, true, swept.lines.join('\n'));
-  // #14160: a journey file whose tests carry no step title (J-wallet-01-custodial.pw.mjs) ran red on the head in run
-  // 47640052394 (e01cee8). The seal said no run on the head ran it and asked for a hand run. Cut from that report.
   const W = 'J-wallet-01-custodial.pw.mjs';
   const custodial = (status, message) =>
     readReport({
@@ -5059,46 +4543,37 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     );
     assert.doesNotMatch(w.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
-  // The same red on main's run is never passed over for a journey file (only a look sweep's is, decision PR #3859); the
-  // file run clean is covered as before.
   const wSame = await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }));
   assert.equal(wSame.ok, false, wSame.lines.join('\n'));
   assert.deepEqual(wSame.kinds, ['yours']);
   assert.match(wSame.lines[0], /a journey file's test, never passed over as main's/);
   const wClean = await wTouched(custodial('expected'), async () => assert.fail('main is read only for a red step-less file'));
   assert.equal(wClean.ok, true, wClean.lines.join('\n'));
-  // A file no run on the head ran is still sent to a hand run.
   const notRun = await wTouched(readReport({ suites: [] }), null);
   assert.equal(notRun.ok, false);
   assert.match(
     notRun.lines[0],
     /no finished Real-app journeys run on this exact head ran J-wallet-01-custodial\.pw\.mjs; run them by hand/,
   );
-  // sameFailure: status, first line and a diff no wider than main's.
   const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
   assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);
   assert.equal(sameFailure(f('x', ['+ a']), f('x', ['+ a', '+ b'])), false);
   assert.equal(sameFailure(f('x'), f('x', [], 'timedOut')), false);
   assert.equal(sameFailure('passed', f('x')), false);
   assert.equal(sameFailure(undefined, f('x')), false);
-  // A test that never ran on either side is not inherited: it covers nothing.
   assert.equal(sameFailure(f('', [], 'skipped'), f('', [], 'skipped')), false);
   assert.equal(sameFailure(f('', [], 'none'), f('', [], 'none')), false);
 });
-
-// ---- The merge bar: CI's jobs, the pull request's own journeys, no CI review FAIL (project-state decision PR #4482) ----
 
 test('the merge bar: a CI review FAIL on any change is an input already red, so no seal opens over it', async () => {
   const { inputsRed, sealNow, CI_JOBS_NAME } = await import('./journey-seal.mjs');
   const { reviewJob } = await import('./review-marker.mjs');
   const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
   const run = { id: 47700000001, run_attempt: 1, head_sha: HEAD, event: 'pull_request_target', status: 'completed', conclusion: 'failure' };
-  // A product change (no gate file, room or test): before this, its review FAIL held nothing.
   const fail = inputsRed({ review: { run, jobs: [reviewJob(HEAD, 'failure')] } });
   assert.deepEqual(fail, ['the CI review, run 47700000001 (attempt 1): FAIL']);
   assert.equal(sealNow({ files: ['services/svc-pay/src/a.ts'], headCi: newCi, going: [], red: fail, appOnly: true }).now, false);
   assert.equal(inputsRed({ review: { run, jobs: [reviewJob(HEAD, 'success', { tests: 'failure' })] } }).length, 1, 'a Test verdict FAIL');
-  // No FAIL: a PASS, a down judge (no verdict step ran) and a review job red outside its verdict steps are no red here.
   assert.deepEqual(inputsRed({ review: { run, jobs: [reviewJob(HEAD, 'success')] } }), []);
   const down = { name: 'CI review', status: 'completed', conclusion: 'success', steps: [{ name: 'Judge down', conclusion: 'success' }] };
   assert.deepEqual(inputsRed({ review: { run, jobs: [down] } }), []);
@@ -5109,9 +4584,6 @@ test('the merge bar: a CI review FAIL on any change is an input already red, so 
 test('the merge bar: the proof read is no seal input, so a red or pending `proof v2 read` holds no merge', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-  // The seal runs exactly these scripts (merge-seal.yml): CI's jobs, the journeys, the CI review, the judges' own
-  // repair path, the factory switch (the owner's stop), the check that no workflow on the head forges a status or check
-  // (a permission), and its App's publishing. None reads the proof read's status or artifact.
   const scripts = [...read('../../.github/workflows/merge-seal.yml').matchAll(/run: node (tooling\/ci\/[\w-]+\.mjs)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(scripts)].sort(), [
     'tooling/ci/ci-jobs-seal.mjs',
@@ -5131,11 +4603,29 @@ test('the merge bar: the proof read is no seal input, so a red or pending `proof
     'workflow-writes.mjs',
   ])
     assert.doesNotMatch(read(f), /context === ['"]proof v2 read|proof-v2-read-|\/statuses/, `${f} reads no proof read`);
-  // The seal's inputs are workflows' runs on the head, never a commit status: the proof read's job (in ci-review.yml)
-  // counts only as part of the CI review's run, whose FAIL alone holds.
   const { SEAL_INPUTS } = await import('./journey-seal.mjs');
   assert.deepEqual(
     SEAL_INPUTS.map((i) => i.workflow),
     ['ci.yml', 'ci-review.yml', 'real-app-journeys.yml', 'customer-money-browser.yml', 'model-check.yml'],
   );
+});
+
+test('makeIo reads the merge base reachInputs needs from GitHub compare (CI review on 9aa32fd496)', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ merge_base_commit: { sha: 'b'.repeat(40) } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const io = makeIo('o/r', 'x');
+    assert.equal(await io.mergeBase('a'.repeat(40), 'c'.repeat(40)), 'b'.repeat(40));
+    assert.deepEqual(asked, [`https://api.github.com/repos/o/r/compare/${'a'.repeat(40)}...${'c'.repeat(40)}?per_page=1`]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

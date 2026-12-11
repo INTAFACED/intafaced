@@ -3,14 +3,6 @@ import { P2pError, P2pService, assertLateSettlementsListLimit } from './p2p-serv
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * ops.lateSettlements page size is refuse-closed when unset.
- *
- * listLateSettlements used `limit = 100` / router `input?.limit ?? 100`, so
- * omit invented a 100-row operator queue. Blank must refuse. Owner/client
- * may pass 100 explicitly.
- */
-
 describe('ops.lateSettlements limit unset refuse', () => {
   it('assertLateSettlementsListLimit refuses blank / NaN / 0 — never invents 100', () => {
     expect(() => assertLateSettlementsListLimit(undefined)).toThrow(P2pError);

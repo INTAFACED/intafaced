@@ -6,9 +6,6 @@ import { tmpdir } from 'node:os';
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.HOME_HARNESS_PORT ?? 4317);
 
-// Runs the Home screen in a bare harness page with a mocked API. No real service is contacted.
-//   pnpm exec playwright test --config apps/customer/src/features/home/screen/home.playwright.config.mjs
-// Screenshots go to HOME_SHOTS (outside the repo; reference images are never committed).
 export default defineConfig({
   testDir: here,
   testMatch: 'home.pw.mjs',
@@ -35,7 +32,6 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    // Set HOME_CHROMIUM to a Chromium binary when the one Playwright expects is not installed.
     launchOptions: process.env.HOME_CHROMIUM ? { executablePath: process.env.HOME_CHROMIUM } : {},
   },
 });

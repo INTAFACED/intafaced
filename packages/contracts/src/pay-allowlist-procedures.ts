@@ -10,19 +10,9 @@ import {
 } from './pay-money-room.js';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
-/**
- * svc-pay `allowlist.*`: the customer's and the approver's side of the withdrawal allowlist, one record per call. The list
- * says where money MAY go; it is not a balance and moves nothing. Changing the list, the mode or the one-time policy takes
- * `trade:withdraw` (interactive, step-up), cancelling one's own waiting change `trade:write`, reading `trade:read`; the
- * caller is always the token's user. Every input is strict and has no default. svc-pay mounts each from here
- * (`withdrawals/allowlist/router.ts`) and the customer app calls each by its record.
- */
-
 export const ALLOWLIST_GROUPS = ['internal_wallet', 'external_wallet', 'contract'] as const;
 
-/** 1 to 18 decimal places with a digit other than 0: the zeros before the first other digit, then up to 18 in all. */
 const nonZeroPlaces = Array.from({ length: 18 }, (_, zeros) => `0{${zeros}}[1-9]\\d{0,${17 - zeros}}`).join('|');
-/** A positive unsigned decimal string with at most 18 places: a whole part with a digit other than 0, or such places. */
 const amount = z
   .string()
   .regex(
@@ -33,13 +23,10 @@ const assetId = assetIdSchema.min(1).max(32);
 const id = z.string().guid();
 const limit = z.number().int().min(1).max(200);
 const clientRef = z.string().min(1).max(64);
-/** A page: `limit` is optional so a missing one reaches `allowlist.list_limit_unset`, never a default. */
 const page = z.object({ limit: limit.optional(), after: id.optional() }).strict();
 const byChange = z.object({ changeId: id }).strict();
-/** The approver names the hash of the change they looked at, so an approval can never ride a different change. */
 const decide = z.object({ changeId: id, requestHash: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 
-/** Each refusal by its code, with the status svc-pay's allowlist error table sends it with (`withdrawals/allowlist/errors.ts`). */
 const STATUS = {
   'allowlist.quorum_unset': 'PRECONDITION_FAILED',
   'allowlist.conflict': 'CONFLICT',
@@ -61,9 +48,7 @@ const STATUS = {
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** Filing a change: a reference naming a different change, no quorum set, or the change unreadable after it was filed. */
 const SUBMIT = ['allowlist.conflict', 'allowlist.quorum_unset', 'allowlist.not_found'] as const;
-/** Deciding one: it exists, the decider is not its requester, read the same change, and may approve for the team. */
 const DECIDE = [
   'allowlist.not_found',
   'allowlist.not_waiting',
@@ -118,7 +103,6 @@ export const PAY_ALLOWLIST_SET_MODE = defineProcedure({
   kind: 'mutation',
   path: 'allowlist.setMode',
   access: WITHDRAW,
-  // ON applies at once and needs a quorum; OFF is a change filed for the team.
   refusals: refuse(...SUBMIT, 'allowlist.mode_already_off'),
   input: z.object({ enabled: z.boolean(), clientRef }).strict(),
   output: payAllowlistSetModeResultSchema,
@@ -140,7 +124,6 @@ export const PAY_ALLOWLIST_PROPOSE_POLICY = defineProcedure({
     .object({
       enabled: z.boolean(),
       assetId,
-      /** One one-time send of this asset may be up to this amount. */
       maxAmount: amount,
       clientRef,
     })
@@ -240,7 +223,6 @@ export const PAY_ALLOWLIST_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'allowlist.cancel',
   access: WRITE,
-  // Another person's change reads as one that does not exist.
   refusals: refuse('allowlist.not_found', 'allowlist.not_waiting'),
   input: byChange,
   output: payAllowlistChangeSchema,
@@ -256,7 +238,6 @@ export const PAY_ALLOWLIST_GET = defineProcedure({
   kind: 'query',
   path: 'allowlist.get',
   access: READ,
-  // Readable by its requester and an eligible approver of its team; anyone else is told it does not exist.
   refusals: refuse('allowlist.not_found'),
   input: byChange,
   output: payAllowlistChangeSchema,

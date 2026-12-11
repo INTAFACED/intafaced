@@ -43,7 +43,6 @@ async function desk(allGroupsRoles: StaffRole[] = []) {
   return { support, groups, staff, as, lead, ticket };
 }
 
-/** Two groups, one ticket in each, one ungrouped, agent A in group one. */
 async function twoGroups() {
   const d = await desk();
   const one = await d.lead.groupsSave({ name: 'Trading', idempotencyKey: 'group-trading-1' });
@@ -124,8 +123,6 @@ describe('desk groups and visibility (SP-desk-04)', () => {
   });
 
   it("a request a chat left unassigned and ungrouped is the lead's on the request-source door once any group exists", async () => {
-    // A chat the customer closes before an agent accepts it becomes a request with no assignee and no group. Once a desk
-    // group exists, only a lead (or an all-groups role) may read where it came from; the agent is answered not found.
     const { support, loose } = await twoGroups();
     await expect(support.assertDeskVisible(LEAD, loose.id)).resolves.toBeUndefined();
     await expect(support.assertDeskVisible(AGENT_A, loose.id)).rejects.toMatchObject({ code: 'support.not_found' });
@@ -191,15 +188,12 @@ describe('desk groups and visibility (SP-desk-04)', () => {
 
   it('a group log and the routing log name no request outside the reader’s groups', async () => {
     const { support, groups, staff, one, two, inOne, inTwo } = await twoGroups();
-    // Agent A is in group one only: group two's log keeps its own rows but never names its request.
     const twoForA = await support.groupHistory({ actorId: AGENT_A, groupId: two.id });
     expect(twoForA.map((r) => r.subject)).not.toContain(inTwo.id);
     expect(twoForA.map((r) => r.action)).toContain('member_added');
     expect((await support.groupHistory({ actorId: AGENT_A, groupId: one.id })).map((r) => r.subject)).toContain(inOne.id);
-    // Agent B is in group two, so the same log names its request.
     expect((await support.groupHistory({ actorId: AGENT_B, groupId: two.id })).map((r) => r.subject)).toContain(inTwo.id);
 
-    // The routing log's required-skill rows name a request: the same scope applies.
     const rows: RoutingLogEntry[] = [
       { action: 'required_skill_set', subject: inOne.id, value: 'fx', by: LEAD, at: '2026-11-09T00:00:00.000Z' },
       { action: 'required_skill_set', subject: inTwo.id, value: 'fx', by: LEAD, at: '2026-11-09T00:00:01.000Z' },

@@ -59,7 +59,6 @@ async function network(context, options = {}) {
       url = new URL(request.url()),
       procedure = decodeURIComponent(url.pathname.split('/').at(-1));
     const input = request.method() === 'POST' ? request.postDataJSON() : JSON.parse(url.searchParams.get('input') || 'null');
-    // Models the HttpOnly `ifc_rt` cookie: sign-in sets it, logout clears it, and a bare refresh without it is session_invalid.
     if (procedure === 'auth.refresh' && !state.cookie)
       return route.fulfill({
         status: 401,

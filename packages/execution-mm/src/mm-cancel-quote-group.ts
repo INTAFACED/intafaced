@@ -1,10 +1,3 @@
-/**
- * execution.market-making named quote-group cancel — PX-S08 / PTX-M11-R05.
- *
- * Cancels one caller-named quote set for one maker. Does not submit to matching
- * and does not flatten positions. A missing group name refuses — never cancel-all.
- */
-
 export type MmLiveQuote = Readonly<{
   makerId: string;
   quoteSetId: string;
@@ -14,7 +7,6 @@ export type MmLiveQuote = Readonly<{
 
 export type MmCancelQuoteGroupInput = Readonly<{
   makerId: string;
-  /** Named quote group. Empty refuses — never treated as cancel-all. */
   quoteSetId: string;
   liveQuotes: readonly MmLiveQuote[];
 }>;
@@ -41,12 +33,6 @@ function refuse(reason: MmCancelQuoteGroupRefuseReason, detail: string): MmCance
   return { ok: false, reason, detail };
 }
 
-/**
- * Plan cancel of one named quote group for one maker.
- *
- * Other groups (and other makers) stay in `leftStanding`. Empty live set with a
- * named group is an empty cancel — not a book wipe.
- */
 export function cancelQuoteGroupExternalMm(input: MmCancelQuoteGroupInput): MmCancelQuoteGroupResult {
   const quoteSetId = input.quoteSetId.trim();
   if (quoteSetId.length === 0) {

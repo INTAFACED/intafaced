@@ -16,14 +16,13 @@ const tools = [
   ['/pay/payouts?view=tools', 'toolPayout', 'toolPayoutBody'],
 ] as const;
 
-/** Test mode at a glance: what you have set up, what has been delivered, and the tools that make test activity. */
 function Sandbox({ api }: { api: SettingsBApi }) {
   const keys = useResource((signal) => api.keysList(signal), 'dev:sandbox:keys');
   const health = useResource((signal) => api.webhookHealth(signal), 'dev:sandbox:health');
   return <SandboxView keys={keys.resource} health={health.resource} reload={() => (keys.reload(), health.reload())} />;
 }
 
-export function SandboxView({ keys, health, reload }: { keys: Resource<ApiKey[]>; health: Resource<Health>; reload: () => void }) {
+function SandboxView({ keys, health, reload }: { keys: Resource<ApiKey[]>; health: Resource<Health>; reload: () => void }) {
   const { t } = c.useCopy();
   const testKeys =
     keys.status === 'ready' ? keys.data.filter((k) => k.mode === 'sandbox' && isPayKey(k.scopes) && !k.revoked).length : null;
@@ -99,7 +98,6 @@ export function SandboxView({ keys, health, reload }: { keys: Resource<ApiKey[]>
   );
 }
 
-/** `/pay/developer/sandbox` on the settings template. */
 export function SandboxRoom() {
   const { t } = c.useCopy();
   return (

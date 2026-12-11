@@ -19,20 +19,14 @@ import type { Access } from '../../access/resolve';
 
 const t = portalCopy.t;
 
-/** A person who belongs to a business without owning it. */
-export const isTeamMember = (access: Access): boolean => access.status === 'ready' && access.role !== 'owner';
+const isTeamMember = (access: Access): boolean => access.status === 'ready' && access.role !== 'owner';
 
-/**
- * No business, and this session may not open one: the service refused even `merchant.me` and the session carries no
- * `pay:onboard` (issued only with two-step sign-in). The setup page then starts with turning that on, not a refusal.
- */
 const cannotOpenYet = ({ access, merchant, sessionScopes }: MerchantAccessValue): boolean =>
   access.status === 'none' &&
   merchant.status === 'failed' &&
   merchant.failure.reason === 'forbidden' &&
   !(sessionScopes?.has('pay:onboard') ?? false);
 
-/** The account's own mode, for pages that belong to platform accounts only. */
 function useMode(): string | null {
   return readyAccess(useMerchantAccess())?.mode ?? null;
 }
@@ -46,7 +40,6 @@ function PermissionsRoom({ portal }: { portal: PortalApi }) {
   return <PermissionsSettings portal={portal} mode={useMode()} />;
 }
 
-/** The pages the account package owns: setup, business details, team, security, activity and the platform network. */
 export const accountRooms: RoomTable = {
   compliance: {
     header: () => ({
@@ -85,7 +78,6 @@ export const accountRooms: RoomTable = {
       purpose: t('purposeOnboarding'),
       action: <LinkButton href="/pay/merchant">{t('openDashboard')}</LinkButton>,
     }),
-    // A signed-in team member (a business exists, and they are not its owner) has nothing to set up: the owner does that.
     render: (route, { portal, access, starterFee }) => (
       <OnboardingRoom
         step={route.step}

@@ -1,17 +1,9 @@
-/**
- * The status badge (SP-status-05): the page's top level or one component, as JSON and as a small SVG another page can
- * show with an <img>. Built by this service from the same page a visitor reads; no script, no personal data, no
- * third-party frame. Cached no longer than the staleness window, and not at all while that window is unset.
- */
 import type { StatusBadge, StatusPage } from '@intafaced/contracts';
 import { STATUS_BADGE_LABELS, STATUS_BADGE_MAX_AGE_SECONDS } from '@intafaced/contracts/status-page';
 
-/** The badge for the whole page (componentId null) or one component; null when the page defines no such component. */
 export function statusBadge(page: StatusPage, componentId: string | null): StatusBadge | null {
   const at = Date.parse(page.asOf);
   const window = page.settings.stalenessSeconds ?? 0;
-  // A state that rests on a reading may be cached only for what is left of that reading's freshness, so a cached image
-  // never says operational after the page has gone to no data.
   const left = (component: StatusPage['components'][number]) =>
     component.basis === 'reading' && component.reading
       ? Math.max(0, Math.floor(window - (at - Date.parse(component.reading.observedAt)) / 1000))
@@ -51,10 +43,8 @@ const COLOURS: Readonly<Record<StatusBadge['state'], string>> = {
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
-/** Approximate width for an 11px sans-serif label, wide scripts counted wider; the text is then fitted to it exactly. */
 const width = (text: string) => Math.ceil([...text].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 11 : 7), 0)) + 12;
 
-/** A two-part badge, name on the left and state on the right, with a title for screen readers. */
 export function statusBadgeSvg(badge: StatusBadge): string {
   const left = escape(badge.name);
   const right = escape(badge.label);
@@ -73,6 +63,5 @@ export function statusBadgeSvg(badge: StatusBadge): string {
   ].join('');
 }
 
-/** The Cache-Control header for a badge: public up to its max age, or not cached at all. */
 export const statusBadgeCacheControl = (badge: StatusBadge) =>
   badge.maxAgeSeconds > 0 ? `public, max-age=${badge.maxAgeSeconds}` : 'no-cache, max-age=0';

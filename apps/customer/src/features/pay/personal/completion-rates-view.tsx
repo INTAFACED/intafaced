@@ -1,13 +1,8 @@
 import type { Reputation } from '../schemas';
 import { completionCopy } from './completion-copy';
 
-/** "95.24" → "95.24%", or a dash when nothing is counted: no finished order is not 0%. */
 const percent = (value: string | null | undefined) => (value ? `${value}%` : '—');
 
-/**
- * P-trade-orders-21: the 30-day and all-time completion rates, as the service computed them from trades, with the
- * service's own words for what they count.
- */
 export function CompletionRatesByPeriod({ data }: { data: Reputation }) {
   const { t } = completionCopy.useCopy();
   const definition = data.completionDefinition;

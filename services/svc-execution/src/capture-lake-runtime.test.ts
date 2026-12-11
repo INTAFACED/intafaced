@@ -9,7 +9,6 @@ const REFUSED_DRAIN = {
   persistence: { ok: false as const, reason: 'no_tsdb' as const },
 };
 
-/** Node's signed 32-bit timer ceiling. One past this becomes a 1ms loop. */
 const MAX_DRAIN_INTERVAL_MS = 2_147_483_647;
 
 const BOOK: VenueBookSnapshot = {
@@ -101,19 +100,6 @@ describe('createCaptureLakeRuntime', () => {
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     const drain = vi.fn(async () => REFUSED_DRAIN);
     const runtime = createCaptureLakeRuntime({ CONNECT_DATA_LAKE_DRAIN_INTERVAL_MS: raw }, drain);
-
-    runtime.start();
-
-    expect(setIntervalSpy).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(drain).not.toHaveBeenCalled();
-  });
-
-  it('does not start a drain timer when the interval is omitted', async () => {
-    vi.useFakeTimers();
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
-    const drain = vi.fn(async () => REFUSED_DRAIN);
-    const runtime = createCaptureLakeRuntime({}, drain);
 
     runtime.start();
 

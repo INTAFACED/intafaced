@@ -1,27 +1,14 @@
-/**
- * The look gate's rules, as pure functions the runner (look-gate.mjs) and its self-test share. Nothing here opens a
- * browser: contrast maths, the rendered-font verdict, and when a failure blocks a merge.
- */
-
-/**
- * The gate reports and never blocks for two weeks from the day it lands (lane B0, 2026-10-26). From this date on, a
- * failing row blocks only a pull request that changes what that row draws (`owns` below).
- */
 const BLOCKING_FROM = '2026-11-09';
 
-/** The kit itself: its components and tokens, and the gallery that draws them. A change here answers for every row. */
 const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/gallery\//];
 
-/** Paths whose change makes a failing look gate block, once BLOCKING_FROM has passed. */
 const BLOCKING_PATHS = [...KIT_PATHS];
 
-/** A migrated room is a folder under apps/customer/src/{screens,features}/ whose files import the lit kit. */
 function migratedRoomOf(path, importsLit) {
   const m = /^(apps\/customer\/src\/(?:screens|features)\/[^/]+)\//.exec(path);
   return m && importsLit(m[1]) ? m[1] : null;
 }
 
-/** The room name of a route (a shot's folder in the artifact): `/` is `root`, `/trade/spot/BTC-USDT` is `trade-spot-btc-usdt`. */
 export function roomName(route) {
   return route === '/'
     ? 'root'
@@ -32,18 +19,11 @@ export function roomName(route) {
         .replace(/-$/, '');
 }
 
-/**
- * Where a report row's page lives, from its target name: the kit gallery (`kit table`), the founder console
- * (`admin /x`), a Customer room (`/status`) or a key room on the demo world with the venue on (`venue /trade`); with its
- * room, as the runner names it.
- */
 export function placeOf(target) {
   if (target.startsWith('kit ')) return { surface: 'kit', room: `kit-${target.slice(4)}` };
   if (target.startsWith('admin /')) return { surface: 'admin', room: `admin-${roomName(target.slice(6))}` };
   if (target.startsWith('/')) return { surface: 'customer', room: roomName(target) };
-  // A key room on the demo world, venue on (`venue /trade`, `venue signed-out /`, `venue new-tester /trade/futures`): the
-  // beta's own code path.
-  const venue = /^venue (?:(signed-out|new-tester) )?(\/.*)$/.exec(target);
+  const venue = /^venue (?:(signed-out|new-tester|scanner) )?(\/.*)$/.exec(target);
   if (venue)
     return {
       surface: 'customer',
@@ -52,30 +32,15 @@ export function placeOf(target) {
   return { surface: 'other', room: null };
 }
 
-/**
- * Whether a changed path answers for a failing row:
- * - the kit (`KIT_PATHS`) answers for every row: it draws the gallery and every new-look page;
- * - a migrated room answers for every new-look Customer page: nothing records which room folder draws which route,
- *   and room folders import each other, so a room change is held to all of them, never to the kit gallery.
- */
 function owns(path, target, importsLit) {
   if (KIT_PATHS.some((re) => re.test(path))) return true;
   const place = placeOf(target);
-  // A row the gate can't place (not the kit, the console or a Customer route) is answered for by every blocking path,
-  // as before this rule: an unknown row never stops blocking (CI review on 362d8a9c).
   if (place.surface === 'other') return true;
   return place.surface === 'customer' && migratedRoomOf(path, importsLit) !== null;
 }
 
-/**
- * Whether this run's failures block. `failing` lists the blockable failing rows (`{ target }`): those on the kit
- * gallery and on pages that render the new look (`[data-look="lit"]`), so an old room's known debt never blocks a kit
- * change. A row blocks only a pull request that changes what it draws (`owns`); every row still shows in the report.
- * 'report' before BLOCKING_FROM, when the pull request changes no blocking path, or when no failing row is its own.
- */
 export function verdict({ failing, changed, today, importsLit = () => false }) {
   if (failing.length === 0) return { mode: 'pass', blocking: [], rows: [] };
-  // The changed paths could not be read (no base to diff against): never a silent pass once the gate blocks.
   if (changed === null)
     return today < BLOCKING_FROM
       ? { mode: 'report', why: `report-only until ${BLOCKING_FROM}; the changed paths could not be read`, blocking: [], rows: [] }
@@ -93,22 +58,8 @@ export function verdict({ failing, changed, today, importsLit = () => false }) {
   return { mode: 'block', blocking, rows };
 }
 
-// A pull request's look gate (look-gate.mjs --pr, #9325) checks only the rooms whose pictures it changes, at the base and
-// at the head, and blocks on what the head adds there: a room already failing on main keeps failing in both and blocks
-// nobody (that debt is the daily run's report). The pixels moving is the change itself, which the CI review judges from
-// the before and after pictures.
-
-/**
- * A finding's identity across the base and the head: its words with every number written `#`, so a box that moved, a
- * ratio that shifted or a count that changed is the same finding, and a new element, text or rule is a new one.
- */
 const findingKey = (item) => String(item).replace(/\d+(?:\.\d+)?/g, '#');
 
-/**
- * What the head's rows (`after`) find that the base's rows (`before`) on the same page and viewport did not, kind by
- * kind, as `{ target, viewport, kind, items }`. A row the base never drew (an error there, a page it lacks) counts all its
- * findings as new. The "… n more" line of a capped list is not a finding.
- */
 export function newFindings(before, after) {
   const was = new Map(before.map((r) => [`${r.target}|${r.viewport}`, r.findings ?? {}]));
   const out = [];
@@ -123,13 +74,6 @@ export function newFindings(before, after) {
   return out;
 }
 
-/**
- * main-bisect's proven revert of X (revert.mjs revertParent) is judged against X^ too, the state it restores: of the
- * head's new findings (`fresh`, newFindings), those X^'s own rows (`parentRows`, the same page, viewport, kind and
- * finding) already had are `restored` and block nobody; the rest are `kept` and are judged as on any pull request. A
- * page X^ never drew keeps all its findings (project-state#3697: the reverts of #9717, #9828 and #9960 each blocked on
- * findings their culprit had removed).
- */
 export function restoredFindings(fresh, parentRows) {
   const kept = newFindings(
     parentRows,
@@ -143,10 +87,6 @@ export function restoredFindings(fresh, parentRows) {
   return { kept, restored };
 }
 
-/**
- * The pull request's verdict: it blocks when the head adds a finding on a page drawn in the new look (`litTargets`, as
- * the daily gate's isBlockable), once BLOCKING_FROM has passed. An old-look page's new finding is reported only.
- */
 export function prVerdict({ fresh, litTargets, today }) {
   const blocking = fresh.filter((f) => litTargets.has(f.target));
   if (blocking.length === 0) return { mode: 'pass', blocking };
@@ -154,7 +94,6 @@ export function prVerdict({ fresh, litTargets, today }) {
   return { mode: 'block', blocking };
 }
 
-/** WCAG relative luminance of an sRGB colour given as 0-255 channels. */
 function luminance([r, g, b]) {
   const lin = (c) => {
     const s = c / 255;
@@ -163,31 +102,23 @@ function luminance([r, g, b]) {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** WCAG contrast ratio of two opaque colours. */
 export function contrast(a, b) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** The text colour over one background pixel, when the text colour has alpha below 1. */
 function over([r, g, b, a], [br, bg, bb]) {
   return [r * a + br * (1 - a), g * a + bg * (1 - a), b * a + bb * (1 - a)];
 }
 
-/** WCAG 2.2 AA minimum for text: 3 for large text (24px, or 18.66px bold), 4.5 otherwise. */
 export function minimumFor({ fontSize, fontWeight }) {
   return fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700) ? 3 : 4.5;
 }
 
-/**
- * The worst contrast of one text box against every background pixel under it (the shot taken with all text hidden).
- * `pixels` is a flat RGBA array; returns { ratio, at } where `at` is the worst pixel's [r,g,b].
- */
 export function worstContrast(text, pixels) {
   let worst = { ratio: Infinity, at: null };
   const seen = new Set();
   for (let i = 0; i < pixels.length; i += 4) {
-    // Glass is many pixels of few colours: each colour is judged once.
     const key = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
     if (seen.has(key)) continue;
     seen.add(key);
@@ -199,7 +130,6 @@ export function worstContrast(text, pixels) {
   return worst;
 }
 
-/** The first family of a computed font-family list, unquoted. */
 export function firstFamily(fontFamily) {
   return (
     String(fontFamily ?? '')
@@ -209,12 +139,6 @@ export function firstFamily(fontFamily) {
   );
 }
 
-/**
- * The rendered-font verdict for one text node. A Geist→Arial swap, a font the policy blocked, or a font file that never
- * loaded all fail: the first declared family must be a web font the page declares (@font-face), and every glyph must
- * come from a web font, never a system fallback.
- * @param {{ fontFamily: string, declared: string[], platform: {familyName: string, isCustomFont: boolean, glyphCount: number}[] }} n
- */
 export function judgeFont({ fontFamily, declared, platform }) {
   const first = firstFamily(fontFamily);
   const known = new Set(declared.map((f) => f.toLowerCase()));
@@ -227,10 +151,6 @@ export function judgeFont({ fontFamily, declared, platform }) {
   return null;
 }
 
-/**
- * Compare two same-sized RGBA images. A pixel differs when any channel moves by more than `tolerance`; the images
- * match only when no pixel differs (both come from the one pinned image, so rendering is deterministic).
- */
 export function pixelDiff(a, b, { width, height }, tolerance = 2, mark = null) {
   if (a.length !== b.length || a.length !== width * height * 4) return { sizeChanged: true, differing: width * height };
   let differing = 0;
@@ -242,14 +162,12 @@ export function pixelDiff(a, b, { width, height }, tolerance = 2, mark = null) {
       Math.abs(a[i + 3] - b[i + 3]) > tolerance
     ) {
       differing++;
-      // `mark`, a copy of the new shot, gets every differing pixel painted for the diff image.
       if (mark) mark.set([255, 0, 80, 255], i);
     }
   }
   return { sizeChanged: false, differing };
 }
 
-/** A seeded random number generator (mulberry32), installed in the page in place of Math.random. */
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {

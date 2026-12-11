@@ -24,18 +24,11 @@ const LOCKED_WORD = {
   locked: 'Tile locked locked',
 } as const satisfies Record<LockedPart['kind'], string>;
 
-/** "a, b and c". */
 function joined(items: readonly string[], t: T): string {
   if (items.length <= 1) return items[0] ?? '';
   return t('Total line and', { a: items.slice(0, -1).join(', '), b: items[items.length - 1] ?? '' });
 }
 
-/**
- * The three tiles across Assets (the owner's Money target, 25 Nov): withdrawable now, locked, and moving into the venue,
- * each a figure and one sentence, over one bar of their shares. Each figure is worked out from what the page already
- * reads (`where-tiles.ts`), at the prices the total uses; a source not read says so in words, never as zero.
- */
-/** An asset as a person reads it: the perp account's `USDC-PERP` is USDC. */
 const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
 
 export function WhereTiles({
@@ -50,7 +43,6 @@ export function WhereTiles({
   standing: Standing;
   venue: Polled<VenueRead>;
   wallet: Polled<WalletRead>;
-  /** What the partner says can be withdrawn now: the figure its Withdraw shows. */
   partner: PartnerWithdrawable;
   deposits: DepositsRead;
   hidden: boolean;
@@ -88,7 +80,7 @@ export function WhereTiles({
     withdrawable: [
       tiles.withdrawable.any
         ? t('Tile withdrawable sentence', { assets: joined(free, t) })
-        : // With a source not known, nothing found in the rest is never said to be nothing at all.
+        :
           t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
       ...(tiles.withdrawable.missing ?? []).map((source) =>
         source === 'partner'
@@ -176,11 +168,9 @@ function TileFace({
         <span>{t(TILE_TITLE[id])}</span>
       </span>
       {reading || !tile.known ? (
-        // A source still on its way draws no partial figure: the tile waits for every source it adds up.
         <p className="lt-hint">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</p>
       ) : (
         <>
-          {/* A tile that holds nothing draws no figure, only its sentence: a zero is never shown as a value (J-wallet-01 #4). */}
           {!tile.any ? null : tile.valueUsd === null ? (
             <p className="lt-hint">{t('Tile no price')}</p>
           ) : hidden ? (

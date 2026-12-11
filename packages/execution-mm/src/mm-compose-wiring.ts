@@ -1,6 +1,3 @@
-/**
- * execution.market-making fleet compose wiring — spread/skew owner env pass-through.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +5,7 @@ import { composeServiceBlock } from '@intafaced/config/compose';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-export function executionComposeBlock(): string {
+function executionComposeBlock(): string {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   return composeServiceBlock(compose, 'svc-execution');
 }

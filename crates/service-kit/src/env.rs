@@ -1,27 +1,14 @@
-//! The shared environment slices of `@intafaced/config` (`packages/config/src/env.ts`): `baseEnvSchema`,
-//! `otelEnvSchema`, `httpEnvSchema`, `edgeEnvSchema`, `internalServiceEnvSchema` and `s2sEnvSchema`, with zod 4's
-//! messages, and what `loadEnv` does with them: every problem is listed at once, as `<NAME>: <message>`, in the order
-//! the fields are read.
-//!
-//! A service reads its environment through one `Fields`: first `posture::assert_production_posture` and
-//! `posture::assert_no_local_test_fixtures` (as `loadEnv` runs them before any schema), then the slices it merges, in
-//! its schema's order, then its own fields, then `finish`.
-//! A slice is called by its full path (`service_kit::env::edge(&mut f)`): `tooling/scripts/services-map.mjs` reads a
-//! Rust service's required env from those calls and from this file.
-
 use std::collections::BTreeMap;
 
 use crate::money::js_trim;
 use crate::s2s::js_length;
 
-/// `EnvError` / `ProductionPostureError`: refused at boot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvError {
     pub message: String,
     pub issues: Vec<String>,
 }
 
-/// `Number(text)` as JavaScript reads a string: `None` is `NaN`.
 pub fn js_number(text: &str) -> Option<f64> {
     let t = js_trim(text);
     if t.is_empty() {
@@ -53,7 +40,6 @@ pub fn js_number(text: &str) -> Option<f64> {
             f64::INFINITY
         });
     }
-    // StrDecimalLiteral: digits with an optional point and fraction (one side may be empty, not both), optional exponent.
     let (mantissa, exponent) = match body.find(['e', 'E']) {
         Some(i) => (body.get(..i)?, Some(body.get(i + 1..)?)),
         None => (body, None),
@@ -72,12 +58,10 @@ pub fn js_number(text: &str) -> Option<f64> {
     t.parse::<f64>().ok()
 }
 
-/// One field's verdict: its value, or zod's message.
 pub type Check<T> = Result<T, String>;
 
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 
-/// `z.coerce.number().int()` with optional bounds (`min` as `(bound, exclusive)`); the zod 4 messages.
 pub fn coerce_int(raw: &str, min: Option<(i64, bool)>, max: Option<i64>) -> Check<i64> {
     let n = js_number(raw).ok_or("Invalid input: expected number, received NaN")?;
     if !n.is_finite() || n.fract() != 0.0 || n.abs() > MAX_SAFE {
@@ -102,7 +86,6 @@ pub fn coerce_int(raw: &str, min: Option<(i64, bool)>, max: Option<i64>) -> Chec
     Ok(v)
 }
 
-/// `z.enum(options)`.
 pub fn one_of(raw: &str, options: &[&str]) -> Check<String> {
     if options.contains(&raw) {
         Ok(raw.to_owned())
@@ -118,7 +101,6 @@ pub fn one_of(raw: &str, options: &[&str]) -> Check<String> {
     }
 }
 
-/// `z.string().min(min)`.
 pub fn min_len(raw: &str, min: usize) -> Check<String> {
     if js_length(raw) < min {
         Err(format!(
@@ -133,8 +115,6 @@ fn is_url(raw: &str) -> bool {
     url::Url::parse(raw).is_ok()
 }
 
-/// `z.string().url()`: zod checks the trimmed value and hands it on with its tabs and newlines stripped (#10068), as
-/// `schema.rs`'s url check does.
 pub fn url_field(raw: &str) -> Check<String> {
     let trimmed = js_trim(raw);
     if is_url(trimmed) {
@@ -144,15 +124,12 @@ pub fn url_field(raw: &str) -> Check<String> {
     }
 }
 
-/// zod's message for a required string that is unset.
 pub const REQUIRED_STRING: &str = "Invalid input: expected string, received undefined";
 
-/// `bool`: a string is true when it is 1, true, yes or on (any case).
 pub fn truthy(raw: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&raw.to_lowercase().as_str())
 }
 
-/// The environment being read, and every problem found so far.
 pub struct Fields<'a> {
     source: &'a BTreeMap<String, String>,
     pub issues: Vec<String>,
@@ -166,17 +143,14 @@ impl<'a> Fields<'a> {
         }
     }
 
-    /// The variable as set, blank included.
     pub fn get(&self, key: &str) -> Option<&'a str> {
         self.source.get(key).map(String::as_str)
     }
 
-    /// The variable, a blank one read as absent.
     pub fn blank(&self, key: &str) -> Option<&'a str> {
         self.get(key).filter(|s| !js_trim(s).is_empty())
     }
 
-    /// One field's value, or `default` with its problem listed as `<name>: <message>`.
     pub fn field<T>(&mut self, name: &str, value: Check<T>, default: T) -> T {
         match value {
             Ok(v) => v,
@@ -187,7 +161,6 @@ impl<'a> Fields<'a> {
         }
     }
 
-    /// `loadEnv`'s verdict: every problem at once, under the process's `SERVICE_NAME` (else `process`).
     pub fn finish(self) -> Result<(), EnvError> {
         if self.issues.is_empty() {
             return Ok(());
@@ -203,16 +176,12 @@ impl<'a> Fields<'a> {
     }
 }
 
-/// How a service reads `SERVICE_NAME`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceName {
-    /// `baseEnvSchema`'s: at least one character, default `unknown-service`.
     Base,
-    /// A service's own field in its place: any string, this default.
     Own(&'static str),
 }
 
-/// `baseEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseEnv {
     pub node_env: String,
@@ -222,7 +191,6 @@ pub struct BaseEnv {
     pub launch_drop: String,
 }
 
-/// `baseEnvSchema`'s fields, in its order.
 pub fn base(f: &mut Fields<'_>, service_name: ServiceName) -> BaseEnv {
     let v = f.get("NODE_ENV").map_or(Ok("development".to_owned()), |v| {
         one_of(v, &["development", "test", "production"])
@@ -258,7 +226,6 @@ pub fn base(f: &mut Fields<'_>, service_name: ServiceName) -> BaseEnv {
     }
 }
 
-/// `postgresEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PostgresEnv {
     pub url: String,
@@ -266,13 +233,11 @@ pub struct PostgresEnv {
     pub ssl: bool,
 }
 
-/// `postgresEnvSchema`'s fields: the address has no default, and a blank or unset pool size refuses (never 10).
 pub fn postgres(f: &mut Fields<'_>) -> PostgresEnv {
     let v = f
         .get("DATABASE_URL")
         .map_or(Err(REQUIRED_STRING.to_owned()), url_field);
     let url = f.field("DATABASE_URL", v, String::new());
-    // Blank is undefined, and `Number(undefined)` is NaN.
     let v = coerce_int(
         f.blank("DATABASE_POOL_MAX").unwrap_or("NaN"),
         Some((1, false)),
@@ -283,7 +248,6 @@ pub fn postgres(f: &mut Fields<'_>) -> PostgresEnv {
     PostgresEnv { url, pool_max, ssl }
 }
 
-/// `redisEnvSchema`'s one field.
 pub fn redis(f: &mut Fields<'_>) -> String {
     let v = f
         .get("REDIS_URL")
@@ -291,14 +255,12 @@ pub fn redis(f: &mut Fields<'_>) -> String {
     f.field("REDIS_URL", v, String::new())
 }
 
-/// `natsEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NatsEnv {
     pub url: String,
     pub stream_prefix: String,
 }
 
-/// `natsEnvSchema`'s fields: the address is trimmed and must not be blank.
 pub fn nats(f: &mut Fields<'_>) -> NatsEnv {
     let v = f
         .get("NATS_URL")
@@ -313,14 +275,12 @@ pub fn nats(f: &mut Fields<'_>) -> NatsEnv {
     NatsEnv { url, stream_prefix }
 }
 
-/// `otelEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OtelEnv {
     pub endpoint: String,
     pub enabled: bool,
 }
 
-/// `otelEnvSchema`'s fields.
 pub fn otel(f: &mut Fields<'_>) -> OtelEnv {
     let v = f
         .get("OTEL_EXPORTER_OTLP_ENDPOINT")
@@ -330,14 +290,12 @@ pub fn otel(f: &mut Fields<'_>) -> OtelEnv {
     OtelEnv { endpoint, enabled }
 }
 
-/// `httpEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpEnv {
     pub host: String,
     pub port: i64,
 }
 
-/// `httpEnvSchema`'s fields, with the service's own default port in place of 3000.
 pub fn http(f: &mut Fields<'_>, default_port: i64) -> HttpEnv {
     let host = f.get("HTTP_HOST").unwrap_or("0.0.0.0").to_owned();
     let v = f
@@ -347,7 +305,6 @@ pub fn http(f: &mut Fields<'_>, default_port: i64) -> HttpEnv {
     HttpEnv { host, port }
 }
 
-/// `edgeEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EdgeEnv {
     pub secret: String,
@@ -356,7 +313,6 @@ pub struct EdgeEnv {
     pub clock_skew_seconds: Option<i64>,
 }
 
-/// `edgeEnvSchema`'s fields: the shared secret has no default.
 pub fn edge(f: &mut Fields<'_>) -> EdgeEnv {
     let v = f
         .get("EDGE_PRINCIPAL_SECRET")
@@ -394,14 +350,12 @@ pub fn edge(f: &mut Fields<'_>) -> EdgeEnv {
     }
 }
 
-/// `internalServiceEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InternalServiceEnv {
     pub secret: String,
     pub body_bind: String,
 }
 
-/// `internalServiceEnvSchema`'s fields: the shared secret has no default.
 pub fn internal_service(f: &mut Fields<'_>) -> InternalServiceEnv {
     let v = f
         .get("INTERNAL_SERVICE_SECRET")
@@ -416,7 +370,6 @@ pub fn internal_service(f: &mut Fields<'_>) -> InternalServiceEnv {
     InternalServiceEnv { secret, body_bind }
 }
 
-/// `s2sEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct S2sEnv {
     pub mode: String,
@@ -425,7 +378,6 @@ pub struct S2sEnv {
     pub signing_key: Option<String>,
 }
 
-/// `s2sEnvSchema`'s fields; `off` by default.
 pub fn s2s(f: &mut Fields<'_>) -> S2sEnv {
     let v = f.get("S2S_AUTH_MODE").map_or(Ok("off".to_owned()), |v| {
         one_of(v, &["off", "dual", "keypair"])

@@ -1,5 +1,3 @@
-//! `parseBulkCsv` (`business/business-payouts.ts`): a bulk payment file's lines, each valid one or its issue.
-
 use service_kit::money::{Amount, parse_amount};
 
 use super::{MAX_BULK_LINES, js_slice, js_trim};
@@ -7,7 +5,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::ramps::refs::{compact_upper, is_iban_ref};
 
-/// One valid line (`BulkLine`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BulkLine {
     pub line: i64,
@@ -17,7 +14,6 @@ pub struct BulkLine {
     pub reference: Option<String>,
 }
 
-/// One line that sends nothing (`BulkIssue`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BulkIssue {
     pub line: i64,
@@ -26,13 +22,11 @@ pub struct BulkIssue {
     pub raw: String,
 }
 
-/// `NAME_RE`, `/^[^\p{Cc}]{1,140}$/u`: 1 to 140 code points, none a control character.
 pub fn name_ok(name: &str) -> bool {
     let n = name.chars().count();
     (1..=140).contains(&n) && !name.chars().any(char::is_control)
 }
 
-/// `AMOUNT_RE`, `/^\d{1,18}(\.\d{1,18})?$/`.
 fn amount_shaped(s: &str) -> bool {
     let digits = |p: &str| (1..=18).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
     match s.split_once('.') {
@@ -41,8 +35,6 @@ fn amount_shaped(s: &str) -> bool {
     }
 }
 
-/// `cells`: one CSV row's cells; commas split, a double-quoted cell may hold commas and `""` for a quote. An unclosed
-/// quote is none.
 fn cells(row: &str) -> Option<Vec<String>> {
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -78,14 +70,11 @@ fn file_invalid(message: impl Into<String>) -> Refusal {
     refuse("bank.bulk_file_invalid", message)
 }
 
-/// `parseBulkCsv`: the header names the columns (any order; `reference` may be left out). A file with no such header,
-/// with more than [`MAX_BULK_LINES`] lines, or with no line at all is refused whole: `bank.bulk_file_invalid`.
 pub fn parse_bulk_csv(
     text: &str,
     asset_id: &str,
 ) -> Result<(Vec<BulkLine>, Vec<BulkIssue>), Refusal> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    // `split(/\r?\n/)`.
     let rows: Vec<&str> = text
         .split('\n')
         .map(|r| r.strip_suffix('\r').unwrap_or(r))
@@ -237,8 +226,6 @@ mod tests {
         }
     }
 
-    /// `business-payouts.db.test.ts`: "the CSV: three good lines, a bad amount and a duplicate give exactly two
-    /// issues; a line in another asset is refused".
     #[test]
     fn three_good_lines_a_bad_amount_and_a_duplicate() {
         let (lines, issues) = parse_bulk_csv(&csv(), "USDT").unwrap();

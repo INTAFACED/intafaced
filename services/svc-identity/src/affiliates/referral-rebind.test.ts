@@ -9,8 +9,6 @@ import { SqlActionApprovalStore } from '../auth/action-approval-store.js';
 import { ReferralRebindService } from './referral-rebind.js';
 import { ReferralService } from './referral-service.js';
 
-// CM-referral-01 RF-3 (J-campaigns-05 #5, #6): a reviewed change of referrer, decided by a second person.
-
 const ME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OLD_REF = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NEW_REF = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -65,18 +63,15 @@ if (!available) {
 
   it('after the window: asks with a reason, a second person approves, the new parent applies from then on', async () => {
     const svc = rebind();
-    // The link attach is refused once the window has closed.
     await expect(referral.attribute({ userId: ME, referrerId: NEW_REF }, { windowSeconds: 600 })).rejects.toMatchObject({
       code: 'referral.attach_window_closed',
     });
     const asked = await svc.request(ME, NEW_REF, 'Signed up before my friend sent the link');
     expect(asked).toMatchObject({ state: 'under_review', fromReferrerId: null, toReferrerId: NEW_REF });
     expect(asked.approvalId).toBeTruthy();
-    // Asking again for the same referrer is the same open request.
     expect((await svc.request(ME, NEW_REF, 'again')).id).toBe(asked.id);
     await expect(svc.request(ME, OLD_REF, 'someone else')).rejects.toMatchObject({ code: 'referral.rebind_open' });
 
-    // The requester cannot approve their own request.
     await expect(svc.decide(ME, asked.id, 'approve', 'self')).rejects.toMatchObject({ code: 'action_approval.same_person' });
     expect(await edge()).toBeNull();
 
@@ -84,7 +79,6 @@ if (!available) {
     expect(done).toMatchObject({ state: 'approved', decidedBy: OPERATOR, toReferrerId: NEW_REF });
     expect(done.appliedAt).toBeInstanceOf(Date);
     expect((await edge())?.referrer_id).toBe(NEW_REF);
-    // A repeat after a lost reply is the same decision; the approval was consumed once.
     expect((await svc.decide(OPERATOR_2, asked.id, 'approve', 'retry')).decidedBy).toBe(OPERATOR);
     const [approval] = await db.sql`SELECT status FROM action_approvals WHERE approval_id = ${asked.approvalId}`;
     expect(approval?.status).toBe('CONSUMED');
@@ -141,7 +135,6 @@ if (!available) {
   it('refuses when a link attach still applies, for self, a cycle, or the same referrer', async () => {
     await db.sql`UPDATE users SET created_at = now() WHERE id = ${ME}`;
     await expect(rebind().request(ME, NEW_REF, 'inside window')).rejects.toMatchObject({ code: 'referral.rebind_not_needed' });
-    // A blank window means no link attach applies, so the reviewed path is open.
     expect((await rebind('blank').request(ME, NEW_REF, 'blank window')).state).toBe('under_review');
     await db.truncateAll();
     await seedUser(ME, 'rebinder', 3600);
@@ -152,7 +145,6 @@ if (!available) {
     await expect(rebind().request(ME, NEW_REF, 'cycle')).rejects.toMatchObject({ code: 'referral.cycle' });
     await referral.attribute({ userId: ME, referrerId: OLD_REF });
     await expect(rebind().request(ME, OLD_REF, 'same')).rejects.toMatchObject({ code: 'referral.already_set' });
-    // Refusals write nothing.
     expect(await db.sql`SELECT id FROM referral_rebind_requests`).toHaveLength(0);
   });
 
@@ -182,7 +174,6 @@ if (!available) {
     const svc = rebind();
     const asked = await svc.request(ME, NEW_REF, 'Please attach me');
     const [row] = await db.sql`SELECT * FROM referral_rebind_requests WHERE id = ${asked.id}`;
-    // Simulate the crash: approved and consumed, but the edge write never ran.
     const { rebindPayloadHash } = await import('./referral-rebind.js');
     const hash = rebindPayloadHash({ id: asked.id, user_id: ME, from_referrer_id: null, to_referrer_id: NEW_REF });
     await approvals.approve(OPERATOR, asked.approvalId!, hash);
@@ -196,7 +187,6 @@ if (!available) {
       requestId: `referral.rebind:${asked.id}`,
     });
     expect(await edge()).toBeNull();
-    // Its review time passing does not lapse it: the consumed approval is still applied, and it stays in the queue.
     await db.sql`UPDATE referral_rebind_requests SET approval_expires_at = now() - interval '1 second' WHERE id = ${asked.id}`;
     expect((await svc.latestOf(ME))?.state).toBe('under_review');
     expect((await svc.queue(10)).map((r) => r.id)).toContain(asked.id);
@@ -208,7 +198,6 @@ if (!available) {
   it('a change of referrer since the request makes the approval stale; nothing changes', async () => {
     const svc = rebind('blank');
     const asked = await svc.request(ME, NEW_REF, 'Please attach me');
-    // The person got a referrer some other way meanwhile (a sign-up completion path, outside the window).
     await referral.attribute({ userId: ME, referrerId: OLD_REF });
     await expect(svc.decide(OPERATOR, asked.id, 'approve', 'checked')).rejects.toMatchObject({ code: 'referral.rebind_stale' });
     expect((await edge())?.referrer_id).toBe(OLD_REF);
@@ -218,7 +207,6 @@ if (!available) {
   it('once a reviewer decided, the person cannot withdraw; a retried reject records the first rejection', async () => {
     const svc = rebind();
     const asked = await svc.request(ME, NEW_REF, 'Please attach me');
-    // The reviewer's reject reached the approval, then the reply was lost before the request was updated.
     await approvals.reject(OPERATOR, asked.approvalId!);
     await expect(svc.withdraw(ME, asked.id)).rejects.toMatchObject({ code: 'referral.rebind_not_open' });
     const done = await svc.decide(OPERATOR_2, asked.id, 'reject', 'No evidence of the invitation');

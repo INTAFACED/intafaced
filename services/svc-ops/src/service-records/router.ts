@@ -39,16 +39,6 @@ function moduleOf(value: string): ModuleId {
   return value;
 }
 
-/**
- * Service records for the console's service page per module (OPS-service-health-01).
- *
- * `services.list` and `services.get` (`admin:read`): the records founders have set. A module nobody has set reads as
- * revision 0 with no owner, which the console shows as "owner not set"; nothing is seeded or guessed. A module the
- * registry does not name refuses `ops.service_not_found`.
- * `services.set` (`admin:write`): replace one module's owner team, dependencies and runbook from the revision read. A
- * value it does not take refuses `ops.service_record_invalid` naming the field; a record saved since it was read refuses
- * `ops.service_record_stale`. The actor is the founder in the token. No money moves.
- */
 export function createServiceRecordsRouter(deps: ServiceRecordsDeps) {
   return router({
     list: scopedProcedure('admin:read', guards)

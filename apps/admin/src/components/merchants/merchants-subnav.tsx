@@ -5,7 +5,7 @@ import { keepCurrentInView } from '@/components/keep-in-view';
 import { PageFinder } from '@/components/page-finder';
 import { usePathname } from 'next/navigation';
 
-export const MERCHANT_SECTIONS = [
+const MERCHANT_SECTIONS = [
   { href: '/merchants', label: 'Dashboard', match: (p: string) => p === '/merchants' },
   {
     href: '/merchants/all',
@@ -27,7 +27,6 @@ export const MERCHANT_SECTIONS = [
   { href: '/merchants/treasury', label: 'Treasury and halts', match: (p: string) => p.startsWith('/merchants/treasury') },
 ] as const;
 
-/** Second-level navigation for the Merchants module. Links only; the pages and BFF enforce access. */
 export function MerchantsSubnav() {
   const pathname = usePathname() ?? '';
   return (

@@ -7,11 +7,6 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * Ledger-backed stakeOf without PG: MemoryLedger is the book, sql is only the
- * claim index. Fail-first: inflating the row used to raise feeDiscountBps.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const STAKE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 

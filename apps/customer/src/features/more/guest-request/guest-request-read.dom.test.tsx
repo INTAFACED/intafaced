@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** svc-support's answers by procedure, and how often each was called. */
 let answers: Record<string, unknown>;
 const calls: Record<string, number> = {};
 

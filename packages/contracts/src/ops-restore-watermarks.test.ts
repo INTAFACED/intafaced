@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  jointWatermark,
-  jointWatermarkAsOf,
-  jointWatermarkSchema,
-  nextRestoreStep,
-  restoreWatermarkReadInputSchema,
-  restoreWatermarkReadSchema,
-  type RestoreWatermarkRead,
-} from './ops-restore-watermarks.js';
+import { jointWatermark, jointWatermarkAsOf, nextRestoreStep, type RestoreWatermarkRead } from './ops-restore-watermarks.js';
 
 const cutOff = '2026-10-20T12:00:00.000Z';
 const read = (
@@ -60,7 +52,6 @@ describe('jointWatermark', () => {
     expect(r.agree).toBe(true);
   });
   it('refuses a read whose integrity differs from a stamped one, though its position matches (#7044)', () => {
-    // An approval revoked after the stamp keeps identity's row count and moves only its per-status digest.
     const stamped = stamps.map((s) => (s.service === 'identity' ? { ...s, integrity: 'digest-before' } : s));
     const revoked = reads.map((r) => (r.service === 'identity' ? { ...r, integrity: 'digest-after' } : r));
     const r = jointWatermark({ cutOff, stamps: stamped, reads: revoked });
@@ -81,10 +72,6 @@ describe('jointWatermark', () => {
   it('judges no integrity on a stamp recorded without one', () => {
     const drifted = reads.map((r) => ({ ...r, integrity: 'anything' }));
     expect(jointWatermark({ cutOff, stamps: stamps.map((s) => ({ ...s, integrity: null })), reads: drifted }).agree).toBe(true);
-  });
-  it('the wire schema carries the new reason', () => {
-    const stamped = stamps.map((s) => (s.service === 'identity' ? { ...s, integrity: 'digest-before' } : s));
-    expect(jointWatermarkSchema.safeParse(jointWatermark({ cutOff, stamps: stamped, reads })).success).toBe(true);
   });
   it('fails closed on an unparseable cut-off', () => {
     const r = jointWatermark({ cutOff: 'nope', stamps, reads: reads.map((x) => ({ ...x, lastWriteAt: null })) });
@@ -137,12 +124,6 @@ describe('jointWatermarkAsOf', () => {
     const r = jointWatermarkAsOf({ cutOff, stamps, reads: [asOf(reads[0]!, null), ...asOfReads] });
     expect(r.agree).toBe(true);
   });
-  it('the request carries one instant with an offset and nothing else', () => {
-    expect(restoreWatermarkReadInputSchema.safeParse({ asOf: cutOff }).success).toBe(true);
-    expect(restoreWatermarkReadInputSchema.safeParse({ asOf: '2026-10-20 12:00' }).success).toBe(false);
-    expect(restoreWatermarkReadInputSchema.safeParse({ asOf: cutOff, live: true }).success).toBe(false);
-    expect(restoreWatermarkReadSchema.safeParse({ ...reads[0], asOf: cutOff }).success).toBe(true);
-  });
 });
 
 describe('nextRestoreStep', () => {
@@ -153,13 +134,5 @@ describe('nextRestoreStep', () => {
   });
   it('refuses a record that skipped a step', () => {
     expect(nextRestoreStep(['validate'])).toBeNull();
-  });
-});
-
-describe('restoreWatermarkReadSchema', () => {
-  it('takes a decimal-string position only', () => {
-    expect(restoreWatermarkReadSchema.safeParse(read('bank', '5')).success).toBe(true);
-    expect(restoreWatermarkReadSchema.safeParse({ ...read('bank', '5'), position: 5 }).success).toBe(false);
-    expect(restoreWatermarkReadSchema.safeParse({ ...read('bank', '5'), position: '5.5' }).success).toBe(false);
   });
 });

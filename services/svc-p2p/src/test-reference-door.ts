@@ -7,14 +7,6 @@ import { PAIR, type LocalTestReferencePrices } from './local-test-reference.js';
 
 export const TEST_REFERENCE_PATH = '/internal/test/p2p-reference' as const;
 
-/**
- * The TEST reference door's route (J-p2p-03 #3): a signed stack call publishes a TEST reference price for one pair, or
- * none (`price: null`), while svc-p2p runs, so a journey moves the reference and sees an ad hidden and restored.
- *
- * Always mounted. Closed (no `LOCAL_TEST_P2P_REFERENCE_DOOR=on`, which svc-p2p refuses to start with outside APP_ENV
- * dev or test): `test_reference.door_closed`, and nothing changes. Body-bound service auth, as the TEST age door: a
- * replayed or edited body is refused, and svc-edge's key is refused because a call it signed is a customer's.
- */
 export function registerTestReferenceDoor(
   app: FastifyInstance,
   deps: {
@@ -41,7 +33,6 @@ export function registerTestReferenceDoor(
   });
 }
 
-/** The door's answer to one authenticated call. */
 export function answerTestReferenceDoor(
   source: LocalTestReferencePrices | undefined,
   body: unknown,

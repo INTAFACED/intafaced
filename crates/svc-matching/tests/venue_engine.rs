@@ -79,10 +79,7 @@ fn ms(iso: &str) -> i64 {
     zod_datetime(iso, false).unwrap().0
 }
 
-// ── the clock ───────────────────────────────────────────────────────────
-
 thread_local! {
-    /// `halt-since`'s movable clock; each test runs on its own thread.
     static NOW: Cell<i64> = Cell::new(ms("2026-10-30T10:00:00.000Z"));
 }
 
@@ -90,14 +87,10 @@ fn now() -> i64 {
     NOW.with(Cell::get)
 }
 
-/// `at(iso)`: move the clock.
 fn at(iso: &str) {
     NOW.with(|c| c.set(ms(iso)));
 }
 
-// ── engines ─────────────────────────────────────────────────────────────
-
-/// `new MatchingEngine({ journal, bus, snapshotEvery: 0, clock? })`.
 fn engine_on(journal: MemoryJournal, clocked: bool) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal: Box::new(journal),
@@ -123,7 +116,6 @@ fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     journal
 }
 
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus(...), snapshotEvery: 0 }).recover()`.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut next = engine_on(copy_journal(engine), false);
     next.recover().unwrap();
@@ -138,9 +130,6 @@ fn last_record(engine: &MatchingEngine) -> Json {
     engine.journal().read().unwrap().last().unwrap().0.clone()
 }
 
-// ── switches ────────────────────────────────────────────────────────────
-
-/// A switch's command as the TypeScript writes it, plus the evidence and delisting policy the composed gate asks.
 fn cmd(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
     SwitchCmd {
         operator_id: operator.map(str::to_owned),
@@ -169,8 +158,6 @@ fn code(r: &SwitchResult) -> &str {
     &r.rejected.as_ref().unwrap().code
 }
 
-// ── orders ──────────────────────────────────────────────────────────────
-
 fn order(id: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
         id,
@@ -195,7 +182,6 @@ fn submit(
         .unwrap()
 }
 
-/// `{ orderId, expectedVersion: 1, qty: parseAmount('2') }`.
 fn amend_qty_2(engine: &mut MatchingEngine, order_id: &str) -> AmendResult {
     engine
         .amend(
@@ -215,8 +201,6 @@ fn sub_code(r: &SubmitResult) -> &str {
     &r.rejected.as_ref().unwrap().code
 }
 
-// ── JSON reads ──────────────────────────────────────────────────────────
-
 fn arr<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     match j.get(k) {
         Some(Json::Array(v)) => v,
@@ -235,15 +219,12 @@ fn state(engine: &MatchingEngine) -> Json {
     engine.existing_book(MARKET).unwrap().to_state()
 }
 
-/// `engine.book(MARKET).toState().asks[0].orders[0].orderId`.
 fn first_ask_id(engine: &MatchingEngine) -> String {
     text(
         &arr(&arr(&state(engine), "asks")[0], "orders")[0],
         "orderId",
     )
 }
-
-// ═══ halt.test.ts ═══════════════════════════════════════════════════════
 
 mod halt {
     use super::*;
@@ -481,8 +462,6 @@ mod halt {
     }
 }
 
-// ═══ halt-since.test.ts ═════════════════════════════════════════════════
-
 mod halt_since {
     use super::*;
 
@@ -590,7 +569,6 @@ mod halt_since {
         let mut recovered = engine_on(journal, false);
         recovered.recover().unwrap();
 
-        // `[[MARKET, null]]`: the market is halted and its start stays unknown.
         assert!(recovered.flags(MARKET).halted);
         assert_eq!(recovered.halted_since(MARKET), None);
         assert!(!recovered.flags(OTHER).halted);
@@ -598,7 +576,6 @@ mod halt_since {
         assert_eq!(recovered.venue_halted_since(), None);
     }
 
-    /// What `GET /markets` answers, past the caller check.
     fn markets_door(engine: &mut MatchingEngine) -> Json {
         let route = ROUTES
             .iter()
@@ -645,8 +622,6 @@ mod halt_since {
         );
     }
 }
-
-// ═══ venue-kill.test.ts ═════════════════════════════════════════════════
 
 mod venue_kill {
     use super::*;
@@ -873,8 +848,6 @@ mod venue_kill {
         assert_eq!(jlen(&engine), before);
     }
 }
-
-// ═══ prelaunch.test.ts ══════════════════════════════════════════════════
 
 mod prelaunch {
     use super::*;
@@ -1128,8 +1101,6 @@ mod prelaunch {
         assert_eq!(jlen(&engine), before);
     }
 }
-
-// ═══ expire.test.ts ═════════════════════════════════════════════════════
 
 mod expire {
     use super::*;
@@ -1435,12 +1406,9 @@ mod expire {
     }
 }
 
-// ═══ rulebook-refuse.test.ts (the switches) ═════════════════════════════
-
 mod rulebook_refuse {
     use super::*;
 
-    /// A command as the TypeScript writes it, with nothing added.
     fn bare(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
         SwitchCmd {
             operator_id: operator.map(str::to_owned),
@@ -1459,7 +1427,6 @@ mod rulebook_refuse {
         c
     }
 
-    /// `['', '   ', '\t', '\n', null, undefined]`, its text entries.
     const BLANK_REFS: [&str; 4] = ["", "   ", "\t", "\n"];
 
     #[test]

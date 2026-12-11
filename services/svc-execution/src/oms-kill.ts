@@ -1,10 +1,3 @@
-/**
- * Operator kill — stop in-flight execution for one account or one session.
- *
- * Children stop when the venue confirms cancel (or are already terminal).
- * Unconfirmed cancel is unknown. This door never invents a canceled order.
- * It does not touch the matching book and is not a new OMS.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { cancelOmsOrder, type OmsCancelFn } from './oms-cancel.js';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
@@ -15,13 +8,12 @@ export type OmsKillInput = {
   readonly session?: string;
   readonly cancelByVenue?: Readonly<Record<string, OmsCancelFn>>;
   readonly emsStore?: EmsOrderStore;
-  /** Optional venue-kind map so internal children are refused without a cancel call. */
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsKillChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
+type OmsKillChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
 
-export type OmsKillChild = {
+type OmsKillChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsKillChildOutcome;
@@ -29,13 +21,13 @@ export type OmsKillChild = {
   readonly reason?: string;
 };
 
-export type OmsKillOk = {
+type OmsKillOk = {
   readonly ok: true;
   readonly scope: { readonly account?: string; readonly session?: string };
   readonly children: readonly OmsKillChild[];
 };
 
-export type OmsKillRefuse =
+type OmsKillRefuse =
   | { readonly ok: false; readonly reason: 'missing_scope'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_scope'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };

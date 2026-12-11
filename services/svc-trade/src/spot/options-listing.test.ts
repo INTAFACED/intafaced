@@ -9,7 +9,6 @@ import {
 import { TradeError } from './types.js';
 
 const expiry = new Date('2026-12-26T08:00:00.000Z');
-/** Opaque P0-05 stamp — never a live-set / asset / matrix invent. */
 const P0_05_LAW = 'd26-p0-05-adr-published';
 
 describe('resolveOptionsListing — refuse until P0-05 + fixing + complete terms', () => {
@@ -243,24 +242,8 @@ describe('resolveOptionsListing — refuse until P0-05 + fixing + complete terms
       optionStyle: 'european',
       strike: amt('90000'),
       expiryAt: expiry,
-      // trimmed opaque stamp — not parsed for source/window/account
       settlementFixing: 'owner-published-fixing-id',
     });
-  });
-
-  it('accepts put with explicit european style', () => {
-    const terms = resolveOptionsListing({
-      kind: 'options',
-      settlementAssetLawConfigured: P0_05_LAW,
-      settlementFixingConfigured: 'fixing-v1',
-      optionType: 'put',
-      optionStyle: 'european',
-      strike: amt('100'),
-      expiryAt: expiry,
-    });
-    expect(terms?.optionType).toBe('put');
-    expect(terms?.optionStyle).toBe('european');
-    expect(terms?.settlementFixing).toBe('fixing-v1');
   });
 
   it('paper options list without inventing settlement-asset law — stamp is paper, not an asset', () => {

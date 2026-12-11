@@ -1,4 +1,3 @@
-/** `copy.myCopyFees`: the caller's own copied venue fills, their fees as the venue reports them, and the lead's share. */
 import { useMemo } from 'react';
 import type { z } from 'zod';
 import { COPY_MY_COPY_FEES, type myCopyFeesSchema } from '@intafaced/contracts/trade-copy-procedures';

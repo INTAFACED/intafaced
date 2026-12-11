@@ -2,10 +2,6 @@ import type { Feature } from '../feature-registry';
 import type { SharedNavigationCopyKey } from '../navigation-copy';
 import { areaCopy, areaRooms, type RoomIn } from './room';
 
-/**
- * The money area's room labels, in English and as written in each other language: every title and description of a row
- * in `moneyRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const moneyCopy = areaCopy({
   en: {
     'Trades, orders and transfers': 'Trades, orders and transfers',
@@ -374,16 +370,8 @@ export const moneyCopy = areaCopy({
   },
 });
 
-/** A label of the money area's own copy, or one more than one area uses (`areaRooms`). */
 type MoneyCopyKey = keyof (typeof moneyCopy)['en'] | SharedNavigationCopyKey;
 
-/**
- * The Bank's rooms, the one table of them: each room's address, its name and line in the menus and search, whether it is
- * a business's, and the row of the feature registry it belongs to (`bankFeatureRows` below). Every other list of the
- * Bank's rooms is made from it: the money area's navigation rows (`moneyRooms` below), the registry's bank rows
- * (`../feature-registry.ts`), and the screen each room draws (`features/money/rooms.tsx`, typed to cover every key here).
- * A menu or a page links to a room with `bankPath('<key>')`, never its address written out (garden/no-bank-list).
- */
 const bankTable = {
   overview: { path: '/bank', title: 'Bank', description: 'The bank behind your balance', feature: 'bank-overview' },
   spaces: { path: '/bank/spaces', title: 'Spaces', description: 'Organise funds for your goals', feature: 'bank-spaces' },
@@ -448,7 +436,6 @@ const bankTable = {
     feature: 'bank-rules',
   },
   earn: { path: '/bank/earn', title: 'Earn', description: 'Available earning products', feature: 'bank-earn' },
-  // Opened for one pool (`?id=`) from each Earn pool card, like a help article.
   'earn-pool': {
     path: '/bank/earn/pool',
     title: 'Earn pool',
@@ -611,11 +598,6 @@ const bankTable = {
   },
 } as const satisfies Record<string, BankRoomRow>;
 
-/**
- * The feature registry's Bank rows, one per room or group of rooms (split 2026-10-23); each row's paths are the rooms
- * above that name it. A room is live once a Real-app journey proves it on the local stack; the others stay blocked with
- * the blocker their screen names.
- */
 const bankFeatureRows = {
   'bank-overview': {
     label: 'Bank overview',
@@ -788,7 +770,6 @@ type BankRoomRow = {
   business?: true;
   hidden?: true;
   feature?: keyof typeof bankFeatureRows;
-  /** Draws only the kit's parts and templates, so it renders outside `.legacy-room` (`Room.kit`). */
   kit?: true;
 };
 
@@ -796,18 +777,15 @@ export type BankRoomId = keyof typeof bankTable;
 const bankIds = Object.keys(bankTable) as BankRoomId[];
 const rows: readonly BankRoomRow[] = Object.values(bankTable);
 
-/** A Bank room's address. */
 export function bankPath(id: BankRoomId): string {
   return bankTable[id].path;
 }
 
-/** The Bank room at exactly this address, or undefined. */
 export function bankRoomAt(path: string): BankRoomId | undefined {
   return bankIds.find((id) => bankTable[id].path === path);
 }
 
-/** The money area's navigation rows for the Bank, in the table's order. */
-export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
+const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
   ({ path, title, description, business, hidden, kit }) => ({
     path,
     title,
@@ -820,7 +798,6 @@ export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyK
   }),
 );
 
-/** The feature registry's Bank rows, each with the paths of the rooms that name it. */
 export const bankFeatures: readonly Feature[] = Object.entries(bankFeatureRows).map(([id, row]) => {
   const { label, status, reason, unlock } = row;
   const paths = rows.filter((room) => room.feature === id).map((room) => room.path);
@@ -837,7 +814,6 @@ export const bankFeatures: readonly Feature[] = Object.entries(bankFeatureRows).
   };
 });
 
-/** The money area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const moneyRooms = areaRooms('money', moneyCopy, [
   { path: '/money', title: 'Money', description: 'Holdings and available funds', door: 'Money', area: 'money', screen: 'money' },
   {
@@ -895,6 +871,7 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
   },
   {
     path: '/portfolio/:asset/repeat-buy',
+    kit: true,
     title: 'Repeat buy',
     description: 'Scheduled asset purchases',
     door: 'Money',
@@ -930,9 +907,9 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     area: 'money',
     kit: true,
   },
-  // The page the new-address approval email links to (W-withdraw-09); identity's mail names this path.
   {
     path: '/approveAddress',
+    kit: true,
     title: 'Approve address',
     description: 'Approve a new withdrawal address',
     door: 'Money',
@@ -947,6 +924,5 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     area: 'money',
     alias: '/money/activity',
   },
-  // The Bank's rooms, from their one table above.
   ...bankNavigationRows,
 ]);

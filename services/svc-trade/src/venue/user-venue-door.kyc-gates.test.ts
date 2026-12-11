@@ -15,10 +15,6 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryKycGatesRead, createIdentityKycGatesRead } from './kyc-gates.js';
 
-// While compliance switched `trade_crypto` off (inactive), or while `trade_crypto` is not active, or while
-// `kyc.gates.read` cannot be read, UserVenueDoor prepares and sends no exposure-adding order. Cancels and
-// reduce-only orders still go so funds are never stranded.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111116536';
 const principal = {

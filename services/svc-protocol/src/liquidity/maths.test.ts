@@ -1,9 +1,3 @@
-/**
- * Liquidity maths (J-dex-protocol-12 #4, #6, #7), against the figures the steps and the spec name (TEST amounts):
- * 100:100 into 1000:2000 pulls 50:100; a position entered at 1000:2000 with reserves moved to 1414:1414 shows the held
- * amounts, the share amounts and the difference, matching the closed form (`il.matches-closed-form`); a transferred share
- * has no entry; swap-and-add of 100 into a 1:1 pool swaps about half.
- */
 import { router } from '@intafaced/contracts/trpc';
 import { createPublicClient, custom, decodeFunctionData, encodeFunctionResult, type Abi, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +5,8 @@ import { amountOut, entryOf, floorBy, optimalPair, parseFeeTiers, positionFigure
 import { loadArtifact } from '../chain/artifacts.js';
 import { createLiquidityProcedures } from './procedures.js';
 
-const A = 10n ** 6n; // TEST Token A has 6 decimals on the stack
-const B = 10n ** 18n; // TEST Token B has 18
+const A = 10n ** 6n;
+const B = 10n ** 18n;
 const ZERO = '0x0000000000000000000000000000000000000000';
 
 describe('optimalPair (AMM-4)', () => {
@@ -41,7 +35,6 @@ describe('swapPart (swap-and-add)', () => {
     const s = swapPart(r, 100n * B, 30);
     expect(s > 48n * B && s < 50n * B).toBe(true);
     const out = amountOut(s, r, r, 30);
-    // kept : out equals the new reserves' ratio, to within rounding
     const kept = 100n * B - s;
     const lhs = kept * (r - out);
     const rhs = out * (r + s);
@@ -70,27 +63,23 @@ describe('entryOf', () => {
 });
 
 describe('positionFigures (D-liquidity-04 impermanent loss)', () => {
-  // Entered at 1000:2000 (the seed of a fresh pool, every share but the locked 1,000), price moved to 1414:1414.
   const entry0 = 1000n * A;
   const entry1 = 2000n * B;
   const supply = sqrt(entry0 * entry1);
   const mine = supply - 1000n;
   const entry = { shares: mine, amount0: entry0, amount1: entry1, rootK: sqrt(entry0 * entry1) };
-  const r0 = sqrt(entry0 * entry1 * A) / sqrt(B); // √k in token0 units: 1414.21… TEST Token A
-  const r1 = (entry0 * entry1) / r0; // keeps k: 1414.21… TEST Token B
+  const r0 = sqrt(entry0 * entry1 * A) / sqrt(B);
+  const r1 = (entry0 * entry1) / r0;
 
   it('shows the held amounts, the share amounts and the difference, matching the closed form', () => {
     const f = positionFigures(mine, supply, r0, r1, entry);
     const il = f.impermanentLoss!;
-    // held: the entry, for the shares still held
     expect(il.held0).toBe((entry0 * mine) / mine);
     expect(il.held1).toBe(entry1);
-    // in the pool: 1414:1414
     expect(il.now0 / A).toBe(1414n);
     expect(il.now1 / B).toBe(1414n);
     expect(il.diff0).toBe(il.now0 - il.held0);
     expect(il.diff1 < 0n).toBe(true);
-    // the closed form 2√r/(1+r) − 1 for r = 1/2 is −5.719%, −572 bps rounded down; the measured difference matches it (no fees here)
     expect(il.closedFormBps).toBe(-572);
     expect(Math.abs(il.diffBps - il.closedFormBps)).toBeLessThanOrEqual(1);
     expect(f.feesEarned!.amount0).toBe(0n);
@@ -127,7 +116,6 @@ describe('floorBy and parseFeeTiers', () => {
 describe('quoteAddLiquidity share of the pool (#10031)', () => {
   it('counts the 1,000 shares locked at the first deposit: 1,000 minted of 2,000 is 50%', async () => {
     const pool = '0x0000000000000000000000000000000000000001';
-    // An empty pool the factory lists, answered by a fake node to the real ABIs (TEST token metadata).
     const answers: Record<string, unknown> = {
       token0: '0x0000000000000000000000000000000000000002',
       token1: '0x0000000000000000000000000000000000000003',

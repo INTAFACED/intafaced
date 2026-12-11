@@ -1,13 +1,3 @@
-//! The TEST partner card's instructions (`partner-card-holds.ts`: `testPartnerCardHolds`' `hold`, `capture`, `release`,
-//! `refund` and `holdInOrder`), behind the operator's partner stop and the posting freeze in that order
-//! (`stopGuardedCardHolds(freezeGuardedCardHolds(...))`). The book they write is the one `cards.partnerHeld` reads
-//! (`reads::CardHoldBook`), kept once in the process.
-//!
-//! Every instruction is answered once per key: a repeat with the same body returns the first answer, and with a
-//! different body refuses `bank.card_partner_key_conflict`. A refusal is not kept under its key, because nothing happened.
-//! A refusal from the partner (`PartnerCardRefusal`) is [`PartnerErr::Refused`]; a guard's refusal before the partner
-//! was asked, or anything else, is [`PartnerErr::Other`].
-
 use std::collections::BTreeSet;
 
 use service_kit::json::Json;
@@ -23,17 +13,12 @@ use crate::partner::CardStep;
 use crate::partner::custody::{Freeze, assert_posting_enabled, assert_stop_open};
 use crate::partner::refuse;
 
-/// `TEST_PARTNER_ID`: the operator's stop is read for this partner.
 pub const PARTNER_ID: &str = "test-partner";
-/// `TEST_PARTNER_UNLISTED_DECLINE`.
 pub const UNLISTED_DECLINE: &str = "test_partner.unlisted_reason";
 
-/// Why an instruction did not answer.
 #[derive(Debug, Clone)]
 pub enum PartnerErr {
-    /// `PartnerCardRefusal`: the partner said no, and nothing moved there.
     Refused(Refusal),
-    /// Anything else: a guard that refused before the partner was asked, or a failure that may follow a move.
     Other(Refusal),
 }
 
@@ -55,7 +40,6 @@ fn partner_no(code: &str, message: String) -> PartnerErr {
     PartnerErr::Refused(refuse(code, message))
 }
 
-/// `PartnerHoldAnswer` and `PartnerOrderHoldAnswer`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(
     clippy::large_enum_variant,
@@ -66,25 +50,21 @@ pub enum HoldAnswer {
     Declined { reason: String },
 }
 
-/// `PartnerMoveAnswer`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveAnswer {
     pub partner_ref: String,
     pub amount: String,
-    /// `instruction` or `expiry`.
     pub by: &'static str,
     pub hold: HoldReport,
     pub figures: Figures,
 }
 
-/// One kept answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kept {
     Hold(HoldAnswer),
     Move(MoveAnswer),
 }
 
-/// The guarded TEST partner card for one call: its reads (`TestCardHolds`) and the guards its writes ask first.
 pub struct Book<'a> {
     pub holds: TestCardHolds<'a>,
     pub store: &'a crate::db::Store,
@@ -110,14 +90,12 @@ fn amount_of(raw: &str) -> Result<Amount, PartnerErr> {
 }
 
 impl Book<'_> {
-    /// The stop, then the freeze: `stopGuardedCardHolds` wraps `freezeGuardedCardHolds`.
     fn guard(&self, kind: &str) -> Result<(), PartnerErr> {
         assert_stop_open(self.store, PARTNER_ID, kind)?;
         assert_posting_enabled(self.freeze, self.store, kind, true)?;
         Ok(())
     }
 
-    /// `figuresOf`: the book as it stands, its own figure and what else the partner credited (`spendable`).
     fn figures_of(
         &self,
         book: &mut CardHoldBook,
@@ -143,7 +121,6 @@ impl Book<'_> {
         }
     }
 
-    /// `once`: the same body replays the first answer, a different one refuses, a refusal is not kept.
     fn once(
         &self,
         key: &str,
@@ -168,7 +145,6 @@ impl Book<'_> {
         Ok(answer)
     }
 
-    /// `holdFor`: the hold, run out if its time is up; none is the partner's no.
     fn hold_for<'b>(
         &self,
         book: &'b mut CardHoldBook,
@@ -243,7 +219,6 @@ impl Book<'_> {
         Ok(report)
     }
 
-    /// `hold`: hold `amount` from the partner balance, once under `key`.
     pub fn hold(
         &self,
         key: &str,
@@ -295,8 +270,6 @@ impl Book<'_> {
         }
     }
 
-    /// `holdInOrder`: hold the merchant's `amount` of `settlement` from the first asset in `order` that covers it at the
-    /// partner's own rate, once under `key`. One asset only.
     pub fn hold_in_order(
         &self,
         key: &str,
@@ -399,7 +372,6 @@ impl Book<'_> {
         }
     }
 
-    /// The user and asset a hold is in, read before its book is locked for the credited figure.
     fn owner_of(&self, hold_key: &str) -> Option<(String, String)> {
         self.holds
             .lock()
@@ -413,7 +385,6 @@ impl Book<'_> {
             .map_or(Amount::ZERO, |(u, a)| self.holds.credited(&u, &a))
     }
 
-    /// `capture`: capture `amount` of the hold, once under `key`. Above what is held, the partner refuses.
     pub fn capture(
         &self,
         key: &str,
@@ -482,8 +453,6 @@ impl Book<'_> {
         self.moved(kept, key)
     }
 
-    /// `release`: give back whatever of the hold is still open, once under `key`. A hold whose time ran out was given back
-    /// by the partner itself, and the answer says so (`by: 'expiry'`).
     pub fn release(&self, key: &str, hold_key: &str) -> Result<MoveAnswer, PartnerErr> {
         self.guard("card_release")?;
         let credited = self.credited_for(hold_key);
@@ -540,7 +509,6 @@ impl Book<'_> {
         self.moved(kept, key)
     }
 
-    /// `refund`: give `amount` of what was captured back to the partner balance, once under `key`.
     pub fn refund(
         &self,
         key: &str,
@@ -585,12 +553,10 @@ impl Book<'_> {
         self.moved(kept, key)
     }
 
-    /// `figures`, the read (open behind both guards).
     pub fn figures(&self, user_id: &str, asset_id: &str) -> Result<Figures, Refusal> {
         self.holds.figures(user_id, asset_id)
     }
 
-    /// `holdState`, the read (open behind both guards).
     pub fn hold_state(&self, hold_key: &str) -> Result<Option<HoldReport>, Refusal> {
         self.holds.hold_state(hold_key)
     }
@@ -605,7 +571,6 @@ fn key_conflict(key: &str) -> PartnerErr {
     )
 }
 
-/// The TEST partner card for one call, guarded, or none: no TEST partner, or no simulator to hold for it.
 pub fn book<'a>(d: &'a crate::cards::Deps<'_>) -> Option<Book<'a>> {
     Some(Book {
         holds: crate::cards::reads::test_card_holds(d, &d.w.holds)?,

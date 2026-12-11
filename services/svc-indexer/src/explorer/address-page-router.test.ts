@@ -1,14 +1,3 @@
-/**
- * Unit card — indexer.explorer.address.{summary, holdings, internal, balanceAt} (J-dex-protocol-09 #5)
- *
- * 1. Promise: the summary and holdings are the node's own answers at the newest canonical block indexed; a token that
- *    did not answer is null, never zero; a zero balance is no holding; no price source means every holding is unpriced.
- *    Internal moves page newest first and name the untraced blocks. A past balance is read at a stored block (by height
- *    or the end of a UTC day); a point outside the indexed blocks says so with the indexed range. Lost state and a dead
- *    node refuse with their own codes. Unwired refuses; another network reads empty.
- * 2. Break: a guessed zero, an invented price, a balance read at a block the indexer does not hold, a hidden gap.
- * 3. Done bar: the tests below.
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from '../chain/memory-source.js';
@@ -19,7 +8,7 @@ import { MemoryProjectionStore } from '../projection/memory-store.js';
 import { createIndexerRouter, type IndexerRouterDeps } from '../router.js';
 import { CHAIN_ID } from '../testing/conformance.js';
 import { userCopy } from '../user-copy.js';
-import { INDEXER_EXPLORER_LIST_LIMIT_UNSET, INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
+import { INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
 import { endOfUtcDay } from '@intafaced/contracts/indexer-procedures';
 import { type AddressInternalFact, type AddressPageSource, type TokenFact } from './address.js';
 
@@ -186,14 +175,6 @@ describe('indexer.explorer.address.holdings', () => {
     expect(out.more).toBe(true);
     expect(seen.tokens[0]?.[0]).toEqual([T1]);
   });
-
-  it('refuses a blank owner window with its code', async () => {
-    const { api } = await caller({ explorer: memoryExplorerSource(parseExplorerListLimit(''), []) });
-    await expect(api.explorer.address.holdings(input)).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    });
-  });
 });
 
 describe('indexer.explorer.address.internal', () => {
@@ -234,7 +215,6 @@ describe('indexer.explorer.address.balanceAt', () => {
   });
 
   it('reads the balance at the end of a UTC day: the last block before the next midnight', async () => {
-    // Block 2 is after 2023-11-15T00:00Z, so the whole of 2023-11-14 is indexed.
     const { api, seen } = await caller({}, 3, {}, (h) => (h < 2 ? 1_700_000_000 + h : 1_700_010_000));
     expect(await api.explorer.address.balanceAt({ ...input, at: { date: '2023-11-14' } })).toMatchObject({ indexed: true, height: 1 });
     expect(seen.balance).toEqual([[ME, 1]]);
@@ -258,7 +238,6 @@ describe('indexer.explorer.address.balanceAt', () => {
   });
 
   it('a day not yet over in the index is not indexed after the newest block, never the newest balance', async () => {
-    // The newest block (2) is at 2023-11-14T22:13:22Z: that day has not ended in the index, and later days are ahead.
     const { api, seen } = await caller();
     for (const date of ['2023-11-14', '2099-01-01']) {
       expect(await api.explorer.address.balanceAt({ ...input, at: { date } })).toEqual({

@@ -1,9 +1,3 @@
-/**
- * Volt overlay parts a desk needs: a menu and a headline figure with its freshness (a decimal box and the modal dialog
- * are `DecimalInput` and `Sheet` in `./b2-basics.tsx`; a text field is `Field` and the checkbox `Checkbox`, in
- * `./index.tsx`). Behaviour is the old kit's (Base UI for focus and Escape); the look is only `--lit-*` roles, in
- * `./components.css` (`lt-menu`).
- */
 import * as React from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { asOfIso, formatAsOf, freshnessOf, type AsOf, type Freshness } from '../../components/freshness.js';
@@ -13,23 +7,17 @@ import { usePortalContainer } from '../../components/portal-container.js';
 
 export interface MenuItemSpec {
   key: string;
-  /** Its words; a refused item may add its reason on a second line. */
   label: React.ReactNode;
   disabled?: boolean;
-  /** Called when the item is chosen; an on/off item (`checked` set) is passed its new state. */
   onSelect: (checked?: boolean) => void;
   testId?: string;
-  /** A small mark before the words. */
   icon?: React.ReactNode;
-  /** Quiet words at the item's end (its key). */
   hint?: React.ReactNode;
-  /** An on/off item (role menuitemcheckbox) drawn with a switch at its end; the menu stays open when it is flipped. */
   checked?: boolean;
-  /** One of a set, of which one is in force (role menuitemradio): whether this is the one. Choosing it closes the menu. */
   chosen?: boolean;
 }
 
-function itemBody(item: MenuItemSpec) {
+function itemBody(item: MenuItemSpec, knob?: string) {
   return (
     <>
       {item.icon ? (
@@ -40,18 +28,14 @@ function itemBody(item: MenuItemSpec) {
       <span className="lt-menu-words">{item.label}</span>
       {item.hint ? <span className="lt-menu-hint">{item.hint}</span> : null}
       {item.checked !== undefined ? (
-        // Drawn as the switch it is (role and state, as the redesign's menu draws its own); hidden from assistive
-        // technology, which hears the item's own menuitemcheckbox state.
-        <span className="lit-switch lt-menu-switch" role="switch" aria-checked={item.checked} aria-hidden="true" data-on={item.checked} />
+        <span className="lit-switch lt-menu-switch" role="switch" aria-checked={item.checked} aria-hidden="true" data-on={item.checked}>
+          {knob ? <span className={knob} /> : null}
+        </span>
       ) : null}
     </>
   );
 }
 
-/**
- * A button that opens a list of actions (role menu). A `note` says why some are off, above them; `active` marks a
- * trigger whose list holds the choice in force (a desk's More intervals while one of them is shown).
- */
 export function Menu({
   label,
   triggerLabel,
@@ -68,27 +52,17 @@ export function Menu({
   triggerRef,
 }: {
   label: React.ReactNode;
-  /** The trigger's spoken name, when it differs from its words. */
   triggerLabel?: string;
   items: readonly MenuItemSpec[];
   align?: 'start' | 'center' | 'end';
   note?: React.ReactNode;
   active?: boolean;
-  /** sm: a dense desk control. */
   size?: 'sm' | 'md';
-  /** quiet: a bare icon key in a panel's header row. */
   tone?: 'secondary' | 'quiet' | 'bare';
-  /** The trigger's own class, for a bare one. */
   className?: string;
-  /**
-   * Where the list is drawn; absent, the nearest PortalContainer's element, else the page's body. A room that re-values
-   * the roles under its root (a palette scope) passes its root, so the list keeps the room's colours.
-   */
   container?: React.RefObject<HTMLElement | null>;
   testId?: string;
-  /** The classes a screen that takes the owner's redesign draws the list and its items with, in place of the kit's look. */
-  look?: { list: string; item: string };
-  /** The trigger, for a dialog an item opens to give focus back to once the list is gone. */
+  look?: { list: string; item: string; knob?: string };
   triggerRef?: React.Ref<HTMLButtonElement>;
 }) {
   const scoped = usePortalContainer();
@@ -127,7 +101,7 @@ export function Menu({
                   onCheckedChange={(next) => item.onSelect(next)}
                   data-testid={item.testId}
                 >
-                  {itemBody(item)}
+                  {itemBody(item, look?.knob)}
                 </MenuPrimitive.CheckboxItem>
               ) : (
                 <MenuPrimitive.Item
@@ -158,25 +132,16 @@ const FRESHNESS: Record<Freshness, { status: 'done' | 'pending' | 'unknown' | 'f
 
 export interface StatProps {
   label: string;
-  /** Pre-formatted text. null = unknown: the dash, spoken "unknown", never 0. */
   value: string | null;
-  /**
-   * The value is money: marked as a money figure (`data-slot="money"`, which the look gate checks is never drawn on
-   * see-through glass) and kept left to right, so "4,100 USDT" never reads "USDT 4,100" on a right-to-left page.
-   */
   money?: boolean;
   hint?: string;
-  /** With it (or when refused), a freshness chip with the as-of time sits under the value. */
   asOf?: AsOf;
-  /** Epoch ms; without it the figure re-checks its own age. */
   now?: number;
   staleAfterMs?: number | null;
   refused?: boolean;
-  /** The label under the figure (412 / markets) instead of over it. */
   labelBelow?: boolean;
 }
 
-/** One headline figure with its label, its hint and how fresh it is (Live, Stale, Unknown, Refused) in words. */
 export function Stat({ label, value, money, hint, asOf, now, staleAfterMs, refused, labelBelow }: StatProps) {
   const id = React.useId();
   const hasFreshness = asOf != null || refused === true;

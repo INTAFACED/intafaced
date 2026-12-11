@@ -12,25 +12,8 @@ import { KybError, type KybService } from './kyb-service.js';
 import type { KybEntityTypeService } from './kyb-entity-types.js';
 import { currentDocuments } from './kyb-documents.js';
 
-/**
- * THE BUSINESS VERIFICATION APPLICATION (I-kyc-compliance-21).
- *
- * One draft per merchant, saved a section at a time, then submitted. Which sections are required is fixed when the
- * application starts, from what the owner had published for the entity type (`kyb-entity-types.ts`). A save names the
- * version it read; a stale save is a conflict. Submit goes through `KybService.submit`, so the merchant's KYB status
- * moves in the same transaction as the application, and a submitted application is never edited again.
- *
- * Section answers are bounded named fields. This file holds no requirement and no field list: both are owner data.
- *
- * The documents section counts only the uploads made since the last restart or type change (`documents_after_seq`),
- * and it cannot be marked complete, nor the application submitted, while a required document has no upload or its
- * latest was rejected. How long a business has to finish is the owner's `PAY_KYB_APPLICATION_DUE_DAYS`; blank means
- * no due date, never a made-up one.
- */
+const KYB_APPLICATION_DUE_DAYS_ENV = 'PAY_KYB_APPLICATION_DUE_DAYS';
 
-export const KYB_APPLICATION_DUE_DAYS_ENV = 'PAY_KYB_APPLICATION_DUE_DAYS';
-
-/** Days from the start of an application to its due date, or null while unpublished. A malformed value refuses to boot. */
 export function readKybApplicationDueDays(env: Record<string, string | undefined>): number | null {
   const raw = env[KYB_APPLICATION_DUE_DAYS_ENV]?.trim() ?? '';
   if (!raw) return null;
@@ -42,8 +25,7 @@ export function readKybApplicationDueDays(env: Record<string, string | undefined
 
 const ALL_SECTIONS = ['company_details', 'people', 'owners', 'documents', 'questionnaires'] as const;
 
-/** Company details always; the other sections only when the type's published requirements call for them. */
-export function requiredSectionsFor(
+function requiredSectionsFor(
   req: Pick<KybEntityTypeRequirements, 'documentKeys' | 'peopleRoles' | 'questionnaireKeys'>,
 ): KybApplicationSection[] {
   const sections: KybApplicationSection[] = ['company_details'];
@@ -87,21 +69,14 @@ export class KybApplicationService {
     private readonly sql: Sql,
     private readonly kyb: Pick<KybService, 'submit'>,
     private readonly entityTypes: Pick<KybEntityTypeService, 'requirements'>,
-    /** `readKybApplicationDueDays`: null while the owner publishes none. */
     private readonly dueDays: number | null = null,
   ) {}
 
-  /** Which merchant an application belongs to, for the ownership check. Null when there is no such application. */
   async merchantOf(applicationId: string): Promise<string | null> {
     const [row] = await this.sql<Array<{ merchant_id: string }>>`SELECT merchant_id FROM pay.kyb_applications WHERE id = ${applicationId}`;
     return row?.merchant_id ?? null;
   }
 
-  /**
-   * Start the merchant's draft. Starting again with the same type and country returns the same draft. A different
-   * type while a draft is open refuses (`pay.kyb_application_exists`); restart the draft to begin again.
-   * Refuses when the type is not published or the country is not served, and when KYB is already pending or approved.
-   */
   async start(input: { merchantId: string; entityType: KybEntityType; country: string; actorId: string }): Promise<KybApplicationView> {
     const requirements = await this.entityTypes.requirements(input.entityType, input.country);
     const required = requiredSectionsFor(requirements);
@@ -142,7 +117,6 @@ export class KybApplicationService {
     );
   }
 
-  /** The merchant's open draft, or its latest submitted application; null when it never started one. */
   async current(merchantId: string): Promise<KybApplicationView | null> {
     const [row] = await this.sql<ApplicationRow[]>`
       SELECT ${this.sql.unsafe(APPLICATION_COLUMNS)} FROM pay.kyb_applications
@@ -153,10 +127,6 @@ export class KybApplicationService {
     return row ? this.view(this.sql, row) : null;
   }
 
-  /**
-   * Save one section. `expectedVersion` is the version the caller read (0 for an empty section). The same save sent
-   * again after it landed returns the saved section unchanged; any other stale version is `pay.kyb_section_version_conflict`.
-   */
   async saveSection(input: {
     applicationId: string;
     section: KybApplicationSection;
@@ -209,7 +179,6 @@ export class KybApplicationService {
     );
   }
 
-  /** Clear every section of an open draft. The events of the earlier saves stay. */
   async restart(input: { applicationId: string; actorId: string }): Promise<KybApplicationView> {
     return transaction(
       this.sql,
@@ -225,11 +194,6 @@ export class KybApplicationService {
     );
   }
 
-  /**
-   * Change the draft's entity type or country. Refuses an unpublished type or unserved country like `start`. Clears
-   * every section, takes the required sections from the new type, and stops earlier uploads from counting, so what is
-   * still needed is listed again from the start. The same type and country again change nothing.
-   */
   async changeType(input: {
     applicationId: string;
     entityType: KybEntityType;
@@ -258,7 +222,6 @@ export class KybApplicationService {
     );
   }
 
-  /** Delete the sections and move the document boundary past every upload so far. The caller holds the row lock. */
   private async clear(tx: Queryable, applicationId: string): Promise<ApplicationRow> {
     await tx`DELETE FROM pay.kyb_application_sections WHERE application_id = ${applicationId}`;
     const [row] = await tx<ApplicationRow[]>`
@@ -272,10 +235,6 @@ export class KybApplicationService {
     return row;
   }
 
-  /**
-   * Submit. Refuses with `pay.kyb_incomplete` (naming the sections) until every required section is complete. Moves the
-   * merchant's KYB to pending through `KybService.submit` in the same transaction; the dossier reference is the application id.
-   */
   async submit(input: { applicationId: string; merchantId: string; actorId: string }): Promise<KybApplicationView> {
     const kybRef = `application:${input.applicationId}`;
     await this.kyb.submit({
@@ -318,11 +277,6 @@ export class KybApplicationService {
     return app;
   }
 
-  /**
-   * Required sections not marked complete. The documents section also counts as missing while a required document has
-   * no current upload, its current one was rejected, or the type or country is no longer published, so the view never
-   * says ready while submit would refuse.
-   */
   private async missing(q: Queryable, app: ApplicationRow): Promise<KybApplicationSection[]> {
     const done = await q<Array<{ section: KybApplicationSection }>>`
       SELECT section FROM pay.kyb_application_sections WHERE application_id = ${app.id} AND complete
@@ -335,10 +289,6 @@ export class KybApplicationService {
     return ALL_SECTIONS.filter((s) => app.required_sections.includes(s) && !complete.has(s));
   }
 
-  /**
-   * The published document keys of the application's type with no current upload since the boundary, or whose current
-   * upload was rejected. Read with the caller's connection. A refusal when the type or its country is no longer published.
-   */
   private async absentDocuments(q: Queryable, app: ApplicationRow): Promise<string[] | KybError> {
     const [type] = await q<Array<{ document_keys: string[]; countries: string[] }>>`
       SELECT document_keys, countries FROM pay.kyb_entity_types WHERE entity_type = ${app.entity_type}
@@ -359,7 +309,6 @@ export class KybApplicationService {
     return type.document_keys.filter((key) => !usable.has(key));
   }
 
-  /** Refuses `pay.kyb_documents_missing`, naming the keys, unless every required document has a usable current upload. */
   private async assertDocuments(q: Queryable, app: ApplicationRow): Promise<void> {
     const absent = await this.absentDocuments(q, app);
     if (absent instanceof KybError) throw absent;

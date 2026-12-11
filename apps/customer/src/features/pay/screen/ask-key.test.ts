@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { askExpiry, askKey } from './ServerRequests';
 
-// J-pay-05 #1: the key of an ask is a business key, made from what is asked, so a retry is the same request.
 describe('ask key', () => {
   const payer = '22222222-2222-4222-8222-222222222222';
 

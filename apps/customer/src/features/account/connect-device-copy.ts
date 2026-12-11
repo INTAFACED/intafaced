@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** English source only. The desk menu's "Connect mobile device" dialog (J-identity-02 #5, approved from this session). */
 export const connectDeviceCopy = defineCopy('account-connect-device', {
   title: 'Connect mobile device',
   close: 'Close connect mobile device',

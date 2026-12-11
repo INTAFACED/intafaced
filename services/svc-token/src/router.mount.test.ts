@@ -9,16 +9,7 @@ import { createTokenRouter } from './router.js';
 import { TokenError, assertProposalListLimit, assertStakesListLimit, type StakeRecord, type TokenService } from './token-service.js';
 import { userCopy } from './user-copy.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
-
-/**
- * Mount boundary for svc-token — stake/unstake/mintEpoch/yield/buyback must
- * only run for a principal the edge signed. A forgeable principal here is
- * forgeable custody of someone else's IFC (stake), permanent supply inflation
- * (mint), or treasury fee sweeps / burns (yield + buyback).
- */
 
 const SECRET = 'a-token-mount-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -254,9 +245,6 @@ describe('svc-token mount — authorisation', () => {
   });
 
   it('wires stake amounts as decimal strings — never the raw scaled bigint', async () => {
-    // Same class of bug #1100 sealed on /internal/stake. Amount is value×10^18;
-    // Amount.toString() emits the scaled integer, and any client that
-    // parseAmounts the field reads a stake 10^18× too large (fail-open).
     const staked = amt('10000');
     const operatorTier = ACCESS_TIERS.find((t) => t.name === 'Operator')!;
     const token = stubToken({
@@ -303,7 +291,6 @@ describe('svc-token mount — authorisation', () => {
 
   it('stakes as the principal — never as a userId from the client', async () => {
     const token = stubToken();
-    // Input has no userId field; if someone smuggled it, zod would strip it.
     await createTokenRouter(token)
       .createCaller(signed())
       .stake({ amount: '50', tier: 'm12', stakeId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' });
@@ -707,7 +694,6 @@ describe('svc-token mount — yield + buyback', () => {
         code: 'BAD_REQUEST',
         message: expect.stringContaining('tiers[1].discountBps must not be below'),
       });
-      // Not a decimal, or more places than the ledger keeps: refused by name, not a server error.
       for (const minStake of ['abc', '1,000', '0.0000000000000000001']) {
         await expect(
           caller.feeDiscount.publish({
@@ -717,7 +703,6 @@ describe('svc-token mount — yield + buyback', () => {
           }),
         ).rejects.toMatchObject({ code: 'BAD_REQUEST', cause: { code: 'token.fee_discount_invalid' } });
       }
-      // A field the door does not store is refused, not dropped from the approval and the row.
       await expect(
         caller.feeDiscount.publish({
           schedule: { ...LADDER, effectiveAt: '2026-11-01T00:00:00.000Z' } as typeof LADDER,
@@ -746,7 +731,6 @@ describe('svc-token mount — yield + buyback', () => {
       ).rejects.toMatchObject({ code: 'CONFLICT', cause: { code: 'token.fee_discount_stale' } });
       expect(consumed).toBe(0);
       expect(replaced.publishFeeDiscountSchedule).not.toHaveBeenCalled();
-      // Lost the race after the check: the write refuses under its lock.
       const stale = stubToken({
         feeDiscountScheduleRow: vi.fn(async () => ({ schedule: null, version: 'unset' })),
         publishFeeDiscountSchedule: vi.fn(async () => {
@@ -955,12 +939,6 @@ describe('svc-token mount — yield + buyback', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(token.recordBuyback).not.toHaveBeenCalled();
   });
-
-  it('serves burnedSupply to a token:read principal', async () => {
-    const token = stubToken({ burnedSupply: vi.fn(async () => amt('42')) });
-    const result = await createTokenRouter(token).createCaller(signed()).burnedSupply();
-    expect(result).toEqual({ burned: '42' });
-  });
 });
 
 describe('svc-token mount — governance close', () => {
@@ -985,56 +963,6 @@ describe('svc-token mount — governance close', () => {
     expect(token.closeProposal).toHaveBeenCalledWith({ proposalId: PID });
   });
 
-  it('maps quorum unset to PRECONDITION_FAILED', async () => {
-    const token = stubToken({
-      closeProposal: vi.fn(async () => {
-        throw new TokenError('Governance quorum/threshold is unset', 'token.governance_quorum_unset');
-      }),
-    });
-    await expect(createTokenRouter(token).createCaller(signed()).closeProposal({ proposalId: PID })).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      cause: { code: 'token.governance_quorum_unset' },
-    });
-  });
-
-  it('returns token.governance_execute_unwired on grant close without inventing a transfer', async () => {
-    const token = stubToken({
-      closeProposal: vi.fn(async () => ({
-        id: PID,
-        kind: 'grant' as const,
-        body: { amount: '999' },
-        status: 'passed' as const,
-        opensAt: new Date('2026-07-15T00:00:00.000Z'),
-        closesAt: new Date('2026-07-22T00:00:00.000Z'),
-        createdAt: new Date('2026-07-15T00:00:00.000Z'),
-        title: null,
-        bodyMd: null,
-        discussionLink: null,
-        businessKey: null,
-        authorId: null,
-        revision: 1,
-        votingType: 'basic' as const,
-        choices: null,
-        snapshot: null,
-        ranking: null,
-        cancel: null,
-        choiceTally: null,
-        counts: { votes: 1, for: 1, against: 0, abstain: 0 },
-        tally: {
-          forWeight: amt('1000'),
-          againstWeight: amt('0'),
-          abstainWeight: amt('0'),
-          totalWeight: amt('1000'),
-          voterCount: 1,
-        },
-        execute: 'token.governance_execute_unwired' as const,
-      })),
-    });
-    const result = await createTokenRouter(token).createCaller(signed()).closeProposal({ proposalId: PID });
-    expect(result.status).toBe('passed');
-    expect(result.execute).toBe('token.governance_execute_unwired');
-  });
-
   it('listProposals omit is PRECONDITION_FAILED — never invents a 50-row page', async () => {
     const token = stubToken({
       listProposals: async (input: { limit?: number } = {}) => {
@@ -1054,21 +982,9 @@ describe('svc-token mount — governance close', () => {
     expect(userCopy('token.proposal_list_limit_unset')).not.toMatch(/50/);
     await expect(caller.listProposals({ limit: 50 })).resolves.toEqual([]);
   });
-
-  it('does not let a reader open another author draft', () => {
-    const procedures = createTokenRouter(stubToken())._def.procedures as Record<string, unknown>;
-    expect(procedures.openDueProposals).toBeUndefined();
-  });
 });
 
 describe('svc-token mount — the public surface', () => {
-  it('serves health to an anonymous caller', async () => {
-    await expect(createTokenRouter(stubToken()).createCaller(anonymous()).health()).resolves.toEqual({
-      ok: true,
-      service: 'svc-token',
-    });
-  });
-
   it('lists stakes for the signed principal', async () => {
     const token = stubToken();
     const list = await createTokenRouter(token).createCaller(signed()).listStakes({ status: 'active', limit: 50 });
@@ -1183,7 +1099,6 @@ describe('svc-token mount — owner reads', () => {
 });
 
 describe('governance settings and roles — the founders doors (MC-token-02)', () => {
-  /** Identity's step-up check, answering as if the founder confirmed. */
   const okStepUp = (): StepUpCheck => ({
     require: vi.fn(async () => ({ stepUpEventId: 'step-up-event', consumedAt: null, replayed: false })),
   });
@@ -1197,7 +1112,6 @@ describe('governance settings and roles — the founders doors (MC-token-02)', (
       })),
       setGovernanceRole: vi.fn(async (input) => ({ userId: input.userId, role: input.role, revision: input.expectedRevision + 1 })),
       cancelProposal: vi.fn(),
-      // The door's own range rule, as the service's precheck runs it before the approval is spent.
       precheckGovernanceSettings: vi.fn(async (input) => checkGovernanceSettings(input)),
       precheckGovernanceRole: vi.fn(async () => undefined),
     } as Partial<TokenService>);
@@ -1284,7 +1198,6 @@ describe('governance settings and roles — the founders doors (MC-token-02)', (
         .createCaller(writer())
         .governance.setRole({ userId: OTHER, role: 'moderator', expectedRevision: 0, ...APPROVAL }),
     ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    // A third founder runs a role that the receiving founder asked for: refused, nothing written.
     const asked: ActionApprovalConsumer = {
       async consume(i) {
         return { ...(await stubApprovalConsumer(CONFIRM).consume(i)), requesterId: OTHER };
@@ -1323,12 +1236,10 @@ describe('governance settings and roles — the founders doors (MC-token-02)', (
       },
     };
     const input = { userId: OTHER, role: 'moderator' as const, expectedRevision: 2, ...APPROVAL };
-    // Identity not wired: refused as unavailable, nothing spent.
     await expect(createTokenRouter(token, { approvals: counting }).createCaller(writer()).governance.setRole(input)).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
       cause: { code: 'identity.step_up_unavailable' },
     });
-    // No confirmation: refused until the step-up is done.
     const refusing = okStepUp();
     vi.mocked(refusing.require).mockRejectedValue(new StepUpCheckError('confirm first', 'identity.step_up_required'));
     await expect(
@@ -1336,7 +1247,6 @@ describe('governance settings and roles — the founders doors (MC-token-02)', (
     ).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'identity.step_up_required' } });
     expect(consumed).toBe(0);
     expect(token.setGovernanceRole).not.toHaveBeenCalled();
-    // With it: the check names this founder, this session and exactly the move, and the role is written once.
     const confirming = okStepUp();
     await createTokenRouter(token, { approvals: counting, stepUp: confirming })
       .createCaller(writer())

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Button, ButtonLink, Select } from '@intafaced/ui/lit';
 import { TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_REPLAY, type TradeReplay as Replay } from '@intafaced/contracts/trade-journal-procedures';
-import { WorkbenchChart } from '../../../screens/charts/WorkbenchChart';
-import type { ChartHost } from '../../../screens/charts/chart-host';
-import { REPLAY_SPEEDS, replayBars, useReplay } from '../../../screens/charts/replay';
-import { chartFocusHref } from '../../../screens/trade/perps/places';
-import { isChartInterval } from '../../../screens/trade/desk/chart-setting';
+import { WorkbenchChart } from '../../charts';
+import type { ChartHost } from '../../charts';
+import { REPLAY_SPEEDS, replayBars, useReplay } from '../../charts';
+import { chartFocusHref } from '../screen/perps/places';
+import { isChartInterval } from '../screen/desk/chart-setting';
 import { useResource } from '../../../shared/resource';
 import { useSeriesMarks, type SeriesMark } from '../../../shared/chart-marks';
 import { chartValue } from '../../../shared/chart-value';
@@ -24,17 +24,9 @@ import type { Candle } from '../../../data/types';
 const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 const DAY_MS = 86_400_000;
 
-/**
- * The replay of one closed journal trade (`/trade/journal?replay=<trade>`; J-charts-desk-20): its market's bars from the
- * venue in bar replay, stopped 10 bars before the entry bar, with the entry, the stop line (stepping where it was moved)
- * and the exit drawn only once the replay reaches their bars. Leaving replay opens the market's live chart, the desk's
- * Chart focus layout at the replay's interval. Read only:
- * the journal trade is not changed.
- */
 export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string }) {
   const { t } = journalCopy.useCopy();
   const api = useApi();
-  // The journal's own window (JournalView), so the trade is found where the journal lists it.
   const [since] = useState(() => new Date(Date.now() - (TRADE_JOURNAL_MAX_DAYS - 1) * DAY_MS).toISOString());
   const read = useResource(
     (signal) => api.call(TRADE_JOURNAL_REPLAY, { owner, since, tradeId }, { signal }),
@@ -92,7 +84,6 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
   const { t } = journalCopy.useCopy();
   const asOfText = useAsOfText();
   const clock = useReplay();
-  // The replay starts at once, 10 bars before the entry bar, on the bars as the venue sent them.
   const [started, setStarted] = useState(false);
   if (!started) {
     setStarted(true);
@@ -121,7 +112,6 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
       price: displayAmount(m.price),
       bar: when(m.bar),
     });
-  // The market's live chart: the desk's Chart focus layout at the replay's interval (issue 13043).
   const live = chartFocusHref(trade.symbol, 'perpetual', isChartInterval(replay.interval) ? replay.interval : undefined);
   return (
     <div className="lt-stack">
@@ -193,13 +183,11 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
 
 const SECONDS = (ms: number) => Math.floor(ms / 1000);
 
-/** A market no longer listed has no published step: the finest step the venue's own bar prices are written to. */
 function barStep(bars: readonly Candle[]): string {
   const places = Math.max(0, ...bars.flatMap((b) => [b.o, b.h, b.l, b.c].map((p) => (p.split('.')[1] ?? '').length)));
   return places === 0 ? '1' : `0.${'0'.repeat(places - 1)}1`;
 }
 
-/** The marks reached so far on the chart's own canvas: entry and exit as arrows, the stop as a stepped dashed line. */
 function ReplayMarks({
   host,
   plan,

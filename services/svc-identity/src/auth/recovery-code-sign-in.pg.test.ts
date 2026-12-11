@@ -1,8 +1,3 @@
-/**
- * Signing in with a recovery code against Postgres (I-signin-sessions-12, J-identity-05 #1): the code is accepted once
- * and spent, and the sign-in answer says how many codes are left. An authenticator code answers no count, a spent code
- * is refused like a wrong one, and the last code answers zero.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -71,7 +66,6 @@ if (!available) {
   const anon = () => api.createCaller(signedOut);
 
   let n = 0;
-  /** A TEST account with an authenticator, so it holds its recovery codes. */
   async function account() {
     const handle = `rs${process.pid}x${++n}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD, region: 'DE' });
@@ -146,7 +140,6 @@ if (!available) {
         expect(refused?.code).toBe('auth.device_authorisation_required');
         expect(refused?.details?.deviceAuthorisation?.recoveryCodesLeft).toBe(a.codes.length - 1);
         expect(await codesLeft(a.userId)).toBe(a.codes.length - 1);
-        // An authenticator code on a new browser: the same refusal, with no count.
         await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${a.userId}`;
         const byApp = await auth.login({ identifier: a.handle, password: PASSWORD, totpCode: totp(a.secret) }).then(
           () => null,

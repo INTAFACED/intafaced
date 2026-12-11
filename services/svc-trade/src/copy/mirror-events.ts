@@ -1,18 +1,6 @@
-/**
- * Append-only mirror trail. A refusal stores its stable code, never the
- * internal sentence. Replay of the same leader fill inserts nothing new.
- *
- * Divergence is the signed follower-order price minus the leader fill price,
- * and that difference in whole basis points. No tolerance is applied. The
- * number is only recorded.
- *
- * Whole basis points, half away from zero:
- *   sign(diff) * floor((|diff| * 10000 + leaderPrice / 2) / leaderPrice)
- * Both prices are scaled 1e18, so the scale cancels. A zero leader price
- * cannot be divided; basis points stay null and the code names that.
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
 import { div, formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { requireCopyFollowId } from './copy-lifecycle.js';
@@ -20,10 +8,10 @@ import { CopyError } from './errors.js';
 import { canonicalizeCopyFillId } from './fee-share.js';
 import type { CopyFollowStore } from './follow-store.js';
 
-export const MIRROR_EVENT_KINDS = ['intent', 'planned', 'placed', 'partial', 'filled', 'rejected', 'skipped', 'divergence'] as const;
+const MIRROR_EVENT_KINDS = ['intent', 'planned', 'placed', 'partial', 'filled', 'rejected', 'skipped', 'divergence'] as const;
 export type MirrorEventKind = (typeof MIRROR_EVENT_KINDS)[number];
 
-export const TRADE_COPY_DIVERGENCE_BASIS_UNSET = 'trade.copy_divergence_basis_unset' as const;
+const TRADE_COPY_DIVERGENCE_BASIS_UNSET = 'trade.copy_divergence_basis_unset' as const;
 
 export interface MirrorEventDraft {
   readonly followId: string;
@@ -38,7 +26,6 @@ export interface MirrorEventDraft {
   readonly at: Date;
 }
 
-/** A `skipped` step as the skip log reads it: the leader fill, the reason id kept in `code`, and when. */
 export interface MirrorSkipRecord {
   readonly leaderFillId: string;
   readonly code: string | null;
@@ -47,8 +34,8 @@ export interface MirrorSkipRecord {
 
 export interface MirrorEventLog {
   append(draft: MirrorEventDraft): Promise<'inserted' | 'replay'>;
-  /** This follow's `skipped` steps, newest first, at most `limit`. */
   listSkips(followId: string, limit: number): Promise<MirrorSkipRecord[]>;
+  findSkip(followId: string, leaderFillId: string): Promise<MirrorSkipRecord | null>;
 }
 
 interface MemoryRow extends MirrorEventDraft {
@@ -74,6 +61,11 @@ export class MemoryMirrorEventLog implements MirrorEventLog {
       .slice(0, limit)
       .map((row) => ({ leaderFillId: row.leaderFillId, code: row.code ?? null, at: row.at }));
   }
+
+  async findSkip(followId: string, leaderFillId: string): Promise<MirrorSkipRecord | null> {
+    const row = this.rows.find((r) => r.followId === followId && r.leaderFillId === leaderFillId && r.kind === 'skipped');
+    return row ? { leaderFillId: row.leaderFillId, code: row.code ?? null, at: row.at } : null;
+  }
 }
 
 function sameEvent(row: MirrorEventDraft, draft: MirrorEventDraft): boolean {
@@ -81,6 +73,8 @@ function sameEvent(row: MirrorEventDraft, draft: MirrorEventDraft): boolean {
   if (draft.kind === 'partial' || draft.kind === 'filled') return row.followerFillId === draft.followerFillId;
   return true;
 }
+
+const SkipRow = z.object({ leader_fill_id: z.string(), code: z.string().nullable(), occurred_at: z.coerce.date() });
 
 export class SqlMirrorEventLog implements MirrorEventLog {
   constructor(private readonly sql: Sql) {}
@@ -123,9 +117,20 @@ export class SqlMirrorEventLog implements MirrorEventLog {
       at: row.occurred_at instanceof Date ? row.occurred_at : new Date(row.occurred_at),
     }));
   }
+
+  async findSkip(followId: string, leaderFillId: string): Promise<MirrorSkipRecord | null> {
+    const [row] = SkipRow.array().parse(
+      await this.sql`
+        SELECT leader_fill_id, code, occurred_at
+          FROM copy_mirror_events
+         WHERE follow_id = ${followId} AND leader_fill_id = ${leaderFillId} AND kind = 'skipped'
+         LIMIT 1
+      `,
+    );
+    return row ? { leaderFillId: row.leader_fill_id, code: row.code, at: row.occurred_at } : null;
+  }
 }
 
-/** Signed follower order price minus leader fill price, and whole basis points. */
 export function mirrorDivergence(
   followerPrice: Amount,
   leaderPrice: Amount,
@@ -159,11 +164,6 @@ function leaderFillKey(fillId: string): string | null {
   }
 }
 
-/**
- * Trail rows are evidence on the follower's own follow. A missing follow, or
- * one owned by someone else, records nothing — including `trade.copy_not_following`.
- * The call still throws whatever `run` throws.
- */
 async function callerOwnsFollow(store: CopyFollowStore, principal: Principal, followId: string): Promise<boolean> {
   let id: string;
   try {
@@ -275,7 +275,6 @@ export interface CopyMirrorFillNotice {
   readonly qty: Amount;
 }
 
-/** Record partial or filled once the follower order's fill is on trade.fills. */
 export async function observeCopyMirrorFill(sql: Sql, events: MirrorEventLog, notice: CopyMirrorFillNotice, at: Date): Promise<void> {
   const placed = await sql<Array<{ follow_id: string; fill_id: string }>>`
     SELECT follow_id, fill_id

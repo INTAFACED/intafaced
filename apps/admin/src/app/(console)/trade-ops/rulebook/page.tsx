@@ -3,10 +3,6 @@ import { DeskPage } from '@/components/trade-ops/desk-page';
 import { RulebookRoom } from '@/components/trade-ops/rulebook-room';
 import { loadRulebookDesk } from '@/lib/trade-ops/rulebook-calls';
 
-/**
- * Trading rulebook (RC-cex-spot-08, J-cex-spot-20 #6): the version customers read at /rulebook, its history, and the
- * two-person publish of a new version. A published version never changes; a change is a new version.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function RulebookPage() {

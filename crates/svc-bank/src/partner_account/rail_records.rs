@@ -19,19 +19,15 @@ use service_kit::time::js_date;
 const LABEL: &str = "TEST";
 const MAX_KEY: usize = 512;
 
-/// One movement on the rail (`RailMovement`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Movement {
     pub key: String,
-    /// `in` to the platform, `out` from it.
     pub direction: &'static str,
     pub asset_id: String,
     pub amount: Amount,
-    /// The stand-in's own reference, when it gave one (a payout's `TEST-PAYOUT-<cash-out id>`).
     pub reference: Option<String>,
 }
 
-/// Why the stand-in could not record a movement; nothing was written. `conflict`: the rail already says otherwise.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailRecordError {
     pub message: String,
@@ -45,7 +41,6 @@ fn fail(message: impl Into<String>) -> RailRecordError {
     }
 }
 
-/// One line as written.
 #[derive(Debug, Clone)]
 struct Line {
     rail: String,
@@ -94,7 +89,6 @@ fn is_ref(s: &str) -> bool {
     })
 }
 
-/// The reader's checks, so the writer never leaves a line the stack's reader would refuse.
 fn check(j: &Json, where_: &str) -> Result<Line, RailRecordError> {
     let s = |k: &str| match j.get(k) {
         Some(Json::String(v)) => Some(v.clone()),
@@ -188,7 +182,6 @@ fn now_iso() -> String {
     crate::door::system_now().iso()
 }
 
-/// One rail's records in one folder (`railRecorder`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailRecorder {
     pub dir: PathBuf,
@@ -209,7 +202,6 @@ impl RailRecorder {
         self.dir.join(format!("{}.jsonl", self.rail))
     }
 
-    /// Records one movement, unless the rail already recorded its key with the same facts.
     pub fn record(&self, m: &Movement) -> Result<(), RailRecordError> {
         if !m.amount.is_positive() {
             return Err(fail(format!(
@@ -234,7 +226,6 @@ impl RailRecorder {
             .map_err(|e| fail(e.to_string()))?;
         with_lock(&self.dir, self.lock_wait, || {
             let (lines, complete, size) = read_complete(&self.file(), &self.rail)?;
-            // Stamped under the lock, so a statement read before this line lands never gains it afterwards.
             let at = now_iso();
             line.rail.clone_from(&self.rail);
             if let Some(earlier) = lines.iter().find(|l| l.key == line.key) {
@@ -273,7 +264,6 @@ impl RailRecorder {
         })
     }
 
-    /// `movements`: every complete movement the rail recorded, oldest first, each checked.
     pub fn movements(&self) -> Result<Vec<Movement>, RailRecordError> {
         read_complete(&self.file(), &self.rail)?
             .0
@@ -295,7 +285,6 @@ impl RailRecorder {
             .collect()
     }
 
-    /// Whether the rail has a complete record under `key`.
     pub fn has(&self, key: &str) -> Result<bool, RailRecordError> {
         Ok(read_complete(&self.file(), &self.rail)?
             .0
@@ -304,7 +293,6 @@ impl RailRecorder {
     }
 }
 
-/// The file's complete lines, each checked, the bytes they take and the file's size; a torn last line is left out.
 fn read_complete(file: &Path, rail: &str) -> Result<(Vec<Line>, usize, usize), RailRecordError> {
     let mut bytes = Vec::new();
     match fs::File::open(file) {
@@ -336,12 +324,10 @@ fn read_complete(file: &Path, rail: &str) -> Result<(Vec<Line>, usize, usize), R
     Ok((lines, complete, bytes.len()))
 }
 
-/// Whether a records folder is a local test path (`path.isAbsolute`).
 pub fn is_absolute(dir: &str) -> bool {
     Path::new(dir).is_absolute()
 }
 
-/// One writer at a time across the stack's processes: the folder's `.lock`, waited on, then refused by name.
 fn with_lock<T>(
     dir: &Path,
     wait: Duration,
@@ -421,7 +407,6 @@ mod tests {
             "{text}"
         );
         assert_eq!(text.matches('\n').count(), 1);
-        // A torn last line is cut off by the next write.
         OpenOptions::new()
             .append(true)
             .open(d.join("payroll-sim.jsonl"))

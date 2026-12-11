@@ -1,13 +1,3 @@
-/**
- * Signal-handler body. index.ts arms SIGTERM/SIGINT and calls this.
- *
- * stopAndDrain already stopped the poll. A rejection means a sync is still
- * inside #running — do not db.close() under it. app.close, and db.close when
- * the drain finished, may reject: log those and still exit. This promise must
- * not reject, or process.once leaves the process up. No deadline of its own;
- * the drain budget stays the stopAndDrain default.
- */
-
 const DRAIN_STILL_RUNNING = 'indexer drain timed out on shutdown — leaving the database open';
 const APP_CLOSE_FAILED = 'indexer shutdown: app.close failed';
 const DB_CLOSE_FAILED = 'indexer shutdown: db.close failed';
@@ -54,6 +44,5 @@ function logFailure(deps: { logError: (err: unknown, message: string) => void },
   try {
     deps.logError(err, message);
   } catch {
-    // A thrown logger must not skip exit or become an unhandled rejection.
   }
 }

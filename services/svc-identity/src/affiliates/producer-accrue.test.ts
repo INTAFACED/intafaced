@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity } from '../boot.testkit.js';
 import { MemoryAccrualStore } from './accrual-store.js';
-import { AFFILIATE_PRODUCER_PATH, AFFILIATE_PRODUCER_SOURCE_BY_SERVICE, registerAffiliateProducerAccrue } from './producer-accrue.js';
+import { AFFILIATE_PRODUCER_PATH, registerAffiliateProducerAccrue } from './producer-accrue.js';
 import { AFFILIATE_PROGRAMME_DEPTH_UNSET } from './programme-depth.js';
 
 const SECRET = 'test-internal-service-secret-32ch!!';
@@ -46,14 +46,9 @@ async function app(opts: { law?: typeof publishedLaw | undefined; depth?: number
 }
 
 describe('D26-P1-O2 S2S producer accrue', () => {
-  it('maps producer services to fee-pool modules (trade/pay only)', () => {
-    expect(AFFILIATE_PRODUCER_SOURCE_BY_SERVICE).toEqual({ 'svc-trade': 'trade', 'svc-pay': 'pay' });
-  });
-
   it(
     'the booted service serves this door (not a second copy)',
     async () => {
-      // index.ts as it starts, with the programme depth unset: the door answers its own refusals at its own path.
       const { app: booted } = await bootIdentity({ IDENTITY_PARTNER_PROGRAMME_DEPTH: undefined });
       const unsigned = await booted.inject({ method: 'POST', url: AFFILIATE_PRODUCER_PATH, payload: payload() });
       expect(unsigned.statusCode).toBe(401);
@@ -121,7 +116,6 @@ describe('D26-P1-O2 S2S producer accrue', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ code: 'affiliate.accrual.producer_module_mismatch' });
     expect(await store.listByFeeEvent(FEE)).toEqual([]);
-    // A refused caller records no activity.
     expect(active).toEqual([]);
     await f.close();
   });

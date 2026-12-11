@@ -1,9 +1,3 @@
-/**
- * Q-index leftover — Fastify door must not present the fixture ABI as a live CLOB.
- *
- * Comments on abi.ts already say DevVenue is a fixture. This file pins the
- * public door: GET /health, GET /ready, GET /trpc/book, GET /trpc/positions.
- */
 import { afterEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createEdgeContext } from '@intafaced/contracts';
@@ -70,7 +64,6 @@ async function mount(opts: { venue: string | null; claimLiveClob: boolean; seedB
     venue: opts.venue,
     claimLiveClob: opts.claimLiveClob,
     dbPing: async () => {
-      /* up */
     },
     createContext: ({ req }) => edgeContext(req),
   });

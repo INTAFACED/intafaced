@@ -15,12 +15,10 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import type { TradeAuditRow } from '@/lib/trade-ops/order-read';
 
 const AUDIT_KIND = /^[a-z][a-z0-9_.]{0,79}$/;
-/** At most this many pages of the trade audit are read for one filter; a longer trail says so. */
 const TRADE_AUDIT_PAGES = 10;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? '';
 
-/** Every row of the trade operator audit for this filter, oldest first, up to TRADE_AUDIT_PAGES pages. */
 async function tradeAudit(
   ctx: Parameters<typeof readTradeAudit>[0],
   filter: { kind?: string; accountId?: string },
@@ -39,7 +37,6 @@ async function tradeAudit(
 
 export const dynamic = 'force-dynamic';
 
-/** Audit: who changed what, when and why. Three real sources, each in its own panel, and the combined feed named as missing. */
 export default async function AuditPage({
   searchParams,
 }: {

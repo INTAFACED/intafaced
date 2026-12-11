@@ -1,12 +1,3 @@
-/**
- * Fleet coverage pin — every deployed TS and Rust service enforces the local-test
- * fixture boot guard outside explicit dev/test.
- *
- * `loadEnv` (`packages/config/src/env.ts`) runs `assertNoLocalTestFixtures`, and
- * `service_kit::posture::assert_no_local_test_fixtures` mirrors it in Rust. This
- * pin reads `docker-compose.apps.yml` so no shipped service can bypass those
- * loaders and silently drop the guard.
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -30,7 +21,7 @@ describe('fleet local-test fixture boot guard coverage (#4611)', () => {
       service: m[1]!,
       entry: m[2]!,
     }));
-    expect(nodeServices.length).toBeGreaterThanOrEqual(19);
+    expect(nodeServices.length).toBeGreaterThanOrEqual(18);
 
     for (const { service, entry } of nodeServices) {
       const entrySource = read(`services/${service}/src/${entry}.ts`);
@@ -46,7 +37,7 @@ describe('fleet local-test fixture boot guard coverage (#4611)', () => {
 
   it('every Rust service in docker-compose.apps.yml runs assert_no_local_test_fixtures at boot', () => {
     const rustServices = [...new Set([...compose.matchAll(/command:\s*\['\/app\/(svc-[a-z0-9-]+)'\]/g)].map((m) => m[1]!))];
-    expect(rustServices.length).toBeGreaterThanOrEqual(6);
+    expect(rustServices.length).toBeGreaterThanOrEqual(7);
 
     for (const service of rustServices) {
       const mainSource = read(`crates/${service}/src/main.rs`);

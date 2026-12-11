@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blockSides, judgeFile, judgeLine } from './look-drift.mjs';
 
-// Each case compares a judgement with its expected value; the counter proves every case in a block ran.
 function counter() {
   const eq = (got, want, m) => {
     eq.count++;
@@ -206,7 +205,7 @@ test('judgeFile: rule 5, a room never restyles a kit part (issue 12064)', () => 
   const eq = counter();
   const r = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
   eq(
-    r('apps/customer/src/screens/trade/perps/ticket.css', '.pd .lit-button {\n  border-radius: 0;\n}'),
+    r('apps/customer/src/features/trade/screen/perps/ticket.css', '.pd .lit-button {\n  border-radius: 0;\n}'),
     ['kit part restyled'],
     'a room selector naming .lit-button fails',
   );

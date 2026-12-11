@@ -1,18 +1,3 @@
-/**
- * Documented bot stop reasons for "My bots" (CB-bots-01).
- *
- * `haltReason` on a parent is free text written by the engine. The customer
- * reads a stable code and label instead, derived from what the engine
- * actually recorded: the cancel-incomplete halt marker, or the typed code of
- * the miss that halted the schedule. Nothing is guessed: a halt the engine
- * did not type reads `unrecorded`, never a plausible-looking reason.
- *
- * Reasons other engines will emit (liquidation, delisting, position limit,
- * contract parameter change, copied-lead stop) are part of the documented
- * list so the front end can render them; the TWAP/VWAP/POV engine never
- * produces them today.
- */
-
 import { CANCEL_INCOMPLETE_HALT, CHASE_CHILD_UNACCOUNTED_HALT, CHASE_EXPIRED_HALT, CHASE_MAX_DISTANCE_HALT } from './twap-engine.js';
 import type { AlgoMissCode, TwapParent } from './types.js';
 import { ALGO_STOP_REASONS, type AlgoStopReasonCode } from '@intafaced/contracts/trade-call-schemas';
@@ -38,10 +23,6 @@ function reason(code: AlgoStopReasonCode): AlgoStopReason {
   return { code, label: ALGO_STOP_REASONS[code] };
 }
 
-/**
- * Stop reason for a parent, or null when it did not stop on its own.
- * Active, paused, completed and user-cancelled parents carry none.
- */
 export function algoStopReason(parent: Pick<TwapParent, 'status' | 'haltReason' | 'misses'>): AlgoStopReason | null {
   if (parent.haltReason === CANCEL_INCOMPLETE_HALT) return reason('cancel_incomplete');
   if (parent.status !== 'halted') return null;
@@ -52,4 +33,3 @@ export function algoStopReason(parent: Pick<TwapParent, 'status' | 'haltReason' 
   if (!last) return reason('unrecorded');
   return reason(BY_MISS_CODE[last.code] ?? 'unrecorded');
 }
-export { ALGO_STOP_REASONS };

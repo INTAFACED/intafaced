@@ -1,17 +1,3 @@
-/**
- * Live HTTP + tRPC door for startBasketParent, then hitch children onto matching POST.
- * Generic live slice (twap|vwap|pov) does not cover basket — no sliceBasket dual-implement.
- * tRPC startBasket calls handleStartBasketDoor. tRPC killBasket calls
- * handleKillBasketDoor. Writes require HMAC as svc-execution. Matching mill is not recut.
- * Ledger qty strings. Partial-failure refuse_all only: a later refused leg kills
- * children already accepted so they do not keep working. The posted refusal is
- * returned only when every accepted child came back stopped or already_stopped,
- * and that refusal names the acks of children already accepted.
- * An unconfirmed kill is not a successful start: the start door returns ok
- * false and names the child that was not killed. That case is kill_unconfirmed,
- * not matching_rejected. Kill-basket's own killed-false result stays put.
- * Paper never ledgers. Kill-basket unknown matching cancel is killed false.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { startBasketParent, type OmsBasketStartResult } from './oms-basket-start.js';
 import {
@@ -57,15 +43,13 @@ export type StartBasketDoorDeps = {
   readonly fetch?: typeof fetch;
   readonly internalSecret?: string | null;
   readonly s2s?: OmsWriteS2s;
-  /** svc-execution's own key for the calls to matching; the `s2s` above is for the calls coming in. */
   readonly matchingS2s?: OmsMatchingS2s;
   readonly edgeContext: (req: { headers: FastifyRequest['headers']; id: string }) => {
     principal?: { userId?: string; scopes?: readonly string[] } | null;
   };
 };
 
-/** Start door only. An unconfirmed kill names the child and is not a start. */
-export type StartBasketKillUnconfirmed = {
+type StartBasketKillUnconfirmed = {
   readonly ok: false;
   readonly reason: 'kill_unconfirmed';
   readonly detail: string;
@@ -75,7 +59,6 @@ export type StartBasketKillUnconfirmed = {
 export type StartBasketDoorResult =
   OmsBasketStartResult | OmsBasketMatchingResult | OmsBasketMatchingKillResult | StartBasketKillUnconfirmed | OmsPaperUnsupportedRefuse;
 
-/** Pure door — tests call this. Signed principal is the operator; body operatorId is ignored. */
 export async function handleStartBasketDoor(
   body: StartBasketDoorBody,
   operatorId: string | undefined,
@@ -146,7 +129,6 @@ export async function handleStartBasketDoor(
   return posted;
 }
 
-/** Pure door — unknown matching cancel is killed false. */
 export async function handleKillBasketDoor(
   body: KillBasketDoorBody,
   deps: Pick<StartBasketDoorDeps, 'matchingUrl' | 'fetch' | 'matchingS2s'>,

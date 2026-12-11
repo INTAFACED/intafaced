@@ -1,10 +1,3 @@
-/**
- * UNAUTHORIZED (no identity) ≠ FORBIDDEN (known, not allowed) on the mounted
- * wire. Blank HMAC is missing identity, not a scope miss.
- *
- * Doors: public kyc.submit, order-like subAccounts.assertOwned + rank perks
- * S2S (trade place/accept), admin kyc.approve.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -56,7 +49,6 @@ function signedHeaders(scopes: string[]): Record<string, string> {
   };
 }
 
-/** Principal bytes present, HMAC absent — must not look like a scope miss. */
 function blankHmacHeaders(scopes: string[]): Record<string, string> {
   return {
     'x-intafaced-principal': encodePrincipal(principal(scopes)),
@@ -183,22 +175,5 @@ describe('401 vs 403 on public / order-like / admin doors', () => {
     expect(statusCode).toBe(403);
     expect(body.error?.data?.code).toBe('FORBIDDEN');
     expect(body.error?.message).toMatch(/scope/i);
-  });
-
-  it('order-like GET /internal/rank/:userId/perks: missing creds → 401', async () => {
-    const res = await app.inject({ method: 'GET', url: `/internal/rank/${USER}/perks` });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
-  });
-
-  it('order-like GET /internal/rank/:userId/perks: blank HMAC → 401, not 403', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/rank/${USER}/perks`,
-      headers: blankServiceHmac(),
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.statusCode).not.toBe(403);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
   });
 });

@@ -1,40 +1,11 @@
-/**
- * The supported-locale registry — the locales this OS is willing to be asked
- * for. §9 wants "100+ languages = translation files, not refactors"; this table
- * is generated ISO codes (129 rows). Untranslated locales still
- * resolve through English so a keyed surface never shows a raw key.
- *
- * A row here declares a code and reserves it. Words live in `CATALOGS`.
- * Three locales (en, es, fr) carry distinct copy; the rest are empty
- * fallback catalogs. Adding literary translation is a content change, not a
- * refactor.
- *
- * `code` is what the app stores and puts in a URL. `intlTag` is what we hand to
- * `Intl.*` — sometimes region-qualified, because number and date conventions
- * are regional even when the language is not.
- *
- * Generated from Intl.DisplayNames; do not restore a vendor `zh` locale
- * without a matching lang file.
- */
-
 export interface LocaleDescriptor {
-  /** Canonical app locale code (BCP-47 subset). Stored on the account, used in routes. */
   readonly code: string;
-  /** Name in English — for admin surfaces and support tooling. */
   readonly englishName: string;
-  /** Name in the language itself — for the language picker. Users pick their own name, not ours. */
   readonly nativeName: string;
-  /** Right-to-left script. Drives `dir` on the document element and mirrored layout. */
   readonly rtl: boolean;
-  /** Tag handed to `Intl.NumberFormat` / `DateTimeFormat` / `PluralRules` / `RelativeTimeFormat`. */
   readonly intlTag: string;
 }
 
-/**
- * The declared set — 129 codes we will accept and negotiate against.
- * Untranslated codes fall back to English. Growth here is cheap; growth in
- * catalog *words* is what a user notices.
- */
 export const SUPPORTED_LOCALES = [
   { code: 'en', englishName: 'English', nativeName: 'English', rtl: false, intlTag: 'en-US' },
   { code: 'es', englishName: 'Spanish', nativeName: 'español', rtl: false, intlTag: 'es-ES' },
@@ -167,20 +138,14 @@ export const SUPPORTED_LOCALES = [
   { code: 'ak', englishName: 'Akan', nativeName: 'Akan', rtl: false, intlTag: 'ak' },
 ] as const satisfies readonly LocaleDescriptor[];
 
-/** Every locale code the app is allowed to be in. */
 export type LocaleCode = (typeof SUPPORTED_LOCALES)[number]['code'];
 
-/** The source-of-truth language. Also the fallback when a key is untranslated. */
 export const DEFAULT_LOCALE: LocaleCode = 'en';
 
 export type Direction = 'ltr' | 'rtl';
 
 const BY_CODE = new Map<string, LocaleDescriptor>(SUPPORTED_LOCALES.map((l) => [l.code.toLowerCase(), l]));
 
-/**
- * Legacy and region tags people actually send in `Accept-Language`, mapped to
- * the code we store. Extend as real traffic shows up — guessing is worse.
- */
 const ALIASES: Readonly<Record<string, LocaleCode>> = {
   'zh-cn': 'zh-Hans',
   'zh-sg': 'zh-Hans',
@@ -196,7 +161,6 @@ const ALIASES: Readonly<Record<string, LocaleCode>> = {
   tl: 'fil',
 };
 
-/** Look up a locale by code. Case-insensitive; aliases resolved. */
 export function locale(code: string): LocaleDescriptor | undefined {
   const key = code.trim().toLowerCase();
   const direct = BY_CODE.get(key);
@@ -209,34 +173,22 @@ export function isSupportedLocale(code: string): code is LocaleCode {
   return locale(code) !== undefined;
 }
 
-/** Right-to-left? Unknown codes are treated as LTR — English is LTR. */
 export function isRtl(code: string): boolean {
   return locale(code)?.rtl ?? false;
 }
 
-/** The `dir` attribute for the document element. */
 export function dir(code: string): Direction {
   return isRtl(code) ? 'rtl' : 'ltr';
 }
 
-/** The tag to hand `Intl`. Unknown codes pass through — `Intl` has its own fallback chain. */
 export function intlTagFor(code: string): string {
   return locale(code)?.intlTag ?? code;
 }
 
-/** Every RTL locale — useful for layout test matrices. */
 export function rtlLocales(): readonly LocaleDescriptor[] {
   return SUPPORTED_LOCALES.filter((l) => l.rtl);
 }
 
-/**
- * Pick the best supported locale for a request.
- *
- * Accepts either raw `Accept-Language` values or plain tags, in priority order.
- * Falls back through the primary subtag (`pt-PT` → `pt-BR`) before giving up,
- * because serving English to a Portuguese speaker over a region mismatch is a
- * self-inflicted wound.
- */
 export function negotiateLocale(requested: readonly string[], fallback: LocaleCode = DEFAULT_LOCALE): LocaleCode {
   for (const raw of requested) {
     const tag = raw.split(';')[0]?.trim();
@@ -254,7 +206,6 @@ export function negotiateLocale(requested: readonly string[], fallback: LocaleCo
   return fallback;
 }
 
-/** Parse an `Accept-Language` header into tags in descending quality order. */
 export function parseAcceptLanguage(header: string): string[] {
   return header
     .split(',')

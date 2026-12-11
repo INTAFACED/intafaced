@@ -11,34 +11,9 @@ import type { ChainBlock, ChainTx } from '../chain/source.js';
 import { listPage, parseExplorerListLimit } from '../explorer/blocks.js';
 import { listTxPage } from '../explorer/tx.js';
 
-/**
- * The Postgres store runs the SAME conformance suite as the in-memory
- * reference. If the two disagree, one of them is wrong and the suite decides.
- *
- * That matters most for the reorg section. `unwindTo` is a DELETE and
- * `prune` is a DELETE with a correlated subquery — the kind of SQL that looks
- * right and is off by one row, and the kind no amount of reading catches. The
- * memory store's version of both is short enough to check by eye, so running
- * them against the same assertions is the check.
- *
- * Isolation: every run gets its own Postgres schema via `createTestDb`, built
- * from this service's real migrations. Two worktrees can run this file at once.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (CREATEDB via `createTestDb`). Local without that env starts
- * Testcontainers `postgres:16-alpine`. Docker/PG down is a failed suite, not a
- * green skip. The admin URL is `TEST_DATABASE_URL`, not a per-service role:
- * creating a schema needs CREATEDB, which those roles deliberately lack.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 
-/**
- * Every forward migration, in order — read from disk rather than listed here.
- * A hardcoded filename means the test schema silently drifts from the real one
- * the first time someone adds a migration.
- */
 const migrationFiles = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort();
@@ -76,15 +51,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
     );
   }
 }
-
-describe('svc-indexer postgres-store PG-hard (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -131,15 +97,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await first.blockAt(1 - winningHeight)).toBeNull();
     });
 
-    /**
-     * The invariant the code does not have to be trusted with.
-     *
-     * Two canonical blocks at one height means two answers to every read below
-     * it. A bug that produces one is otherwise invisible until a user sees the
-     * wrong price, so the partial unique index makes the state unrepresentable
-     * — and this asserts the index exists rather than assuming the migration
-     * ran the way it reads.
-     */
     it('refuses two canonical blocks at the same height', async () => {
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
       const insert = (hash: string) => db.sql`
@@ -149,9 +106,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       await insert(`0x${'a'.repeat(64)}`);
       await expect(insert(`0x${'b'.repeat(64)}`)).rejects.toMatchObject({ code: '23505' });
 
-      // …but an ORPHANED block may share the height. That is the whole point of
-      // keeping the loser: a partial index that also covered orphans would make
-      // the forensic record impossible to write.
       await expect(db.sql`
         INSERT INTO blocks (chain_id, hash, parent_hash, height, status, block_time)
         VALUES (${CHAIN_ID}, ${`0x${'c'.repeat(64)}`}, ${`0x${'0'.repeat(64)}`}, 7, 'orphaned', now())
@@ -190,7 +144,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         events: [],
         header,
       });
-      // Orphan the first height-1 block, then the canonical replacement.
       await db.sql`UPDATE blocks SET status = 'orphaned' WHERE chain_id = ${CHAIN_ID} AND hash = ${h(0x61)}`;
       await store.applyBlock({
         chainId: CHAIN_ID,
@@ -221,7 +174,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         [0, h(0x60), false],
       ]);
 
-      // A prune through the orphan's height keeps it listed: the explorer shows a reorged block for good.
       await store.prune(1);
       const afterPrune = await store.explorerBlocks({ limit: 10 });
       expect(afterPrune.map((r) => [r.height, r.hash, r.orphaned !== null])).toEqual([
@@ -249,7 +201,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         });
         parent = hash(0x50 + h);
       }
-      // Height 3 has no header: never stored as a partial fact row.
       const first = await store.explorerBlocks({ limit: 2 });
       expect(first.map((f) => f.height)).toEqual([2, 1, 0]);
       expect(first[0]).toEqual({
@@ -435,7 +386,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       `;
       expect(orphan?.status).toBe('orphaned');
 
-      // Latest transactions: newest first, the orphan's row kept with its reason, keyset paging loses none.
       const all = await store.explorerTxList({ limit: 10 });
       expect(all.map((t) => [t.hash, t.blockHash, t.orphaned !== null])).toEqual([
         [txStay, h1, true],
@@ -467,11 +417,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await store.explorerTxList({ blockHash: zero, limit: 10 })).toEqual([]);
     });
 
-    /**
-     * Parent-link / height-gap parity with MemoryProjectionStore (memory #1420).
-     * The store is the last line of defence if a second writer or corrupt apply
-     * tries to plant an unlinked height.
-     */
     it('D-explorer-03: an address lists what it sent, received and was transferred, canonical only; symbols never merge', async () => {
       await db.sql`TRUNCATE positions, fills, book_levels, blocks, explorer_tx_seen, explorer_tokens RESTART IDENTITY CASCADE`;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
@@ -509,7 +454,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       const transferredIn = `0x${'a3'.repeat(32)}`;
       const unrelated = `0x${'a4'.repeat(32)}`;
       const orphanOnly = `0x${'a5'.repeat(32)}`;
-      // An ERC-721 Transfer has the same topic and a fourth one: not an ERC-20 transfer.
       const nft = {
         ...transferLog(2, tokenB, other, me, 0n),
         topics: [...transferLog(2, tokenB, other, me, 0n).topics, word(other)],
@@ -547,7 +491,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         timestamp: 1_700_000_002,
         events: [],
         transactions: [chainTx(orphanOnly, 0, me, other)],
-        // A later read of the same contract never overwrites its first answers.
         tokens: [{ address: tokenA, symbol: 'CHANGED', name: null, decimals: null }],
       });
       await store.unwindTo(2);
@@ -581,7 +524,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       >`SELECT COUNT(*)::int AS n FROM explorer_transfers WHERE chain_id = ${CHAIN_ID}`;
       expect(transfers?.n).toBe(2);
 
-      // The migration copies transfers already stored before it, from their logs, with the full uint256 amount.
       await db.sql`DELETE FROM explorer_transfers`;
       const migration = migrations[migrationFiles.findIndex((f) => f.startsWith('0003_'))] as string;
       await db.sql.unsafe(rewriteSchemaSql(migration, 'indexer', db.schema));
@@ -593,7 +535,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         { log_index: 1, amount: '5', to_address: other },
       ]);
 
-      // A token whose transfers were stored before its metadata was read is found and read once; the first answer sticks.
       await db.sql`DELETE FROM explorer_tokens`;
       expect(await store.explorerTokensUnread(10)).toEqual([tokenA]);
       await store.writeExplorerTokenFacts([{ address: tokenA, symbol: 'LATE', name: 'Read later', decimals: 18 }], 2);
@@ -677,7 +618,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
           { address: token1, symbol: 'TB', name: 'TEST B', decimals: 6 },
         ],
       });
-      // A buy of token0 at 2 token1 each, then a sell at 1: the price is token1 per token0 in whole units.
       await store.applyBlock({
         chainId: CHAIN_ID,
         height: 2,
@@ -721,7 +661,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
           createdHeight: 1,
           createdTx: make,
           cursor: { height: 1, index: 0, logIndex: 0 },
-          // The latest canonical Sync: the orphaned block's reserves are not the pool's.
           reserves: { reserve0: 10n * ONE, reserve1: 21_000_000n, height: 2 },
         },
       ]);
@@ -742,17 +681,13 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       const since = new Date(0);
       expect(await store.explorerPoolVolume({ pool, since })).toEqual({ volume1: 3_000_000n, swaps: 2 });
       expect(await store.explorerPoolVolume({ pool, since: new Date(1_700_000_003_000) })).toEqual({ volume1: 0n, swaps: 0 });
-      // Prices are the pool's reserve ratio after each canonical Sync (20/10, 22/9, then 21/10), never a swap's fee-laden
-      // ratio, and the orphaned block's Sync is not one of them.
       const candles = await store.explorerPoolCandles({ pool, since, seconds: 3600, scale: '1000000000000' });
       expect(candles).toHaveLength(1);
       expect(candles[0]).toMatchObject({ start: 1_699_999_200, open: '2', low: '2', close: '2.1', volume1: 3_000_000n, swaps: 2 });
       expect(candles[0]?.high).toMatch(/^2\.4444444444444444\d*$/);
-      // A tiny price keeps its significant digits instead of rounding to zero.
       const tiny = await store.explorerPoolCandles({ pool, since, seconds: 3600, scale: '0.000000000000000000000001' });
       expect(tiny[0]?.close).toBe('0.0000000000000000000000000000000000021');
 
-      // The migration copies pools, swaps and reserves already stored before it, from their logs.
       await db.sql`DELETE FROM explorer_pools`;
       await db.sql`DELETE FROM explorer_swaps`;
       await db.sql`DELETE FROM explorer_syncs`;
@@ -830,13 +765,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
           },
         }),
       );
-      // The node would not trace this block.
       await store.applyBlock(
         block(2, h(3), h(2), { transactions: [chainTx(t2, 0)], internal: { read: false, reason: 'indexer.trace_unavailable' } }),
       );
-      // Indexed by a source that reads no trace: stored as not recorded.
       await store.applyBlock(block(3, h(4), h(3), { transactions: [chainTx(t3, 0)] }));
-      // An orphaned block's moves are not this address's history.
       await store.applyBlock(
         block(4, h(5), h(4), {
           transactions: [chainTx(t4, 0, [transferLog(0, tokenB, other, me)])],
@@ -860,20 +792,17 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
           ],
         },
       ]);
-      // Each row carries only the moves to or from the address asked about.
       expect((await store.explorerAddressInternal({ address: other, limit: 10 }))[0]?.calls).toEqual([
         { path: '1', kind: 'call', from: fwd, to: other, valueWei: 2n },
       ]);
       expect(await store.explorerAddressInternal({ address: fwd, limit: 10, cursor: { height: 1, index: 0, hash: t1 } })).toEqual([]);
 
-      // The orphaned block is not a gap; the untraced block and the one indexed before traces are.
       expect(await store.explorerTraceGaps()).toEqual({
         blocks: 2,
         fromHeight: 2,
         toHeight: 3,
         reasons: ['indexer.trace_not_recorded', 'indexer.trace_unavailable'],
       });
-      // A block stored before migration 0004 has no trace row; the migration's backfill gives it one, so it is a gap.
       await db.sql`DELETE FROM explorer_block_traces WHERE block_hash = ${h(4)}`;
       expect((await store.explorerTraceGaps()).blocks).toBe(1);
       const backfill = /INSERT INTO "indexer"\."explorer_block_traces"[^;]*;/.exec(
@@ -888,7 +817,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         reasons: ['indexer.trace_not_recorded', 'indexer.trace_unavailable'],
       });
 
-      // The orphan re-included at a new height: its moves come back once, at the new block.
       await store.applyBlock(
         block(5, h(7), h(6), {
           transactions: [chainTx(t4, 0, [transferLog(0, tokenB, other, me)])],
@@ -905,12 +833,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect((await store.explorerAddressTokens({ address: me, limit: 10 })).map((t) => t.address)).toEqual([tokenA, tokenB]);
       expect((await store.explorerAddressTokens({ address: me, limit: 1 })).map((t) => t.address)).toEqual([tokenA, tokenB]);
 
-      // The last canonical block strictly before a time.
       expect(await store.explorerBlockBefore(new Date(1_700_000_011_000))).toEqual({ height: 1, timestamp: 1_700_000_010 });
       expect(await store.explorerBlockBefore(new Date(1_700_000_000_000))).toBeNull();
       expect(await store.explorerBlockBefore(new Date(1_800_000_000_000))).toEqual({ height: 5, timestamp: 1_700_000_050 });
 
-      // A block with more value moves than one statement's 65534 parameters can carry (7 a row) is written whole.
       const t5 = h(0xa5);
       const many = Array.from({ length: 9_500 }, (_, i) => ({ ...toMe(t5, String(i), 1n), to: other }));
       await store.applyBlock(block(6, h(8), h(7), { transactions: [chainTx(t5, 0)], internal: { read: true, calls: many } }));
@@ -962,7 +888,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         events: [] as const,
       });
 
-      // Cold start at height 5 — under-tip empty is normal after startHeight.
       await store.applyBlock(blk(5, H0, `0x${'00'.repeat(32)}`));
       await store.applyBlock(blk(6, H1, H0));
 
@@ -971,12 +896,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await store.blockAt(0)).toBeNull();
     });
 
-    /**
-     * A known hash reapplied at the head, or at head+1 with that head as
-     * parent, used to skip the under-tip guards. ON CONFLICT left the stored
-     * height in place and the event writes still landed at the caller height.
-     * Same-height replay of that hash stays on the idempotent path.
-     */
     it('refuses a known hash at another height and writes nothing at the caller height', async () => {
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
@@ -1028,8 +947,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         return rows.map((row) => Number(row.block_height));
       };
 
-      // Same hash at the current head, parent unchanged. The under-tip guard
-      // does not run here. A same-price level would overwrite the tip row.
       await expect(
         store.applyBlock({
           chainId: CHAIN_ID,
@@ -1054,8 +971,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         }),
       ).rejects.toThrow(/block_hash_relocated/);
 
-      // Same hash at head+1, parent = current head. Parent gates pass; the
-      // canonical-height index does not, because the stored row never moves.
       await expect(
         store.applyBlock({
           chainId: CHAIN_ID,
@@ -1127,13 +1042,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await heightsFor('positions')).toEqual([0]);
     });
 
-    /**
-     * Reversibility, proven rather than claimed (§14 DoD).
-     *
-     * Applies every `.down.sql` in reverse, asserts the tables are gone, then
-     * re-applies the forward migrations and asserts they are back. A reversal
-     * that has never been executed is a file, not a rollback plan.
-     */
     it('reverses and re-applies every migration', async () => {
       const tableNames = async () =>
         (

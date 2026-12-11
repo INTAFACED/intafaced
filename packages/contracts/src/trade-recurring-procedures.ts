@@ -1,36 +1,24 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-trade's recurring buy of a basket on the person's own venue account (J-copy-bots-otc-16; svc-trade
- * src/recurring/recurring-buys.ts). INTAFACED holds and moves nothing: each slot buys each basket coin as one venue spot
- * order on the person's own account, signed by the recurring-buy agent permission their wallet approves once, under the
- * slot's own key (`recurring:<ruleId>:<slot>:<symbol>`). Ending the rule sells what it bought back to the quote once, as
- * venue orders under `recurring:<ruleId>:convert:<symbol>`. Cost and value are read from the venue's fills and book.
- */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
-/** A decimal typed by the person, or blank: the service names a blank or malformed field in its refusal. */
 const typed = z.string().max(64).optional().nullable();
 
 export const RECURRING_FREQUENCIES = ['hourly', 'daily', 'weekly'] as const;
 export const RECURRING_STATUSES = ['signing', 'active', 'suspended_insufficient_funds', 'completed', 'terminated'] as const;
 
-/** A recurring buy rule as the person reads it: every figure a decimal string, read from the venue's own record. */
 export const recurringRuleSchema = z.object({
   ruleId: z.string(),
   clientRequestId: z.string(),
   status: z.enum(RECURRING_STATUSES),
   statusReason: z.string().nullable(),
   quoteAsset: z.string(),
-  /** What each slot spends, in the quote, split across the basket by weight. */
   amount: decimal,
   frequency: z.enum(RECURRING_FREQUENCIES),
-  /** The most the rule may spend in all; null is "Not set": the rule never closes itself. */
   maxInvestment: decimal.nullable(),
   funding: z.literal('venue'),
   basket: z.array(
@@ -73,11 +61,6 @@ export const recurringRuleSchema = z.object({
       received: decimal,
     }),
   ),
-  /**
-   * The share card's figures: cost is what the slots spent, fees in the quote included; value is what the coins the rule
-   * holds are worth at the venue's mark (the mid of its best bid and ask), null when any coin has no mark; the profit
-   * percentage only with a value.
-   */
   result: z.object({ cost: decimal, value: decimal.nullable(), profitPct: decimal.nullable() }),
   venue: z.object({
     id: z.string(),
@@ -90,11 +73,6 @@ export const recurringRuleSchema = z.object({
     renewBefore: z.string().nullable().optional(),
     needsRenewal: z.boolean().optional(),
   }),
-  /**
-   * The recurring-buy agent permission action the person's wallet is asked to sign (`approve_agent` while signing or
-   * renewing before expiry, or `revoke_agent` once the last live recurring buy ends): only in their own signed-in
-   * session; an API key never gets it, since no key may grant authority over the venue account.
-   */
   next: z
     .object({
       step: z.enum(['approve_agent', 'revoke_agent']).optional(),
@@ -121,11 +99,6 @@ const COMMON = {
 
 const RULE = '7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d';
 
-/**
- * Save a recurring buy (J-copy-bots-otc-16 #2 #4). Refused naming the field: weights that do not total 100, a row whose
- * lowest price is not below its highest, a blank or non-positive amount, card funding (switched off in this build), a coin
- * the venue does not list. Nothing is saved on a refusal. Saved, it waits for the wallet's agent permission, then buys.
- */
 export const RECURRING_CREATE = defineProcedure({
   ...base,
   name: 'trade.bots.recurring.create',
@@ -187,7 +160,6 @@ export const RECURRING_CREATE = defineProcedure({
   ],
 });
 
-/** The wallet's signature of the recurring-buy agent permission, sent once under its key; the rule then buys its first slot. */
 export const RECURRING_SUBMIT_PERMISSION = defineProcedure({
   ...base,
   name: 'trade.bots.recurring.submitPermission',
@@ -228,7 +200,6 @@ export const RECURRING_SUBMIT_PERMISSION = defineProcedure({
   ],
 });
 
-/** One of the person's recurring buys, with its slots, conversions and result. */
 export const RECURRING_GET = defineProcedure({
   ...base,
   name: 'trade.bots.recurring.get',
@@ -246,7 +217,6 @@ export const RECURRING_GET = defineProcedure({
   ],
 });
 
-/** Every recurring buy of the person, newest first. */
 export const RECURRING_LIST = defineProcedure({
   ...base,
   name: 'trade.bots.recurring.list',
@@ -262,10 +232,6 @@ export const RECURRING_LIST = defineProcedure({
   ],
 });
 
-/**
- * Change what the next slots spend (J-copy-bots-otc-16 #5): the next slot buys the new amount; a slot already run keeps
- * the amount it ran with. A blank maximum leaves it Not set.
- */
 export const RECURRING_UPDATE = defineProcedure({
   ...base,
   name: 'trade.bots.recurring.update',
@@ -287,10 +253,6 @@ export const RECURRING_UPDATE = defineProcedure({
   ],
 });
 
-/**
- * End a recurring buy (J-copy-bots-otc-16 #7): no slot runs again, and what it bought is sold back to the quote once, each
- * coin one venue order under its own key. Ending it again sends nothing more.
- */
 export const RECURRING_TERMINATE = defineProcedure({
   ...base,
   name: 'trade.bots.recurring.terminate',

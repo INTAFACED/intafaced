@@ -13,12 +13,6 @@ import {
 } from './charts-owner-values-model';
 import { chartDataClassPayloadHash, type ChartDataClassPayload } from './charts-owner-values-hash';
 
-/**
- * Charts owner values through svc-edge: svc-trade `admin.chartOwnerValues.*` and the identity approval that a data
- * class change needs. Server only; the founder's token never reaches the browser. Nothing here is retried.
- */
-
-/** admin.chartOwnerValues.get: the scalars, every listed market's data class, and whether this caller may write. */
 export function readChartOwnerValues(ctx: TradeCtx): Promise<Outcome<ChartOwnerValuesView>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.chartOwnerValues.get', 'query', {}, parseChartOwnerValuesView));
 }
@@ -31,19 +25,15 @@ export interface ChartScalarWrite {
   readonly clientRequestId: string;
 }
 
-/** admin.chartOwnerValues.set for one count. A blank value clears it back to not set. */
 export function writeChartScalar(ctx: TradeCtx, input: ChartScalarWrite): Promise<Outcome<ChartOwnerValuesView>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.chartOwnerValues.set', 'mutation', input, parseChartOwnerValuesView));
 }
 
 export interface ChartDataClassWrite extends ChartDataClassPayload {
-  /** The approval's own id, from a second founder. */
   readonly approvalId: string;
-  /** The approval's operation id, read from identity: svc-trade consumes the approval only with this key. */
   readonly clientRequestId: string;
 }
 
-/** admin.chartOwnerValues.set for one market's data class. Needs a consumed, second-founder approval. */
 export function writeChartDataClass(ctx: TradeCtx, input: ChartDataClassWrite): Promise<Outcome<ChartOwnerValuesView>> {
   return edgeCall(
     ctx,
@@ -65,10 +55,6 @@ export function writeChartDataClass(ctx: TradeCtx, input: ChartDataClassWrite): 
   );
 }
 
-/**
- * identity actionApproval.propose for a data class change: bound to the symbol, the version the page read and the hash of
- * exactly what will be written. A second founder approves it in the Approvals room.
- */
 export function proposeChartDataClass(ctx: TradeCtx, body: ChartDataClassPayload): Promise<Outcome<ActionApproval>> {
   return edgeCall(
     ctx,

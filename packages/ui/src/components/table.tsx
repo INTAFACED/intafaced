@@ -1,20 +1,5 @@
 'use client';
 
-/**
- * Table: the one data table for every customer screen (dense for the pro desk, comfortable for money lists).
- *
- * Real <table> markup, so screen readers get rows, columns and sort state for free. What it adds:
- * - sortable headers (controlled: the screen owns `sort`; `sortRows` in table-logic.ts does client sorting
- *   and compares money as exact decimals, never floats),
- * - a sticky header, a pinned first column, numeric columns right-aligned with tabular figures,
- * - row hover, single or multiple selection, a keyboard model (arrows, Home, End, PageUp, PageDown,
- *   Enter opens, Space selects),
- * - honest loading, empty and error rows that keep the header and the column lanes where they are,
- * - virtualisation for long lists on the repo's @tanstack/react-virtual (fixed row heights from the
- *   --if-table-row-h tokens, so nothing jumps).
- *
- * Unknown values draw "—", never 0. Do not build local tables; use this one (docs/ui-kit.md).
- */
 import * as React from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowUpDown, ChevronDown, ChevronUp } from 'lucide-react';
@@ -37,27 +22,17 @@ import {
 } from './table-logic.js';
 
 export interface TableColumn<Row> {
-  /** Stable id used for sorting and React keys. */
   id: string;
   header: React.ReactNode;
-  /** Accessible name when `header` is an icon or empty. */
   headerLabel?: string;
-  /** Plain-text value of the cell. Drawn when there is no `cell`, and used for sorting unless `sortValue` is set. `null` draws "—". */
   value?: (row: Row) => string | null;
-  /** Custom cell content. Prefer the kit's Money, Amount, Pct and Badge parts inside it. */
   cell?: (row: Row, context: { index: number }) => React.ReactNode;
-  /**
-   * Figures: right-aligned, tabular figures. Sorts as decimal and starts largest first, so `value` (or `sortValue`)
-   * must be a plain decimal string ("1234.5": no thousands separator, currency sign or %). Put formatting in `cell`.
-   */
   numeric?: boolean;
   align?: 'start' | 'end' | 'center';
   sortable?: boolean;
   sortType?: SortType;
   sortValue?: (row: Row) => string | null;
-  /** px number or any CSS width. Columns without one share the rest. */
   width?: number | string;
-  /** Keep this column in view while the table scrolls sideways. Only the first column can be pinned. */
   pin?: 'start';
 }
 
@@ -70,18 +45,14 @@ export interface TableLabels {
 const defaultLabels: TableLabels = { loading: 'Loading', selectAll: 'Select all rows', selectRow: 'Select row' };
 
 export interface TableProps<Row> {
-  /** Accessible name of the table (also its caption for screen readers). Required. */
   label: string;
   columns: readonly TableColumn<Row>[];
   rows: readonly Row[];
   getRowId: (row: Row) => string;
   density?: Density;
-  /** `ready` shows rows (or the empty row), `loading` shows skeleton rows, `error` shows `errorState` in place of rows. */
   status?: 'ready' | 'loading' | 'error';
-  /** Rows stay visible and the table is marked busy while new data arrives. */
   refreshing?: boolean;
   loadingRows?: number;
-  /** Replaces the default empty row. Pass an EmptyState for refused or unavailable. */
   emptyState?: React.ReactNode;
   errorState?: React.ReactNode;
   onRetry?: () => void;
@@ -90,16 +61,11 @@ export interface TableProps<Row> {
   selection?: 'none' | 'single' | 'multiple';
   selectedIds?: ReadonlySet<string>;
   onSelectionChange?: (ids: Set<string>) => void;
-  /** Enter, or a click on the row, opens it. */
   onRowActivate?: (row: Row) => void;
-  /** Header stays visible while the body scrolls. Default true. */
   stickyHeader?: boolean;
-  /** Renders only the visible rows. Needs a height, so `maxHeight` defaults to 480. */
   virtualize?: boolean;
-  /** px. The table body scrolls inside it. */
   maxHeight?: number;
   overscan?: number;
-  /** px or any CSS width. The table never gets narrower than this, so on a narrow screen it scrolls sideways (the pinned first column stays) instead of squeezing every column. */
   minWidth?: number | string;
   labels?: Partial<TableLabels>;
   className?: string;
@@ -126,7 +92,6 @@ function widthStyle(width: number | string | undefined): React.CSSProperties | u
   return width === undefined ? undefined : { width };
 }
 
-/** The column's name in words, which a phone shows beside each of its values (theme/table-phone.css). */
 function columnName<Row>(column: TableColumn<Row>): string | undefined {
   if (typeof column.header === 'string' && column.header !== '') return column.header;
   return column.headerLabel;
@@ -153,7 +118,6 @@ interface BodyProps<Row> {
   interactive: boolean;
   focusIndex: number;
   labels: TableLabels;
-  /** Total rows, for aria-rowcount and aria-rowindex when only a window is rendered. */
   windowed: boolean;
   onRowKeyDown: (event: React.KeyboardEvent<HTMLTableRowElement>, index: number, row: Row) => void;
   onRowClick: (event: React.MouseEvent<HTMLTableRowElement>, index: number, row: Row) => void;
@@ -183,7 +147,6 @@ function RowView<Row>({ row, index, body }: { row: Row; index: number; body: Bod
     >
       {selection === 'multiple' ? (
         <td className={cn('w-10', cellPadding[density])}>
-          {/* Not a tab stop: the row is, and Space toggles it. One Tab stop per row keeps the grid keyboard model. */}
           <Checkbox aria-label={labels.selectRow} tabIndex={-1} checked={selected} onCheckedChange={() => body.onToggleRow(id)} />
         </td>
       ) : null}
@@ -213,7 +176,6 @@ function RowView<Row>({ row, index, body }: { row: Row; index: number; body: Bod
   );
 }
 
-/** Focus the row a keyboard move asked for, once it exists in the DOM. Clears the request when it succeeds. */
 function focusPendingRow(scroll: HTMLDivElement | null, pending: React.RefObject<number | null>) {
   const target = pending.current;
   if (target === null) return;
@@ -224,8 +186,6 @@ function focusPendingRow(scroll: HTMLDivElement | null, pending: React.RefObject
   }
 }
 
-// A table wider than its scroller (`minWidth`) is an inline size container, so its empty or error state can sit pinned to the
-// scroller's start at the width that shows (100cqi) and wrap there, instead of running past the edge until scrolled.
 function scrollStyle(maxHeight: number | undefined, sideways: boolean): React.CSSProperties | undefined {
   if (!maxHeight && !sideways) return undefined;
   return { ...(sideways ? { containerType: 'inline-size' as const } : {}), ...(maxHeight ? { maxHeight } : {}) };
@@ -258,7 +218,6 @@ function VirtualRows<Row>({
   pendingFocus,
 }: {
   body: BodyProps<Row>;
-  /** The scroll container as state, not a ref: the virtualiser must re-subscribe once the element exists. */
   scrollEl: HTMLDivElement | null;
   height: number;
   overscan: number;
@@ -270,7 +229,6 @@ function VirtualRows<Row>({
     getScrollElement: () => scrollEl,
     estimateSize: () => ROW_PX[body.density],
     overscan,
-    // Gives the first (server or headless) render a real window instead of zero rows.
     initialRect: { width: 0, height },
   });
   const items = virtualizer.getVirtualItems();
@@ -278,7 +236,6 @@ function VirtualRows<Row>({
   const top = items.length > 0 ? items[0]!.start : 0;
   const bottom = items.length > 0 ? total - items[items.length - 1]!.end : 0;
 
-  // A keyboard jump to a row that is not rendered yet: scroll to it, then focus it once it exists.
   React.useEffect(() => {
     const target = pendingFocus.current;
     if (target === null) return;
@@ -298,7 +255,6 @@ function VirtualRows<Row>({
   );
 }
 
-/** See the file header. Generic over the row type: `<Table<Order> ... />`. */
 export function Table<Row>({
   label,
   columns,
@@ -341,12 +297,10 @@ export function Table<Row>({
   const windowed = virtualize && showRows;
   const scrollHeight = maxHeight ?? (virtualize ? 480 : undefined);
   const scrollable = scrollHeight !== undefined || minWidth !== undefined;
-  // A row takes focus when it can; with no rows to focus (or a windowed list), the scroller itself does, so the keyboard can scroll it.
   const scrollerFocusable = scrollable && (!interactive || windowed || !showRows);
   const columnCount = columns.length + (selection === 'multiple' ? 1 : 0);
   const rowIds = React.useMemo(() => rows.map(getRowId), [rows, getRowId]);
 
-  // After a keyboard move, put DOM focus on the target row as soon as it exists (it may need scrolling into view first).
   React.useLayoutEffect(() => {
     focusPendingRow(scrollRef.current, pendingFocus);
   });

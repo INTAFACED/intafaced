@@ -5,7 +5,6 @@ import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
 import { remainingPasskeyRotates, rotateApiKeyAfterRemainingPasskey } from './remaining-passkey-rotate.js';
 
-// The WebAuthn library, watched: rotating after a passkey must never start a ceremony of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
@@ -21,7 +20,6 @@ function fakeSql(queue: unknown[][]) {
   return fn as unknown as Parameters<typeof rotateApiKeyAfterPasskey>[1];
 }
 
-/** A `sql` tag that answers queries from `queue` in turn and records each statement's text. */
 function recordingSql(queue: unknown[][]) {
   const statements: string[] = [];
   let i = 0;
@@ -34,7 +32,6 @@ function recordingSql(queue: unknown[][]) {
   return { sql: fn as Parameters<typeof rotateApiKeyAfterPasskey>[1], statements };
 }
 
-/** A call's outcome: its answer (the old key's end time as "a date"), or the code it refused with. */
 async function settle<T>(p: Promise<T>): Promise<{ value: unknown } | { code: unknown }> {
   try {
     const value = await p;
@@ -44,7 +41,6 @@ async function settle<T>(p: Promise<T>): Promise<{ value: unknown } | { code: un
   }
 }
 
-/** The code a synchronous check refuses with, or null when it passes. */
 function refusalOf(check: () => void): unknown {
   try {
     check();
@@ -105,7 +101,6 @@ describe('remainingPasskeyRotates — unenroll first of two', () => {
       prefix: 'ifk_live',
       mode: 'live',
       revokedKeyId: 'old',
-      // No overlap: the old key ends now.
       endsAt: expect.any(Date),
       signingSecret: null,
     });
@@ -159,7 +154,6 @@ describe('remainingPasskeyRotates — unenroll first of two', () => {
       expect(ownOut).toEqual(baseOut);
       expect([own.created, own.revoked]).toEqual([base.created, base.revoked]);
       expect(ownSql.statements).toEqual(baseSql.statements);
-      // The gate is requireVerifiedPasskey's on the stored passkeys: its refusal, or a rotated key.
       const gate = refusalOf(() => requireVerifiedPasskey(creds));
       if (gate) expect(ownOut).toEqual({ code: gate });
       else expect(ownOut).toMatchObject({ value: { id: 'k1', revokedKeyId: 'old' } });

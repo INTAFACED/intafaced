@@ -5,15 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { payEnv } from './env.testkit.js';
 import { PayError, publishedLinkDefaultTtlDays, publishedLinkMaxTtlDays } from './payment-service.js';
 
-/**
- * Owner payment-link default / max lifetime is refuse-closed when unset.
- *
- * `z.coerce.number().default(30)` / `.default(365)` treated blank TTL env as a
- * published capability URL. Blank is unset; 30 / 365 only when the owner
- * publishes them. Mint-path refuse with a real merchant lives in
- * payment-service.test.ts (PG-hard).
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('PAY_LINK_DEFAULT_TTL_DAYS unset refuse', () => {

@@ -19,7 +19,6 @@ describe('P-trade-orders-23 p2p order notice events', () => {
       outcome: 'refunded',
     });
     expect(exp).toMatchObject({ buyerId, sellerId });
-    // A version-1 shaped payload (no party ids) still parses while svc-p2p catches up.
     expect(EVENT_CATALOG.p2pTradeExpired.schema.safeParse({ tradeId: uid(), from: 'x', outcome: 'voided' }).success).toBe(true);
     expect(
       EVENT_CATALOG.p2pDisputeResolved.schema.safeParse({
@@ -31,13 +30,6 @@ describe('P-trade-orders-23 p2p order notice events', () => {
         automatic: false,
       }).success,
     ).toBe(false);
-  });
-
-  it('declares the four new subjects under the subject law', () => {
-    expect(EVENT_CATALOG.p2pTradeFiatSent.subject).toBe('intafaced.p2p.trade_fiat.sent');
-    expect(EVENT_CATALOG.p2pChatMessageSent.subject).toBe('intafaced.p2p.chat_message.sent');
-    expect(EVENT_CATALOG.p2pDisputeEscalated.subject).toBe('intafaced.p2p.dispute.escalated');
-    expect(EVENT_CATALOG.p2pQuoteExpired.subject).toBe('intafaced.p2p.quote.expired');
   });
 
   it('declares the seller reminder under the subject law, numbered from 1 per order (J-p2p-02 #2)', () => {

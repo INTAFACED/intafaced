@@ -1,18 +1,3 @@
-/**
- * One Lightweight Charts chart with one main series on a room's element, and what is kept in step with it: the chart's
- * options, labelled price lines on the main series, the bars it shows and a bar brought to the middle of the view. The
- * chart is the library's own object, typed here by the few calls these hooks make, so they know no screen
- * (garden/no-effect-in-product). Each hook reads its latest arguments when it runs, so a room passes fresh closures.
- *
- * - `useChartStage`: loads the library, makes the chart on the element once per mount and passes its pointer and view
- *   range on; makes the main series again whenever `seriesKey` changes (the one before removed) and hands out a new host
- *   with it, told to `onHost` whenever it changes and `null` when the room goes.
- * - `useChartOptionsInPlace`: options applied to the chart in place whenever their key changes.
- * - `useMainSeriesLines`: labelled lines on the main series, drawn again whenever their key or the host changes.
- * - `useMainSeriesBars`: the bars on the main series: `update` for the newest, a full reset when the window moved, the
- *   view fitted once per fit key; when older bars are put in front the library keeps the view on the same bars.
- * - `useCentredBar`: moves the view so an asked bar is in the middle, keeping the zoom.
- */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { boxColours } from './box-colours';
 
@@ -46,25 +31,15 @@ export interface StageChart<S> {
   remove(): void;
 }
 
-/**
- * Removes a chart after every part drawn on it has let go: a parent's cleanup runs before its children's, and the library
- * throws "Object is disposed" from its next frame when a line, an option or a primitive reaches a chart already removed.
- */
 export const removeAfterItsPartsLetGo = (chart: { remove(): void }) => queueMicrotask(() => chart.remove());
 
 export interface ChartStageSpec<L, C, S, H> {
-  /** Loads the library and returns its engine, if it published one. */
   load: () => Promise<L | undefined>;
-  /** Makes the chart on the element. */
   create: (lib: L, element: HTMLElement) => C;
   onCrosshairMove: (param: { time?: number }) => void;
-  /** The bars in view, as logical bar indexes, on every pan and zoom. */
   onVisibleRangeChange: (range: LogicalRange | null) => void;
-  /** The main series' definition and options, read when it is made. */
   series: (lib: L) => { definition: unknown; options: Record<string, unknown> };
-  /** Changes whenever the main series must be made again. */
   seriesKey: string;
-  /** The host handed out with each new main series. */
   host: (lib: L, chart: C, series: S, element: HTMLElement) => H;
   onHost?: (host: H | null) => void;
 }
@@ -73,9 +48,7 @@ export interface ChartStage<L, C, S, H> {
   lib: RefObject<L | null>;
   chart: RefObject<C | null>;
   main: RefObject<S | null>;
-  /** True once the chart is made. */
   ready: boolean;
-  /** The host for the main series shown, null before it and after the chart goes. */
   host: H | null;
 }
 
@@ -91,7 +64,6 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
   const [ready, setReady] = useState(false);
   const [host, setHost] = useState<H | null>(null);
 
-  // One chart per mount.
   useEffect(() => {
     let closed = false;
     let api: C | null = null;
@@ -120,7 +92,6 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
     };
   }, [element]);
 
-  // The main series, made again only when its key changes.
   const { seriesKey } = spec;
   useEffect(() => {
     const engine = lib.current;
@@ -141,11 +112,9 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
   return { lib, chart, main, ready, host };
 }
 
-/** Applies `options` to the chart in place once it is made and again whenever `key` changes (it must carry every value). */
 export function useChartOptionsInPlace(
   chart: RefObject<{ applyOptions(options: Record<string, unknown>): void } | null>,
   ready: boolean,
-  /** The options, or a function that makes them when they are applied (to read the chart's element then). */
   options: Record<string, unknown> | (() => Record<string, unknown>),
   key: string,
 ): void {
@@ -159,21 +128,14 @@ export function useChartOptionsInPlace(
   }, [chart, ready, key]);
 }
 
-/** One labelled line. `token` names the colour role (`--lit-text-2`), read from the app's theme when drawn. */
 export interface SeriesLineSpec {
   price: number;
   token: string;
   lineWidth: number;
-  /** The library's line style: 0 solid, 2 dashed. */
   lineStyle: number;
   title: string;
 }
 
-/**
- * Draws `lines` on the main series whenever `key` (it must carry every value the lines draw) or `host` changes. The lines
- * drawn before are removed first when they are on the same series; a new main series dropped them with the old one.
- * `onDrawn` gets the library's lines just drawn.
- */
 export function useMainSeriesLines<S extends StageSeries>(
   main: RefObject<S | null>,
   host: { element: Element } | null,
@@ -204,24 +166,17 @@ export function useMainSeriesLines<S extends StageSeries>(
   }, [main, host, key]);
 }
 
-export type BarsPlan = { kind: 'reset' } | { kind: 'update'; from: number };
+type BarsPlan = { kind: 'reset' } | { kind: 'update'; from: number };
 
 export interface MainSeriesBars<B, S, R> {
-  /** Changes whenever the bars must be drawn again with the same array (a new style, a new scale). */
   key: string;
-  /** The view is fitted to the bars the first time each fit key is drawn. */
   fitKey: string;
-  /** Whether the bars shown before on this series (null: none) can be updated from an index or must be set again. */
   plan: (before: readonly B[] | null, bars: readonly B[]) => BarsPlan;
-  /** The series' points for the bars, one per bar, read when drawn, and what the room reports about them. */
   points: () => { points: unknown[]; report: R };
-  /** After the view was fitted. */
   onFit?: () => void;
-  /** After the bars are on the series. */
   onDrawn?: (series: S, report: R) => void;
 }
 
-/** Shows `bars` (oldest first, `t` in epoch ms) on the main series whenever they, the host or `spec.key` change. */
 export function useMainSeriesBars<B extends { t: number }, S extends StageSeries, R>(
   chart: RefObject<{ timeScale(): StageTimeScale } | null>,
   main: RefObject<S | null>,
@@ -239,13 +194,10 @@ export function useMainSeriesBars<B extends { t: number }, S extends StageSeries
     const api = chart.current;
     if (!series || !api || bars.length === 0) return;
     const now = latest.current;
-    // A new main series starts with nothing shown on it.
     const before = shown.current && shown.current.series === series ? shown.current.bars : null;
     const plan = now.plan(before, bars);
     const { points, report } = now.points();
     if (plan.kind === 'reset') {
-      // Older bars put in front need no move: the library keeps the view on the same bars by itself, and a study's
-      // series may have grown the time scale before this runs, so a move here would shift the view a second time.
       series.setData(points);
       if (fittedFor.current !== now.fitKey) {
         api.timeScale().fitContent();
@@ -260,15 +212,12 @@ export function useMainSeriesBars<B extends { t: number }, S extends StageSeries
   }, [chart, main, host, bars, key]);
 }
 
-/** The view's width in bars when none is shown yet, and the narrowest view a centred bar is shown in. */
 const CENTRE_WIDTH_DEFAULT = 120;
 const CENTRE_WIDTH_MIN = 20;
 
-/** Moves the view so `focus.index` is in the middle, keeping the zoom, whenever a new `focus` is asked for. */
 export function useCentredBar(
   chart: RefObject<{ timeScale(): StageTimeScale } | null>,
   focus: { index: number; nonce: number } | null | undefined,
-  /** The bar's number on the chart's scale, which counts from the earliest bar of any series on it. */
   numberOf: (index: number) => number,
 ): void {
   const latest = useRef(numberOf);

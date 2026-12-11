@@ -6,8 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { FreezeConfirm } from './FreezeConfirm';
 
-// The freeze link from a security notice (I-account-lifecycle-08, J-identity-11 #2): /freeze/confirm spends the link
-// only when Freeze my account is pressed, drops the token from the address bar, and a second use shows the stored result.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const sent: { url: string; body: unknown }[] = [];

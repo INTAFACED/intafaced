@@ -5,38 +5,8 @@ import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { MUX_INTERVAL_MS, type MuxInterval } from './protocol.js';
 
-/**
- * CANDLE FAN-OUT — the current candle, per market and interval.
- *
- * ── Where candles come from (and why this does not build its own)
- *
- * svc-trade already aggregates candles in SQL from the real taker-fill tape
- * (`GET /api/v1/ohlcv/:symbol`, the same rows the chart's history uses, with
- * seeded-order fills excluded). A second aggregator here, fed from the
- * `orderFilled` bus stream, would disagree with it: the bus carries fills that
- * touch seeded orders, so the live candle would not match the history it
- * continues, and a subscriber that joined mid-bucket would have a wrong `open`
- * (this service holds no fill history to rebuild it from). So `mux/poller.ts`
- * re-reads the newest two buckets of each WATCHED (market, interval) from that
- * endpoint and this hub fans out what changed.
- *
- * Every price in a candle is a price something really traded at. A bucket with
- * no fills is ABSENT — there is no zero-filled candle and no carry-forward.
- *
- * ── What a frame says
- *
- * `t` is the bucket's OPEN time in ms (the CCXT / charting convention). `closed`
- * is true once the bucket's span has elapsed — the last frame for a bucket has
- * `closed: true`, so a client knows the value is final. A candle is state, not
- * an event: the newest frame for a `t` replaces the previous one, so a dropped
- * frame is repaired by the next frame or by `resync`.
- *
- * No timer, no I/O: the caller drives `ingest` with a clock.
- */
+const CANDLES_UNAVAILABLE = 'candles.unavailable' as const;
 
-export const CANDLES_UNAVAILABLE = 'candles.unavailable' as const;
-
-/** Amounts are decimal strings. */
 export interface WireCandle {
   readonly t: number;
   readonly o: string;
@@ -54,13 +24,7 @@ export interface CandleHubOptions {
   readonly highWaterBytes: number | undefined;
   readonly maxLagTicks: number | undefined;
   readonly maxConnections: number | undefined;
-  /** Called (not awaited) when a subscriber arrives for a key with nothing cached. */
   readonly onDemand?: (marketId: string, interval: MuxInterval) => void;
-  /**
-   * How long a key with no subscriber keeps its last read, in ms. Production
-   * passes `WS_CANDLE_POLL_MS`. Unpublished drops the cache the moment the
-   * last subscriber leaves.
-   */
   readonly retainMs?: number;
 }
 
@@ -75,7 +39,6 @@ interface Subscription {
 
 const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 
-/** The newest candles kept per key: the open bucket and the one before it (so a rollover can finalise it). */
 const KEEP = 2;
 
 function keyOf(marketId: string, interval: MuxInterval): string {
@@ -94,10 +57,8 @@ export class CandleHub {
   readonly #options: CandleHubOptions;
   readonly #log: HubLogger;
   readonly #subscriptions = new Set<Subscription>();
-  /** Per key, ascending by `t`, at most `KEEP`. */
   readonly #cache = new Map<string, CachedCandle[]>();
   readonly #unavailable = new Set<string>();
-  /** When the last subscriber left, for keys still inside `retainMs`. */
   readonly #idleAt = new Map<string, number>();
   #lastNow = 0;
   #droppedFrames = 0;
@@ -129,7 +90,6 @@ export class CandleHub {
     };
   }
 
-  /** (market, interval) pairs with at least one subscriber — exactly what the poller should read. */
   get activeKeys(): { marketId: string; interval: MuxInterval }[] {
     const seen = new Map<string, { marketId: string; interval: MuxInterval }>();
     for (const sub of this.#subscriptions) {
@@ -138,7 +98,6 @@ export class CandleHub {
     return [...seen.values()];
   }
 
-  /** Drop idle keys whose poll window has elapsed. The poller calls this on each sweep. */
   sweepIdle(now: number): void {
     this.#noteNow(now);
   }
@@ -178,7 +137,6 @@ export class CandleHub {
     };
   }
 
-  /** Client-requested repair: the cached candles for this key, once. */
   resync(sink: DepthSink, now: number = Date.now()): 'sent' | 'deferred' | 'absent' | 'not_subscribed' {
     this.#noteNow(now);
     const sub = [...this.#subscriptions].find((s) => s.sink === sink && !s.closed);
@@ -196,11 +154,6 @@ export class CandleHub {
     return 'sent';
   }
 
-  /**
-   * The newest candles the source returned for a key (any order). Only a candle
-   * that is new or changed is sent; a bucket that has now elapsed is sent once
-   * more with `closed: true`.
-   */
   ingest(marketId: string, interval: MuxInterval, candles: readonly WireCandle[], now: number): void {
     const key = keyOf(marketId, interval);
     const idle = this.#idleAt.has(key);
@@ -212,7 +165,6 @@ export class CandleHub {
     const span = MUX_INTERVAL_MS[interval];
     const byT = new Map<number, CachedCandle>();
     const changed = new Map<number, CachedCandle>();
-    // A bucket whose span has elapsed is final even if the source returned nothing new for it.
     for (const old of this.#cache.get(key) ?? []) {
       const closed = old.t + span <= now;
       const next = closed === old.closed ? old : { ...old, closed };
@@ -222,7 +174,6 @@ export class CandleHub {
     const lastSeen = new Map<number, CachedCandle>((this.#cache.get(key) ?? []).map((c) => [c.t, c]));
     for (const candle of [...candles].sort((a, b) => a.t - b.t)) {
       const next: CachedCandle = { ...candle, closed: candle.t + span <= now };
-      // Compare with what subscribers last saw.
       if (sameCandle(lastSeen.get(next.t), next)) changed.delete(next.t);
       else changed.set(next.t, next);
       byT.set(next.t, next);
@@ -267,7 +218,6 @@ export class CandleHub {
     }
   }
 
-  /** The source could not be read for this key. Named once per down-edge. */
   markUnavailable(marketId: string, interval: MuxInterval): void {
     const key = keyOf(marketId, interval);
     if (this.#unavailable.has(key)) return;
@@ -296,11 +246,6 @@ export class CandleHub {
     return false;
   }
 
-  /**
-   * Nobody is watching. Keep the last read for one poll window so a resubscribe
-   * does not hit svc-trade again. After the window, or when no window was
-   * published, drop it so a late subscriber is not handed a stale candle.
-   */
   #forgetIdleKey(marketId: string, interval: MuxInterval): void {
     const key = keyOf(marketId, interval);
     if (this.#hasSubscriber(marketId, interval)) {
@@ -362,7 +307,6 @@ export class CandleHub {
     try {
       sub.sink.close(code, reason);
     } catch {
-      /* already gone */
     }
     this.#forgetIdleKey(sub.marketId, sub.interval);
   }

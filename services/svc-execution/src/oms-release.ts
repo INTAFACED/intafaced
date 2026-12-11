@@ -1,15 +1,7 @@
-/**
- * Release one staged TWAP/VWAP/POV parent to live.
- *
- * Marks an already-staged parent `approved`. This door never invents an
- * operator, never invents a fill, never places a child, and does not
- * touch matching. Matching halt-all (`venueHalted`) refuses — missing halt
- * source refuses; never invent live.
- */
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsReleaseOk = {
+type OmsReleaseOk = {
   readonly ok: true;
   readonly released: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -17,7 +9,7 @@ export type OmsReleaseOk = {
   readonly executionOwner: string;
 };
 
-export type OmsReleaseRefuse =
+type OmsReleaseRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

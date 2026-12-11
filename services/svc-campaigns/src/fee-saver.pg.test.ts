@@ -10,13 +10,6 @@ import { CampaignsError } from './codes.js';
 import type { PayoutSaga } from './payouts.js';
 import { VoucherService } from './vouchers.js';
 
-/**
- * Fee-saver coupons against real Postgres (J-campaigns-09 #1-#3, CM-vouchers-coupons-02). A coupon takes a fraction of
- * our builder fee off up to N venue orders and moves no value: svc-trade signs the lower fee into the order. Each order
- * takes one use, once, by its own key; the last use goes to one order only; a quote writes nothing. The invariant ends
- * every test: no coupon was taken on more orders than its face, and no order took two uses.
- */
-
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
@@ -89,7 +82,6 @@ async function claimed(feeSaver: { discountBps: number; orders: number }, codeTe
   return vouchers.claim({ code: codeText, accountId: who, source: '203.0.113.9' });
 }
 
-/** No coupon on more orders than its face; no order with two uses. */
 async function invariant() {
   const over = await db!.sql<{ id: string }[]>`
     SELECT v.id FROM campaigns.vouchers v
@@ -98,7 +90,6 @@ async function invariant() {
   const twice = await db!.sql<{ n: number }[]>`
     SELECT count(*)::int AS n FROM campaigns.fee_saver_uses GROUP BY account_id, order_key HAVING count(*) > 1`;
   expect(twice).toEqual([]);
-  // Nothing was paid: a fee-saver writes no reward intent.
   expect(await db!.sql`SELECT 1 FROM campaigns.reward_intents`).toHaveLength(0);
 }
 
@@ -135,7 +126,6 @@ if (!db) {
         remaining: '2',
         feeSaver: { discountBps: 5000, orders: 2, uses: [] },
       });
-      // It is never redeemed for cash, even with the ledger connected (a saga that would fail the test if it were asked).
       const wired = new VoucherService({
         sql: db.sql,
         participants,
@@ -161,7 +151,6 @@ if (!db) {
       const [mine] = (await vouchers.mine({ accountId: ME })).vouchers;
       expect(mine).toMatchObject({ state: 'partially_used', used: '1', remaining: '2' });
       expect(mine!.feeSaver!.uses).toEqual([{ sequence: 1, orderKey: 'order:me:1', at: expect.any(String) }]);
-      // Another person's coupon is never theirs.
       expect(await vouchers.feeSaver({ accountId: YOU, orderKey: 'order:you:1', mode: 'take' })).toEqual({ coupon: null });
       await invariant();
     });
@@ -176,7 +165,6 @@ if (!db) {
       expect(await vouchers.feeSaver({ accountId: ME, orderKey: 'order:me:c', mode: 'quote' })).toEqual({ coupon: null });
       const [mine] = (await vouchers.mine({ accountId: ME })).vouchers;
       expect(mine).toMatchObject({ state: 'used', remaining: '0' });
-      // The order that took it still reads its use.
       const winner = both[0]!.coupon ? 'order:me:a' : 'order:me:b';
       expect((await vouchers.feeSaver({ accountId: ME, orderKey: winner, mode: 'read' })).coupon).toMatchObject({ sequence: 1 });
       await invariant();

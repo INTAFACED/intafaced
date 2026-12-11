@@ -20,7 +20,6 @@ import { EmptyNote, Waiting } from '../volt-parts';
 import { learnCopy } from './learn-copy';
 import './learn.css';
 
-/** How many items a course shows as cards, and how many more as the "more to learn" list (the redesign's 3 and 4). */
 const CARDS = 3;
 const MORE = 4;
 
@@ -29,12 +28,6 @@ type Retry = () => void;
 
 const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 
-/**
- * Learn (intafaced issue 14391, the redesign's S24): the Academy's public index. A hero, then one section per published
- * course: its first items as cards, the next ones as a list, and a link to the whole course. Signed in, the courses the
- * person is enrolled in come first, and an enrolled course's cards say which items are done, started or locked. Nothing
- * here writes; every figure is the service's own.
- */
 export function LearnRoom({ signedIn }: { signedIn: boolean }) {
   return signedIn ? <SignedInLearn /> : <LearnPage mine={null} />;
 }
@@ -62,8 +55,7 @@ function LearnPage({ mine, retryMine }: { mine: Resource<AcademyMyCourse[]> | nu
   );
 }
 
-/** The banner: the page's name on its strip, then its heading and the line under it, over the drawn rays. */
-export function LearnHero() {
+function LearnHero() {
   const { t } = learnCopy.useCopy();
   return (
     <header className="learn-hero">
@@ -76,8 +68,7 @@ export function LearnHero() {
   );
 }
 
-/** The published courses: waiting (with the cards' places held), the refusal, nothing published, or one section each. */
-export function CourseList({
+function CourseList({
   resource,
   retry,
   children,
@@ -103,7 +94,6 @@ export function CourseList({
   return <div aria-label={t('coursesLabel')}>{resource.data.map((card) => children(card))}</div>;
 }
 
-/** A section still reading: the heading's and the three cards' places, so the page does not jump when it lands. */
 function SectionWaiting() {
   return (
     <div className="learn-section" data-learn-waiting="true">
@@ -117,7 +107,6 @@ function SectionWaiting() {
   );
 }
 
-/** One course's section. An enrolled course also reads its outline, so its cards carry the person's own state. */
 function CourseSection({ card, enrolled }: { card: AcademyPublicCourseCard; enrolled?: AcademyMyCourse }) {
   const api = useApi();
   const course = useResource((signal) => api.call(ACADEMY_PUBLIC_COURSE, { slug: card.slug }, { signal }), `learn-course:${card.slug}`);
@@ -139,13 +128,11 @@ function EnrolledCourseSection({
 }) {
   const api = useApi();
   const outline = useResource((signal) => api.call(ACADEMY_COURSE_OUTLINE, { itemSlug }, { signal }), `learn-outline:${itemSlug}`);
-  // The outline only adds the person's marks: while it reads or if it fails, the course shows as anyone sees it.
   const states = outline.resource.status === 'ready' ? new Map(outline.resource.data.items.map((row) => [row.slug, row.state])) : null;
   return <CourseSectionView card={card} course={course} retry={retry} states={states} />;
 }
 
-/** Pure: a course's section as its reads say it. */
-export function CourseSectionView({
+function CourseSectionView({
   card,
   course,
   retry,
@@ -255,8 +242,7 @@ function stateLabel(
   return t('locked');
 }
 
-/** Signed in: the courses the person is enrolled in, with their own progress and where Continue goes. */
-export function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry?: Retry }) {
+function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry?: Retry }) {
   const lms = academyLmsCopy.useCopy();
   const { t } = learnCopy.useCopy();
   return (
@@ -310,8 +296,7 @@ export function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>
   );
 }
 
-/** The rest of the Academy, one row per section, each at its own address. */
-export function AcademyLinks() {
+function AcademyLinks() {
   const { t } = learnCopy.useCopy();
   const rows = [
     ['/academy/learning', t('academyLearning')],

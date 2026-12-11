@@ -36,7 +36,6 @@ function createPersistentTestGuard(storage: JournalStorage) {
   return createPayMutationGuard(storage, true, { durable: () => storage, locks: () => locks });
 }
 
-/** The fields svc-p2p always sends on an order, and the ones `trades.get` adds. */
 const TRADE_WIRE = {
   sharedFrom: false,
   releaseWindowSeconds: null,
@@ -134,7 +133,6 @@ describe('Personal Pay network boundary', () => {
               ledgerAccount: { ownerType: 'user', ownerId: userId, assetId: 'USDT', kind: 'bank:primary' },
             },
           ]);
-        // svc-bank's whole `transfers.toUser` reply, which its record checks: no partner move, note, reference or request.
         return response({
           ledgerTxId: 'ledger-confirmed',
           partnerMove: null,
@@ -534,7 +532,6 @@ describe('Business Pay authority boundary', () => {
     });
   });
   it('refuses a list answer holding one row of another merchant among its own', async () => {
-    // No pay record answers a bare list of merchant rows yet, so this record stands in for one: ownRead reads each row.
     const ROWS = defineProcedure({
       name: 'pay.test.rows',
       service: 'svc-pay',
@@ -1513,7 +1510,6 @@ describe('adding a P2P payment method (P-ads-merchant-18)', () => {
   it('keeps a lost answer unconfirmed when the id is not listed, and holds nothing back for the resend', async () => {
     const pay = createPersonalPayApi(lostAnswer([]), userId, createPayMutationGuard());
     expect(await pay.addInstrument(input)).toMatchObject({ ok: false, reason: 'uncertain' });
-    // The same id goes again rather than being held as an unresolved operation.
     expect(await pay.addInstrument(input)).toMatchObject({ ok: false, reason: 'uncertain' });
   });
 
@@ -1578,7 +1574,6 @@ describe('adding a P2P payment method (P-ads-merchant-18)', () => {
     });
   });
 
-  // P-ads-merchant-18 (J-p2p-04 #4): the warning lists the ads, the removal says it may pause them, the paused ads are listed.
   it('reads what a removal does to the ads, and sends the pause confirmation only when the person gave it', async () => {
     const offerId = '66666666-6666-4666-8666-666666666666';
     const impact = {

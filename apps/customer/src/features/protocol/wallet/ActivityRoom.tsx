@@ -3,7 +3,6 @@ import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { ActivityPanel } from './ActivityPanel';
 import { useWalletFrame } from './wallet-frame';
 
-/** The wallet's activity (/wallet/activity), on the record-list template inside the wallet's sections. */
 export function ActivityRoom() {
   const frame = useWalletFrame('activity');
   return (

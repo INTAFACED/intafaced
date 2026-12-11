@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const dir = process.env.MORE_ORIGINAL_EVIDENCE || '/tmp/intafaced-more-original';
 mkdirSync(dir, { recursive: true });
@@ -119,7 +118,6 @@ const modes = {
   },
 };
 const markerKey = 'intafaced:more:pending:' + owner + ':market';
-const results = [];
 async function network(context, mode = 'purchase', outcome = 'success', overrides = {}) {
   const calls = { reads: [], writes: [], journals: [], errors: [] };
   const observeErrors = (page) => page.on('pageerror', (e) => calls.errors.push(e.message));
@@ -486,7 +484,6 @@ test('actual same-task Sign out invalidates retained Confirm before rerender', a
   await page.getByRole('dialog', { name: 'Your account', exact: true }).getByRole('button', { name: 'Close dialog', exact: true }).click();
   await stage(page, 'purchase');
   await retain(page.getByRole('dialog').getByRole('button', { name: text('en', 'confirm.purchase'), exact: true }), '__moreAConfirm');
-  // Mounted real SessionProvider logout clears its immediate identity lease.
   await page.evaluate(() => {
     window.__moreSignout();
     window.__moreAConfirm();

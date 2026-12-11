@@ -15,30 +15,20 @@ use service_kit::env::{
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
-/// The ledger's port (`HTTP_PORT`'s default).
 pub const DEFAULT_PORT: i64 = 4001;
 
-/// `ledger/reconcile-config.ts`: each reconciliation limit's default and bounds.
 pub const RECONCILE_STATEMENT_TIMEOUT_MS: (i64, i64, i64) = (600_000, 1_000, 3_600_000);
 pub const RECONCILE_MAX_STALE_HOURS: (i64, i64, i64) = (24, 1, 24 * 30);
 pub const RECONCILE_MAX_CONSECUTIVE_INCOMPLETE: (i64, i64, i64) = (3, 1, 1_000);
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LedgerEnv {
-    /// The TypeScript's `env`, key for key.
     pub json: Json,
-    /// `clockSkewBoundMs`: the owner's bound, or none while blank.
     pub clock_skew_bound_ms: Option<i64>,
-    /// `idempotencyConflictMode`: `refuse` in production posture whatever is set.
     pub idempotency_conflict_mode: &'static str,
-    /// `isProductionPosture(env)`: a name claimed under the shared secret binds (`Posting::binding_claimed_names`).
     pub production_posture: bool,
-    /// `railStatementUrls`: rail id to its statement address.
     pub rail_statement_urls: BTreeMap<String, String>,
-    /// `openItemsUrls`: rail id to its open-items address.
     pub open_items_urls: BTreeMap<String, String>,
-    /// Each reporter's report address (`LEDGER_RECONCILE_REPORT_<VENUE|PARTNER>_URL`, owner values): blank is unset.
     pub report_urls: BTreeMap<String, String>,
 }
 
@@ -47,7 +37,6 @@ impl LedgerEnv {
         self.json.get(key)
     }
 
-    /// A string value (`None` when unset).
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.get(key) {
             Some(Json::String(s)) => Some(s),
@@ -55,7 +44,6 @@ impl LedgerEnv {
         }
     }
 
-    /// An integer value.
     pub fn int(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Json::Number(n)) => format!("{n}").parse().ok(),
@@ -68,7 +56,6 @@ impl LedgerEnv {
     }
 }
 
-/// `z.string().url()`: the value is trimmed and loses its tabs and newlines, as zod's check writes it back.
 fn url_value(raw: &str) -> Result<String, String> {
     let t = js_trim(raw);
     match url::Url::parse(t) {
@@ -77,7 +64,6 @@ fn url_value(raw: &str) -> Result<String, String> {
     }
 }
 
-/// `isOutsideSnapshotUrl`: https, or plain http to a loopback host. `None` when it is no URL at all (`new URL` throws).
 fn is_outside_snapshot_url(value: &str) -> Option<bool> {
     let url = url::Url::parse(value).ok()?;
     Some(
@@ -112,7 +98,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.coerce.number().int()[.min().max()].default(default)`: blank reads as 0.
     fn int(&mut self, key: &str, (default, min, max): (i64, Option<i64>, Option<i64>)) {
         let v = self.f.get(key).map_or(Ok(default), |raw| {
             coerce_int(raw, min.map(|m| (m, false)), max)
@@ -120,8 +105,6 @@ impl Out<'_, '_> {
         self.verdict(key, v, Json::int);
     }
 
-    /// `z.preprocess(blank → undefined, z.coerce.number().int().min().max()[.default(default)])`: unset with no default is
-    /// `Number(undefined)`, which is NaN.
     fn blank_int(&mut self, key: &str, default: Option<i64>, min: i64, max: Option<i64>) {
         let v = match (self.f.blank(key), default) {
             (None, Some(d)) => Ok(d),
@@ -131,19 +114,16 @@ impl Out<'_, '_> {
         self.verdict(key, v, Json::int);
     }
 
-    /// `z.string().default(default)`.
     fn string(&mut self, key: &str, default: &str) {
         let v = self.f.get(key).unwrap_or(default).to_owned();
         self.set(key, Json::String(v));
     }
 }
 
-/// `loadEnv(schema, source)`, then the reads `env.ts` makes after it, in its order.
 pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
     service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
-    // The ledger's own SERVICE_NAME replaces the base one in its place: any string, default svc-ledger.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-ledger"));
     let pg = service_kit::env::postgres(&mut f);
     let redis = service_kit::env::redis(&mut f);
@@ -173,13 +153,11 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
         f: &mut f,
         json: early,
     };
-    // The ledger's own HTTP_PORT, in httpEnvSchema's place: any integer, default 4001.
     o.int("HTTP_PORT", (DEFAULT_PORT, None, None));
     let internal = service_kit::env::internal_service(o.f);
     o.set("INTERNAL_SERVICE_SECRET", Json::str(internal.secret));
     o.set("INTERNAL_SERVICE_BODY_BIND", Json::str(internal.body_bind));
 
-    // authEnvSchema.
     let secret =
         o.f.get("JWT_ACCESS_SECRET")
             .map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32));
@@ -204,7 +182,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
         }
     }
 
-    // The ledger's own fields.
     let mode =
         o.f.get("LEDGER_IDEMPOTENCY_CONFLICT_MODE")
             .map_or(Ok("detect".to_owned()), |v| {
@@ -293,11 +270,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     })
 }
 
-/// The reporters a report address may name (`RECONCILIATION_REPORTERS`).
 pub const REPORTERS: [&str; 2] = ["venue", "partner"];
 
-/// `LEDGER_RECONCILE_REPORT_<REPORTER>_URL`: each set key names a reporter and holds an https address, or plain http to a
-/// loopback host. A key naming anyone else is refused at start-up, never read as a rail.
 fn report_urls(source: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
     let urls = rail_urls(source, "LEDGER_RECONCILE_REPORT_")?;
     if let Some(other) = urls.keys().find(|k| !REPORTERS.contains(&k.as_str())) {
@@ -316,7 +290,6 @@ fn mode_of(json: &Json) -> &str {
     }
 }
 
-/// `parseCustodyLayer` (`@intafaced/ledger-client`): blank is off.
 pub fn parse_custody_layer(raw: Option<&str>) -> Result<&'static str, String> {
     let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
         return Ok("off");
@@ -330,7 +303,6 @@ pub fn parse_custody_layer(raw: Option<&str>) -> Result<&'static str, String> {
     }
 }
 
-/// `parseClockSkewBoundMs`: a non-negative integer string, or blank for none.
 pub fn parse_clock_skew_bound_ms(raw: Option<&str>) -> Result<Option<i64>, String> {
     let Some(raw) = raw else { return Ok(None) };
     let t = js_trim(raw);
@@ -349,8 +321,6 @@ pub fn parse_clock_skew_bound_ms(raw: Option<&str>) -> Result<Option<i64>, Strin
     }
 }
 
-/// `railUrlsFrom(source, /^<prefix>(.*)_URL$/i)`: each set key names a rail (upper case, `_` for `-`) and holds an https
-/// address, or plain http to a loopback host.
 fn rail_urls(
     source: &BTreeMap<String, String>,
     prefix: &str,
@@ -394,8 +364,6 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     use super::*;
 
-    // `env-idempotency-conflict-mode.test.ts`, case for case: a production-posture process refuses a reused key with
-    // a different body whatever the setting says; dev and test keep the setting and its `detect` default.
     fn mode(vars: &[(&str, &str)]) -> &'static str {
         let secret = "s".repeat(32);
         let mut source: BTreeMap<String, String> = [

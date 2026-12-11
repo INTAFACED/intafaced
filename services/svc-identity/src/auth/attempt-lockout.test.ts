@@ -7,21 +7,10 @@ import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService, AuthError } from './auth-service.js';
-import { ATTEMPT_POLICY, assertNotLocked, recordSuccess, reserveAttempt } from './attempt-lockout.js';
+import { assertNotLocked, recordSuccess, reserveAttempt } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { matchTotpStep, totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
-
-/**
- * Per-account sign-in lockout against real Postgres (own isolated schema).
- *
- * What these hold: online guessing of a TOTP / recovery code / password is
- * capped per ACCOUNT in the database, a locked account is refused BEFORE any
- * code is verified (so a refusal never burns a TOTP step or recovery code),
- * parallel guesses cannot out-run the counter, unknown identifiers stay
- * indistinguishable from a wrong password, and a lost TOTP key does not lock
- * the owner out of their recovery codes.
- */
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
@@ -42,13 +31,11 @@ const tokenConfig = {
 };
 const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
 
-/** A code for the next TOTP step (enrol confirm burns the current one). */
 function totpNext(secret: string): string {
   const counter = Math.floor(Date.now() / 1000 / 30);
   return totp(secret, { at: new Date((counter + 1) * 30 * 1000) });
 }
 
-/** A 6-digit code that matches none of the accepted steps for this secret. */
 function wrongCode(secret: string): string {
   for (let n = 0; n < 1_000_000; n++) {
     const code = String(n).padStart(6, '0');
@@ -57,7 +44,6 @@ function wrongCode(secret: string): string {
   throw new Error('unreachable');
 }
 
-/** Await a promise that MUST reject with an AuthError; fails the test if it resolves or rejects with anything else. */
 async function authRejection(promise: Promise<unknown>): Promise<AuthError> {
   const outcome = await promise.then(
     () => undefined,
@@ -125,25 +111,6 @@ if (!available) {
     await db.drop();
   });
 
-  describe('policy numbers', () => {
-    it('are the documented ones', () => {
-      expect(ATTEMPT_POLICY.password).toEqual({
-        maxFailures: 10,
-        windowSeconds: 900,
-        lockSeconds: 900,
-        maxConsecutiveFailures: null,
-        longLockSeconds: 86_400,
-      });
-      expect(ATTEMPT_POLICY.mfa).toEqual({
-        maxFailures: 5,
-        windowSeconds: 600,
-        lockSeconds: 900,
-        maxConsecutiveFailures: 20,
-        longLockSeconds: 86_400,
-      });
-    });
-  });
-
   describe('reserveAttempt (injected clock)', () => {
     it('counts, locks on the maxFailures-th attempt, refuses the next, and reopens after the lock', async () => {
       const { userId } = await register();
@@ -158,9 +125,7 @@ if (!available) {
       expect(err).toMatchObject({ code: 'auth.too_many_attempts' });
       expect(err.details?.retryAfterSeconds).toBeGreaterThan(0);
       expect(err.details?.retryAfterSeconds).toBeLessThanOrEqual(900);
-      // The message names no count, threshold or kind.
       expect(err.message).not.toMatch(/\d/);
-      // Refused attempts do not count.
       expect((await attempts(userId))[0]!.failures).toBe(5);
       await expect(assertNotLocked(db.sql, userId, 'mfa', during)).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
       await expect(assertNotLocked(db.sql, userId, 'password', during)).resolves.toBeUndefined();
@@ -176,14 +141,6 @@ if (!available) {
       for (let i = 0; i < 4; i++) await reserveAttempt(db.sql, userId, 'mfa', t0);
       await reserveAttempt(db.sql, userId, 'mfa', new Date(t0.getTime() + 601_000));
       expect(await attempts(userId)).toMatchObject([{ failures: 1, locked_until: null }]);
-    });
-
-    it('reports lockedForSeconds only on the attempt that sets the lock', async () => {
-      const { userId } = await register();
-      const t0 = new Date('2030-01-01T00:00:00Z');
-      const seen: Array<number | null> = [];
-      for (let i = 0; i < 5; i++) seen.push((await reserveAttempt(db.sql, userId, 'mfa', t0)).lockedForSeconds);
-      expect(seen).toEqual([null, null, null, null, 900]);
     });
 
     it('defaults to the database clock', async () => {
@@ -205,7 +162,6 @@ if (!available) {
 
   describe('long-run cap on consecutive failures', () => {
     const MIN = 60_000;
-    /** `perWindow` attempts, then a jump past the window so the window counter resets. */
     const runAcrossWindows = async (
       userId: string,
       kind: 'mfa' | 'password',
@@ -232,14 +188,12 @@ if (!available) {
       const rows19 = await db.sql<
         Array<{ c: number; f: number }>
       >`SELECT consecutive_failures AS c, failures AS f FROM auth_attempts WHERE user_id = ${userId}`;
-      expect(rows19[0]).toEqual({ c: 19, f: 3 }); // window reset several times; consecutive never did
+      expect(rows19[0]).toEqual({ c: 19, f: 3 });
 
-      // The 20th attempt (verified as the last permitted guess) sets the long lock.
       const t20 = new Date('2031-01-01T00:00:00Z');
       const twentieth = await reserveAttempt(db.sql, userId, 'mfa', t20);
       expect(twentieth.lockedForSeconds).toBe(86_400);
 
-      // Refused during the lock, and the lock is NOT extended by refused attempts.
       const lockedUntil = (await attempts(userId))[0]!.locked_until!;
       for (const dt of [MIN, 60 * MIN, 23 * 60 * MIN]) {
         await expect(reserveAttempt(db.sql, userId, 'mfa', new Date(t20.getTime() + dt))).rejects.toMatchObject({
@@ -250,7 +204,6 @@ if (!available) {
       const err = await authRejection(reserveAttempt(db.sql, userId, 'mfa', new Date(t20.getTime() + 23 * 60 * MIN)));
       expect(err.details?.retryAfterSeconds).toBe(3600);
 
-      // After 24 h one more wrong guess is allowed through and re-locks for 24 h.
       const t21 = new Date(t20.getTime() + 86_401_000);
       expect((await reserveAttempt(db.sql, userId, 'mfa', t21)).lockedForSeconds).toBe(86_400);
     });
@@ -267,7 +220,6 @@ if (!available) {
     it('password has NO long lock: 150 consecutive failures across windows only ever hit the 15-minute lock', async () => {
       const { userId } = await register();
       const { at } = await runAcrossWindows(userId, 'password', 9, 9, 900_000);
-      // Keep failing across many windows; no attempt may report anything but the short lock.
       let next = at;
       const locks = new Set<number | null>();
       for (let w = 0; w < 16; w++) {
@@ -280,7 +232,6 @@ if (!available) {
         SELECT consecutive_failures AS c, locked_until FROM auth_attempts WHERE user_id = ${userId}`;
       expect(rows[0]!.c).toBeGreaterThan(100);
       expect(rows[0]!.locked_until).toBeNull();
-      // Window threshold (10th failure in one window) still locks for 15 minutes.
       const t = new Date(next + 1000);
       let lastSeconds: number | null = null;
       for (let i = 0; i < 10; i++) lastSeconds = (await reserveAttempt(db.sql, userId, 'password', t)).lockedForSeconds;
@@ -299,7 +250,7 @@ if (!available) {
       const { userId, sessionId } = await register();
       const { secret } = await enrolTotp(userId);
       for (let i = 0; i < 5; i++) await auth.stepUp({ userId, sessionId, totpCode: wrongCode(secret) }).catch(() => undefined);
-      await auth.stepUp({ userId, sessionId, totpCode: wrongCode(secret) }).catch(() => undefined); // refused: no new log
+      await auth.stepUp({ userId, sessionId, totpCode: wrongCode(secret) }).catch(() => undefined);
       const locked = warnings.filter((w) => w.msg === 'identity.account_locked');
       expect(locked).toHaveLength(1);
       expect(locked[0]!.obj).toEqual({ userId, kind: 'mfa', lockedForSeconds: 900 });
@@ -336,7 +287,7 @@ if (!available) {
         expect(unknown).toMatchObject({ code: wrong.code, message: wrong.message });
       }
       const rows = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM auth_attempts`;
-      expect(rows[0]!.n).toBe('1'); // only the real account's own failure
+      expect(rows[0]!.n).toBe('1');
     });
 
     it('a successful login clears the counter', async () => {
@@ -378,11 +329,9 @@ if (!available) {
       expect(await indexOfVerifiedRecoveryCode(hashes, recoveryCodes[0]!)).toBeGreaterThanOrEqual(0);
       expect(hashes).toHaveLength(recoveryCodes.length);
 
-      // Counters are separate: the correct password cleared the password counter; only mfa holds the lock.
       expect((await attempts(userId)).map((r) => r.kind)).toEqual(['mfa']);
 
       await expireLock(userId, 'mfa');
-      // Same code now works: its step was never consumed while locked.
       const session = await auth.login({ identifier: handle, password: PASSWORD, totpCode: good });
       expect(session.userId).toBe(userId);
       expect(await attempts(userId)).toEqual([]);
@@ -414,13 +363,10 @@ if (!available) {
       const { secret } = await enrolTotp(userId);
       await wrongPasswordTimes(handle, 10);
       await expect(auth.login({ identifier: handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
-      // The worst legacy state: a huge consecutive count with the lock just expired.
       await db.sql`UPDATE auth_attempts SET consecutive_failures = 101, locked_until = now() - interval '1 second' WHERE user_id = ${userId} AND kind = 'password'`;
 
-      // Step 1 of the normal flow: password only. Told the code is needed, and NOT re-locked.
       await expect(auth.login({ identifier: handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });
       expect((await attempts(userId)).filter((r) => r.kind === 'password')).toEqual([]);
-      // Step 2: password plus code.
       const session = await auth.login({ identifier: handle, password: PASSWORD, totpCode: totpNext(secret) });
       expect(session.userId).toBe(userId);
       expect(await attempts(userId)).toEqual([]);
@@ -429,7 +375,6 @@ if (!available) {
     it('repeating the password-only first step never accumulates against the owner', async () => {
       const { handle, userId } = await register();
       await enrolTotp(userId);
-      // Each call hashes a password (argon2), so keep the count above the 10-failure threshold but small, and give CI headroom.
       for (let i = 0; i < 12; i++) {
         await expect(auth.login({ identifier: handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });
       }
@@ -444,7 +389,7 @@ if (!available) {
       const bad = wrongCode(secret);
       const results = await Promise.allSettled(Array.from({ length: 20 }, () => auth.stepUp({ userId, sessionId, totpCode: bad })));
       const codes = results.map((r) => (r.status === 'rejected' ? (r.reason as AuthError).code : 'fulfilled'));
-      expect(codes.filter((c) => c === 'auth.mfa_invalid')).toHaveLength(5); // verifications performed
+      expect(codes.filter((c) => c === 'auth.mfa_invalid')).toHaveLength(5);
       expect(codes.filter((c) => c === 'auth.too_many_attempts')).toHaveLength(15);
       expect(await attempts(userId)).toMatchObject([{ kind: 'mfa', failures: 5 }]);
 

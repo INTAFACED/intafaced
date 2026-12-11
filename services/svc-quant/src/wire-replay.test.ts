@@ -43,45 +43,8 @@ import { openApprovalRepository } from './approval/repository.js';
 import { createMemoryLakeStore, createPostgresLakeStore, type LakeSettings } from './lake/lake.js';
 import { parseQuotaSeed } from './quota/quota.js';
 
-/**
- * The wire replay for svc-quant: every call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden/` holds what svc-quant's tRPC router answered (main 2026-11-19, as it is, bugs included) to a
- * matrix of requests: every procedure of the router `index.ts` mounts, each call's own inputs and six generic ones, and
- * several callers, in two set-ups. `blank` is the router `index.ts` builds from an empty environment: no database, no
- * svc-trade, every owner value blank. `set` is the same wiring on a freshly migrated database with every owner value
- * set, svc-trade's candle and fee reads answered by a fixed stub, and a clock fixed for the run; the set-up saves one
- * strategy and runs one backtest on it first, so the calls that need them reach past "not found". Requests go through
- * the production Fastify adapter with the context `index.ts` builds (the edge context, the API-key refusal and the
- * `Idempotency-Key` header). A later move of these calls must answer each one byte for byte the same; a wrong door, a
- * changed refusal code, a widened input or a reshaped envelope shows here as a difference.
- *
- * Each call's own inputs go to every caller. The six generic inputs (absent, null, a wrong type, `{}`, the valid input
- * plus a key, the valid input with every field null) go to the two callers that reach input checking past every
- * door (a signed customer, a signed operator), which keeps the recording within the size the CI review reads (ten parts).
- *
- * Ids and times the database makes are new on every run, so each is recorded by its place: a uuid the replay did not
- * choose becomes `<uuid-N>` in order of first appearance across the run (the same id keeps its number everywhere), an
- * ISO time becomes `<time>`, a cursor built from them becomes `<cursor>`, a run's wall-clock duration becomes
- * `<duration>`, a share link's random token becomes `<token-N>` wherever it appears, and `ops.runCounts`'s
- * `byOutcome`, which main lists in no fixed order, is recorded sorted by outcome. tRPC's stack becomes `<stack>`. The
- * screening list is fixed here, so the recording does not change with the machine's environment.
- *
- * `/health` and `/ready` are plain Fastify routes written inline in `index.ts`, which connects to a database and
- * listens when imported; they are not in this recording. Nor are the fill-alert sweep and the lake's capture timer.
- *
- * The recording is one file for the callers and, per set-up, files cut at call boundaries, so each new file stays under
- * the size one review part reads whole. `WIRE_REPLAY_WRITE=1` rewrites the golden files. Only for a change that is
- * meant to change the wire, named in its PR.
- */
-
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 const SECRET = 'a-quant-wire-replay-edge-secret-long-enough';
 
@@ -94,10 +57,8 @@ const FIXED_IDS = new Set([USER, MEMBER, OPERATOR, MISSING, SESSION]);
 
 const HOUR = 3_600_000;
 const T0 = Date.parse('2026-10-20T00:00:00.000Z');
-/** The run's clock in the `set` set-up: two days after the stub's first candle. */
 const NOW = T0 + 48 * HOUR;
 
-/** The screening list and its fail-closed switches, fixed for the run: KP is screened out, every other region is not. */
 const SCREENING_ENV: Record<string, string | undefined> = {
   APP_ENV: 'test',
   [SANCTIONS_REGIONS_ENV]: 'KP',
@@ -127,10 +88,8 @@ afterAll(async () => {
   await db?.drop();
 }, 30_000);
 
-/** The settings `index.ts` reads, by their env names; absent is unset. */
 type QuantEnv = Partial<Record<string, string>>;
 
-/** Candle rows as svc-trade's ohlcv route answers them: [openTimeMs, open, high, low, close, volume]. */
 const CLOSES = ['100', '100', '100', '110', '120', '130', '115', '100'];
 function candleRows(): [number, string, string, string, string, string][] {
   return CLOSES.map((close, i) => {
@@ -141,7 +100,6 @@ function candleRows(): [number, string, string, string, string, string][] {
   });
 }
 
-/** svc-trade's public reads the history, fee, venue price and venue margin-rules ports make, answered the same on every run. */
 async function tradeStub(url: string) {
   const path = url.replace('http://trade.test', '').split('?')[0]!;
   if (path.startsWith('/api/v1/ohlcv/')) return { ok: true, status: 200, json: async () => candleRows() };
@@ -175,10 +133,6 @@ async function tradeStub(url: string) {
 
 type Closer = () => Promise<unknown>;
 
-/**
- * The router as `index.ts` builds it from `env`, with the same `open*` calls and the same settings read. Two things
- * differ, so the run is the same every time: svc-trade's reads go to `tradeStub`, and the `set` set-up's clock is `NOW`.
- */
 function build(env: QuantEnv, clock: (() => number) | undefined): { router: ReturnType<typeof createQuantRouter>; closers: Closer[] } {
   const dbEnv = { DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX };
   const now = clock ?? (() => Date.now());
@@ -294,7 +248,6 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
   return { router, closers };
 }
 
-/** Every owner value set, each to a value a test stack may hold. */
 function setEnv(url: string): QuantEnv {
   return {
     DATABASE_URL: url,
@@ -344,7 +297,6 @@ function setEnv(url: string): QuantEnv {
   };
 }
 
-/** What the set-up saved, for the calls' own inputs. */
 interface Seed {
   strategyId: string;
   runId: string;
@@ -361,7 +313,6 @@ const RULES = {
   exit: { stopLossPercent: '', takeProfitPercent: '' },
 } as const;
 
-/** A strategy save the user makes, under its own client id and key. */
 const saveInput = (client: string) => ({
   name: 'Replay cross',
   blocks: [],
@@ -373,7 +324,6 @@ const saveInput = (client: string) => ({
   idempotencyKey: `studio.save:${client}`,
 });
 
-/** A bar backtest over the stub's eight candles. */
 const backtestInput = (strategyId: string) => ({
   strategyId,
   strategyVersion: 1,
@@ -384,12 +334,10 @@ const backtestInput = (strategyId: string) => ({
   costs: { feeRole: 'taker', slippageBps: '0', delayBars: '0' },
 });
 
-/** A template's rules: the shape set, every number blank for the person to fill. */
 const TEMPLATE_RULES = { ...RULES, signal: { ...RULES.signal, fast: '', slow: '' }, sizing: { kind: 'quantity', value: '' } } as const;
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 
-/** `index.ts`'s context: the edge context, then the API-key refusal, then the `Idempotency-Key` header. */
 function quantContext({ req, info }: { req: unknown; info: { calls: ReadonlyArray<{ path: string }> } }) {
   const ctx = edgeContext(req as never);
   refuseKeyCall(
@@ -444,7 +392,6 @@ async function serve(router: Built['router']) {
 
 type Call = { path: string; kind: 'query' | 'mutation'; own: Array<[string, unknown]> };
 
-/** Each call with its own inputs: the valid one first, then the ones that reach its own refusals. In the order they run. */
 function calls(seed: Seed): Call[] {
   const s = seed.strategyId;
   const r = seed.runId;
@@ -905,7 +852,6 @@ function calls(seed: Seed): Call[] {
   ];
 }
 
-/** The generic inputs: nothing; null; a wrong type; an empty object; the valid input plus a key; the valid input with every field null. */
 function generic(call: Call): Array<[string, unknown]> {
   const valid = call.own[0]![1];
   const isObject = valid !== null && typeof valid === 'object' && !Array.isArray(valid);
@@ -935,11 +881,6 @@ interface Caller {
 
 const CUSTOMER: Scope[] = ['trade:read', 'trade:write'];
 const OPS: Scope[] = ['admin:read', 'admin:write'];
-/**
- * Nobody; a verified customer in a served region, in an unserved one and in a screened one; an unverified customer; a
- * second customer (the collaborator); an API key with `quant:read`; an operator with MFA; and an operator's principal
- * with no signature.
- */
 const CALLERS: readonly Caller[] = [
   { name: 'anon', user: USER, scopes: [], tier: 'none', mfa: false, region: 'DE', how: 'none' },
   { name: 'signed', user: USER, scopes: CUSTOMER, tier: 'basic', mfa: false, region: 'DE', how: 'signed' },
@@ -951,7 +892,6 @@ const CALLERS: readonly Caller[] = [
   { name: 'ops', user: OPERATOR, scopes: OPS, tier: 'none', mfa: true, region: 'DE', how: 'signed' },
   { name: 'forged', user: OPERATOR, scopes: OPS, tier: 'none', mfa: true, region: 'DE', how: 'forged' },
 ];
-/** The callers the generic inputs go to. */
 const GENERIC_CALLERS = new Set(['signed', 'ops']);
 
 function headers(caller: Caller): Record<string, string> {
@@ -977,13 +917,11 @@ function headers(caller: Caller): Record<string, string> {
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
 
-/** Ids and times the database made, recorded by their place; the numbering carries over the whole run. */
 function stable(body: string, ids: Map<string, string>): string {
-  // A share link's token is random: each is recorded by its place, wherever it appears (the token, the link's path).
   for (const [, token] of body.matchAll(/"token":"([A-Za-z0-9_-]{20,})"/g))
     if (!ids.has(token!)) ids.set(token!, `<token-${ids.size + 1}>`);
   for (const [token, place] of ids) if (place.startsWith('<token-')) body = body.split(token).join(place);
-  // `ops.runCounts` lists `byOutcome` in the order Postgres groups the rows, which no ORDER BY fixes
+  // External: `ops.runCounts` lists `byOutcome` in the order Postgres groups the rows, which no ORDER BY fixes
   // (runs/postgres-repository.ts `counts`): the order is not part of main's answer, so it is recorded sorted.
   if (body.includes('"byOutcome":')) {
     const parsed = JSON.parse(body) as { result?: { data?: { byOutcome?: Array<{ outcome: string }> } } };
@@ -1019,10 +957,8 @@ interface Golden {
   readonly answers: Record<string, { status: number; body: string }>;
 }
 
-/** Most bytes one recording file holds, so each new file stays under the size one review part reads whole. */
 const PART_BYTES = 370_000;
 
-/** One set-up's answers in run order, cut into files at call boundaries, each at most `PART_BYTES` where a call fits. */
 function parts(setup: string, answers: Golden['answers']): Array<Golden['answers']> {
   const out: Array<Golden['answers']> = [];
   let part: Golden['answers'] = {};

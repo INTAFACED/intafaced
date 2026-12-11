@@ -59,9 +59,6 @@ describe('founder desk scopes', () => {
   });
 
   it('classifies every founder and operator desk scope as interactive-only', () => {
-    // Name rule and the live grant, computed here rather than copied from
-    // INTERACTIVE_ONLY_SCOPES. A new admin:* or *:ops scope, or a new scope
-    // scopesForFounderSession starts handing out, fails until it is classified.
     const fromNames = SCOPES.filter((scope) => scope.startsWith('admin:') || scope.endsWith(':ops'));
     const fromFounderGrant = scopesForFounderSession([...SESSION_SCOPES], {
       founder: true,
@@ -89,12 +86,6 @@ describe('founder desk scopes', () => {
       expect(() => assertDelegatableScopes([scope], [scope])).toThrow(/cannot be granted to an API key/);
     }
 
-    // 2FA on the session is the value-movement subset plus pay:onboard
-    // (#4897 left it on the gate requireScope used before this split).
-    // The founder grant requires MFA in scopesForFounderSession. Folding the
-    // desk scopes into SESSION_MFA_SCOPES would also refuse them on a key
-    // token that already fails the interactive-only check, and would change
-    // requireScope for every other holder.
     for (const scope of SESSION_MFA_SCOPES) {
       expect(INTERACTIVE_ONLY_SCOPES, scope).toContain(scope);
     }

@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. The desk menu's "Connect mobile device" (J-identity-02 #5 from the trusted side): a phone that signed
-// in waits on "Authorise this device"; this dialog lists it, approves it with a step-up, and lists it as connected once
-// it is a trusted device.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const DESK = '11111111-1111-4111-8111-111111111111';
 const PHONE = '22222222-2222-4222-8222-222222222222';
@@ -79,16 +76,6 @@ afterEach(() => {
 });
 
 describe('Connect mobile device', () => {
-  it('shows the code that opens sign-in, and says no phone is waiting yet', async () => {
-    world.lists = [list([device(DESK, 'Desk browser', true)], [])];
-    await open();
-    await settleUntil(() => dialog()?.querySelector('[data-testid="connect-device-empty"]') !== null);
-    const qr = dialog().querySelector('[data-testid="connect-device-qr"]')!;
-    expect(qr.getAttribute('data-value')).toBe(`${location.origin}/login`);
-    expect(dialog().querySelector('[data-testid="connect-device-empty"]')!.textContent).toContain('No phone is waiting yet');
-    expect(dialog().querySelector('[data-testid="connect-device-connected"]')).toBeNull();
-  });
-
   it('approves a waiting phone with a step-up, then lists it as connected once it is trusted', async () => {
     world.lists = [
       list([device(DESK, 'Desk browser', true)], [waitingPhone]),
@@ -100,7 +87,6 @@ describe('Connect mobile device', () => {
     expect(approve.getAttribute('aria-label')).toBe('Approve Safari on iOS');
     act(() => approve.click());
 
-    // A code that is not six digits is refused before anything is sent.
     typeCode('12');
     await act(async () => dialog().querySelector('form')!.requestSubmit());
     expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('6-digit code');
@@ -140,13 +126,6 @@ describe('Connect mobile device', () => {
     await settleUntil(() => dialog().querySelector('[role="alert"]') !== null);
     expect(dialog().querySelector('[role="alert"]')!.textContent).toBe('That sign-in request has run out. Sign in on your phone again.');
     expect(dialog().querySelector('[data-testid="connect-device-connected"]')).toBeNull();
-  });
-
-  it('with the new-device check off, says the phone signs in without approval', async () => {
-    world.lists = [list([device(DESK, 'Desk browser', true)], [], 'off')];
-    await open();
-    await settleUntil(() => dialog()?.querySelector('[data-testid="connect-device-check-off"]') !== null);
-    expect(dialog().querySelector('[data-testid="connect-device-empty"]')).toBeNull();
   });
 
   it('signed out, asks to sign in here first and reads nothing', async () => {

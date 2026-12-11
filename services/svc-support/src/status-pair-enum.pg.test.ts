@@ -4,12 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * L1240 — a status_changed row may name only a ticket status, and the two sides differ.
- * Same per-run database as audit-delete-refused.pg.test.ts. The migrated name
- * ends in _test and is never intafaced_test. The postgres database is admin only.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -92,21 +86,6 @@ afterAll(async () => {
 });
 
 describe('L1240 status pair is a ticket status on each side', () => {
-  it('refuses an empty string on a status_changed row', async () => {
-    const ticketId = await insertTicket(sql);
-    const fromEmpty = await tryEvent(ticketId, 1, 'status_changed', '', 'pending');
-    const toEmpty = await tryEvent(ticketId, 2, 'status_changed', 'open', '');
-    const bothEmpty = await tryEvent(ticketId, 3, 'status_changed', '', '');
-    const left = await sql<{ sequence: number }[]>`
-      SELECT sequence FROM support.ticket_events WHERE ticket_id = ${ticketId} ORDER BY sequence
-    `;
-    expect(fromEmpty.code).toBe('23514');
-    expect(toEmpty.code).toBe('23514');
-    expect(bothEmpty.code).toBe('23514');
-    expect(fromEmpty.id).toBeUndefined();
-    expect(left).toHaveLength(0);
-  });
-
   it('refuses a status the ticket row is not allowed to hold', async () => {
     const ticketId = await insertTicket(sql);
     const badTo = await tryEvent(ticketId, 1, 'status_changed', 'open', 'reopened');

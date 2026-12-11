@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The person area's room labels, in English and as written in each other language: every title and description of a row
- * in `personRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const personCopy = areaCopy({
   en: {
     'Authorise an app': 'Authorise an app',
@@ -128,9 +124,9 @@ export const personCopy = areaCopy({
   },
 });
 
-/** The person area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const personRooms = areaRooms('person', personCopy, [
   { path: '/uc', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
+  { path: '/account', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
   {
     path: '/oauth/authorize',
     title: 'Authorise an app',
@@ -139,7 +135,6 @@ export const personRooms = areaRooms('person', personCopy, [
     hidden: true,
   },
   { path: '/uc/account', title: 'Account', description: 'Your profile and account ID', area: 'person', screen: 'account' },
-  // The account overview (intafaced issue 14390, the redesign's S23): the trading account's value, holdings and programmes.
   {
     path: '/account/investing',
     title: 'Account overview',

@@ -1,7 +1,3 @@
-/**
- * A list as a CSV file, and a CSV file read back into a list. Import adds only symbols the listing offers: each row is judged on
- * its own, so one unknown symbol refuses that row and nothing else. Every number stays the decimal string the feed sent.
- */
 import { MARKET_SYMBOL_PATTERN } from '@intafaced/contracts/market-symbol';
 import type { WatchlistValue } from '@intafaced/contracts/watchlists-preferences';
 import type { MarketRow, TickerRow } from '../../data';
@@ -9,11 +5,8 @@ import { listedSymbol } from './model';
 
 const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h', 'low_24h', 'volume_24h'] as const;
 
-/** Largest import file read, in bytes. A bigger file is refused before it is read. */
 export const IMPORT_MAX_BYTES = 256 * 1024;
-/** Most data rows read from one import. A file with more is refused whole, so nothing is half added. */
 export const IMPORT_MAX_ROWS = 1000;
-/** Longest refused value echoed back to the person. */
 const REFUSED_VALUE_MAX = 64;
 
 function cell(value: string | null | undefined): string {
@@ -21,12 +14,10 @@ function cell(value: string | null | undefined): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** A typed text cell that a spreadsheet would read as a formula gets a leading apostrophe. */
 function textCell(value: string): string {
   return cell(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
 }
 
-/** The list in section order: one row per symbol. A quote with no value is an empty cell, not a zero. */
 export function exportListCsv(list: WatchlistValue, tickers: Readonly<Record<string, TickerRow>> | undefined): string {
   const lines = [EXPORT_HEADER.join(',')];
   for (const section of list.sections)
@@ -47,7 +38,6 @@ export function exportListCsv(list: WatchlistValue, tickers: Readonly<Record<str
   return `${lines.join('\n')}\n`;
 }
 
-/** The file name a list downloads as: its name, lower case, dashes for anything that is not a letter or digit. */
 export function exportFileName(name: string): string {
   const stem = name
     .trim()
@@ -57,7 +47,6 @@ export function exportFileName(name: string): string {
   return `watchlist-${stem || 'list'}.csv`;
 }
 
-/** One field of a CSV line, with quotes read the way RFC 4180 writes them. */
 export function splitCsvLine(line: string): string[] {
   const out: string[] = [];
   let field = '';
@@ -80,21 +69,14 @@ export function splitCsvLine(line: string): string[] {
   return out;
 }
 
-export type ImportRefusal = { line: number; value: string; reason: 'unknown symbol' | 'not a symbol' };
+type ImportRefusal = { line: number; value: string; reason: 'unknown symbol' | 'not a symbol' };
 export interface ImportResult {
-  /** Listing symbols to add, in file order, each once. */
   accepted: string[];
-  /** Rows that named a symbol already on the list (or repeated in the file). Not an error. */
   already: number;
   refused: ImportRefusal[];
-  /** The file has more data rows than IMPORT_MAX_ROWS; nothing was read from it. */
   tooMany: boolean;
 }
 
-/**
- * Reads a CSV of symbols. The first column is the symbol (a header row naming `symbol` is skipped). A row whose symbol the
- * listing does not offer is refused for that row; the other rows still count.
- */
 export function readImportCsv(text: string, markets: readonly MarketRow[], onList: ReadonlySet<string>): ImportResult {
   const accepted: string[] = [];
   const seen = new Set<string>();
@@ -128,7 +110,6 @@ export function readImportCsv(text: string, markets: readonly MarketRow[], onLis
   return { accepted, already, refused, tooMany: false };
 }
 
-/** The one line a person reads: "2 added, 1 refused: unknown symbol". Blank counts are left out. */
 export function importSummary(result: ImportResult): string {
   const parts = [`${result.accepted.length} added`];
   const unknown = result.refused.filter((row) => row.reason === 'unknown symbol').length;

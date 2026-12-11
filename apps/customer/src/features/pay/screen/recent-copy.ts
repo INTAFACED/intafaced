@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The left side of Pay: recent payments and recent recipients. Plain money words; no internal terms.
 const en = {
   paymentsTitle: 'Recent payments',
   paymentsLabel: 'Your recent payments',

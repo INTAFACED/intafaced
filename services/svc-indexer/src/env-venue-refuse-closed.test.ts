@@ -1,22 +1,3 @@
-/**
- * Unit card — INDEXER_VENUE_ADDRESS unset/blank must not invent fixture CLOB
- *
- * 1. Promise: blank/unset INDEXER_VENUE_ADDRESS refuses boot (typed error).
- *    An operator-set address (including the Anvil fixture 0x0116…) is that
- *    venue, not an invented default. This mill does not invent a CLOB.
- * 2. Break: optional transform to DEV_VENUE_ADDRESS when APP_ENV≠prod stamps
- *    the disposable fixture when the operator never named a venue — fixture
- *    CLOB dressed as live. Prod empty → 0x0 is the same lie with a different
- *    costume.
- * 3. Done bar: production env.ts loadEnv (not a forked slice) refuses unset
- *    and blank; source has no DEV_VENUE_ADDRESS / ZERO_VENUE_ADDRESS fallback;
- *    compose passes INDEXER_VENUE_ADDRESS with empty default.
- * 4. Class M
- * 5. Paths: env.ts via loadEnv at import (same as boot); docker-compose.apps.yml
- *    svc-indexer block
- * 6. RED: default fixture/zero returns, unset/blank parse as 0x0116… or 0x0,
- *    or compose interpolates a venue address
- */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +48,6 @@ afterEach(() => {
 
 describe('svc-indexer INDEXER_VENUE_ADDRESS refuse-closed', () => {
   it('env.ts has no fixture CLOB or zero-address fallback', async () => {
-    // Unset and blank both refuse with the typed words: no default stands in for the operator's value.
     await expect(loadWith({ INDEXER_VENUE_ADDRESS: undefined })).rejects.toThrow(
       'INDEXER_VENUE_ADDRESS is unset — will not publish fixture CLOB 0x0116686E2291dbd5e317F47faDBFb43B599786Ef as venue',
     );

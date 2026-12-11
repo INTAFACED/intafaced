@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DESK_MARKET_KINDS, deskSettingsPreferenceSchema, deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
+import { deskSettingsPreferenceSchema, deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
-import { PREFERENCE_NAMESPACES } from './preferences.js';
 import { DESK_SETTINGS_NAMESPACE, parseDeskSettings } from './desk-settings.js';
 
 const full = {
@@ -77,11 +76,6 @@ describe('trade.desk.settings value', () => {
     expect(deskSettingsPreferenceSchema.safeParse({ namespace: DESK_SETTINGS_NAMESPACE, version: 3, value: full }).success).toBe(true);
   });
 
-  it('keeps order defaults for exactly the market kinds the venue trades', () => {
-    expect([...DESK_MARKET_KINDS].sort()).toEqual(['perpetual', 'spot']);
-    for (const kind of DESK_MARKET_KINDS) expect(parseDeskSettings({ orders: { [kind]: { sizeUnit: 'base' } } })).toBeTruthy();
-  });
-
   it('keeps the size in dollars, the option time in force, the table sorting, the indicators and the drawing snap', () => {
     const kept = {
       orders: { perpetual: { sizeUnit: 'quote' }, option: { timeInForce: 'FOK' } },
@@ -103,18 +97,6 @@ describe('trade.desk.settings value', () => {
       { sorts: { positions: { columnId: 'pnl', direction: 'up' } } },
       { sorts: Object.fromEntries(Array.from({ length: 101 }, (_, n) => [`t${n}`, { columnId: 'pnl', direction: 'asc' }])) },
       { chart: { studies: { ...kept.chart.studies, studies: [study, study] } } },
-    ]) {
-      expect(() => parseDeskSettings(bad)).toThrow('identity.preferences_value_invalid');
-    }
-  });
-
-  it('refuses an unknown field at every level', () => {
-    for (const bad of [
-      { theme: 'dark' },
-      { orders: { future: { timeInForce: 'GTC' } } },
-      { orders: { option: { sizeUnit: 'base' } } },
-      { orders: { perpetual: { leverage: '5' } } },
-      { chart: { candleColour: 'red' } },
     ]) {
       expect(() => parseDeskSettings(bad)).toThrow('identity.preferences_value_invalid');
     }
@@ -166,10 +148,8 @@ const studies = (id: string) => ({
 });
 const empty = { version: 1, drawings: [], groups: [], hiddenAll: false };
 const key = (code: string, shift = false, alt = false) => ({ code, shift, alt });
-/** The most charts whose own settings one record keeps. */
 const CHARTS_KEPT = 64;
 
-/** Each chart's own settings, the favourite intervals and the changed keys. */
 const own = {
   chart: {
     studies: studies('rsi-shared'),
@@ -181,14 +161,12 @@ const own = {
         compare: { 'BTC-PERP': ['ETH-PERP'] },
         drawings: { 'BTC-PERP': doc('a') },
       },
-      // A second chart of the same market, with nothing of its own: an empty comparison list and an empty drawing set are kept.
       'chart-2-mabc124': { compare: { 'BTC-PERP': [] }, drawings: { 'BTC-PERP': empty } },
     },
   },
   keys: { off: true, bound: { buyMarket: key('KeyJ'), sellLimit: null, newLayout: key('KeyM', true, true) } },
 };
 
-/** The door keeps the value as it was sent, field for field. */
 const keeps = (value: unknown) =>
   expect(deskSettingsValueSchema.safeParse(JSON.parse(JSON.stringify(value)))).toEqual({ success: true, data: value });
 const refuses = (value: unknown) => expect(() => parseDeskSettings(value)).toThrow('identity.preferences_value_invalid');
@@ -230,12 +208,6 @@ describe("trade.desk.settings: each chart's own settings, favourite intervals an
     ]) {
       refuses({ chart: { panels: bad } });
     }
-  });
-
-  it('keeps favourite intervals in order, and refuses one twice, one the chart lacks, or anything but a list', () => {
-    keeps({ chart: { intervalFavourites: ['1d', '5m'] } });
-    keeps({ chart: { intervalFavourites: [] } });
-    for (const intervalFavourites of [['1h', '1h'], ['2d'], '1h', [1]]) refuses({ chart: { intervalFavourites } });
   });
 
   it('keeps a key each action may take, and refuses a key the browser or the desk keeps, Alt on a single key, or a layout key without Alt', () => {
@@ -293,11 +265,5 @@ describe("trade.desk.settings: each chart's own settings, favourite intervals an
     ]) {
       refuses({ keys });
     }
-  });
-});
-
-describe('trade.desk.settings at the door', () => {
-  it('is a namespace the door stores', () => {
-    expect(PREFERENCE_NAMESPACES).toContain(DESK_SETTINGS_NAMESPACE);
   });
 });

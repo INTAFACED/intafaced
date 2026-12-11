@@ -13,7 +13,6 @@ import {
   type AuthorityEvidence,
   type MarketAction,
   type MarketAdmissionDossier,
-  type MarketAdmissionDecision,
   type MarketLifecycleState,
   type MarketStateSnapshot,
   type MarketTransitionRecord,
@@ -24,21 +23,9 @@ import { isScheduleKey, isScheduleOpen, TRADING_SCHEDULES } from '@intafaced/con
 import type { Market } from './spot/types.js';
 import type { MatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
 
-/** Technical publication clock policy; owner/legal evidence remains external. */
-export const MARKET_LIFECYCLE_CLOCK_SKEW_MS = 5 * 60_000;
+const MARKET_LIFECYCLE_CLOCK_SKEW_MS = 5 * 60_000;
 
-/**
- * PX-S01 authority boundary for svc-trade.
- *
- * This module deliberately owns no market rows, balances, or matching book.
- * It only turns the market row plus published authority/readiness evidence into
- * one immutable snapshot. A missing input is a named refusal, never a default
- * OPEN. The port is optional at the service boundary while the upstream
- * authority publisher is being deployed; callers that install it get the
- * refuse-closed gate on both projection and order admission.
- */
-
-export const MARKET_LIFECYCLE_REASON = {
+const MARKET_LIFECYCLE_REASON = {
   AUTHORITY_UNAVAILABLE: 'trade.lifecycle_authority_unavailable',
   DOSSIER_REQUIRED: 'trade.lifecycle_dossier_required',
   DOSSIER_INVALID: 'trade.lifecycle_dossier_invalid',
@@ -55,11 +42,8 @@ export const MARKET_LIFECYCLE_REASON = {
 export type MarketLifecycleReason = (typeof MARKET_LIFECYCLE_REASON)[keyof typeof MARKET_LIFECYCLE_REASON];
 
 export interface MarketLifecycleReadiness {
-  /** The same schedule authority used by risk.assertMarketOpen. */
   readonly schedule: AdmissionReadiness;
-  /** Risk/limits readiness; a socket keeps the market closed to new risk. */
   readonly risk: AdmissionReadiness;
-  /** Matching transport/writer readiness; a socket keeps PLACE closed. */
   readonly matching: AdmissionReadiness;
 }
 
@@ -67,7 +51,6 @@ export interface MarketLifecycleEvidence {
   readonly dossier?: MarketAdmissionDossier | null;
   readonly authority?: AuthorityEvidence | null;
   readonly readiness?: Partial<MarketLifecycleReadiness> | null;
-  /** An unresolved transition never becomes OPEN by accident. */
   readonly transition?: MarketTransitionRecord | null;
 }
 
@@ -102,15 +85,10 @@ export function lifecycleTransitionId(marketId: string, expectedState: string, r
   return stableId('trade.lifecycle.transition', `${marketId}|${expectedState}|${requestedState}|${idempotencyKey}`);
 }
 
-export function lifecycleReconciliationKey(marketId: string, transitionId: string): string {
+function lifecycleReconciliationKey(marketId: string, transitionId: string): string {
   return stableId('trade.lifecycle.reconcile', `${marketId}|${transitionId}`);
 }
 
-/**
- * The only externally publishable lifecycle input.  The wrapper is important:
- * authority and dossier schemas describe their contents, while this schema
- * binds them to the market, versions, causality, and an operator retry key.
- */
 export const marketLifecyclePublicationSchema = z
   .object({
     marketId: z.string().trim().min(1),
@@ -192,20 +170,6 @@ export class MarketLifecyclePublicationChainError extends Error {
   }
 }
 
-/**
- * LOCAL-TEST STAND-INS (Nitro-approved 2026-10-13, local only).
- *
- * The local test stack publishes lifecycle records carrying a `local-test:`
- * marker in any field (or in `authorityScope`'s action segment after
- * `market:<marketId>:`). Such a record is a stand-in for a real authority
- * decision. It may exist only when `APP_ENV` is exactly `dev` or `test`; an
- * unset or empty `APP_ENV` counts as NOT dev (the raw value is read, never
- * the schema's `dev` default).
- *
- *   publish  outside dev/test -> 409 `trade.lifecycle_local_test_fixture_refused`, nothing written
- *   read     outside dev/test -> treated as no authority (AUTHORITY_UNAVAILABLE, orders refused)
- *   boot     outside dev/test -> `assertNoLocalTestLifecycleRows` throws if a marked row exists
- */
 export class MarketLifecycleLocalTestFixtureError extends Error {
   readonly code = 'trade.lifecycle_local_test_fixture_refused';
   constructor(readonly fields: readonly string[]) {
@@ -234,7 +198,6 @@ function collectLocalTestMarkerFields(value: unknown, path: string, out: string[
   }
 }
 
-/** The publication fields that carry a `local-test:` marker. Empty means the record is not a stand-in. */
 export function lifecycleLocalTestMarkerFields(publication: MarketLifecyclePublication): string[] {
   const fields: string[] = [];
   collectLocalTestMarkerFields(publication, '', fields);
@@ -252,18 +215,10 @@ export function lifecycleLocalTestMarkerFields(publication: MarketLifecyclePubli
 
 type LifecycleEnv = Record<string, string | undefined>;
 
-/** True when this publication must be refused under `env` (marked AND not explicit dev/test). */
 function isRefusedLocalTestPublication(publication: MarketLifecyclePublication, env: LifecycleEnv): boolean {
   return !isExplicitDevOrTest(env.APP_ENV) && lifecycleLocalTestMarkerFields(publication).length > 0;
 }
 
-/**
- * Boot guard for svc-trade. Outside explicit dev/test, throws if any stored
- * lifecycle publication carries a `local-test:` marker, so a database restored
- * from a local run cannot quietly authorise orders. Mirrors the schema-missing
- * check in index.ts: a top-level throw before `app.listen`, so the process
- * crashes and never becomes ready.
- */
 export async function assertNoLocalTestLifecycleRows(sql: Sql, env: LifecycleEnv = process.env): Promise<void> {
   if (isExplicitDevOrTest(env.APP_ENV)) return;
   const markerRegex = `^[[:space:]]*${LOCAL_TEST_MARKER_PREFIX}`;
@@ -351,16 +306,12 @@ function listingLifecycleState(market: Market): MarketLifecycleState | null {
 }
 
 function allowedActions(state: MarketLifecycleState, safeRecovery = false): MarketAction[] {
-  // Pending listings are PRELAUNCH. Cancel is eligible so a launch hold cannot
-  // trap a resting order. Place is not. Checked before safe recovery so a
-  // partial transition cannot add reduce or close, which this state refuses.
   if (state === 'PRELAUNCH') return ['CANCEL'];
   if (safeRecovery || state === 'HALTED' || state === 'REDUCE_ONLY' || state === 'EXPIRING' || state === 'DELISTING') {
     return ['CANCEL', 'REDUCE', 'CLOSE'];
   }
   if (state === 'CANCEL_ONLY') return ['CANCEL'];
   if (state === 'POST_ONLY') return ['PLACE_POST_ONLY', 'AMEND', 'CANCEL', 'REDUCE', 'CLOSE', 'QUOTE'];
-  // Limit orders only: placement stays open, and the door refuses a market order (`trade.mode_limit_only`).
   if (state === 'LIMIT_ONLY') return ['PLACE', 'PLACE_POST_ONLY', 'AMEND', 'CANCEL', 'REDUCE', 'CLOSE', 'TRIGGER', 'QUOTE'];
   if (state === 'OPEN') return ['PLACE', 'PLACE_POST_ONLY', 'AMEND', 'CANCEL', 'REDUCE', 'CLOSE', 'TRIGGER', 'QUOTE', 'RFQ'];
   return [];
@@ -393,7 +344,6 @@ function refusalState(
   });
 }
 
-/** Pure mapping of existing schedule/status/risk facts into PX-S01. */
 export function deriveMarketLifecycleSnapshot(market: Market, options: MarketLifecycleSnapshotOptions = {}): MarketStateSnapshot {
   const now = clockNow(options.now);
   const effectiveAt = options.effectiveAt ?? now;
@@ -466,8 +416,6 @@ export function deriveMarketLifecycleSnapshot(market: Market, options: MarketLif
   }
 
   const readiness = evidence.readiness ?? {};
-  // Schedule is canonical service fact, never externally asserted readiness.
-  // A publisher cannot turn an unknown key or closed session into READY.
   const schedule = scheduleReadiness(market, now);
   const risk =
     readiness.risk ??
@@ -497,15 +445,8 @@ export function deriveMarketLifecycleSnapshot(market: Market, options: MarketLif
     return refusalState(market, MARKET_LIFECYCLE_REASON.READINESS_SOCKET, now, lastGoodState, sockets, transitionId);
   }
 
-  // Listing status only names halt, delist, and prelaunch. An applied (or
-  // refused) transition's resolvedState is the stored name — post-only,
-  // cancel-only, and the rest. Collapsing every active listing to OPEN is
-  // what dropped that name on the public row. A listing halt still wins over
-  // a stored OPEN so a halted book is not published as open.
   const listing = listingLifecycleState(market);
   const stored = applied?.resolvedState ?? null;
-  // A halted, delisted or pending listing wins over any stored mode: a restricted mode (limit-only, cancel-only ...) set
-  // by operators never re-opens a book the listing has shut.
   const useStored = stored !== null && stored !== 'OPEN' && listing === null;
   const state: MarketLifecycleState = useStored ? stored : (listing ?? stored ?? 'OPEN');
   const reasonCategory = useStored && applied ? applied.reasonCategory : state === 'OPEN' ? 'NORMAL' : 'OPERATOR';
@@ -566,15 +507,10 @@ export class MarketLifecycleAuthority implements MarketLifecyclePort {
   }
 }
 
-/**
- * A paper option order is recorded by svc-trade alone: it never reaches the matching engine or the ledger
- * (`placePaperOrderIsolated`). So it needs no book there, and it stops only when every plane is off, as placement does.
- */
 export function isPaperOption(market: Pick<Market, 'kind' | 'paper'>): boolean {
   return market.kind === 'options' && market.paper;
 }
 
-/** SQL-backed authority used by every projection and fresh-order gate. */
 export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   constructor(
     private readonly sql: Sql,
@@ -711,8 +647,6 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
     if (!row) return null;
     const parsed = marketLifecyclePublicationSchema.safeParse(row.publication);
     if (!parsed.success) return null;
-    // A local-test stand-in outside explicit dev/test is no authority at all:
-    // the caller derives AUTHORITY_UNAVAILABLE and the order is refused.
     if (isRefusedLocalTestPublication(parsed.data, this.options.env ?? process.env)) return null;
     if (parsed.data.authority.decision === 'AUTHORIZED' && now > Date.parse(parsed.data.expiresAt)) {
       const stale = authorityEvidenceSchema.parse({
@@ -726,37 +660,6 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   }
 }
 
-/** Immutable local evidence log for transition/correction reconciliation. */
-export class AppendOnlyMarketLifecycleLog {
-  private readonly records: MarketTransitionRecord[] = [];
-  private readonly corrections: CorrectionLink[] = [];
-
-  append(record: MarketTransitionRecord): MarketTransitionRecord {
-    const parsed = marketTransitionRecordSchema.parse(record);
-    const existing = this.records.find((item) => item.transitionId === parsed.transitionId);
-    if (existing) return existing;
-    this.records.push(parsed);
-    return parsed;
-  }
-
-  list(marketId?: string): readonly MarketTransitionRecord[] {
-    return this.records.filter((record) => marketId === undefined || record.marketId === marketId);
-  }
-
-  appendCorrection(correction: CorrectionLink): CorrectionLink {
-    const parsed = correctionLinkSchema.parse(correction);
-    const existing = this.corrections.find((item) => item.correctionId === parsed.correctionId);
-    if (existing) return existing;
-    this.corrections.push(parsed);
-    return parsed;
-  }
-
-  listCorrections(): readonly CorrectionLink[] {
-    return this.corrections;
-  }
-}
-
-/** Durable append-only adapter used by the service process when SQL is available. */
 export class SqlMarketLifecycleEvidenceStore {
   constructor(
     private readonly sql: Queryable,
@@ -777,25 +680,17 @@ export class SqlMarketLifecycleEvidenceStore {
 
   async publish(publication: MarketLifecyclePublication): Promise<MarketLifecyclePublication> {
     const parsed = marketLifecyclePublicationSchema.parse(publication);
-    // Before any SQL: a refused stand-in must leave nothing behind.
     if (isRefusedLocalTestPublication(parsed, this.options.env ?? process.env)) {
       throw new MarketLifecycleLocalTestFixtureError(lifecycleLocalTestMarkerFields(parsed));
     }
     assertPublicationNotFuture(parsed);
     const evidenceId = lifecyclePublicationId(parsed.marketId, parsed.idempotencyKey);
-    // `::text::jsonb`, not `::jsonb`: postgres.js serialises a string bound to a jsonb parameter as a JSON
-    // string, so the row would store the text of the object instead of the object. Read-back then failed
-    // the schema and every publish answered `trade.lifecycle_publication_conflict`. The fakes in the tests
-    // never saw it; the real driver does.
     const payload = JSON.stringify(parsed);
     const existing = await this.readStored(evidenceId, parsed);
     if (existing) return existing;
     try {
       return await this.insertNew(evidenceId, parsed, payload);
     } catch (error) {
-      // The same publication sent twice at once: the twin that lost the race sees the winner as the chain's head, or
-      // hits one of the table's other unique keys (mapped to a chain error below), before it sees the row. The row
-      // that won is its answer; a different publication finds no row under its id and keeps the refusal.
       if (error instanceof MarketLifecyclePublicationChainError) {
         const won = await this.readStored(evidenceId, parsed);
         if (won) return won;
@@ -804,7 +699,6 @@ export class SqlMarketLifecycleEvidenceStore {
     }
   }
 
-  /** The stored publication under this id when it is exactly this one, null when none; a different one conflicts. */
   private async readStored(evidenceId: string, parsed: MarketLifecyclePublication): Promise<MarketLifecyclePublication | null> {
     const [existing] = await this.sql<Array<{ publication: unknown }>>`
       SELECT publication FROM trade.market_lifecycle_evidence WHERE evidence_id = ${evidenceId} LIMIT 1
@@ -848,8 +742,6 @@ export class SqlMarketLifecycleEvidenceStore {
         ON CONFLICT (evidence_id) DO NOTHING
       `;
     } catch (error) {
-      // The partial unique chain indexes make this atomic across replicas. A
-      // concurrent child is a deterministic fork refusal, never an overwrite.
       if ((error as { code?: string }).code === '23505') {
         throw new MarketLifecyclePublicationChainError('publication predecessor was concurrently claimed');
       }
@@ -889,20 +781,4 @@ export class SqlMarketLifecycleEvidenceStore {
     `;
     return parsed;
   }
-}
-
-export function marketAdmissionDecisionFor(
-  snapshot: MarketStateSnapshot,
-  action: MarketAction,
-  checkedAt = snapshot.observedAt,
-): MarketAdmissionDecision {
-  const decision = decideMarketAction(snapshot, action, checkedAt);
-  return decision.decision === 'ELIGIBLE'
-    ? { decision: 'ELIGIBLE', dossierId: snapshot.transitionId, checkedAt, blockingSockets: [] }
-    : {
-        decision: 'REFUSED',
-        dossierId: snapshot.transitionId,
-        checkedAt,
-        blockingSockets: [decision.reasonCode ?? 'trade.lifecycle.refused'],
-      };
 }

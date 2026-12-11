@@ -1,4 +1,3 @@
-// Run: node --test tooling/scripts/rust-test-roots.test.mjs (also by the tooling-tests gate).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

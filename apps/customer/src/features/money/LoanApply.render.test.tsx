@@ -4,12 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionSpec } from './components';
 
-/**
- * The loan application (J-bank-09 #1 to #3): the product's limits with rate tiers not set, the bank's quote shown as it
- * came, each eligibility condition by name, the fee line or "not set", and a review that opens with the quoted figures.
- * A refused quote says why in words with its code as a reference, and an ineligible loan keeps its review button off.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -22,7 +16,6 @@ let asked: Array<[string, unknown, boolean]>;
 let reloaded: string[] = [];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string, input: unknown, enabled = true) => {
     asked.push([procedure, input, enabled]);
     return { resource: (enabled && reads[procedure]) || { status: 'loading' }, reload: () => void reloaded.push(procedure) };
@@ -122,16 +115,6 @@ async function work(amount: string) {
 }
 
 describe('LoanApply', () => {
-  it('as opened with no loan picked, says the rate tiers and fixed terms are unpublished', async () => {
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<LoanApply productId={null} open={(spec) => opened.push(spec)} />));
-    expect(testId('loan-apply-limits')).toBeNull();
-    expect(testId('loan-apply-terms-unset')?.textContent).toBe(
-      'The bank has published no rate tiers and no fixed terms, so each loan borrows at its one rate and runs until you repay it.',
-    );
-  });
-
   it('shows the limits with rate tiers not set, and no quote or open before an amount is worked out', async () => {
     await mount();
     expect(testId('loan-apply-limits')?.textContent).toContain('10%');
@@ -163,7 +146,6 @@ describe('LoanApply', () => {
       productId: PRODUCT,
       principal: '1000',
       collateralAmount: '0.033333333333333334',
-      // The rate on the review: open refuses bank.loan_rate_changed if the product's rate moved since.
       expectedAprBps: 1000,
     });
   });

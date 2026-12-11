@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Deposit to the venue from the person's own wallet (J-wallet-24). English source; other languages fall back to English.
-// The venue's chain is named by the venue's own name for it ({network}); every term is the venue's, word for word, or
-// "not published". No figure is made up: one the chain does not answer is "not known".
 const en = {
   title: 'Deposit to the venue',
   testVenue: 'TEST venue and TEST chain: TEST figures, no real money.',
@@ -59,5 +56,4 @@ const en = {
     'Your earlier transfer got no answer, and it may already be on the chain. Nothing more was sent. Check your wallet’s balance and the venue’s deposits; press Deposit again only to send another.',
   nonceUnread: 'Your wallet could not be read from the chain, so nothing was signed.',
 } as const;
-export type VenueDepositCopyKey = keyof typeof en;
 export const venueDepositCopy = defineCopy('protocol.venueDeposit', en);

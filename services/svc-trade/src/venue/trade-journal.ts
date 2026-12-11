@@ -1,10 +1,3 @@
-/**
- * THE PERPS TRADE JOURNAL (J-portfolio-18; record `@intafaced/contracts/trade-journal-procedures`, whose comment defines
- * every figure). Every closed perpetual trade on the person's own venue account, worked from the venue's own fills,
- * funding, order history and 1-minute candles, and kept in the journal's own record (trade-journal-store.ts). Nothing is
- * prepared or sent to the venue, and the ledger posts nothing. A venue that is down or refuses is a refusal, never an
- * empty journal.
- */
 import {
   abs,
   add,
@@ -56,7 +49,6 @@ export class TradeJournalError extends Error {
   }
 }
 
-/** One fill, or the part of a flipping fill, that belongs to one trade. */
 export interface TripPart {
   readonly fillId: string;
   readonly venueClientOrderId: string | null;
@@ -65,90 +57,92 @@ export interface TripPart {
   readonly amount: Amount;
   readonly venueFee: Amount;
   readonly builderFee: Amount;
-  /** The venue's realised result on this part: a closing part carries its fill's; an opening part none (`null`). */
   readonly realisedPnl: Amount | null;
   readonly feeAsset: string;
   readonly filledAt: Date;
-  /** True when it opened or added to the position; false when it reduced or closed it. */
   readonly opening: boolean;
-  /** Part of a fill that flipped the position. */
   readonly split: boolean;
 }
 
-/** One trade from flat to flat on one market. */
 export interface RoundTrip {
   readonly symbol: string;
   readonly side: 'long' | 'short';
   readonly parts: readonly TripPart[];
-  /** The first opening fill's venue id. */
   readonly tradeId: string;
   readonly openedAt: Date;
   readonly closedAt: Date;
   readonly feeAsset: string;
-  /** The largest size held while open. */
   readonly largest: Amount;
 }
 
 const signed = (side: 'buy' | 'sell', amount: Amount): Amount => (side === 'buy' ? amount : neg(amount));
 const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
 
-/**
- * `fills` oldest first, in the order the venue executed them. Fills in one millisecond on one market (one order's
- * pieces) carry no order of their own: the venue's trade ids are not in execution order. Where each names the position
- * before it, they are chained by it: each starts where the one before left the position. Where they can't be chained (a
- * position missing, or two the same), they stay in the order given.
- */
-function executionOrder(fills: readonly UserVenueFill[]): UserVenueFill[] {
-  const tied = new Map<string, UserVenueFill[]>();
+function executionOrder(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): UserVenueFill[] {
+  const tied = new Map<string, { symbol: string; fills: UserVenueFill[] }>();
   for (const f of [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime())) {
     const key = `${f.filledAt.getTime()}|${f.symbol}`;
     const group = tied.get(key);
-    if (group) group.push(f);
-    else tied.set(key, [f]);
+    if (group) group.fills.push(f);
+    else tied.set(key, { symbol: f.symbol, fills: [f] });
   }
-  return [...tied.values()].flatMap(chained);
+  const groups = [...tied.values()];
+  const nextOf = new Map<(typeof groups)[number], (typeof groups)[number]>();
+  const lastOn = new Map<string, (typeof groups)[number]>();
+  for (const group of groups) {
+    const before = lastOn.get(group.symbol);
+    if (before) nextOf.set(before, group);
+    lastOn.set(group.symbol, group);
+  }
+  const held = new Map<string, Amount>();
+  return groups.flatMap((group) => {
+    const { symbol } = group;
+    const from = held.get(symbol) ?? startPosition.get(symbol) ?? ZERO;
+    const into = (nextOf.get(group)?.fills ?? []).flatMap((f) => (f.positionBefore === undefined ? [] : [f.positionBefore]));
+    const ordered = chained(group.fills, from, into);
+    let position = from;
+    for (const f of ordered) position = add(f.positionBefore ?? position, signed(f.side, f.amount));
+    held.set(symbol, position);
+    return ordered;
+  });
 }
 
-/** One market's fills of one millisecond, each starting where the one before left the position; else as given. */
-function chained(group: readonly UserVenueFill[]): readonly UserVenueFill[] {
+function chained(group: readonly UserVenueFill[], from: Amount, into: readonly Amount[]): readonly UserVenueFill[] {
   const links = group.flatMap((fill) =>
     fill.positionBefore === undefined
       ? []
       : [{ fill, before: fill.positionBefore, after: add(fill.positionBefore, signed(fill.side, fill.amount)) }],
   );
   if (group.length < 2 || links.length !== group.length || new Set(links.map((l) => l.before)).size !== links.length) return group;
-  // The first is the one no other fill in the group leads into.
-  let at = links.find((l) => !links.some((o) => o !== l && compare(o.after, l.before) === 0));
-  const out: UserVenueFill[] = [];
+  const runs: (typeof links)[] = [];
   const left = new Set(links);
-  while (at) {
-    out.push(at.fill);
-    left.delete(at);
-    const from = at.after;
-    at = [...left].find((l) => compare(l.before, from) === 0);
+  for (const head of links.filter((l) => !links.some((o) => o !== l && compare(o.after, l.before) === 0))) {
+    const run: typeof links = [];
+    for (let at: (typeof links)[number] | undefined = head; at && left.has(at);) {
+      run.push(at);
+      left.delete(at);
+      const reached: Amount = at.after;
+      at = [...left].find((l) => compare(l.before, reached) === 0);
+    }
+    runs.push(run);
   }
-  return left.size === 0 ? out : group;
+  if (left.size !== 0) return group;
+  const first = runs.find((r) => r[0] !== undefined && compare(r[0].before, from) === 0);
+  const last = runs.find((r) => {
+    const end = r.at(-1);
+    return r !== first && end !== undefined && into.some((p) => compare(p, end.after) === 0);
+  });
+  const middle = runs.filter((r) => r !== first && r !== last);
+  return [first, ...middle, last].flatMap((r) => (r ?? []).map((l) => l.fill));
 }
 
-/**
- * The closed trades in `fills` (one market's or many), oldest first. `startPosition` is each market's signed position
- * before the first fill: a trade already open then, and one still open after the last fill, is not closed here and is
- * left out. A fill that crosses zero closes one trade and opens the next; its amount and fees split by size, and the
- * venue's realised result stays with the closing part.
- *
- * A fill that names the position before it (`positionBefore`, the venue's own) is believed over `startPosition` and
- * over what the fills before it added up to: where they differ (a position read taken at another moment than the fills,
- * or a fill the read left out), the market is set to the venue's position, and a trade then in progress is dropped
- * rather than paired across the gap; it is recorded again from the next time the market is flat .
- */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
-  const ordered = executionOrder(fills);
+  const ordered = executionOrder(fills, startPosition);
   const state = new Map<string, { position: Amount; largest: Amount; parts: TripPart[] | null }>();
   const done: RoundTrip[] = [];
   for (const f of ordered) {
     const start = startPosition.get(f.symbol) ?? ZERO;
     let s = state.get(f.symbol);
-    // A market already open at the start is followed but not recorded until it is flat.
     if (!s) state.set(f.symbol, (s = { position: start, largest: ZERO, parts: isZero(start) ? [] : null }));
     if (f.positionBefore !== undefined && compare(f.positionBefore, s.position) !== 0) {
       s.position = f.positionBefore;
@@ -216,13 +210,11 @@ export function roundTrips(fills: readonly UserVenueFill[], startPosition: Reado
   return done;
 }
 
-/** The size-weighted average price of `parts`. */
 function averagePrice(parts: readonly TripPart[]): Amount {
   const amount = sum(parts.map((p) => p.amount));
   return div(sum(parts.map((p) => mul(p.price, p.amount))), amount);
 }
 
-/** Round to `places` decimal places, half away from zero. */
 export function roundTo(a: Amount, places: number): Amount {
   const step = SCALE / 10n ** BigInt(places);
   const q = abs(a) / step;
@@ -231,12 +223,6 @@ export function roundTo(a: Amount, places: number): Amount {
   return sign(a) < 0 ? neg(out) : out;
 }
 
-/**
- * The stop and target the trade opened with: the first stop-loss and take-profit trigger orders on its market that close
- * it, attached to its entry order (the order of its first fill), else placed before another order's first fill.
- * `laterStops` are the stop-loss trigger prices placed after that stop and before the close: where the person moved it
- * (J-portfolio-19).
- */
 export function plannedLevels(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
@@ -250,10 +236,6 @@ export function plannedLevels(
   };
 }
 
-/**
- * Where the trade's stop stood: the stop it opened with (`plannedLevels`), then each stop-loss trigger placed or moved to
- * after it and before the close, with the time of each (J-charts-desk-20, the trade's replay; J-portfolio-19).
- */
 function stopTimeline(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
@@ -268,12 +250,6 @@ function stopTimeline(
     .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
 }
 
-/**
- * Where one stop order stood. A venue that moves a trigger in place (`movesTriggersInPlace`) reports the order at its
- * trigger now, so a stop moved through our door stands first where it was placed (the move's `from`), then at each move
- * the venue took before the close. A first move whose `from` is not known (an order our door did not place) starts at
- * that move.
- */
 function stopsOf(r: UserVenueOrderRecord, moves: readonly TriggerMove[], closedAt: number): { price: Amount; placedAt: Date }[] {
   if (!r.order.trigger) return [];
   const id = r.order.venueClientOrderId?.toLowerCase();
@@ -286,21 +262,13 @@ function stopsOf(r: UserVenueOrderRecord, moves: readonly TriggerMove[], closedA
   return [...(from === null ? [] : [{ price: from, placedAt: r.placedAt }]), ...moved.map((m) => ({ price: m.to, placedAt: m.at }))];
 }
 
-/** A resting stop or target moved in place through our door (protections.ts `move`), as the venue took it. */
 interface TriggerMove {
-  /** The order's venue client id, lower case. */
   readonly venueClientOrderId: string;
-  /** Its trigger before this move: where our door placed it for its first move, else the move before; null when not known. */
   readonly from: Amount | null;
   readonly to: Amount;
-  /** When the move was stored by the door. */
   readonly at: Date;
 }
 
-/**
- * The trigger moves of one venue account the venue took, oldest first, from the door's own record of the actions it
- * prepared (`trigger-move:<owner>:` keys): a venue that moves triggers in place keeps no trace of where they stood.
- */
 async function triggerMovesOf(
   store: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>,
   userId: string,
@@ -323,7 +291,6 @@ async function triggerMovesOf(
   return out;
 }
 
-/** The trigger price our door placed the order `id` with, from the stored action that placed it; null when none. */
 function placedTrigger(row: StoredVenueAction | null, id: string): Amount | null {
   if (!row) return null;
   const intent = row.prepared.intent;
@@ -335,7 +302,6 @@ function placedTrigger(row: StoredVenueAction | null, id: string): Amount | null
   return null;
 }
 
-/** The trade's trigger orders of one role on its market that close it, oldest placed first. */
 function levelOrders(trip: RoundTrip, orders: readonly UserVenueOrderRecord[], role: 'stop_loss' | 'take_profit') {
   const closeSide = trip.side === 'long' ? 'sell' : 'buy';
   return orders
@@ -343,11 +309,6 @@ function levelOrders(trip: RoundTrip, orders: readonly UserVenueOrderRecord[], r
     .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
 }
 
-/**
- * The one the trade opened with: attached to its entry order, else placed before the first fill of another order. The
- * venue may fill the entry order in several pieces, at one time or over minutes: none of them ends the search.
- * An entry sent without a client order id is told apart by time alone: its pieces filled at once share the first's.
- */
 function firstLevel(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
@@ -363,25 +324,16 @@ function firstLevel(
   return attached ?? atOpen ?? null;
 }
 
-/** What the "keeping my rules" line knows of a trade beyond its own figures, read with its candles: the warning on its opening order. */
 export interface RulesContext {
-  /** The warning given on one of its opening orders while the daily loss limit stood reached; null when none. */
   readonly warned: DailyLossWarnedOrder | null;
 }
 
-/**
- * The trade on the "keeping my rules" line (record `@intafaced/contracts/trade-journal-procedures` defines each verdict):
- * only a broken rule changes it. Opened past the daily loss limit: 0. Its stop widened past the first and the price
- * reaching that first stop: minus 1R less its fees. Anything else: what it made.
- */
 function keepingRules(args: {
   readonly long: boolean;
   readonly entry: Amount;
   readonly size: Amount;
   readonly fees: Amount;
-  /** Null when the venue reported no realised result on a closing fill. */
   readonly net: Amount | null;
-  /** The worst price reached while open (MAE's price); null when the candles are incomplete. */
   readonly worst: Amount | null;
   readonly stop: Amount | null;
   readonly laterStops: readonly Amount[];
@@ -389,7 +341,6 @@ function keepingRules(args: {
 }): JournalTradeFigures['rules'] {
   const { long, entry, size, fees, net, worst, stop, laterStops, warned } = args;
   const oneR = stop === null ? null : mul(abs(sub(entry, stop)), size);
-  // Further from the entry than the first stop: lower on a long, higher on a short.
   const wider = stop === null ? [] : laterStops.filter((p) => (long ? compare(p, stop) < 0 : compare(p, stop) > 0));
   const widenedStop = wider.length === 0 ? null : wider.reduce(long ? min : max);
   const out = (verdict: JournalTradeFigures['rules']['verdict'], value: Amount | null): JournalTradeFigures['rules'] => ({
@@ -407,8 +358,6 @@ function keepingRules(args: {
       : null,
   });
   if (warned) return out('left_out', ZERO);
-  // Without the venue's realised result, or with a widened stop and the candles that would show whether its first stop
-  // was reached missing, what the trade counts cannot be worked out: named, never guessed.
   if (net === null) return out('incomplete', null);
   if (stop === null || oneR === null) return out('no_stop', net);
   if (widenedStop === null) return out('kept', net);
@@ -419,17 +368,11 @@ function keepingRules(args: {
   return out(compare(atFirstStop, net) >= 0 ? 'capped' : 'stopped', atFirstStop);
 }
 
-/** The candle interval MAE, MFE and the disciplined exit are read at (J-portfolio-18 #3: the venue's 1-minute candles). */
 const JOURNAL_CANDLE_INTERVAL = '1m' satisfies VenueCandleInterval;
-/** The most candles one read asks for (the wire's and the venues' own cap): twelve hours of 1-minute candles. */
 export const JOURNAL_CANDLES_PER_READ = 720;
 const MINUTE_MS = VENUE_CANDLE_INTERVALS[JOURNAL_CANDLE_INTERVAL] * 1000;
 const bucketOf = (t: Date) => Math.floor(t.getTime() / MINUTE_MS) * MINUTE_MS;
 
-/**
- * Whether the candles hold the whole trade: every fill is a print, so each fill's minute has a candle whose range holds
- * the fill's price. A venue past the history it keeps (or a trade longer than one read) leaves one missing.
- */
 export function candlesCover(trip: RoundTrip, candles: readonly VenueCandle[]): boolean {
   const byMinute = new Map(candles.map((c) => [c.openAt.getTime(), c]));
   return trip.parts.every((p) => {
@@ -438,13 +381,11 @@ export function candlesCover(trip: RoundTrip, candles: readonly VenueCandle[]): 
   });
 }
 
-/** One closed trade's figures, worked from its parts, the funding booked on it, its planned levels and its candles. */
 export function journalTrade(
   trip: RoundTrip,
   levels: { stop: Amount | null; target: Amount | null; laterStops?: readonly Amount[] },
   read: {
     readonly candles: readonly VenueCandle[];
-    /** Null when the venue offers no funding history: the trade's funding, and so its net result, are not known. */
     readonly funding: readonly UserVenueFundingPayment[] | null;
   } & Partial<RulesContext>,
 ): JournalTradeFigures {
@@ -464,7 +405,6 @@ export function journalTrade(
   const builderFees = sum(trip.parts.map((p) => p.builderFee));
   const fees = add(venueFees, builderFees);
   const { openedAt, closedAt } = trip;
-  // The funding the venue booked on this position while it was open: periods closed after it opened, up to its close.
   const paid = (funding ?? []).filter(
     (f) =>
       f.symbol === trip.symbol &&
@@ -476,7 +416,6 @@ export function journalTrade(
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
   const net = realised === null || funding === null ? null : add(sub(realised, fees), fundingTotal);
 
-  // The 1-minute candles over the trade's time: from the minute it opened to the minute it closed.
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
   const window = fromEntry.filter((c) => c.openAt.getTime() <= closedAt.getTime());
   const complete = candlesCover(trip, candles);
@@ -573,31 +512,15 @@ export function journalTrade(
   };
 }
 
-/** The venue reads the journal needs. A `UserVenue` with order history, funding and candles is one. */
 export type JournalVenue = Pick<UserVenue, 'venue' | 'markets' | 'fills' | 'positions' | 'orderHistory' | 'candles' | 'fundingPayments'>;
 
 export interface TradeJournalDeps {
   readonly venue: () => Promise<JournalVenue>;
-  /** The account a read names, a sub-account only when listed under the owner (UserVenueDoor.readableAccount). */
   readonly account: (owner: string, subAccount: string | null) => Promise<UserVenueAccount>;
-  /**
-   * The venue accounts whose owner wallet signed an action this person prepared through the door
-   * (`PreparedActionStore.ownerSignedAccounts`): the only wallets the journal reads and keeps.
-   */
   readonly ownWallets: (userId: string, venueId: string) => Promise<readonly { readonly owner: string }[]>;
-  /** The journal's own record of the closed trades (trade-journal-store.ts). */
   readonly store: TradeJournalStore;
   readonly now: () => Date;
-  /**
-   * The opening orders the person was warned on while their daily loss limit stood reached (daily-loss-limit-store.ts),
-   * for the "keeping my rules" line. Absent: no warning is known, and none is guessed.
-   */
   readonly warned?: (key: { userId: string; venueId: string; owner: string }) => Promise<readonly DailyLossWarnedOrder[]>;
-  /**
-   * The door's own record of the actions it prepared (prepared-action-store.ts), for the stops and targets this person
-   * moved in place (`triggerMovesOf`): the venue reports a moved trigger only where it stands now. Absent: no move is
-   * known, and none is guessed.
-   */
   readonly doorActions?: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>;
 }
 
@@ -610,19 +533,10 @@ export interface TradeJournalInput {
 
 const DAY_MS = 86_400_000;
 
-/**
- * The closed perpetual trades of one venue account since `input.since`, newest closed first: every one the venue's fills
- * show now is worked and kept in the journal's record (once; a trade kept with its candles missing is completed when a
- * later read has them), and the read answers from that record, so a trade the venue no longer returns stays whole.
- *
- * Crash points: between the venue read and the store, nothing is kept and the next read works it again; a trade is keyed
- * by its venue, account and first fill, so a second read never stores it twice.
- */
 export async function readTradeJournal(deps: TradeJournalDeps, input: TradeJournalInput, userId: string): Promise<TradeJournal> {
   return (await workTradeJournal(deps, input, userId)).journal;
 }
 
-/** The bars a trade's replay keeps: its market's 1-minute candles from 10 bars before its entry bar to its close. */
 function replayBarsOf(trip: Pick<RoundTrip, 'openedAt' | 'closedAt'>, candles: readonly VenueCandle[]): ReplayBar[] {
   const from = bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS;
   return candles
@@ -638,11 +552,6 @@ function replayBarsOf(trip: Pick<RoundTrip, 'openedAt' | 'closedAt'>, candles: r
     }));
 }
 
-/**
- * `readTradeJournal`, and the account's book in the journal's record, for the trade replay (trade-replay.ts). Beside each
- * trade it keeps that trade's replay (`replayBarsOf` and its stop timeline), so a trade the venue no longer returns
- * still replays. Crash points: as `readTradeJournal`'s; a trade kept without its replay gets it on the next read.
- */
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -660,8 +569,6 @@ export async function workTradeJournal(
   const fundingOf = venue.fundingPayments?.bind(venue);
   if (!historyOf || !candlesOf)
     throw new TradeJournalError('this venue publishes no order history or candles to journal from', 'trade.journal_unavailable');
-  // Only a wallet this person's own signature proved theirs is read or kept: another wallet's public history is never
-  // stored under their read. Checked before the account is resolved, so nothing of it is read.
   const named = (input.owner ?? '').trim().toLowerCase();
   if (!(await deps.ownWallets(userId, venue.venue.id)).some((w) => w.owner.toLowerCase() === named))
     throw new TradeJournalError(
@@ -682,7 +589,6 @@ export async function workTradeJournal(
   const warnedBy = new Map(warnings.map((w) => [w.venueClientOrderId.toLowerCase(), w]));
   const perps = new Set(markets.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
   const perpFills = fills.value.filter((f) => perps.has(f.symbol));
-  // Each market's position before the first fill: today's, less what the fills since moved.
   const start = new Map<string, Amount>();
   for (const p of positions.value) if (perps.has(p.symbol)) start.set(p.symbol, p.side === 'long' ? p.size : neg(p.size));
   for (const f of perpFills) start.set(f.symbol, sub(start.get(f.symbol) ?? ZERO, signed(f.side, f.amount)));
@@ -703,8 +609,6 @@ export async function workTradeJournal(
     trips.map(async (trip) => {
       const kept = keptComplete.get(trip.tradeId);
       if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return kept;
-      // From 10 bars before the entry bar, so the trade's replay keeps the bars it starts on; the figures read from the
-      // entry bar on.
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
       const key = `${trip.symbol}|${from.getTime()}`;
       let read = candleReads.get(key);
@@ -763,11 +667,6 @@ export async function workTradeJournal(
   return { journal, book };
 }
 
-/**
- * The account's funding payments, or null where the venue offers no funding history (no such read, or the venue refuses
- * it as `not_offered`): its trades are still listed, their funding and net result named unknown. Any other
- * refusal (down, unknown account) still makes the whole journal unavailable.
- */
 async function fundingOrUnknown(
   fundingOf: JournalVenue['fundingPayments'],
   account: UserVenueAccount,
@@ -782,7 +681,6 @@ async function fundingOrUnknown(
   }
 }
 
-/** A venue refusal (down, unknown account) answers as the journal being unavailable, in the venue's words. */
 export function journalRefusal(err: unknown): TradeJournalError | undefined {
   if (err instanceof TradeJournalError) return err;
   if (err instanceof VenueRefusalError) return new TradeJournalError(err.refusal.detail, 'trade.journal_unavailable');

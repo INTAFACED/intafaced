@@ -1,27 +1,19 @@
-/**
- * Convert history, export, and status. Reads the caller's stored quotes.
- * Does not scan ledger lines. A point read of a known hold or fill key is
- * used only to tell `unknown` from `quoted` and to return a transaction id
- * the ledger already holds.
- */
-
 import type { Sql } from 'postgres';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { convertSettleIdsFor } from './ids.js';
 import { convertCustomerHoldKey } from './settle.js';
 
-/** Database-protection bound. Not a commercial history limit. */
-export const CONVERT_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
-export const CONVERT_LIST_LIMIT_MAX = 500;
+const CONVERT_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
+const CONVERT_LIST_LIMIT_MAX = 500;
 
-export const TRADE_CONVERT_LIST_WINDOW_UNSET = 'trade.convert_list_window_unset' as const;
-export const TRADE_CONVERT_LIST_WINDOW_TOO_WIDE = 'trade.convert_list_window_too_wide' as const;
-export const TRADE_CONVERT_LIST_LIMIT_UNSET = 'trade.convert_list_limit_unset' as const;
-export const TRADE_CONVERT_LIST_CURSOR_INVALID = 'trade.convert_list_cursor_invalid' as const;
-export const TRADE_CONVERT_STATUS_CLIENT_ID_UNSET = 'trade.convert_status_client_id_unset' as const;
-export const TRADE_CONVERT_STATUS_UNREADABLE = 'trade.convert_status_unreadable' as const;
-export const TRADE_CONVERT_CLIENT_ID_CONFLICT = 'trade.convert_client_id_conflict' as const;
+const TRADE_CONVERT_LIST_WINDOW_UNSET = 'trade.convert_list_window_unset' as const;
+const TRADE_CONVERT_LIST_WINDOW_TOO_WIDE = 'trade.convert_list_window_too_wide' as const;
+const TRADE_CONVERT_LIST_LIMIT_UNSET = 'trade.convert_list_limit_unset' as const;
+const TRADE_CONVERT_LIST_CURSOR_INVALID = 'trade.convert_list_cursor_invalid' as const;
+const TRADE_CONVERT_STATUS_CLIENT_ID_UNSET = 'trade.convert_status_client_id_unset' as const;
+const TRADE_CONVERT_STATUS_UNREADABLE = 'trade.convert_status_unreadable' as const;
+const TRADE_CONVERT_CLIENT_ID_CONFLICT = 'trade.convert_client_id_conflict' as const;
 
 export type ConvertHistoryCode =
   | typeof TRADE_CONVERT_LIST_WINDOW_UNSET
@@ -93,19 +85,18 @@ interface StoredQuoteRow {
 
 type LedgerPoint = { getTxByKey(idempotencyKey: string): Promise<{ id: string } | null> };
 
-/** Fill idempotency key from `recipes.marketMakerMakerFill`. Not a ledger scan. */
-export function convertFillLedgerKey(fillId: string): string {
+function convertFillLedgerKey(fillId: string): string {
   return `trade.fill.mm-maker:${fillId}`;
 }
 
-export function publishedConvertListLimit(value: number | undefined | null): number {
+function publishedConvertListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > CONVERT_LIST_LIMIT_MAX) {
     throw new ConvertHistoryError('convert list limit is unset — refuse to invent 50', TRADE_CONVERT_LIST_LIMIT_UNSET);
   }
   return value;
 }
 
-export function assertConvertListWindow(from: string | undefined, to: string | undefined): { from: Date; to: Date } {
+function assertConvertListWindow(from: string | undefined, to: string | undefined): { from: Date; to: Date } {
   if (from == null || to == null || from.trim() === '' || to.trim() === '') {
     throw new ConvertHistoryError('convert list window is unset', TRADE_CONVERT_LIST_WINDOW_UNSET);
   }
@@ -123,11 +114,11 @@ export function assertConvertListWindow(from: string | undefined, to: string | u
   return { from: new Date(start), to: new Date(end) };
 }
 
-export function encodeConvertCursor(createdAt: string, quoteId: string): string {
+function encodeConvertCursor(createdAt: string, quoteId: string): string {
   return Buffer.from(`${createdAt}\n${quoteId}`, 'utf8').toString('base64url');
 }
 
-export function decodeConvertCursor(cursor: string): { createdAt: string; quoteId: string } {
+function decodeConvertCursor(cursor: string): { createdAt: string; quoteId: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -146,8 +137,7 @@ export function decodeConvertCursor(cursor: string): { createdAt: string; quoteI
   return { createdAt, quoteId };
 }
 
-/** List projection from the stored row. Does not read the ledger, so a lost accept stays `quoted` here. */
-export function listLifecycle(row: Pick<StoredQuoteRow, 'lifecycle' | 'refusal_code' | 'expires_at'>, now: Date): ConvertPublicLifecycle {
+function listLifecycle(row: Pick<StoredQuoteRow, 'lifecycle' | 'refusal_code' | 'expires_at'>, now: Date): ConvertPublicLifecycle {
   if (row.lifecycle === 'settled') return 'settled';
   if (row.lifecycle === 'bound') return 'accepted';
   if (row.refusal_code != null && row.refusal_code.trim() !== '') return 'refused';
@@ -249,7 +239,7 @@ export function csvCell(value: string): string {
   return body;
 }
 
-export function convertHistoryCsv(rows: readonly ConvertHistoryRow[]): string {
+function convertHistoryCsv(rows: readonly ConvertHistoryRow[]): string {
   const header = 'quoteId,inAsset,outAsset,inAmount,outAmount,lifecycle,createdAt,expiresAt,acceptedAt,settledAt';
   const lines = rows.map((row) =>
     [

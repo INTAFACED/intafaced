@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-// A control that sends an intent kind the real venue adapter refuses `not_offered` before signing
-// (packages/venue-hyperliquid/src/not-offered.ts) is offered only once the venue answers the read that feature needs.
-// On the beta's venue the read is refused `not_offered`, so the room says the venue doesn't offer it and draws no
-// field or button that would ask the person to sign something the adapter then refuses. On a venue that answers the read
-// (the TEST simulator), the same controls stay.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -14,7 +9,6 @@ import type { VenueMarket } from './venue-api';
 const NOT_OFFERED = { ok: false, code: 'trade.venue.not_offered', message: 'not offered by this venue' } as const;
 const ANSWERED = { asOf: '2026-12-07T10:00:00.000Z', value: [] as never[] };
 
-/** What the venue answers each read keyed by its first segment (`subs`, `mm`): refused, or answered with nothing held. */
 const reads = vi.hoisted(() => ({ answer: 'refused' as 'refused' | 'answered' }));
 const readOf = (key: string, answered: unknown) => {
   const named = /^(subs|mm):/.test(key);
@@ -38,7 +32,7 @@ vi.mock('./venue/venue-words', async (original) => ({
 
 const { SubAccountsPanel } = await import('./venue/SubAccounts');
 const { SubAccounts } = await import('./positions/AllVenuesPositions');
-const { MarketMarginStep } = await import('../../screens/trade/futures/VenueFuturesDesk');
+const { MarketMarginStep } = await import('./screen/futures/VenueFuturesDesk');
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -64,7 +58,6 @@ const run = vi.fn();
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const fields = (el: Element) => [...el.querySelectorAll('input')].map((i) => i.getAttribute('aria-label'));
 
-// Only the fields the margin step reads: its symbol and the deployer's margin account.
 const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
   symbol: 'xyz:TEST-PERP',
   marginAccount: { known: true, value: { name: 'TEST deployer margin', collateralAsset: 'USDC', marginMode: 'isolated' } },
@@ -85,7 +78,14 @@ it('the venue room still offers a sub-account to open where the venue answers it
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
 });
 
-const VENUE = { id: 'hyperliquid-testnet', name: 'TEST venue', down: null, modes: ['one_way'], moves: false } as const;
+const VENUE = {
+  id: 'hyperliquid-testnet',
+  name: 'TEST venue',
+  down: null,
+  modes: ['one_way'],
+  moves: false,
+  marginAsset: 'USDC-PERP',
+} as const;
 
 it('the all-venues positions offer no sub-account to open on a venue that refuses sub-accounts, and say so', () => {
   const el = draw(

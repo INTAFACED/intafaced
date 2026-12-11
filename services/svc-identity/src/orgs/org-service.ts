@@ -1,14 +1,3 @@
-/**
- * Organizations + membership (M01).
- *
- * Roles: admin, trader, auditor, risk-manager. Missing / unknown role refuses.
- * Auditor and risk-manager cannot place. Trader and risk-manager cannot add members.
- * Risk-manager (and admin) can see risk.
- * Adding or granting admin refuses unless a second distinct admin approver is present.
- * Create an org; add a member; a member of A cannot act as B.
- * Missing org/member id refuses — never invent a home org.
- * No balance. No ledger. Does not place an order. No approval-workflow UI.
- */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -25,7 +14,7 @@ const InviteSummaryRow = z.object({
   created_at: z.date(),
 });
 
-export const ORG_ROLES = ['admin', 'trader', 'auditor', 'risk-manager'] as const;
+const ORG_ROLES = ['admin', 'trader', 'auditor', 'risk-manager'] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 
 export type OrgView = {
@@ -96,7 +85,6 @@ export class OrgError extends Error {
       | 'org.self_approval'
       | 'org.second_approver_not_admin'
       | 'org.invalid'
-      /** The change would leave the organization with no admin. */
       | 'org.last_admin',
   ) {
     super(message);
@@ -105,7 +93,7 @@ export class OrgError extends Error {
 }
 
 /**
- * Ids are Postgres `uuid`s, which match any letter case; the checks here compare strings.
+ * External: Ids are Postgres `uuid`s, which match any letter case; the checks here compare strings.
  * Every id is lower-cased once where it is read, so an upper-case copy of the actor's own id
  * cannot pass as someone else.
  */
@@ -168,10 +156,6 @@ function requireName(value: string | null | undefined): string {
   return name;
 }
 
-/**
- * Dual-control for minting admin. Proposer cannot be the second pair of eyes.
- * Missing / self / non-admin second approver refuses — never single-admin-promote.
- */
 async function requireDistinctAdminApprover(
   sql: Queryable,
   org: string,
@@ -230,10 +214,6 @@ export async function createOrg(sql: Sql, actorUserId: string | null | undefined
   });
 }
 
-/**
- * Offer a seat in an organization. The person is never seated without accepting; active membership takes effect only
- * when the invited user calls `acceptOrgInvite`.
- */
 export async function addOrgMember(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -285,10 +265,6 @@ export async function addOrgMember(
   return { orgId: org, userId: member, role: grant, status: 'pending' };
 }
 
-/**
- * Accept a pending organization seat invitation offered to the caller.
- * Only the invited person may accept; the seat moves into `organization_members` atomically.
- */
 export async function acceptOrgInvite(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -337,9 +313,6 @@ export async function acceptOrgInvite(
   });
 }
 
-/**
- * Decline the caller's own pending invitation, or (for an org admin) cancel another user's pending invitation.
- */
 export async function declineOrgInvite(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -367,7 +340,6 @@ export async function declineOrgInvite(
   return { orgId: org, userId: target, declined: true };
 }
 
-/** Pending organization seat invitations offered to the caller. */
 export async function listOrgInvites(sql: Sql, actorUserId: string | null | undefined): Promise<{ invites: OrgInviteSummary[] }> {
   const actor = requireActorId(actorUserId);
   const rows = InviteSummaryRow.array().parse(
@@ -390,20 +362,12 @@ export async function listOrgInvites(sql: Sql, actorUserId: string | null | unde
   };
 }
 
-/**
- * Lock every admin seat of an organization (`FOR UPDATE`, stable order) and return their user ids.
- * Call inside a transaction before any change that can remove an admin seat.
- */
-export async function lockOrgAdmins(tx: Queryable, orgId: string): Promise<string[]> {
+async function lockOrgAdmins(tx: Queryable, orgId: string): Promise<string[]> {
   const rows = await tx<Array<{ user_id: string }>>`
     SELECT user_id FROM organization_members WHERE org_id = ${orgId} AND role = 'admin' ORDER BY user_id FOR UPDATE`;
   return rows.map((r) => r.user_id);
 }
 
-/**
- * THE last-admin rule, in one place: refuse `org.last_admin` when `leavingUserId` is the only
- * admin in `lockedAdminIds` (from `lockOrgAdmins`). Demotion and member removal both use it.
- */
 export function requireAnotherAdmin(lockedAdminIds: readonly string[], leavingUserId: string): void {
   const leaving = canonicalId(leavingUserId);
   if (lockedAdminIds.some((id) => canonicalId(id) === leaving) && lockedAdminIds.length <= 1) {
@@ -411,10 +375,6 @@ export function requireAnotherAdmin(lockedAdminIds: readonly string[], leavingUs
   }
 }
 
-/**
- * Change an existing member's role. Granting admin needs a second distinct admin.
- * Demoting the organization's last admin refuses with `org.last_admin`.
- */
 export async function grantOrgRole(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -445,16 +405,12 @@ export async function grantOrgRole(
   }
 
   if (existing[0].role === 'admin' && grant !== 'admin') {
-    // Demoting an admin must never leave the organization without one. Every admin
-    // seat is locked first, then the actor and the target are re-read under the lock.
     return transaction(sql, async (tx) => {
       const admins = await lockOrgAdmins(tx, org);
-      // A stale actor (demoted after the check above) cannot demote anyone.
       if (!admins.includes(actor)) throw new OrgError('Only an admin can grant a role', 'org.not_admin');
       const [target] = await tx<Array<{ role: string }>>`
         SELECT role FROM organization_members WHERE org_id = ${org} AND user_id = ${member} FOR UPDATE`;
       if (!target) throw new OrgError('Member not found', 'org.member_not_found');
-      // If the target was demoted meanwhile it is no longer an admin seat: plain role change.
       if (target.role === 'admin') requireAnotherAdmin(admins, member);
       await tx`
         UPDATE organization_members SET role = ${grant} WHERE org_id = ${org} AND user_id = ${member}
@@ -469,10 +425,6 @@ export async function grantOrgRole(
   return { orgId: org, userId: member, role: grant };
 }
 
-/**
- * Named org action. Membership in another org is not a shortcut.
- * Unknown / missing seat role refuses.
- */
 export async function assertOrgActor(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -497,10 +449,6 @@ export async function assertOrgActor(
   return { orgId: org, userId: actor, role: requireOrgRole(seat[0].role) };
 }
 
-/**
- * Identity-side place door. Does not submit an order.
- * Admin and trader may place. Auditor and risk-manager cannot. Missing role refuses.
- */
 export async function assertOrgPlace(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -513,10 +461,6 @@ export async function assertOrgPlace(
   return { orgId: actor.orgId, userId: actor.userId, role: actor.role };
 }
 
-/**
- * Identity-side risk door. Does not compute risk.
- * Admin and risk-manager may see risk. Trader and auditor cannot. Missing role refuses.
- */
 export async function assertOrgRisk(
   sql: Sql,
   actorUserId: string | null | undefined,
