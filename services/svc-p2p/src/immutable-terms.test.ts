@@ -20,7 +20,6 @@ import { InstrumentService } from './instrument-service.js';
 import { createLedgerClient, p2pLedgerOver } from './ledger-client.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 
-// Synthetic fixtures only. No real fiat destination or live fee is published here.
 const SELLER = '11111111-1111-4111-8111-111111111111';
 const BUYER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
@@ -28,9 +27,7 @@ const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const OFFER = '00000000-0000-4000-8000-0000000000f0';
 const TRADE = '00000000-0000-4000-8000-0000000000a6';
 const INSTRUMENT = '00000000-0000-4000-8000-0000000000b1';
-/** What a fixture ledger receives on the `postRecipe` door: the post the door builds from the recipe call. */
 const fromDoor = (body: string): PostRequest => postRecipeRequest(JSON.parse(body)).request;
-/** The door's receipt for a booking: the ack, the key, module and reason the recipe built, and the entries booked. */
 const receiptOf = (tx: LedgerTx) =>
   JSON.stringify({
     txId: tx.id,
@@ -327,9 +324,6 @@ describe('native P2P original terms and decisions', () => {
       if (!address || typeof address === 'string') throw new Error('owned fixture HTTP port unavailable');
       const bus = new MemoryEventBus('svc-p2p');
       const publish = vi.spyOn(bus, 'publish');
-      // The 100ms budget used to start when fetch started, so a slow CI loop aborted before the fixture
-      // posted. The body and error_body cases abort only after the client has the headers, so the abort
-      // lands while the held body is read.
       let abortHeld: (() => void) | undefined;
       const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
         const controller = new AbortController();
@@ -348,7 +342,6 @@ describe('native P2P original terms and decisions', () => {
       });
       vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
         const response = await realFetch(input, init);
-        // One microtask later the client has continued past await fetch and is reading the held body.
         if (held !== 'headers') queueMicrotask(() => headersSeen?.());
         return response;
       });
@@ -369,9 +362,6 @@ describe('native P2P original terms and decisions', () => {
             },
           },
         );
-      // Cancel keeps the 100ms budget. The first abort fires only after the fixture posts, so a slow
-      // CI loop cannot abort before the ledger lock. The refund replay is not that abort, so it gets
-      // a budget a loaded runner can meet.
       const service = serviceWith(100);
       const patient = serviceWith(10_000);
       try {
@@ -383,8 +373,6 @@ describe('native P2P original terms and decisions', () => {
         const failed = await pending.catch((error) => error as Error);
         timeoutSpy.mockRestore();
         if (held === 'error_body') {
-          // The 500's own body never finishes, so the shared transport cannot read a reason: the refusal is the plain
-          // "failed (500)" error (not a funds refusal, so nothing is voided), where the old client surfaced the abort itself.
           expect((failed as Error).message).toMatch(/\/trpc\/postRecipe failed \(500\)/);
           expect(failed).not.toBeInstanceOf(InsufficientFundsError);
         } else {
@@ -398,12 +386,9 @@ describe('native P2P original terms and decisions', () => {
         expect((await db.sql`SELECT remaining_amt::text AS remaining FROM p2p.offers WHERE id = ${OFFER}`)[0]?.remaining).toBe(
           '400.000000000000000000',
         );
-        // NOWAIT proves the aborted HTTP attempt released the SQL row lock.
         await db.sql.begin(async (tx) => {
           await tx`SELECT id FROM p2p.p2p_trades WHERE id = ${TRADE} FOR UPDATE NOWAIT`;
         });
-        // Immediate, not waited for: the lock must already have committed at the ledger while the response was still held
-        // (the gate is not released yet), which is what proves the abort came after the post, not before it.
         expect(formatAmount((await ledger.balance(tradeEscrowAccount(SELLER, 'USDT', TRADE))).amount)).toBe('100');
         release();
         await db.sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${TRADE}`;
@@ -465,7 +450,6 @@ describe('native P2P original terms and decisions', () => {
         const wire = fromDoor(body);
         keys.push(wire.idempotencyKey);
         if (keys.length === 1) {
-          // An object ack names the post it answers, so the only fault in it is the one under test (`{}` stays empty).
           const { idempotencyKey, module, reason } = wire;
           const named = badAck && typeof badAck === 'object' && !Array.isArray(badAck) && Object.keys(badAck).length > 0;
           response.end(JSON.stringify(named ? { idempotencyKey, module, reason, entries: [], ...badAck } : badAck));
@@ -538,7 +522,6 @@ describe('native P2P original terms and decisions', () => {
       await ledger.post(
         recipes.escrowLock({ tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount: parseAmount('100') }),
       );
-      // This fixture starts with acknowledged escrow, including its truthful reputation count.
       await db.sql`INSERT INTO p2p.p2p_reputation(user_id,trades_total) VALUES (${SELLER},1),(${BUYER},1) ON CONFLICT(user_id) DO UPDATE SET trades_total=p2p.p2p_reputation.trades_total+1`;
       const keys: string[] = [];
       const server = createServer(async (request, response) => {
@@ -862,8 +845,6 @@ describe('native P2P original terms and decisions', () => {
     });
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('owned HTTP fixture unavailable');
-    // The first call must time out because the handler is held at the gate; any budget shorter than the gate does that.
-    // 100 ms also made the LATER calls (balance, refund) flake on a loaded runner, so it is 2 s: the meaning is unchanged.
     const bus = new MemoryEventBus('svc-p2p');
     const publish = vi.spyOn(bus, 'publish');
     const service = new P2pService(
@@ -894,7 +875,6 @@ describe('native P2P original terms and decisions', () => {
       await expect(
         db.sql`UPDATE p2p.p2p_trades SET status='cancelled',resolution='voided',resolved_at=now(),deadline_at=null WHERE id=${TRADE}`,
       ).rejects.toThrow(/unresolved escrow lock attempts/);
-      // Our abort did not cancel the first accepted remote handler.
       await ledger.post(
         recipes.deposit({
           userId: SELLER,
@@ -932,7 +912,6 @@ describe('native P2P original terms and decisions', () => {
   }, 60_000);
 
   it('never voids a trade on a retried lock refused for funds after an earlier attempt locked the escrow', async () => {
-    // A funds refusal from attempt 2 proves nothing about attempt 1, which here booked the lock.
     await db.sql`TRUNCATE p2p.payment_instruments, p2p.p2p_trades, p2p.offers CASCADE`;
     await seed(db.sql, 'created');
     const ledger = new MemoryLedger();
@@ -991,7 +970,6 @@ describe('native P2P original terms and decisions', () => {
     await expect(service.cancelTrade(TRADE, SELLER)).rejects.toThrow(/committed claim SQL acknowledgement lost/);
     expect(posted).not.toHaveBeenCalled();
     expect((await db.sql`SELECT escrow_lock_attempts::text AS attempts FROM p2p.p2p_trades WHERE id=${TRADE}`)[0]?.attempts).toBe('1');
-    // New process/service cannot mistake the committed pre-dispatch claim for a first attempt.
     const restarted = new P2pService(db.sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments: new InstrumentService(db.sql),
       feeBps: 100,
@@ -1184,7 +1162,6 @@ describe('native P2P original terms and decisions', () => {
         const row = (
           await legacy.sql`SELECT amount::text AS amount, original_terms_claimed_at, terms_snapshot, non_instant, settlement_window_seconds, cash_release_seconds, shared_from, release_window_seconds, escrow_kind, contract_deal_id FROM p2p.p2p_trades`
         )[0];
-        // A legacy order reads as paid on an instant method: the profile columns arrive at their defaults.
         expect(row).toEqual({
           amount: '100.000000000000000000',
           original_terms_claimed_at: null,
@@ -1192,11 +1169,8 @@ describe('native P2P original terms and decisions', () => {
           non_instant: false,
           settlement_window_seconds: null,
           cash_release_seconds: null,
-          // P-ads-merchant-07: a legacy order was not taken through a share link.
           shared_from: false,
-          // P-trade-orders-15: a legacy order keeps the published release clock.
           release_window_seconds: null,
-          // RC-p2p-02: a legacy order is a ledger order with no contract deal.
           escrow_kind: 'ledger',
           contract_deal_id: null,
         });

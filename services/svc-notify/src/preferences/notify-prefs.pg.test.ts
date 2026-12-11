@@ -18,12 +18,6 @@ import { AccountPrefs, type DigestSummary, type HoldStore, MemoryCommandLog } fr
 import { PostgresCommandLog, PostgresDigestPrefStore, PostgresHoldStore, PostgresTopicPrefStore } from './account.pg.js';
 import { encodeRecentCursor } from './recent.js';
 
-/**
- * Durable rows on a test database: the lead shared database named `test`,
- * or any name `assertTestDatabase` accepts (`intafaced_test` and other `*_test`).
- * It never drops or truncates a table. Cleanup deletes only this file's ids.
- */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', '..', 'drizzle');
@@ -35,19 +29,9 @@ const PAGE_USER = 'n0t1f7be-5555-4555-8555-555555555555';
 const RELEASE_USER = 'n0t1f7be-6666-4666-8666-666666666666';
 const PAGE_OTHER = 'n0t1f7be-7777-4777-8777-777777777777';
 
-/**
- * Neither URL means this file is not the caller (`describe.skipIf` skips).
- * A set URL is probed with `postgresAvailable`: a dead local database skips,
- * and CI / REQUIRE_POSTGRES throws instead of skipping.
- */
 const available = URL ? await postgresAvailable(URL) : false;
 const client: Sql | null = URL && available ? postgres(URL, { max: 2, onnotice: () => undefined }) : null;
 
-/**
- * The lead shared database is named `test`. CI and compose use `*_test`.
- * `assertTestDatabase` is the repo guard for the suffix; the exact name `test`
- * is the one extra it does not already allow. Anything else is refused.
- */
 async function assertNotifyPrefsDatabase(db: Sql): Promise<void> {
   const rows = await db<{ db: string }[]>`SELECT current_database() AS db`;
   if (rows[0]?.db === 'test') return;
@@ -64,12 +48,6 @@ const REQUIRED_TABLES = [
   'notify.notice_approval_uses',
 ] as const;
 
-/**
- * Sibling suites apply 0000-0004 at import and ignore errors. Replaying 0002
- * inside a transaction then aborts this file (`delivered_at` is already
- * `accepted_at`). Apply each file the same way they do, then refuse a schema
- * that is still missing a table this file reads or writes.
- */
 async function applyMigrations(db: Sql): Promise<void> {
   await assertNotifyPrefsDatabase(db);
   const files = readdirSync(migrationsDir)

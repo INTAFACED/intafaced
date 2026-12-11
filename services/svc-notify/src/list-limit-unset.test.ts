@@ -1,13 +1,3 @@
-/**
- * Unit card — notify.list refuses unpublished page size (never invent 20)
- *
- * 1. Promise: omit / NaN / 0 throws notify.list_limit_unset. Owner-explicit 20
- *    still pages. Zod still caps 1..100.
- * 2. Break: `input?.limit ?? 20` publishes a 20-row inbox nobody asked for.
- * 3. Done bar: unset throws NotifyListLimitUnsetError; 20 is allowed
- * 4. Class N
- * 5. Paths: services/svc-notify/src/notify-service.ts, router.ts
- */
 import { describe, expect, it } from 'vitest';
 import { NotifyListLimitUnsetError, NOTIFY_LIST_LIMIT_UNSET, assertNotifyListLimit } from './notify-service.js';
 

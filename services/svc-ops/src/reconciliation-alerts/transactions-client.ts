@@ -2,7 +2,6 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { ledgerTransactionsExistSchema } from '@intafaced/contracts/ledger-reconciliation';
 
-/** Which asked ids the ledger has booked, or why it could not be asked. Never "none found" in place of a failure. */
 export type CorrectiveTxRead = { ok: true; found: readonly string[] } | { ok: false; message: string };
 
 export interface CorrectiveTxPort {
@@ -12,11 +11,6 @@ export interface CorrectiveTxPort {
 
 const TIMEOUT_MS = 5000;
 
-/**
- * Asks svc-ledger's `transactionsExist` door (svc-ops alone may call it) whether each corrective transaction an operator
- * links is booked. A missing URL, a refusal, a timeout, a malformed body and an answer naming an id that was not asked
- * each come back as a failure, so a fix is refused rather than linked to a transaction nobody checked.
- */
 export function createCorrectiveTxClient(options: {
   ledgerUrl?: string;
   secret?: string;
@@ -29,7 +23,6 @@ export function createCorrectiveTxClient(options: {
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
   } catch {
-    /* Missing transport is explicitly unconfigured. */
   }
   const sign = serviceCallSigner({ service: 'svc-ops', audience: 'svc-ledger', legacySecret: options.secret ?? '', s2s: options.s2s });
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';
