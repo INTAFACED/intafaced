@@ -242,6 +242,8 @@ describe('route table', () => {
     expect(opensInPlace('/platform')).toBe('/home');
     expect(opensInPlace('/uc/trade')).toBe('/view');
     expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
+    expect(opensInPlace('/cannot-sign-in')).toBe('/findPwd?at=locked-out');
+    expect(opensInPlace('/recover-account?token=abc')).toBe('/findPwd?token=abc&at=recovery-link');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();
     for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();

@@ -2,7 +2,6 @@ import { defineCopy } from '../../shared/i18n';
 
 const messages = {
   link: 'I cannot sign in',
-  eyebrow: 'ACCOUNT RECOVERY',
   title: 'Locked out? A person answers',
   intro:
     'If you lost your authenticator app and your recovery codes, and the reset on the sign-in page cannot help, Support can recover your account.',
@@ -14,8 +13,6 @@ const messages = {
   stepAfter:
     'The link removes your authenticator app and recovery codes and signs you out everywhere. You then sign in with your password and set up a new authenticator app.',
   never: 'Support never asks for your password, a code or the link itself.',
-  tryReset: 'Still know your password? Try the reset on the sign-in page first:',
-  toSignIn: 'Back to sign in',
   recoverTitle: 'Recover your account',
   recoverIntro:
     'Press Recover to use the link Support sent. This removes your authenticator app and recovery codes and signs you out everywhere. The link works once.',
