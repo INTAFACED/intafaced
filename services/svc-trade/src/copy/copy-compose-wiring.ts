@@ -1,6 +1,3 @@
-/**
- * trade.copy fleet compose wiring — fee-share + jurisdiction owner env pass-through.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

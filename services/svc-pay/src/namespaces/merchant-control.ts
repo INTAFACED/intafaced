@@ -38,26 +38,8 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 
-/**
- * `merchantControl.*` — the merchant-facing control room.
- * Operator changes to tier, caps, pricing and reserve are NOT here: they are
- * founder-only and live under `founderAdmin.*`.
- *
- * Without a `ControlService` (a service built without the control room) every
- * procedure stays the W0 `pay.not_built` stub, so a bare router never answers
- * with made-up data. With one, every procedure is merchant-scoped: another
- * merchant's id and an id that does not exist get the same `pay.merchant_not_found`.
- * The procedures work whatever `PAY_MERCHANT_CONTROLS` says; that switch only
- * decides whether the money-path guards enforce.
- */
-/** Who may file or withdraw a cap ask. Reads stay on the wider control-room door. */
 const LIMIT_ASK_ROLES = new Set<MerchantRole>(['owner', 'admin', 'finance']);
 
-/**
- * Interactive session only: an API key (`kid`), a session without MFA, or a
- * sub-account is refused before any merchant lookup, so the refusal does not
- * say whether that merchant exists.
- */
 async function assertLimitAsk(control: ControlService, principal: Principal, merchantId: string): Promise<void> {
   if (!isInteractivePrincipal(principal)) throw new ControlError('pay.interactive_required');
   await control.assertCanView(principal, merchantId);
@@ -68,7 +50,6 @@ async function assertLimitAsk(control: ControlService, principal: Principal, mer
 export function createMerchantControlRouter(control?: ControlService) {
   const read = ownMerchantRead();
   if (!control) {
-    // Not built: the same scopes reach the typed not-built refusal.
     const decide = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay' });
     return router({
       merchantControl: router({
@@ -81,7 +62,6 @@ export function createMerchantControlRouter(control?: ControlService) {
           .output(merchantReserveViewSchema)
           .query(() => notBuilt('merchantControl.reserve')),
         topUp: router({
-          // No answer shape until a top-up rail exists: any answer at all fails the output check.
           options: read
             .input(merchantControlGetInputSchema)
             .output(z.never())
@@ -102,13 +82,6 @@ export function createMerchantControlRouter(control?: ControlService) {
   }
 
   const principalOf = (ctx: { principal: Principal | null }): Principal => ctx.principal as Principal;
-  /**
-   * A payout decision is the checker's, and the checkers are the team: admin and finance hold `payout.approve` in the
-   * role table, while the owner grant law gives `pay:write` to the owner alone. So deciding is a team member's write
-   * (`teamMemberCheck`: an owner on a live `pay:write`, or an active member of a KYB-approved business that is not shut,
-   * on `pay:onboard`), and who may decide is the role check in `approvals.decide` (`canApprovePayout`, a person in a live
-   * session, never the maker). It moves no money: sending stays the owner's, under `pay:payout`.
-   */
   const teamMember = teamMemberCheck(() => control.db);
 
   return router({
@@ -122,7 +95,6 @@ export function createMerchantControlRouter(control?: ControlService) {
           }),
         payRefusal,
       ),
-      /** M-money-out-01: reserve rule and recorded amounts, labelled recorded and not withheld. */
       reserve: mountRecord(
         PAY_MERCHANT_CONTROL_RESERVE,
         ({ ctx, input }) =>
@@ -132,12 +104,7 @@ export function createMerchantControlRouter(control?: ControlService) {
           }),
         payRefusal,
       ),
-      /**
-       * M-money-out-02: what a top-up of this business can use. No top-up rail is wired, so after the ownership
-       * check it always refuses `pay.topup_unconfigured` and never invents an instruction (merchant-pay-dev-out/top-up.ts).
-       */
       topUp: router({
-        // No answer shape until a top-up rail exists: any answer at all fails the output check.
         options: mountRecord(
           PAY_MERCHANT_CONTROL_TOP_UP_OPTIONS,
           ({ ctx, input }) =>

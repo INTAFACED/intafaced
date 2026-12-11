@@ -4,12 +4,6 @@ import type { SimulatedPerformanceStamp } from '@intafaced/quant-honesty';
 import type { LakeFill } from '../backtest/lake.js';
 import type { CostBreakdown, CostEvidence, EquityPoint, RunResultBody, RunTrade } from './types.js';
 
-/**
- * Equity is the strategy's paper cash minus each lake fill's notional, in order.
- * Lake fills have no side. The notional is the same product the fill metrics use.
- * A missing cost model is null. A missing component inside a model is null.
- * Neither is stored as zero.
- */
 export function buildBacktestBody(input: {
   readonly cash: string | null | undefined;
   readonly fills: readonly LakeFill[];

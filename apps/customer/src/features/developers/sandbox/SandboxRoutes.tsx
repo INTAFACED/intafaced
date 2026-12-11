@@ -10,6 +10,7 @@ import { NewSandboxKey } from './NewSandboxKey';
 import { BaseUrl, Refused, type Refusal, type T } from './sandbox-parts';
 import { createSandbox, readSandboxes, sandboxRoute } from './sandbox-api';
 import '../apps/apps.css';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const day = (iso: string) => <time dateTime={iso}>{iso.slice(0, 10)}</time>;
 
@@ -157,7 +158,7 @@ function TestValues() {
                 {value.failureCode ? (
                   <>
                     {' '}
-                    <code lang="und">{value.failureCode}</code>
+                    <RefusalReference code={value.failureCode} />
                   </>
                 ) : null}
               </td>

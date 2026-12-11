@@ -1,17 +1,3 @@
-/**
- * Per-key inbound HMAC. The canonical string matches
- * svc-edge `api-key-request-sign.ts` (locked by the vector test).
- *
- * On by default for a key that may place orders (`trade:write`, DV-auth-01: `developer-keys.ts`); any other key
- * opts in. The timestamp window is the owner's `IDENTITY_REQUEST_SIGN_WINDOW_SECONDS`: blank, every signed request
- * refuses `auth.request_window_unset`. Empty IP allowlist stays open until the key opts into
- * "require non-empty IP allowlist". The signing secret is returned once.
- * A missing secret on a key that requires a signature refuses.
- * A nonce is kept until the signed timestamp plus the acceptance window, so a
- * skewed client clock cannot forget it while that signature is still acceptable.
- * The signing secret is stored as enc:v1 ciphertext. A catch-all allowlist
- * (0.0.0.0/0 or ::/0) does not satisfy "require non-empty IP allowlist".
- */
 import type { Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -23,14 +9,8 @@ import { signsByDefault } from './api-key-signs-by-default.js';
 import { hashToken } from './passwords.js';
 import { decryptAtRest, encryptAtRest, TOTP_SECRET_ENC_PREFIX } from './totp-crypto.js';
 
-/** The longest window the service will run with: a signed request older than an hour is never fresh. */
 const REQUEST_SIGN_WINDOW_MAX_SECONDS = 3600;
 
-/**
- * `IDENTITY_REQUEST_SIGN_WINDOW_SECONDS`: the owner's timestamp window, whole seconds from 1 to 3600. Blank: null,
- * and every signed request refuses `auth.request_window_unset`. Anything else throws, so the service does not start
- * on a window it cannot read.
- */
 export function parseRequestSignWindow(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null;
   const trimmed = raw.trim();
@@ -41,11 +21,6 @@ export function parseRequestSignWindow(raw: string | undefined): number | null {
   return seconds;
 }
 
-/**
- * Why a signature check refused. `stale`: signed longer ago than the window. `future`: signed further ahead of the
- * server's clock than the window (the caller's clock runs fast). Each has its own code so a signer can tell which
- * way its clock is off.
- */
 export type RequestSignReason = 'unsigned' | 'stale' | 'future' | 'tampered' | 'replay' | 'window_unset' | 'ip_allowlist_required';
 
 export interface RequestSignMaterial {
@@ -122,7 +97,6 @@ function signaturesEqual(provided: string, expected: string): boolean {
 
 const CATCH_ALL_ALLOWLIST = new Set(['0.0.0.0/0', '::/0']);
 
-/** A catch-all route counts as empty: it does not restrict the caller. */
 function ipAllowlistEntryCounts(entry: string): boolean {
   const trimmed = entry.trim().toLowerCase();
   if (!trimmed) return false;
@@ -134,11 +108,6 @@ function ipAllowlistSatisfied(requireNonEmpty: boolean, allowlist: readonly stri
   return (allowlist ?? []).some(ipAllowlistEntryCounts);
 }
 
-/**
- * Retain through the last second the signature could be acceptable under any window the service will run with
- * (age === REQUEST_SIGN_WINDOW_MAX_SECONDS), not only today's: an owner who widens the window on restart must not
- * turn an already-used nonce fresh again.
- */
 function nonceRetainUntil(signedAtSeconds: number): Date {
   return new Date((signedAtSeconds + REQUEST_SIGN_WINDOW_MAX_SECONDS + 1) * 1000);
 }
@@ -159,7 +128,6 @@ function timestampSeconds(timestamp: string): number | null {
 }
 
 export interface NonceStore {
-  /** `signedAt` is the client timestamp. Retention runs from that instant, not from server `now`. */
   consume(keyId: string, nonce: string, now: Date, signedAt?: Date): boolean | Promise<boolean>;
 }
 
@@ -170,7 +138,6 @@ async function assessRequestSignature(input: {
   readonly now: Date;
   readonly keyId: string;
   readonly nonceStore: NonceStore;
-  /** The owner's window. Null refuses every signed request: freshness cannot be judged against an unset window. */
   readonly windowSeconds: number | null;
 }): Promise<{ ok: true } | { ok: false; reason: Exclude<RequestSignReason, 'ip_allowlist_required'> }> {
   if (!input.requireSignature) return { ok: true };
@@ -237,7 +204,6 @@ export function sealSigningSecret(encKey: Buffer | null, plaintext: string): str
   return encryptAtRest(encKey, plaintext);
 }
 
-/** Ciphertext only. Plaintext at rest, a missing key, or a bad seal is treated as no secret. */
 function openSigningSecret(encKey: Buffer | null, stored: string | null | undefined): string | null {
   if (!stored || !stored.startsWith(TOTP_SECRET_ENC_PREFIX) || !encKey) return null;
   try {
@@ -247,20 +213,13 @@ function openSigningSecret(encKey: Buffer | null, stored: string | null | undefi
   }
 }
 
-/** The signed `request` body is the edge's observation. A public caller cannot supply it. */
 export function assertEdgeSignedRequest(service: string | null, request: unknown): void {
   if (request == null) return;
   if (service !== 'svc-edge') {
-    // Its own code: the caller forwarding request material is not the edge. That is a setup failure between
-    // services, never a verdict on the developer's key, so the edge answers it as unavailable, not as a bad key.
     throw new AuthError('Request material may only come from the edge', 'auth.edge_unauthenticated');
   }
 }
 
-/**
- * Run `fn` in a transaction. When `sql` is already a transaction (a guarded API-key action hands one in)
- * it has no `begin`, so `fn` runs on it directly and commits or rolls back with the caller.
- */
 export async function inTransaction<T>(sql: Queryable, fn: (tx: Queryable) => Promise<T>): Promise<T> {
   if ('begin' in sql) return (await sql.begin(fn)) as T;
   return fn(sql);
@@ -272,7 +231,6 @@ export async function setApiKeyRequestSigning(
   keyId: string,
   input: { requireSignature?: boolean; requireNonEmptyIpAllowlist?: boolean },
   encKey: Buffer | null,
-  /** The owner's `API_KEY_SIGNING_OPTIONAL`. False (blank): a key that may place orders cannot turn signing off. */
   signingOptional = false,
 ): Promise<{
   id: string;
@@ -302,13 +260,11 @@ export async function setApiKeyRequestSigning(
     if (input.requireSignature === false && !signingOptional && signsByDefault(row.scopes)) {
       throw new ApiKeyRequestSignError('A key that places orders signs every request', 'auth.signing_required');
     }
-    // Omitted means keep the stored flag. An IP-only write must not turn signing off or wipe the secret.
     const requireSignature = input.requireSignature ?? row.require_signature;
     const requireNonEmptyIpAllowlist = input.requireNonEmptyIpAllowlist ?? row.require_non_empty_ip_allowlist;
     let secret = row.request_signing_secret;
     let issued: string | null = null;
     if (input.requireSignature === undefined) {
-      // Leave the stored secret alone, including when signing stays on.
     } else if (requireSignature) {
       if (!openSigningSecret(encKey, secret)) {
         issued = issueSigningSecret();
@@ -336,11 +292,6 @@ export async function setApiKeyRequestSigning(
   });
 }
 
-/**
- * Replace the signing secret in one transaction. require_signature stays true,
- * so there is no moment where the key accepts an unsigned call.
- * The new secret is returned once. The caller must own the key.
- */
 export async function rotateSigningSecret(
   sql: Queryable,
   userId: string,
@@ -394,8 +345,6 @@ async function decideApiKeyExchange(
 > {
   const row = await loadKey(sql, key);
   if (!row) return { ok: true, row: null };
-  // Expiry is judged here, on the same clock as the signature: an expired key is refused outright, so no clock
-  // disagreement between this check and the key check can let a key that must sign mint a token unsigned.
   if (row.expires_at && row.expires_at.getTime() <= now.getTime()) return { ok: false, expired: true };
   if (!ipAllowlistSatisfied(row.require_non_empty_ip_allowlist, row.ip_allowlist)) {
     return { ok: false, reason: 'ip_allowlist_required' };
@@ -406,7 +355,6 @@ async function decideApiKeyExchange(
     material,
     now,
     keyId: row.id,
-    // Without a window nothing is consumed: assessRequestSignature refuses before the nonce store is asked.
     nonceStore: postgresNonceStore(sql),
     windowSeconds,
   });
@@ -423,7 +371,6 @@ export type RequestSignRefusalCode =
   | 'auth.request_window_unset'
   | 'auth.ip_allowlist_required';
 
-/** The typed code a refused signature check answers with (DV-auth-01; the edge names each one). */
 function requestSignRefusalCode(reason: RequestSignReason): RequestSignRefusalCode {
   return reason === 'ip_allowlist_required' ? 'auth.ip_allowlist_required' : `auth.request_${reason}`;
 }
@@ -438,12 +385,6 @@ const REFUSAL_MESSAGE: Record<RequestSignReason, string> = {
   ip_allowlist_required: 'This key requires an IP allowlist',
 };
 
-/**
- * Outermost exchange wrap. A key that requires a signature cannot mint a JWT without a fresh valid signature.
- * A refusal names its reason (stale, tampered, replay, unsigned) so the key holder can fix their signer. It is
- * reached only by a caller who presented a live key's full secret: an unknown, revoked or wrong key never gets here
- * (`loadKey` finds no row) and stays `auth.invalid_credentials`, so the reason confirms nothing a guesser lacks.
- */
 export function installApiKeyRequestSignExchange(auth: AuthService, sql: Sql, encKey: Buffer | null, windowSeconds: number | null): void {
   const orig = auth.exchangeApiKey.bind(auth);
   auth.exchangeApiKey = async (key: string, requestOrigin?: string | null) => {
@@ -463,7 +404,6 @@ export function installApiKeyRequestSignExchange(auth: AuthService, sql: Sql, en
   };
 }
 
-/** The published TEST vector's inputs. The secret signs nothing real: no key is ever minted with it. */
 const TEST_VECTOR = {
   method: 'POST',
   path: '/api/v1/trade/orders',
@@ -473,10 +413,6 @@ const TEST_VECTOR = {
   secret: 'ifs_TEST_published_vector_secret_signs_nothing_real',
 } as const;
 
-/**
- * The public signing policy: the owner's window (null while unset) and one request signed by this service's own
- * signer with the published TEST secret, so the page cannot drift from what the service checks.
- */
 export function requestSigningPolicy(windowSeconds: number | null): RequestSigningPolicy {
   const bodySha256 = hashBody(TEST_VECTOR.body);
   const canonical = canonicalRequest({

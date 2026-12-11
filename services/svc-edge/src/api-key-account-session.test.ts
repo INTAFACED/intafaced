@@ -33,7 +33,6 @@ async function accessToken(subAccountId?: string): Promise<string> {
   return issued.token;
 }
 
-/** `accountId` is what identity's account exchange echoes; the token carries it as `sub_account` unless `unbound`. */
 function fetchOk(opts: { accountId?: string; expectPath?: string; expectAccount?: string; unbound?: boolean }): typeof fetch {
   return async (input, init) => {
     const authority = currentAuthorityTestReply(input, init, { expectedUserId: USER, expectedCredentialId: SESSION });
@@ -101,7 +100,6 @@ describe('API key account bind at the session door', () => {
   it('identity mismatch (401) refuses', async () => {
     const result = await exchangePrincipal(
       { authorization: 'Bearer ifc_bound', 'x-account-id': OTHER },
-      // Identity's answer names its verdict (`cause.code`); a bare 401 would be the edge's own setup failing.
       {
         ...options,
         fetch: async () =>

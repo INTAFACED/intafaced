@@ -1,7 +1,5 @@
 # ADR: the launch money model
 
-**Status:** Accepted. **Date:** 2026-11-10. **Area:** packages/ledger-client, svc-ledger, every service that posts or shows money.
-
 ## Decision
 
 At launch INTAFACED holds no customer money (OWNER 226). The custodial layer stays built and switched off (`LEDGER_CUSTODY_LAYER`, off unless set to `on`).
@@ -19,7 +17,3 @@ Sign convention, for a reader used to accounting textbooks: in this ledger a deb
 ## What this supersedes
 
 For the launch build, this ADR is read first. An earlier ADR that says customer balances live on our ledger describes the custodial layer and carries a "Later: custody" banner. Rules that never depended on custody stay in force: money only through `packages/ledger-client` recipes, no money in a `number`, business keys, append-only entries, and lookup before retry.
-
-## What it does not decide
-
-Switching custody on. That adds customer accounts, the custodial recipes and a holdings reconciliation to this model and changes none of the rules above.

@@ -26,14 +26,12 @@ const currentArchiveSchema = z
   })
   .strict();
 
-/** Caller holds the privacy gate. Commit this original body BEFORE calling the publisher. */
 export async function prepareArchive(tx: Queryable, intentId: string): Promise<void> {
   if ((await tx`SELECT 1 FROM ops.crm_erasure_publications WHERE intent_id=${intentId}`).length) return;
   const [e] = await tx`SELECT * FROM ops.crm_erasure_intents WHERE id=${intentId}`;
   if (!e || e.status !== 'pending_notify') return;
   const notifications = await tx`SELECT * FROM ops.crm_erasure_notifications WHERE intent_id=${intentId} ORDER BY submission_id`;
   const requests = await tx`SELECT * FROM ops.crm_privacy_requests WHERE intent_id=${intentId} ORDER BY request_id`;
-  // Identical selection predicate to crm_apply_erasure: includes cached exports and original capture receipts.
   const erased = await tx`SELECT r.request_id FROM ops.crm_requests r WHERE r.submission_id=ANY(${tx.array(e.submission_ids)}::uuid[])
  OR EXISTS(SELECT 1 FROM unnest(${tx.array([...e.contact_ids, ...e.submission_ids, ...e.opportunity_ids])}::uuid[]) selected_id WHERE position(selected_id::text IN r.result::text)>0) ORDER BY r.request_id`;
   const archive = erasureArchiveSchema.parse({
@@ -75,7 +73,6 @@ export async function confirmArchive(tx: Queryable, intentId: string, publisher:
   const [packet] = await tx`SELECT body,digest FROM ops.crm_erasure_publications WHERE intent_id=${intentId}`;
   if (!packet || archiveDigest(packet.body) !== packet.digest) throw new OutreachError('ops.crm.storage_unavailable');
   try {
-    // Reconfirm even a locally saved receipt: restore must not trust rolled-back/local-only authority.
     const receipt = archiveReceiptSchema.parse(await publisher.publish(packet.body));
     if (receipt.intentId !== intentId || receipt.digest !== packet.digest) throw new Error('receipt mismatch');
     await tx`UPDATE ops.crm_erasure_publications SET receipt=${tx.json(receipt)} WHERE intent_id=${intentId}`;
@@ -104,7 +101,6 @@ export function createArchiveClient(config: {
     )
       origin = parsed;
   } catch {
-    /* Refuse below. */
   }
   const configured = Boolean(
     origin && config.secret && config.secret.length >= 32 && !config.fleetSecrets?.filter(Boolean).includes(config.secret),

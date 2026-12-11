@@ -58,142 +58,28 @@ import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITL
 import type { CreateResult, NotifyService } from './notify-service.js';
 import type { Severity } from './store.js';
 
-/** A paper strategy fill under a fill alert (AL-alerts-01). */
 export const QUANT_FILL_KIND = 'quant.fill';
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
-/** Class B matrix — re-exported so production graph reaches the pin (reachability gate). */
 export { notifyEventConsumerCount };
 
-/**
- * EVENT WIRING — fan-out.
- *
- * Durable consumers survive restarts. Inserts are ON CONFLICT DO NOTHING at the
- * store layer and each out-of-app send is claimed on `(notification, channel)`,
- * so at-least-once redelivery writes one row and sends one message. When fan-out
- * is killed (`NOTIFY_FANOUT_ENABLED` / `notify.fanout`), handlers still ack
- * without writing or sending.
- *
- * BACKPRESSURE, AND WHAT IT MEANS TO NAK
- *
- * A handler throws only when a channel wants another attempt — a gateway that
- * timed out, a 503. JetStream redelivers, the inbox insert dedupes, and only the
- * channel that failed is retried. A handler that threw on a permanently broken
- * address would burn the redelivery budget for the whole message and eventually
- * park a notification that three other channels delivered perfectly.
- *
- * Nothing is lost by falling behind: the stream retains 90 days and durable
- * consumers resume where they stopped. A consumer that cannot be created at all
- * — its producer has never published, so the stream does not exist yet — is
- * reported as PENDING rather than silently skipped. See `SubscriptionReport`.
- *
- * A subject is safe to add here only when it is already published, maps to a
- * userId principal, and has clear user-facing meaning. No invented publishers.
- * Skipped (no user ids on payload): p2pDisputeResolved, p2pTradeExpired.
- * p2pTradeDisputed notifies openedBy only — the counterparty is not on the payload.
- * p2pTradeFiatSent notifies the seller only — the buyer is the one who marked it.
- * orderUpdated notifies cancelled/rejected/expired only — fills already have fillSettled.
- * agentActionCompleted notifies completion/session_close only — never tool_call/embedding noise.
- */
-
-/**
- * A consumer that could not be created, and the honest reason.
- *
- * DECLARED SOCKET, OR DEFECT — NEVER BOTH
- *
- * This used to be one flat list that produced one WARN per entry on every boot.
- * `bankMarginCalled` lived in that WARN forever while its publisher was missing,
- * so the warning fired at every start and trained operators to skim past it.
- *
- * A warning that is always there is not a warning. It is a permanent feature of
- * the log that teaches whoever reads it to skim past warnings — including the
- * next one, which will be about something that just broke.
- *
- * So a pending consumer is now one of exactly two things:
- *
- *   `socket` non-null   Somebody wrote down that this subject has no publisher
- *                       yet, in `WIRING_SOCKETS`, with a reason. Known and
- *                       reviewed. Logged at INFO with
- *                       the recorded reason. Quiet, because it is accounted for.
- *
- *   `socket` null       Nothing in the repo admits this consumer cannot attach.
- *                       That is a defect. Logged at ERROR and counted on /ready.
- *
- * Boot does not refuse either way, and that is deliberate: svc-notify's inbox is
- * healthy without any one consumer, and taking the whole inbox down over a single
- * dark subject would turn a wiring gap into an outage. The loudness lives where
- * it costs nothing — the gate, at the commit.
- *
- * Note: `bankMarginCalled` used to be the permanent pending example. svc-bank
- * now publishes it; the attach path and pending report remain for any future
- * subject whose stream is not yet created.
- */
 export interface PendingConsumer {
   readonly event: EventName;
   readonly subject: string;
   readonly durable: string;
   readonly reason: string;
-  /**
-   * The reason recorded in `WIRING_SOCKETS` for this subject having no
-   * publisher, or null when nothing has been written down. Null is the defect.
-   */
   readonly socket: string | null;
 }
 
 export interface SubscriptionReport {
   readonly subscriptions: readonly Subscription[];
-  /**
-   * Consumers that do not exist yet, with the reason.
-   *
-   * Reported rather than thrown, because svc-notify's inbox API is perfectly
-   * healthy without them; reported rather than swallowed, because "margin-call
-   * notifications are not running" has to be visible from outside the process.
-   * Surfaced on `/ready`, split by `socket` into declared and undeclared.
-   */
   readonly pending: readonly PendingConsumer[];
 }
 
-/** The lifecycle states `intafaced.trade.position.updated` can carry. */
 type PositionStatus = PayloadOf<'positionUpdated'>['status'];
 
-/**
- * WHICH POSITION TRANSITIONS ARE WORTH A NOTIFICATION — AND WHY THIS IS A
- * POLICY OBJECT RATHER THAN AN `if`.
- *
- * `trade.position.updated` is a high-frequency stream: svc-trade's position
- * service publishes on every transition and `tick-stores` publishes again when
- * the mark price moves a position through liquidation. Notifying on all of them
- * would put an inbox row — and, for anyone with a confirmed address, an email —
- * behind every open and every close a trader makes. That is how an inbox stops
- * being read, and an inbox nobody reads is the same outage as an inbox nothing
- * writes to.
- *
- * So the default is the single transition the user did not ask for and cannot
- * infer from their own action: `liquidated`. Opening a position, closing one,
- * and starting to close one are all things the trader just did; being
- * liquidated is something that happened to them while they were not looking.
- *
- * WHICH OTHER STATES DESERVE A MESSAGE IS PRODUCT LAW, AND IT HAS NOT BEEN
- * DECIDED. This object is where that decision lands when it is made, and the
- * default here is the conservative one — the fewest messages that still covers
- * the case where silence costs the user money. Widening it is a one-line change
- * to `statuses` and two i18n keys per new state; it is deliberately NOT an env
- * variable, because "which notifications exist" is a product fact that should
- * be the same in every deployment rather than a per-environment surprise.
- */
 export interface PositionNotifyPolicy {
-  /** Transitions that produce an inbox row. Everything else is acked and not written. */
   readonly statuses: readonly PositionStatus[];
-  /**
-   * Severity for those rows.
-   *
-   * `critical` is not decoration here either: it is what makes the dispatcher
-   * record a refusal on every out-of-app channel even when the trader
-   * registered none, so "we had no way to reach you about your liquidation" is
-   * a row written at the time rather than an inference from an empty table
-   * afterwards. It is also what makes the message ignore a channel mute — the
-   * same rule margin calls already run under, for the same reason.
-   */
   readonly severity: Severity;
 }
 
@@ -202,20 +88,8 @@ const DEFAULT_POSITION_NOTIFY_POLICY: PositionNotifyPolicy = {
   severity: 'critical',
 };
 
-/** The lifecycle states `intafaced.trade.order.updated` can carry. */
 type OrderStatus = PayloadOf<'orderUpdated'>['status'];
 
-/**
- * WHICH ORDER TRANSITIONS ARE WORTH A NOTIFICATION.
- *
- * `trade.order.updated` is high-frequency: every pending/open/fill change.
- * Fills already produce `trade.fill` via `fillSettled`. Pending and open are
- * the trader's own click (and private WS already fans the live row).
- *
- * The inbox default is the three terminal states that can complete while the
- * app is closed: cancelled, rejected, expired. Widening is a one-line change
- * to `statuses` plus copy — not an env variable.
- */
 export interface OrderTerminalNotifyPolicy {
   readonly statuses: readonly OrderStatus[];
   readonly severity: Severity;
@@ -226,8 +100,6 @@ const DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY: OrderTerminalNotifyPolicy = {
   severity: 'info',
 };
 
-/** The inbox title for each sign-in factor change (I-signin-sessions-08); a new change will not compile without one. */
-/** A held tool's own title (J-agents-05 #4); a tool not listed reads the general title, which names no tool id. */
 const APPROVAL_REQUESTED_TITLE_KEYS: Readonly<Record<string, MessageKey>> = {
   'support.ticket.comment': 'notify.agents.approval.requested.comment.title',
 };
@@ -243,19 +115,8 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   api_key_revoked: 'notify.identity.security.api_key_revoked.title',
 };
 
-/** The action kinds `intafaced.agents.action.completed` can carry. */
 type AgentActionKind = PayloadOf<'agentActionCompleted'>['kind'];
 
-/**
- * WHICH AGENT COMPLETIONS ARE WORTH A NOTIFICATION.
- *
- * `agents.action.completed` is high-frequency: every tool_call, embedding, and
- * usage_settlement publishes. The user-facing log is already `agent_actions`
- * under the caller's authorisation. Inbox fan-out is only the two kinds a
- * person would miss with the app closed: a finished reply, and a session close.
- *
- * Everything else is ACKED AND NOT WRITTEN — same posture as position/order.
- */
 export interface AgentActionCompletedNotifyPolicy {
   readonly kinds: readonly AgentActionKind[];
   readonly severity: Severity;
@@ -267,11 +128,9 @@ const DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY: AgentActionCompletedNotifyPo
 };
 
 export interface SubscribeOptions {
-  /** Override the conservative default above. Production boots without one. */
   readonly positionNotify?: PositionNotifyPolicy;
   readonly orderNotify?: OrderTerminalNotifyPolicy;
   readonly agentActionCompletedNotify?: AgentActionCompletedNotifyPolicy;
-  /** Where reconciliation alert transitions are kept; production passes the Postgres store, tests a memory one. */
   readonly reconAlertFeed?: ReconAlertFeedStore;
   readonly now?: () => Date;
 }
@@ -296,19 +155,8 @@ interface Attachment {
   pending: PendingConsumer | null;
 }
 
-/** An agent alert's measure in words, for its notice. */
 const ALERT_MEASURE_WORDS = { refusal_rate: 'Refusal rate', failure_rate: 'Failure rate', cost: 'Cost in the fee asset' } as const;
 
-/**
- * Subscribe, or report why not.
- *
- * The failure this tolerates is real and specific: a durable consumer cannot be
- * created against a stream that does not exist, and a stream does not exist
- * until its owning service has connected a bus. Refusing to boot over it
- * would take the whole inbox down for every other subject; skipping it in
- * silence would leave nobody able to tell that notifications for that subject
- * are dark. So: attach what attaches, and report the rest by name.
- */
 async function attach<K extends EventName>(
   bus: EventBus,
   event: K,
@@ -326,7 +174,6 @@ async function attach<K extends EventName>(
         subject,
         durable,
         reason: err instanceof Error ? err.message : String(err),
-        // The catalog is the single place a missing publisher is recorded.
         socket: wiringSocketReason(event, 'publisher'),
       },
     };
@@ -401,35 +248,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'positionUpdated', positionUpdated.subject, 'notify-position-updated', async (payload) => {
-      /**
-       * THE OTHER MONEY-ADJACENT ONE.
-       *
-       * A liquidation is the futures twin of a margin call: collateral was
-       * consumed and the trader was not the one who decided it. svc-ws already
-       * fans this subject to the owning principal, but a private WebSocket
-       * reaches exactly the people who happen to have the app open — which is
-       * the opposite of the population that needs to hear about a liquidation.
-       * This consumer is the durable half of that same fact.
-       *
-       * Everything not on the policy is ACKED AND NOT WRITTEN. That is a real
-       * decision, not a shortcut: see `PositionNotifyPolicy` for why the default
-       * is `liquidated` alone. It is also why this returns before `notify.create`
-       * rather than filtering afterwards — a suppressed row must never reach the
-       * dispatcher, or a muted-but-critical rule would send a message for a
-       * notification the inbox does not contain.
-       *
-       * The business key is `<positionId>:<status>`, not the position id: the
-       * policy may later cover more than one transition of the same position,
-       * and keying on the id alone would silently swallow every state after the
-       * first. `ts` is deliberately NOT in the key — a redelivery carries the
-       * same timestamp, but a producer that re-publishes with a fresh one would
-       * turn a duplicate into a second liquidation notice.
-       *
-       * Every amount below crosses as the decimal string it arrived as. None of
-       * these is parsed, summed or compared here, and nothing in this service
-       * holds a position — svc-trade owns the position and the ledger owns the
-       * value (§0.6).
-       */
       if (!positionPolicy.statuses.includes(payload.status)) return;
 
       nakIfRetryable(
@@ -476,7 +294,6 @@ export async function subscribeNotificationEvents(
         sourceSubject: p2pEscrowLocked.subject,
       };
 
-      // Both sides of the escrow need the signal; the unique key includes user_id.
       const seller = await notify.create({ ...base, userId: payload.sellerId, sourceIdempotencyKey: `${payload.tradeId}:seller` });
       const buyer = await notify.create({ ...base, userId: payload.buyerId, sourceIdempotencyKey: `${payload.tradeId}:buyer` });
       nakIfRetryable(seller, buyer);
@@ -533,7 +350,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'p2pTradeDisputed', p2pTradeDisputed.subject, 'notify-p2p-trade-disputed', async (payload) => {
-      // Payload only carries openedBy — no counterparty id. Honest single-recipient fan-out.
       nakIfRetryable(
         await notify.create({
           userId: payload.openedBy,
@@ -557,8 +373,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'p2pTradeFiatSent', p2pTradeFiatSent.subject, 'notify-p2p-trade-fiat-sent', async (payload) => {
-      // P-trade-orders-23: the buyer says the money is on its way; the seller is the one who must check and release.
-      // One notice per trade: a trade is marked paid once, so the trade id is the business key.
       nakIfRetryable(
         await notify.create({
           userId: payload.sellerId,
@@ -577,8 +391,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'p2pOfferPaused', p2pOfferPaused.subject, 'notify-p2p-offer-paused', async (payload) => {
-      // P-ads-merchant-18: the maker removed the only payment method some of their ads could be paid with, so svc-p2p
-      // paused them. One notice per removal: an instrument is removed once, so the instrument id is the business key.
       nakIfRetryable(
         await notify.create({
           userId: payload.makerId,
@@ -602,9 +414,6 @@ export async function subscribeNotificationEvents(
       academyDiscussionPostDeleted.subject,
       'notify-academy-discussion-post-deleted',
       async (payload) => {
-        // AC-rooms-02 / J-academy-18 #2: a moderator deleted the author's post (or every post of theirs in one course) with
-        // a reason; the author is told here. One notice per moderation event, so the event id is the business key. Who
-        // reported the post is not in the event and never in the notice.
         nakIfRetryable(
           await notify.create({
             userId: payload.authorId,
@@ -624,8 +433,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'p2pTraderPosted', p2pTraderPosted.subject, 'notify-p2p-trader-posted', async (payload) => {
-      // P-ads-merchant-22: a trader this person follows posted a new public ad. One notice per (ad, follower): svc-p2p
-      // writes one outbox row per follower when the ad is posted and none on an edit, so the pair is the business key.
       nakIfRetryable(
         await notify.create({
           userId: payload.followerId,
@@ -650,9 +457,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'p2pRemarkCaseOpened', p2pRemarkCaseOpened.subject, 'notify-p2p-remark-case-opened', async (payload) => {
-      // P-ads-merchant-19: the seller reported a remark in the buyer's payment note (svc-p2p lets only the seller report)
-      // and a case opened for staff. The reported party is told once per case, for information: staff decide, and the order shows the case. The remark itself
-      // stays with svc-p2p and never travels on the bus.
       nakIfRetryable(
         await notify.create({
           userId: payload.reportedId,
@@ -689,10 +493,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'securityFactorChanged', securityFactorChanged.subject, 'notify-security-factor-changed', async (payload) => {
-      // I-signin-sessions-08: a sign-in factor of the account changed. The security category cannot be turned off, and the
-      // notice points to Security, where the owner can sign out everywhere if it was not them. One row per change: the
-      // business key from svc-identity is the dedupe key, and the row carries it. Inbox only: svc-identity already mails the proved address in the
-      // change's own transaction, and that mail is never muted or held for a digest.
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -706,7 +506,6 @@ export async function subscribeNotificationEvents(
                 : payload.change === 'api_key_revoked'
                   ? 'notify.identity.security.api_key_revoked.body'
                   : 'notify.identity.security.factor_changed.body',
-          // The business key, so Home can tell this notice from the "Needs you" item identity keys by it (new_device).
           params: { noticeKey: payload.noticeKey },
           href: '/uc/safe',
           severity: 'action',
@@ -756,20 +555,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'bankMarginCalled', bankMarginCalled.subject, 'notify-bank-margin-called', async (payload) => {
-      /**
-       * THE MONEY-ADJACENT ONE.
-       *
-       * `critical` is not decoration. Severity `critical` is what makes the
-       * dispatcher record a refusal on every out-of-app channel even when the
-       * borrower registered none — so if this loan is liquidated and the
-       * borrower asks whether they were warned, the answer is a row rather than
-       * an inference from an empty table.
-       *
-       * The business key is `<loanId>:<sequence>`, not the loan id: a loan can
-       * be called, cured and called again, and the second call is a different
-       * fact that must produce a second notification. Keying on loan id alone
-       * would silently swallow every call after the first.
-       */
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -820,15 +605,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'agentActionCompleted', agentActionCompleted.subject, 'notify-agent-action-completed', async (payload) => {
-      /**
-       * High-frequency stream. tool_call / embedding / session_open /
-       * usage_settlement are already on agent_actions; writing them here would
-       * turn the inbox into a telemetry dump. Return before notify.create so a
-       * suppressed kind never reaches the dispatcher.
-       *
-       * Business key is `<sessionId>:<sequence>` — the same grain the publisher
-       * uses. Kind is not in the key: a given sequence has one kind.
-       */
       if (!agentCompletedPolicy.kinds.includes(payload.kind)) return;
 
       nakIfRetryable(
@@ -849,7 +625,6 @@ export async function subscribeNotificationEvents(
           severity: agentCompletedPolicy.severity,
           sourceSubject: agentActionCompleted.subject,
           sourceIdempotencyKey: `${payload.sessionId}:${payload.sequence}`,
-          // Inbox only — email/SMS/push stay refuse-until-credentials (#1991).
           outOfApp: false,
         }),
       );
@@ -908,10 +683,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'personalTransferPosted', personalTransferPosted.subject, 'notify-personal-transfer-posted', async (payload) => {
-      // One posted transfer, one notice each: the recipient learns money arrived, the sender keeps the receipt.
-      // Deduped per person on the transfer id, so a redelivered event writes nothing new. Both rows are written
-      // before a retry is asked for, so one person's channel outage never holds back the other's notice. A send
-      // to oneself is only a receipt: the money never left the person.
       const common = {
         params: {
           amount: payload.amount,
@@ -946,13 +717,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // Copy trading (J-copy-bots-otc-03 #6): svc-trade publishes after the skip row or the stop is saved. The notice says
-  // why, in words keyed by the reason id, and what the person can do; it never shows a raw code. It goes out of app like
-  // any order notice: one email to a confirmed address when an email sender is set (the delivery row keeps it to one);
-  // with none, no address can be confirmed, nothing is sent, and the settings name vendor.email.
   attachments.push(
     await attach(bus, 'copySkipped', copySkipped.subject, 'notify-copy-skipped', async (payload) => {
-      // A skip the follower chose (a pause or a stop) is theirs already; svc-trade does not send it, and none is written.
       if (payload.reason === 'paused' || payload.reason === 'stopped') return;
       nakIfRetryable(
         await notify.create({
@@ -964,7 +730,6 @@ export async function subscribeNotificationEvents(
           href: '/trade/copy?tab=follows',
           severity: 'action',
           sourceSubject: copySkipped.subject,
-          // One notice per follow and leader fill, however often svc-trade sends it.
           sourceIdempotencyKey: `${payload.followId}:${payload.leaderFillId}`,
         }),
       );
@@ -984,15 +749,12 @@ export async function subscribeNotificationEvents(
           href: '/trade/copy?tab=follows',
           severity: payload.reason === 'follower' ? 'info' : 'action',
           sourceSubject: copyStopped.subject,
-          // A stop is one-way, so one notice per follow and close-only.
           sourceIdempotencyKey: `${payload.followId}:${payload.closeOnly}`,
         }),
       );
     }),
   );
 
-  // A recurring buy suspended for insufficient funds (J-copy-bots-otc-16 #6): svc-trade publishes once per rule and slot
-  // after the status moved. One notice per rule and slot, however often it is sent; the room shows the suspended state.
   attachments.push(
     await attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
       nakIfRetryable(
@@ -1011,10 +773,6 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // An own agent's monthly spend alert (J-agents-02 #6): svc-agents records it once per agent and UTC month and
-  // publishes it on that business key, so the owner gets one inbox row for it however often it is sent. Email is the
-  // person's choice on the Limits page, which shows that channel's real state: only then does the row go out of app.
-  // The month's spend is `amount`, so a test build labels the figure TEST.
   attachments.push(
     await attach(bus, 'agentUsageAlertCrossed', agentUsageAlertCrossed.subject, 'notify-agent-usage-alert', async (payload) => {
       nakIfRetryable(
@@ -1029,18 +787,12 @@ export async function subscribeNotificationEvents(
           sourceSubject: agentUsageAlertCrossed.subject,
           sourceIdempotencyKey: payload.alertKey,
           outOfApp: payload.email,
-          // The person ticked email for this alert: its row is recorded even when email can't go, so Delivery history
-          // shows what happened to it (J-agents-02 #6).
           ...(payload.email ? { askedChannels: ['email' as const], onlyAsked: true } : {}),
         }),
       );
     }),
   );
 
-  // An operator's agent alert (J-agents-16 #3): svc-agents hands each alert over once per rule and window, on that
-  // business key, while alert notifications are on. The operator who stored the rule gets one inbox row, and it goes out
-  // of app on every channel they confirmed: email and push show `vendor.email` and `vendor.push` until those vendors are
-  // set, and the inbox row is written regardless.
   attachments.push(
     await attach(bus, 'agentAlertFired', agentAlertFired.subject, 'notify-agent-alert-fired', async (payload) => {
       const percent = payload.measure !== 'cost';
@@ -1068,12 +820,6 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // A held tool call of an own agent (J-agents-05 #4): svc-agents publishes it once per approval request, on the
-  // request's business key, so the owner gets one inbox row for it however often it is sent. The row names the action
-  // in words (a tool with no words of its own gets the general title, never its raw id) and links to the Approvals
-  // inbox, where the person decides; it never carries what the agent wants to write. It goes out of app to every channel
-  // the person confirmed, since it asks them to act before the request expires: push shows `vendor.push` until a push
-  // vendor is set, and the inbox row is written regardless.
   attachments.push(
     await attach(bus, 'agentApprovalRequested', agentApprovalRequested.subject, 'notify-agent-approval-requested', async (payload) => {
       nakIfRetryable(
@@ -1093,10 +839,6 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // A background run of an agent session finished (J-agents-06 #2): svc-agents publishes it once per run, on the run id,
-  // so the person gets one inbox row however often it is sent. The row links to the run's page, where the result is; it
-  // never carries the reply. Only the channel the person asked for goes out of app, and its delivery row is recorded
-  // even when that channel has no vendor (`vendor.email` until a mail vendor is set); `inapp` writes the inbox row alone.
   attachments.push(
     await attach(bus, 'agentRunCompleted', agentRunCompleted.subject, 'notify-agent-run-completed', async (payload) => {
       const asked = payload.notice === 'inapp' ? null : payload.notice;
@@ -1120,8 +862,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'payDepositCreditPosted', payDepositCreditPosted.subject, 'notify-pay-deposit-credit-posted', async (payload) => {
-      // svc-pay publishes after the ledger post that credited the deposit, so the notice says what already happened.
-      // Deduped on the deposit: svc-pay announces again after a crash, and a redelivery writes nothing new.
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -1136,19 +876,16 @@ export async function subscribeNotificationEvents(
             txHash: payload.txHash,
             ledgerTxId: payload.ledgerTxId,
           },
-          // The deposit room on the asset and network that were credited, where its record is.
           href: `/uc/recharge?asset=${encodeURIComponent(payload.assetId)}&network=${encodeURIComponent(payload.networkId)}`,
           severity: 'info',
           sourceSubject: payDepositCreditPosted.subject,
           sourceIdempotencyKey: payload.depositId,
-          // Inbox only, as the deposit notice has always been: a credit is not worth an email, SMS or push each time.
           outOfApp: false,
         }),
       );
     }),
   );
 
-  // One notice per standing-order run and kind, deduped on schedule and run, so a redelivered event writes nothing new.
   const standingOrder = (payload: { userId: string; scheduleId: string; occurrence: number; amount: string; assetId: string }) => ({
     userId: payload.userId,
     href: '/bank/transfers',
@@ -1158,8 +895,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'bankScheduledReminder', bankScheduledReminder.subject, 'notify-bank-scheduled-reminder', async (payload) => {
-      // svc-bank drops a reminder whose run is due before it publishes; a reminder read late (this service was down or
-      // behind) is dropped here too, so nobody is told to top up for a run that has already happened.
       if (Date.parse(payload.dueAt) <= Date.now()) return;
       const base = standingOrder(payload);
       nakIfRetryable(
@@ -1178,7 +913,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'bankScheduledFailed', bankScheduledFailed.subject, 'notify-bank-scheduled-failed', async (payload) => {
-      // A run the bank refused took nothing; the person hears once, with the bank's reason as a reference.
       const base = standingOrder(payload);
       nakIfRetryable(
         await notify.create({
@@ -1196,22 +930,16 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'ledgerFreezeUpdated', ledgerFreezeUpdated.subject, 'notify-ledger-freeze-updated', async (payload) => {
-      // Reason and actor stay behind: a customer notice says only that postings paused or resumed.
       await noticeFreezeChange(notify, { frozen: payload.frozen, changedAt: payload.changedAt });
     }),
   );
 
   attachments.push(
     await attach(bus, 'venueDelistingScheduled', venueDelistingScheduled.subject, 'notify-venue-delisting', async (payload) => {
-      // One dated notice for everyone, filed under the delisting's own key; the venue id is never shown.
       await noticeVenueDelisting(notify, { symbol: payload.symbol, delistsAt: payload.delistsAt, noticeKey: payload.noticeKey });
     }),
   );
 
-  // A margin alert, margin call or liquidation alert on the person's own venue position (J-derivatives-06 #6): svc-trade
-  // publishes each crossing once, on its business key, and republishes until it is sent, so the person gets one inbox
-  // row per crossing however often it arrives. It asks them to act, so it goes out of app on every channel they
-  // confirmed. The venue is never named.
   attachments.push(
     await attach(bus, 'venueRiskAlerted', venueRiskAlerted.subject, 'notify-venue-risk-alert', async (payload) => {
       nakIfRetryable(
@@ -1263,9 +991,6 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // The person's weekly Profit lock reached its target (J-wallet-26 #2): svc-trade publishes the week's offer once, on its
-  // business key, and republishes until it is sent, so the person gets one message per week however often it arrives.
-  // It opens the offer in the venue wallet room; nothing moves until they sign there. The venue is never named.
   attachments.push(
     await attach(bus, 'venueProfitLockReady', venueProfitLockReady.subject, 'notify-venue-profit-lock', async (payload) => {
       nakIfRetryable(
@@ -1303,7 +1028,6 @@ export async function subscribeNotificationEvents(
           href: '/support',
           severity: 'info',
           sourceSubject: supportTicketResolved.subject,
-          // One ask per request: svc-support publishes it once, on the first resolve.
           sourceIdempotencyKey: payload.ticketId,
         }),
       );
@@ -1312,9 +1036,6 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'quantOrderFilled', quantOrderFilled.subject, 'notify-quant-order-filled', async (payload) => {
-      // A paper strategy fill under the person's own fill alert (AL-alerts-01). svc-quant publishes it from the server, so
-      // the notice is written with no browser open; deduped on the event id, so a redelivery writes nothing new.
-      // The message was rendered by svc-quant from the person's template and the allow-listed fields only.
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -1338,8 +1059,6 @@ export async function subscribeNotificationEvents(
           severity: 'info',
           sourceSubject: quantOrderFilled.subject,
           sourceIdempotencyKey: payload.eventId,
-          // The out-of-app channels the person chose for this strategy; each gets a delivery row, refused by name when
-          // the platform has no sender for it. None chosen is inbox only.
           outOfApp: payload.channels.length > 0,
           ...(payload.channels.length > 0 ? { askedChannels: payload.channels, onlyAsked: true } : {}),
         }),
@@ -1347,8 +1066,6 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // Reconciliation alert transitions from svc-ops (OPS-reconciliation-04): one feed row per business key, so a transition
-  // delivered twice is applied once. Ids, states and times only; no customer inbox row and no out-of-app send.
   const feed = options.reconAlertFeed ?? new MemoryReconAlertFeedStore();
   const now = options.now ?? (() => new Date());
   attachments.push(
@@ -1396,8 +1113,6 @@ export async function subscribeNotificationEvents(
     ),
   );
 
-  // Class B growth pin: attach count must match the deliberate matrix.
-  // A casual second attach without a matrix row fails here at boot, not in CI only.
   if (attachments.length !== notifyEventConsumerCount()) {
     throw new Error(`notify event-wiring drift: attached ${attachments.length} consumers, matrix has ${notifyEventConsumerCount()}`);
   }

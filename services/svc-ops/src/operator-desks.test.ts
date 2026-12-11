@@ -99,7 +99,6 @@ describe('founder custody / restore / alerts desks', () => {
       restored: false,
     });
 
-    // No alert store: the list refuses rather than answering an empty list or a zero count.
     await expect(api.alerts.list({ after: null, limit: 10 })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
       message: expect.stringContaining(OPS_ALERT_STORAGE_UNCONFIGURED),

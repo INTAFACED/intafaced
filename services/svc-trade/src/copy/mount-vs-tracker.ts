@@ -1,10 +1,3 @@
-/**
- * D26-P1-T3 — trade.copy mount vs tracker honest gaps.
- *
- * Backend product-complete: sovereign desk shape, follow/kill/unfollow, fee-share refuse.
- * Live leader plane + auto-mirror Class X residuals stay honest gaps.
- */
-
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +10,6 @@ const COPY_MOUNTED_DOORS = ['policy', 'deskStatus', 'follow', 'unfollow', 'killF
 
 export type CopyMountedDoor = (typeof COPY_MOUNTED_DOORS)[number];
 
-/** Fee-share + jurisdiction owner env wired in compose; auto-mirror socket + ranked board remain Class X. */
 export const COPY_HONEST_GAPS = ['gap.auto_mirror_place_socket', 'gap.no_returns_ranked_board'] as const;
 
 export function copyOwnerLawComposeGapsClosed(): boolean {

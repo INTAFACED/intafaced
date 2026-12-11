@@ -5,15 +5,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * TEST partner doors are refused at the edge (project-state #2711).
- *
- * The shipped entrypoint is booted as a process, with its bank upstream pointed at a loopback stand-in that answers
- * every path and records what it served. A request through the edge reaches the stand-in from the edge's own loopback
- * socket, which is exactly what a "loopback only" TEST door would accept, so the edge itself must refuse the TEST
- * namespace. A plain bank path is forwarded, which shows the refusals are the rule and not a dead upstream.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 
@@ -33,7 +24,6 @@ let upstream: Server | null = null;
 let base = '';
 const reached: string[] = [];
 
-/** Resolves on the edge's own "listening" log line; rejects if the process exits first. */
 function waitForListening(proc: ChildProcess): Promise<void> {
   return new Promise((resolve, reject) => {
     let output = '';

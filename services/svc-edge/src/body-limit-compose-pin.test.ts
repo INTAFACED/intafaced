@@ -1,22 +1,3 @@
-/**
- * Unit card — compose stack passes EDGE_BODY_LIMIT_BYTES into svc-edge
- *
- * 1. Promise: host `.env` EDGE_BODY_LIMIT_BYTES reaches the container.
- *    Unset / blank do not become 1048576. Boot refuses. Owner may set 1048576.
- * 2. Break: compose `:-1048576` or env.ts `.default(1_048_576)` looks published
- *    when the operator never set the body ceiling.
- * 3. Done bar: docker-compose.apps.yml svc-edge has
- *    EDGE_BODY_LIMIT_BYTES: ${EDGE_BODY_LIMIT_BYTES:-}
- *    env.ts has no `.default(1_048_576)`
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-edge block only) + env.ts
- * 6. RED: pin fails if the unique key drops, compose bakes 1048576, env.ts
- *    git-defaults 1048576, or EDGE_RATE_LIMIT_* / DEFAULT_REGION / JWT lines
- *    are restamped (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP in
- *    trust-proxy-compose-pin.test.ts)
- * 7. Collision: rate-limit-compose-flags-pin.test.ts — this pin does not
- *    restamp EDGE_RATE_LIMIT_* / DEFAULT_REGION / JWT secrets
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,20 +1,6 @@
 import { z } from 'zod';
 import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
 
-/**
- * svc-execution — house-tenant mechanism + OMS plan/execute (D26-P1-X3).
- *
- * No Postgres: the sealed registry is in-process. No REDIS/NATS/DATABASE_URL —
- * this process holds no balances (Doctrine §0.6). House fills would use
- * `packages/ledger-client` recipes later; this service does not invent accounts.
- *
- * External spot trade adapters wire when `EXECUTION_VENUE_IDS` lists a known
- * public spot id and matching `EXECUTION_VENUE_<ID>_API_KEY` / `_API_SECRET`
- * (optional `_PASSPHRASE` for okx-spot) are set. Unset → refuse-closed.
- *
- * HTTP_PORT 4019: 4000–4018 are taken by the existing fleet.
- */
-/** Compose interpolates unset optional URLs to "". Blank is absent, not an invalid URL. */
 const blankAsAbsent = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
 

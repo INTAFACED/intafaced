@@ -17,6 +17,7 @@ import {
 } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
 import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-fees-kit';
+import { Stamp } from '../../shared/Stamp';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
@@ -343,7 +344,15 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
         </div>
         <div>
           <dt>{t('updatedAt')}</dt>
-          <dd data-cell="updated">{a?.tierUpdatedAt ? <time dateTime={a.tierUpdatedAt}>{a.tierUpdatedAt}</time> : t('notReported')}</dd>
+          <dd data-cell="updated">
+            {a?.tierUpdatedAt ? (
+              <time dateTime={a.tierUpdatedAt}>
+                <Stamp at={a.tierUpdatedAt} />
+              </time>
+            ) : (
+              t('notReported')
+            )}
+          </dd>
         </div>
         <div>
           <dt>{t('yourSpotRates')}</dt>

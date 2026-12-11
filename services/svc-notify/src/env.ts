@@ -44,25 +44,9 @@ import { OUT_OF_APP_CHANNELS } from './channels/channel.js';
  * makes the decision explicit and its absence loud.
  */
 
-/**
- * An unset variable arrives as an empty string, not as nothing.
- *
- * `docker compose` interpolates `${NOTIFY_SMS_GATEWAY_URL:-}` to `""`, and every
- * other deployment system does something similar. Without this, an unset gateway
- * would fail `z.string().url()` and take the whole service down — turning "this
- * channel is not wired", which is a supported state, into a boot failure.
- *
- * Worse, it would let `NOTIFY_REQUIRED_CHANNELS=""` satisfy the staging/prod
- * requirement to STATE something while stating nothing. Blank is absent.
- */
 const blankAsAbsent = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
 
-/**
- * Same blank rule as `blankAsAbsent`: compose `""` and whitespace are absent,
- * so a default-off flag stays off. A string is trimmed before the false list,
- * so a padded `false` is off.
- */
 const bool = (defaultOn: boolean) =>
   blankAsAbsent(
     z
@@ -71,7 +55,6 @@ const bool = (defaultOn: boolean) =>
       .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.trim().toLowerCase()))),
   );
 
-/** Environments where an unwired-but-required channel must stop the boot. */
 const ENFORCED_APP_ENVS = ['staging', 'prod'] as const;
 
 const schema = serviceEnvSchema
@@ -191,11 +174,6 @@ const schema = serviceEnvSchema
        */
       NOTIFY_VERIFY_CODE_PEPPER: blankAsAbsent(z.string().min(1).optional()),
 
-      /**
-       * Status subscription mail (SP-status-04). `local-outbox` writes a LOCAL-TEST line per message to
-       * NOTIFY_STATUS_MAIL_OUTBOX and is allowed only when APP_ENV is exactly dev or test. Unset: the email gateway
-       * channel sends, with NOTIFY_PUBLIC_ORIGIN for the links; without both, status mail waits with `vendor.email`.
-       */
       /**
        * The TEST email stand-in (J-charts-desk-10 #5): an absolute file the email channel writes each message to, labelled TEST,
        * while no email gateway is set. Refused at boot unless APP_ENV is exactly dev or test. Unset: email refuses honestly.
@@ -377,10 +355,6 @@ const schema = serviceEnvSchema
     }),
   )
   .superRefine((parsed, ctx) => {
-    // A gateway URL with no credential is an open relay for anything that can
-    // reach it. Refusing to boot is the correct response: the alternative is a
-    // service that looks configured and posts unauthenticated notifications at
-    // somebody's endpoint.
     for (const channel of OUT_OF_APP_CHANNELS) {
       const names = GATEWAY_ENV[channel];
       const url = parsed[names.url];
@@ -433,11 +407,6 @@ const schema = serviceEnvSchema
       }
     }
 
-    // Requiring a channel and switching all out-of-app sending off is a
-    // contradiction, and it is the shape a bad rollback takes: the kill-switch
-    // is flipped during an incident and never flipped back. Refuse it rather
-    // than run a deployment whose two settings disagree about whether the
-    // margin calls go out.
     if (required.channels.length > 0 && !parsed.NOTIFY_OUT_OF_APP_ENABLED) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -448,10 +417,6 @@ const schema = serviceEnvSchema
       });
     }
 
-    // Fan-out off acks the bus, inserts no inbox row, and sends nothing.
-    // Out-of-app on and a set credential pair do not change that, so a
-    // required channel in this posture is a silent outage: prod looks ready
-    // and never delivers. `none` stays legal — that is the kill-switch.
     if (required.channels.length > 0 && !parsed.NOTIFY_FANOUT_ENABLED) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

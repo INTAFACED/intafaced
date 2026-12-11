@@ -1,10 +1,3 @@
-/**
- * execution.arbitrage scan consumer door on svc-edge (D26-P1-X4).
- *
- * Ships a named HTTP surface that documents the execution.arb.scan consumer mount.
- * Scan execution remains on svc-execution via /api/execution — this door refuses
- * partial wiring rather than inventing opportunities.
- */
 import { AuthError } from '@intafaced/auth';
 import type { FastifyInstance } from 'fastify';
 import { statusForAuthError } from './admin-api.js';

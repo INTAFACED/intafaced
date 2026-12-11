@@ -1,10 +1,3 @@
-/**
- * Fail-first — durable auto-mirror session-key.
- *
- * grantSessionKey (raw once, hash at rest) → planMirror → place succeeds.
- * killSessionKey revokes; subsequent place refuses. Amounts stay strings.
- * Envelope expiresAt is not this key.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';

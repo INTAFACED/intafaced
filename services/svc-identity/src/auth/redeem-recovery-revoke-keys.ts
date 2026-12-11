@@ -1,11 +1,3 @@
-/**
- * Redeem a one-time recovery code to revoke all API keys.
- * Refuse if the code is spent or missing. Reuses revokeAllApiKeys.
- * Not a redo of redeem-to-revoke-other-sessions.
- * Spends the code through `redeemRecoveryCode` (recovery-redeem.ts): the `mfa` attempt is
- * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
- * used twice, and a success clears the counter.
- */
 import type { Sql } from 'postgres';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';

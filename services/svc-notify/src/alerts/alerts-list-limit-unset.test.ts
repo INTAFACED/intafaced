@@ -1,13 +1,3 @@
-/**
- * Unit card — notify.alerts refuses unpublished page size (never invent 20)
- *
- * 1. Promise: omit / NaN / 0 throws notify.alerts_list_limit_unset. Owner-explicit 20
- *    still pages. Zod still caps 1..100.
- * 2. Break: `alerts.list(userId)` with no page size dumps every watch.
- * 3. Done bar: unset throws NotifyAlertsListLimitUnsetError; 20 is allowed
- * 4. Class N
- * 5. Paths: services/svc-notify/src/alerts/service.ts, router.ts
- */
 import { describe, expect, it } from 'vitest';
 import { NotifyAlertsListLimitUnsetError, NOTIFY_ALERTS_LIST_LIMIT_UNSET, assertNotifyAlertsListLimit } from './service.js';
 import { MemoryAlertStore } from './store.js';

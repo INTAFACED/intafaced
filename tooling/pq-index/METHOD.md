@@ -9,12 +9,7 @@ node tooling/pq-index/scan.mjs --out pq-index.json      # Node 22.20 or later (i
 It runs by hand, from a machine whose TLS reaches the venues directly, not from CI: a scan from CI on a schedule is
 standing contact with outside companies' servers, which is the owner's to allow (AGENTS.md, floor 7). CI runs only
 `scan.test.mjs`, against servers on loopback, with the other tooling tests. The results are not committed here:
-publishing them is the owner's decision.
-
-## The venues
-
-`venues.json`, which the owner sets: per venue its web app, API and websocket hosts (each scanned on port 443), a public
-WebAuthn registration options URL if one exists, and the facts only its public docs give.
+publishing them is the owner's decision. `venues.json` is set by the owner.
 
 ## What is measured, per venue
 
@@ -36,8 +31,3 @@ WebAuthn registration options URL if one exists, and the facts only its public d
 - A docs fact without an `https` source and a `YYYY-MM-DD` date stops the run before any host is reached.
 - The scan refuses to start on a Node whose OpenSSL can't offer the hybrid group, so no venue is reported as refusing a
   group the client never offered.
-
-## Proof
-
-`scan.test.mjs` runs servers on loopback: one offering only X25519 is recorded as _refuses_, one offering the hybrid
-group as _accepts_, and one whose certificate the public roots don't trust as _not read_ with no score.

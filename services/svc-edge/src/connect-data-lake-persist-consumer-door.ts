@@ -1,9 +1,3 @@
-/**
- * connect.data-lake persist consumer status on svc-edge (P-08).
- *
- * Runtime capture → TSDB flush lives in venue-adapter + connect-data-lake.
- * This door exposes owner-wiring honesty for operators.
- */
 import { describeIngestCaptureLakeBatch } from '@intafaced/connect-data-lake';
 import { AuthError } from '@intafaced/auth';
 import type { FastifyInstance } from 'fastify';

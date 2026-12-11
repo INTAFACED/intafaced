@@ -5,7 +5,6 @@ import { recoverTypedDataSigner, spotSendAction, type FetchLike } from '../src/i
 import { runSend } from './testnet-send.js';
 
 const NOW = Date.UTC(2026, 10, 23, 0, 0, 0);
-/** A TEST key derived from a label. Never a real key. */
 const FUNDER: Hex = keccak256(toHex('intafaced TEST hl send funder'));
 const FUNDER_ADDR = privateKeyToAccount(FUNDER).address.toLowerCase();
 const TO = '0xdeafb9ffaf6dc6dafe1c8d954741475a93dc5040';
@@ -14,7 +13,6 @@ const TOKEN_ID = '0xeb62eee3685fc4c43992febcd9e75443';
 const OK = { status: 'ok', response: { type: 'default' } };
 const UNIFIED = { status: 'err', response: 'Action disabled when unified account is active' };
 
-/** `exchangeAnswer` is the venue's answer to every transfer, or one per action type (unlisted types answer ok). */
 function fakeNet(spot: Map<string, number>, exchangeAnswer: unknown = OK, mode: string = 'unifiedAccount') {
   const sent: Record<string, unknown>[] = [];
   const perps = new Map<string, number>();
@@ -27,8 +25,6 @@ function fakeNet(spot: Map<string, number>, exchangeAnswer: unknown = OK, mode: 
       const byType = exchangeAnswer as Record<string, unknown>;
       const answer = 'status' in byType ? exchangeAnswer : (byType[action.type!] ?? OK);
       if ((answer as { status?: string }).status === 'ok') {
-        // A unified destination has one balance (read here as spot). In the default mode, '' names the perps balance
-        // (sendAsset) and usdSend moves perps USDC; the rest land in spot.
         const toPerps = mode === 'default' && (action.type === 'usdSend' || (action.type === 'sendAsset' && action.destinationDex === ''));
         const book = toPerps ? perps : spot;
         book.set(action.destination!, (book.get(action.destination!) ?? 0) + Number(action.amount));
@@ -161,7 +157,6 @@ describe('testnet:send', () => {
     const net = fakeNet(new Map([[FUNDER_ADDR, 999]]), { usdSend: UNIFIED }, 'default');
     const r = await run({ HL_SEND_AMOUNT: '110' }, net);
     expect(r.code).toBe(0);
-    // spotSend is never tried: it would land in spot, which margins nothing in this mode.
     expect(r.sent.map((b) => (b.action as { type: string }).type)).toEqual(['usdSend', 'sendAsset']);
     expect((r.sent[1] as { action: Record<string, unknown> }).action).toMatchObject({
       sourceDex: 'spot',
@@ -186,7 +181,6 @@ describe('testnet:send', () => {
     const base = fakeNet(spot);
     const fetch: FetchLike = async (url, init) => {
       const res = await base.fetch(url, init);
-      // Recipient immediately locks or moves the received funds right after the venue accepts the send.
       if (url.endsWith('/exchange')) spot.set(TO, 0);
       return res;
     };

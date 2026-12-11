@@ -1,8 +1,3 @@
-/**
- * COPYLIMITS durability. Peak and the open-order count live in Postgres.
- * The admin URL must name a *_test database (intafaced_test on the shared
- * host). This file does not start Docker.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

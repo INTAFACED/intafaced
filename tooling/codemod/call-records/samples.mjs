@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// The samples step of the call-records codemod: for each record it wrote (still holding its placeholder samples), an
-// input the record accepts, one it refuses, and for each input check it names one that check alone refuses, each found by
-// trying candidates against the record's own built schema.
-// Run after `pnpm --filter @intafaced/contracts build`; it rewrites the placeholder in the record's source file.
-//
-//   node tooling/codemod/call-records/samples.mjs <record file.ts> ...
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
@@ -13,14 +7,10 @@ import { pathToFileURL } from 'node:url';
 import { KEY_MAPS, quietIssue, quietRefineAt } from './door-refine.mjs';
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
-// The records' own zod: the one @intafaced/contracts resolves.
 const { z } = await import(pathToFileURL(createRequire(join(REPO, 'packages/contracts/package.json')).resolve('zod')).href);
-// The placeholder index.mjs writes, however prettier wrapped it, with one refused placeholder per input check portable.mjs
-// named (`{ verdict: 'refuse', input: 42, by: 'name' }`).
 const PLACEHOLDER =
   /samples: \[\s*\{ verdict: 'accept', input: \{\} \},\s*\{ verdict: 'refuse', input: 42 \}(?:,\s*\{ verdict: 'refuse', input: 42, by: '[\w.]+' \})*,?\s*\]/;
 
-/** The nil uuid: a credential-named uuid's sample, which says nothing. */
 export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 const STRINGS = [
@@ -29,8 +19,6 @@ const STRINGS = [
   'a',
   '1',
   '0',
-  // A self-declaring placeholder ahead of 'abc': a `key` or `token` field sampled 'abc' reads as a committed credential to
-  // the secret scan (tooling/ci/secret-scan.mjs PLACEHOLDER_VALUES), 'sample' says what it is.
   'sample',
   'abc',
   'ethereum',
@@ -50,11 +38,8 @@ const STRINGS = [
   'monthly',
 ];
 
-/** Values a JSON Schema allows, most likely first (`depth` keeps nested objects small). */
-// A field named like a credential gets a value the secret scan reads as one (tooling/ci/secret-scan.mjs: /placeholder/i).
 const CREDENTIAL_KEY = /pass(word|phrase)?|token|secret|api[_-]?key|private|credential|(?:^|[._-])keys?$/i;
 
-/** A string matching an anchored `[<prefix>][<class>]{m,n}` / `+` / `*` pattern (e.g. `^announcement:[0-9a-f]{16,64}$`, `^[a-f0-9]{64}$`). */
 function sampleFromPattern(pattern) {
   const m = /^\^([A-Za-z0-9_.:/-]*)\[([^\]]+)\](?:\{(\d+)(?:,\d*)?\}|(\+)|(\*))?\$$/.exec(pattern);
   if (!m) return undefined;
@@ -66,11 +51,6 @@ function sampleFromPattern(pattern) {
   return new RegExp(pattern, 'u').test(cand) ? cand : undefined;
 }
 
-/**
- * The shortest string a plain pattern matches (`^\\d{6}$`, `^(\\d{6}|[0-9A-F]{5}-[0-9A-F]{5})$`): literals, escapes, classes,
- * groups (their first branch) and quantifiers (their least count, `+` one). Undefined for anything else (lookaround, a
- * backreference, a negated class), and for a string the pattern itself then refuses.
- */
 export function sampleFromRegex(pattern) {
   const CLASS = { d: '0', w: 'a', s: ' ' };
   let i = 0;
@@ -126,7 +106,7 @@ export function sampleFromRegex(pattern) {
         n = Number(m[1]);
         i += m[0].length;
       }
-      if (pattern[i] === '?') i++; // a lazy quantifier
+      if (pattern[i] === '?') i++;
       out += a.repeat(n);
     }
     return out;
@@ -134,7 +114,7 @@ export function sampleFromRegex(pattern) {
   try {
     if (pattern[i] === '^') i++;
     const out = seq();
-    if (pattern[i] === '|') return undefined; // a top-level alternation the anchors split
+    if (pattern[i] === '|') return undefined;
     if (pattern[i] === '$') i++;
     if (i !== pattern.length) return undefined;
     return new RegExp(pattern, 'u').test(out) ? out : undefined;
@@ -148,7 +128,6 @@ function candidates(schema, depth = 0, key = '') {
   if ('const' in schema) return [schema.const];
   if (schema.enum) return schema.enum.slice(0, 3);
   if ('default' in schema && depth > 0) return [undefined, schema.default];
-  // Each option's first few, so every option (a nullable's null) is among the eight.
   for (const k of ['anyOf', 'oneOf']) if (schema[k]) return schema[k].flatMap((s) => candidates(s, depth + 1, key).slice(0, 6)).slice(0, 8);
   if (schema.allOf) return candidates(Object.assign({}, ...schema.allOf), depth + 1, key);
   const type = Array.isArray(schema.type) ? (schema.type.find((t) => t !== 'null') ?? 'null') : schema.type;
@@ -159,13 +138,8 @@ function candidates(schema, depth = 0, key = '') {
       const base = {};
       for (const k of req) base[k] = candidates(props[k], depth + 1, k)[0];
       const out = [base];
-      // A second try per field: its next candidate, for a field whose first one the schema's own checks refuse.
-      // Every candidate a field has, so a string a refine wants (an exact instant) is reached past the first few.
       for (const k of req) for (const alt of candidates(props[k], depth + 1, k).slice(1)) out.push({ ...base, [k]: alt });
-      // And with each optional field set, for a nested object whose refine wants one (`at least one detail`).
       for (const k of Object.keys(props).filter((k) => !req.includes(k))) out.push({ ...base, [k]: candidates(props[k], depth + 1, k)[0] });
-      // Also try with every nullable required field set to null (and single-field non-null swaps), for cross-field
-      // refinements where one branch requires a group of fields to be null together (e.g. open vs closed stage).
       const nullable = req.filter((k) => candidates(props[k], depth + 1, k).includes(null));
       if (nullable.length >= 2) {
         const nulled = { ...base };
@@ -181,8 +155,6 @@ function candidates(schema, depth = 0, key = '') {
       return n === 0 ? [[], [item[0]]] : [Array.from({ length: n }, (_, i) => item[i % item.length])];
     }
     case 'string': {
-      // A uuid can't say it is a placeholder, so a credential-named one gets the nil uuid, which carries nothing (the
-      // secret scan lets it through in a record's schema file, as it does a business key of one repeated digit).
       if (schema.format === 'uuid')
         return CREDENTIAL_KEY.test(key) ? [NIL_UUID] : ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
       if (schema.format === 'date-time') return ['2026-01-01T00:00:00.000Z'];
@@ -204,14 +176,10 @@ function candidates(schema, depth = 0, key = '') {
       }
       if (list.length === 0) list = ['x'.repeat(Math.max(1, min))];
       if (CREDENTIAL_KEY.test(key)) {
-        // Padded to the least length the field takes, its own or its pattern's (`^[A-Za-z0-9_-]{43}$`).
         const least = Math.max(min, (schema.pattern && sampleFromRegex(schema.pattern)?.length) || 0);
         const fake = `placeholder${'x'.repeat(Math.max(0, least - 11))}`;
         const fits = fake.length <= max && (!schema.pattern || new RegExp(schema.pattern, 'u').test(fake));
         if (fits) return [fake];
-        // A pattern that cannot carry a self-declaring placeholder gets no sample, so a run never writes a
-        // credential-shaped literal; save the shapes secret-scan.mjs accepts: an EVM address, <=2 chars, and under `key`
-        // a business key whose hex is one digit repeated (`announcement:0000000000000000`, EMPTY_BUSINESS_KEY_VALUE).
         return list.filter(
           (s) =>
             /^0x[0-9a-f]{40}$/i.test(s) ||
@@ -244,17 +212,13 @@ function candidates(schema, depth = 0, key = '') {
 
 const REFUSALS = [42, 'not-an-input', [], null, true, { '': 1 }];
 
-/** Values tried where an input check sits: blanks, short and long strings, numbers, absence, and maps of growing size. */
-// 'x\ny': words with a control character in them, which a plain-text rule refuses (`!/[\u0000-\u001F]/.test(value)`).
 const CHECK_TRIES = [undefined, null, '', ' ', 'x', 'ab', 'x'.repeat(1001), 'x\ny', 0, -1, 1, ...STRINGS, [], {}, ...KEY_MAPS];
 
-/** zod's own words for a custom issue: what a `.refine` written with no message raises. */
 const QUIET = z
   .unknown()
   .refine(() => false)
   .safeParse(0).error.issues[0].message;
 
-/** `v` with the value at `steps` (`.reason`, `[]`) set to `value`, or undefined when the path is not there. */
 function setAt(v, steps, value) {
   if (!steps.length) return value;
   const [step, ...rest] = steps;
@@ -273,10 +237,8 @@ function setAt(v, steps, value) {
   return out;
 }
 
-/** `input.items[].reason` after the root as steps: `['items', '[]', 'reason']`. */
 const stepsOf = (at) => [...at.replace(/^input/, '').matchAll(/\.([\w$]+)|\[\]/g)].map((m) => m[1] ?? '[]');
 
-/** The value in `v` at `steps`, or undefined when the path is not there. */
 function getAt(v, steps) {
   let cur = v;
   for (const step of steps) {
@@ -290,10 +252,6 @@ function getAt(v, steps) {
   return cur;
 }
 
-/**
- * `base` with its optional keys taken out, each alone and then all: the input a rule across keys refuses (`.refine((v) =>
- * v.text !== undefined || v.reportDescription !== undefined)`) is one with none of them.
- */
 function withoutOptional(json, base) {
   if (!base || typeof base !== 'object' || Array.isArray(base) || json?.type !== 'object') return [];
   const req = new Set(json.required ?? []);
@@ -303,7 +261,6 @@ function withoutOptional(json, base) {
   return [...keys.map((k) => drop([k])), drop(keys)];
 }
 
-/** Optional-property combinations over `base`: singles, same-shape pairs (e.g. `from`/`before`), and all optional set. */
 function optionalCombos(json, base) {
   if (!base || typeof base !== 'object' || Array.isArray(base) || json?.type !== 'object' || !json.properties) return [];
   const req = new Set(json.required ?? []);
@@ -322,7 +279,6 @@ function optionalCombos(json, base) {
   return out;
 }
 
-/** Walks `schema` one step (`prop` or `[]`), stepping into the non-null branch of anyOf/oneOf. */
 function schemaStep(schema, step) {
   if (!schema || typeof schema !== 'object') return undefined;
   for (const k of ['anyOf', 'oneOf']) {
@@ -337,16 +293,13 @@ function schemaStep(schema, step) {
   return schema.properties?.[step];
 }
 
-/** The shortest string a field's pattern matches, its non-null branch's, as a list (empty without one). */
 function patternOf(schema) {
   const pattern = schema?.pattern ?? (schema?.anyOf ?? schema?.oneOf ?? []).find((s) => s?.pattern)?.pattern;
   const sample = pattern && sampleFromRegex(pattern);
   return sample === undefined || sample === '' || !pattern ? [] : [sample];
 }
 
-/** Ensures every parent container along `steps` exists in `v`, filling missing optional/null parents from `schema`. */
 function ensurePath(v, schema, steps) {
-  // An empty list whose element is where the check sits gets one element, so a value can be tried there.
   if (steps.length === 1 && steps[0] === '[]' && Array.isArray(v) && !v.length) {
     const item = candidates(schemaStep(schema, '[]'), 1)[0];
     return item === undefined ? v : [item];
@@ -370,13 +323,6 @@ function ensurePath(v, schema, steps) {
   return next === undefined ? undefined : { ...obj, [step]: next };
 }
 
-/**
- * For each input check the record names, an input refused by that check alone: every issue zod raises is its own words
- * (a custom issue whose message is one of the check's), so the export, which carries the check only by name, accepts it.
- * Tried from every candidate the schema allows, with the value where the check sits replaced. A check that sits on a
- * `.refine` written with no message (a door's, named by the door: door-refine.mjs) raises zod's own words, and is known
- * by them at the very place the value was tried.
- */
 function checkRefusals(record, bases, json) {
   const out = [];
   for (const [name, check] of Object.entries(record.checks ?? {})) {
@@ -386,7 +332,6 @@ function checkRefusals(record, bases, json) {
       const quiet = quietRefineAt(record.input, steps);
       const r = record.input.safeParse(v);
       const own = (i) => i.code === 'custom' && (says.has(i.message) || (quiet && quietIssue(i, steps, QUIET)));
-      // A union refuses with one issue holding each option's: the check alone refuses when one option fails by it alone.
       const only = (issues) =>
         issues.length > 0 && issues.every((i) => own(i) || (i.code === 'invalid_union' && (i.errors ?? []).some(only)));
       return !r.success && only(r.error.issues);
@@ -394,8 +339,6 @@ function checkRefusals(record, bases, json) {
     let found;
     for (const at of typeof check.at === 'string' ? [check.at] : check.at) {
       const steps = stepsOf(at);
-      // The plainest string the field's own pattern takes (`0000-00-00` for `^\d{4}-\d{2}-\d{2}$`), which a refine on a
-      // pattern-checked field (a real date of birth) is most likely to refuse alone.
       const shaped = patternOf(steps.reduce((sch, step) => schemaStep(sch, step), json));
       const tries = steps.length
         ? bases.flatMap((b) => {
@@ -416,19 +359,9 @@ function checkRefusals(record, bases, json) {
   return out;
 }
 
-/**
- * A Rust door's own accepted input for each call: the `valid` request its wire replay sends, when the door let it through.
- * A handler may check its input past the schema (a date range, a slug), so only a request the door itself let through is
- * an accepted sample. Two recordings: svc-academy's one file (`tests/fixtures/wire-replay.golden.json`), read by the
- * operator's answer with the store down, not a 400; svc-agents' directory of parts (`tests/fixtures/
- * wire-replay.golden/*.json`), where some caller's answer to it is past the door's checks: not a 400, 401 or 403; and
- * svc-bank's parts, each with its `bodies`, which send each call six inputs (`bankAccepted`).
- */
 export function doorAccepts(crateDir) {
   const dir = join(REPO, crateDir, 'tests/fixtures/wire-replay.golden');
   const out = new Map();
-  // A call the replay never sent past the door's checks (a file, a wallet's signature) takes an input written by hand,
-  // one per path, never a guess from its schema: `<crate>/tests/fixtures/record-samples.json`, `{ "<path>": <input> }`.
   const hand = join(REPO, crateDir, 'tests/fixtures/record-samples.json');
   const written = existsSync(hand) ? JSON.parse(readFileSync(hand, 'utf8')) : {};
   for (const [path, input] of Object.entries(written)) if (!path.startsWith('//')) out.set(path, input);
@@ -452,7 +385,7 @@ export function doorAccepts(crateDir) {
     return out;
   }
   const golden = JSON.parse(readFileSync(`${dir}.json`, 'utf8'));
-  const operator = 3; // the answers' callers: anon, read, write, operator (record-door.mjs), the last holding every scope
+  const operator = 3;
   for (const c of golden.calls) {
     const answer = golden.answers[c.path]?.['store-down valid'];
     const body = answer === undefined ? undefined : golden.bodies[answer[operator]];
@@ -462,12 +395,6 @@ export function doorAccepts(crateDir) {
 }
 
 const NONE = Symbol('none');
-/**
- * svc-bank's recording (`crates/svc-bank/tests/wire_replay.rs`): each call is sent absent, null, a wrong type, `{}`, the
- * schema's sample and the sample with every field null (the last two as JSON text in `inputs[path]`), and
- * `answers[path]['<input> <caller>']` is `[status, body]`. The first of the sample, `{}`, absent and the sample with nulls
- * that some caller's answer is past the door's checks (not a 400, 401 or 403), or NONE.
- */
 export function bankAccepted(inputs, byInput) {
   const sent = [
     ['sample', inputs?.sample],
@@ -496,9 +423,6 @@ export function samplesFor(record, doorValid) {
   } catch {
     json = {};
   }
-  // A door record takes the door's own accepted input, or none: a schema-only guess may be one its handler refuses.
-  // An object whose refine wants one of its optional fields (`exactly one of totpCode, recoveryCode or webauthn`) is tried
-  // with each optional field set, after its own candidates.
   const own = candidates(json);
   const tries = doorValid
     ? [doorValid.get(record.path)].filter((v) => v !== undefined)
@@ -509,8 +433,6 @@ export function samplesFor(record, doorValid) {
       break;
     }
   }
-  // An input any JSON value fits (svc-identity's `staff.invite`, whose handler reads the body itself) refuses only a call
-  // sent with none.
   const refuse = REFUSALS.find((v) => !ok(v));
   if (refuse === undefined && ok(undefined)) throw new Error(`${record.name}: no refused input among ${JSON.stringify(REFUSALS)}`);
   if (accept === undefined && (doorValid || !ok(undefined)))
@@ -521,7 +443,6 @@ export function samplesFor(record, doorValid) {
   return `[${[a, r, ...byCheck].join(', ')}]`;
 }
 
-/** The records a file holds at HEAD: none for a file the run created. */
 export function committedRecords(file, root = REPO) {
   let src = '';
   try {
@@ -554,10 +475,7 @@ async function main() {
     let n = 0;
     for (const m of src.matchAll(/^export const ([A-Z][A-Z0-9_]*) = defineProcedure\(/gm)) {
       const name = m[1];
-      // A record the file already held before this run is not this run's: its samples stand, even ones that read like
-      // the placeholder (`{}` accepted, 42 refused is a real pair for an input whose keys are all optional).
       if (committed.has(name)) continue;
-      // A record whose schemas JSON Schema can't carry is not one the codemod may write: it goes back to its router.
       try {
         procedureJsonSchema(mod[name]);
       } catch (err) {
@@ -568,7 +486,6 @@ async function main() {
       const next = src.indexOf('\nexport const ', start + 1);
       const block = src.slice(start, next === -1 ? undefined : next);
       if (!PLACEHOLDER.test(block)) continue;
-      // A record the step can find no accepted (or refused) input for goes back to its router the same way, named.
       let samples;
       try {
         samples = samplesFor(mod[name], doorValid);

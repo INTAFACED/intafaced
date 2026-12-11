@@ -1,13 +1,3 @@
-/**
- * Private-stream order/fill facts (M05 / PX-S04).
- *
- * `orderUpdated.status` is not a fact name. A client that treats any orders
- * frame as success would treat reject as ack. `fact` is the discriminator;
- * unknown status is `unknown`, never ack/fill.
- *
- * `type` on the same frame is already limit/market — do not reuse it.
- */
-
 const PRIVATE_ORDER_FACTS = ['ack', 'reject', 'fill', 'cancel', 'expire', 'unknown'] as const;
 export type PrivateOrderFact = (typeof PRIVATE_ORDER_FACTS)[number];
 

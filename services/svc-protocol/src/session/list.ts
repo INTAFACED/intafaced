@@ -6,17 +6,7 @@ import {
 } from '@intafaced/contracts/protocol-sessions';
 import { getAddress, parseAbi, parseAbiItem, type Address, type PublicClient } from 'viem';
 
-/**
- * `sessions.list` (D-portfolio-wallet-02): every session key a smart account granted, rebuilt from the account's own logs
- * and checked against its on-chain record, all at one block. The scope (targets, selectors, cap, window) is the grant's own
- * log; the status is the record's: revoked by itself, ended by "Revoke all" (the record's epoch is older than the
- * account's), expired by the block's clock, or active. Logs are read from the account's creation block, or from 30 days
- * back if the account is older: no key may live longer than 30 days (SessionKeyLib.MAX_SESSION_DURATION), so every key
- * that can still act is read. They are read in chunks a node accepts. This plane holds no key and signs nothing.
- */
-/** Blocks per getLogs call. */
 const SESSION_LOG_BLOCKS = 10_000n;
-/** SessionKeyLib.MAX_SESSION_DURATION: no key can still act once granted longer ago than this. */
 const MAX_SESSION_SECONDS = 30 * 86_400;
 const LOG_CONCURRENCY = 4;
 
@@ -45,7 +35,6 @@ type Grant = {
 };
 type Record = { specHash: `0x${string}`; spentWei: bigint; epoch: bigint; revoked: boolean };
 
-/** Pure: a key's status from its on-chain record, the account's epoch and the block's clock. */
 function sessionStatus(grant: Pick<Grant, 'validAfter' | 'validUntil'>, record: Record, epoch: bigint, now: number): SessionKeyStatus {
   if (record.revoked || record.epoch !== epoch) return 'revoked';
   if (now >= grant.validUntil) return 'expired';
@@ -53,7 +42,6 @@ function sessionStatus(grant: Pick<Grant, 'validAfter' | 'validUntil'>, record: 
   return 'active';
 }
 
-/** The first block at or below `head` where `account` has code (binary search); null when it has none at `head`. */
 async function creationBlock(client: SessionListClient, account: Address, head: bigint): Promise<bigint | null> {
   const has = async (blockNumber: bigint) => {
     const code = await client.getCode({ address: account, blockNumber });
@@ -70,7 +58,6 @@ async function creationBlock(client: SessionListClient, account: Address, head: 
   return lo;
 }
 
-/** The first block in [lo, hi] whose timestamp is at least `at` (binary search). */
 async function firstBlockAt(client: SessionListClient, at: number, lo: bigint, hi: bigint): Promise<bigint> {
   while (lo < hi) {
     const mid = (lo + hi) / 2n;
@@ -80,7 +67,6 @@ async function firstBlockAt(client: SessionListClient, at: number, lo: bigint, h
   return lo;
 }
 
-/** One event's logs over [from, to], in chunks of SESSION_LOG_BLOCKS, a few at a time, in block order. */
 async function chunkedLogs<E>(read: (fromBlock: bigint, toBlock: bigint) => Promise<E[]>, from: bigint, to: bigint): Promise<E[]> {
   const ranges: [bigint, bigint][] = [];
   for (let start = from; start <= to; start += SESSION_LOG_BLOCKS) {
@@ -115,7 +101,6 @@ export async function listSessions(client: SessionListClient, input: { account: 
     chunkedLogs((a, b) => client.getLogs({ address: account, event: executed, fromBlock: a, toBlock: b }), fromBlock, blockNumber),
     client.readContract({ address: account, abi: accountAbi, functionName: 'sessionEpoch', blockNumber }),
   ]);
-  // The latest grant of each key is its scope (a re-grant replaces the old one on chain too).
   const latest = new Map<string, Grant>();
   for (const log of grants) {
     const a = log.args;
@@ -149,7 +134,6 @@ export async function listSessions(client: SessionListClient, input: { account: 
   const keys: ProtocolSessionKey[] = [];
   grantsList.forEach((grant, i) => {
     const record = records[i]!;
-    // A log whose commitment is not the record's is not the key's current grant; the record wins and the row is not shown.
     if (record.specHash !== grant.specHash) return;
     const used = lastUse.get(grant.key.toLowerCase());
     keys.push({

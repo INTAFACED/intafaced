@@ -1,13 +1,3 @@
-/**
- * The HTTP ledger client must implement every LedgerClient read that money paths
- * call. Convert settle calls `getTxByKey` before each post (#4678); the HTTP
- * client threw "not exposed over the internal ledger API", the router turned
- * that into INTERNAL_SERVER_ERROR, and every `convert.accept` returned 500 on a
- * running stack while the MemoryLedger tests stayed green.
- *
- * Here the client talks to a fetch stub that answers like svc-ledger's S2S door,
- * backed by the in-memory reference ledger.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MemoryLedger,
@@ -66,7 +56,6 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
           : { found: false },
       );
     }
-    // What svc-ledger answers for a booked post; the `postRecipe` door also names the key, module and reason it booked.
     const posted = async (request: PostRequest, named: boolean) => {
       try {
         const tx = await ledger.post(request);
@@ -102,7 +91,6 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
       );
     }
     if (path === '/trpc/postRecipe') {
-      // The door builds the post from the named recipe with the same builder svc-ledger runs.
       return posted(postRecipeRequest(body as PostRecipeCall).request, true);
     }
     return json({ message: `no route ${path}` }, 404);
@@ -230,7 +218,6 @@ describe('createLedgerClient timeout', () => {
 
     await expect(client.balance(userAvailable(USER, 'USDT'))).rejects.toMatchObject({ name: 'TimeoutError' });
     await expect(client.getTxByKey('order.hold:timeout')).rejects.toMatchObject({ name: 'TimeoutError' });
-    // Three calls, each tried once and retried twice on a timeout (a retried post is safe: the ledger dedups by key).
     expect(signals).toHaveLength(9);
     expect(signals.every((signal) => signal.aborted === false)).toBe(true);
   });

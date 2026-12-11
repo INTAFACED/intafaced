@@ -11,6 +11,7 @@ import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { StepUpSheet } from '../bank-settings/StepUpSheet';
 import { allowlistCopy } from '../withdrawal-allowlist-copy';
 import { createAllowlistReads, requestedChange, type AllowlistChange, type AllowlistGroup } from '../withdrawal-allowlist-reads';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export type AllowlistReadContext = { current: () => boolean };
 const href = (id: string) => `/uc/withdraw/allowlist?changeId=${encodeURIComponent(id)}`;
@@ -530,7 +531,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             [t('hash'), <span lang="und">{change.requestHash}</span>],
             [t('submitted'), <time dateTime={change.createdAt}>{date(change.createdAt)}</time>],
             [t('decided'), change.decidedAt === null ? t('none') : <time dateTime={change.decidedAt}>{date(change.decidedAt)}</time>],
-            [t('failureCode'), change.failureCode === null ? t('none') : <span lang="und">{change.failureCode}</span>],
+            [t('failureCode'), change.failureCode === null ? t('none') : <RefusalReference code={change.failureCode} />],
           ];
           return (
             <div>

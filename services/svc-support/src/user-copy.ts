@@ -14,10 +14,6 @@ import { createTranslator } from '@intafaced/i18n';
 
 const translator = createTranslator('en', undefined, { mode: 'prod', onMissing: () => undefined });
 
-/**
- * Support refuse codes that already have a catalog sentence. Unlisted codes
- * are passed through as keys — missing → dotted name, never invented copy.
- */
 const CATALOG_ALIAS: Readonly<Record<string, string>> = {
   'support.not_found': 'error.notFound',
   'support.claim.not_found': 'error.notFound',

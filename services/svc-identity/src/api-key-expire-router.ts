@@ -6,12 +6,6 @@ import { optionalFactorProof, type ApiKeyFactorGate } from './auth/api-key-fresh
 import { expireApiKey, ExpireApiKeyError } from './auth/expire-api-key.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * Top-level expire (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. expiresAt required. No invented clock.
- * The same writer as `developerKeys.setExpiry`: a nearer end date needs no factor, a later one a fresh one, and a
- * revoked or ended key never changes.
- */
 export function createApiKeyExpireRouter(sql: Sql, gate: ApiKeyFactorGate) {
   return router({
     expireApiKey: scopedProcedure('identity:write')

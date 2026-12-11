@@ -12,7 +12,6 @@ const STAKE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const STAKE_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const UNFUNDED = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
-/** Two funded stake pots on the ledger (1000 and 500); the table rows are whatever the test claims. */
 async function serviceWith(active: Array<{ id: string; amount: string }>) {
   const ledger = new MemoryLedger();
   for (const [stakeId, amount] of [

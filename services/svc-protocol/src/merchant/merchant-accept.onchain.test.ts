@@ -1,6 +1,3 @@
-/**
- * MerchantAccept on-chain (S-A6) — payer → merchant (+ optional fee), no platform hardcode.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Abi } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -31,10 +28,6 @@ describeOnChain('MerchantAccept on chain (S-A6)', () => {
   let tokenAbi: Abi;
   let acceptAbi: Abi;
 
-  /**
-   * A write counts once it is mined, and mined as a success. `writeContract` returns at submission: reading balances
-   * straight after `pay` could see the merchant before the block and the fee after it (flaky #5728).
-   */
   async function mined(client: typeof deployer, hash: `0x${string}`) {
     const receipt = await client.publicClient.waitForTransactionReceipt({ hash });
     expect(receipt.status).toBe('success');
@@ -65,7 +58,7 @@ describeOnChain('MerchantAccept on chain (S-A6)', () => {
     const mTx = await deployer.walletClient.deployContract({
       abi: m.abi,
       bytecode: m.bytecode,
-      args: [merchant.deployer, fee.deployer, 100], // 1% merchant-chosen fee
+      args: [merchant.deployer, fee.deployer, 100],
       account: deployer.walletClient.account!,
       chain: deployer.walletClient.chain,
     });

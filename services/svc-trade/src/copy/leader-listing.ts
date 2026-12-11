@@ -1,11 +1,3 @@
-/**
- * Leader directory row (TRD-0026, TRD-0675, TRD-0662).
- *
- * The row is what an operator published. Return, drawdown, capacity and the
- * leader fee share are never computed or defaulted. A field the service does
- * not hold is null with a named reason.
- */
-
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { CopyError, type CopyErrorCode } from './errors.js';
 import { refuseCopyLeaderRanking } from './mirror.js';
@@ -17,7 +9,6 @@ export type CopyLeaderRecordKind = (typeof COPY_LEADER_RECORD_KINDS)[number];
 const COPY_LEADER_LISTING_STATES = ['unlisted', 'listed', 'suspended', 'delisted'] as const;
 export type CopyLeaderListingState = (typeof COPY_LEADER_LISTING_STATES)[number];
 
-/** The market a leader trades in. The copy room's tabs filter the directory by it on the server. */
 const COPY_LEADER_MARKET_MODES = ['spot', 'futures', 'bot', 'signal'] as const;
 export type CopyLeaderMarketMode = (typeof COPY_LEADER_MARKET_MODES)[number];
 
@@ -26,10 +17,8 @@ export type CopyLeaderCustomerStatus = (typeof COPY_LEADER_CUSTOMER_STATUSES)[nu
 
 const LEADER_PAGE_LIMIT_MAX = 500;
 
-/** Top-level keys a directory page may contain. No leader user id. */
 export const LEADER_DIRECTORY_PAGE_KEYS = ['leaders', 'nextCursor'] as const;
 
-/** Top-level keys one directory row may contain. No user id, followers, positions, fills or fees. */
 export const LEADER_DIRECTORY_ROW_KEYS = [
   'leaderRef',
   'displayName',
@@ -50,7 +39,6 @@ export const LEADER_DIRECTORY_ROW_KEYS = [
 
 const RANKING_KEYS = ['sort', 'order', 'orderBy', 'return', 'profit', 'copiers', 'rank', 'category', 'trending'] as const;
 
-/** Longest name search the directory accepts. */
 const LEADER_SEARCH_MAX = 80;
 
 export type Held<T, Reason extends string> =
@@ -106,7 +94,6 @@ export type UpsertLeaderListingInput = {
   readonly clientRequestId?: string;
   readonly leaderUserId?: string;
   readonly displayName?: string;
-  /** Omitted keeps the listing's mode; a new listing without one is a spot leader, the only mode copy places. */
   readonly marketMode?: string;
   readonly recordKind?: string;
   readonly state?: string;
@@ -125,7 +112,6 @@ export type UpsertLeaderListingInput = {
 export type NormalisedListingWrite = {
   readonly leaderUserId: string;
   readonly displayName: string;
-  /** Null keeps the stored mode (spot for a new listing). */
   readonly marketMode: CopyLeaderMarketMode | null;
   readonly recordKind: CopyLeaderRecordKind;
   readonly state: CopyLeaderListingState;
@@ -148,7 +134,6 @@ export function publishedCopyPageLimit(value: number | undefined | null, code: C
   return value;
 }
 
-/** Any sort or order parameter is a ranking, including return, profit and copiers. */
 export function refuseLeaderDirectoryRanking(input: object | null | undefined): void {
   if (!input) return;
   const record = input as Record<string, unknown>;
@@ -157,10 +142,6 @@ export function refuseLeaderDirectoryRanking(input: object | null | undefined): 
   }
 }
 
-/**
- * The directory filter a person may send: one market mode and a name fragment. Blank text means no search.
- * Anything that is not a known mode, or text longer than LEADER_SEARCH_MAX, refuses rather than lists everyone.
- */
 export function normaliseLeaderSearch(input: { readonly marketMode?: string | null; readonly q?: string | null }): {
   readonly marketMode: CopyLeaderMarketMode | null;
   readonly nameLike: string | null;

@@ -1,9 +1,3 @@
-/**
- * R-onboard hitch: limit / fee-tier change needs two distinct actors.
- * Reuses four-eyes. Does not invent a second approver, a threshold, or bps.
- * Writes rank_thresholds.perks (feeDiscountBps / p2pLimitMultiplier) only.
- * Missing rank row refuses — never inserts a ladder. Malformed perks refuse — never BASE_PERKS.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { transaction } from '@intafaced/db';
@@ -63,7 +57,6 @@ function requireRank(value: number | null | undefined): number {
   return value;
 }
 
-/** Caller must name the bps. Identity does not invent 0 / 10 / 20. */
 export function requireFeeDiscountBps(value: number | null | undefined): number {
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isInteger(value)) {
     throw new LimitFeeTierError('feeDiscountBps is required; identity does not invent fee-tier bps', FEE_TIER_BPS_REQUIRED);
@@ -74,7 +67,6 @@ export function requireFeeDiscountBps(value: number | null | undefined): number 
   return value;
 }
 
-/** Caller must name the multiplier. Identity does not invent 1. */
 export function requireLimitMultiplier(value: number | null | undefined): number {
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isFinite(value)) {
     throw new LimitFeeTierError('p2pLimitMultiplier is required; identity does not invent a limit', LIMIT_MULTIPLIER_REQUIRED);
@@ -175,7 +167,6 @@ export async function changeLimit(
   return updatePerks(sql, { rank, mutate: (perks) => ({ ...perks, p2pLimitMultiplier }), reload });
 }
 
-/** Boot hitch — dual-control writes go through RankService. Idempotent. */
 export function installLimitFeeTierDualControl(rank: RankService, sql: Sql, approvals: Pick<ActionApprovalService, 'consume'>): void {
   const tagged = rank as RankService & { [FLAG]?: true };
   if (tagged[FLAG]) return;

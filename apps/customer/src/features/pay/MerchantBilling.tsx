@@ -22,6 +22,7 @@ import {
   PAY_SUBSCRIPTION_CANCEL,
 } from '@intafaced/contracts/pay-subscription-procedures';
 import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_CREATE } from '@intafaced/contracts/pay-mandate-procedures';
+import { Stamp } from '../../shared/Stamp';
 
 export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoices: boolean }) {
   const merchantId = pay.authority!.merchantId;
@@ -144,7 +145,9 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       <small className="lt-hint">{subscription.id}</small>
                     </td>
                     <td>{subscription.path}</td>
-                    <td>{subscription.nextRunAt}</td>
+                    <td>
+                      <Stamp at={subscription.nextRunAt} />
+                    </td>
                     <td>
                       <Status value={subscription.status} />
                       <small className="lt-hint">{subscription.stallReason ?? payCopy.t('noStallReasonReturned')}</small>
@@ -206,7 +209,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       <td>
                         {cadenceWord(mandate.cadence)}
                         <small className="pay-cell-note">
-                          {mandate.startsAt} → {mandate.endsAt ?? payCopy.t('openEnded')}
+                          <Stamp at={mandate.startsAt} /> → {mandate.endsAt ? <Stamp at={mandate.endsAt} /> : payCopy.t('openEnded')}
                         </small>
                       </td>
                       <td>
@@ -428,7 +431,9 @@ function SubscriptionDetail({
                       <tr key={execution.id}>
                         <td>
                           {execution.occurrence}
-                          <small className="lt-hint">{execution.attemptedAt}</small>
+                          <small className="lt-hint">
+                            <Stamp at={execution.attemptedAt} />
+                          </small>
                         </td>
                         <td className="lt-num">
                           {displayAmount(execution.amount)}

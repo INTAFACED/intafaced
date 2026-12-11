@@ -31,7 +31,6 @@ const KIND: Record<CustodyUtxoErrorCode, TRPCError['code']> = {
   'utxo.node_failed': 'SERVICE_UNAVAILABLE',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class CustodyUtxoError extends Error {
   constructor(
     readonly code: CustodyUtxoErrorCode,

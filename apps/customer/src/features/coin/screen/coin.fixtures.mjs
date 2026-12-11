@@ -20,10 +20,9 @@ const day = {
   'IFC/USDT': ['0.4120', '0.4210', '0.4300', '0.4050', '812345.5'],
 };
 
-export const wireTicker = (symbol, { young = false } = {}) => {
+export const wireTicker = (symbol, { young = false, now = Date.now() } = {}) => {
   const [last, open, high, low, volume] = day[symbol] ?? [];
   if (!last) return buyTicker(symbol);
-  const now = Date.now();
   return {
     ...buyTicker(symbol),
     last,
@@ -40,10 +39,10 @@ export const tickers = (options) => Object.fromEntries(Object.keys(day).map((sym
 
 const STEP = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR, '1w': 7 * 24 * HOUR };
 
-export const candles = (symbol, timeframe, limit, history = 'long') => {
+export const candles = (symbol, timeframe, limit, history = 'long', now = Date.now()) => {
   const step = STEP[timeframe] ?? HOUR;
   const [last, open] = day[symbol] ?? ['100', '100'];
-  const end = Math.floor(Date.now() / step) * step;
+  const end = Math.floor(now / step) * step;
   let count = Math.min(limit, 1000);
   if (timeframe === '1w') count = Math.min(count, 40);
   if (history === 'none') return [];
@@ -63,8 +62,7 @@ export const candles = (symbol, timeframe, limit, history = 'long') => {
   });
 };
 
-export const fills = () => {
-  const now = Date.now();
+export const fills = (now = Date.now()) => {
   const make = (id, minutesAgo, symbol, side, price, amount) => {
     const cost = (Number(price) * Number(amount)).toFixed(6);
     const [base, quote] = symbol.split('/');

@@ -1,14 +1,3 @@
-/**
- * The documented read API for status and notices (SP-api-01, journey J-support-public-09 #1 and #2).
- *
- * Plain GET routes under `/v1`, public through Edge at `/api/notify/v1/...`, signed out. Each one answers what the site
- * reads through tRPC, with no field added or dropped: notices are the `notify.notices` wire form, one notice is
- * `notify.notice`, the status is `statusPage.read`. Nothing here writes.
- *
- * Paging: `limit` is required (there is no default page size, the same as the tRPC read) and is capped at
- * NOTICES_LIST_LIMIT_MAX. A page carries `next`, the id to pass as `after` for the page that follows, and `next: null`
- * when no notice follows it. `statusPage` may answer a read a few seconds old: unsigned callers can poll it.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { StatusPage } from '@intafaced/contracts/status-page';
 import { NOTICES_LIST_LIMIT_MAX, NoticeError, type NoticeBoard } from './notices/board.js';
@@ -25,7 +14,6 @@ function refuse(reply: FastifyReply, status: number, code: string) {
   return reply.code(status).send({ code });
 }
 
-/** Typed refusals keep their code; anything else is the service being unable to answer, not a guess. */
 function noticeFailure(reply: FastifyReply, err: unknown) {
   if (err instanceof NoticeError) {
     return refuse(reply, err.code === 'notify.notice_not_found' ? 404 : 400, err.code);

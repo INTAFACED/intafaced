@@ -1,11 +1,3 @@
-/**
- * payment_links.amount is a price only when a merchant set one.
- *
- * A null amount stays an open link. Zero, a negative price, an amount with no
- * currency, and a magnitude that will not fit numeric(38,18) — 20 digits before
- * the decimal and 18 after — are refused at insert. Amounts are decimal strings
- * on the wire. This file does not parse them as JS numbers.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,15 +8,12 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 
-/** Every forward migration, so the amount check and later columns are both present. */
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
-/** Largest magnitude numeric(38,18) can store: 20 nines, then 18. */
 const FITS_NUMERIC_38_18 = '99999999999999999999.999999999999999999';
-/** 10^20. One digit past that column. numeric(40,18) still accepts it. */
 const OVERFLOWS_NUMERIC_38_18 = '100000000000000000000';
 
 function testDatabaseUrl(): string {
@@ -35,10 +24,6 @@ function testDatabaseUrl(): string {
   return url;
 }
 
-/**
- * A fresh database on the given server, with the pay schema and these
- * migrations only. The name ends in `_test` so it cannot be the shared book.
- */
 async function openPayDatabase(adminUrl: string, files: readonly string[]): Promise<{ sql: postgres.Sql; drop: () => Promise<void> }> {
   const admin = postgres(adminUrl, { max: 1, onnotice: () => undefined });
   const current = await admin<Array<{ db: string }>>`SELECT current_database() AS db`;

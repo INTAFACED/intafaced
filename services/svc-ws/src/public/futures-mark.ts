@@ -1,14 +1,3 @@
-/**
- * Public futures mark frames.
- *
- * Channel `futures.mark.<symbol>`. The price is the published feed's decimal
- * string and the timestamp is the feed's own observation time. This file does
- * not stamp "now" onto a price: a ticker that omits the observation time is
- * not a mark this stream will send.
- *
- * No account, user, or position field is part of the frame.
- */
-
 export const MARK_UNAVAILABLE = 'ws.mark_unavailable' as const;
 export const FRESHNESS_LIMIT_UNSET = 'ws.freshness_limit_unset' as const;
 export const FRESHNESS_LIMIT_KEY = 'WS_MARK_FRESHNESS_SECONDS' as const;
@@ -38,7 +27,6 @@ function futuresMarkChannel(symbol: string): string {
   return `${FUTURES_MARK_PREFIX}${symbol}`;
 }
 
-/** A price the feed actually published, with the feed's own timestamp. */
 export function markFrame(mark: PublishedMark): MarkFrame | null {
   if (typeof mark.price !== 'string' || !UNSIGNED.test(mark.price)) return null;
   if (typeof mark.observedAt !== 'string' || !Number.isFinite(Date.parse(mark.observedAt))) return null;
@@ -52,10 +40,6 @@ export function markFrame(mark: PublishedMark): MarkFrame | null {
   };
 }
 
-/**
- * `GET /api/v1/futures/ticker` body. `markPrice: null` and a price with no
- * observation timestamp are both "no mark" — the timestamp is not invented here.
- */
 function parseTickerMark(symbol: string, body: unknown): PublishedMark | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const rec = body as Record<string, unknown>;
@@ -70,7 +54,6 @@ export function isPublishedFreshnessSeconds(value: number | undefined): value is
   return typeof value === 'number' && Number.isInteger(value) && value >= 1;
 }
 
-/** Positive age over the limit, or a mark dated more than 30s ahead, is stale. */
 export function markIsStale(observedAt: string, nowMs: number, freshnessSeconds: number): boolean {
   const observed = Date.parse(observedAt);
   if (!Number.isFinite(observed)) return true;

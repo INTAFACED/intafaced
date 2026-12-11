@@ -5,14 +5,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemorySupportStore, PostgresSupportStore } from './store.js';
 
-/**
- * L1247 — unpublish must bump revision. Title and body stay the stored keys.
- * The article stays unpublished. A later publish that still sends the old
- * baseRevision returns revision_stale and leaves published false. A publish
- * that sends the new revision can publish again. No amount column. No ledger
- * entry. The migrated name ends in _test and is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');

@@ -24,6 +24,7 @@ import {
   type SharedCard,
   type SharedCardSelection,
 } from './blueprint-shared-card-contract';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Lease = { api: ApiClient; actor: string | null; session: object | null; route: ReturnType<typeof currentRoute> };
 function useViewerLease(invalidate: () => void) {
@@ -327,7 +328,7 @@ export function BlueprintSharedCard({ path }: { path: string }) {
                               : 'failedDetail',
                 )}
               </p>
-              {failure.code && failure.failure !== 'unavailable' && <code>{failure.code}</code>}
+              {failure.code && failure.failure !== 'unavailable' && <RefusalReference code={failure.code} />}
               {failure.failure === 'unauthorized' ? (
                 <a
                   className="lt-button lt-button-secondary"

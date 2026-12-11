@@ -3,13 +3,6 @@ import { LIST_ALL_LIMIT_UNSET, SupportError, SupportService, assertListAllTicket
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * listAll page size is refuse-closed when unset.
- *
- * listAllTickets called store.listAll() with no page, so omit dumped every
- * ticket. Blank must refuse. Owner/client may pass 100 explicitly.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
 

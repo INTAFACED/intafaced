@@ -5,11 +5,6 @@ import { panicRevoke, PanicRevokeError } from './auth/panic-revoke.js';
 import { RevokeAllApiKeysError, revokeCauseOf } from './auth/revoke-all-api-keys.js';
 import { RevokeAllSessionsError } from './auth/revoke-all-sessions.js';
 
-/**
- * Top-level panic (not nested under apiKeys/auth) so mergeRouters cannot
- * replace those trees. identity:write. Named userId required.
- * Keys + sessions die in one move. Reuses the two existing revoke-all functions.
- */
 export function createPanicRevokeRouter(sql: Sql) {
   return router({
     panicRevoke: scopedProcedure('identity:write')

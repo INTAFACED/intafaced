@@ -15,6 +15,7 @@ import {
   AGENTS_OWN_REVIEW_CHECK,
 } from '@intafaced/contracts/agents-own-procedures';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const SHOWN = 50;
 
@@ -109,7 +110,7 @@ function Decisions({ rows }: { rows: OwnAgentReviewRow[] }) {
           <td>{toolWords(tools, row.tool)}</td>
           <td>{t(`decision_${row.decision}`)}</td>
           <td>
-            <code lang="zxx">{row.reasonCode}</code>
+            <RefusalReference code={row.reasonCode} />
           </td>
           <td>
             <code lang="zxx" title={row.inputDigest}>
@@ -169,7 +170,7 @@ function ReviewerCheck({ agent }: { agent: OwnAgent }) {
       {answer ? (
         <p role="status" data-testid="review-check">
           {t('checkAnswer', { tool: toolWords(tools, answer.tool), decision: t(`decision_${answer.review.decision}`) })}{' '}
-          <code lang="zxx">{answer.review.reasonCode}</code>
+          <RefusalReference code={answer.review.reasonCode} />
         </p>
       ) : null}
       {refused ? <Answer failed={refused} /> : null}

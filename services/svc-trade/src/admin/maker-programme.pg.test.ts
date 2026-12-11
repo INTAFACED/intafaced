@@ -1,9 +1,3 @@
-/**
- * The maker incentive programme and the launch-liquidity plan per market, two-person writes (J-cex-spot-20 #8;
- * RC-cex-spot-06, RC-cex-spot-09). Real Postgres via TEST_DATABASE_URL. A blank refuses by name before any approval is
- * spent; a write consumes its approval in the transaction that inserts the version; a retry returns the same version; a
- * plan names only active programme members.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,7 +173,6 @@ describe('maker programme and launch-liquidity plans (two-person)', () => {
     await expect(
       admin.setTerms(writer(), { terms: blank, expectedVersion: '0', approvalId: 'a-blank', clientRequestId: 'op-a-blank' }),
     ).rejects.toMatchObject({ code: MAKER_PROGRAMME_TERM_UNSET, message: expect.stringContaining('min uptime') });
-    // The approval is still unspent: the complete terms it was bound to write with it.
     const row = await admin.setTerms(writer(), {
       terms: TERMS,
       expectedVersion: '0',
@@ -193,7 +186,6 @@ describe('maker programme and launch-liquidity plans (two-person)', () => {
     const row = await writeTerms('t1');
     expect(row).toMatchObject({ version: '1', approverId: APPROVER, approvalId: 't1', maxSpreadBps: '50', minUptimePct: '95' });
     expect(row.tiers).toEqual(TERMS.tiers);
-    // A lost reply retried with the same request id answers the same version, and writes nothing more.
     const again = await admin.setTerms(writer(), { terms: TERMS, expectedVersion: '0', approvalId: 't1', clientRequestId: 'op-t1' });
     expect(again).toEqual(row);
     const [count] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM trade.maker_programme_terms`;
@@ -253,7 +245,6 @@ describe('maker programme and launch-liquidity plans (two-person)', () => {
     await expect(
       writePlan('p-stranger', { ...PLAN, makers: [...PLAN.makers, { accountId: STRANGER, capital: '1', asset: 'USDT' }] }),
     ).rejects.toMatchObject({ code: LAUNCH_PLAN_MAKER_UNKNOWN, message: expect.stringContaining(STRANGER) });
-    // A suspended member is not an active maker either.
     await writeMember('m2', { ...MEMBER, status: 'suspended' }, '1');
     await expect(writePlan('p-suspended')).rejects.toMatchObject({ code: LAUNCH_PLAN_MAKER_UNKNOWN });
     const [n] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM trade.launch_liquidity_plans`;

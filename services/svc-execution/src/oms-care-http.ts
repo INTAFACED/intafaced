@@ -1,11 +1,3 @@
-/**
- * Live HTTP doors hitch UNIT_ONLY care-desk mill helpers (claim / assign / pass /
- * shift / fill-confirm / fill-assign / manual-fill / abandon).
- * Unset discretion cap refuses. Manual fill is HMAC as svc-execution and
- * uses mill ledger qty/price strings — never a sidecar. Mill files are not recut.
- * router.ts is not recut. Never submit to matching. Never withdrawHold.
- * Do not invent stores, operators, or ledger posts.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseUnsetDiscretionCap, type OmsDiscretionRefusal } from './oms-discretion-refuse.js';
 import { claimLiveAlgoParent, type OmsClaimResult } from './oms-claim.js';
@@ -73,7 +65,6 @@ function millManualFill(body: OmsCareDoorBody): OmsManualFillResult {
   });
 }
 
-/** Pure door — tests call this. Discretion refuse first, then mill hitch. A missing or unknown action refuses. Stores stay unwired. */
 export function handleOmsCareDoor(body: OmsCareDoorBody): OmsCareDoorResult {
   const cap = refuseUnsetDiscretionCap(body.discretionCap);
   if (!cap.ok) return cap;

@@ -2,16 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import { QUANT_PAPER_LIST_MAX, quantPaperListSchema, quantPaperRunSchema } from './quant-algo.js';
 
-/**
- * svc-quant's paper runs, one record per call (AL-live-01): start one, stop one, list a strategy's, read one. A paper run
- * trades the venue's own prices on paper: nothing posts to a ledger and every figure is paper. svc-quant mounts each
- * from here (`routes/paper.ts`) and the customer app calls each by its record.
- */
-
-/** Served wherever quant's fiat plane is, with or without a principal; the handler resolves the account itself. */
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
 
-/** The status each refusal leaves with: svc-quant's `toTrpc` (`routes/core.ts`). */
 const STATUS = {
   'quant.studio_not_found': 'NOT_FOUND',
   'quant.run_not_found': 'NOT_FOUND',
@@ -31,7 +23,6 @@ const STATUS = {
   'quant.sizing_rule_unset': 'BAD_REQUEST',
 } as const satisfies Refusals;
 type QuantRefusalCode = keyof typeof STATUS;
-/** Every call reads the account's runs first: no database wired. */
 const refuse = (...more: QuantRefusalCode[]): Refusals =>
   Object.freeze(
     Object.fromEntries(
@@ -41,12 +32,6 @@ const refuse = (...more: QuantRefusalCode[]): Refusals =>
       ]),
     ),
   );
-/**
- * A run is read back from its own strategy version: a version gone reads as the run missing; its rules are compiled
- * (a blank or out-of-range rule refuses by name), the venue's candles since its start are read (a run older than that
- * read reaches refuses by name; a venue that does not answer leaves the run unpriced, saying why, J-algo-dev-04 #2), and
- * once a bar has closed its published fee is read.
- */
 const PRESENTED = [
   'quant.run_not_found',
   'quant.param_unset',
@@ -60,7 +45,6 @@ const PRESENTED = [
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
 const runId = z.string().min(1).max(128);
-/** An operator or teammate may name the account; otherwise it is the caller's own (`resolveStudioAccount`). */
 const accountField = { accountId: z.string().guid().optional() };
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
@@ -74,12 +58,6 @@ const START = {
   ordinal: 0,
 };
 
-/**
- * Starts a paper run of one saved signal-rules version. The run key is `algo:paper:<strategyId>:v<version>:<ordinal>`,
- * where the ordinal is the count of that version's paper runs the screen read when the start dialog opened: a retry
- * after a lost reply reads the same run. An outside market feed refuses `feed.market` and stores nothing. The start
- * counts against the plan (AL-limits-01).
- */
 export const QUANT_PAPER_START = defineProcedure({
   ...base,
   name: 'quant.paper.start',
@@ -113,7 +91,6 @@ export const QUANT_PAPER_START = defineProcedure({
   ],
 });
 
-/** Stops one of the caller's paper runs: no new order after this, and the record stays. Stopping again changes nothing. */
 export const QUANT_PAPER_STOP = defineProcedure({
   ...base,
   name: 'quant.paper.stop',
@@ -129,7 +106,6 @@ export const QUANT_PAPER_STOP = defineProcedure({
   ],
 });
 
-/** The caller's paper runs of one strategy, newest first, with each version's run count. A blank page size refuses. */
 export const QUANT_PAPER_LIST = defineProcedure({
   ...base,
   name: 'quant.paper.list',
@@ -150,7 +126,6 @@ export const QUANT_PAPER_LIST = defineProcedure({
   ],
 });
 
-/** One of the caller's paper runs, with its fills, position and equity derived on this read. */
 export const QUANT_PAPER_GET = defineProcedure({
   ...base,
   name: 'quant.paper.get',

@@ -78,7 +78,6 @@ export function createPostgresDisclosureRepository(sql: Sql, schema = 'quant', n
 
     async publish(input: DisclosurePublishInput) {
       return sql.begin(async (tx) => {
-        // One publisher at a time, so two operators never take the same next version.
         await query(tx, `SELECT pg_advisory_xact_lock(hashtext($1))`, [`${schema}.disclosure.publish`]);
         const prior = await query<VersionSql>(tx, `SELECT version, body, published_at FROM ${versions} WHERE idempotency_key = $1`, [
           input.idempotencyKey,

@@ -21,6 +21,7 @@ import { useSession } from '../../session';
 import { CardCashback, CardJourney, CardPayFrom } from './CardJourney';
 import { cardOrderCopy } from '../card-order-copy';
 import { cardFeedCopy } from '../card-feed-copy';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type CardDecision = ProcedureOutput<typeof BANK_CARDS_AUTHORIZATIONS>[number];
@@ -456,9 +457,7 @@ function CardRead({
               <p lang="und" dir="auto">
                 {failure.message}
               </p>
-              <code lang="zxx" dir="ltr">
-                {failure.code}
-              </code>
+              <RefusalReference code={failure.code} />
             </details>
           </div>
         ) : (
@@ -539,8 +538,7 @@ function keepSelected(userId: string | null, id: string | null) {
     if (!userId) return;
     if (id) sessionStorage.setItem(SELECTED_KEY + userId, id);
     else sessionStorage.removeItem(SELECTED_KEY + userId);
-  } catch {
-  }
+  } catch {}
 }
 
 export function OwnerCards({ open }: { open: (spec: ActionSpec) => void }) {

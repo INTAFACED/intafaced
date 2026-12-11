@@ -14,24 +14,8 @@ import {
   type StatementStatus,
 } from '../statements/statement-export.js';
 
-/**
- * The statement export on the launch model (J-cex-spot-07 #5): one file of a venue account's orders, trades and money
- * movements for a date range, read from the venue's own records, never our ledger (which holds none of the person's
- * money). Orders are the venue's order history (placed in the range), trades its fills (filled in the range), money
- * movements its credits into the account (deposits and transfers in, by when the venue credited them) and the account's
- * withdrawals signed through us (by when the venue took them).
- *
- * A request names the venue account, the range and a request key. The first request with a key creates the job and
- * builds its file; asking again with the same key answers the same job and the same file, never a second one; the same
- * key for another range or account is refused. The range is half-open, [from, to), and must be over when asked
- * (`parseStatementRequest`). Reads only: nothing is posted, held, signed or sent. A venue that keeps no order history
- * refuses the job before it is created (`not_offered`), and a withdrawal whose time the venue does not report fails the
- * job (`trade.statement_source_incomplete`) instead of leaving it out.
- */
-
 const VENUE_STATEMENT_INCOMPLETE = 'trade.statement_source_incomplete' as const;
 
-/** What the job reads: the venue and the person's withdrawals signed through our door (their nonces). */
 export interface VenueStatementSource {
   readonly venue: UserVenue;
   readonly account: UserVenueAccount;
@@ -50,7 +34,6 @@ export interface VenueStatementJob {
     readonly orders: number;
     readonly trades: number;
     readonly movements: number;
-    /** Liquidation parts the file lists (J-derivatives-26 #7); null for a job built before liquidations were listed. */
     readonly liquidations: number | null;
   } | null;
   readonly sha256: string | null;
@@ -59,7 +42,6 @@ export interface VenueStatementJob {
   readonly finishedAt: string | null;
 }
 
-/** The file's columns. Every row says which record it is and where it comes from; a column a record lacks is empty. */
 const VENUE_STATEMENT_COLUMNS = [
   'record',
   'id',
@@ -87,7 +69,6 @@ class TooLarge extends Error {}
 const inRange = (at: Date, r: { from: Date; to: Date }) => at.getTime() >= r.from.getTime() && at.getTime() < r.to.getTime();
 const money = (v: bigint | null | undefined) => (v === null || v === undefined ? '' : formatAmount(v));
 
-/** The file for one venue account and range, from the venue's own records: rows oldest first within each record kind. */
 export async function composeVenueStatement(src: VenueStatementSource, range: { from: Date; to: Date }) {
   const { venue, account } = src;
   const name = venue.venue.displayName;
@@ -100,9 +81,6 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
     .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
   const arrivals = venue.arrivals ? (await venue.arrivals(account)).value.filter((x) => inRange(x.arrivedAt, range)) : null;
   if (arrivals === null) throw new Incomplete(`${name} reports no credits into the account`);
-  // Each part of each liquidation the venue reports on the account, in range (J-derivatives-26 #7). A venue with no
-  // liquidation read, or one reached over HTTP that refuses it `not_offered` (the Hyperliquid adapter), liquidates
-  // nothing we can list, and the file says so by having no liquidation row. Any other refusal fails the job.
   const reported = venue.liquidations
     ? await venue.liquidations(account, range.from).then(
         (r) => r.value,
@@ -119,7 +97,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
   const withdrawals = [];
   for (const nonce of src.withdrawalNonces) {
     const w = (await venue.withdrawal(account, nonce)).value;
-    if (!w) continue; // never taken by the venue: nothing moved
+    if (!w) continue;
     if (!w.requestedAt) throw new Incomplete(`${name} does not report when withdrawal ${nonce} was taken`);
     if (inRange(w.requestedAt, range)) withdrawals.push({ ...w, requestedAt: w.requestedAt });
   }
@@ -166,8 +144,6 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       order_id: f.venueClientOrderId ?? '',
     });
   }
-  // A liquidation part: the venue's part id, the position side it closed, its size and price, and the venue's fee, with
-  // the venue's liquidation id as its reference (J-derivatives-26 #7).
   for (const { l, part } of liquidationParts) {
     row({
       record: 'liquidation',
@@ -241,7 +217,6 @@ type JobRow = {
   finished_at: Date | null;
 };
 
-/** The venue statement jobs, in `trade.venue_statement_exports`. */
 export class VenueStatements {
   constructor(
     private readonly sql: Sql,
@@ -296,7 +271,6 @@ export class VenueStatements {
         409,
       );
     }
-    // A job left pending (a crash mid-build, the venue unreachable, a racing request) is built here; the first to finish wins.
     if (row.status === 'pending') await this.build(row, src);
     return present(await this.own(principal.userId, row.id));
   }
@@ -307,7 +281,6 @@ export class VenueStatements {
     if (row.status !== 'finished' || row.file === null || row.sha256 === null) {
       throw new StatementError(`statement ${id} is ${row.status}; it has no file`, STATEMENT_CODES.notFinished, 409);
     }
-    // The range's last day, included: `to` is the start of the day after it.
     const day = (d: Date) => d.toISOString().slice(0, 10);
     const last = new Date(row.range_to.getTime() - 1);
     return { csv: row.file, sha256: row.sha256, filename: `statement-${day(row.range_from)}-${day(last)}.csv` };
@@ -317,7 +290,6 @@ export class VenueStatements {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
       throw new StatementError(`no statement ${id}`, STATEMENT_CODES.notFound, 404);
     const [row] = await this.sql<JobRow[]>`SELECT * FROM trade.venue_statement_exports WHERE id = ${id} AND user_id = ${userId}`;
-    // Another person's statement reads as not found, never as forbidden.
     if (!row) throw new StatementError(`no statement ${id}`, STATEMENT_CODES.notFound, 404);
     return row;
   }
@@ -336,7 +308,6 @@ export class VenueStatements {
         `;
         return;
       }
-      // Anything else (the venue unreachable) leaves the job pending: the same request builds it again.
       throw err;
     }
     const sha256 = createHash('sha256').update(built.csv, 'utf8').digest('hex');

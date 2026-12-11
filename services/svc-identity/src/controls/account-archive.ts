@@ -1,8 +1,3 @@
-/**
- * The dormancy period for archive proposals (J-ops-console-04 #10), from the owner setting `IDENTITY_DORMANCY_DAYS`: whole
- * days, 1 to 36500. NO DEFAULT. Blank is null: no customer is proposed and the console says the period is not set. Anything
- * else malformed stops the service at start, so a typo is never read as "not set".
- */
 export function parseDormancyDays(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null;
   const value = raw.trim();

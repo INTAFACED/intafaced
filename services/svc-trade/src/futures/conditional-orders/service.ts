@@ -1,15 +1,3 @@
-/**
- * Futures conditional orders: store, caller door, and the one-shot trigger.
- *
- * A trigger claims the row under a unique key before it closes or places.
- * A second worker updates zero rows. A failed close is written on the row.
- *
- * While futures orders go through the book (`placeReduce` wired), a fired order
- * closes through one reduce-only order in the book, the same path as a manual
- * reduce, on the trader's standing instruction. Its quantity is fixed on the row
- * before it is placed, and its client id is the conditional order's own, so a
- * retry after a crash finds the same order and never places a second one.
- */
 import { randomUUID } from 'node:crypto';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql, TransactionSql } from 'postgres';
@@ -56,26 +44,17 @@ export interface ConditionalOrderView {
   readonly clientOrderId: string;
   readonly positionId: string | null;
   readonly attachment: AttachmentLeg | null;
-  /** A take profit or stop loss that closes the position as it is when it fires. False on a part leg and on a stop. */
   readonly wholePosition: boolean;
   readonly status: ConditionalStatus;
   readonly cancelReason: string | null;
   readonly failureReason: string | null;
-  /** The price a trigger is judged against: the published mark, or the futures book's last trade. */
   readonly triggerSource: TriggerSource;
-  /** The order a fired conditional order placed in the book, once placed. */
   readonly closeOrderId: string | null;
-  /**
-   * What the fired order's latest book order asks for: its own quantity less what earlier attempts closed, or for a
-   * position's take-profit or stop-loss the position as it is then, less what its other reduce-only orders claim.
-   */
   readonly firedQuantity: string | null;
-  /** What earlier book orders of this fired order closed, when the book took less than the whole of one. */
   readonly closedQuantity: string | null;
   readonly createdAt: string;
 }
 
-/** A reduce-only order a fired conditional order places in the book. */
 export interface ReduceOnInstruction {
   readonly userId: string;
   readonly symbol: string;
@@ -84,13 +63,11 @@ export interface ReduceOnInstruction {
   readonly qty: Amount;
   readonly limitPrice?: Amount;
   readonly clientOrderId: string;
-  /** Which kind of conditional order placed it, shown on the book order as its origin. */
   readonly origin: { readonly kind: ConditionalOrigin };
 }
 
 export type ConditionalOrigin = 'stop' | 'take_profit' | 'stop_loss' | 'trailing_stop';
 
-/** A position's take profit or stop loss leg is named by its attachment; a free-standing order by its kind. */
 function conditionalOriginOf(row: { readonly kind: ConditionalKind; readonly attachment: AttachmentLeg | null }): ConditionalOrigin {
   if (row.attachment) return row.attachment;
   if (row.kind === 'take_profit') return 'take_profit';
@@ -98,7 +75,6 @@ function conditionalOriginOf(row: { readonly kind: ConditionalKind; readonly att
   return 'stop';
 }
 
-/** What the book order became, as far as the caller knows on return. */
 export interface ReducePlaced {
   readonly orderId: string;
   readonly status: string;
@@ -119,7 +95,6 @@ export interface ProtectionInput {
   readonly clientRequestId: unknown;
 }
 
-/** What an opening order asked to be protected with, as the trader sent it. */
 export interface EntryProtectionInput {
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
@@ -131,13 +106,8 @@ export interface EntryProtectionInput {
 
 export type EntryProtectionStatus = 'waiting' | 'armed' | 'done' | 'not_filled' | 'no_position' | 'not_placed';
 
-/** How long a recorded entry protection waits for its order to appear before it is closed `not_placed`. */
 const ENTRY_ORDER_WAIT_MS = 120_000;
 
-/**
- * An entry protection leg's client id: one pair per position the order's fills land in, and a fresh generation of the
- * pair on that position for fills that settle after a leg of the last pair fired (`entry:<position>:<order>:<n>:tp`).
- */
 function entryLegId(positionId: string, clientOrderId: string, generation: number, leg: 'tp' | 'sl'): string {
   return generation === 0 ? `entry:${positionId}:${clientOrderId}:${leg}` : `entry:${positionId}:${clientOrderId}:${generation}:${leg}`;
 }
@@ -145,15 +115,12 @@ function entryLegId(positionId: string, clientOrderId: string, generation: numbe
 export interface EntryProtectionView {
   readonly id: string;
   readonly symbol: string;
-  /** The opening order's client id and side. */
   readonly clientOrderId: string;
   readonly side: 'buy' | 'sell';
   readonly takeProfit: string | null;
   readonly stopLoss: string | null;
   readonly status: EntryProtectionStatus;
-  /** The order's settled fills the job has dealt with (armed legs for them, or found nothing open to protect). */
   readonly armedQuantity: string;
-  /** The newest legs' own client ids, once armed (`entry:<position>:<order>:tp` and `:sl`, or `:<n>:tp` after a fired pair). */
   readonly takeProfitClientOrderId: string | null;
   readonly stopLossClientOrderId: string | null;
   readonly createdAt: string;
@@ -202,29 +169,15 @@ const TRIGGER_OFF =
 
 export interface ConditionalOrderDeps {
   readonly sql: Sql;
-  /** False when the trigger job is off or its interval is blank. Required; there is no default. */
   readonly triggerScheduled: boolean;
-  /** Published mark as a decimal string. Null skips a trigger and refuses a trail or a protection replace. */
   publishedMark(marketId: string, symbol: string): Promise<string | null>;
   closeQuantity(userId: string, positionId: string, input: { quantity: Amount; clientCloseId: string }): Promise<unknown>;
   placeLimit(input: RestingLimitInput): Promise<{ orderId: string }>;
-  /**
-   * While futures orders go through the book, where the at-mark close and `placeLimit` are retired: places a fired
-   * order's one reduce-only order on the trader's standing instruction (the conditional order's id). Null or absent
-   * keeps `closeQuantity` and `placeLimit`.
-   */
   readonly placeReduce?: ((input: ReduceOnInstruction, instructionId: string) => Promise<ReducePlaced>) | null;
-  /** How many finished orders (filled, cancelled, failed) the list carries, newest first. Default 100. */
   readonly listFinishedLimit?: number;
-  /** How long an entry protection waits for its order to appear. Default two minutes. */
   readonly entryOrderWaitMs?: number;
 }
 
-/**
- * What a fired order has done so far, on the row. Each attempt is one reduce-only order in the book: `attempt` numbers
- * it (its client id is `cond:<id>`, then `cond:<id>:<n>`), `qty` is what it asks for, fixed before it is placed, and
- * `closed` is what earlier attempts closed.
- */
 interface FireResult {
   readonly attempt?: number;
   readonly qty?: string;
@@ -234,16 +187,9 @@ interface FireResult {
   readonly closed?: string;
 }
 
-/**
- * Refusals that pass on their own: the position is mid-fill, mid-margin-change, under a liquidation rung, an ADL pair
- * or a review hold (the book's own wait list), the engine has not answered, or admission could not be reached. The
- * row stays `triggered` and the next tick places again on the same client id.
- */
 const PASSING_REFUSALS = new Set([...FILL_WAIT_CODES, 'trade.futures_submit_unknown', 'authority.unavailable']);
-/** Book order states before the order is in the book. */
 const PRE_BOOK = new Set(['pending', 'held', 'submitting', 'submit_unknown']);
 
-/** The claim key of a fired order the book path owns. Rows the at-mark path claimed (`fire:`) are never placed in the book. */
 function bookKey(id: string): string {
   return `book:${id}`;
 }
@@ -298,7 +244,6 @@ function money(raw: string | null): string | null {
   return formatAmount(parseAmount(raw));
 }
 
-/** A take profit or stop loss that closes the position as it is when it fires, not a part of it. */
 function wholeLeg(row: Pick<OrderRow, 'attachment' | 'part_leg'>): boolean {
   return row.attachment != null && row.part_leg !== true;
 }
@@ -341,7 +286,6 @@ function failureCode(err: unknown): string {
   return 'trade.conditional_close_failed';
 }
 
-/** The typed code of a refusal from the book path (FuturesError, MatchedOrderError, TradingControlError). */
 function refusalCode(err: unknown): string | null {
   const code = (err as { code?: unknown } | null)?.code;
   return typeof code === 'string' && /^[a-z_]+\.[a-z0-9_.]+$/.test(code) ? code : null;
@@ -350,14 +294,9 @@ function refusalCode(err: unknown): string | null {
 function passes(err: unknown, code: string | null): boolean {
   if (code != null && PASSING_REFUSALS.has(code)) return true;
   const status = (err as { status?: unknown } | null)?.status;
-  // An error with no typed code (a dropped connection, a query that failed) is not a refusal: try again.
   return code == null || (typeof status === 'number' && status >= 500);
 }
 
-/**
- * One leg of a protection replace: a price string covers the whole position; `{ price, quantity }` covers that part
- * of it. Absent or null is no leg.
- */
 function protectionLeg(field: string, raw: unknown): { price: Amount; quantity: Amount | null } | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw === 'string') return { price: optionalPrice(field, raw)!, quantity: null };
@@ -388,10 +327,6 @@ function optionalPrice(field: string, raw: unknown): Amount | null {
 export function createConditionalOrderService(deps: ConditionalOrderDeps) {
   const { sql } = deps;
 
-  /**
-   * `s` is the linked sibling of `f`: the other part leg of the same protection request (`p:<request>:tp` and
-   * `p:<request>:sl`). Whole-position legs are never linked this way: closing the position cancels them.
-   */
   const linkedSibling = (q: Sql | TransactionSql = sql) => q`
     f.part_leg AND s.part_leg AND s.id <> f.id
     AND s.user_id = f.user_id AND s.position_id = f.position_id
@@ -487,12 +422,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     return { ...row!, symbol: input.symbol };
   }
 
-  /**
-   * The price a trigger is judged on now. The mark is the published one. The last trade is the price of the futures
-   * book's newest trade on the market, by engine sequence: settled fills, and fills still waiting to settle (a
-   * liquidation step or a review on a position parks them), so a fast market is seen as it trades. A last-trade trigger
-   * moves only when the book trades. Null when there is none.
-   */
   async function sourcePrice(source: TriggerSource, marketId: string, symbol: string): Promise<string | null> {
     if (source === 'mark') return deps.publishedMark(marketId, symbol);
     const [last] = await sql<{ price: string }[]>`
@@ -545,12 +474,9 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
 
     let triggerPrice = parsed.triggerPrice;
     let trailExtreme: Amount | null = null;
-    // A trail starts from the price it is judged on. A last-trade trigger needs a trade to judge it on. A mark-judged
-    // stop with no published mark yet waits for one, as it always has.
     const startRaw = await sourcePrice(parsed.triggerSource, position.id, position.symbol);
     const needsPrice = parsed.kind === 'trailing_stop' || parsed.triggerSource === 'last';
     if (needsPrice && startRaw == null) throw sourceMissing(parsed.triggerSource);
-    // A trigger already crossed on its own source would fire on the next tick: that is a market close, not a stop.
     if (
       parsed.triggerPrice != null &&
       startRaw != null &&
@@ -605,10 +531,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     }
   }
 
-  /**
-   * Every live order (armed or triggered) and the most recent finished ones, oldest first. The screen reads this every
-   * few seconds, so a long history is cut; a live order is never left out.
-   */
   async function list(userId: string): Promise<ConditionalOrderView[]> {
     const finished = deps.listFinishedLimit ?? LIST_FINISHED_LIMIT;
     const rows = await sql<OrderRow[]>`
@@ -654,7 +576,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     const slLeg = protectionLeg('stopLoss', raw.stopLoss);
     const takeProfit = tpLeg?.price ?? null;
     const stopLoss = slLeg?.price ?? null;
-    // A whole-position request hashes as it always has, so a retry from before part legs existed still replays.
     const hash = requestHash({
       positionId,
       takeProfit: takeProfit == null ? '' : formatAmount(takeProfit),
@@ -724,7 +645,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
 
       const size = parseAmount(pos.size);
       const lotSize = pos.lot_size == null ? null : parseAmount(pos.lot_size);
-      // A part leg's own quantity: above zero, on the lot, and at most the position. A whole leg checks the size.
       for (const leg of [tpLeg, slLeg]) {
         if (leg == null) continue;
         const lot = checkCloseQuantity({ quantity: leg.quantity ?? size, size, lotSize });
@@ -808,12 +728,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     `;
   }
 
-  /**
-   * The quantity this attempt asks the book for, fixed on the row once so every retry of the attempt asks for the
-   * same order. A position's take-profit or stop-loss closes the position as it is then, less what its other live
-   * reduce-only orders already claim; any other order closes what is left of its own quantity, never more than that
-   * room. `gone` when the position is no longer open, `no_room` when other reduce-only orders claim all of it.
-   */
   async function fireQuantity(row: OrderRow, key: string): Promise<Amount | 'gone' | 'no_room'> {
     const fired = fireResult(row.result);
     if (fired.qty != null) return parseAmount(fired.qty);
@@ -825,7 +739,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     const left = parseAmount(row.quantity) - parseAmount(fired.closed ?? '0');
     const qty = wholeLeg(row) ? room : left < room ? left : room;
     if (qty <= 0n) {
-      // The room may be taken by this very attempt, placed by another worker that fixed its quantity first.
       const [now] = await sql<{ result: unknown }[]>`SELECT result FROM trade.futures_conditional_orders WHERE id = ${row.id}`;
       const theirs = fireResult(now?.result);
       return theirs.qty != null && (theirs.attempt ?? 0) === (fired.attempt ?? 0) ? parseAmount(theirs.qty) : 'no_room';
@@ -837,17 +750,11 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       RETURNING result
     `;
     if (fixed) return qty;
-    // Another worker fixed it first: use theirs.
     const [again] = await sql<{ result: unknown }[]>`SELECT result FROM trade.futures_conditional_orders WHERE id = ${row.id}`;
     const theirs = fireResult(again?.result).qty;
     return theirs == null ? 'gone' : parseAmount(theirs);
   }
 
-  /**
-   * A fired order through the book: one reduce-only order on the trader's standing instruction. Safe to run again.
-   * When the book takes less than the whole of a market attempt (too little inside the band), the rest comes off and
-   * the next tick places a new attempt for what is left, so a stop keeps working until its size is closed.
-   */
   async function executeThroughBook(
     row: OrderRow,
     key: string,
@@ -862,7 +769,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     const closed = parseAmount(fired.closed ?? '0');
     const qty = await fireQuantity(row, key);
     if (qty === 'gone') {
-      // A position closed while a part of it was still to close is a stop that has done its work.
       if (closed > 0n) await setOutcome(row.id, key, 'filled', null, fired);
       else await cancelPositionGone(row.id, key);
       return;
@@ -902,25 +808,20 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       return;
     }
     if (PRE_BOOK.has(placed.status)) {
-      // Not in the book yet: stays triggered with its order named, and the next tick carries it on.
       await keepWorking(row.id, key, result);
       return;
     }
     if (row.kind === 'stop_limit') {
-      // A stop-limit's work is done once its limit is in the book; the order then lives in the orders list.
       if (placed.status === 'open' || placed.status === 'filled') await setOutcome(row.id, key, 'filled', null, result);
       else await setOutcome(row.id, key, 'failed', `trade.conditional_order_${placed.status}`, result);
       return;
     }
     const nowClosed = closed + parseAmount(placed.filledQty);
     if (placed.status === 'filled') {
-      // A whole-position leg has closed the position, and closing it cancels the other leg (`position_closed`).
       await setOutcome(row.id, key, 'filled', null, { ...result, closed: formatAmount(nowClosed) });
       return;
     }
     if (placed.status === 'cancelled') {
-      // A fill the engine printed before the cancel can still be settling. The attempt is counted, and the next one
-      // sized, only once every fill the engine says it made has landed; until then the next tick reads it again.
       const fills = await orderFills(sql, placed.orderId);
       if (fills == null || fills.engine == null || fills.settled < fills.engine) {
         await keepWorking(row.id, key, result);
@@ -935,8 +836,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
         });
         return;
       }
-      // The book had less than the attempt inside the band and the rest came off: the next tick places a new attempt
-      // for what is left. Only the worker that saw this attempt end moves it on.
       const next = {
         attempt: attempt + 1,
         closed: formatAmount(finalClosed),
@@ -952,7 +851,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       `;
       return;
     }
-    // Open: its fills are still settling. Stays triggered, and the next tick reads it again.
     await keepWorking(row.id, key, result);
   }
 
@@ -963,7 +861,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     `;
   }
 
-  /** The last word on a fired order. */
   async function setOutcome(
     id: string,
     key: string,
@@ -971,7 +868,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     reason: string | null,
     result: FireResult,
   ): Promise<void> {
-    // A filled part leg cancels its linked sibling in the same statement, so a crash cannot leave the sibling armed.
     await sql`
       WITH done AS (
         UPDATE trade.futures_conditional_orders
@@ -1031,7 +927,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     }
     try {
       await deps.closeQuantity(row.user_id, pos.id, {
-        // A whole-position leg closes what the position holds now, which a part leg may already have reduced.
         quantity: wholeLeg(row) ? parseAmount(pos.size) : parseAmount(row.quantity),
         clientCloseId: `cond:${row.id}`,
       });
@@ -1060,14 +955,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     }
   }
 
-  /**
-   * Records the protection an opening order asks for, before the order is placed, so an order is never live with its
-   * protection unrecorded: prices above zero, on the right side of the mark for the position the order opens or adds
-   * to, and the trigger job on. Null when it asks for none. The row is keyed by the order's own client id, so the same
-   * request sent again finds it (and is not checked against today's mark again) and a different one is refused before
-   * anything is placed. A row whose order never appears is closed `not_placed` by the job, and reopened if the same
-   * request is sent again.
-   */
   async function recordEntryProtection(userId: string, raw: EntryProtectionInput): Promise<EntryProtectionView | null> {
     const takeProfit = optionalPrice('takeProfit', raw.takeProfit);
     const stopLoss = optionalPrice('stopLoss', raw.stopLoss);
@@ -1104,7 +991,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     if (prior) {
       if (prior.request_hash !== hash) throw conflict();
       if (prior.status !== 'not_placed') return presentEntry(prior);
-      // Sent again after the job found no order: the order is placed now, so the protection waits for it again.
       await sql`
         UPDATE trade.futures_entry_protection SET status = 'waiting', updated_at = now()
         WHERE id = ${prior.id} AND status = 'not_placed'
@@ -1113,7 +999,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       if (!again) throw conflict();
       return presentEntry(again);
     }
-    // An order already placed under this id without protection is a different request: protection is not added to it.
     const [placed] = await sql<{ id: string }[]>`
       SELECT id FROM trade.futures_orders
       WHERE user_id = ${userId} AND market_id = ${market.id} AND client_order_id = ${raw.clientOrderId}
@@ -1143,13 +1028,11 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       )
       ON CONFLICT (user_id, market_id, client_order_id) DO NOTHING
     `;
-    // Two different requests under one id at once: one row wins, and the other is refused before it is placed.
     const row = await read();
     if (!row || row.request_hash !== hash) throw conflict();
     return presentEntry(row);
   }
 
-  /** The account's entry protections: every one still waiting or armed, and the newest finished ones. */
   async function listEntryProtection(userId: string): Promise<EntryProtectionView[]> {
     const finished = deps.listFinishedLimit ?? LIST_FINISHED_LIMIT;
     const rows = await sql<EntryRow[]>`
@@ -1163,11 +1046,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     return rows.sort((a, b) => b.created_at.getTime() - a.created_at.getTime() || b.id.localeCompare(a.id)).map(presentEntry);
   }
 
-  /**
-   * Arms each waiting entry protection on what its order has filled, and grows armed legs as more fills settle. Only
-   * rows with something to do are worked: the order has settled more than the row has dealt with, it is over, or it
-   * never appeared. One row that throws does not stop the others; the first error is thrown at the end.
-   */
   async function armEntryProtection(): Promise<void> {
     const waitSeconds = (deps.entryOrderWaitMs ?? ENTRY_ORDER_WAIT_MS) / 1000;
     const due = await sql<{ id: string }[]>`
@@ -1193,15 +1071,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     if (failure !== null) throw failure;
   }
 
-  /**
-   * One entry protection. The legs are a linked part pair on the position the order's fills are in
-   * (`entry:<position>:<order>:tp` and `:sl`), sized to the fills that position holds from this order and never above
-   * the position. When that position closes and the order fills on into a new one, a new pair is armed there for the
-   * new fills. When a leg of the pair fired (filled, failed, or was cancelled as its sibling filled) and nothing of it
-   * is still armed, fills that settle after it get a fresh generation of the pair on the same position: the trader
-   * asked for this order's fills to be protected. Legs the trader replaced or cancelled are left alone. The entry row is locked, so one worker sizes it at a time, and the position row is locked as a
-   * protection replace locks it. Nothing is final while the order can still fill.
-   */
   async function armEntry(id: string): Promise<void> {
     const waitSeconds = (deps.entryOrderWaitMs ?? ENTRY_ORDER_WAIT_MS) / 1000;
     await sql.begin(async (tx) => {
@@ -1218,7 +1087,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
         WHERE user_id = ${entry.user_id} AND market_id = ${entry.market_id} AND client_order_id = ${entry.client_order_id}
       `;
       if (!order) {
-        // Recorded before the order is placed: no order long after that means it was refused or never sent.
         if (entry.overdue) {
           await tx`
             UPDATE trade.futures_entry_protection SET status = 'not_placed', updated_at = now() WHERE id = ${entry.id}
@@ -1229,7 +1097,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       const settled = parseAmount(order.filled_qty);
       const engine =
         order.status === 'filled' ? parseAmount(order.qty) : order.engine_filled_qty == null ? null : parseAmount(order.engine_filled_qty);
-      // Over: nothing more will fill. A cancelled order is over once every fill the engine made has settled.
       const over =
         order.status === 'filled' ||
         order.status === 'refused' ||
@@ -1264,8 +1131,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
         FOR UPDATE
       `;
       if (!pos) {
-        // Nothing open on the order's side: it was closed meanwhile, or the fills only reduced the other side. These
-        // fills are dealt with; later ones are armed wherever they land, and the row stays live while the order works.
         await save({ status: over ? finalStatus() : entry.status, dealt: settled, positionId: entry.position_id, earlier: earlierNow });
         return;
       }
@@ -1279,19 +1144,15 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
         SELECT client_order_id, status, cancel_reason, request_hash FROM trade.futures_conditional_orders
         WHERE user_id = ${entry.user_id} AND client_order_id IN (${ids.tp}, ${ids.sl})
       `;
-      // Fills dealt with before this position (on one since closed, or with none open) are not this position's.
       let earlier = entry.position_id === pos.id ? earlierNow : dealt;
       let generation = entry.generation;
       let ids = legIds(generation);
       let existing = await legRows(ids);
       if (entry.position_id === pos.id) {
-        // The pair on this position fired and nothing of it is armed: it covered the fills dealt with so far, and the
-        // fills since then get a fresh pair of their own, sized from those fills alone.
         const fired = existing.some(
           (r) => r.status === 'filled' || r.status === 'failed' || (r.status === 'cancelled' && r.cancel_reason === 'linked'),
         );
         const live = existing.some((r) => r.status === 'armed' || r.status === 'triggered');
-        // A leg the trader replaced or cancelled was their choice: no fresh pair is armed over it.
         const traders = existing.some(
           (r) => r.status === 'cancelled' && (r.cancel_reason === 'cancelled' || r.cancel_reason === 'replaced'),
         );
@@ -1332,8 +1193,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
             requestHash: entry.request_hash,
           });
         } else if (found.status === 'armed' && found.request_hash === entry.request_hash) {
-          // More of the order filled: a leg still armed grows to cover it. A leg the trader replaced, or that fired,
-          // is left as it is.
           await tx`
             UPDATE trade.futures_conditional_orders
             SET quantity = ${formatAmount(quantity)}, updated_at = now()
@@ -1348,10 +1207,7 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
 
   async function evaluate(input: { enabled: boolean }): Promise<{ fired: number }> {
     if (input.enabled !== true) return { fired: 0 };
-    // One row that cannot be worked must not stop every other trader's orders: each row's error is kept, the tick
-    // carries on, and the first error is thrown at the end for the job to report.
     let failure: unknown = null;
-    // Entry protections first, so a leg armed on this tick's fills is judged on this tick's mark.
     try {
       await armEntryProtection();
     } catch (err) {
@@ -1365,9 +1221,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       }
     };
     if (deps.placeReduce) {
-      // Fired orders the book path has not settled yet: a crash before the order was placed, a passing refusal, fills
-      // still landing, or a part fill with more to close. Placing again on the same client id finds the same order.
-      // Rows the at-mark path claimed (`fire:`) are not placed again here: their close may already have run.
       const fired = await sql<OrderRow[]>`
         SELECT o.*, m.symbol
         FROM trade.futures_conditional_orders o
@@ -1388,7 +1241,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       ORDER BY o.created_at, o.id
     `;
     let fired = 0;
-    // One read per market and source on a tick.
     const prices = new Map<string, string | null>();
     for (const row of rows) {
       if (row.position_id != null) {
@@ -1410,7 +1262,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       if (!prices.has(priceKey)) prices.set(priceKey, await sourcePrice(source, row.market_id, row.symbol));
       const priceRaw = prices.get(priceKey);
       if (priceRaw == null) continue;
-      // The price on the order's own source: the mark, or the last trade.
       const price = parseAmount(priceRaw);
       let trigger = row.trigger_price == null ? null : parseAmount(row.trigger_price);
       if (row.kind === 'trailing_stop') {
@@ -1440,8 +1291,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
       if (trigger == null || !triggerCrossed({ kind: row.kind, side: row.side, mark: price, trigger })) continue;
       const key = deps.placeReduce ? bookKey(row.id) : `fire:${row.id}`;
       const claimed = await sql.begin(async (tx) => {
-        // One leg of a linked pair at a time: while its sibling is closing, this one waits (and is cancelled if it
-        // fills). The pair's lock makes two workers claiming the two legs at once take turns.
         if (row.part_leg) {
           const pair = `trade.conditional-pair:${row.user_id}:${row.position_id}:${row.client_order_id.slice(0, -3)}`;
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${pair}, 0))`;
@@ -1465,13 +1314,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     return { fired };
   }
 
-  /**
-   * A pre-liquidation stop that reached its level (`../risk-stop.ts`) closes the position through the same path as a
-   * fired stop: one reduce-only market order in the book for the size fixed here, on the trader's standing instruction.
-   * The row is written already claimed under its book key, so the fired loop above carries a crash, a passing refusal
-   * or a part fill on; the client id is the stop's own (`risk-stop:<position>:<generation>`), so a second call finds the
-   * same row and places nothing twice.
-   */
   async function fireRiskStop(input: {
     userId: string;
     marketId: string;
@@ -1488,8 +1330,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
         503,
       );
     }
-    // The stop's close order normally rests already (`syncRiskStop`): claim it under its book key, as the fired loop
-    // claims a crossed trigger, so the order the trader saw is the one that closes, and only one claim ever wins.
     const resting = await findByClient(input.userId, input.clientOrderId);
     if (resting) {
       if (resting.status === 'armed') {
@@ -1521,18 +1361,11 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     `;
     const row = await findByClient(input.userId, input.clientOrderId);
     if (!row) throw new FuturesError('the pre-liquidation stop order was not written', 'trade.risk_stop_unavailable', 503);
-    // Only the call that wrote the row places now; a row already there belongs to the fired loop.
     if (inserted.length === 1 && row.status === 'triggered' && row.trigger_key === bookKey(row.id)) await executeClaimed(row);
     const after = await findByClient(input.userId, input.clientOrderId);
     return present(after ?? row);
   }
 
-  /**
-   * Keeps a pre-liquidation stop's close order resting as the stop stands (`../risk-stop.ts`). Every other armed order
-   * of an earlier stop on this position (`risk-stop:<position>:*`) comes off. With a current client id, its order is
-   * written armed if it is not there yet (a crash between arming the stop and writing it is mended on the next tick),
-   * and while it is still armed its trigger and size follow the stop's mark and the position. Safe to run again.
-   */
   async function syncRiskStop(input: {
     userId: string;
     marketId: string;
@@ -1544,8 +1377,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     cancelReason: string;
   }): Promise<ConditionalOrderView | null> {
     const prefix = `${RISK_STOP_CLIENT_PREFIX}${input.positionId}:`;
-    // Re-checked inside each write, so a set() that committed a newer stop between the read below and a write here is
-    // seen by that write, and this caller's stale view changes nothing.
     const stillStands = sql`EXISTS (
       SELECT 1 FROM trade.futures_risk_stops s
       WHERE s.position_id = ${input.positionId} AND s.user_id = ${input.userId}
@@ -1555,7 +1386,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
             : sql`s.status = 'armed' AND s.close_client_order_id = ${input.clientOrderId}`
         }
     )`;
-    // Only for the stop as it stands now: a caller that read an earlier stop (a tick racing a new level) changes nothing.
     const [current] = await sql<{ close_client_order_id: string | null; status: string }[]>`
       SELECT close_client_order_id, status FROM trade.futures_risk_stops
       WHERE position_id = ${input.positionId} AND user_id = ${input.userId}
@@ -1592,8 +1422,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
         ON CONFLICT ON CONSTRAINT futures_conditional_orders_user_client_uq DO NOTHING
       `;
     } else if (existing.status === 'armed' && input.quantity > 0n) {
-      // A mark that cannot be worked out now clears the trigger rather than leaving an old one on show; only the stop's
-      // own tick fires this order, on fresh figures, so a cleared trigger never fires it.
       const price = input.triggerPrice == null ? null : formatAmount(input.triggerPrice);
       const qty = formatAmount(input.quantity);
       const was = existing.trigger_price == null ? null : parseAmount(existing.trigger_price);
@@ -1609,7 +1437,6 @@ export function createConditionalOrderService(deps: ConditionalOrderDeps) {
     return row ? present(row) : null;
   }
 
-  /** A conditional order by its client id, or null when none was written under it. */
   async function getByClientId(userId: string, clientOrderId: string): Promise<ConditionalOrderView | null> {
     const row = await findByClient(userId, clientOrderId);
     return row ? present(row) : null;

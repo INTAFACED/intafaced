@@ -6,13 +6,11 @@ import { directionOf } from './primitives.js';
 
 const css = readFileSync(fileURLToPath(new URL('./tokens.css', import.meta.url)), 'utf8');
 
-/** Trailing zeros in rgba() components (`0.5` vs `0.50`) are the same colour. */
 const canonicalRgbaNumber = (raw: string) => {
   const n = Number(raw.trim());
   return Number.isFinite(n) ? String(n) : raw.trim();
 };
 
-/** Normalise for comparison: CSS is written lowercase, TS uses uppercase hex. */
 const normalise = (v: string) =>
   v
     .toLowerCase()
@@ -33,14 +31,6 @@ describe('§3 design tokens are locked', () => {
     expect(css.toLowerCase()).toContain('#ff6b00');
   });
 
-  /**
-   * The surface ramp carries no hue.
-   *
-   * Any blue or warm cast in the background competes with the only two colours
-   * that mean anything on a trading screen. A tinted grey also makes every red
-   * look slightly wrong, which is the kind of bug nobody files and everybody
-   * feels.
-   */
   it('keeps the surface ramp neutral — no colour cast', () => {
     for (const hex of [color.surface, color.surfaceRaised, color.surfaceOverlay]) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -53,12 +43,6 @@ describe('§3 design tokens are locked', () => {
     expect(font.body).toContain('Inter');
   });
 
-  /**
-   * The accent must never be a direction colour.
-   *
-   * If the identity accent also meant "up", nothing would be left to mean
-   * "this is the button" on a falling market. Market green/red stay chromatic.
-   */
   it('keeps the accent out of market semantics', () => {
     expect(color.accent).not.toBe(color.long);
     expect(color.accent).not.toBe(color.short);
@@ -66,14 +50,6 @@ describe('§3 design tokens are locked', () => {
     expect(color.short).toBe('#FF3B5C');
   });
 
-  /**
-   * Body text clears WCAG AA (4.5:1) on the surface it sits on.
-   *
-   * Asserted as CONTRAST, not as a hex. A future tweak that looks nicer and
-   * reads worse fails here rather than shipping — which is the whole point,
-   * because "slightly dimmer grey" is the single easiest way to quietly make a
-   * product unusable for a chunk of its users.
-   */
   it('keeps text above 4.5:1 on the surfaces it sits on', () => {
     const lum = (hex: string) => {
       const parts = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -87,7 +63,6 @@ describe('§3 design tokens are locked', () => {
 
     expect(ratio(color.textMuted, color.surface)).toBeGreaterThan(4.5);
     expect(ratio(color.text, color.surface)).toBeGreaterThan(4.5);
-    // The accent has to carry its own text, or every primary button is unreadable.
     expect(ratio(color.textOnAccent, color.accent)).toBeGreaterThan(4.5);
   });
 

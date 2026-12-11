@@ -51,6 +51,7 @@ import {
 } from './token-ballot';
 import './token-governance.css';
 import { Text as KitText } from '@intafaced/ui/lit';
+import { Stamp } from '../../shared/Stamp';
 const STAKE_STATUSES = ['all', 'active', 'pending', 'closed'] as const;
 const proposalSchema = tokenProposalViewSchema.extend({ id: proposalIdSchema });
 const tally = tokenTallySchema.extend({
@@ -280,7 +281,7 @@ export function Token({ tab: first }: { tab?: TokenTab } = {}) {
                           </td>
                           <td>{copyText(`token.tier.${row.tier}`)}</td>
                           <td>{copyText(`token.status.${row.status}`)}</td>
-                          <td>{row.unlocksAt ?? copyText('token.flexible')}</td>
+                          <td>{row.unlocksAt ? <Stamp at={row.unlocksAt} /> : copyText('token.flexible')}</td>
                           <td>
                             <span className="lt-muted">
                               <Text k="token.unstake.unavailable.asset.identity.missing" />

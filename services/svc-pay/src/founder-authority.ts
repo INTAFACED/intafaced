@@ -5,7 +5,6 @@ import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { MerchantControlError } from './merchant-account-controls.js';
 
 export type FounderAuthority = (ctx: Context) => Promise<string>;
-/** Identity authenticates the original signed interactive principal and checks current DB entitlement/session/MFA. */
 export function createFounderAuthority(options: {
   identityUrl?: string;
   serviceSecret?: string;
@@ -15,8 +14,6 @@ export function createFounderAuthority(options: {
     const p = ctx.principal;
     if (ctx.service || !p || p.kid || p.sub_account || !p.mfa || p.expiresAt.getTime() <= Date.now())
       throw new MerchantControlError('operator.denied');
-    // The edge-signed principal passes through byte for byte. Pay holds no key to sign one, so a request without it
-    // cannot be vouched for here.
     if (!options.identityUrl || !options.serviceSecret || !ctx.forwardedPrincipal) throw new MerchantControlError('authority.unavailable');
     const body = JSON.stringify({ userId: p.userId });
     try {

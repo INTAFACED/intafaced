@@ -4,15 +4,6 @@ import { LIST_KB_LIMIT_UNSET, SupportError, SupportService, assertListKbLimit } 
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * searchKb page size is refuse-closed when unset — same window as listKb.
- *
- * searchKb called store.listPublishedKb() with no page then returned the
- * whole catalog (empty q). Blank must refuse. Owner/client may pass 100
- * explicitly. Slice is after search so a match beyond the first N published
- * rows is not dropped.
- */
-
 describe('searchKb limit unset refuse', () => {
   it('reuses listKb window — never invents 100', () => {
     expect(() => assertListKbLimit(undefined)).toThrow(SupportError);
@@ -59,7 +50,6 @@ describe('searchKb limit unset refuse', () => {
   });
 
   it('the searchKb door refuses an omitted limit by name and pages the hits after searching', async () => {
-    // The record the door is mounted from names the refusal and leaves the page size optional, so a blank reaches it.
     expect(SUPPORT_SEARCH_KB.refusals['support.list_kb_limit_unset']).toBe('PRECONDITION_FAILED');
     expect(SUPPORT_SEARCH_KB.input.safeParse({ q: '' }).success).toBe(true);
     const svc = new SupportService();

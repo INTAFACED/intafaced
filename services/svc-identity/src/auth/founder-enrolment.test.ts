@@ -1,7 +1,3 @@
-/**
- * Founder invites: the pure half (generator, hashing, matching, env parsing).
- * The database half is register-founder.test.ts.
- */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -33,7 +29,6 @@ describe('generateFounderInvites', () => {
     expect(new Set(out.codes).size).toBe(2);
     for (const code of out.codes) {
       expect(code).toMatch(GROUPED);
-      // 32 base32 characters carry 160 bits.
       expect(canonicalInvite(code)).toHaveLength(32);
     }
   });
@@ -70,7 +65,6 @@ describe('generateFounderInvites', () => {
     const stdout = execFileSync(process.execPath, ['--import', 'tsx', 'scripts/founder-invites.ts'], {
       cwd: serviceDir,
       encoding: 'utf8',
-      // No database, no secrets: it must not need the service environment.
       env: { PATH: process.env.PATH ?? '' },
     });
     const codes = stdout.match(/Invite \d: (\S+)/g)?.map((l) => l.split(': ')[1]!) ?? [];
@@ -83,7 +77,6 @@ describe('generateFounderInvites', () => {
     expect(hashInvite(canonicalInvite(codes[0]!))).toBe(hashes![1]);
     expect(hashInvite(canonicalInvite(codes[1]!))).toBe(hashes![2]);
     expect(parseInviteExpiry(expiry![1])!.getTime() - Date.now()).toBeGreaterThan(71 * 3_600_000);
-    // The codes appear on the "Invite n:" lines, never on the env lines.
     for (const line of stdout.split('\n').filter((l) => l.startsWith('IDENTITY_'))) {
       for (const code of codes) expect(line).not.toContain(canonicalInvite(code));
     }
@@ -95,8 +88,6 @@ describe('generateFounderInvites', () => {
   });
 
   it('the invite library loads no network, file, process or database module and reads no settings', async () => {
-    // A fresh load of the library with each such module watched: none is loaded, and generating, matching and
-    // parsing invites reads no environment variable and makes no request.
     const loaded: string[] = [];
     const watched = [
       'node:fs',
@@ -120,7 +111,7 @@ describe('generateFounderInvites', () => {
     const envReads: string[] = [];
     const requests: string[] = [];
     try {
-      // The watched settings and fetch are in place before the load, so a read or request made on load is seen too.
+      // External: The watched settings and fetch are in place before the load, so a read or request made on load is seen too.
       // Node's own module loader reads WATCH_REPORT_DEPENDENCIES on every import from Node 24: a read whose immediate
       // caller is the loader is Node's, not the library's, and is not counted. Any other caller is.
       const byLoader = () => /^\s*at .*\(?node:internal\/modules\//.test(new Error().stack?.split('\n')[3] ?? '');
@@ -139,7 +130,6 @@ describe('generateFounderInvites', () => {
         throw new Error('the invite library made a request');
       }) as typeof fetch;
       const lib = await import('./founder-enrolment.js');
-      // Every function the library exports is called.
       const out = lib.generateFounderInvites();
       const canonical = lib.canonicalInvite(out.codes[0]!);
       expect(lib.isCanonicalInvite(canonical)).toBe(true);
@@ -204,7 +194,6 @@ describe('matchInvite', () => {
   });
 
   it('compares with timingSafeEqual over every configured hash, without an early exit', async () => {
-    // A fresh load of the library over a watched timingSafeEqual (still the real one).
     const compare = vi.fn<(a: NodeJS.ArrayBufferView, b: NodeJS.ArrayBufferView) => boolean>();
     vi.doMock('node:crypto', async (importOriginal) => {
       const real = await importOriginal<typeof import('node:crypto')>();
@@ -216,7 +205,6 @@ describe('matchInvite', () => {
       const lib = await import('./founder-enrolment.js');
       const invites = lib.generateFounderInvites();
       const [first, second] = invites.hashes;
-      // A match on the first hash still compares against every hash, and nothing else decides the answer.
       for (const [code, expected] of [
         [invites.codes[0]!, first],
         [invites.codes[1]!, second],
@@ -227,7 +215,6 @@ describe('matchInvite', () => {
         expect(compare).toHaveBeenCalledTimes(invites.hashes.length);
         expect(compare.mock.calls.map(([, b]) => Buffer.from(b as Uint8Array).toString('hex'))).toEqual([...invites.hashes]);
       }
-      // A comparison that says no is the answer: a hash is never matched by any other route.
       compare.mockImplementation(() => false);
       expect(lib.matchInvite(invites.codes[0]!, invites.hashes)).toBeNull();
     } finally {

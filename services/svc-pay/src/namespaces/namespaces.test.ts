@@ -9,7 +9,6 @@ import { createMerchantPortalRouter } from '../merchant-portal/router.js';
 import { createPayNamespaces, FOUNDER_ONLY_PREFIXES, findUnguardedFounderProcedures, founderProcedure } from './index.js';
 
 const NAMESPACES = ['merchantControl', 'merchantMetrics', 'founderAdmin', 'conversion', 'payHalts'] as const;
-/** Real procedures with their own suites, not W0 stubs. */
 const isW15 = (path: string) =>
   path.startsWith('merchantOps.') ||
   path.startsWith('merchantCatalog.') ||
@@ -27,7 +26,6 @@ const merchantId = id();
 const hash = `sha256:${'a'.repeat(64)}`;
 const window = { kind: 'preset', preset: 'today' } as const;
 
-/** One valid input per procedure. A new procedure with no entry here fails the coverage test below. */
 const CALLS: Record<string, { founder: boolean; input: unknown }> = {
   'merchantControl.get': { founder: false, input: { merchantId } },
   'merchantControl.reserve': { founder: false, input: { merchantId } },
@@ -196,12 +194,10 @@ describe('W0 namespaces are mounted', () => {
 });
 
 describe('without a metrics runtime, every stub refuses with pay.not_built and never returns data', () => {
-  // payHalts is built (W5): with no store wired it refuses closed instead of answering "nothing is halted".
   for (const [path, call] of Object.entries(CALLS).filter(([p]) => !p.startsWith('payHalts.'))) {
     it(path, async () => {
       const fetcher = vi.fn<typeof fetch>(async () => entitlement('enabled'));
       const caller = build(fetcher).createCaller(ctxOf(call.founder ? base : merchant));
-      // A principal that passes every guard (a real founder, or a merchant with all pay scopes) reaches the stub.
       const error = await procedureAt(
         caller,
         path,

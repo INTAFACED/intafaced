@@ -10,9 +10,6 @@ import {
 import { DepthHub, type DepthSink } from './hub.js';
 import type { DepthSource } from './source.js';
 
-// J-cex-spot-14 #8: a client that reconnects with the sequence it holds is sent only what it missed, in order, when the
-// hub can prove every delta in between; anything else gets the snapshot, as a fresh connection does.
-
 const MARKET = 'BTC-USDT';
 const snap = (sequence: number, bid: string, bids: WireLevel[] = [[bid, '1']]): DepthSnapshot => ({
   type: 'snapshot',
@@ -58,7 +55,6 @@ const hubFor = (source: Source, maxPendingDeltas = 512) =>
     maxPendingDeltas,
   });
 
-/** The client's book: `start` (the book it held), then every frame, refusing any delta that does not continue. */
 function rebuild(start: DepthBook | null, frames: readonly DepthMessage[]): DepthBook {
   let book = start;
   for (const frame of frames) {
@@ -94,7 +90,6 @@ describe('resume from the last sequence', () => {
     const held = rebuild(null, first.frames);
     expect(held.sequence).toBe(11);
     detach!();
-    // While it is away the book moves twice.
     hub.ingest((source.current = snap(12, '102')));
     hub.ingest((source.current = snap(13, '103')));
     const again = new Sink();
@@ -135,7 +130,6 @@ describe('resume from the last sequence', () => {
     await settle();
     expect(old.frames.map((f) => f.type)).toEqual(['snapshot']);
 
-    // A repair (the same sequence with other levels) breaks the chain: nothing before it can be proven.
     hub.ingest((source.current = snap(11, '101')));
     hub.ingest((source.current = snap(11, '95')));
     const across = new Sink();

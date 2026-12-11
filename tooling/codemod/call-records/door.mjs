@@ -1,17 +1,7 @@
-// A Rust service's door, as the call-records codemod reads it: each call's path, kind, access and whether its handler is
-// guarded (`src/door/calls.rs`), and the refusals each guarded handler can send, read through rust-analyzer's index of
-// the crate (SCIP), so a method call or a trait call reaches the function it names, never one that shares its name.
-//
-// A refusal is a catalogue code (`src/door/errors_table.rs`) written in the dispatch arm that answers the call
-// (`src/slices/*.rs`) or in any function it reaches; a code the door sends as INTERNAL_SERVER_ERROR is a failure, not a
-// named refusal, and an unguarded call names none (its refusals reach the caller as a 500).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-// ── SCIP, the few fields read here (scip.proto: Index.documents, Document.relative_path/occurrences,
-//    Occurrence.range/symbol/symbol_roles/enclosing_range) ─────────────────────────────────────────────────────────────
 
 function wire(buf) {
   let i = 0;
@@ -93,15 +83,12 @@ function documentsOf(file) {
   return docs;
 }
 
-// ── The call graph ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]);
 const endOf = (r) => (r.length === 3 ? [r[0], r[2]] : [r[2], r[3]]);
 const inside = (pos, r) => before([r[0], r[1]], pos) && before(pos, endOf(r));
 const isFn = (s) => s.endsWith(').') && !s.startsWith('local ');
 const CODE = /"(\w+\.[a-z0-9_]+)"/g;
 
-/** Each line with its `//` comment cut, so a code named in a comment is never read as one sent. */
 function codeLines(src) {
   return src.split('\n').map((l) => {
     let str = false;
@@ -113,10 +100,6 @@ function codeLines(src) {
   });
 }
 
-/**
- * The match arms that name door calls, `"a" | "b" => …` (the pattern may run over lines): each call's line range, from
- * its pattern to the next arm at the pattern's indent, or the first line indented less.
- */
 export function armsOf(path, lines, calls) {
   const text = lines.join('\n');
   const lineAt = (i) => text.slice(0, i).split('\n').length - 1;
@@ -140,13 +123,11 @@ export function armsOf(path, lines, calls) {
   return out;
 }
 
-/** The catalogue: code -> tRPC code. */
 function catalogueOf(crateDir) {
   const src = readFileSync(join(crateDir, 'src/door/errors_table.rs'), 'utf8');
   return new Map([...src.matchAll(/\(\s*"(\w+\.[a-z0-9_]+)",\s*"([A-Z_]+)"/g)].map((m) => [m[1], m[2]]));
 }
 
-/** Each `Call { ... }` body in `src`, its nested braces (`Scoped { ... }`, `Post { ... }`) kept whole. */
 function callBodies(src) {
   const out = [];
   for (const m of src.matchAll(/\bCall \{/g)) {
@@ -158,7 +139,6 @@ function callBodies(src) {
   return out;
 }
 
-/** The text inside the braces that open at `opener` (its last character a `{`), nested braces kept whole; or undefined. */
 function nested(src, opener) {
   const at = src.indexOf(opener);
   if (at < 0) return undefined;
@@ -168,23 +148,9 @@ function nested(src, opener) {
   return src.slice(at + opener.length, i - 1);
 }
 
-/**
- * Who may call, as a record's `access` names it (`packages/contracts/src/procedure.ts`), or why no record can: the
- * row's `access` and its `pre`. `Access::Scope("x")` is a scope checked in the module's region (svc-academy);
- * `Access::Scope(Scoped { scope, person, module })` names each (svc-agents); `Access::Scope(Scoped { scope, tier, person,
- * region, own_session })` is svc-bank's `scopedProcedure(scope, guards)`: `region: Some(Region { .. })` is `guards.module`
- * (its `kyc`, the module's own tier rule, is what `module` checks; `kyc: None` only beside the call's own `tier`), `tier`
- * is `guards.tier`, `own_session` is `ownSession`. `Pre::PersonOnly(code)` is the record's `ownSession`; any other unit
- * `Pre` (`Pre::CoachRun`) is the record's `check` (`coachRun`). `Access::AnyScope { scopes, person: false }` is
- * `anyScopeProcedure(scopes)`; `Access::Job` is the job twin only the crate's own service may call (`job`, read from
- * `src/door/mod.rs`), a `service` record naming that service and the door's own refusal wording. Anything else (svc-agents'
- * `Settle`) is named, not guessed.
- */
 function accessOf(body, module, job) {
   const pre = body.match(/pre: (Pre::[^\n]*?),?\n/)?.[1].trim();
   const ownSession = pre?.match(/^Pre::PersonOnly\("([^"]+)"\)$/)?.[1];
-  // Any other unit middleware of the door's own (`Pre::CoachRun`) is the service's own check, named in the record's
-  // `access.check` by its variant (`coachRun`): the door runs it, the record names it, as a mounted service's does.
   const unit = pre && pre !== 'Pre::None' && !ownSession ? pre.match(/^Pre::([A-Z]\w*)$/)?.[1] : undefined;
   if (pre && pre !== 'Pre::None' && !ownSession && !unit) return { why: `its own middleware ${pre}, which a record cannot name` };
   const check = unit ? unit[0].toLowerCase() + unit.slice(1) : undefined;
@@ -197,7 +163,6 @@ function accessOf(body, module, job) {
   if (scoped !== undefined) {
     const text = scoped.replace(/\s+/g, ' ').trim();
     const odd = { why: `access Scoped { ${text} }, which this reader does not map to a record's` };
-    // Each field the reader knows, taken out of the text; anything left over is a field it would be guessing at.
     let rest = text;
     const take = (re) => {
       const m = re.exec(rest);
@@ -215,8 +180,6 @@ function accessOf(body, module, job) {
     if (!scope || !person || rest.trim() !== '' || (flag !== undefined && regionM)) return odd;
     const tier = tierM?.[1];
     const region = regionM && !regionM[0].startsWith('region: None');
-    // `kyc: None` is the door's mark that the call's own tier already asks what the module asks: without a tier, it names
-    // a region checked with no tier rule, which no record names.
     if (region && regionM[1] === undefined && !tier) return odd;
     if (regionM?.[1] !== undefined && regionM[1] !== module) return odd;
     const own = ownM?.[1];
@@ -249,11 +212,6 @@ function accessOf(body, module, job) {
   return other ? { why: `access Access::${other}, which this reader does not map to a record's` } : undefined;
 }
 
-/**
- * Who the door's `Access::Job` admits and how it refuses anyone else, as `src/door/mod.rs`'s `admit` writes it
- * (`Access::Job => match service { None => .., Some("svc-bank") => Ok(()), Some(_) => Err(forbidden("..")) }`), or
- * undefined: a door written another way keeps its job rows named.
- */
 function jobOf(crateDir) {
   const file = join(crateDir, 'src/door/mod.rs');
   if (!existsSync(file)) return undefined;
@@ -264,10 +222,6 @@ function jobOf(crateDir) {
   return m ? { service: m[1], forbidden: m[2] } : undefined;
 }
 
-/**
- * `calls.rs`: path -> { kind, access (the record's, or null with `why`), guarded (null when the door has no such flag:
- * its refusals are not read) }. A row with no path, kind or access stops it.
- */
 export function callsOf(crateDir, module) {
   const src = readFileSync(join(crateDir, 'src/door/calls.rs'), 'utf8');
   const job = jobOf(crateDir);
@@ -288,7 +242,6 @@ export function callsOf(crateDir, module) {
   return out;
 }
 
-/** A record's `access` as its source writes it, keys in the order the records do. */
 export function accessText(a) {
   const v = (x) => (typeof x === 'string' ? `'${x}'` : Array.isArray(x) ? `[${x.map(v).join(', ')}]` : String(x));
   return `{ ${Object.entries(a)
@@ -296,14 +249,8 @@ export function accessText(a) {
     .join(', ')} }`;
 }
 
-/**
- * The door of the crate at `crateDir` (`crates/svc-x`): `calls` as `calls.rs` writes them, and `refusals(path)`, the
- * named refusals (code -> tRPC code) a call's handler can send. Indexing the crate takes rust-analyzer a minute or two.
- */
 export function doorOf(crateDir, module) {
   const calls = callsOf(crateDir, module);
-  // A door with no error table (svc-agents: each slice's guard maps its own codes) names no refusals: a record lists
-  // none, as one written mid-port does, and an unlisted refusal reaches the caller as the door sends it.
   if (!existsSync(join(crateDir, 'src/door/errors_table.rs')))
     return {
       calls,
@@ -331,7 +278,6 @@ export function doorOf(crateDir, module) {
     defsIn.set(d.path, list);
     for (const f of list) defined.add(f.symbol);
   }
-  // A call through a trait reaches every impl of that trait's method (`impl#[Type][Trait]method().`).
   const impls = new Map();
   for (const s of defined) {
     const m = s.match(/impl#\[[^\]]*\]\[([^\]]+)\](\w+)\(\)\.$/);
@@ -363,8 +309,6 @@ export function doorOf(crateDir, module) {
       }
     });
   }
-  // A slice's arm may hand the call to an area's own dispatch (`tournaments::handle(ctx)`), which has the call's own arm:
-  // that arm answers it, so it is read in place of the slice's.
   const arms = new Map();
   for (const path of lines.keys()) {
     if (path.startsWith('src/door/')) continue;

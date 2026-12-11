@@ -1,9 +1,3 @@
-/**
- * `auth.subAccountSession` against Postgres (I-account-lifecycle-04; J-copy-bots-otc-01 #5): a person signed in on the
- * main account gets an access token on the same session that names one of their own live sub-accounts. Another
- * person's, a revoked or a frozen sub-account is refused; an API key or a token already acting as a sub-account is
- * refused; a revoked session or a frozen account is refused. No refresh token is issued.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';

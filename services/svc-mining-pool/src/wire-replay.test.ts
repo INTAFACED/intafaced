@@ -18,35 +18,13 @@ import { createMiningRequestHandler } from './http.js';
 import { MiningReadStore } from './reads.js';
 import { createMiningRouter } from './router.js';
 
-/**
- * The wire replay for svc-mining-pool: every call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden.json` holds what svc-mining-pool answered (main 2026-11-19, as it is, bugs included) to a matrix
- * of requests: every tRPC procedure of its router, `/health`, `/ready`, `POST /submitShare` and an unknown path, with
- * six inputs, four people and two signed services, sent through the production request handler (`http.ts`) over a real
- * socket, the way `server.ts` serves it. A later move of these calls must answer each one byte for byte the same; a
- * wrong scope, a changed refusal code, a widened input or a reshaped envelope shows here as a difference.
- *
- * As a stack with no database and no ledger (`server.ts` with `DATABASE_URL` and `LEDGER_URL` unset), in three set-ups:
- * every owner setting blank; the owner settings set to labelled TEST values (the probe's limits left blank, so it never
- * dials); and the edge secret unset, where every tRPC call refuses. Every setting the service reads is blanked in the
- * process for the run, so a developer's shell can't change an answer; the sanctions list is fixed (KP screened out).
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
-
 const GOLDEN = new URL('./wire-replay.golden.json', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const SECRET = 'a-mining-pool-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-mining-pool-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 
-/** Every setting svc-mining-pool reads from the process: blank for the run, whatever the machine running the test holds. */
 const PROCESS_SETTINGS = [
   'DATABASE_URL',
   'EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS',
@@ -81,7 +59,6 @@ const PROCESS_SETTINGS = [
   'S2S_AUTH_MODE',
 ] as const;
 
-/** The screening list and its fail-closed switches, fixed for the run as svc-dex's replay has them: KP is screened out, every other region is not. */
 const SCREENING_ENV: Record<string, string | undefined> = {
   APP_ENV: 'test',
   [SANCTIONS_REGIONS_ENV]: 'KP',
@@ -91,7 +68,6 @@ const SCREENING_ENV: Record<string, string | undefined> = {
   [REGION_FAIL_CLOSED_ENV]: undefined,
 };
 
-/** Owner settings at labelled TEST values. The probe's limit and timeout stay blank: it refuses before it dials. */
 const TEST_SETTINGS: Record<string, string> = {
   MINING_DEFAULT_DIFFICULTY: '1.5',
   MINING_OVERVIEW_VERSION: 'TEST-1',
@@ -113,7 +89,6 @@ const TEST_SETTINGS: Record<string, string> = {
 type Setup = 'blank' | 'test-settings' | 'edge-unset';
 const SETUPS: readonly Setup[] = ['blank', 'test-settings', 'edge-unset'];
 
-/** The handler `server.ts` builds with no database, no ledger, no payout jobs and no per-service keys. */
 function handlerFor(setup: Setup) {
   return createMiningRequestHandler({
     health: () => miningHealthHonesty({ ledgerConfigured: false, pgConfigured: false, jobs: [] }),
@@ -141,7 +116,6 @@ interface Caller {
   readonly region: string;
 }
 
-/** Nobody; a signed-in person holding no scope; a fully verified holder of every scope, in a served and an unserved region. */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
@@ -149,7 +123,6 @@ const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['all-US', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'US' }],
 ];
 
-/** Signed service calls, body-bound: svc-mining-pool itself, and svc-trade. */
 const SERVICES = ['svc-mining-pool', 'svc-trade'] as const;
 
 function headers(caller: Caller): Record<string, string> {
@@ -173,7 +146,6 @@ function headers(caller: Caller): Record<string, string> {
 
 type Json = { [k: string]: unknown };
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted: that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
   const s = schema as Json;
@@ -222,7 +194,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/** The two inputs made from a call's own schema, kept in the recording as the JSON text sent, so a changed schema cannot change its own requests. */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function samplesOf(valid: unknown): Samples {
@@ -233,7 +204,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -245,7 +215,6 @@ function inputs(samples: Samples): Array<[string, unknown]> {
   ];
 }
 
-/** A share batch for `POST /submitShare`, in the shape its callers send. */
 const SHARE_SAMPLE: Samples = samplesOf({
   windowId: ID,
   shares: [{ minerId: ID, workerId: ID, difficulty: '1', submittedAt: '2026-01-01T00:00:00Z' }],
@@ -256,9 +225,7 @@ type Answer = { status: number; body: string };
 interface Golden {
   readonly callers: unknown;
   readonly inputs: Record<string, Samples>;
-  /** Each distinct body once; an answer is its status and its body's index. */
   readonly bodies?: string[];
-  /** Per `<setup> <call>`, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
@@ -268,7 +235,6 @@ async function send(base: string, method: string, path: string, payload: string 
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { body: payload }),
   });
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit.
   return { status: res.status, body: (await res.text()).replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
@@ -307,7 +273,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
             );
         }
       }
-      // The doors outside tRPC: health, readiness, the share ingest, and a path nobody serves.
       for (const [method, path] of [
         ['GET', '/health'],
         ['GET', '/ready'],
@@ -340,7 +305,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
   return { callers: procedureCallers(r as never), inputs: samples, answers };
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON): one line per body and per call. */
 async function writeGolden(g: Golden) {
   const bodies: string[] = [];
   const index = new Map<string, number>();

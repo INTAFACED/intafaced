@@ -32,10 +32,6 @@ import {
   TEST_TIER,
 } from './control.testkit.js';
 
-/**
- * W1 guards against the real money paths and a real Postgres. All numbers are
- * TEST VALUES from control.testkit.ts.
- */
 describe('W1 control guards', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db!: TestDatabase;
@@ -110,14 +106,12 @@ describe('W1 control guards', () => {
       railAdapter: 'crypto-native',
     });
 
-  /** The payer has sent the money and the payment is authorized: ready to capture. Creates nothing the caps can see. */
   async function fund(p: PayService, paymentId: string, amount: string) {
     const address = await chain.acceptanceAddress(paymentId, 'USDT');
     chain.credit({ address, assetId: 'USDT', amount: amt(amount), from: '0xbuyer', confirmations: 12 });
     await p.authorize(paymentId);
   }
 
-  /** Create, fund and capture one payment: the only way volume reaches the counters. */
   async function captured(p: PayService, merchantId: string, amount: string) {
     const created = await pay(p, merchantId, amount);
     await fund(p, created.id, amount);
@@ -211,13 +205,10 @@ describe('W1 control guards', () => {
       const p = service();
       const m = await merchant('99999999-9999-4999-8999-999999999999', p);
       await configure(m.id);
-      // Public checkout lets anyone create payments. Twenty at the per-payment maximum would have filled the
-      // 300 daily cap six times over if creation were counted.
       for (let i = 0; i < 20; i += 1) expect((await pay(p, m.id, '100')).status).toBe('created');
       expect((await sql`SELECT 1 FROM pay.control_cap_usage`).length).toBe(0);
       expect((await sql`SELECT 1 FROM pay.control_cap_events`).length).toBe(0);
       expect((await sql`SELECT 1 FROM pay.control_pricing_snapshots`).length).toBe(0);
-      // The merchant's real customer still gets through, and the band still starts at zero volume.
       const real = await captured(p, m.id, '100');
       expect(real.status).toBe('captured');
       expect(await usage(m.id, 'daily_intake')).toBe('100');
@@ -249,7 +240,6 @@ describe('W1 control guards', () => {
       await expect(pay(p, m.id, '50.000000000000000001')).rejects.toMatchObject({ code: 'pay.cap_monthly_intake_exceeded' });
       expect((await captured(p, m.id, '50')).status).toBe('captured');
       expect(await usage(m.id, 'monthly_intake')).toBe('150');
-      // The day (300) has room; the month (150) is full.
       await expect(pay(p, m.id, '1')).rejects.toMatchObject({ code: 'pay.cap_monthly_intake_exceeded' });
     });
 
@@ -261,7 +251,6 @@ describe('W1 control guards', () => {
       });
       for (let i = 0; i < 3; i += 1) await captured(p, m.id, '33.333333333333333333');
       expect(await usage(m.id, 'daily_intake')).toBe('99.999999999999999999');
-      // One minor unit of headroom is left: it fits. One more does not.
       expect((await captured(p, m.id, '0.000000000000000001')).status).toBe('captured');
       expect(await usage(m.id, 'daily_intake')).toBe('100');
       await expect(pay(p, m.id, '0.000000000000000001')).rejects.toMatchObject({ code: 'pay.cap_daily_intake_exceeded' });
@@ -333,7 +322,6 @@ describe('W1 control guards', () => {
         SELECT after FROM pay.control_audit WHERE kind = 'payment.captured_over_cap'`;
       expect(flags).toHaveLength(1);
       expect(flags[0]!.after).toMatchObject({ paymentId: second.id, exceeded: ['monthly_intake'] });
-      // A redelivery with a new event id finds it captured: nothing changes.
       expect((await p.handleWebhook('card-sandbox', webhook('evt_capture_over_cap_2'))).applied).toBe(false);
       expect(await usage(m.id, 'monthly_intake')).toBe('200');
       expect((await sql`SELECT 1 FROM pay.control_audit WHERE kind = 'payment.captured_over_cap'`).length).toBe(1);
@@ -354,7 +342,6 @@ describe('W1 control guards', () => {
   });
 
   describe('the capture counters are held only after the rail and ledger calls', () => {
-    /** Backends that currently hold any lock on the cap counter table. */
     const counterLockHolders = async () =>
       (
         await sql<Array<{ pid: number }>>`
@@ -396,9 +383,7 @@ describe('W1 control guards', () => {
       try {
         const slowCapture = p.capture(slow.id);
         await inRail;
-        // The slow capture is inside the rail call, holding its transaction open.
         expect(await counterLockHolders()).toBe(0);
-        // Another capture for the SAME merchant and asset completes meanwhile.
         expect((await p.capture(other.id)).status).toBe('captured');
         expect(await usage(m.id, 'daily_intake')).toBe('10');
         release();
@@ -451,7 +436,6 @@ describe('W1 control guards', () => {
       expect(again.id).toBe(first.id);
       expect(again.status).toBe('captured');
       expect(await usage(m.id, 'daily_intake')).toBe('60');
-      // A repeat of the same create (same request id) is a replay: neither refused nor counted.
       const requestId = randomUUID();
       const input = {
         requestId,
@@ -493,7 +477,6 @@ describe('W1 control guards', () => {
       expect(await usage(m.id, 'daily_intake')).toBe('40');
       expect(await usage(m.id, 'monthly_intake')).toBe('40');
       expect((await sql`SELECT 1 FROM pay.control_pricing_snapshots WHERE subject_id = ${paymentId}`).length).toBe(1);
-      // A later recovery of the same capture finds it counted already.
       await sql.begin((tx) => booked(tx as never));
       expect(await usage(m.id, 'daily_intake')).toBe('40');
     });
@@ -509,7 +492,6 @@ describe('W1 control guards', () => {
         sql.begin((tx) =>
           guards.afterPaymentCaptureBooked({ tx: tx as never, paymentId: id, merchantId: m.id, assetId: 'USDT', amount: amt(amount) }),
         );
-      // 150 is over the per-payment (100) and the day (30): counted all the same.
       await booked(paymentId, '150');
       await booked(paymentId, '150');
       expect(await usage(m.id, 'daily_intake')).toBe('150');
@@ -518,7 +500,6 @@ describe('W1 control guards', () => {
       >`SELECT after FROM pay.control_audit WHERE kind = 'payment.captured_over_cap'`;
       expect(flags).toHaveLength(1);
       expect(flags[0]!.after.exceeded).toEqual(['per_payment', 'daily_intake']);
-      // A merchant with no tier at all: still counted, flagged as config_missing, no pricing snapshot.
       const bare = await merchant('99999999-9999-4999-8999-999999999998');
       const bareId = randomUUID();
       await sql.begin((tx) =>
@@ -584,7 +565,6 @@ describe('W1 control guards', () => {
     it('a pricing rule that cannot be computed skips the snapshot, never the capture', async () => {
       const m = await merchant('99999999-9999-4999-8999-999999999999');
       await configure(m.id);
-      // A rule whose arithmetic fails (a fee that would exceed the amount's scale) is stored as config; make it unreadable.
       await sql`ALTER TABLE pay.control_pricing_rules DISABLE TRIGGER USER`;
       await sql`UPDATE pay.control_pricing_rules SET bands = '[{"fromAmount":"0","feeBps":-1,"flatFee":null}]'::jsonb WHERE layer = 'global'`;
       await sql`ALTER TABLE pay.control_pricing_rules ENABLE TRIGGER USER`;
@@ -628,7 +608,6 @@ describe('W1 control guards', () => {
       });
       await sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { amount: amt('10') })));
       expect(await usage(m.id, 'daily_payout')).toBe('30');
-      // A recovery is never refused and never counted.
       await sql.begin((tx) =>
         g.beforePayoutAdmit(payoutCtx(tx, m.id, { amount: amt('10'), replay: { kind: 'recovery', reason: 'payout_hold_booked' } })),
       );
@@ -646,13 +625,11 @@ describe('W1 control guards', () => {
         await sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { settlementId, amount: amt('20'), attempt })));
         expect(await usage(m.id, 'daily_payout')).toBe('20');
       }
-      // Another settlement still sees only the 20 counted once: 10 fits, 10.000000000000000001 does not.
       await expect(
         sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { amount: amt('10.000000000000000001') }))),
       ).rejects.toMatchObject({ code: 'pay.cap_daily_payout_exceeded' });
       await sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { amount: amt('10') })));
       expect(await usage(m.id, 'daily_payout')).toBe('30');
-      // A racing repeat of the same attempt is a no-op too.
       await Promise.all([
         sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { settlementId, amount: amt('20'), attempt: 4 }))),
         sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { settlementId, amount: amt('20'), attempt: 4 }))),
@@ -696,7 +673,6 @@ describe('W1 control guards', () => {
       await sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { settlementId, amount: amt('20'), attempt: 2 })));
       await sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { settlementId, amount: amt('20'), attempt: 3 })));
       expect(await byDay()).toEqual({ '2026-03-10': '20', '2026-03-11': '20' });
-      // The later day's count is real: it takes its share of that day's cap.
       await expect(
         sql.begin((tx) => g.beforePayoutAdmit(payoutCtx(tx, m.id, { amount: amt('10.000000000000000001') }))),
       ).rejects.toMatchObject({
@@ -748,7 +724,6 @@ describe('W1 control guards', () => {
       await truncatePayForTest(sql, 'pay', 'TRUNCATE pay.withdrawals, pay.deposits RESTART IDENTITY CASCADE');
     });
 
-    /** A USDT settlement for the merchant, made with the controls off so nothing is counted. */
     let windowSeq = 0;
     async function settle(merchantId: string, assetId = 'USDT') {
       const off = service(composeGuards({}));
@@ -912,7 +887,6 @@ describe('W1 control guards', () => {
       const svc = await funded(required());
       expect((await svc.withdraw(request('u1', '5'))).status).toBe('sent');
       expect((await sql`SELECT 1 FROM pay.control_cap_usage`).length).toBe(0);
-      // The payout door is still closed: no tier means no payout admission.
       const g = required();
       await expect(
         sql.begin((tx) =>
@@ -968,7 +942,6 @@ describe('W1 control guards', () => {
       const snap = async (id: string) =>
         (await sql`SELECT * FROM pay.control_pricing_snapshots WHERE subject_kind = 'payment' AND subject_id = ${id}`)[0]!;
       const s1 = await snap(a1.id);
-      // 10 x 250 bps = 0.25, + 0.30 flat = 0.55 (hand-computed)
       expect(s1.rule_id).toBe(rule!.id);
       expect(s1.applied_layer).toBe('global');
       expect(formatAmount(amt(String(s1.fee)))).toBe('0.55');
@@ -1051,16 +1024,13 @@ describe('W1 control guards', () => {
       const s = (
         await sql`SELECT * FROM pay.control_pricing_snapshots WHERE subject_kind = 'settlement' AND subject_id = ${settlement.id}`
       )[0]!;
-      // Engine: 10 x 250 bps + 0.30 = 0.55. The settlement row still carries its own booked fee (feeBps 0 here).
       expect(formatAmount(amt(String(s.fee)))).toBe('0.55');
       expect(formatAmount(amt(String(s.booked_fee)))).toBe('0');
-      // Reserve: 1000 bps of net 10 = 1, held 7 days, not booked to any ledger.
       expect(formatAmount(amt(String(s.reserve_amount)))).toBe('1');
       expect(s.reserve_hold_days).toBe(7);
       expect(s.reserve_ledger_status).toBe('unwired');
       const days = (new Date(s.reserve_release_at as string).getTime() - new Date(s.created_at as string).getTime()) / 86_400_000;
       expect(Math.round(days)).toBe(7);
-      // Re-running the window is a replay: still one snapshot.
       await p.settleWindow({
         merchantId: m.id,
         window: 'w-snap',

@@ -1,18 +1,3 @@
-/**
- * The developer portal's published values (J-developer-01 #2, #3, #6): the API hosts per protocol and environment, the
- * rule for the regional hosts, and the market data terms per product. All three are the owner's to publish; nothing
- * here holds a default.
- *
- *   GET /developer-portal/hosts       (through the edge: /api/trade/developer-portal/hosts)
- *   GET /developer-portal/data-terms  (through the edge: /api/trade/developer-portal/data-terms)
- *   GET /developer-portal/regional-rule (through the edge: /api/trade/developer-portal/regional-rule)
- *   GET /developer-portal/bot-policy  (through the edge: /api/trade/developer-portal/bot-policy; J-cex-spot-15 #3)
- *   GET /developer-portal/stream-hosts (through the edge: /api/trade/developer-portal/stream-hosts; J-developer-09 #1)
- *
- * Plain JSON, signed-out readable. Blank setting → 503 with its one code (`trade.developer_hosts_unset`,
- * `trade.developer_data_terms_unset`, `trade.developer_regional_rule_unset`, `trade.developer_bot_policy_unset`, `trade.developer_stream_hosts_unset`). A published hosts or data terms setting
- * answers every row, with `null` where the owner left that host or product out; a published rule answers its text. A malformed setting stops the service at boot instead of serving a guess.
- */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -24,7 +9,6 @@ const DEVELOPER_STREAM_HOSTS_PATH = '/developer-portal/stream-hosts';
 
 const DEVELOPER_PROTOCOLS = ['rest', 'websocket', 'fix'] as const;
 const DEVELOPER_ENVIRONMENTS = ['production', 'sandbox', 'regional'] as const;
-/** The stream endpoints the WebSocket page lists, each with a primary host and the one a client fails over to. */
 const STREAM_ENDPOINTS = ['public', 'private', 'business'] as const;
 const STREAM_HOST_ROLES = ['primary', 'failover'] as const;
 const DATA_PRODUCTS = ['ticker', 'depth_l1', 'depth_l2', 'candles', 'trades', 'index'] as const;
@@ -38,7 +22,6 @@ const DEVELOPER_STREAM_HOSTS_UNSET = 'trade.developer_stream_hosts_unset';
 const REGIONAL_RULE_MAX = 1000;
 const BOT_POLICY_MAX = 4000;
 
-/** A host name with an optional port (1 to 65535), lower case; never a scheme or a path. */
 const HOST = /^(?=.{1,253}(?::\d{1,5})?$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::\d{1,5})?$/;
 const hostText = z
   .string()
@@ -90,7 +73,6 @@ function parseJsonSetting<T>(name: string, raw: string, schema: z.ZodType<T>): T
   return parsed.data;
 }
 
-/** `TRADE_DEVELOPER_HOSTS`: blank → null; else one row per protocol and environment, in that order. */
 export function parseDeveloperHosts(raw: string): DeveloperHostRow[] | null {
   const hosts = parseJsonSetting('TRADE_DEVELOPER_HOSTS', raw, hostsSchema);
   if (!hosts) return null;
@@ -99,10 +81,6 @@ export function parseDeveloperHosts(raw: string): DeveloperHostRow[] | null {
   );
 }
 
-/**
- * `TRADE_DEVELOPER_STREAM_HOSTS`: blank → null; else one row per stream endpoint and role (primary, failover), in that
- * order, with `null` where the owner left that host out. A host is a bare name (and port); the page writes wss:// before it.
- */
 export function parseDeveloperStreamHosts(raw: string): StreamHostRow[] | null {
   const hosts = parseJsonSetting('TRADE_DEVELOPER_STREAM_HOSTS', raw, streamHostsSchema);
   if (!hosts) return null;
@@ -111,14 +89,12 @@ export function parseDeveloperStreamHosts(raw: string): StreamHostRow[] | null {
   );
 }
 
-/** `TRADE_DEVELOPER_DATA_TERMS`: blank → null; else one row per product, every term or none. */
 export function parseDataTerms(raw: string): DataTermsRow[] | null {
   const terms = parseJsonSetting('TRADE_DEVELOPER_DATA_TERMS', raw, termsSchema);
   if (!terms) return null;
   return DATA_PRODUCTS.map((product) => ({ product, terms: terms[product] ?? null }));
 }
 
-/** `TRADE_DEVELOPER_REGIONAL_RULE`: blank → null; else the owner's text, trimmed. Too long stops boot. */
 export function parseRegionalRule(raw: string): string | null {
   const rule = raw.trim();
   if (rule === '') return null;
@@ -128,10 +104,6 @@ export function parseRegionalRule(raw: string): string | null {
   return rule;
 }
 
-/**
- * `TRADE_DEVELOPER_BOT_POLICY`: blank → null; else the owner's text, trimmed. It says what automated trading the
- * platform permits; until the owner publishes it, nothing claims a bot may trade. Too long stops boot.
- */
 export function parseBotPolicy(raw: string): string | null {
   const policy = raw.trim();
   if (policy === '') return null;
@@ -145,9 +117,7 @@ export interface DeveloperPortalDeps {
   hosts: DeveloperHostRow[] | null;
   dataTerms: DataTermsRow[] | null;
   regionalRule: string | null;
-  /** The owner's bot policy; null until published. Optional so a caller that predates it serves the refusal. */
   botPolicy?: string | null;
-  /** The owner's stream endpoint hosts; null until published. Optional so a caller that predates it serves the refusal. */
   streamHosts?: StreamHostRow[] | null;
 }
 

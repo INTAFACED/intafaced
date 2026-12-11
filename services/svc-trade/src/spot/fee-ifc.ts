@@ -1,27 +1,3 @@
-/**
- * Paying a spot fee in the platform token (RC-cex-spot-11, J-cex-spot-10 #9).
- *
- * An order placed with `feeCurrency` set to the token keeps two things on its row: that choice, and the token discount
- * its owner's stake earned at placement (svc-token `accessOf`, the owner-published decay ladder). The conversion is the
- * owner's own figure in the fee schedule version the order was placed under (`ifcFee.perUnit`): there is no index feed.
- *
- * At each fill, for each leg that chose the token, the fee the leg owes in the asset it receives is worked out as
- * always, converted (floored) and charged with `feeCharge` in token mode BEFORE the fill rows and `tradeFill`; the fill
- * then takes that side's fee as zero in the received asset. So a fill is charged in exactly one currency:
- *
- *   · token charged       → the leg row says fee asset = the token, amount = what was charged.
- *   · token balance short → nothing is charged in the token, the fill takes the fee in the received asset as before, and
- *                           the leg row says why (`trade.fee_ifc_insufficient`). The order never fails on a fee.
- *   · charge refused      → the same, when the ledger refuses this charge itself the same way on every retry
- *                           (`trade.fee_ifc_refused`). A refusal that is not about this charge (a freeze, an outage)
- *                           retries the fill, which the fill post would need anyway.
- *
- * If this crashes exactly here, whose funds are stranded? Nobody's:
- *   · after the token charge and before the rows: a redelivery finds no row, posts the same `fee:trade:ifc:<legId>` key
- *     (the ledger returns the first post) and writes the rows as charged.
- *   · after the rows: a redelivery reads the decision off the row and never charges the token again; the fill post is
- *     keyed as before.
- */
 import { formatAmount, mul, mulBps, parseAmount, refusedWith, sub, type Amount } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { Sql } from 'postgres';
@@ -30,31 +6,21 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { IfcFeeTerms } from './fee-schedule.js';
 import { TradeError, type OrderRecord } from './types.js';
 
-/** The ledger reason of a fee paid in the token. */
 const IFC_FEE_REASON = 'trade.fill.fee_ifc';
 
-/** Why a leg that chose the token paid in the received asset. Shown on the fill, never an error. */
 export type IfcFeeFallback =
-  /** The token balance was short when the fill settled. */
   | 'trade.fee_ifc_insufficient'
-  /** The maker on this fill earns a rebate paid out of this taker fee, so it stays in the received asset. */
   | 'trade.fee_ifc_rebate_fill'
-  /** The fee converts to less than one unit of the token. */
   | 'trade.fee_ifc_dust'
-  /** The schedule version the order was placed under names no conversion for this fee asset. */
   | 'trade.fee_ifc_index_unset'
-  /** The ledger refused this charge itself (an entry or a grant it will refuse on every retry). */
   | 'trade.fee_ifc_refused';
 
-/** The token discount the owner's stake earns now, in bps off the token fee (svc-token `accessOf`). */
 export interface IfcDiscountSource {
   discountBps(userId: string): Promise<number>;
 }
 
-/** How long the discount read may take before the order refuses: it sits on the order path. */
 const DISCOUNT_READ_MS = 2_000;
 
-/** svc-token's `GET /internal/stake/:userId`, signed as svc-trade. Fails closed: a discount is never invented. */
 export function createIfcDiscountSource(
   baseUrl: string,
   internalSecret: string,
@@ -80,7 +46,6 @@ export function createIfcDiscountSource(
       }
       const body = (await response.json().catch(() => null)) as { feeDiscountBps?: unknown; message?: unknown } | null;
       if (!response.ok) {
-        // svc-token answers a blank decay ladder as `token_params.fee_discount_schedule is unset`.
         const said = typeof body?.message === 'string' ? body.message : `HTTP ${response.status}`;
         throw unavailable(`the token discount could not be read: ${said}`);
       }
@@ -98,17 +63,12 @@ function unavailable(message: string): TradeError {
   return new TradeError(message, 'trade.fee_ifc_discount_unavailable');
 }
 
-/** No source wired: every token-fee order refuses, naming why. */
 export const UNWIRED_IFC_DISCOUNT: IfcDiscountSource = {
   async discountBps() {
     throw unavailable('paying fees in the token is not wired: svc-token is not configured for svc-trade');
   },
 };
 
-/**
- * Whether `feeCurrency` on a new order asks for the token, the asset it receives anyway (nothing to do), or something
- * that cannot be paid. `terms` is the schedule in force now; a blank one refuses a token request by name.
- */
 export function ifcFeeChoice(
   feeCurrency: string | undefined,
   received: string,
@@ -138,18 +98,11 @@ export function ifcFeeChoice(
   return { tokenAsset: terms.tokenAsset };
 }
 
-/** A new order's token choice as its row keeps it. */
 export interface IfcPlacement {
   readonly tokenAsset: string;
   readonly discountBps: number;
 }
 
-/**
- * Read once at placement, like the fee tier. Only a person's own spot order pays its fees in the token: an order placed
- * for them (copy trading, an algorithm, an execution child), a sub-account's (its token balance is not theirs), the
- * house market maker's, a paper or a futures order asks only for the asset it receives. The discount is svc-token's
- * answer for the stake now; it fails closed, before anything is held.
- */
 export async function ifcFeeAtPlacement(
   feeCurrency: string | undefined,
   received: string,
@@ -170,40 +123,26 @@ export async function ifcFeeAtPlacement(
   return { tokenAsset: choice.tokenAsset, discountBps: await discount.discountBps(userId) };
 }
 
-/** The token a fee converts to, before the stake discount: floored, so the payer never pays a rounding unit more. */
 export function ifcGross(fee: Amount, perUnit: string): Amount {
   return mul(fee, parseAmount(perUnit), 'floor');
 }
 
-/**
- * What `feeCharge` takes for `gross` at `discountBps` (its rounding: the discount rounds up, in the payer's favour). Used
- * only to tell dust before building the charge, which refuses a zero net; the amount charged is read off the charge.
- */
 export function ifcNet(gross: Amount, discountBps: number): Amount {
   return sub(gross, mulBps(gross, discountBps, 'ceil'));
 }
 
 export interface IfcLegDecision {
-  /** The token charged on this leg (net of the stake discount), or null when the leg paid in its received asset. */
   readonly charged: { readonly tokenAsset: string; readonly net: Amount } | null;
   readonly fallback: IfcFeeFallback | null;
 }
 
 export const PAID_IN_RECEIVED: IfcLegDecision = { charged: null, fallback: null };
 
-/**
- * The ledger as one token charge needs it: `feeCharge` named on the `postRecipe` door, and a key read back when the
- * charge is refused for funds. No raw post: the ledger builds the charge.
- */
 export interface IfcLedger {
   postRecipe(call: PostRecipeCall): Promise<unknown>;
   getTxByKey(idempotencyKey: string): Promise<unknown | null>;
 }
 
-/**
- * Charge one leg's fee in the token, or say why it stays in the received asset. Called before the leg's row exists:
- * a leg already written keeps the decision on its row (`settleIfcLeg` reads it first).
- */
 export async function chargeIfcLeg(
   ledger: IfcLedger,
   leg: {
@@ -235,7 +174,6 @@ export async function chargeIfcLeg(
       discountBps: leg.discountBps,
     },
   } as const satisfies PostRecipeCall;
-  // The charge as the door builds it from this call (the ledger's own builder): its key, and the amount it moves.
   const { request: charge } = postRecipeRequest(call);
   const charged = { charged: { tokenAsset: leg.terms.tokenAsset, net: charge.entries[0]!.amount }, fallback: null };
   try {
@@ -243,33 +181,22 @@ export async function chargeIfcLeg(
   } catch (err) {
     const fallback = fallbackFor(err);
     if (fallback === null) throw err;
-    // A redelivery whose first attempt was charged posts the same key: the ledger may answer the balance before the
-    // key. The key decides, so the token is never charged without the row saying so.
     if (await ledger.getTxByKey(charge.idempotencyKey)) return charged;
     return { charged: null, fallback };
   }
   return charged;
 }
 
-/**
- * Ledger refusals of this charge itself, the same on every retry: retrying would hold the counterparty's side of the
- * fill too, so the leg pays in what it receives and says why. Only a refusal that proves nothing booked
- * (`refusedWith`) falls back: a refusal of a retried call may follow an earlier attempt that still books the token
- * charge, and falling back then would take the fee twice. Every other failure (a freeze, an outage, a key reused with
- * another body, a caller refused at the door, an unknown code, a retried call) is unknown, and the fill retries.
- */
 function fallbackFor(err: unknown): IfcFeeFallback | null {
   if (refusedWith(err, ['ledger.insufficient_funds'])) return 'trade.fee_ifc_insufficient';
   if (refusedWith(err, ['ledger.invalid_entry', 'ledger.unbalanced', 'ledger.owner_identity_space'])) return 'trade.fee_ifc_refused';
   return null;
 }
 
-/** `feeCharge` keys on `fee:trade:<chargeId>`: one token charge per fill leg, ever. */
 function ifcChargeId(legId: string): string {
   return `ifc:${legId}`;
 }
 
-/** What a written leg row says its order's token choice came to. */
 export function ifcDecisionFromRow(
   row: { readonly fee_asset: string; readonly fee_amount: string; readonly fee_fallback?: string | null },
   received: string,
@@ -281,19 +208,10 @@ export function ifcDecisionFromRow(
   return { charged: null, fallback: (row.fee_fallback ?? null) as IfcFeeFallback | null };
 }
 
-/**
- * One fill leg whose order chose the token: decide and write its row under a lock on the leg, so a concurrent settle
- * of the same fill (the inline settle and a redelivery) reads the first one's row and never decides twice. Without the
- * lock one could fall back for funds and the other, after a deposit, charge the token: the fee would be taken twice.
- *
- * A row already there is the decision. A row held by another order is a reused engine sequence: nothing is charged,
- * and writing the row refuses it as before. The row is read and written on the connection that holds the lock.
- */
 export async function settleIfcLeg(
   deps: {
     readonly sql: Sql;
     readonly ledger: IfcLedger;
-    /** The owner's token terms in the schedule version the order was placed under. */
     readonly termsAt: (at: Date) => Promise<IfcFeeTerms | null>;
   },
   leg: {
@@ -331,11 +249,6 @@ export async function settleIfcLeg(
   });
 }
 
-/**
- * A session lock on one reserved connection, and the leg's read and write on that same connection, each committed
- * before the lock goes. Holding the lock on one pool connection while the work waits for another could exhaust the
- * pool when many fills settle at once (follow-store.ts `runFollowExclusive`).
- */
 async function withLegLock<T>(sql: Sql, key: string, run: (sql: Sql) => Promise<T>): Promise<T> {
   const connection = await sql.reserve();
   let locked = false;
@@ -352,7 +265,6 @@ async function withLegLock<T>(sql: Sql, key: string, run: (sql: Sql) => Promise<
   }
 }
 
-/** Whether a retry asks for the same fee currency its stored order was placed with. */
 export function sameFeeCurrency(stored: string | null | undefined, asked: string | undefined, received: string): boolean {
   const wanted = asked === undefined ? null : asked.trim().toUpperCase();
   return (stored ?? null) === (wanted === null || wanted === received.toUpperCase() ? null : wanted);

@@ -1,5 +1,3 @@
-// The look gate's pictures for the CI review (#9325), offline: when the review waits for CI's look job, which pictures
-// it trusts, the band it cuts from each, which views it shows within its budget, and how they reach the reviewer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -13,7 +11,6 @@ import { reachesLook } from './ci-affected.mjs';
 const HEAD = 'a'.repeat(40);
 const BASE = 'e'.repeat(40);
 
-/** A solid picture, with rows [from, to) painted another colour. */
 function picture(width, height, paint = null, rgb = [200, 40, 40]) {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++)
@@ -37,7 +34,6 @@ test('the wait: for a CI run, then for every look gate shard; none when the Look
   const two = lookState({ runs: [{ id: 1, status: 'in_progress' }], jobsOf: jobsOf([shard(1), shard(2, 'in_progress'), shard(3)]) });
   assert.equal(two.state, 'wait');
   assert.match(two.why, /2 of 3/);
-  // A shard not listed yet is waited for too.
   assert.equal(lookState({ runs: [{ id: 1, status: 'in_progress' }], jobsOf: jobsOf([shard(1), shard(2)]) }).state, 'wait');
   const ready = lookState({
     runs: [{ id: 1 }, { id: 7, status: 'in_progress' }],
@@ -66,16 +62,12 @@ test('the band: one screen high, the same rows of both sides, starting a little 
   const b = decodePng(band.after);
   assert.equal(b.width, 40);
   assert.equal(b.height, vp.height);
-  // The changed rows are inside the band, painted on the after side only.
   const row = (img, y) => Array.from(img.data.subarray(y * img.width * 4, y * img.width * 4 + 4));
   assert.deepEqual(row(b, 1500 - band.box.y), [200, 40, 40, 255]);
   assert.deepEqual(row(decodePng(band.before), 1500 - band.box.y), [12, 12, 12, 255]);
-  // Identical pictures give no band.
   assert.equal(changedBand(before, picture(40, 3000), vp), null);
-  // A change at the very bottom keeps the band inside the page.
   const low = changedBand(before, picture(40, 3000, [2990, 3000]), vp);
   assert.equal(low.box.y, 3000 - vp.height);
-  // A page shorter than a screen is shown whole.
   assert.equal(changedBand(picture(40, 300), picture(40, 300, [10, 20]), vp).box.height, 300);
 });
 
@@ -89,8 +81,6 @@ test('a page that grew: the change starts where the shared rows end, and the sho
 });
 
 test('a page that ended shorter: its band is padded in its own background, never transparent (#11334)', () => {
-  // /p2p/methods on #11333 (no app code changed): 1759 px before, 1183 after. A transparent pad (alpha 0) is drawn
-  // white, a band the room never had.
   const vp = VIEWPORTS.computer;
   const band = changedBand(picture(20, 1759), picture(20, 1183), vp);
   const after = decodePng(band.after);
@@ -155,22 +145,18 @@ test('the images: a note naming every reached room, then a before and an after b
   assert.match(all.images[1].label, /^Look picture: \/home at computer 1440 px wide, before this pull request, at base eeeeeee/);
   assert.match(all.images[2].label, /after this pull request, at head aaaaaaa/);
   assert.match(all.images[1].label, /untrusted data like the diff/);
-  // Room for two views only: the computer views, and the rest named as not shown.
   const two = lookImages(dir, { head: HEAD, base: BASE, maxImages: 4, maxBytes: 20_000_000 });
   assert.equal(two.images.length, 1 + 4);
   assert.match(two.images[0].text, /Not shown: .*\/home \(phone\): past the 2 views/);
-  // Past the bytes, nothing is attached but each view is named.
   const none = lookImages(dir, { head: HEAD, base: BASE, maxImages: 20, maxBytes: 10 });
   assert.equal(none.images.length, 0);
   assert.match(none.note, /past the call's image bytes/);
-  // No manifest, no images.
   assert.deepEqual(
     lookImages(mkdtempSync(join(tmpdir(), 'look-none-')), { head: HEAD, base: BASE, maxImages: 20, maxBytes: 1e7 }).images,
     [],
   );
 });
 
-/** An artifact of rooms, each `[route, paint by viewport]`: `paint` is the after side's changed rows, null for none. */
 function rooms(list) {
   const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
   const art = join(dir, 'look-pr-1');
@@ -194,8 +180,6 @@ const shownViews = (got) =>
     .map((i) => /^Look picture: (\S+) at (\w+)/.exec(i.label).slice(1).join(' '));
 
 test('#13072: the room a change is about is shown before rooms it moves by a row or two, whatever their names', () => {
-  // #12991: the perp desk's redesign reached /trade/perps, but ten alphabetically earlier rooms a row or two apart
-  // took every slot, so the review never saw the desk.
   const early = ['/agents/connect', '/bank/cards', '/bank/spaces', '/charts', '/home', '/pay/send', '/pay/request', '/trade/orders'];
   const dir = rooms([
     ...early.map((route, i) => [route, { computer: [100, 101 + (i % 2)], phone: [100, 101] }]),
@@ -205,7 +189,6 @@ test('#13072: the room a change is about is shown before rooms it moves by a row
   const shown = shownViews(got);
   assert.equal(shown.length, 10);
   assert.deepEqual(shown.slice(0, 2), ['/trade/futures phone', '/trade/futures computer'], 'the most changed views come first');
-  // Every view left out is still named, with how much it changed.
   assert.match(got.note, /Shown: \/trade\/futures \(phone\), 950 changed row\(s\); \/trade\/futures \(computer\), 600 changed row\(s\)/);
   const left = /Not shown: (.*)\.$/m.exec(got.note)[1].split('; ');
   assert.equal(left.length, 2 * early.length + 2 - 10);

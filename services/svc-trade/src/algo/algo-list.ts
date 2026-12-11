@@ -6,7 +6,6 @@ import { nextSliceAtIso } from './present.js';
 import type { AlgoSchedulerView } from './scheduler-heartbeat.js';
 import type { AlgoStatus } from './types.js';
 
-/** Calendar months of parent history a caller may list. Not a commercial cap. */
 const ALGO_LIST_HISTORY_MONTHS = 3;
 const ALGO_LIST_LIMIT_MAX = 500;
 
@@ -16,14 +15,12 @@ const TRADE_ALGO_LIST_CURSOR_INVALID = 'trade.algo_list_cursor_invalid' as const
 
 const STATUSES: readonly AlgoStatus[] = ['active', 'paused', 'cancelled', 'completed', 'halted'];
 
-/** Kinds a caller may filter "My bots" by. `grid` and `dca` have no engine yet, so they list empty. */
 const ALGO_LIST_KINDS = ['twap', 'vwap', 'pov', 'chase', 'grid', 'dca'] as const;
 export type AlgoListKind = (typeof ALGO_LIST_KINDS)[number];
 const TRADE_ALGO_LIST_KIND_INVALID = 'trade.algo_list_kind_invalid' as const;
 
 export interface AlgoListQuery {
   readonly status?: string | null;
-  /** Bot kind filter for "My bots" (CB-bots-01). Grid and DCA list empty until their engines ship. */
   readonly kind?: string | null;
   readonly from?: string | null;
   readonly limit?: number | null;
@@ -52,7 +49,6 @@ interface ParentListRow {
   id: string;
   kind: string;
   symbol: string;
-  /** `trade.order_side`, a Postgres enum of the two. */
   side: 'buy' | 'sell';
   total_qty: string;
   status: AlgoStatus;
@@ -111,7 +107,6 @@ export function childOrderIds(raw: unknown): string[] {
   return ids;
 }
 
-/** Sum of trade.fills.qty for these child orders. Never children.length. */
 async function sumFillQtyForOrders(sql: Sql, orderIds: readonly string[]): Promise<Amount> {
   if (orderIds.length === 0) return 0n;
   const rows = await sql<Array<{ qty: string }>>`
@@ -174,7 +169,6 @@ export async function listAlgoParents(
     filledQty: filled.get(row.id) ?? '0',
     status: row.status,
     created: row.created_at.toISOString(),
-    // A schedule waiting for its trigger price has no next slice time until the price is reached.
     nextSliceAt:
       row.trigger_price != null && row.triggered_at == null
         ? null

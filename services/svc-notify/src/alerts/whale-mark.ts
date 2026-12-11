@@ -1,16 +1,3 @@
-/**
- * Whale flow mark — a sourced volume decimal, never a price print.
- *
- * Price / funding / liq share the ticker mid/last. Reusing that number as
- * "whale flow" would invent volume. This port quotes trade ticker
- * quoteVolume/baseVolume when the operator allow-lists the market, and stays
- * dark otherwise. Missing volume refuses — never `'0'`, never a leftover cache.
- *
- * `kind: 'live'` is claimed only by `createTradeHttpWhaleMarkSource`, and only
- * when a TRADE_URL and a non-empty allow-list both exist. The entrypoint must
- * not hardcode live.
- */
-
 import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice } from './decimal.js';
 import { assertNotifyMarketsListLimit, NOTIFY_MARKETS_LIST_LIMIT_UNSET, NotifyMarketsListLimitUnsetError } from './trade-http-mark.js';
@@ -18,12 +5,7 @@ import type { MarkQuote, MarkSource } from './types.js';
 
 export type TradeHttpWhaleMarkOptions = {
   readonly baseUrl: string;
-  /** Market ids that may quote a flow. Empty → caller must keep the dark port. */
   readonly allowlist: readonly string[];
-  /**
-   * Owner-published page size for `GET /api/v1/markets?limit=` (1..500).
-   * Unset refuses named — never invent 50, never fetch without `?limit=`.
-   */
   readonly marketsLimit?: number;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
@@ -41,10 +23,6 @@ type TickerRow = {
   readonly timestamp?: number | null;
 };
 
-/**
- * Operator allow-list. Blank / unset → no market may quote a flow.
- * Membership is exact marketId match — never a wildcard, never "all".
- */
 export function parseWhaleFlowAllowlist(raw: string | undefined | null): readonly string[] {
   if (raw == null) return [];
   const ids: string[] = [];
@@ -58,7 +36,6 @@ export function parseWhaleFlowAllowlist(raw: string | undefined | null): readonl
   return ids;
 }
 
-/** Prefer quoteVolume, else baseVolume. Never invent zero or empty. */
 export function flowFromTicker(body: TickerRow): string | null {
   if (body.quoteVolume && isValidPositivePrice(body.quoteVolume)) {
     return body.quoteVolume.trim();
@@ -69,7 +46,6 @@ export function flowFromTicker(body: TickerRow): string | null {
   return null;
 }
 
-/** Production default: no flow series. Evaluate refuses `alerts.whale_mark_dark`. */
 export function createDarkWhaleMarkSource(): MarkSource {
   return {
     kind: 'dark',
@@ -83,13 +59,6 @@ export function createDarkWhaleMarkSource(): MarkSource {
   };
 }
 
-/**
- * Live whale mark from trade public REST volume, gated by allow-list.
- *
- * Callers only construct this when TRADE_URL is set AND the allow-list is
- * non-empty. A market not on the list still quotes unavailable — membership
- * is not a flow number.
- */
 export function createTradeHttpWhaleMarkSource(options: TradeHttpWhaleMarkOptions): MarkSource {
   const doFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 3_000;
@@ -193,7 +162,6 @@ export function createTradeHttpWhaleMarkSource(options: TradeHttpWhaleMarkOption
           };
         }
 
-        // JSON null is a 200 body. res.json() does not throw, and body.quoteVolume would.
         const flow = body === null ? null : flowFromTicker(body);
         if (body === null || !flow) {
           return {

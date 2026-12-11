@@ -1,20 +1,3 @@
-/**
- * What one follow actually produced. Money is exact decimal strings, grouped
- * by quote asset. Nothing is summed across assets. This read does not charge
- * and does not link a fee to P&L.
- *
- * P&L method (D-138): weighted average cost, per market, then added within
- * one quote asset. Opening buys set
- *   average = (old quantity × old average + fill quantity × fill price) / new quantity
- * with half-up division, the ledger's explicit rounding. A reducing sell
- * realises (fill price − average) × quantity, then subtracts that fill's fee
- * when the fee is already in the quote asset. The fee lines stay separate;
- * the subtraction is the stated rule, so the room does not net them again.
- * Unrealised = (mark − average) × open quantity, summed across markets that
- * share the quote asset. Each mark has to pass `acceptableForAlgo`
- * (algo/mark-gate.ts). A missing or stale mark nulls only that quote asset's
- * unrealised figure, reason `trade.mark_unavailable`.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
@@ -201,9 +184,7 @@ export function unavailableFollowResult(input: {
 }
 
 export interface FollowResultFigure {
-  /** Realised plus unrealised inside the one quote asset, or `0` when there is no position. */
   readonly figure: string | null;
-  /** The input that is missing when `figure` is null. Never a guessed number. */
   readonly missing: string | null;
 }
 
@@ -211,15 +192,6 @@ function isBlockingReason(reason: string | null): boolean {
   return reason !== null && reason !== PNL_NO_POSITION && reason !== PNL_PER_QUOTE_ASSET;
 }
 
-/**
- * One result figure for the drawdown and loss stops.
- *
- * No mirrors and no failure reason: `0` (there is no P&L yet, and that is not a missing method).
- * Non-empty activity with no asset lines, or an unavailable/unset reason, fails closed — never `0`.
- * One quote asset with both realised and unrealised: their exact sum.
- * A null leg (no fresh mark, unwired fee, more than one quote asset) stays
- * null and names the reason. Assets are not added together.
- */
 export function followResultFigure(result: FollowResult): FollowResultFigure {
   if (result.assets.length === 0) {
     if (

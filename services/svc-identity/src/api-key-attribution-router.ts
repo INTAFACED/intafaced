@@ -65,19 +65,9 @@ function mapAttributionErr(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / exchange / assert attribution (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. Hitch uses four-eyes
- * stampAttribution — missing session AND API-key is attribution_missing.
- * Signed-out is a named refuse, not an empty stamp.
- */
 export function createApiKeyAttributionRouter(auth: AuthService) {
   return router({
     attribution: router({
-      /**
-       * Public: caller names session and/or API-key. Both missing → 412.
-       * Trade persists the three surfaces; identity does not write ledger.
-       */
       stamp: publicProcedure
         .input(z.object({ sessionId: z.string().optional(), apiKeyId: z.string().optional() }))
         .output(surfacesView)

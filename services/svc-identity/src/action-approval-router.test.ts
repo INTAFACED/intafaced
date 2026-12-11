@@ -27,7 +27,6 @@ const propose = {
 };
 
 async function sessionCtx(userId: string, mfa: boolean): Promise<Context> {
-  // Operators: four-eyes over operator action types needs an operator principal (#4724).
   const { token } = await issueAccessToken(
     { userId, sessionId: SESSION, scopes: ['identity:write', 'admin:write'], tier: 'none', mfa },
     authConfig,
@@ -45,7 +44,6 @@ function serviceCtx(service: string | null): Context {
 }
 
 function router() {
-  // A and B are the founder pair here (and also admin operators).
   return createActionApprovalRouter(
     new ActionApprovalService(new MemoryActionApprovalStore(), { ttlSeconds: 60, founders: staticFounderDirectory([A, B]) }),
   );

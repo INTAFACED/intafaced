@@ -50,7 +50,6 @@ export function tradingControlsRouter(controls?: TradingControls) {
     change: mountRecord(
       TRADE_ACCOUNT_CONTROLS_CHANGE,
       async ({ ctx, input }) => {
-        // The record takes an optional approval id; the four-eyes setting decides whether one is refused or required.
         const { approvalId, ...command } = input;
         const requires = tradingRestrictRequiresApproval();
         if (approvalId !== undefined && !requires)

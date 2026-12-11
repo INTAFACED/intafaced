@@ -29,10 +29,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.tx.*`, `.reasons.*`, `.lifecycle.*` and `.confirmation.*` (W-custody-ops-11). Built from the
- * custody router's own founder procedure, so every call is founder-only.
- */
 export function createCustodyTxRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyTxService,

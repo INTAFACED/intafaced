@@ -16,8 +16,6 @@ import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 
-// AL-live-01: paper runs on the venue's own closed candles, derived on read (J-algo-dev-04 #2); J-algo-dev-03 #6's
-// concurrent-run quota.
 const SECRET = 'a-quant-paper-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -53,7 +51,6 @@ function signed(userId: string, scopes: string[] = ['trade:read']) {
   });
 }
 
-/** Hourly closed bars, rising then falling, at every hour the read asks for: the venue's own prints, as svc-trade gives them. */
 const CLOSES = ['100', '110', '120', '130', '115', '100', '90', '95', '105', '120'];
 function hourly(fromMs: number, toMs: number): Bar[] {
   const bars: Bar[] = [];
@@ -70,7 +67,6 @@ function hourly(fromMs: number, toMs: number): Bar[] {
   }
   return bars;
 }
-/** The venue's candle read: BTC-USDC's prints on a TEST venue, or a read that does not answer. */
 function venue(read: { fromMs: number; toMs: number }[] = [], answer: 'up' | 'down' = 'up'): VenuePricePort {
   return {
     wired: true,
@@ -81,7 +77,6 @@ function venue(read: { fromMs: number; toMs: number }[] = [], answer: 'up' | 'do
     },
   };
 }
-/** Our own exchange's tape: a paper run never reads it. */
 const ownTape: HistoryPort = {
   wired: true,
   bars: async () => {
@@ -177,30 +172,25 @@ describe('paper runs (AL-live-01)', () => {
     const s = await saved(t.a);
     const first = await t.a.paper.start(start(s.id, 0));
     expect(first).toMatchObject({ state: 'running', priced: false, trades: [], claimLabel: 'Paper — not live performance', live: false });
-    // A lost reply, pressed again from the same dialog: the same run, not a second one.
     expect((await t.a.paper.start(start(s.id, 0))).runId).toBe(first.runId);
     expect((await t.a.paper.list({ strategyId: s.id, limit: 10 })).counts).toEqual([{ strategyVersion: 1, runs: 1 }]);
 
     t.later(12);
     const priced = await t.a.paper.get({ runId: first.runId });
     expect(priced.priced).toBe(true);
-    // The prices are the venue's own, on its spot market on the strategy's asset: never our own tape (ownTape throws).
     expect(priced.prices).toEqual({ venueMarket: 'BTC-USDC', test: true, unavailable: null });
     expect(priced.trades.length).toBeGreaterThan(0);
-    // No fill uses a price from before the start.
     for (const trade of priced.trades) expect(Date.parse(trade.ts)).toBeGreaterThan(Date.parse(first.startedAt));
     expect(priced.equity.length).toBeGreaterThan(0);
 
     const stopped = await t.a.paper.stop({ runId: first.runId });
     expect(stopped.state).toBe('stopped');
     expect(stopped.stoppedAt).not.toBeNull();
-    // After the stop nothing more happens: a later read ends at the stop.
     t.later(30);
     const after = await t.a.paper.get({ runId: first.runId });
     expect(after.trades).toEqual(stopped.trades);
     expect(after.state).toBe('stopped');
     if (after.pricedThrough) expect(Date.parse(after.pricedThrough)).toBeLessThanOrEqual(Date.parse(after.stoppedAt ?? ''));
-    // Stopping again changes nothing; another account can't read or stop it.
     expect((await t.a.paper.stop({ runId: first.runId })).stoppedAt).toBe(stopped.stoppedAt);
     await expect(t.b.paper.get({ runId: first.runId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(t.b.paper.stop({ runId: first.runId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -237,7 +227,6 @@ describe('paper runs (AL-live-01)', () => {
       test: true,
       asOf: new Date(now).toISOString(),
       value: [
-        // Before the window: left out.
         { openAt: '2026-11-22T06:26:00.000Z', openPrice: '1', highPrice: '1', lowPrice: '1', closePrice: '1', baseVolume: '1' },
         {
           openAt: '2026-11-22T06:28:00.000Z',
@@ -255,7 +244,6 @@ describe('paper runs (AL-live-01)', () => {
           closePrice: '60010',
           baseVolume: '0.002',
         },
-        // Still open at now: never seen.
         {
           openAt: '2026-11-22T06:30:00.000Z',
           openPrice: '60010',
@@ -310,7 +298,6 @@ describe('paper runs (AL-live-01)', () => {
       },
     });
     expect(await down.bars(window)).toEqual({ unavailable: "the venue's price read did not answer" });
-    // A run older than the venue's read reaches is refused by name, never read in part.
     await expect(port.bars({ ...window, fromMs: now - 500 * 60_000 })).rejects.toThrow(
       /^quant.backtest_history_range — the run started more than 500 bars of 1m ago/,
     );

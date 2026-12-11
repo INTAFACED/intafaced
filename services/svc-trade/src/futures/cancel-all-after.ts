@@ -1,13 +1,5 @@
 import type { Amount } from '@intafaced/ledger-client';
 
-/**
- * Cancel-all-after (CRITPT-0004).
- *
- * The allowed timeouts are the owner's published set. This file does not
- * invent 10 or 120. Timeout 0 disarms the countdown and cancels nothing,
- * including when the session has already dropped.
- */
-
 export const CANCEL_ALL_AFTER_REJECTED = 'trade.cancel_all_after_rejected' as const;
 
 export type CancelAllAfterOrder = {

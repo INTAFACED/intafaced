@@ -1,10 +1,3 @@
-/**
- * D26-P1-P1 — pay.gateway mount vs tracker honest gaps.
- *
- * Backend product-complete: hosted checkout, merchant onboarding, payment lifecycle.
- * Card acquiring absent + KYB echo-only are Class X / socket residuals.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

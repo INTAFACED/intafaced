@@ -6,7 +6,6 @@ import { TradeHub, type TradeSink } from './hub.js';
 const MARKET = 'BTC-USDT';
 const OTHER = 'ETH-USDT';
 
-/** Private ids that must never appear on a public tape frame (order or account). */
 const MAKER_ORDER_ID = '11111111-1111-1111-1111-111111111111';
 const TAKER_ORDER_ID = '22222222-2222-2222-2222-222222222222';
 const MAKER_ACCOUNT_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -24,11 +23,6 @@ function seededPrint(sequence: number): TradePrint {
   };
 }
 
-/**
- * Fill-shaped payload as a bus/handler might hand us — including private and
- * unknown fields the strip must drop. Cast: FillLike is the accepted shape;
- * extras prove we do not pass-through by accident.
- */
 function fill(sequence: number, marketId = MARKET, price = '100', qty = '1'): FillLike {
   return {
     marketId,
@@ -38,7 +32,6 @@ function fill(sequence: number, marketId = MARKET, price = '100', qty = '1'): Fi
     qty,
     sequence,
     ts: `2026-07-29T12:00:${String(sequence % 60).padStart(2, '0')}.000Z`,
-    // Residual L10: private / unknown fields that must never reach the wire.
     makerAccountId: MAKER_ACCOUNT_ID,
     takerAccountId: TAKER_ACCOUNT_ID,
     house: true,
@@ -47,7 +40,6 @@ function fill(sequence: number, marketId = MARKET, price = '100', qty = '1'): Fi
   } as FillLike & Record<string, unknown> as FillLike;
 }
 
-/** Assert a JSON wire frame is only the public TradePrint key set and holds none of the secrets. */
 function expectPublicTapeFrame(wire: string): TradePrint {
   const print = JSON.parse(wire) as TradePrint;
   expect(Object.keys(print).sort()).toEqual([...TRADE_PRINT_PUBLIC_KEYS].sort());
@@ -71,7 +63,6 @@ function expectPublicTapeFrame(wire: string): TradePrint {
   ]) {
     expect(wire).not.toContain(secret);
   }
-  // Aggressor side is not on orderFilled today — never invent it on the public print.
   expect(wire).not.toMatch(/"side"/);
   return print;
 }
@@ -117,7 +108,6 @@ describe('TradeHub fan-out', () => {
   });
 
   it('replays recent prints on connect, then streams live ones', async () => {
-    // Holder builds the ring; mid-stream joiner gets replay, then live.
     const holder = new FakeSink();
     hub.attach(MARKET, holder);
     await settle();
@@ -164,16 +154,13 @@ describe('TradeHub fan-out', () => {
     expect(peer.prints()).toHaveLength(2);
 
     detachFirst();
-    // Peer still watching — ring stays for mid-stream joiners.
     expect(hub.recentFor(MARKET)).toHaveLength(2);
     expect(hub.stats.markets).toBe(1);
 
     detachPeer();
-    // Last watcher left — ring and market count drop (reconnect gets empty replay).
     expect(hub.recentFor(MARKET)).toHaveLength(0);
     expect(hub.stats.markets).toBe(0);
 
-    // Unwatched prints after leave do not re-pin a ring for nobody.
     expect(hub.ingest(fill(99, MARKET, '199', '9'))).toBeNull();
     expect(hub.recentFor(MARKET)).toHaveLength(0);
 
@@ -182,7 +169,6 @@ describe('TradeHub fan-out', () => {
     await settle();
     expect(rejoin.prints()).toHaveLength(0);
 
-    // Fresh print after rejoin still streams; sequence can re-arrive after idle forget.
     hub.ingest(fill(1, MARKET, '110', '1'));
     expect(rejoin.prints()).toHaveLength(1);
     expect(rejoin.prints()[0]).toMatchObject({ sequence: 1, price: '110' });
@@ -210,7 +196,6 @@ describe('TradeHub fan-out', () => {
 
     const print = hub.ingest(fill(1));
     expect(print).not.toBeNull();
-    // Hub return value is the same strip the wire gets.
     expect(Object.keys(print!).sort()).toEqual([...TRADE_PRINT_PUBLIC_KEYS].sort());
     expect(print).not.toHaveProperty('side');
 
@@ -388,8 +373,6 @@ describe('TradeHub fan-out', () => {
   });
 
   it('does not double-send prints that arrived during the connect flush', async () => {
-    // A fill lands while ensureKnownMarket is in flight: it must appear once
-    // via the recent replay, not again as a live fan-out.
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -403,7 +386,6 @@ describe('TradeHub fan-out', () => {
 
     const sink = new FakeSink();
     hub.attach(MARKET, sink);
-    // Pending sub is a watcher — print lands in the ring for flush, not live twice.
     hub.ingest(fill(2));
     release();
     await settle();
@@ -420,7 +402,6 @@ describe('TradeHub fan-out', () => {
     hub.ingest(fill(1, MARKET, '30000.5', '1.25'));
 
     const raw = sink.frames[0]!;
-    // JSON numbers for price/qty would appear without quotes.
     expect(raw).toMatch(/"price":"30000\.5"/);
     expect(raw).toMatch(/"quantity":"1\.25"/);
     expect(raw).not.toMatch(/"price":30000/);
@@ -495,8 +476,6 @@ describe('TradeHub fan-out', () => {
   });
 });
 
-// Capacity honesty: WS_MAX_CONNECTIONS is per-hub, not process-wide.
-// (Pin lives next to TradeHub so depth/private can keep their own seats.)
 describe('per-hub capacity (not process-wide)', () => {
   it('a full trade hub does not prevent a separate depth hub from accepting', async () => {
     const { DepthHub, CLOSE_TRY_LATER } = await import('../depth/hub.js');
@@ -533,13 +512,11 @@ describe('per-hub capacity (not process-wide)', () => {
         closed.push({ code, reason });
       },
     });
-    // Each hub independently holds one seat.
     depth.attach('BTC-USDT', sink());
     trade.attach('BTC-USDT', sink());
     expect(depth.connections).toBe(1);
     expect(trade.connections).toBe(1);
 
-    // Second attach on either hub is capacity-refused (1013) without stealing the other hub's seat.
     closed.length = 0;
     trade.attach('BTC-USDT', sink());
     depth.attach('BTC-USDT', sink());

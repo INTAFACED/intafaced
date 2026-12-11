@@ -1,7 +1,3 @@
-/**
- * The account default API version (J-developer-16 #5): blank until set, only a version the API implements, the same value
- * again changes nothing, a key cannot read or set it, and the key exchange carries it to the edge.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,7 +85,6 @@ describe('account default API version (Postgres)', () => {
     const again = await ada.developer.apiVersion.set({ version: LATEST_API_VERSION });
     expect(again).toEqual({ ...set, changed: false });
     expect(await ada.developer.apiVersion.get()).toEqual({ version: LATEST_API_VERSION, setAt: set.setAt });
-    // One account's default is its own.
     expect(await (await caller(BOB)).developer.apiVersion.get()).toEqual({ version: null, setAt: null });
     expect(await new ApiVersionDefaults(db.sql).versionOf(ADA)).toBe(LATEST_API_VERSION);
     expect(await new ApiVersionDefaults(db.sql).versionOf(BOB)).toBeNull();

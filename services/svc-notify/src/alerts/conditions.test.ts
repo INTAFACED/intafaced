@@ -1,10 +1,3 @@
-/**
- * C-alerts-scan-01: conditions, expiry, name and message.
- *
- * A crossing watch fires only on a change of side seen between two sweeps; a level watch fires whenever the mark is past the
- * target. An expiry and a text length are owner settings: blank refuses, never defaults.
- */
-
 import { describe, expect, it } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
