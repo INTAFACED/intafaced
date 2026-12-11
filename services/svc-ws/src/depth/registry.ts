@@ -35,7 +35,6 @@ export function publishedMarketsListLimit(value: number | undefined | null): num
 }
 
 export interface HttpMarketRegistryOptions {
-  /** The listing service's base, e.g. `http://svc-trade:4004`. */
   readonly baseUrl: string;
   readonly path?: string;
   readonly marketsLimit?: number;
