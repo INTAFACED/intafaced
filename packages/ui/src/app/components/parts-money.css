@@ -1179,3 +1179,7 @@ dialog.app-sheet::backdrop {
 .app-actskel .app-skel li {
   min-block-size: var(--app-row-1);
 }
+/* Activity's Trades and Orders tabs: the desk's table, its rows at the app table's one-line height */
+.app-tradetab tbody tr {
+  block-size: var(--app-row-1);
+}

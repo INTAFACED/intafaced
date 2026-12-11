@@ -22,7 +22,7 @@ import {
 } from '@intafaced/ui/app';
 import { encodeQr } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
-import { serviceOffCopy } from '../../../shared/service-off';
+import { ServiceOffNotice } from '../../../shared/service-off';
 import { blockersFor, networkLabel, type ProtocolSnapshot } from '../blockers';
 import type { protocolCopy } from '../copy';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
@@ -223,7 +223,6 @@ export function KeysPanel({ snapshot, t, tp }: { snapshot: ProtocolSnapshot; t: 
   const first = found[0];
   const refusal = first ? BLOCKER_REFUSAL[first.code] : undefined;
   const reason = first ? tp(first.key, first.params) : '';
-  const { t: ts } = serviceOffCopy.useCopy();
   return (
     <Panel title={t('keysTitle')}>
       <PLine>{t('keysNote')}</PLine>
@@ -239,9 +238,7 @@ export function KeysPanel({ snapshot, t, tp }: { snapshot: ProtocolSnapshot; t: 
             name={tp('act_smartAccount')}
             sub={
               refusal ? (
-                <span role="note" data-not-connected={refusal}>
-                  {ts('sentence', { action: tp('act_smartAccount'), dependency: ts(refusal) })} <span className="app-mono">{refusal}</span>
-                </span>
+                <ServiceOffNotice code={refusal} action={tp('act_smartAccount')} role="note" />
               ) : first ? (
                 <span role="note">{tp('blockedBy', { reason })}</span>
               ) : undefined

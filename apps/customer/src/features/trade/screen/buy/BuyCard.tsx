@@ -551,8 +551,6 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     ticker.status === 'refused' ? t('Price refused') : ticker.status === 'ready' ? undefined : t('Price not available');
 
   return {
-    t,
-    copy,
     side,
     onSide,
     lockAsset,
@@ -611,8 +609,8 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
 export type BuyFormModel = ReturnType<typeof useBuyForm>;
 
 function BuyForm(props: BuyFormProps) {
+  const { t } = buyCopy.useCopy();
   const {
-    t,
     side,
     onSide,
     amountId,

@@ -47,7 +47,7 @@ const FRESH_TONE = { live: 'live', stale: 'waiting', refused: 'plain', unknown: 
 
 export function BuyTicket(props: BuyFormProps) {
   const m = useBuyForm(props);
-  const { t } = m;
+  const { t } = buyCopy.useCopy();
   const ct = convertCopy.useCopy().t;
   const { market, buying, plan, estimate, note, busy } = m;
   const rows = plan.ok
