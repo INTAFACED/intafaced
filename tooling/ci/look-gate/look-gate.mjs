@@ -17,7 +17,8 @@
  *   focus        a focused control hidden under a `data-obscures` bar (WCAG 2.4.11), over the first 25 tab stops;
  *   csp          any Content-Security-Policy violation (in-page events and report-uri reports);
  *   font         text drawn in a system fallback instead of the web font its font-family names first (a Geist→Arial
- *                swap, a font file that failed to load, a blocked font).
+ *                swap, a font file that failed to load, a blocked font);
+ *   cut, overlap on the phone, a control cut off or over another, at the window's own size (layout-fit.mjs).
  * Each shot is kept in the artifact (`shots/<room>/<viewport>.png`); none is stored in the repository or compared with
  * a stored one (#12937): a pull request's look is judged before and after, from its own builds (`--pr` below).
  * On the phone it also renders right-to-left, at 200% text size, in forced colours and with every string in
@@ -70,6 +71,7 @@ import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs'
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
+import { readFit } from './layout-fit.mjs';
 
 export { LOADING };
 
@@ -155,6 +157,16 @@ export const roomName = policy.roomName;
 export const NEW_TESTER_ROOMS = ['/trade/futures'];
 
 /**
+ * Desk states a room's first load never draws, each opened on the demo world by pressing what a trader presses (RC1,
+ * project-state#4687): on a phone the Scanner layout drew its headlines under the dock (#14753), and nothing saw it before
+ * merge. A new state is one row here.
+ */
+/** The desk's own rooms, which fit their window: what sits under their bars at rest stays there (layout-fit.mjs). */
+const DESK_PATH = /^\/trade\/(?:futures|spot|perps)(?:\/|$)/;
+
+export const DESK_STATES = [{ path: '/trade/futures', kind: 'scanner ', presses: ['perps-layout-add', 'perps-preset-scanner'] }];
+
+/**
  * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
  * TEST account's fixtures switch the venue off, so without these the beta's code path went unjudged. Each is
  * signed in or out as `pnpm shots` draws it; `routes` narrows them as it narrows the rooms. `node` is the demo chain's
@@ -164,6 +176,7 @@ export function venueTargets(routes, node) {
   const rooms = [
     ...DEMO_ROOMS.map((r) => ({ ...r, kind: r.signedIn ? '' : 'signed-out ', wallet: r.signedIn })),
     ...NEW_TESTER_ROOMS.map((path) => ({ path, signedIn: true, kind: 'new-tester ', wallet: false })),
+    ...DESK_STATES.map(({ path, kind, presses }) => ({ path, signedIn: true, kind, wallet: true, presses })),
   ];
   return rooms
     .filter((r) => !routes || routes.includes(r.path))
@@ -175,7 +188,7 @@ export function venueTargets(routes, node) {
         room: policy.placeOf(name).room,
         customer: true,
         // A new tester has no wallet in the browser: none is installed, and none is connected on landing.
-        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet },
+        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet, ...(r.presses ? { presses: r.presses } : {}) },
       };
     });
 }
@@ -183,6 +196,8 @@ export function venueTargets(routes, node) {
 /** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
   if (target.venue?.wallet) await connectDemoWallet(page, target.venue);
+  // A desk state (DESK_STATES): what a trader presses to open it. A key gone from the build fails the row (its error).
+  for (const id of target.venue?.presses ?? []) await page.getByTestId(id).click({ timeout: 10_000 });
   await parkPointer(page);
 }
 
@@ -788,6 +803,13 @@ async function check(context, origin, target, vpName, opts) {
       return row;
     }
     await page.evaluate(() => document.fonts.ready);
+    // Layout fit on the phone at the window's own size, before it is stretched to the whole page: a control cut off or
+    // over another (layout-fit.mjs), each named, never cut to a count, so one control more can't renumber the rest into
+    // new findings. A scoped shot (the kit gallery) is a part of a page, not a screen.
+    if (!target.scope && vpName === 'phone') {
+      const fit = await page.evaluate(readFit, { desk: DESK_PATH.test(target.path) });
+      for (const kind of ['cut', 'overlap']) add(kind, [...new Set(fit[kind])]);
+    }
     // The whole page in one viewport (fitToPage), not a full-page shot, which resizes the viewport and so moves fixed
     // bars and anything sized in vh after the boxes are measured.
     const viewport = page.viewportSize();
@@ -1653,6 +1675,38 @@ async function selfTestBrowser(eq) {
     await cut('<div class="lt-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">%</div>');
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'text inside a visually hidden box is not cut');
 
+    // Layout fit (layout-fit.mjs), each planted fault failing only its own check and a clean page none: a strip that
+    // scrolls across, a list that scrolls in a clipped box, a handle drawn behind its header's key and a visually hidden
+    // button are all fine; a fixed bar over content is a finding on the desk only.
+    const key = (label, style = '') => `<button style="display:block;width:60px;height:32px;${style}">${label}</button>`;
+    const fitOf = async (html, desk = false) => {
+      await page.setContent(`<body style="margin:0">${html}</body>`);
+      const read = await page.evaluate(readFit, { desk });
+      return ['cut', 'overlap'].filter((kind) => read[kind].length);
+    };
+    const strip = `<div style="overflow-x:auto;width:200px;white-space:nowrap">${[1, 2, 3, 4, 5].map((i) => key(`s${i}`, 'display:inline-block')).join('')}</div>`;
+    eq(
+      await fitOf(
+        `<div style="overflow:hidden;height:120px"><div style="overflow-y:auto;height:120px">${[1, 2, 3, 4, 5, 6].map((i) => key(`row${i}`)).join('')}</div></div><div style="position:relative;width:200px;height:40px"><button style="position:absolute;inset:0">Move the panel</button><button style="position:absolute;right:4px;top:4px;width:30px;height:30px">Menu</button></div>${key('a')}${key('b')}${strip}<span style="position:absolute;width:1px;height:1px;clip-path:inset(50%)"><button>hidden</button></span>`,
+      ),
+      [],
+      'layout fit: a clean page has no finding',
+    );
+    eq(
+      await fitOf(`${key('a')}${key('edge', 'position:relative;left:360px')}`),
+      ['cut'],
+      'layout fit: a control past the window side is cut',
+    );
+    eq(
+      await fitOf(`<div style="overflow:hidden;height:40px">${key('b')}${key('hid')}</div>`),
+      ['cut'],
+      "layout fit: a control past its clipping box's edge is cut (#12302)",
+    );
+    eq(await fitOf(`${key('a')}${key('b', 'margin-top:-12px')}`), ['overlap'], 'layout fit: a control over another overlaps (#14753)');
+    const dock = `${key('row', 'margin-top:360px')}<nav style="position:fixed;left:0;bottom:0;width:400px;height:30px">${key('Home')}</nav><p style="height:600px"></p>`;
+    eq(await fitOf(dock), [], 'layout fit: on a page that scrolls, a row under the dock at rest is no finding');
+    eq(await fitOf(dock, true), ['overlap'], 'layout fit: on the desk, a row under the dock at rest overlaps it (#14753)');
+
     // Targets: two 16 px buttons stacked edge to edge clash; the same inside an inert picture of a page are no targets.
     const pair =
       '<button style="display:block;width:20px;height:16px;padding:0">+</button><button style="display:block;width:20px;height:16px;padding:0">-</button>';
@@ -1911,8 +1965,9 @@ async function selfTest() {
     [
       ['venue /trade/futures', 'venue-trade-futures', true, true],
       ['venue new-tester /trade/futures', 'venue-new-tester-trade-futures', false, false],
+      ['venue scanner /trade/futures', 'venue-scanner-trade-futures', true, true],
     ],
-    'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
+    'the signed-in desk is drawn as the seeded trader, as a new tester with no wallet, and in each desk state',
   );
   eq(roomName('/'), 'root', 'root room');
   // The TEST account: signed in, its fixtures wrapped as tRPC results, at the frozen time, and nothing it has no fixture for.

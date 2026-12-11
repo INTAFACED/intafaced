@@ -1,54 +1,8 @@
 # @intafaced/quant-honesty
 
-Refuse-first contracts for §29 Quant backtest surfaces.
+Refuse-first contracts for §29 Quant backtest surfaces. D-S-18 permits contracts and refusal paths before §27 Connect exists and forbids producing a performance claim before the evidence exists. This package has no backtest engine, data lake, return calculation, ranking engine or UI.
 
-This package deliberately does not contain a backtest engine, data lake, return
-calculation, ranking engine, or UI. D-S-18 permits contracts and refusal paths
-before §27 Connect exists; it forbids producing a performance claim before the
-evidence that makes it true exists.
-
-## Contract
-
-`assessBacktestSurface(candidate)` returns a renderable surface only when:
-
-- an out-of-sample verdict has a valid evaluation window and positive sample count;
-- fee, slippage, and latency models each have an allowed model kind and source provenance;
-- the positive integer count of tested strategy variants is present; and
-- the run and strategy have non-blank source identities.
-
-Incomplete candidates return a typed refusal. Callers must not turn a refusal
-into a caveated chart.
-
-`assessStrategyComparisonOrder(order)` permits stable non-performance ordering
-only. Historical return is explicitly refused, so a truthful historical number
-cannot become a curve-fit marketing leaderboard.
-
-`buildPerformanceContextLabels()` gives live and simulated performance labels
-the same visual weight when a future product surface shows both.
-
-## Leverage
-
-- Law: `docs/adr/2026-08-04-predict-quant-connect-law.md`
-- Existing source boundary: §27 Connect and its future data lake provide model
-  provenance; this package does not replace either.
-- Product surface: none. The vendored shell remains the sole UI, and the
-  front-end human lane is untouched.
-
-## Refusal examples
-
-| Missing or invalid evidence | Result                                 |
-| --------------------------- | -------------------------------------- |
-| Out-of-sample verdict       | `missing_out_of_sample_verdict`        |
-| Fee model                   | `missing_fee_model`                    |
-| Slippage model              | `missing_slippage_model`               |
-| Latency model               | `missing_latency_model`                |
-| Strategy variant count      | `invalid_strategy_count`               |
-| Historical-return ordering  | `returns_ranked_leaderboard_forbidden` |
-
-## Verify
-
-```text
-pnpm --filter @intafaced/quant-honesty test
-pnpm --filter @intafaced/quant-honesty typecheck
-pnpm --filter @intafaced/quant-honesty build
-```
+- A refusal is never turned into a caveated chart.
+- Historical return is never an ordering: no returns-ranked leaderboard.
+- Live and simulated performance labels get the same visual weight.
+- Law: `docs/adr/2026-08-04-predict-quant-connect-law.md`.

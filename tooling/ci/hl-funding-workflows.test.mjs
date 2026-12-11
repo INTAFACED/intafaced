@@ -1,13 +1,3 @@
-/**
- * Lint checks on Hyperliquid's test-network funding and daily venue workflows (#12387):
- *   1. `.github/workflows/hl-faucet-activate.yml` enforces its cap from a durable committed record
- *      (`packages/venue-hyperliquid/scripts/faucet-activations.json`), not from GitHub Actions run history alone
- *      (runs expire or can be deleted, which would otherwise reset the cap on real mainnet USDC spend).
- *   2. No key secret used by `.github/workflows/hl-faucet-activate.yml` (which holds real mainnet USDC) is passed to
- *      the 90-minute browser suite in `.github/workflows/hl-venue-daily.yml`.
- *
- * Planted faults at the bottom prove each rule fails on the shape it forbids. Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +11,6 @@ const ACTIVATIONS_REL = 'packages/venue-hyperliquid/scripts/faucet-activations.j
 const ACTIVATIONS_PATH = join(ROOT, ACTIVATIONS_REL);
 const FAUCET_SCRIPT_PATH = join(ROOT, 'packages/venue-hyperliquid/scripts/faucet-activate.ts');
 
-/** Collect every non-GITHUB_TOKEN secret name referenced in a parsed YAML workflow via `secrets.<NAME>`. */
 export function workflowSecrets(text, yaml = YAML) {
   const doc = yaml.parse(text);
   const found = new Set();
@@ -47,10 +36,6 @@ export function workflowSecrets(text, yaml = YAML) {
   return found;
 }
 
-/**
- * Problems with `.github/workflows/hl-faucet-activate.yml` and `.github/workflows/hl-venue-daily.yml`, or [].
- * `activationsText` is the committed record file's text (or null when missing).
- */
 export function hlFundingWorkflowFaults({ faucetWorkflow, dailyWorkflow, activationsText, faucetScript }, yaml = YAML) {
   const faults = [];
   const faucetSecrets = workflowSecrets(faucetWorkflow, yaml);
@@ -70,7 +55,6 @@ export function hlFundingWorkflowFaults({ faucetWorkflow, dailyWorkflow, activat
     faults.push('hl-venue-daily.yml references secrets.HL_TESTNET_TRADER_KEY; use a dedicated testnet-only secret instead');
   }
 
-  // Durable cap: workflow and script must read the committed activation record rather than run history alone.
   if (!faucetWorkflow.includes(ACTIVATIONS_REL)) {
     faults.push(
       `hl-faucet-activate.yml does not read the durable committed counter ${ACTIVATIONS_REL} (counting workflow runs alone resets on run expiry or deletion)`,

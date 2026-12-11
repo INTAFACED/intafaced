@@ -1,27 +1,11 @@
-/**
- * A push that changes no code a journeys run executes carries the journeys run of the head before it (INTAFACED/intafaced
- * #11076, filed by the owner on 27 Nov 2026: "A push that changes no code reruns no journeys. A later push doesn't cancel
- * a run whose result the PR still needs."). An earlier commit of a pull request is the head's equal for journeys when
- * the head holds it and every file changed since is one no journeys run reads (journey-touch.mjs pathKind `none`: a unit
- * test, an agent doc, a factory script) or a JavaScript or TypeScript file whose change is only to its comments and
- * the blank space between its tokens (stripComments). A journeys run on such a commit ran the same code as the head, so
- * the seal reads it as a run on the head (journey-seal.mjs sealPull), the head's own run leaves out what it covers
- * (journey-touch.mjs --reuse), and the push no longer cancels it (real-app-journeys.yml's concurrency and the touch
- * job's "Stop this pull request's superseded runs"). Anything this can't read for certain counts as code: the head then
- * runs its journeys as before. (Failure it prevents: in the 200 pull request runs from 25 Nov 10:12 to 27 Nov 09:44
- * UTC, 36 were cancelled by the next push; on fix/11043, runs 45952021415 and 45963553721 stopped after 8 and 12
- * minutes for a change to .github/workflows/hl-faucet-activate.yml alone, which no journeys run reads, and ran again.)
- */
 import { pathKind } from './journey-touch.mjs';
 
-/** The files whose comments stripComments can tell from code. Not .tsx or .jsx: JSX text is words the app shows. */
 export const COMMENT_CODE = /\.(?:[cm]?[jt]s)$/;
 
-/** At most this many earlier commits are read back from the head, and this many code files compared per commit. */
 export const CARRY_COMMITS = 10;
 export const CARRY_CODE_FILES = 20;
 
-/** GitHub's compare lists at most 300 files: a comparison that reaches it may hold more, so it carries nothing. */
+/** External: GitHub's compare lists at most 300 files: a comparison that reaches it may hold more, so it carries nothing. */
 export const COMPARE_FILES_MAX = 300;
 
 const KEYWORDS_BEFORE_REGEX = new Set([
@@ -44,26 +28,18 @@ const KEYWORDS_BEFORE_REGEX = new Set([
 ]);
 const WORD = /[A-Za-z0-9_$#]/;
 
-/** A comment a bundler or runtime reads (a webpack or Vite hint, a pure mark, a source map line): kept as code, so a change
+/** External: A comment a bundler or runtime reads (a webpack or Vite hint, a pure mark, a source map line): kept as code, so a change
  *  to it is a code change (the CI review's note on #11098). */
 export const BUILD_COMMENT =
   /webpack|@vite-|[#@]__(?:PURE|NO_SIDE_EFFECTS|INLINE|NOINLINE|KEY)__|[#@] source(?:Mapping)?URL|@jsx|@preserve|@license/i;
 
-/**
- * JavaScript or TypeScript text with its comments taken out and each run of blank space written as one space, or one
- * newline when it holds a line break (a line break can end a statement, so it stays), or null when the text can't be
- * read for certain: an unclosed string, template or comment, or a `/` after `)`, `}`, `]`, `++` or `--` (division or
- * a regular expression) on a line that also holds a `/` or a quote. Two texts whose results are equal differ only in
- * comments and blank space. Strings, templates and regular expressions are kept exactly. Pure.
- */
 export function stripComments(text) {
   const s = String(text).replace(/\r\n/g, '\n');
-  // A bare carriage return, U+2028 or U+2029 also ends a line comment and a line (ASI): read only line feeds for certain.
   if (/[\r\u2028\u2029]/.test(s)) return null;
   let out = '';
-  let pendingSpace = ''; // '', ' ' or '\n': blank space (or a comment) since the last token
-  let prev = ''; // the last token's kind: '' (start), 'word:<w>', 'value' (string, template, regex, number), or the punctuator
-  const stack = []; // open template substitutions: the brace depth at which each `${` closes
+  let pendingSpace = '';
+  let prev = '';
+  const stack = [];
   let depth = 0;
   const flush = () => {
     if (out && pendingSpace) out += pendingSpace;
@@ -77,8 +53,6 @@ export function stripComments(text) {
     const e = s.indexOf('\n', i);
     return s.slice(i, e < 0 ? s.length : e);
   };
-  // A template's text from `i` (just past a backtick or a `}` that closes a substitution): kept exactly. Returns the index
-  // after the closing backtick, or after `${` (with the substitution pushed), or -1 when it never closes.
   const template = (i) => {
     let j = i;
     while (j < s.length) {
@@ -203,15 +177,8 @@ export function stripComments(text) {
   return out;
 }
 
-/** Whether a changed path's own kind says no journeys run reads it (journey-touch.mjs pathKind `none`). */
 const runsNone = (p) => pathKind(p).kind === 'none';
 
-/**
- * Whether the files changed from an earlier commit to the head (`files`: GitHub's compare list, each { filename,
- * status, previous_filename }) leave every journey as it was: each is one no journeys run reads (runsNone), or a
- * modified JavaScript or TypeScript file whose two texts (`text(path, ref)`, null when missing) differ only in comments
- * and blank space (stripComments). At most CARRY_CODE_FILES are read. Returns { quiet, why }.
- */
 export async function quietDelta({ files, before, after, text }) {
   if (!Array.isArray(files)) return { quiet: false, why: 'its changed files could not be read' };
   if (files.length >= COMPARE_FILES_MAX) return { quiet: false, why: `GitHub lists ${files.length} changed files, perhaps not all` };
@@ -245,22 +212,12 @@ export async function quietDelta({ files, before, after, text }) {
   };
 }
 
-/**
- * The earlier commits of a pull request whose journeys runs count for its head (quietDelta), newest first, read back
- * from the head through `commits` (the pull request's commit shas, oldest first, as GitHub lists them) and stopping at
- * the first that is not, or after CARRY_COMMITS. `compare(base, head)`: GitHub's compare; the head must hold the commit
- * (status `ahead`). `text(path, ref)`: a file's text at a commit, null when missing. Returns { heads: [sha], lines }.
- * Any read that fails ends the walk there: the commits found so far still count, and none past it.
- */
 export async function carriedHeads({ head, commits, compare, text }) {
-  // Only the commits before the head in the list: a run on a head a later push has passed reads back from itself.
   const all = [...new Set((commits ?? []).map(String))];
   const at = all.indexOf(head);
   const shas = (at >= 0 ? all.slice(0, at) : all).filter((c) => /^[0-9a-f]{40}$/.test(c));
   const heads = [];
   const lines = [];
-  // `complete`: the walk ended on a commit shown to differ in code a journeys run executes, or ran out of commits, so
-  // every commit it did not carry is positively superseded. A read that failed or the CARRY_COMMITS limit leaves it false.
   let complete = null;
   const back = shas.reverse();
   for (const c of back.slice(0, CARRY_COMMITS)) {
@@ -286,22 +243,14 @@ export async function carriedHeads({ head, commits, compare, text }) {
     heads.push(c);
     lines.push(`${c.slice(0, 10)}: ${q.why}, so its journeys runs count for the head`);
   }
-  // Every commit carried: complete only when none was left past the limit.
   if (complete === null) complete = back.length <= CARRY_COMMITS;
   return { heads, lines, complete };
 }
 
-/**
- * The journeys runs a pull request's run on `head` stops: this pull request's own runs of the workflow (event
- * pull_request, this repository's, on its branch `branch`) still going on a commit that is neither the head nor one whose
- * runs count for it (`carried`), started before this run (`self`). Run on the pull request's current head only, so a
- * run on an older head never stops a newer one. Pure. Returns [run id].
- */
 export function supersededRuns(
   runs,
   { head, carried = [], complete = false, self, repo, branch, workflow = '.github/workflows/real-app-journeys.yml' },
 ) {
-  // A walk that could not finish (a read failed, or the limit) shows nothing superseded: stop nothing (#11098 review).
   if (complete !== true) return [];
   const keep = new Set([head, ...carried]);
   return (runs ?? [])
