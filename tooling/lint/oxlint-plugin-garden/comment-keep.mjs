@@ -1,5 +1,3 @@
-// Every comment in a file, found by a real parser (oxc for JS and TS) or a small lexer (Rust, SQL, CSS, shell-like,
-// HTML), and the keep-list class each one falls in. One reader for the count, the codemod and the lint.
 import { createRequire } from 'node:module';
 
 const JS = /\.(?:[cm]?[jt]sx?)$/u;
@@ -11,7 +9,6 @@ const HASH =
   /\.(?:sh|bash|envsh|py|ya?ml|toml|rb|conf|properties|pro|gitignore|dockerignore|gitattributes|prettierignore|npmrc|example|template)$|(?:^|\/)(?:Dockerfile[\w.-]*|Makefile|\.env[\w.-]*)$/u;
 const MARKUP = /\.(?:html|svg|xml|plist)$/u;
 
-/** The language family a path's comments are read with, or null for a file with none (data, prose, binaries). */
 export function familyOf(path) {
   if (/\.d\.[cm]?ts$/u.test(path) && /(?:^|\/)node_modules\//u.test(path)) return null;
   if (JS.test(path)) return 'js';
@@ -24,7 +21,6 @@ export function familyOf(path) {
   return null;
 }
 
-/** [{ start, end }] of every comment in the text, end exclusive. */
 export function commentsOf(path, text) {
   const fam = familyOf(path);
   if (fam === 'js') return jsComments(path, text);
@@ -37,7 +33,6 @@ export function commentsOf(path, text) {
   return [];
 }
 
-/** oxc's parser language for a JS or TS path. */
 export function langOf(path) {
   const ext = path.slice(path.lastIndexOf('.') + 1);
   if (ext === 'tsx') return 'tsx';
@@ -199,33 +194,24 @@ function markupComments(s) {
   return out;
 }
 
-// ---- The keep-list (pstack Comment Sicko): what a comment may be. Everything else is cut.
 const SUPPRESSION =
   /^[\s*/#-]*(?:(?:oxlint|eslint)-disable|@ts-(?:expect-error|ignore|nocheck)\b|biome-ignore|noqa\b|type:\s*ignore|shellcheck\s+disable|c8\s+ignore|v8\s+ignore|istanbul\s+ignore|prettier-ignore|deno-lint-ignore)/u;
 const DIRECTIVE =
   /^[\s*/#-]*(?:(?:oxlint|eslint)-(?:enable|env|globals?)|[@#]__(?:PURE|NO_SIDE_EFFECTS|INLINE|NOINLINE|KEY)__|@vite-|[#@]\s*source(?:Mapping)?URL|webpack[A-Z]|@jsx|\/?\s*<reference\b|#(?:end)?region\b|@(?:vitest|jest)-environment\b|@ts-check\b|@refresh\b|falls?\s?through\b|#\s*sourceMappingURL|@license\b|@preserve\b|syntax=|yaml-language-server:|look-drift-allow:|shape-not-a-call:|Catches:|regression:|quarantine:|@generated\b|rustfmt::|language=|(?:World|Market|Stack|Source|volt-room|tooling-tests):|[a-z]+(?:-[a-z]+)*-(?:ok|allow|exempt):)/u;
-// A constraint forced by a vendor, platform or protocol we can't change, which code can't say: the comment opens with it.
 const EXTERNAL = /^[\s*/#-]*External:/u;
-// An owner setting's doc block is the owner settings list's source (tooling/scripts/owner-settings.mjs scanEnvFile).
 const OWNER_SETTING_FILE = /(?:^|\/)src\/env\.ts$/u;
 const OWNER_SETTING = /NO DEFAULT|Never invent|_unset/u;
-// scanEnvFile reads only the block straight above a setting's name; one above nothing describes no setting.
 const SETTING_NEXT = /^\s*\n\s*[A-Z][A-Z0-9_]*\s*:/u;
-// A crate's `//!` header is its row in the services map (tooling/scripts/services-map.mjs rustPurpose).
 const CRATE_LIB = /^crates\/[^/]+\/src\/lib\.rs$/u;
-// tooling/ci/test-diff-guard.mjs counts these words as assertions on any line of a test file, comments too.
 const TEST_FILE = /\.(?:test|spec|pw)\.[cm]?[jt]sx?$/u;
 const GUARD_ASSERT = /\b(?:expect(?:\.\w+)?|assert(?:\.\w+)?|t\.(?:is|equal|deepEqual|throws|true|false|truthy|falsy))\s*\(/u;
 const LICENCE = /\b(?:SPDX-License-Identifier|Copyright\s+(?:\(c\)|©|\d{4})|Licensed under|MIT License|Apache License)/iu;
 const FLOOR_8_TEST_LABEL = /^[\s*/#-]*(?:LOCAL TEST|SMOKE RIG ONLY)\b/u;
 const LINK = /https?:\/\//u;
-// In a JS file a JSDoc type tag is a type the checker reads, not prose.
 const JS_TYPE = /@(?:type|typedef|param\s*\{|returns?\s*\{|template|callback|satisfies|import|implements|extends|enum|this|overload)\b/u;
-// A surprise the comment explains instead of the code: listed as MUST KILL, fixed by rename, type or redesign, not cut blind.
 export const SURPRISE =
   /\b(?:work-?around|for now|temporar(?:y|ily)|do not remove|don'?t remove|DO NOT|IMPORTANT|WARNING|HACK|FIXME|TODO|XXX|kludge|careful|gotcha|on purpose|intentional(?:ly)?)\b/u;
 
-/** Why a comment stays, or null when it is cut: 'suppression' | 'directive' | 'licence' | 'link' | 'frozen'. */
 function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
   if (hashbang || body.startsWith('#!') || body.startsWith('/*!')) return 'directive';
   if (frozen || FROZEN.test(path)) return 'frozen';
@@ -242,21 +228,14 @@ function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
   return null;
 }
 
-// Files whose text is fixed by a tool: an applied migration is checksummed or replayed as written; vendored code is theirs.
-// Journeys are judged as written (their World, Market and Source lines are read). A golden, fixture or snapshot file is
-// compared byte for byte.
 const FROZEN =
   /(?:^|\/)(?:drizzle|migrations)\/|(?:^|\/)(?:vendor|vendored|third_party|patches|fixtures|__fixtures__|__snapshots__|testdata)\/|^apps\/customer\/tests\/real-app\/|\.journey\.[cm]?[jt]sx?$|\.golden(?:\/|\.)/u;
-// A file a tool writes says so near its top; its next run would put every cut comment back.
 const GENERATED = /(?:generated by|do not edit|@generated|auto-?generated)/iu;
 
-/** True when the file's text is fixed by something other than its author. */
 function frozenFile(path, text) {
   return FROZEN.test(path) || GENERATED.test(text.slice(0, 600));
 }
 
-/** Whole-line line comments of one kind on adjacent lines read as one comment: kept or cut whole, never leaving half a
- *  sentence or a doctest's fences without its body. */
 function runsOf(text, cs) {
   const out = [];
   const kind = (c) => {
@@ -278,7 +257,6 @@ function runsOf(text, cs) {
   return out;
 }
 
-/** Each comment with its lines and class. */
 export function classify(path, text, comments = commentsOf(path, text)) {
   const lineStarts = [0];
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lineStarts.push(i + 1);
