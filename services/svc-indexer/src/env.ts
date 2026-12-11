@@ -43,16 +43,8 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .min(1),
     ),
 
-    /**
-     * The venue contract whose logs are this read model's only input.
-     *
-     * No default. Non-prod used to fall through to the disposable Anvil
-     * fixture `0x0116686E2291dbd5e317F47faDBFb43B599786Ef` — fixture CLOB
-     * dressed as venue. Blank/unset refuse boot. Owner may set that address
-     * (or any 20-byte hex) explicitly. `EvmChainSource` still refuses an
-     * operator-set zero address (`indexer.venue_unset`) because eth_getLogs
-     * against `0x0` returns `[]` forever.
-     */
+    /** The venue contract whose logs are this read model's only input.
+     * NO DEFAULT indexer.venue_unset */
     INDEXER_VENUE_ADDRESS: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;
@@ -114,29 +106,16 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
 
     INDEXER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(2_000),
 
-    /**
-     * D-explorer-01: owner-published explorer list window (1..200). Raw here on
-     * purpose: blank/unset does NOT refuse boot; `indexer.explorer.blocks.list`
-     * refuses `indexer.explorer_list_limit_unset` (same pattern as trpc-windows).
-     * No default — never an invented page size.
-     */
+    /** D-explorer-01: owner-published explorer list window (1..200). Raw here on purpose: blank/unset does NOT refuse boot; `indexer.explorer.blocks.list` refuses `indexer.explorer_list_limit_unset` (same pattern as trpc-windows). */
     INDEXER_EXPLORER_LIST_LIMIT: z.string().optional(),
 
-    /**
-     * D-explorer-02: seconds a mempool hash may stay unseen before it is dropped.
-     * NO DEFAULT. Blank / unset does not refuse boot. A hash we already saw
-     * pending, which the node no longer has, refuses indexer.tx_drop_window_unset
-     * rather than inventing a window. Never invent a duration.
-     */
+    /** D-explorer-02: seconds a mempool hash may stay unseen before it is dropped.
+     * NO DEFAULT indexer.tx_drop_window_unset */
     INDEXER_TX_DROP_WINDOW_SECONDS: z.string().optional(),
 
     INDEXER_SEARCH_NETWORKS: z.string().optional(),
 
-    /**
-     * D-explorer-05: the pool factory whose pools the explorer lists (a 20-byte hex address). Any contract can emit
-     * a pool's events, so only this factory's PoolCreated logs make a pool. NO DEFAULT: blank or unset does not refuse
-     * boot; every pools read refuses indexer.pool_factory_unset. A malformed value refuses to start (`index.ts`).
-     */
+    /** D-explorer-05: the pool factory whose pools the explorer lists (a 20-byte hex address). Any contract can emit a pool's events, so only this factory's PoolCreated logs make a pool. NO DEFAULT: blank or unset does not refuse boot; every pools read refuses indexer.pool_factory_unset. A malformed value refuses to start (`index.ts`). */
     INDEXER_POOL_FACTORY_ADDRESS: z.string().optional(),
 
     INDEXER_BATCH_SIZE: z.preprocess(
