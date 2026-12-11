@@ -177,7 +177,6 @@ describe('payout destination lock', () => {
       code: 'pay.payout_destination_missing',
     });
     await book.persist({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A });
-    // J-merchant-02 #5: a saved, unverified destination refuses with its own code.
     await expect(pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL })).rejects.toMatchObject({
       code: 'pay.payout_destination_unverified',
     });
@@ -245,7 +244,6 @@ describe('payout destination lock', () => {
       stepUpApprovalId: 'ok',
     });
     expect(added).toEqual({ status: 'held', railId: RAIL, kind: 'crypto', ref: A, activatesAt: '2026-10-17T01:00:00.000Z' });
-    // Held: refused before any admission or hold; nothing moves.
     await expect(pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL })).rejects.toMatchObject({
       code: 'pay.payout_destination_held',
       detail: { activatesAt: '2026-10-17T01:00:00.000Z' },
@@ -371,7 +369,6 @@ describe('payout destination lock', () => {
     const previousHold = process.env.PAY_DESTINATION_HOLD_SECONDS;
     process.env.PAY_DESTINATION_HOLD_SECONDS = '45';
     try {
-      // The router's change door runs on the wall clock, so the store and the list read share it here.
       now = new Date();
       const clocked = new PayService(
         sql,
@@ -411,7 +408,6 @@ describe('payout destination lock', () => {
         code: 'pay.payout_destination_unverified',
       });
 
-      // Verify verifies the saved address: another one is refused by name and nothing is written.
       expect(
         await refused(
           caller.merchant.setPayoutDestination({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: B, stepUpApprovalId: 'ok-b' }),
@@ -434,12 +430,10 @@ describe('payout destination lock', () => {
         )[0]!;
       const verifiedAt = await stored();
       expect(verifiedAt.activates_at.getTime() - verifiedAt.verified_at.getTime()).toBe(45_000);
-      // Fail closed: while held the row is stored verified = false, so code that reads only `verified` never pays it.
       expect(verifiedAt.verified).toBe(false);
       expect(verified.activatesAt).toBe(verifiedAt.activates_at.toISOString());
       const [held] = await list();
       expect(held).toEqual({ ...unverified, state: 'held', activatesAt: verified.activatesAt });
-      // Verifying again keeps the first end.
       expect(
         await caller.merchant.setPayoutDestination({
           merchantId: merchant.id,
@@ -449,7 +443,6 @@ describe('payout destination lock', () => {
           stepUpApprovalId: 'ok-2',
         }),
       ).toEqual(verified);
-      // A save over a verified destination is refused and changes nothing.
       expect(
         await refused(caller.merchant.payoutDestinations.add({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: B })),
       ).toEqual({
@@ -457,7 +450,6 @@ describe('payout destination lock', () => {
         pay: 'pay.payout_destination_verified_locked',
       });
 
-      // A held row is locked like an active one: remove (the unverified-only door) refuses it and deletes nothing.
       const [heldRow] = await list();
       expect(await refused(caller.merchant.payoutDestinations.remove({ merchantId: merchant.id, destinationId: heldRow!.id }))).toEqual({
         trpc: 'CONFLICT',
@@ -469,7 +461,6 @@ describe('payout destination lock', () => {
       now = new Date(verified.activatesAt!);
       const [active] = await list();
       expect(active).toEqual({ ...unverified, state: 'active', activatesAt: null });
-      // The list promoted it under the row lock: only now is it stored verified.
       expect((await stored()).verified).toBe(true);
       expect(await book.require({ merchantId: merchant.id, railId: RAIL })).toEqual({ kind: 'crypto', ref: A });
     } finally {
@@ -535,12 +526,10 @@ describe('payout destination lock', () => {
     await expect(book.require({ merchantId: merchant.id, railId: RAIL })).rejects.toMatchObject({ code: 'pay.payout_destination_held' });
     expect(await verifiedColumn()).toBe(false);
 
-    // The reversal refuses while the hold runs (wall clock: the row's end is set ahead of now()).
     const down = readFileSync(join(drizzleDir, '20261030184034_pay_payout_destination_activates_at.down.sql'), 'utf8');
     await sql`UPDATE pay.merchant_payout_destinations SET activates_at = now() + interval '1 hour' WHERE merchant_id = ${merchant.id}`;
     const ROLLBACK = new Error('rollback');
     await expect(sql.begin(async (tx) => tx.unsafe(down))).rejects.toThrow(/inside their hold/);
-    // Once every hold has passed it promotes the due row (active, never unverified) and drops the column.
     await sql`UPDATE pay.merchant_payout_destinations SET activates_at = now() - interval '1 second' WHERE merchant_id = ${merchant.id}`;
     await expect(
       sql.begin(async (tx) => {
@@ -557,7 +546,6 @@ describe('payout destination lock', () => {
       }),
     ).rejects.toBe(ROLLBACK);
 
-    // Back in the hold's terms (test clock): require at the end promotes it under the row lock and pays it.
     await sql`UPDATE pay.merchant_payout_destinations SET activates_at = ${new Date(now.getTime() + 45_000)} WHERE merchant_id = ${merchant.id}`;
     now = new Date(now.getTime() + 45_000);
     expect(await book.require({ merchantId: merchant.id, railId: RAIL })).toEqual({ kind: 'crypto', ref: A });
@@ -578,8 +566,6 @@ describe('payout destination lock', () => {
       await gate;
     });
     await firstInserted;
-    // The second starts while the first's row is uncommitted. Under serializable isolation it either fails the unique
-    // key (the typed conflict) or is retried and then sees the first row (and so does not insert).
     const seen: Array<string | null> = [];
     const second = book.transaction(merchant.id, RAIL, async (row, write) => {
       seen.push(row?.ref ?? null);
@@ -598,7 +584,6 @@ describe('payout destination lock', () => {
       { ref: A, verified: false, activates_at: null },
     ]);
 
-    // A writer that inserts over a row it did not see gets the typed conflict, never a raw unique violation.
     for (const insert of [
       (write: DestinationWriter) => write.insertUnverified({ kind: 'crypto', ref: B }),
       (write: DestinationWriter) =>
@@ -656,7 +641,6 @@ describe('payout destination lock', () => {
       await caller.merchant.payoutDestinations.add({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A });
       const [saved] = await list();
       const cancel = () => caller.merchant.payoutDestinations.cancelHold({ merchantId: merchant.id, destinationId: saved!.id });
-      // Unverified: nothing to cancel, nothing written.
       expect(await cancel()).toEqual({ destinationId: saved!.id, state: 'unverified', changed: false });
       const verified = await caller.merchant.setPayoutDestination({
         merchantId: merchant.id,
@@ -674,12 +658,10 @@ describe('payout destination lock', () => {
       await expect(book.require({ merchantId: merchant.id, railId: RAIL })).rejects.toMatchObject({
         code: 'pay.payout_destination_unverified',
       });
-      // A repeat is a no-op success; past the old hold end it is still unverified.
       expect(await cancel()).toEqual({ destinationId: saved!.id, state: 'unverified', changed: false });
       now = new Date(Date.parse(verified.activatesAt!) + 1_000);
       expect((await list())[0]?.state).toBe('unverified');
 
-      // Verified again and waited out: active, so cancel is refused and nothing changes.
       const again = await caller.merchant.setPayoutDestination({
         merchantId: merchant.id,
         railId: RAIL,
@@ -693,7 +675,6 @@ describe('payout destination lock', () => {
       expect((await list())[0]?.state).toBe('active');
       expect((await stored())?.verified).toBe(true);
 
-      // Another business's destination looks exactly like a missing one.
       const [theirs] = await sql<Array<{ id: string }>>`SELECT id FROM pay.merchant_payout_destinations WHERE merchant_id = ${other.id}`;
       const foreign = await refused(caller.merchant.payoutDestinations.cancelHold({ merchantId: merchant.id, destinationId: theirs!.id }));
       const missing = await refused(

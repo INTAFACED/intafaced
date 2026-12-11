@@ -14,7 +14,6 @@ const principal: Principal = {
   tier: 'full',
   expiresAt: new Date(Date.now() + 60000),
 };
-// The exact edge-signed bytes this request arrived with. Pay holds no key that could produce them.
 const forwardedPrincipal = { raw: JSON.stringify({ userId }), signature: `ed25519:${'A'.repeat(86)}`, region: 'ID' };
 const ctx: Context = { principal, service: null, region: 'ID', requestId: randomUUID(), forwardedPrincipal };
 const options = { identityUrl: 'https://identity.invalid', serviceSecret: 's'.repeat(32) };

@@ -826,13 +826,11 @@ describe('authorized capture reconciler', () => {
       const m = await svc.createMerchant({ userId, pricing: { feeBps: 100 } });
       await setReceivingWallet(m.id, userId);
 
-      // Reference: a live capture of the same shape, to compare final state.
       const live = await openAuthorizedWalletPayment(svc, chain, m.id, '1000', 'USDC');
       expect((await svc.capture(live.auth.id)).status).toBe('captured');
       const liveEvent = (await capturedEvents(live.auth.id))[0]?.payload;
       expect(liveEvent).toMatchObject({ amount: '1000', railRef: live.address, ledgerTxId: expect.any(String) });
 
-      // Stuck: the 1% (10 USDC) fee post committed, then the process stopped before finishBookedCapture committed.
       const stuck = await openAuthorizedWalletPayment(svc, chain, m.id, '1000', 'USDC');
       const postsBefore = posts.length;
       const feeReq = recipes.merchantFeeEarn({
@@ -868,7 +866,6 @@ describe('authorized capture reconciler', () => {
         after: { ledgerTxId: booked!.id, idempotencyKey: feeReq.idempotencyKey },
       });
       expect(notices.slice(noticesBefore)).toEqual([stuck.auth.id]);
-      // Only the two 10 USDC fees (live + stuck), never a second fee on stuck, and zero in pooled clearing.
       expect(formatAmount((await ledger.balance(houseFees('pay', 'USDC'))).amount)).toBe('20');
       expect(formatAmount((await ledger.balance(merchantFeeReceivableAccount('pay', m.id, 'USDC'))).amount)).toBe('-20');
       expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'USDC'))).amount)).toBe('0');
@@ -876,7 +873,6 @@ describe('authorized capture reconciler', () => {
 
     it('reconciles a partner payment whose partnerFeeEarn committed without posting a second fee', async () => {
       const { svc, bank, notices } = outsideHarness({ partnerFeeBps: { 'bank-transfer-sandbox': 100 } });
-      // Merchant pricing is deliberately 2.5% while partner contract rate is 1%, to verify partner rate is matched.
       const m = await svc.createMerchant({ userId: randomUUID(), pricing: { feeBps: 250 } });
 
       const live = await openAuthorizedPartnerBankPayment(svc, bank, m.id, '1000', 'EUR');
@@ -933,7 +929,6 @@ describe('authorized capture reconciler', () => {
           rate: { bps: 100 },
         }),
       );
-      // Booked at the merchant's 2.5% instead of partner's 1%: amount disagrees.
       await ledger.post(
         recipes.partnerFeeEarn({
           partnerId: 'bank-transfer-sandbox',
@@ -983,7 +978,6 @@ describe('authorized capture reconciler', () => {
       const { svc, bank } = outsideHarness({ partnerFeeBps: { 'bank-transfer-sandbox': 100 } });
       const m = await svc.createMerchant({ userId: randomUUID(), pricing: { feeBps: 100 } });
       const stuck = await openAuthorizedPartnerBankPayment(svc, bank, m.id, '1000', 'EUR');
-      // Rail captured, but the service crashed before posting the 10 EUR fee: reconciler must NOT close without the fee.
       const cap = await bank.capture(stuck.ref);
       expect(cap.ok).toBe(true);
       const report = await svc.reconcileAuthorizedCaptures({ limit: 10 }, 'required');
@@ -996,15 +990,12 @@ describe('authorized capture reconciler', () => {
       const { svc, bank, notices } = outsideHarness({ partnerFeeBps: { 'bank-transfer-sandbox': 0 } });
       const m = await svc.createMerchant({ userId: randomUUID(), pricing: { feeBps: 100 } });
 
-      // Reference live zero-fee partner capture: posts nothing, ledgerTxId is null.
       const live = await openAuthorizedPartnerBankPayment(svc, bank, m.id, '50', 'EUR');
       expect((await svc.capture(live.auth.id)).status).toBe('captured');
       const liveEvent = (await capturedEvents(live.auth.id))[0]?.payload;
       expect(liveEvent).toEqual({ amount: '50', railRef: live.ref, ledgerTxId: null });
 
-      // Uncaptured zero-fee authorization: must stay authorized.
       const uncaptured = await openAuthorizedPartnerBankPayment(svc, bank, m.id, '40', 'EUR');
-      // Stuck zero-fee capture: rail captured, zero fee posted nothing, DB rolled back before finishBookedCapture.
       const stuck = await openAuthorizedPartnerBankPayment(svc, bank, m.id, '60', 'EUR');
       expect((await bank.capture(stuck.ref)).ok).toBe(true);
 
@@ -1021,7 +1012,6 @@ describe('authorized capture reconciler', () => {
       expect(events[0]!.payload).toEqual({ amount: '60', railRef: stuck.ref, ledgerTxId: null });
       expect(notices.slice(noticesBefore)).toEqual([stuck.auth.id]);
 
-      // Small-amount fee rounding to zero (1 bps of 0.0000000000000001 = 0) on card-sandbox partner payment.
       const tiny = outsideHarness({ partnerFeeBps: { 'bank-transfer-sandbox': 0, 'card-sandbox': 1 } });
       const tinyMerchant = await tiny.svc.createMerchant({ userId: randomUUID(), pricing: { feeBps: 100 } });
       const cardLink = await tiny.svc.createPaymentLink({
@@ -1045,7 +1035,6 @@ describe('authorized capture reconciler', () => {
         ledgerTxId: null,
       });
 
-      // Disagreeing amount from queryCapture is marked mismatched (once) and stays authorized.
       const badQuery = await openAuthorizedPartnerBankPayment(svc, bank, m.id, '70', 'EUR');
       expect((await bank.capture(badQuery.ref)).ok).toBe(true);
       const origQuery = bank.queryCapture.bind(bank);
@@ -1126,7 +1115,6 @@ describe('authorized capture reconciler', () => {
       });
       expect(notices.slice(noticesBefore)).toEqual([stuck.auth.id]);
 
-      // Repeated pass dedupes the zero-fee mismatch audit row too.
       const again = await svc.reconcileAuthorizedCaptures({ limit: 10 }, 'required');
       expect(again).toMatchObject({ examined: 2, reconciled: 0, leftAuthorized: 1, mismatched: 1, failed: 0 });
       const mismatchAudits = await sql`
@@ -1143,7 +1131,6 @@ describe('authorized capture reconciler', () => {
       await setReceivingWallet(m.id, userId);
 
       const stuck = await openAuthorizedWalletPayment(svc, chain, m.id, '1000', 'USDC');
-      // Interrupt the real svc.capture() right after the 10 USDC fee post commits, before the status move commits.
       await sql.unsafe(`
         CREATE OR REPLACE FUNCTION pay.test_abort_capture_once() RETURNS trigger
         LANGUAGE plpgsql AS $$
@@ -1167,7 +1154,6 @@ describe('authorized capture reconciler', () => {
       const booked = await ledger.getTxByKey(`merchant-fee:earned:pay:${stuck.auth.id}`);
       expect(booked).not.toBeNull();
 
-      // Pricing rises from 100 bps to 200 bps after the fee post committed.
       const changedAt = new Date(booked!.postedAt.getTime() + 5_000);
       await sql`UPDATE pay.merchants SET pricing = ${sql.json({ feeBps: 200 } as never)} WHERE id = ${m.id}`;
       await sql`
@@ -1232,7 +1218,6 @@ describe('authorized capture reconciler', () => {
         expect(report).toMatchObject({ examined: 1, reconciled: 1, mismatched: 0, failed: 0 });
         expect(await statusOf(heldPayment.id)).toBe('captured');
 
-        // Held partner funds must read as clearing, never available, until the rail delivers funds.available.
         const whileHeld = await outsideFundsOf(sql, caller);
         expect(whileHeld.rows).toEqual([expect.objectContaining({ assetId: 'USD', holder: 'partner', clearing: '200', available: '0' })]);
 
@@ -1292,11 +1277,9 @@ describe('authorized capture reconciler', () => {
         await sql`DROP TRIGGER IF EXISTS test_abort_zero_fee_crypto ON pay.payments`;
         await sql`DROP FUNCTION IF EXISTS pay.test_abort_zero_fee_crypto()`;
       }
-      // Rollback leaves no split state: status is still authorized, zero ledger posts, no webhook dedupe marker written.
       expect(await statusOf(payment.id)).toBe('authorized');
       expect(posts.length).toBe(postsBefore);
 
-      // Redelivery from CryptoChainWatcher runs capture again and closes the payment cleanly with ledgerTxId: null.
       const redelivered = await svc.handleWebhook(crypto.id, delivery);
       expect(redelivered).toMatchObject({ duplicate: false, applied: true, paymentId: payment.id });
       expect(await statusOf(payment.id)).toBe('captured');

@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { looksLikeSecret } from '../../registries/secret-guard.js';
 
-/**
- * Wire shapes for `founderAdmin.custody.fees.*` and `founderAdmin.custody.gas.*` (W-custody-ops-10). Every input object
- * is `.strict()`. A fee cap and every gas figure are required positive decimal strings: a blank one is a parse error, so
- * no magnitude is ever defaulted. Nothing here is a balance.
- */
 const decimal = z
   .string()
   .regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places')
@@ -19,7 +14,6 @@ const reason = z
   .max(500)
   .refine((v) => !looksLikeSecret(v), 'custody_fees.secret_like_value: credentials are never stored as a reason');
 const ref = z.string().regex(/^[A-Za-z0-9:_.-]{1,128}$/, "a reference is the caller's own business key");
-/** What the cap and the estimate are measured in, as the estimator names it (for example a gas price unit). */
 const feeUnit = z.string().trim().min(1).max(32);
 
 const FEE_LEVELS = ['low', 'medium', 'high'] as const;
@@ -39,7 +33,6 @@ export const feeCheckInputSchema = z.object({ networkId, level: feeLevelSchema.o
 
 export const feeSettingViewSchema = z.object({
   networkId: z.string(),
-  /** False while no setting was ever recorded; the figures are then null and a send refuses. */
   configured: z.boolean(),
   feeLevel: feeLevelSchema.nullable(),
   feeCap: z.string().nullable(),
@@ -56,7 +49,6 @@ export const feeEstimateViewSchema = z.object({
   unit: z.string(),
   asOf: z.string(),
   tiers: z.object({ low: z.string(), medium: z.string(), high: z.string() }),
-  /** Per tier: inside the cap, or null when no cap is set or its unit differs from the estimate's. */
   withinCap: z.object({ low: z.boolean().nullable(), medium: z.boolean().nullable(), high: z.boolean().nullable() }),
 });
 export type FeeEstimateView = z.infer<typeof feeEstimateViewSchema>;
@@ -71,7 +63,6 @@ export const feeCheckViewSchema = z.object({
 });
 export type FeeCheckView = z.infer<typeof feeCheckViewSchema>;
 
-/** The execution this module cannot do on its own: a refuel or a gasless relay runs behind the crypto rail. */
 export const GAS_EXECUTION_BLOCKER = 'rail.crypto';
 
 export const gasSetInputSchema = z
@@ -98,7 +89,6 @@ export const gasPolicyViewSchema = z.object({
   reason: z.string().nullable(),
   setBy: z.string().nullable(),
   setAt: z.string().datetime({ offset: true }).nullable(),
-  /** Why an automatic top-up or a relayed send does not run from here. */
   executionBlocker: z.literal(GAS_EXECUTION_BLOCKER),
 });
 export type GasPolicyView = z.infer<typeof gasPolicyViewSchema>;
