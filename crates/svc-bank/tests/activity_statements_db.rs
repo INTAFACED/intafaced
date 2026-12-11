@@ -568,8 +568,7 @@ fn renews_its_claim_while_a_render_runs_so_a_long_render_is_not_taken_by_a_secon
                 )
                 .unwrap()
                 .get(0);
-            #[allow(clippy::cast_precision_loss, reason = "a small lease")]
-            if left > (lease_ms / 2) as f64 {
+            if left > f64::from(i32::try_from(lease_ms / 2).unwrap()) {
                 break;
             }
             assert!(

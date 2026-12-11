@@ -103,9 +103,12 @@ describe('deposit address freezes (real Postgres)', () => {
       log: (msg) => logs.push(msg),
     });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let api: any;
-  const fz = () => api.founderAdmin.depositFreezes;
+  let api: ReturnType<ReturnType<typeof createPayNamespaces>['createCaller']>;
+  const fz = () => {
+    const mounted = api.founderAdmin?.depositFreezes;
+    if (!mounted) throw new Error('depositFreezes is not mounted');
+    return mounted;
+  };
   const seen = (over: Partial<Parameters<CustodyDepositBook['receive']>[0]> = {}) => ({
     address: ADDRESS,
     txHash: TX,
@@ -339,11 +342,9 @@ describe('deposit address freezes (real Postgres)', () => {
   it('a freeze placed between the judgement and the credit start is honoured: held, never credited', async () => {
     await book().receive(seen({ confirmations: 3 }));
     const b = book();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const internal = b as any;
-    const original = internal.frozen.bind(b);
+    const original = b['frozen'].bind(b);
     let first = true;
-    internal.frozen = async (r: unknown) => {
+    b['frozen'] = async (r: Parameters<typeof original>[0]) => {
       if (!first) return original(r);
       first = false;
       await db.sql`

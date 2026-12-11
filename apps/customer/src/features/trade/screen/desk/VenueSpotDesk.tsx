@@ -176,7 +176,8 @@ export function VenueSpotDesk({
   const shownStep = shownMarketAt(market, bestBid ?? bestAsk).tickSize;
   const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
   const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
-  const reference = useMemo(() => (best.data ? { bestBid, bestAsk } : null), [best.data !== null, bestBid, bestAsk]); // eslint-disable-line react-hooks/exhaustive-deps -- a new read with the same prices keeps the same reference, so the chart group does not redraw
+  const hasBest = best.data !== null;
+  const reference = useMemo(() => (hasBest ? { bestBid, bestAsk } : null), [hasBest, bestBid, bestAsk]); // a new read with the same prices keeps the same reference, so the chart group does not redraw
   const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, instantOk = true) => {
     if (!offeredTypes.includes(kind)) return;
     setType(kind);

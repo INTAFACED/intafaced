@@ -96,8 +96,9 @@ fn run_due_transfers(door: &BankDoor) -> Response {
             "bank.transfers_disabled",
         );
     }
-    #[allow(clippy::cast_precision_loss, reason = "a batch size of at most 10000")]
-    let limit = w.settings.batch_size.map(|b| b as f64);
+    let limit = w.settings.batch_size.map(|b| {
+        f64::from(i32::try_from(b.clamp(i64::from(i32::MIN), i64::from(i32::MAX))).unwrap_or(0))
+    });
     match door.transfers_deps(|d| {
         crate::transfers::schedules::run_due(
             d,

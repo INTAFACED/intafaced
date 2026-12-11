@@ -2502,11 +2502,6 @@ fn resume_scheduled(
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    reason = "a test: a failure is the point"
-)]
 mod tests {
     use super::*;
 

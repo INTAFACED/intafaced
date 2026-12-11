@@ -478,8 +478,10 @@ fn raise_margin_call(
     let sequence = with(d.store, |c| {
         next_sequence(c, "loan_margin_calls", &l.id, "sequence")
     })?;
-    #[allow(clippy::cast_possible_truncation, reason = "int4 columns")]
-    let (seq32, ltv32) = (sequence as i32, ltv as i32);
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
+    let (seq32, ltv32) = (int4(sequence)?, int4(ltv)?);
     with(d.store, |c| {
         c.execute(
             "INSERT INTO bank.loan_margin_calls (loan_id, sequence, ltv_bps, cure_collateral_amount, called_at, grace_expires_at)
@@ -811,8 +813,10 @@ fn sell(
           WHERE id = $1::text::uuid AND status IN ('active', 'margin_call')",
         &l.id,
     )?;
-    #[allow(clippy::cast_possible_truncation, reason = "int4 columns")]
-    let (t32, ltv32) = (tranche as i32, r.ltv as i32);
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
+    let (t32, ltv32) = (int4(tranche)?, int4(r.ltv)?);
     driven_post(
         d,
         "loan_liquidations",
@@ -979,8 +983,10 @@ fn cover_shortfall(d: &Deps<'_>, l: &Loan, tranche: i64, shortfall: Amount) -> R
         }
         Err(e) => return Err(e.refusal()),
     };
-    #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-    let t32 = tranche as i32;
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
+    let t32 = int4(tranche)?;
     with(d.store, |c| {
         c.execute(
             "UPDATE bank.loan_liquidations SET bad_debt_ledger_tx_id = $3, shortfall = $4::text::numeric

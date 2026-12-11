@@ -335,8 +335,7 @@ const en = {
   blk_chain_mismatch: 'Wrong chain: configured as {configured} but the node reports {observed}.',
   blk_suite_missing: 'The smart-account contracts are not deployed on this chain.',
   blk_token_factory_missing: 'The token factory is not deployed on this chain.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
-  blk_amm_unwired: 'No pool venue is connected to the DEX service, so there is no pool to trade against.',
+  blk_amm_unwired: 'The DEX service has no pool venue, so there is no pool to trade against.',
   blk_relay_disabled: 'Transaction relaying is switched off here. Your account is unaffected.',
   blk_venue_not_live: 'The order-book venue is not live (contract state: {kind}). Only the published venue address counts.',
   blk_finality_unset: 'The indexer has no finalized height, so no book can be treated as final.',

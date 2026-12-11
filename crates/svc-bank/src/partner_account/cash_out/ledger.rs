@@ -196,7 +196,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     fn a_cash_out_posts_its_recipe_by_name_and_key_and_keeps_a_short_balance_apart() {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let ledger = HttpLedger(Box::new(Recipes(

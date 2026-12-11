@@ -163,8 +163,10 @@ impl HistoryPages for LedgerPages {
         if let Some(a) = &r.asset_id {
             body.push(("assetId".to_owned(), Json::str(a.clone())));
         }
-        #[allow(clippy::cast_possible_wrap, reason = "a page of at most 200")]
-        body.push(("limit".to_owned(), Json::int(r.limit as i64)));
+        body.push((
+            "limit".to_owned(),
+            Json::int(i64::try_from(r.limit).unwrap_or(i64::MAX)),
+        ));
         if let Some(c) = &r.cursor {
             body.push(("cursor".to_owned(), Json::str(c.clone())));
         }
