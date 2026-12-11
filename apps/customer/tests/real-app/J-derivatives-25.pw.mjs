@@ -330,7 +330,7 @@ test(`${J} #3 tries to move more than the partner reports free: refused naming t
     `${PARTNER_BANK} reports ${free} USDC free in your account, so ${over} USDC cannot move. Nothing was sent.`,
     { timeout: 30_000 },
   );
-  await expect(refusal.locator('code')).toHaveText('bank.own_move_above_free');
+  await expect(refusal.locator('[data-code]')).toHaveAttribute('data-code', 'bank.own_move_above_free');
   await expect(move.getByTestId('move-review')).toHaveCount(0);
   await expect(page.getByTestId('step-up-confirm')).toHaveCount(0);
   expect(wallet.requests.length, 'the wallet is not asked').toBe(askedBefore);

@@ -176,7 +176,7 @@ test('native repeat confirmed canonical completion retains first timestamp witho
   await login(page);
   await review(page);
   await send(page);
-  await expect(receipt(page)).toContainText('2026-10-08T11:12:13.000Z');
+  await expect(receipt(page).locator('time')).toHaveAttribute('datetime', '2026-10-08T11:12:13.000Z');
   await expect(receipt(page)).toContainText('It does not confirm mastery, a certificate or XP');
   expect(state.writes.filter((r) => r.procedure === 'grantCert')).toEqual([]);
 });

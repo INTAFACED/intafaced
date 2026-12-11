@@ -24,7 +24,7 @@ export function RefusalCode({
         line(shown)
       ) : (
         <>
-          <span lang={languageFor('reference')}>{t('reference')}</span> · <span lang="zxx">{shown}</span>
+          <span lang={languageFor('reference')}>{t('reference')}</span> · <code lang="zxx">{shown}</code>
         </>
       )}
     </small>

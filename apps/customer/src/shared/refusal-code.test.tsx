@@ -32,6 +32,6 @@ describe('a code with no line of its own', () => {
   it('reads "Reference · <code>", never the bare code', () => {
     const html = renderToStaticMarkup(<RefusalCode code="agents.allowance_exceeded" />);
     expect(html).toContain('Reference');
-    expect(html).toContain(' · <span lang="zxx">agents.allowance_exceeded</span>');
+    expect(html).toContain(' · <code lang="zxx">agents.allowance_exceeded</code>');
   });
 });
