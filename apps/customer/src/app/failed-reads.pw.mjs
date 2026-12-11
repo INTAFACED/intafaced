@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { demoAnswer, DEMO_NOW } from '../demo-world/index.mjs';
-import { LOADING } from '../demo-world/page.mjs';
+import { demoAnswer, DEMO_NOW } from '../../tests/demo-world/index.mjs';
+import { LOADING } from '../../tests/demo-world/page.mjs';
 
-const { rooms } = JSON.parse(readFileSync(new URL('../../src/app/beta-screens.json', import.meta.url), 'utf8'));
+const { rooms } = JSON.parse(readFileSync(new URL('./beta-screens.json', import.meta.url), 'utf8'));
 const OPEN_ROOMS = rooms.filter((path) => !path.includes(':'));
 const FAILED = { code: 'failed_reads.unavailable', message: 'The service is unavailable.' };
 const STILL_WORDS = /\b(Loading|Looking for)\b[^\n]{0,60}/;

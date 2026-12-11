@@ -98,7 +98,7 @@ jobs:
       # is reconnecting.
       - name: Beta rooms when every read fails
         if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config apps/customer/tests/failed-reads/failed-reads.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
