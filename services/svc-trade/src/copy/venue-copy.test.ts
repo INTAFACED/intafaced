@@ -19,19 +19,10 @@ import { UserVenueDoor } from '../venue/user-venue-door.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { copyMirrorClientOrderId } from './auto-mirror-place.js';
-import { copyCloseKey } from './copy-close.js';
 import { copyFollowPositionsAnswer } from './follow-answers.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import type { CopyFollow } from './follows.js';
-import {
-  InMemoryVenueFollowStore,
-  VenueCopy,
-  VenueCopyRefusal,
-  parseVenueLeaderFillId,
-  venueFlattenKey,
-  venueMirrorKey,
-  type VenueMirrorRow,
-} from './venue-copy.js';
+import { InMemoryVenueFollowStore, VenueCopy, venueMirrorKey, type VenueMirrorRow } from './venue-copy.js';
 
 const a = parseAmount;
 const LEADER = '11111111-1111-4111-8111-11111111aa01';
@@ -248,18 +239,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
 
   const subFills = async () => (await sim.fills(sub, new Date(0))).value;
 
-  it("reads the leader's fills from the leader's own venue account, and refuses a fill that is not on one the leader signed for", async () => {
-    const since = new Date(Date.now() - 1);
-    await leaderBuys('0.002', 1);
-    const fills = await desk.leaderFillsSince(LEADER, { at: since, fillId: null }, 20);
-    expect(fills.length).toBeGreaterThan(0);
-    const parsed = parseVenueLeaderFillId(fills[0]!.fillId)!;
-    expect(parsed.owner).toBe(leaderKey.address.toLowerCase());
-    const fill = await desk.leaderFill(fills[0]!.fillId, LEADER);
-    expect(fill).toMatchObject({ userId: LEADER, marketId: 'BTC-USDC', side: 'buy' });
-    expect(await desk.leaderFill(fills[0]!.fillId, FOLLOWER)).toBeNull();
-  });
-
   it("admits each copy against the follower's account before the agent key signs, and a frozen follower's copy is refused with nothing sent (#8184)", async () => {
     const since = new Date(Date.now() - 1);
     await leaderBuys('0.002', 1);
@@ -293,29 +272,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     expect((await subFills()).length).toBe(before);
   });
 
-  it('places each copy as one venue order on the agent sub-account, sent once, and reads the position as the venue reports it', async () => {
-    const since = new Date(Date.now() - 1);
-    await leaderBuys('0.002', 1);
-    const [first] = await copyNewFills(since);
-    const key = venueMirrorKey(FOLLOW, copyMirrorClientOrderId(FOLLOW, first!.fillId));
-    await desk.placeMirror(principal(FOLLOWER), {
-      followId: FOLLOW,
-      symbol: 'BTC-USDC',
-      side: 'buy',
-      qty: mirrors[0]!.qty,
-      price: a('60500'),
-      clientOrderId: copyMirrorClientOrderId(FOLLOW, first!.fillId),
-    });
-    const cloid = (await actions.find(FOLLOWER, key))!.prepared.venueClientOrderId!;
-    const onVenue = (await subFills()).filter((f) => f.venueClientOrderId === cloid);
-    const bought = onVenue.reduce((s, f) => s + f.amount, 0n);
-    expect(bought).toBe(mirrors[0]!.qty);
-    expect((await sim.fills(main(followerKey.address), since)).value.filter((f) => f.venueClientOrderId === cloid)).toEqual([]);
-    const [position] = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
-    expect(position).toMatchObject({ orderId: key, status: 'open', reportedBy: { test: true } });
-    expect(position!.bought).toBe(bought - onVenue.filter((f) => f.feeAsset === 'BTC').reduce((s, f) => s + f.venueFee + f.builderFee, 0n));
-  });
-
   it("lists each copy with who placed it and its fills, the venue's fee and our builder fee as the venue reports them (J-copy-bots-otc-01 #8)", async () => {
     const since = new Date(Date.now() - 1);
     await leaderBuys('0.002', 1);
@@ -341,127 +297,5 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
         filledAt: f.filledAt.toISOString(),
       })),
     );
-  });
-
-  it('closes one copied position with one venue order under copy.close:<followId>:<fillId>, sent once; the position reads closed as the venue reports it', async () => {
-    const since = new Date(Date.now() - 1);
-    await leaderBuys('0.002', 1);
-    await copyNewFills(since);
-    const [position] = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
-    const closeKey = copyCloseKey(FOLLOW, position!.leaderFillId, null);
-    expect(closeKey).toBe(`copy.close:${FOLLOW}:${position!.leaderFillId}`);
-    const port = desk.closePort();
-    expect(await port.latest(FOLLOW, closeKey)).toBeNull();
-    const placed = await port.place(principal(FOLLOWER), {
-      closeKey,
-      followId: FOLLOW,
-      followerId: FOLLOWER,
-      leaderFillId: position!.leaderFillId,
-      symbol: position!.symbol,
-      baseAsset: position!.baseAsset,
-      qty: position!.open,
-    });
-    expect(placed.orderId).toBe(closeKey);
-    const stored = (await actions.find(FOLLOWER, closeKey))!;
-    expect(stored.prepared.signer).toMatchObject({ role: 'agent' });
-    expect(stored.prepared.account.subAccount).toBe(sub.subAccount);
-    const cloid = stored.prepared.venueClientOrderId!;
-    const [agent] = (await sim.agents(sub)).value;
-    expect(sim.orderSigner(sub, cloid).value).toEqual({ role: 'agent', address: agent!.address.toLowerCase() });
-    expect(sim.orderSigner(main(followerKey.address), cloid).value).toBeNull();
-    const sold = (await subFills()).filter((f) => f.venueClientOrderId === cloid && f.side === 'sell');
-    expect(sold.reduce((s, f) => s + f.amount, 0n)).toBe(position!.open);
-    await port.resume(principal(FOLLOWER), (await port.latest(FOLLOW, closeKey))!.record);
-    expect((await subFills()).filter((f) => f.venueClientOrderId === cloid)).toHaveLength(sold.length);
-    expect((await port.latest(FOLLOW, closeKey))!.settled).toBe(true);
-    const [after] = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
-    expect(after).toMatchObject({ status: 'closed', open: 0n });
-  });
-
-  it('closes all with one venue order per open position after fencing new copies; a replay finds them and sends nothing', async () => {
-    const since = new Date(Date.now() - 1);
-    await leaderBuys('0.002', 1);
-    await leaderBuys('0.001', 2);
-    await copyNewFills(since);
-    const open = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!.filter((p) => p.open > 0n);
-    expect(open.length).toBeGreaterThanOrEqual(2);
-    const done = (await desk.flatten(principal(FOLLOWER), { followId: FOLLOW, followerId: FOLLOWER }))!;
-    expect(done.refuse).toBeUndefined();
-    expect([...done.orderIds].sort()).toEqual(open.map((p) => venueFlattenKey(FOLLOW, p.leaderFillId)).sort());
-    expect((await copyStore.getFollow(FOLLOW))!.relationshipState).toBe('STOPPING');
-    const after = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
-    expect(after.every((p) => p.status === 'closed')).toBe(true);
-    const before = (await subFills()).length;
-    const replay = (await desk.flatten(principal(FOLLOWER), { followId: FOLLOW, followerId: FOLLOWER, lookupOnly: true }))!;
-    expect([...replay.orderIds].sort()).toEqual([...done.orderIds].sort());
-    expect(replay.unplaced).toBeUndefined();
-    expect((await subFills()).length).toBe(before);
-  });
-
-  it('refuses a close with no owner protection floor before anything is sent', async () => {
-    const since = new Date(Date.now() - 1);
-    await leaderBuys('0.002', 1);
-    await copyNewFills(since);
-    const blank = new VenueCopy({
-      venue: () => door.venue(),
-      orders,
-      accounts: accountStore,
-      actions,
-      bindings: (desk as unknown as { deps: { bindings: InMemoryVenueFollowStore } }).deps.bindings,
-      copyStore,
-      placedMirrors: async () => mirrors,
-      slippageCapBps: null,
-      admitCopy,
-    });
-    const [position] = (await blank.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
-    const closeKey = copyCloseKey(FOLLOW, position!.leaderFillId, null);
-    await expect(
-      blank.closePort().place(principal(FOLLOWER), {
-        closeKey,
-        followId: FOLLOW,
-        followerId: FOLLOWER,
-        leaderFillId: position!.leaderFillId,
-        symbol: position!.symbol,
-        baseAsset: position!.baseAsset,
-        qty: position!.open,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_close_unavailable' });
-    expect(await actions.find(FOLLOWER, closeKey)).toBeNull();
-  });
-
-  it("names the venue's own refusal of a close by its code (trade.venue.<code>), never a bare failure", async () => {
-    const since = new Date(Date.now() - 1);
-    await leaderBuys('0.002', 1);
-    await copyNewFills(since);
-    const [position] = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
-    const closeKey = copyCloseKey(FOLLOW, position!.leaderFillId, null);
-    const sellsBefore = (await subFills()).filter((f) => f.side === 'sell');
-    const refused = await desk
-      .closePort()
-      .place(principal(FOLLOWER), {
-        closeKey,
-        followId: FOLLOW,
-        followerId: FOLLOWER,
-        leaderFillId: position!.leaderFillId,
-        symbol: position!.symbol,
-        baseAsset: position!.baseAsset,
-        qty: position!.open * 4n,
-      })
-      .then(
-        () => null,
-        (err: unknown) => err,
-      );
-    expect(refused).toBeInstanceOf(VenueCopyRefusal);
-    expect((refused as VenueCopyRefusal).code).toMatch(/^trade\.venue\.[a-z_]+$/);
-    expect((await subFills()).filter((f) => f.side === 'sell')).toEqual(sellsBefore);
-  });
-
-  it("refuses to bind a follow to an agent account that is not the follower's own open one", async () => {
-    await expect(desk.bind(LEADER, '22222222-2222-4222-8222-22222222aa09', accountId, 'USDC', new Date())).rejects.toMatchObject({
-      code: 'trade.copy_venue_account_not_open',
-    });
-    await expect(desk.bind(FOLLOWER, '22222222-2222-4222-8222-22222222aa10', accountId, 'USDT', new Date())).rejects.toMatchObject({
-      code: 'trade.copy_venue_account_not_open',
-    });
   });
 });

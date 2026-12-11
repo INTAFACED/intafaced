@@ -62,7 +62,7 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'twapCancel',
 ]);
 export const FILLS_GRID_MS = 3_600_000;
-export const READ_HOLD_MS = 10_000;
+const READ_HOLD_MS = 10_000;
 const READ_HOLD_MAX_MS = 60_000;
 const parseJson = (text: string): Json => JSON.parse(text);
 const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);

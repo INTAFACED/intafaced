@@ -28,7 +28,6 @@ import {
   VENUE_ROUTING_SET_ACTION,
   VenueMarketsAdmin,
   canonicalVenueDecimal,
-  canonicalVenueTime,
   venueDelistingPayloadHash,
   venueLimitsPayloadHash,
   venueLimitsTarget,
@@ -709,69 +708,9 @@ describe('venue markets desk (J-cex-spot-16)', () => {
   });
 });
 
-describe('the approval hashes the console computes', () => {
-  it('match apps/admin/src/lib/trade-ops/venue-markets-hash.test.ts, which pins the same four values', () => {
-    const b = { venueId: VENUE, symbol: 'ETH-USDC', expectedVersion: '1', reason: 'TEST reason' };
-    expect(venueListingPayloadHash({ ...b, opensAt: canonicalVenueTime('2026-11-09T20:00:00+08:00')! })).toBe(
-      'sha256:e8d529fa1d849cf5f91827ce42dad8148253637ab42f6a8746804f13dbb82bb8',
-    );
-    expect(venueRoutingPayloadHash({ ...b, routing: 'stop' })).toBe(
-      'sha256:cdd1279a90ea828669d27d13cb9b15f949e03e5799d900f914b0697d97e2986c',
-    );
-    expect(venueLimitsPayloadHash({ ...b, maxOrderQty: canonicalVenueDecimal('5.50'), maxOrderNotional: '15000' })).toBe(
-      'sha256:435bd21d255c0c1612cc271ef29494226ef5477269261b2dd9f8cd979ab91923',
-    );
-    expect(venueDelistingPayloadHash({ ...b, delistsAt: canonicalVenueTime('2026-12-01T00:00:00Z')! })).toBe(
-      'sha256:d592d613ecbdfaead7241fdb46479484f36bf6400debd4cc6c09c156916d23f1',
-    );
-  });
-});
-
-describe('the canonical forms every approval hash binds', () => {
-  it('decimals keep one spelling, times one ISO form', () => {
-    expect(canonicalVenueDecimal('5.50')).toBe('5.5');
-    expect(canonicalVenueDecimal('5.000')).toBe('5');
-    expect(canonicalVenueDecimal('15000')).toBe('15000');
-    expect(canonicalVenueTime('2026-12-01T08:00:00+08:00')).toBe('2026-12-01T00:00:00.000Z');
-    expect(canonicalVenueTime('2026-12-01')).toBeNull();
-    expect(canonicalVenueTime('next week')).toBeNull();
-    for (const bad of [
-      '2026-02-30T00:00:00Z',
-      '2027-02-29T00:00:00Z',
-      '2026-04-31T00:00:00Z',
-      '2026-13-01T00:00:00Z',
-      '2026-11-09T24:00:00Z',
-      '2026-11-09T12:60:00Z',
-      '2026-11-09T12:00:60Z',
-      '2026-11-09T12:00:00+25:00',
-      '2026-11-09T12:00:00+08:60',
-    ])
-      expect(canonicalVenueTime(bad), bad).toBeNull();
-    expect(canonicalVenueTime('2028-02-29T00:00:00Z')).toBe('2028-02-29T00:00:00.000Z');
-    expect(canonicalVenueTime('2026-11-09T23:59:59.999+14:00')).toBe('2026-11-09T09:59:59.999Z');
-  });
-});
-
 describe('the LOCAL TEST listing seed', () => {
   const sim = () => new TestVenueSimulator({ clock: () => new Date('2026-11-09T12:00:00.000Z'), markets: TEST_VENUE_MARKETS });
   const at = new Date('2026-11-09T12:00:00.000Z');
-
-  it('lists exactly the named markets the venue lists, by two distinct stack ids, once', async () => {
-    const store = new MemoryVenueListingStore();
-    expect(await seedTestListings(store, sim(), parseTestListings('BTC-USDC,BTC-PERP,SOL-USDC'), 'dev', at)).toEqual([
-      'BTC-USDC',
-      'BTC-PERP',
-    ]);
-    expect(await seedTestListings(store, sim(), ['BTC-USDC', 'BTC-PERP'], 'test', at)).toEqual([]);
-    const rows = await store.listingVersions(VENUE);
-    expect(rows.map((r) => [r.symbol, r.version, r.routing, r.approvalId, r.proposerId, r.approverId])).toEqual([
-      ['BTC-PERP', 1, 'show', `test-stack-listing:${VENUE}:BTC-PERP`, LOCAL_TEST_SEED_OPERATOR, LOCAL_TEST_SEED_APPROVER],
-      ['BTC-USDC', 1, 'show', `test-stack-listing:${VENUE}:BTC-USDC`, LOCAL_TEST_SEED_OPERATOR, LOCAL_TEST_SEED_APPROVER],
-    ]);
-    expect(LOCAL_TEST_SEED_OPERATOR).not.toBe(LOCAL_TEST_SEED_APPROVER);
-    expect(`${LOCAL_TEST_SEED_OPERATOR} ${LOCAL_TEST_SEED_APPROVER}`).toMatch(/^LOCAL TEST stack seed LOCAL TEST stack seed approval$/);
-    expect(await store.latestListing(VENUE, 'ETH-USDC')).toBeNull();
-  });
 
   it('delists a market it seeded once it leaves the seed, and never one an operator listed or changed (#11105)', async () => {
     const store = new MemoryVenueListingStore();

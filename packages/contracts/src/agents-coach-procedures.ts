@@ -95,7 +95,11 @@ export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   ],
 });
 
-export const COACH_JOURNAL_REFUSAL_CODES = ['agents.coach_journal_unavailable', 'agents.coach_journal_not_own'] as const;
+export const COACH_JOURNAL_REFUSAL_CODES = [
+  'agents.coach_journal_unavailable',
+  'agents.coach_journal_not_own',
+  'agents.coach_journal_forbidden',
+] as const;
 
 const chargeSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('settled'), billedAmount: z.string() }),
