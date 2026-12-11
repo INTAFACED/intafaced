@@ -1,4 +1,3 @@
-// test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

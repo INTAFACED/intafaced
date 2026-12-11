@@ -1,10 +1,3 @@
-// The look gate on main-bisect's automatic revert (revert.mjs revertParent, policy.mjs restoredFindings;
-// project-state#3697). Replayed: the three reverts of 22 Nov the gate blocked (intafaced #10027, #9903, #9804), on the
-// findings their runs recorded and the culprit's own run recorded at its base, pass. Planted, each still blocks: an
-// ordinary pull request adding a finding; a `revert/auto-` branch the proof refuses (a human author, two commits, the
-// revert plus one more change); a proven revert whose head has a finding the culprit's parent lacked; a parent build
-// that is not the culprit's parent.
-// Run: node --test tooling/ci/look-gate/revert.test.mjs (also by the tooling-tests gate).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -18,10 +11,8 @@ import { BUILT_FROM, revertParent } from './revert.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPLAY = JSON.parse(readFileSync(join(HERE, '..', 'fixtures', 'look-revert-replay-22-nov.json'), 'utf8'));
 const TODAY = '2026-11-23';
-// A hook's GIT_* variables would point git at the real repository; CI's own pull request variables describe another one.
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && !k.startsWith('PR_')));
 
-/** The gate's decision on a run's new findings, judged against X^'s rows when the revert is proven (prMain's step 4). */
 function decide({ fresh, litTargets, parentRows, revert }) {
   const kept = revert?.culprit ? restoredFindings(fresh, parentRows).kept : fresh;
   return prVerdict({ fresh: kept, litTargets: new Set(litTargets), today: TODAY });
@@ -66,7 +57,6 @@ test("planted (c): a proven revert whose head adds a finding the culprit's paren
   );
 });
 
-/** Main: a room, a culprit that changes it, one more commit; a `revert/auto-` branch holding `git revert` of the culprit. */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'look-revert-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -126,7 +116,6 @@ test('planted (a) and (b): an ordinary pull request, and a revert branch the pro
     assert.equal(got.culprit, undefined, why);
     assert.equal(decide({ ...c, revert: got }).mode, 'block', `${why}: the recorded findings still block`);
   }
-  // The revert plus one more change, in its one commit.
   r.write('apps/customer/src/screens/buy/Buy.tsx', 'export const Buy = () => <button className="fainter">Enter an amount</button>;\n');
   r.git('commit', '-q', '--no-verify', '--amend', '--no-edit', '-a');
   const extra = r.judge();

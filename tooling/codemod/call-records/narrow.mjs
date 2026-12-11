@@ -1,12 +1,8 @@
-// A caller's schema that names fewer fields than the router's answer: zod drops the rest when it parses, so the page
-// never holds them (a session's refresh token). A record's call hands back the whole answer, so such a caller keeps its
-// own schema (`callAs`), or stays by name where it can't.
 import { join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { bindingOf, load, resolveRelative, walk } from './ast.mjs';
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
-// Methods that keep an object's fields as they are: the fields are its receiver's.
 const SAME = new Set([
   'strict',
   'strip',
@@ -23,7 +19,6 @@ const SAME = new Set([
   'catch',
 ]);
 
-/** Where an import names a file this reads: the app's own relative files, and contracts' sources. */
 function fileOf(p, from) {
   if (from.startsWith('.')) return resolveRelative(p.file, from);
   const m = /^@intafaced\/contracts\/(.+)$/.exec(from);
@@ -32,7 +27,6 @@ function fileOf(p, from) {
   return existsSync(f) ? f : undefined;
 }
 
-/** The value a name holds where it is used: its const's initializer, here or in the file it is imported from. */
 function valueOf(p, node) {
   const b = bindingOf(p, node, node.name);
   if (b.kind === 'var' && b.declarator.init) return [p, b.declarator.init];
@@ -42,7 +36,6 @@ function valueOf(p, node) {
   return topLevel(load(file), b.imported);
 }
 
-/** A file's own top-level const of that name, or one it re-exports from a file this reads: [parsed file, initializer]. */
 function topLevel(q, name, depth = 0) {
   for (const stmt of q.program.body) {
     const decl = stmt.type === 'ExportNamedDeclaration' && stmt.declaration ? stmt.declaration : stmt;
@@ -57,10 +50,6 @@ function topLevel(q, name, depth = 0) {
   return undefined;
 }
 
-/**
- * The field names of an object schema as written (`z.object({...})`, `.extend({...})`, a const or an import of one), or
- * undefined when they can't be read for sure (a spread, a computed key, `.passthrough()`, `.pick()`, a builder function).
- */
 export function fieldsOf(p, node, depth = 0) {
   if (!node || depth > 12) return undefined;
   while (['TSAsExpression', 'TSSatisfiesExpression', 'ParenthesizedExpression', 'TSNonNullExpression'].includes(node.type))
@@ -90,7 +79,6 @@ export function fieldsOf(p, node, depth = 0) {
   return undefined;
 }
 
-/** The answer fields a caller's schema drops: those the router's answer names and the caller's doesn't, or none. */
 export function droppedFields(callerP, callerNode, outputP, outputNode) {
   const caller = fieldsOf(callerP, callerNode);
   const answer = fieldsOf(outputP, outputNode);
@@ -98,7 +86,6 @@ export function droppedFields(callerP, callerNode, outputP, outputNode) {
   return answer.filter((k) => !caller.includes(k));
 }
 
-/** A written record's `output` schema in its contracts file: [parsed file, node], or undefined. */
 export function recordOutput(file, name) {
   const p = load(file);
   let found;
@@ -123,10 +110,6 @@ const isSafeParseOf = (p, call, arg) =>
   call.callee.property.name === 'safeParse' &&
   call.arguments[0] === arg;
 
-/**
- * Whether a call's answer is read with `.safeParse()`, straight or through the const it is kept in: its caller decides
- * what an answer it can't read means (a staff check reads it as "not staff"), where a record call refuses it as invalid.
- */
 export function softlyParsed(p, call) {
   let node = call;
   let parent = p.parents.get(node);

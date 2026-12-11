@@ -1,7 +1,3 @@
-/**
- * test-diff-guard.mjs: every check on planted diffs, from a skip added to a test that failed on an earlier head and was
- * then loosened. tooling-tests.mjs runs it with every other tooling test.
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -34,7 +30,6 @@ test("check 1: a skip, todo, only or fixme added is flagged; a skip gated on the
     'second skip on the same line still flagged',
   );
   eq(t({ added: ["  describe.skip('account closure', () => {"] }).length, 1, 'other describe.skip still flagged');
-  // A no-database skip gated on the file's own postgresAvailable probe is fine; any other gate is flagged.
   const probe = "import { postgresAvailable } from '@intafaced/db/testing';\nconst ready = await postgresAvailable(databaseUrl);\n";
   const pg = (line, text = probe + line) => t({ status: 'A', added: [line], text }).length;
   eq(pg("describe.skipIf(!ready)('strategy risk store on Postgres (AL-risk-01)', () => {"), 0, 'skipIf(!probed) is fine');
@@ -70,7 +65,6 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
   eq(t({ removed: ['  expect(a).toEqual({ x: 1 });'], added: ['  expect(a).toBeDefined();'] }).length, 1, 'weaker matcher');
   eq(judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: true }]).length, 1, 'deleted with source');
   eq(judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: false }]).length, 0, 'deleted with source gone');
-  // Planted: a suite-named test's source is the name without the suite (builder-fee.money.test.ts tests builder-fee.ts).
   const has =
     (...files) =>
     (p) =>
@@ -87,17 +81,14 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
 });
 
 test("journey step files are the test judge's except a focus; browser tests, harnesses and tolerances stay the guard's", () => {
-  // Browser tests and harnesses outside the judged paths (a room's look sweep): the guard still holds them.
   const pw = (c) =>
     judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
-  // A journey step file changed on a pull request the judge runs for is the judge's (judged-paths.mjs leftToJudge).
   const runs = { judgeRuns: true };
   const jf = (c, opts = runs, path = 'apps/customer/tests/real-app/J-x-01.pw.mjs') =>
     judge([{ path, status: 'M', removed: [], added: [], sourceExists: true, ...c }], opts);
   const skipLine = ["  test.skip(!process.env.X, 'no stack');"];
   eq(jf({ added: skipLine }).length, 0, 'journey step file: left to the test judge');
   eq(jf({ removed: ["  await expect(page.getByRole('button')).toBeVisible();"] }).length, 0, 'journey assertion: the judge');
-  // Planted: a focus in a journey step file drops every other test, which the judge can't see.
   eq(jf({ added: ['test.only(`${J} #2 pays`, async ({ page }) => {'] }).length, 1, 'journey test.only: the guard');
   eq(jf({ added: ["test.describe.only('J-x-01', () => {"] }).length, 1, 'journey describe.only: the guard');
   for (const line of [
@@ -112,7 +103,6 @@ test("journey step files are the test judge's except a focus; browser tests, har
   ])
     eq(jf({ added: [line] }).length, 1, `journey focus ${line.trim()}: the guard`);
   eq(jf({ added: ["  test('only the owner sees it', async () => {"] }).length, 0, 'the word only in a title is fine');
-  // Planted: everything the judge does not always rule on stays the guard's.
   eq(jf({ added: skipLine }, {}).length, 1, 'no judge job (a fork, another base): the guard');
   eq(jf({ status: 'D', sourceExists: false }).length, 1, 'a deleted journey file: the guard');
   eq(jf({ added: skipLine }, runs, 'apps/customer/tests/real-app/look-sweep-390.pw.mjs').length, 1, 'a look sweep in real-app: the guard');
@@ -214,7 +204,6 @@ test('assertion deltas are counted', () => {
 });
 
 test("main-bisect's automatic revert is recognised only by every proof", () => {
-  // main-bisect's automatic revert: every proof, and each one missing.
   const C = 'c'.repeat(40);
   const H = 'd'.repeat(40);
   const was = 'diff --git a/t.test.ts b/t.test.ts\n--- a/t.test.ts\n+++ b/t.test.ts\n@@ -1,2 +1,3 @@\n a\n+expect(x).toBe(1);\n b\n';
@@ -265,7 +254,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   const blocking = (changes, opts) => judge(changes, opts).length;
   const del = (path) => [{ path, status: 'D', removed: [], added: [], sourceExists: true }];
   const fewer = (path) => [{ path, status: 'M', removed: ["  it('x', () => { expect(a).toBe(1); });"], added: [], sourceExists: true }];
-  // Planted: a placeholder test deleted, or a case removed, fails as before; its Test-change line names what still guards it.
   eq(blocking(del('apps/customer/src/features/home/screen/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
   eq(blocking(fewer('packages/i18n/src/keys.test.ts')), 1, 'a case removed: fails as before');
   eq(blocking(fewer('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts case removed: fails as today');
@@ -276,7 +264,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   eq(blocking(fewer('services/svc-identity/src/x.test.ts')), 1, 'svc-identity: fails as today');
   eq(blocking(fewer('packages/auth/src/x.test.ts')), 1, 'packages/auth: fails as today');
   eq(blocking(fewer('apps/customer/src/features/public/AuthForm.test.tsx')), 1, 'a sign-in test by name: fails as today');
-  // Planted: the gateway's and the venue paths' tests.
   for (const path of [
     'services/svc-edge/src/api-key-revoked.test.ts',
     'services/svc-edge/src/geo-block.test.ts',
@@ -289,7 +276,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     'apps/admin/src/lib/dual-control.test.ts',
     'apps/customer/src/features/live-authority.test.ts',
     'apps/customer/src/features/trade/kill-banner.test.tsx',
-    // Edge-trust suites and payout maths.
     'services/svc-mining-pool/src/edge-trust.test.ts',
     'services/svc-indexer/src/edge-trust.test.ts',
     'services/svc-quant/src/edge-trust.test.ts',
@@ -302,7 +288,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     'apps/admin/src/lib/desk/approval-hash.test.ts',
     'apps/customer/src/shared/password.test.ts',
     'apps/customer/src/shared/api.test.ts',
-    // Account security, order drafts, permissions in a DOM test.
     'apps/customer/src/features/account/security-lock.test.ts',
     'apps/customer/src/features/account/close-account.test.ts',
     'apps/customer/src/features/trade/trade.test.ts',
@@ -339,7 +324,6 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     1,
     'a journey test deleted: fails as today',
   );
-  // Unchanged: a skip, a weaker matcher.
   eq(
     blocking([{ ...fewer('packages/i18n/src/keys.test.ts')[0], removed: [], added: ["  it.skip('x', () => {})"] }]),
     1,
@@ -365,7 +349,6 @@ test('check 7: the log reader and the match against earlier failures', () => {
 });
 
 test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of this branch, and throws on a refusal', async () => {
-  // earlierFailures reads only earlier heads of this branch from the head repository, and only failed Tests jobs.
   const H = 'h'.repeat(40);
   const api = async (path) => {
     if (path.includes('/workflows/ci.yml/runs'))
@@ -420,7 +403,6 @@ test('check 7: the reader throws on an answer that is not ok, with its status (i
   };
   let s = scripted([200]);
   assert.deepEqual(await restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), { status: 200 });
-  // A 5xx that outlasted githubFetch's own tries, a refusal and a limit: each throws at once with its status.
   for (const status of [504, 403, 429, 404]) {
     s = scripted([status, 200]);
     await assert.rejects(restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), new RegExp(`GitHub ${status} ${status} on /x`));
@@ -428,9 +410,6 @@ test('check 7: the reader throws on an answer that is not ok, with its status (i
   }
 });
 
-// #13260: on 4 Dec 2026 a spent hourly budget on the earlier-heads read failed the guard at once, as a plain 403 (#12948,
-// #13119). The whole guard runs here on a planted repository that deletes a test; only GitHub's answers and the clock's
-// waits are planted.
 test('check 7: a spent API budget is waited for and then judged; still spent says judge down; any other 403 fails at once', () => {
   const dir = mkdtempSync(join(tmpdir(), 'test-diff-guard-'));
   try {
@@ -441,7 +420,6 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     git('init', '-q');
     writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.ts'), 'export const a = 1;\n');
     writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.test.ts'), 'expect(a).toBe(1);\n');
-    // Check 8's list, fresh and naming no catch for the deleted test, so only check 7 judges here.
     mkdirSync(join(repo, 'tooling/ci'), { recursive: true });
     writeFileSync(join(repo, 'tooling/ci/test-catches.json'), JSON.stringify({ generatedAt: new Date().toISOString(), catches: {} }));
     git('add', '.');
@@ -450,7 +428,6 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     git('rm', '-q', 'services/svc-quant/src/edge-trust.test.ts');
     git('commit', '-qm', 'delete the test');
 
-    // GitHub, and the waits githubFetch asks for: no time passes, each is printed.
     const preload = join(dir, 'github.mjs');
     writeFileSync(
       preload,
@@ -492,7 +469,6 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
       return { status: run.status, out: run.stdout + run.stderr };
     };
 
-    // Spent once: waits for the reset, then judges, both ways.
     const passed = guard('nothing failed', 'spent');
     assert.match(passed.out, /waited 33 min/);
     assert.match(passed.out, /earlier heads read: 0 with a failed Tests job/);
@@ -502,7 +478,6 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     assert.match(caught.out, /title=Test-diff guard::deleted or loosened after it failed on an earlier head/);
     assert.equal(caught.status, 1);
 
-    // Still spent after the wait: fails closed, as a judge down.
     const still = guard('nothing failed', 'spent', 'spent');
     assert.match(
       still.out,
@@ -510,7 +485,6 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     );
     assert.equal(still.status, 1);
 
-    // Any other 403: at once, as a red of its own.
     const refused = guard('nothing failed', 'refused');
     assert.doesNotMatch(refused.out, /waited|judge down/);
     assert.match(refused.out, /title=Test-diff guard::could not read this pull request's earlier heads[^\n]*GitHub 403 Forbidden on /);
@@ -529,7 +503,6 @@ test("the Test-diff guard's step allows the wait, and its job's time limit holds
   assert.ok(Number(/\n {4}timeout-minutes: (\d+)/.exec(job)?.[1]) >= wait + 10);
 });
 
-// Check 8, row d76's 90-day rule: the list decides, never the test's text (Nino, 8 Dec 2026).
 test('check 8: a cut test the list shows catching inside 90 days stays; one with no catch, or an aged one, may go', async () => {
   const { stillCatching } = await import('./test-diff-guard.mjs');
   const now = Date.parse('2026-12-08T00:00:00Z');
@@ -563,8 +536,6 @@ test('check 8: no list, a stale list, or a list that drops a live entry main hol
   assert.deepEqual(stillCatching([], null, null, now), []);
 });
 
-// A caught test renamed since its catch stays caught under its name now, and a list regenerated after the rename (which
-// names the file as it is now) does not read as dropping main's entry under the former name (project-state#4594).
 test('check 8: a catch follows its file through renames, and a regenerated list keeps it under its name now', async () => {
   const { stillCatching } = await import('./test-diff-guard.mjs');
   const now = Date.parse('2026-12-09T00:00:00Z');
@@ -622,7 +593,6 @@ test('check 8: a listed file cut down to the cases its catches name, each exactl
   );
   const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
   assert.match(stillCatching(['a.test.ts'], forged, list, now, [], texts)[0].why, /names other cases than main's list/);
-  // The title kept only in a string, or the case moved out of its describe: not kept.
   assert.equal(
     casesKept(['pays > refuses a doubled post'], "const s = 'refuses a doubled post';\ndescribe('pays', () => {});\n", base['a.test.ts']),
     false,

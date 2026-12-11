@@ -73,29 +73,14 @@ import { manifestsAt, moneyCodeDirs } from './journey-verdict.mjs';
 
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[cm]?[jt]sx?)$|\.pw\.mjs$|\/__tests__\/)/;
 const BROWSER_TEST = /\.pw\.mjs$/;
-// A Playwright config sets screenshot tolerances for a whole suite; only its tolerance lines are judged.
 const PW_CONFIG = /(?:^|\/)(?:[\w.-]+\.)?playwright\.config\.[cm]?[jt]s$/;
-// A focus marker runs one test and drops every other test in the run. The test judge reads only the steps a change
-// touches, and a focused step still proves itself, so a focus stays the guard's in every file (review 7550-R1).
-// Any `.only` member at all (`test.describe.serial.only(`, `test.only.each(`, a chained `.only(` on its own line,
-// `test.only` with its `(` on the next line, an alias `const t = test.only;`), a bracketed one (`test['only'](`),
-// `fit(` and `fdescribe(` (reviews 7550-R3 and the CI review on 6a5f1389): every form SKIP caught and more. The
-// journeys config's forbidOnly backs it up.
 const FOCUS = /\.only\b|\[\s*['"`]only['"`]\s*\]|\bf(?:it|describe)\s*\(/;
 const SKIP = /\b(?:(?:it|test|describe|suite)\.(?:skip|todo|only|fixme|skipIf|runIf)\b|x(?:it|describe|test)\s*\(|f(?:it|describe)\s*\()/;
-// The repo's journalled no-database branch: `describe.skip('<suite> (Postgres unavailable)', ...)`. The suite
-// runs in full when the database is up; the skip-honesty gates account for the skip. Exact title shape only.
 const PG_UNAVAILABLE_SKIP = /^\s*describe\.skip\(\s*'[^']+ \(Postgres unavailable\)'\s*,/;
-// The same branch through `packages/db`'s one sanctioned probe, `postgresAvailable`, which throws on CI
-// (`postgresRequired`), so the suite can't skip there: `describe.skipIf(!ready)(…)` / `describe.runIf(ready)(…)` on a
-// name the file assigns from `await postgresAvailable(…)`, or `describe.skip('<suite> (Postgres unavailable — <hint>)', …)`
-// in a file that calls it. Any other condition, title or file stays a finding. (project-state#2512: intafaced #8404,
-// #8387 and #8377 lost five pushes to these shapes, all already gated by the probe.)
 const PROBED = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*await\s+postgresAvailable\s*\(/g;
 const PROBED_SKIP = /^\s*describe\.(?:skipIf\(\s*!\s*([A-Za-z_$][\w$]*)\s*\)|runIf\(\s*([A-Za-z_$][\w$]*)\s*\))\s*\(/;
 const PROBED_TITLE_SKIP = /^\s*describe\.skip\(\s*(['"`])[^'"`]+ \(Postgres unavailable[^)'"`]*\)\1\s*,/;
 
-/** The part of a skip line the probe accounts for removed, so what is left is judged; `file` is the test file at HEAD. */
 export function withoutProbedSkip(line, file) {
   const l = line.replace(PG_UNAVAILABLE_SKIP, '');
   if (l !== line || !/\bpostgresAvailable\s*\(/.test(file ?? '')) return l;
@@ -108,22 +93,17 @@ const ASSERT = /\b(?:expect(?:\.\w+)?|assert(?:\.\w+)?|t\.(?:is|equal|deepEqual|
 const WEAK_MATCHER = /\.(?:toBeDefined|toBeTruthy|toBeFalsy|toBeUndefined|not\.toBeNull|toBeInstanceOf|toBeAttached)\s*\(/;
 const STRONG_MATCHER =
   /\.(?:(?:toBe|toEqual|toStrictEqual|toMatchObject|toHaveBeenCalledWith|toHaveLength|toContain|toMatch|rejects\.toThrow|toThrow|toHaveText|toContainText|toHaveValue|toHaveURL|toHaveAttribute|toHaveCount|toHaveScreenshot)\s*\([^)]|toBeVisible\s*\()/;
-// `threshold` is a common business word, so it counts only in browser tests and their configs.
 const TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio)\s*:\s*([\d.]+)/g;
 const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*([\d.]+)/g;
-/** What an undeclared finding tells the builder: the CI step reads the live description, but only on a run. */
 export const UNDECLARED_HINT =
   'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Rules from main job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
 
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
-/** @param {{path:string, status:string, removed:string[], added:string[], sourceExists:boolean}[]} changes */
-/** `judgeRuns`: the CI review job, which carries the test judge, runs for this pull request (judged-paths.mjs leftToJudge). */
 export function judge(changes, { judgeRuns = false } = {}) {
   const problems = [];
   for (const c of changes) {
-    // The test judge always rules on these, and the seal needs its verdict: neither these findings nor a Test-change line.
     if (leftToJudge(c, { judgeRuns })) {
       for (const l of c.added)
         if (FOCUS.test(l)) problems.push({ path: c.path, why: `focus added (runs this test alone): ${l.trim().slice(0, 100)}` });
@@ -163,11 +143,6 @@ export function judge(changes, { judgeRuns = false } = {}) {
   return problems;
 }
 
-/**
- * Which tolerance went up, or null. Each key's values on the removed and the added lines are sorted and compared in
- * pairs, so raising one screenshot's tolerance shows even when another touched line has a larger one; a value with no
- * counterpart among the removed lines is new and counts as raised from unset.
- */
 function toleranceRaised(path, removed, added) {
   const re = BROWSER_TEST.test(path) || PW_CONFIG.test(path) ? BROWSER_TOLERANCE : TOLERANCE;
   const values = (lines) => {
@@ -187,11 +162,6 @@ function toleranceRaised(path, removed, added) {
   return null;
 }
 
-/**
- * The test files a `Tests (…)` job log says failed: vitest's ` FAIL  <file relative to its package> …` lines, with the
- * packages from turbo's `Failed: <pkg>#test, …` line. Escape codes and the runner's timestamps are stripped first.
- * @returns {{ packages: string[], files: string[] }}
- */
 export function failedInLog(log) {
   const packages = new Set();
   const files = new Set();
@@ -205,21 +175,15 @@ export function failedInLog(log) {
   return { packages: [...packages], files: [...files] };
 }
 
-/** Whether repository path `path` is one of the failed files (package-relative) in one of the failed packages. */
 export function failedEarlier(path, failures) {
   for (const f of failures) {
     if (!(path === f.file || path.endsWith(`/${f.file}`))) continue;
     const root = path.slice(0, path.length - f.file.length);
-    // A log with no `Failed:` line names no package: then the file name alone decides (it can only fail more).
     if (f.packages.length === 0 || f.packages.some((p) => root.endsWith(`/${p}/`) || root === `${p}/`)) return f;
   }
   return null;
 }
 
-/**
- * Check 7: each test file the pull request deletes or loosens that failed on an earlier head. `loosened` are the
- * changed test paths with a deletion or a finding; `failures` come from earlierFailures().
- */
 export function gotGreen(loosened, failures) {
   const out = [];
   for (const path of loosened) {
@@ -237,9 +201,6 @@ export const CATCHES = 'tooling/ci/test-catches.json';
 const WINDOW_MS = 90 * 86_400_000;
 const LIST_AGE_MS = 7 * 86_400_000;
 
-/** Each test call of `src` (`it`/`test`/`describe`, any `.only`/`.each` form) with its describe path, title (null when
- *  not a plain string), whether vitest names it at run time (`.each`), and its whole source text. Null when it does not
- *  parse. */
 export function caseSources(file, src) {
   let program;
   try {
@@ -282,8 +243,6 @@ export function caseSources(file, src) {
   return out;
 }
 
-/** The cases of `cases` (caseSources) vitest's `name` can be: its describe path and title, a fix's bare title, or an
- *  `.each` title that prints it. */
 export function casesNamed(name, cases) {
   const last = name.split(' > ').pop();
   return cases.filter((c) => {
@@ -294,11 +253,6 @@ export function casesNamed(name, cases) {
   });
 }
 
-/**
- * Whether every case of `names` (the list's `cases`) is still in `head` exactly as in `base`: each name finds a case
- * in main's copy, and the head holds that case at the same describe path with the same whole source text, assertions
- * and all. A name found nowhere, a file that does not parse, or any case changed, and the file is judged whole.
- */
 export function casesKept(names, head, base, file = 'x.test.ts') {
   if (typeof head !== 'string' || typeof base !== 'string' || !names?.length) return false;
   const was = caseSources(file, base);
@@ -313,8 +267,6 @@ export function casesKept(names, head, base, file = 'x.test.ts') {
   });
 }
 
-/** Whether vitest's `name` is what the source title `title` of an `.each` case prints: `%s`, `%d`, `$name` and the like
- *  stand for any text. A title with no placeholder matches only itself. */
 export function titleMatches(title, name) {
   if (title === name) return true;
   if (!/%[sdifjoO#]|\$[\w.]+/.test(title)) return false;
@@ -325,16 +277,6 @@ export function titleMatches(title, name) {
   return new RegExp(`^${re}$`, 's').test(name);
 }
 
-/**
- * Check 8 (row d76, the 90-day rule): each path in `cut` (deleted while its code exists, or fewer assertions) that the
- * head's list says caught a bug inside its window, or every one when the list can't be trusted. `head` and `main` are
- * the lists' texts (null when absent); `now` the time judged at.
- */
-/**
- * A money protection: a `*.money.test.*` file, or a test file in the money code (journey-verdict.mjs moneyCodeDirs).
- * One that caught a bug stays whole (Nino's yes on project-state#4615: "Journey tests and money protections that caught
- * bugs stay"), so the case cut never takes its other cases.
- */
 export const isMoneyTest = (path, dirs) => /\.money\.test\./.test(path) || [...dirs].some((d) => path.startsWith(`${d}/`));
 
 export function stillCatching(
@@ -361,8 +303,6 @@ export function stillCatching(
       : null;
   if (why) return cut.map((path) => ({ path, why: `row d76 needs the 90-day list: ${why}` }));
   const since = gen - WINDOW_MS;
-  // The list names a file as it was at its catch: a caught test renamed since is caught under its name now too, and an
-  // entry main holds under a former name is kept when the head lists the file's name now (customer's features/ move).
   const caught = forward(list.catches, renames);
   const later = new Map(renames);
   const nameNow = (f) => {
@@ -377,7 +317,6 @@ export function stillCatching(
     mainList = JSON.parse(main ?? '{}');
     base = mainList.catches ?? {};
   } catch {}
-  // The same list as main's (not regenerated) must name the same cases: `cases` is written by test-catches.mjs only.
   if (mainList.generatedAt === list.generatedAt && JSON.stringify(mainList.cases ?? {}) !== JSON.stringify(list.cases ?? {}))
     return cut.map((path) => ({
       path,
@@ -395,7 +334,6 @@ export function stillCatching(
   return (
     cut
       .filter((path) => caught[path] && Date.parse(String(caught[path]).split(' ')[0]) >= since)
-      // A file cut down, not deleted, that keeps every case its catches name (the list's `cases`): its other cases may go.
       .filter((path) => {
         if (money(path)) return true;
         const t = texts(path);
@@ -412,12 +350,6 @@ export function stillCatching(
   );
 }
 
-/**
- * The failed test files of every earlier head of this pull request: the CI workflow's pull_request runs on its branch
- * from its head repository, other than the current head, newest 20, and in each the failed `Tests (…)` jobs' logs.
- * `api(path)` returns parsed JSON for a REST path; `text(path)` a log's text. Either throws on a refusal, which the
- * caller turns into a failure.
- */
 export async function earlierFailures({ repo, headRepo = repo, branch, headSha }, { api, text }) {
   const runs =
     (await api(`/repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&event=pull_request&per_page=20`))
@@ -435,12 +367,6 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
   return out;
 }
 
-/**
- * A REST reader on GITHUB_TOKEN. Any answer that is not ok throws with its exact status. githubFetch has already asked a
- * server error (5xx) again (github-fetch.mjs SERVER_ERROR_WAITS_MS), so one passing outage on one of dozens of reads
- * does not fail the guard, and has waited for a spent hourly budget's reset where the step allows it
- * (API_BUDGET_WAIT_MIN); one still spent says "judge down" (api-budget.mjs). Any other refusal is never asked again.
- */
 export function restReader(token, { fetchImpl = githubFetch } = {}) {
   const get = async (path) => {
     const res = await fetchImpl(`https://api.github.com${path}`, {
@@ -453,7 +379,6 @@ export function restReader(token, { fetchImpl = githubFetch } = {}) {
   return { api: async (p) => (await get(p)).json(), text: async (p) => (await get(p)).text() };
 }
 
-/** Each changed test file's assertion count change, for the log. */
 export function assertionDeltas(changes) {
   return changes
     .filter((c) => TEST_FILE.test(c.path) && c.status === 'M')
@@ -465,12 +390,6 @@ function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 }
 
-/**
- * Whether the code a deleted test file tests still exists: `x.test.ts` tests `x.ts` (or `x.tsx`), and a suite-named
- * test (`x.money.test.ts`, `x.db.test.ts`, `x.pg.test.ts`, …) tests `x.ts` when no `x.money.ts` exists. (Failure it
- * prevents: deleting `packages/ledger-client/src/recipes/builder-fee.money.test.ts` while `builder-fee.ts` stayed
- * passed the guard clean, because only `builder-fee.money.ts` was looked for.)
- */
 export function sourceFor(path, exists = existsSync) {
   const src = path.replace(/\.(?:test|spec)(\.[cm]?[jt]sx?)$/, '$1');
   if (src === path) return false;
@@ -496,7 +415,6 @@ function collect(base) {
         else if (l.startsWith('-')) removed.push(l.slice(1));
       }
     }
-    // The file at HEAD, so a Postgres skip can be read against the probe it is gated by (withoutProbedSkip).
     const text = status === 'D' ? '' : git(['show', `HEAD:${path}`]);
     return { path, status: status[0], removed, added, text, sourceExists: status === 'D' ? sourceFor(path) : true };
   });
@@ -510,7 +428,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     console.log(
       `  assertions ${d.path}: ${d.removed} removed, ${d.added} added (net ${d.added - d.removed >= 0 ? '+' : ''}${d.added - d.removed})`,
     );
-  // ci-review.yml's judge job runs for a same-repository pull request into main (its `judge` job condition).
   const judgeRuns = judgeRunsFor({
     baseRef: process.env.GITHUB_BASE_REF,
     headRepo: process.env.PR_HEAD_REPO,
@@ -524,7 +441,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     );
   const found = reverted ? [] : judge(changes, { judgeRuns });
   const problems = found;
-  // Check 7: a test deleted or loosened after it failed on an earlier head of this pull request. No line clears it.
   const loosened = reverted
     ? []
     : [...new Set([...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path)).map((c) => c.path), ...found.map((p) => p.path)])];
@@ -553,7 +469,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       ];
     }
   }
-  // Check 8: the 90-day list decides each test the d76 route cuts. No line clears it.
   const cut = found.filter((p) => /^test file deleted while|fewer assertion/.test(p.why)).map((p) => p.path);
   const show = (ref) => {
     try {
@@ -566,7 +481,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       return null;
     }
   };
-  // Renames since the window opened (full history: ci.yml's checkout has fetch-depth 0), read as names, never quoted.
   const renames = cut.length
     ? renamesOf(
         git([
@@ -597,7 +511,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         return null;
       }
     };
-    // Main's copy of a file renamed since is read at the name main has it under.
     const earlier = new Map(renames.map(([from, to]) => [to, from]));
     let before = read(base);
     for (let p = earlier.get(path), i = 0; before === null && p && i < renames.length; p = earlier.get(p), i++) before = read(base, p);
@@ -618,7 +531,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (cut.length) console.log(`90-day list: ${cut.length} test file(s) cut by the d76 route, ${caught.length} of them still catching`);
   green = [...green, ...caught];
   const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-  // One annotation per finding (GitHub keeps 10 per step), so `tooling/ci/why-red.mjs` names them without the job log.
+  // External: One annotation per finding (GitHub keeps 10 per step), so `tooling/ci/why-red.mjs` names them without the job log.
   const annotate = (list) => {
     if (!process.env.GITHUB_ACTIONS) return;
     for (const p of list.slice(0, 10))
@@ -627,7 +540,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       );
   };
   const declared = DECLARED.test(body);
-  // GitHub keeps 10 annotations per step: the test findings the Test-change line does not cover come first.
+  // External: GitHub keeps 10 annotations per step: the test findings the Test-change line does not cover come first.
   annotate([...green, ...(declared ? [] : problems)]);
   let failed = false;
   if (green.length > 0) {

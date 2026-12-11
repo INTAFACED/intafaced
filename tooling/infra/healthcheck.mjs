@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Container healthcheck.
+ * External: Container healthcheck.
  *
  * A file rather than an inline `CMD-SHELL` string because the inline version
  * has to be escaped through YAML, then through sh, then through `node -e`, and
@@ -32,8 +32,6 @@ const port = process.env.HEALTHCHECK_PORT ?? process.env.HTTP_PORT ?? process.en
 const path = process.env.HEALTHCHECK_PATH ?? '/health';
 const url = `http://127.0.0.1:${port}${path}`;
 
-// Shorter than the compose `timeout:` so the failure is ours and legible,
-// rather than docker killing the probe with no output.
 const controller = new AbortController();
 const timer = setTimeout(() => controller.abort(), 3_000);
 

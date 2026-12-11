@@ -1,11 +1,7 @@
-// A call that names its service or call by something other than a string: one site per value it can take, when the code
-// itself lists those values (a `? :`, a union type, an `as const` list, a const), and the call is written once every value
-// has its record (`fanIn`). An open one (a value from a request body, a wider string) stays, named with why.
 import { bindingOf, literal, load, resolveRelative, text, walk } from './ast.mjs';
 
 const REASON = 'service or call named by a template';
 
-/** Where each shape names its service, its call and its input. */
 const ARG_AT = {
   query: { module: 0, path: 1, input: 2 },
   mutate: { module: 0, path: 1, input: 2 },
@@ -23,10 +19,6 @@ const unwrap = (n) => {
 };
 const where = (p, n) => `\`${text(p, n).slice(0, 40)}\``;
 
-/**
- * The sites one call is, given its service or its call is not a string: one per value with no problem of its own, or
- * the call itself named with why it stays.
- */
 export function fanOut(p, site) {
   const at = ARG_AT[site.shape];
   if (!at) return [{ ...site, problem: REASON }];
@@ -37,8 +29,6 @@ export function fanOut(p, site) {
   if (set.open) return [{ ...site, problem: `${REASON}: ${set.open}` }];
   const values = [...new Map(set.values.map((v) => [v.value, v])).values()];
   if (values.length === 1) return [{ ...site, [key]: values[0].value }];
-  // Each value's input is typed by its own record: only an input written out here (or none) can be, or a `? :` on the
-  // very test that picks the value, whose branch each value sends (`rotate ? { keyId, ...ids } : ids`).
   const input = a[at.input];
   const branches = inputBranches(p, input, values);
   const typed = branches || !input || input.type === 'ObjectExpression' || (input.type === 'Identifier' && input.name === 'undefined');
@@ -51,17 +41,12 @@ export function fanOut(p, site) {
   }));
 }
 
-/** Each value's own input when the input is a `? :` on the same test that picks the call's two values, else undefined. */
 function inputBranches(p, input, values) {
   const n = unwrap(input);
   if (n?.type !== 'ConditionalExpression' || values.length !== 2 || values[0].test === undefined) return undefined;
   return text(p, n.test) === values[0].test ? [n.consequent, n.alternate] : undefined;
 }
 
-/**
- * The strings an expression can take: `{ by, values: [{ value, test }] }`, where `test` is the condition that picks a value
- * (the last value needs none), or `{ open }` naming why the set is not closed.
- */
 export function valuesOf(p, node, depth = 0) {
   node = unwrap(node);
   if (!node) return { open: 'it names no service or call' };
@@ -71,7 +56,6 @@ export function valuesOf(p, node, depth = 0) {
   if (node.type === 'ConditionalExpression') {
     const c = valuesOf(p, node.consequent, depth + 1);
     const alt = valuesOf(p, node.alternate, depth + 1);
-    // A chain (`a ? 'x' : b ? 'y' : 'z'`) is one string per test, in order: its else may be a chain of its own.
     const chain = alt.by === '`? :`' && alt.values?.every((v, i) => (v.test === undefined) === (i === alt.values.length - 1));
     if (c.values?.length !== 1 || (alt.values?.length !== 1 && !chain)) return { open: `a \`? :\` whose branches are not each one string` };
     return { by: '`? :`', values: [{ value: c.values[0].value, test: text(p, node.test) }, ...alt.values] };
@@ -87,7 +71,6 @@ export function valuesOf(p, node, depth = 0) {
   return { open: `${where(p, node)} is not a name, a \`? :\` or a string` };
 }
 
-/** The values `name` can hold where node `at` reads it, each picked by `local === value`. */
 function nameValues(p, at, name, local, depth) {
   const b = bindingOf(p, at, name);
   const byName = (values, by) =>
@@ -126,7 +109,6 @@ function nameValues(p, at, name, local, depth) {
   return { open: `\`${name}\` is not declared where the codemod can read it` };
 }
 
-/** A top-level name in a file, as a node `bindingOf` can be asked from. */
 function declaredAt(q, name) {
   const top = q.program.body[0];
   if (!top) return undefined;
@@ -140,7 +122,6 @@ function importedFile(p, b) {
   return file ? load(file) : undefined;
 }
 
-/** The literal strings a type allows: `'a' | 'b'`, an alias of one, `(typeof LIST)[number]` or `keyof typeof TABLE`. */
 function typeValues(p, t, depth) {
   if (depth > 8) return { open: 'is followed too far' };
   if (!t) return { open: 'is not written' };
@@ -181,7 +162,6 @@ function typeValues(p, t, depth) {
   return { open: 'is not a closed set of strings' };
 }
 
-/** A type alias by name where `at` reads it, here or through a relative import: `{ q, alias }` or `{ open }`. */
 function typeDecl(p, at, name, depth) {
   const b = bindingOf(p, at, name);
   if (b.kind === 'type' && b.declaration.type === 'TSTypeAliasDeclaration' && !b.declaration.typeParameters)
@@ -194,7 +174,6 @@ function typeDecl(p, at, name, depth) {
   return { open: `names \`${name}\`, which is not a type alias the codemod can read` };
 }
 
-/** The `as const` value `name` is declared with where `at` reads it (here or through a relative import), or undefined. */
 function constInit(p, at, name, depth) {
   const b = bindingOf(p, at, name);
   if (b.kind === 'import' && depth < 8) {
@@ -209,7 +188,6 @@ function constInit(p, at, name, depth) {
   return asConst ? unwrap(init) : undefined;
 }
 
-/** The innermost enclosing function that takes `name` as a plain parameter: `{ fn, id }`. */
 function paramOf(p, at, name) {
   for (let n = p.parents.get(at); n; n = p.parents.get(n)) {
     if (!/Function/.test(n.type)) continue;
@@ -230,7 +208,6 @@ function reassigned(fn, name) {
   return found;
 }
 
-/** One value of a fanned call, rewritten later with the others (`fanIn`). */
 export function fanBranch(changes, s, name, spec, takesNone) {
   const f = changes.of(s.file);
   f.fans ??= new Map();
@@ -238,10 +215,6 @@ export function fanBranch(changes, s, name, spec, takesNone) {
   f.fans.get(s.fan.key).branches[s.fan.at] = { s, name, spec, takesNone };
 }
 
-/**
- * Each fanned call with every value moved: `(t1 ? call(A, ...) : t2 ? call(B, ...) : call(C, ...))`, each value typed by
- * its own record. With one value left, none moves: all are named.
- */
 export function fanIn(changes, planned, done, callText) {
   for (const [file, f] of changes.files) {
     for (const { s, size, branches } of f.fans?.values() ?? []) {
@@ -252,7 +225,6 @@ export function fanIn(changes, planned, done, callText) {
         for (const x of back) planned.hand.push({ site: x, why: 'another value of its call stays, and one call sends them all' });
         continue;
       }
-      // A write spec's `procedure:` names its record (`record: t ? A : B`); a call sends each value by its own record.
       const spec = s.shape === 'write-spec';
       const call = (b) => (spec ? b.name : callText(changes, b.s, b.name, b.takesNone));
       const body = got.slice(0, -1).reduceRight((rest, b) => `${b.s.fan.test} ? ${call(b)} : ${rest}`, call(got.at(-1)));
