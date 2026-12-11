@@ -345,8 +345,107 @@ test("node:test, through the reporter: a failed assert.equal whose actual holds 
       name: 'AssertionError',
       code: 'ERR_ASSERTION',
       message: 'Expected values to be strictly equal:',
+      cause: null,
     });
     assert.equal(judgeNode(file, lines).state, 'caught');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Catches: a node:test fast-check property judged other-error though its assertion failed (every root-tooling class,
+// project-state#4693), or counted though it failed by a TypeError, an import error or a false return; no type sees the
+// reporter's JSON.
+test('node:test: a fast-check property counts only when what failed in it was an assertion', () => {
+  const f = '/r/tooling/ci/p.test.mjs';
+  const failed = (cause) => ({
+    passed: false,
+    name: 'p',
+    file: f,
+    skipped: false,
+    error: { name: 'Error', code: null, message: 'Property failed after 3 tests', cause },
+  });
+  assert.deepEqual(judgeNode(f, [failed({ name: 'AssertionError', code: 'ERR_ASSERTION', message: 'x' })]), {
+    state: 'caught',
+    test: 'p',
+    why: 'p: Error: Property failed after 3 tests',
+  });
+  assert.equal(judgeNode(f, [failed({ name: 'TypeError', code: null, message: 'no' })]).state, 'other-error');
+  assert.equal(judgeNode(f, [failed({ name: 'Error', code: 'ERR_MODULE_NOT_FOUND', message: 'gone' })]).state, 'other-error');
+  assert.equal(judgeNode(f, [failed(null)]).state, 'other-error');
+  assert.equal(judgeNode(f, [failed(undefined)]).state, 'other-error');
+  const other = failed({ name: 'AssertionError', code: 'ERR_ASSERTION', message: 'x' });
+  other.error.message = 'Something else';
+  assert.equal(judgeNode(f, [other]).state, 'other-error');
+});
+
+// Catches: the reporter dropping fast-check's cause or its "Got" line, in either of fast-check's two report forms, and the
+// notice losing the words project-state's tooling/board/property.mjs counts; only a real node --test run shows them.
+test('node:test, through the reporter: a fast-check property failing by its assertion is its own check; by a TypeError or an import error it is not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bug-test-property-'));
+  try {
+    const fc = JSON.stringify(import.meta.resolve('fast-check'));
+    const header = ["import test from 'node:test';", "import assert from 'node:assert/strict';", `import fc from ${fc};`];
+    const file = join(dir, 'p.test.mjs');
+    writeFileSync(
+      file,
+      [
+        ...header,
+        "test('assertion', () => fc.assert(fc.property(fc.integer(), (n) => assert.equal(n, n + 1))));",
+        "test('reported', () => fc.assert(fc.property(fc.integer(), (n) => assert.equal(n, n + 1)), { includeErrorInReport: true }));",
+        "test('typeerror', () => fc.assert(fc.property(fc.integer(), (n) => null[n])));",
+        "test('typeerror reported', () => fc.assert(fc.property(fc.integer(), (n) => null[n]), { includeErrorInReport: true }));",
+        "test('false', () => fc.assert(fc.property(fc.integer(), () => false)));",
+        "test('import', () => fc.assert(fc.asyncProperty(fc.integer(), async () => { await import('./missing.mjs'); })));",
+        '',
+      ].join('\n'),
+    );
+    const broken = join(dir, 'b.test.mjs');
+    writeFileSync(
+      broken,
+      [
+        ...header,
+        "import { gone } from './missing.mjs';",
+        "test('b', () => fc.assert(fc.property(fc.integer(), () => assert.ok(gone))));",
+        '',
+      ].join('\n'),
+    );
+    const reporter = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.meta.url));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const lines = (f) => {
+      const out = join(dir, `${f.split('/').at(-1)}.jsonl`);
+      spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, `--test-reporter-destination=${out}`, f], {
+        encoding: 'utf8',
+        env,
+      });
+      return readFileSync(out, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l));
+    };
+    const all = lines(file);
+    const judged = (name) =>
+      judgeNode(
+        file,
+        all.filter((l) => l.name === name),
+      );
+    assert.deepEqual(judged('assertion'), { state: 'caught', test: 'assertion', why: 'assertion: Error: Property failed after 1 tests' });
+    assert.equal(judged('reported').state, 'caught');
+    assert.equal(judged('typeerror').state, 'other-error');
+    assert.equal(judged('typeerror reported').state, 'other-error');
+    assert.equal(judged('false').state, 'other-error');
+    assert.equal(judged('import').state, 'other-error');
+    assert.equal(judgeNode(broken, lines(broken)).state, 'not-loaded');
+    const notice = script
+      .foundVerdict({
+        issue: 9,
+        sha: 'abc',
+        before: [{ file: 'p.test.mjs', ...judged('assertion') }],
+        after: [{ file: 'p.test.mjs', state: 'passes', passed: ['assertion'], statuses: [0] }],
+      })
+      .lines.find((l) => l.level === 'notice');
+    assert.match(notice.text, /by its own check \(.*: Error: Property failed after \d+ tests?\)\.$/, 'the words property.mjs counts');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
