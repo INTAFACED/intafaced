@@ -53,6 +53,7 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
   for (const key of keys) {
     if (!(await key.isVisible())) continue;
     const name = (await key.getAttribute('aria-label')) ?? (await key.innerText()).trim();
+    const layersBefore = await page.locator('[role="dialog"]:visible, [role="menu"]:visible, [role="listbox"]:visible').count();
     await key.focus();
     await page.keyboard.press('Enter');
     await settle(page);
@@ -68,12 +69,18 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
       await settle(page);
       continue;
     }
+    // A popover drawn by a part still loading shows an empty layer first: give its dialog or menu a moment to appear.
+    await expect
+      .poll(() => page.locator('[role="dialog"]:visible, [role="menu"]:visible, [role="listbox"]:visible').count(), { timeout: 2000 })
+      .toBeGreaterThan(layersBefore)
+      .catch(() => undefined);
     let last = -1;
     await expect
       .poll(
         async () => {
           const now = await page.locator('[role="tablist"]:visible, [role="dialog"]:visible, [role="menu"]:visible').count();
-          const still = now === last;
+          const busy = await page.locator(':is([role="dialog"], [role="menu"], [popover]) [aria-busy="true"]:visible').count();
+          const still = now === last && busy === 0;
           last = now;
           return still;
         },
