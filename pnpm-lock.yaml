@@ -50,6 +50,9 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
       knip:
         specifier: 6.51.1
         version: 6.51.1
