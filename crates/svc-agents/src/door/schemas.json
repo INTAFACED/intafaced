@@ -3437,11 +3437,27 @@
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 2048 }
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["question", 10],
+        ["owner", 943],
+        ["requestId", 13]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
     }
   ],
   "inputs": {
     "agent.get": 0,
     "analytics.summary": 2,
+    "coach.journal": 942,
     "coach.runSession": 9,
     "coach.session": 14,
     "copyIntel.buildStats": 23,
