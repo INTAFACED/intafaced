@@ -480,7 +480,7 @@ function PositionsTable({
       cell: (row) => pct(openResultRatio(row)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised-pct', ...signOf(row.unrealisedPnl) }),
     },
-    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => shown(row.margin), cellMarks: () => ({ 'data-cell': 'margin' }) },
+    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => money(row.margin), cellMarks: () => ({ 'data-cell': 'margin' }) },
     {
       key: 'leverage',
       label: t('Leverage'),

@@ -40,6 +40,13 @@ describe('/trade/perps, the positions table', () => {
     expect(heads.join(' ')).not.toMatch(/today|1D/i);
   });
 
+  it('#15063 groups the Margin cell like Mkt val, not the venue’s raw figure', () => {
+    mockState.positions = mockState.positions.map((p) => (p.symbol === 'BTC-PERP' ? { ...p, margin: '1738.92' } : p));
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    expect(positions.querySelector('tr[data-symbol="BTC-PERP"] td[data-cell="margin"]')!.textContent).toBe('1,738.92');
+  });
+
   it('shows each price at its market’s own digits, the venue’s exact figure on hover', () => {
     mockState.positions = mockState.positions.map((p) =>
       p.symbol === 'BTC-PERP'
