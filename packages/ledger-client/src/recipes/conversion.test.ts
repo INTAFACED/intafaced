@@ -47,8 +47,6 @@ describe('fx conversion recipe', () => {
     expect(formatAmount((await ledger.balance(houseFees('pay', 'USDT'))).amount)).toBe('3');
     expect(ledger.reconcile()).toEqual({ ok: true });
 
-    // A below-minimum fill settles directly from its hold onto house inventory in one post:
-    // the merchant's spendable USDT and house fees are never touched.
     const revLedger = new MemoryLedger();
     await revLedger.post(
       recipes.paymentCapture({

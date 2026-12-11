@@ -5,7 +5,6 @@ import { Field } from './field.js';
 
 const noop = () => {};
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-// React writes some attributes in camelCase (inputMode, readOnly); HTML reads them case-insensitively.
 const has = (el: string, attrText: string) => new RegExp(`\\s${attrText}`, 'i').test(el);
 const tag = (markup: string, name: string) => markup.match(new RegExp(`<${name}\\b[^>]*>`))?.[0] ?? '';
 
