@@ -5,6 +5,7 @@ import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedu
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { venueAgentsSchema, venueDeparturesSchema } from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
+import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
 import type { TypedDataDocument } from '../protocol';
 import {
   type MaybeKnown,
@@ -632,6 +633,11 @@ export function venueApi(api: ApiClient) {
     /** The owner's settlements in a deployer's halt or a split since `since` (J-derivatives-27 #9 #10). */
     settlements: (owner: string, since: string, signal?: AbortSignal) =>
       read('/settlements', asOf(z.array(venueSettlementSchema)), { owner, since }, signal),
+    /**
+     * The funding rates the venue published on the listed perpetual on `base` since `since`, each with its premium and its
+     * rate a year (J-derivatives-08 #6): public market data, no account.
+     */
+    fundingHistory: (base: string, since: string, signal?: AbortSignal) => read('/funding-history', fundingSchema, { base, since }, signal),
     /** The funding the venue charged or paid on the owner's positions since `since` (J-derivatives-08 #3 #4 #5). */
     fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),

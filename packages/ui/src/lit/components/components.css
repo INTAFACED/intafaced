@@ -3257,8 +3257,14 @@ button.lt-book-last-price {
     column-gap: 0.75rem;
     padding-block: 0.75rem;
   }
-  .lt-table[data-phone='line'] tr[data-row] :is(td, th)::before {
+  .lt-table[data-phone='line'] tr[data-row] :is(td, th)[data-phone]::before {
     content: none;
+  }
+  /* A figure with no place on the line (a perpetual's funding, its open interest) reads under it across the row with its
+     column's name beside it: the headers are hidden here, so a bare figure would say nothing of what it is. */
+  .lt-table[data-phone='line'] tr[data-row] td:not([data-phone]) {
+    grid-column: 1 / -1;
+    justify-content: space-between;
   }
   .lt-table[data-phone='line'] tr[data-row] :is(td, th) {
     min-block-size: 0;

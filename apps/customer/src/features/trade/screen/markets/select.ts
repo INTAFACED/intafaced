@@ -80,9 +80,20 @@ export function leverageText(perp: PerpFacts | undefined): string | null {
   return `${fmtAmount(value, { places: 0 })}x`;
 }
 
-/** "+0.0012%": funding is a small rate, so four places; "—" when unknown or not a perpetual. */
+/**
+ * The places a funding rate takes as a percent: at least four (funding is a small rate), and every digit the venue
+ * published, so "0.0000125" reads "+0.00125%" here as it does on the futures desk, never rounded to "+0.0013%"
+ * (intafaced issue 14857).
+ */
+export function fundingPlaces(rate: Decimal | null | undefined): number {
+  const fraction = typeof rate === 'string' ? (rate.split('.')[1] ?? '').replace(/0+$/, '') : '';
+  return Math.max(4, fraction.length - 2);
+}
+
+/** "+0.0012%", "+0.00125%": the venue's funding rate digit for digit; "—" when unknown or not a perpetual. */
 export function fundingText(perp: PerpFacts | undefined): string {
-  return fmtPct(perp?.funding1h ?? null, { places: 4 });
+  const rate = perp?.funding1h ?? null;
+  return fmtPct(rate, { places: fundingPlaces(rate) });
 }
 
 /** Open interest in the quote currency, compact ("$2.9B"); "—" when unknown or not a perpetual. */

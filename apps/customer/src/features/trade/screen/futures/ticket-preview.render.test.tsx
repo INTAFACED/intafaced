@@ -461,3 +461,50 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
     expect(ticket().querySelector('[data-testid="venue-ticket-leverage"]')).toBeNull();
   });
 });
+
+// Issue 14857: a trader shorting ETH-PERP to earn funding found no funding rate and no next payment on the ticket's cost
+// lines. The ticket now carries the venue's rate digit for digit, its interval, a countdown to the next payment, and what
+// the position being opened does with it at that rate.
+describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () => {
+  const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+  const summary = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-summary"]');
+  const fundingLine = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-funding"]');
+  const at = new Date(Date.now() + 30 * 60_000 + 30_000).toISOString();
+  const order = () => {
+    for (const [id, value] of [
+      ['perps-ticket-size', '0.01'],
+      ['perps-ticket-price', '62600'],
+    ]) {
+      const field = ticket().querySelector<HTMLInputElement>(`input[data-testid="${id}"], [data-testid="${id}"] input`)!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+  };
+
+  // Catches: the cost lines losing their funding line or naming the wrong payer for the side picked (a sign flip in who
+  // pays); types allow any row list, and no other test reads the ticket's cost lines for funding.
+  it('shows the rate, the next payment and that a short receives it at a positive rate', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.markets = [{ ...BTC, funding: { known: true, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: at } } }];
+    render();
+    const short = [
+      ...ticket().querySelectorAll<HTMLElement>('[data-lit-part="sides"] button, [data-lit-part="sides"] [role="radio"]'),
+    ].find((b) => b.textContent === 'Short')!;
+    act(() => short.click());
+    order();
+    expect(fundingLine()?.textContent).toBe('0.00125% every 1h, in 30m');
+    expect(fundingLine()!.closest('dd')?.textContent).toContain('A short receives this rate');
+  });
+
+  // Catches: an unpublished rate drawn as 0% or dropped silently from the cost lines; the market's funding is a
+  // maybe-known value and nothing else checks the ticket's unknown branch.
+  it('says the rate is not published where the venue publishes none, never a zero', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    order();
+    expect(fundingLine()).toBeNull();
+    expect(summary()?.textContent).toContain('Fundingnot published by this venue');
+  });
+});
