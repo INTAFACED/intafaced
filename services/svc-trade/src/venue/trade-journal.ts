@@ -95,10 +95,12 @@ const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
 /**
  * `fills` oldest first, in the order the venue executed them. Fills in one millisecond on one market (one order's
  * pieces) carry no order of their own: the venue's trade ids are not in execution order. Where each names the position
- * before it, they are chained by it: each starts where the one before left the position. Where they can't be chained (a
- * position missing, or two the same), they stay in the order given.
+ * before it, they are chained by it: each starts where the one before left the position. Where a piece is missing from
+ * the middle (#14927), each unbroken run stays chained: the run starting where the market stood goes first, and the run
+ * ending where the market's next fills start goes last, so the gap drops only the trade it falls in. Where they can't be
+ * chained (a position missing, or two the same), they stay in the order given.
  */
-function executionOrder(fills: readonly UserVenueFill[]): UserVenueFill[] {
+function executionOrder(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): UserVenueFill[] {
   const tied = new Map<string, UserVenueFill[]>();
   for (const f of [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime())) {
     const key = `${f.filledAt.getTime()}|${f.symbol}`;
@@ -106,28 +108,59 @@ function executionOrder(fills: readonly UserVenueFill[]): UserVenueFill[] {
     if (group) group.push(f);
     else tied.set(key, [f]);
   }
-  return [...tied.values()].flatMap(chained);
+  const groups = [...tied.values()];
+  // Each group's next group on the same market: where its fills start is where this group must end.
+  const nextOf = new Map<readonly UserVenueFill[], readonly UserVenueFill[]>();
+  const lastOn = new Map<string, readonly UserVenueFill[]>();
+  for (const group of groups) {
+    const symbol = group[0]!.symbol;
+    const before = lastOn.get(symbol);
+    if (before) nextOf.set(before, group);
+    lastOn.set(symbol, group);
+  }
+  // Each market's position as the fills so far left it, as roundTrips follows it.
+  const held = new Map<string, Amount>();
+  return groups.flatMap((group) => {
+    const symbol = group[0]!.symbol;
+    const from = held.get(symbol) ?? startPosition.get(symbol) ?? ZERO;
+    const into = (nextOf.get(group) ?? []).flatMap((f) => (f.positionBefore === undefined ? [] : [f.positionBefore]));
+    const ordered = chained(group, from, into);
+    let position = from;
+    for (const f of ordered) position = add(f.positionBefore ?? position, signed(f.side, f.amount));
+    held.set(symbol, position);
+    return ordered;
+  });
 }
 
-/** One market's fills of one millisecond, each starting where the one before left the position; else as given. */
-function chained(group: readonly UserVenueFill[]): readonly UserVenueFill[] {
+/**
+ * One market's fills of one millisecond, each starting where the one before left the position; else as given. `from`
+ * is where the market stood before them; `into`, where its next fills start.
+ */
+function chained(group: readonly UserVenueFill[], from: Amount, into: readonly Amount[]): readonly UserVenueFill[] {
   const links = group.flatMap((fill) =>
     fill.positionBefore === undefined
       ? []
       : [{ fill, before: fill.positionBefore, after: add(fill.positionBefore, signed(fill.side, fill.amount)) }],
   );
   if (group.length < 2 || links.length !== group.length || new Set(links.map((l) => l.before)).size !== links.length) return group;
-  // The first is the one no other fill in the group leads into.
-  let at = links.find((l) => !links.some((o) => o !== l && compare(o.after, l.before) === 0));
-  const out: UserVenueFill[] = [];
+  // Each run starts at a fill no other fill in the group leads into, and follows the position from there.
+  const runs: (typeof links)[] = [];
   const left = new Set(links);
-  while (at) {
-    out.push(at.fill);
-    left.delete(at);
-    const from = at.after;
-    at = [...left].find((l) => compare(l.before, from) === 0);
+  for (const head of links.filter((l) => !links.some((o) => o !== l && compare(o.after, l.before) === 0))) {
+    const run: typeof links = [];
+    for (let at: (typeof links)[number] | undefined = head; at && left.has(at);) {
+      run.push(at);
+      left.delete(at);
+      const reached: Amount = at.after;
+      at = [...left].find((l) => compare(l.before, reached) === 0);
+    }
+    runs.push(run);
   }
-  return left.size === 0 ? out : group;
+  if (left.size !== 0) return group;
+  const first = runs.find((r) => compare(r[0]!.before, from) === 0);
+  const last = runs.find((r) => r !== first && into.some((p) => compare(p, r[r.length - 1]!.after) === 0));
+  const middle = runs.filter((r) => r !== first && r !== last);
+  return [first, ...middle, last].flatMap((r) => (r ?? []).map((l) => l.fill));
 }
 
 /**
@@ -142,7 +175,7 @@ function chained(group: readonly UserVenueFill[]): readonly UserVenueFill[] {
  * rather than paired across the gap; it is recorded again from the next time the market is flat .
  */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
-  const ordered = executionOrder(fills);
+  const ordered = executionOrder(fills, startPosition);
   const state = new Map<string, { position: Amount; largest: Amount; parts: TripPart[] | null }>();
   const done: RoundTrip[] = [];
   for (const f of ordered) {
