@@ -1,31 +1,4 @@
 #!/usr/bin/env node
-/**
- * LOCAL TEST merchant pricing — puts one TEST business on a TEST risk tier through svc-pay's own two-founder doors. Every
- * business a journey opens goes on its `open` tier at once (merchant.mjs openBusiness), since the stack runs with
- * PAY_MERCHANT_CONTROLS=required and an untiered business can take no payment. J-merchant-07 then moves its business to the
- * USDT-only kinds: it reads Pricing and Fees on each (#3) and needs today's payout limit exceeded (#6, which puts the
- * business back on its priced tier after). The payout steps after #3 (#6, #7, #8) rely on the priced tier's caps and
- * thresholds, so a change to `journeyTier`'s shared caps changes them too. Local only.
- *
- *   node tooling/scripts/local-test-merchant-pricing.mjs <merchantId> --tier open|priced|blank|capped [--payout-not-charged]
- *
- *   --tier open           the tier every business a journey opens starts on (merchant.mjs openBusiness): TEST caps and a TEST
- *                         fee for every asset a journey takes a payment in (JOURNEY_OPEN_ASSETS)
- *   --tier priced         the business's own tier, with a TEST tier-layer USDT fee (JOURNEY_PRICING_RULE)
- *   --tier blank          a second tier of its own with no fee at all, so the calculator has nothing to price
- *   --tier capped         a third tier of its own with no fee and a TEST daily payout cap of 1 USDT
- *                         (JOURNEY_CAPPED_DAILY_PAYOUT), so a settlement's payout is more than is left today (J-merchant-07 #6)
- *   --payout-not-charged  the tier publishes its payout fee as not charged; without it the tier publishes none
- *
- * Each change is one founder submitting and a DIFFERENT founder confirming with the hash of the change they were shown
- * (founderAdmin.control.configure.* for the tier and its fee, founderAdmin.changes.* for the move). The two are the
- * stack's enrolled LOCAL TEST founders (svc-pay's founder doors accept only identity's founder pair), or the two TEST
- * operators on a stack without them, the same pair local-test-gates' approverSessions signs in. Nothing is written to a table. Each tier belongs to one business (its id
- * carries the business's id) and stays off the shared ladder (merchantVisible false), so no other account sees it. A
- * run reads the founder views first and only changes what differs, so a second run is a set of noops. Prints JSON.
- *
- * Every figure here is a TEST VALUE for the local stack, not a proposal for a real price or limit.
- */
 import { assertActiveLocalStack } from './local-test-state.mjs';
 import { MERCHANT_TIER_PRICING_RULE, describeMoneyRefusal, founderChange, populateUuid, trpcData } from './local-test-world.mjs';
 
@@ -34,7 +7,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const TIER_KINDS = ['open', 'priced', 'blank', 'capped'];
 
-/** The arguments, or null. Everything is refused before the stack is touched. */
 export function pricingArgs(argv) {
   const [merchantId, ...rest] = argv;
   if (!UUID.test(String(merchantId ?? ''))) return null;
@@ -48,48 +20,27 @@ export function pricingArgs(argv) {
   return tier ? { merchantId: merchantId.toLowerCase(), tier, payoutNotCharged } : null;
 }
 
-/**
- * TEST VALUE tier-layer fee: 2.50% up to 10,000 USDT of monthly volume, then 1.50% + 0.30, at least 0.50; the platform keeps
- * fractions. One copy, shared with populate's LOCAL TEST tier (local-test-world.mjs MERCHANT_TIER_PRICING_RULE).
- */
 export const JOURNEY_PRICING_RULE = MERCHANT_TIER_PRICING_RULE;
 
-/** TEST VALUE daily payout cap of the capped tier: below any TEST settlement's net, so its payout is over today's limit. */
 export const JOURNEY_CAPPED_DAILY_PAYOUT = '1';
 
-/**
- * The assets journeys take payments in: USDT (most), USDC (J-merchant-04's links), USD (J-developer-02's sandbox card
- * payment) and EUR (J-merchant-04's TEST bank transfer). The `open` tier caps and prices each; J-merchant-07's tiers name
- * USDT alone, so its calculator still opens on USDT.
- */
 export const JOURNEY_OPEN_ASSETS = ['USDT', 'USDC', 'USD', 'EUR'];
 
-/**
- * TEST VALUE intake caps for one asset: svc-pay refuses a payment with PAY_MERCHANT_CONTROLS=required unless the tier caps
- * one payment, a day and a month in its asset (pay.caps_unconfigured). Far above any journey's TEST payment (at most 100),
- * so no journey meets them by chance.
- */
 export const journeyIntakeCaps = (assetCode) => [
   { kind: 'per_payment', assetCode, limit: '1000' },
   { kind: 'daily_intake', assetCode, limit: '10000' },
   { kind: 'monthly_intake', assetCode, limit: '100000' },
 ];
 
-/** The tier-layer fee rules a kind holds: JOURNEY_PRICING_RULE's terms per asset on `open`, USDT on `priced`, none else. */
 export function journeyPricingRules(kind) {
   if (kind === 'open') return JOURNEY_OPEN_ASSETS.map((assetCode) => ({ ...JOURNEY_PRICING_RULE, assetCode }));
   return kind === 'priced' ? [JOURNEY_PRICING_RULE] : [];
 }
 
-/**
- * The TEST tier for one business. Its caps and thresholds are the LOCAL TEST tier's (local-test-world.mjs), so the payout
- * steps after it behave as on that tier. A tier id is a slug of at most 32 characters, so it carries 8 hex of the id.
- */
 export function journeyTier(merchantId, kind, payoutNotCharged) {
   const short = merchantId.replace(/-/g, '').slice(0, 8).toLowerCase();
   const assets = kind === 'open' ? JOURNEY_OPEN_ASSETS : ['USDT'];
   return {
-    // `open` is every journey business's tier; the other kinds are J-merchant-07's own.
     id: kind === 'open' ? `journey-open-${short}` : `j07-${kind}-${short}`,
     name: `TEST ${kind} tier ${short}`,
     archetype: 'standard',
@@ -99,12 +50,10 @@ export function journeyTier(merchantId, kind, payoutNotCharged) {
       ...assets.flatMap(journeyIntakeCaps),
     ],
     reserve: null,
-    // Every asset it takes it can also pay out: a payout needs a daily cap and both thresholds in its asset.
     approvalThresholds: assets.map((assetCode) => ({ assetCode, amount: '10' })),
     founderThresholds: assets.map((assetCode) => ({ assetCode, amount: '1000' })),
     approvalTtlSeconds: 86_400,
     merchantVisible: false,
-    // Always sent: svc-pay keeps a published payout fee when the field is left out, and null withdraws it.
     payoutFee: payoutNotCharged ? { kind: 'not_charged' } : null,
   };
 }
@@ -122,10 +71,6 @@ const sameSet = (a, b, key) => {
   return left.length === right.length && left.every((v, i) => v === right[i]);
 };
 
-/**
- * Whether the tier must be written. `listed` is founderAdmin.control.tiers.list. Every term is compared, the payout fee
- * included, so a tier left with a published payout fee by an earlier run is put back to none when none is asked for.
- */
 export function planTierUpsert({ listed, tier }) {
   const have = (listed ?? []).find((t) => t.id === tier.id) ?? null;
   if (!have) return { kind: 'upsert', expectedVersion: '0' };
@@ -152,11 +97,6 @@ const ruleKey = (r) =>
     r.maxFee == null ? null : num(r.maxFee),
   ]);
 
-/**
- * Whether the tier's fee layer must be written. `live` is founderAdmin.control.pricing.rules for the tier layer and this
- * tier (live rules only); `wanted` the rules it must hold ([] for none). The expected version is the newest live rule's:
- * svc-pay versions a layer by its newest rule, and a set always leaves at least one live rule here.
- */
 export function planPricingLayer({ live, wanted }) {
   const rows = live ?? [];
   const expectedVersion = rows.reduce((max, r) => (BigInt(r.version) > max ? BigInt(r.version) : max), 0n).toString();
@@ -164,23 +104,17 @@ export function planPricingLayer({ live, wanted }) {
   return same ? { kind: 'exists', version: expectedVersion } : { kind: 'set', expectedVersion };
 }
 
-/** `profile` is founderAdmin.control.merchant.get: { tierId, version }. */
 export function planMove({ profile, tierId }) {
   if (profile?.tierId === tierId) return { kind: 'exists', version: String(profile.version ?? '0') };
   return { kind: 'move', expectedVersion: String(profile?.version ?? '0') };
 }
 
-/** Request ids are business keys: the same change from the same version is the same request. */
 export const tierUpsertRequestId = (tier, expectedVersion) =>
   populateUuid(`journey-tier-upsert-${tier.id}-v${expectedVersion}-${tier.payoutFee?.kind ?? 'none'}`);
 export const tierLayerRequestId = (tierId, expectedVersion) => populateUuid(`journey-tier-layer-${tierId}-v${expectedVersion}`);
 export const tierMoveRequestId = (merchantId, tierId, expectedVersion) =>
   populateUuid(`journey-tier-move-${merchantId}-${tierId}-v${expectedVersion}`);
 
-/**
- * The pair svc-pay's founder doors accept: the enrolled founders once the stack has them (identity's founder pair),
- * else the TEST operators. Each session is a plain MFA sign-in, what a founder desk holds.
- */
 async function founderPair(ctx) {
   const gates = await import('./local-test-gates.mjs');
   const gctx = await gates.makeContext({ log: (m) => ctx.log(`merchant pricing founders: ${m}`) });

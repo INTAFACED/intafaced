@@ -1,13 +1,3 @@
-/**
- * LOCAL TEST derivatives terms for the local test stack, in one place: `local-test-gates.mjs futures` publishes them
- * (two-person approval). No futures open waits on them since owner decision 2026-10-27; the rules' tier still gates
- * one. Not owner or legal text.
- */
-
-/**
- * Not owner or legal text: one risk agreement and one margin terms text for the stack's
- * region, and a one-question TEST quiz whose rules name the identity tier a futures open needs (D-account-07).
- */
 export const TEST_AGREEMENTS = Object.freeze({
   derivatives_risk: {
     title: 'TEST risk agreement (local test, not legal text)',
@@ -34,7 +24,6 @@ export const TEST_ELIGIBILITY_RULES = Object.freeze({
       correctOptionId: 'a',
     },
   ],
-  // How many answers must be right: here, the one question.
   passMark: 1,
   minKycTier: 'full',
 });

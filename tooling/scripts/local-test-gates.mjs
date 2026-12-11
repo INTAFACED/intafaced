@@ -95,7 +95,6 @@ import { leakedFreezePlan } from './journey-freeze-guard.mjs';
 import { STACK_PORTS } from './local-test-facts.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
-/** Written by `sandbox-funds set`, read by local-stack-services/pay.mjs. */
 const SANDBOX_FUNDS_FILE = 'sandbox-funds.json';
 const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 const HOST = '127.0.0.1';
@@ -104,7 +103,6 @@ const DB_NAME = 'intafaced_local_test';
 
 export { GuardError };
 
-/** Every marker the stand-ins carry. A production-side check can refuse anything that matches one of these. */
 export const MARKERS = Object.freeze({
   idPrefix: 'local-test:',
   label: 'LOCAL TEST — not a real approval',
@@ -112,29 +110,19 @@ export const MARKERS = Object.freeze({
   policyVersion: 'local-test:v1',
   operatorHandlePrefix: 'local_test_operator_',
   operatorEmailDomain: '@local-test.invalid',
-  kycJurisdiction: 'ZZ', // names no real country; same convention as the stack's sanctions fixture
+  kycJurisdiction: 'ZZ',
   screeningEnv: 'INTAFACED_SCREENING_FAIL_CLOSED=off',
   approvalTtlEnv: 'IDENTITY_ACTION_APPROVAL_TTL_SECONDS',
 });
 const P = MARKERS.idPrefix;
 
-/** Lifecycle publications last this long on the local stack; `lifecycle` renews them when under a week is left. */
 const LIFECYCLE_DAYS = 30;
 const RENEW_BELOW_DAYS = 7;
-/** Only the 24/7 crypto spot books: the other schedules are market-hours books that are closed at times. */
 export const OPENABLE_SCHEDULE = 'crypto-24x7';
-/**
- * The TEST session schedule (open one minute a week): only a TEST listing keeps it, and it is opened like a 24/7 book so
- * its published lifecycle says the session is shut (`trade.market_closed`) rather than that nothing was published
- * (J-cex-spot-14 #6).
- */
 export const TEST_SESSION_SCHEDULE = 'test-sunday-minute';
-
-// ── Containment guard (exported for tests) ──────────────────────────────────
 
 const PORT_NAMES = ['edge', 'ledger', 'identity', 'trade', 'matching'];
 
-/** Throws GuardError unless the local test stack marker exists and every URL is its own 127.0.0.1 port. */
 export function assertLocalTarget({ home = os.homedir(), urls } = {}) {
   const probe = assertMarketTarget({ home, urls: [] });
   const ports = probe.marker.ports ?? {};
@@ -156,8 +144,6 @@ export function gatePaths(home = os.homedir()) {
   };
 }
 
-// ── Pure builders (exported for tests) ──────────────────────────────────────
-
 const FAMILIES = [
   'legalEntityAndJurisdiction',
   'counterpartyRole',
@@ -171,7 +157,6 @@ const FAMILIES = [
   'windDownAndResiduals',
 ];
 
-/** The signed body svc-trade's /internal/market-lifecycle accepts. Every id starts with `local-test:`. */
 export function buildLifecyclePublication({ marketId, now = new Date(), causalPredecessorId = null, days = LIFECYCLE_DAYS }) {
   if (typeof marketId !== 'string' || !marketId.trim()) throw new Error('marketId required');
   const at = now.toISOString();
@@ -217,21 +202,18 @@ export function buildLifecyclePublication({ marketId, now = new Date(), causalPr
   };
 }
 
-/** True when a stored publication is ours and still has at least `renewBelowDays` left. */
 export function lifecycleIsFresh(publication, now = new Date(), renewBelowDays = RENEW_BELOW_DAYS) {
   if (!publication || publication.authoritySubject !== `${P}owner-stand-in`) return false;
   if (publication.authority?.decision !== 'AUTHORIZED') return false;
   return Date.parse(publication.expiresAt) - now.getTime() > renewBelowDays * 86_400_000;
 }
 
-/** Same hash crates/svc-matching/src/approval.rs computes for a matching action. */
 export function matchingPayloadHash(actionType, fields) {
   return `sha256:${crypto
     .createHash('sha256')
     .update(JSON.stringify({ actionType, ...fields }))
     .digest('hex')}`;
 }
-/** Same hash services/svc-identity/src/auth/privileged-dual-control.ts computes. */
 export function identityPayloadHash(targetId, fields = {}) {
   return `sha256:${crypto
     .createHash('sha256')
@@ -239,7 +221,6 @@ export function identityPayloadHash(targetId, fields = {}) {
     .digest('hex')}`;
 }
 
-/** A four-eyes proposal for one book in matching: `open`, `halt` or `resume` (crates/svc-matching/src/door/venue.rs). */
 export function bookProposal(action, marketId) {
   if (!['open', 'halt', 'resume'].includes(action)) throw new Error(`no book action ${action}`);
   return {
@@ -254,7 +235,6 @@ export function bookProposal(action, marketId) {
 
 export const openProposal = (marketId) => bookProposal('open', marketId);
 
-/** The four-eyes proposal for one vendor decision, hashed as services/svc-market/src/action-approval-consume.ts does. */
 export function vendorVetProposal(vendorId, decision, reason) {
   return {
     actionType: 'market.vendor.vet',
@@ -266,10 +246,6 @@ export function vendorVetProposal(vendorId, decision, reason) {
   };
 }
 
-/**
- * The stack's two TEST operators decide one vendor application through svc-market's own door: founder a proposes, founder
- * b approves in identity, then founder a records the decision with `market:ops`. Returns svc-market's answer.
- */
 export async function vetVendor(ctx, vendorId, decision, reason) {
   const pair = await approverSessions(ctx);
   const ids = await twoPerson(ctx, pair, vendorVetProposal(vendorId, decision, reason));
@@ -290,10 +266,6 @@ export function kycApproveProposal(recordId) {
   };
 }
 
-/**
- * The four-eyes proposal for one KYC reject. The approval binds the record and what the customer reads (the reason,
- * the note and whether it shows), as `kyc.reject` checks it; this tool sends no note.
- */
 export function kycRejectProposal(recordId, reasonCode) {
   return {
     actionType: 'kyc.reject',
@@ -305,10 +277,6 @@ export function kycRejectProposal(recordId, reasonCode) {
   };
 }
 
-/**
- * The four-eyes proposal for switching one KYC capability off. The approval binds the person, the capability, the state
- * and the code, in the order `kyc.capabilities.set` hashes them (I-kyc-compliance-07).
- */
 export function kycCapabilityOffProposal(userId, capability, reasonCode) {
   return {
     actionType: 'kyc.capabilities.set',
@@ -320,15 +288,12 @@ export function kycCapabilityOffProposal(userId, capability, reasonCode) {
   };
 }
 
-/** Operator identities: labelled, local, never real. */
 export function operatorIdentity(letter) {
   const l = String(letter).toLowerCase();
   if (!/^[ab]$/.test(l)) throw new Error('operators are a and b');
   return { handle: `${MARKERS.operatorHandlePrefix}${l}`, email: `local-test-operator-${l}${MARKERS.operatorEmailDomain}` };
 }
 
-/** Which markets get a stand-in publication: orderable, active spot books on the 24/7 crypto schedule, and the
- * labelled TEST perpetual (`test: true`, listed only by `local-test-gates.mjs futures`) for the derivatives journeys. */
 export function openableMarkets(markets) {
   return markets.filter(
     (m) =>
@@ -340,18 +305,14 @@ export function openableMarkets(markets) {
   );
 }
 
-/** Markets that get a TEST lifecycle publication: every openable book, and the paper options, which have no book. */
 export function lifecycleMarkets(markets) {
   const open = new Set(openableMarkets(markets));
   return markets.filter((m) => open.has(m) || (m.option === true && m.paper === true && m.active));
 }
 
-/** Accounts that still need a `full` record: `have` maps userId -> Set of approved tiers. */
 export function needsFullTier(users, approved) {
   return users.filter((u) => !(approved.get(u.id) ?? new Set()).has('full') && !(approved.get(u.id) ?? new Set()).has('institutional'));
 }
-
-// ── Plumbing ────────────────────────────────────────────────────────────────
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowIso = () => new Date().toISOString();
@@ -385,12 +346,6 @@ async function libs() {
   }
 }
 
-/**
- * The owner who sets the developer sandbox's TEST fund amount and resets per day (J-developer-02 #5, #8). They are
- * svc-pay settings with no door, so this writes the stack's marker file that `local-stack-services/pay.mjs` reads and
- * restarts pay; `unset` removes it and pay comes back with both blank, refusing Fund and Reset by name. The sandbox
- * store holds TEST figures only and never reaches the ledger.
- */
 function sandboxFunds(ctx, on) {
   const file = path.join(ctx.paths.stateDir, SANDBOX_FUNDS_FILE);
   if (on) fs.writeFileSync(file, `${JSON.stringify({ label: MARKERS.label, setAt: new Date().toISOString() })}\n`, { mode: 0o600 });
@@ -404,8 +359,6 @@ function sandboxFunds(ctx, on) {
 }
 
 function psqlRead(secrets, role, sql) {
-  // A tester compose stack (its marker in the state folder) has its own Postgres on the marker's port and no psql in its
-  // image: the same read goes through composeSqlRead.
   const marker = readJson(gatePaths().marker, null);
   if (marker?.runtime === COMPOSE_RUNTIME) return composeSqlRead(marker, role, sql);
   const r = spawnSync(
@@ -442,7 +395,6 @@ function psqlRead(secrets, role, sql) {
     .map((l) => l.split('\t'));
 }
 
-/** Read-only: the accounts on this local database and the tiers each already holds. */
 export function listAccountsAndTiers(secrets) {
   const users = psqlRead(
     secrets,
@@ -468,10 +420,6 @@ export function listAccountsAndTiers(secrets) {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Read-only: the support requests (svc-support's tickets) the named accounts opened, oldest first, each subject and body
- * on one line (the first 500 characters). The beta's reporter files an issue per request (tooling/beta/beta-reports.mjs).
- */
 export function listSupportRequests(secrets, userIds) {
   const ids = userIds.filter((id) => UUID_RE.test(id));
   if (ids.length === 0) return [];
@@ -485,7 +433,6 @@ export function listSupportRequests(secrets, userIds) {
   ).map(([id, userId, category, status, at, subject, body]) => ({ id, userId, category, status, at, subject, body }));
 }
 
-/** Read-only: each named account's newest live session (not revoked, not expired), as a Map userId -> sessionId. */
 export function liveSessions(secrets, userIds) {
   const ids = userIds.filter((id) => UUID_RE.test(id));
   if (ids.length === 0) return new Map();
@@ -499,11 +446,6 @@ export function liveSessions(secrets, userIds) {
   return new Map(rows.map(([userId, sessionId]) => [userId, sessionId]));
 }
 
-/**
- * Ends every live session of the named accounts (the beta's `revoke`, #12398), the way svc-identity ends them on a
- * compromise (account/compromise.ts): `revoked = true`, which Edge reads on every call. Only `@local-test.invalid`
- * accounts. Returns how many sessions it ended.
- */
 export function endSessions(secrets, userIds) {
   const ids = userIds.filter((id) => UUID_RE.test(id));
   if (ids.length === 0) return 0;
@@ -518,20 +460,10 @@ export function endSessions(secrets, userIds) {
   return rows.filter((row) => row.length === 1 && UUID_RE.test(row[0])).length;
 }
 
-/**
- * The scopes of a person's TEST partner token: the bank's own, which svc-bank's `testPartner.*` calls require
- * (`testPartner.set` and `testPartner.fund` refuse a token without `bank:write`, #10632). Nothing else.
- */
 export const PERSON_TEST_PARTNER_SCOPES = Object.freeze(['bank:read', 'bank:write']);
 
-/** The scopes of a person's TEST protocol read token: only `protocol:read`, which svc-protocol's person reads need. */
 export const PERSON_PROTOCOL_READ_SCOPES = Object.freeze(['protocol:read']);
 
-/**
- * A short-lived TEST access token on a person's own live session (`liveSessions`), with only the bank scopes (or the
- * `scopes` given, such as PERSON_PROTOCOL_READ_SCOPES), so a TEST tool can make a person's own TEST partner call
- * (`testPartner.*`) or read their own record on this stack as that person. Edge still checks the session is live.
- */
 export async function personToken(ctx, { userId, sessionId }, ttlSeconds = 120, scopes = PERSON_TEST_PARTNER_SCOPES) {
   if (!UUID_RE.test(userId) || !UUID_RE.test(sessionId)) throw new Error('personToken needs a user id and a live session id');
   return (
@@ -542,15 +474,9 @@ export async function personToken(ctx, { userId, sessionId }, ttlSeconds = 120, 
   ).token;
 }
 
-/**
- * Moves one journey account's sign-up time, referral relationship, latest fee event and ended relationships `seconds`
- * into the past. Only `@local-test.invalid` accounts.
- */
 export function ageAccount(secrets, handle, seconds) {
   if (!/^[a-z0-9_]{3,32}$/i.test(handle ?? '') || !/^[1-9]\d{0,8}$/.test(String(seconds ?? '')))
     throw new Error('usage: local-test-gates.mjs age <handle> <seconds>');
-  // One statement, so the account never ends up half-aged: sign-up, referral relationship, latest fee event and any
-  // ended relationship all move back together.
   const by = `make_interval(secs => ${Number(seconds)})`;
   const rows = psqlRead(
     secrets,
@@ -570,14 +496,6 @@ const COPY_REWIND_FOLLOW_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const COPY_REWIND_FILL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const COPY_REWIND_VENUE_FILL_ID = /^venue:0x[0-9a-f]{40}:(\d{1,15}):[A-Za-z0-9_.:-]{1,64}$/;
 
-/**
- * LOCAL TEST: the one statement that moves a follow's copy cursor back to just before a named leader fill, so the copy
- * driver's next sweep tries that fill again (J-copy-bots-otc-03 #5: a skipped fill tried again is logged once). For a
- * book fill (UUID), the cursor becomes the leader's fill ordered just before it, by the driver's own order (fill time
- * at millisecond precision, then id), or that millisecond with no fill when none is; only a follow of that fill's
- * leader moves. For a venue fill (`venue:<owner>:<ms>:<venueFillId>`), the cursor moves to that exact millisecond with
- * no fill id, and only a venue-bound follow (`trade.copy_venue_follows`) moves.
- */
 export function copyCursorRewindSql(followId, fillId) {
   if (!COPY_REWIND_FOLLOW_ID.test(followId ?? '')) throw new Error('usage: local-test-gates.mjs copy-rewind <followId> <leaderFillId>');
   const raw = String(fillId ?? '').trim();
@@ -602,12 +520,10 @@ export function copyCursorRewindSql(followId, fillId) {
   RETURNING c.follow_id, c.copy_cursor_at::text, coalesce(c.copy_cursor_fill, '')`;
 }
 
-/** The rows an `UPDATE ... RETURNING` printed, without psql's `UPDATE <n>` command tag line after them. */
 export function copyRewindRows(lines) {
   return lines.filter((row) => row.length === 3);
 }
 
-/** Runs copyCursorRewindSql for a follow whose follower is a LOCAL TEST journey account; anything else is refused. */
 export function rewindCopyCursor(secrets, followId, fillId) {
   const sql = copyCursorRewindSql(followId, fillId);
   const [follower] = psqlRead(secrets, 'svc_trade', `SELECT follower_id FROM trade.copy_follows WHERE follow_id = '${followId}'`);
@@ -628,8 +544,6 @@ export function rewindCopyCursor(secrets, followId, fillId) {
 export function pendingKycCount(secrets) {
   return Number(psqlRead(secrets, 'svc_identity', `SELECT count(*) FROM identity.kyc_records WHERE status = 'pending'`)[0][0]);
 }
-
-// ── Edge client (operators and accounts go through the customer front door) ──
 
 class Edge {
   constructor(base, origin) {
@@ -652,7 +566,6 @@ class Edge {
     try {
       json = JSON.parse(text);
     } catch {
-      /* non-JSON refusal */
     }
     return { status: res.status, json, text };
   }
@@ -666,10 +579,7 @@ class Edge {
       undefined,
       token,
     );
-  } /**
-   * One tRPC call by its written record (`packages/contracts`, shape rule 1), as the app's `api.call` makes it: the path
-   * and kind come from the record, and `data` is the reply only when the record's output schema parses it (else null).
-   */
+  }
   async record(record, input, token) {
     if (record?.transport !== 'trpc') throw new Error(`Edge.record takes a tRPC record (got ${record?.name ?? 'none'})`);
     const res =
@@ -681,7 +591,6 @@ class Edge {
   }
 }
 
-/** The exact refusal a service gave, as received. */
 export function refusalText(res) {
   const e = res.json?.error;
   if (e) return `${e.message ?? e.json?.message ?? ''} [${e.data?.code ?? e.json?.data?.code ?? res.status}]`.trim();
@@ -692,8 +601,6 @@ const data = (res) => res.json?.result?.data;
 function decodeJwtPayload(token) {
   return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
 }
-
-// ── Context ─────────────────────────────────────────────────────────────────
 
 export async function makeContext({ home = os.homedir(), log = say, shareSessions = false } = {}) {
   const { paths, marker } = assertLocalTarget({ home });
@@ -714,12 +621,9 @@ export async function makeContext({ home = os.homedir(), log = say, shareSession
     url,
     edge: new Edge(url('edge'), `http://${HOST}:${marker.ports.customer ?? STACK_PORTS.customer}`),
     guard: paths,
-    /** Set: approverSessions and operatorSessions sign each pair in once for this context (see `shared`). */
     sessionCache: shareSessions ? {} : null,
   };
 }
-
-// ── Operators ───────────────────────────────────────────────────────────────
 
 function loadOperators(ctx) {
   const file = readJson(ctx.paths.operators, {});
@@ -743,41 +647,23 @@ function saveOperators(ctx, ops) {
 }
 
 const STEP_MS = 30_000;
-/** The longest Edge keeps a session's authority, tier included (services/svc-edge/src/live-authority.ts, AUTHORITY_POSITIVE_CACHE_MAX_MS). */
 export const EDGE_AUTHORITY_CACHE_MAX_MS = 1000;
 const stepNow = () => Math.floor(Date.now() / STEP_MS);
-/** Identity accepts a code one step either side of its own clock (services/svc-identity/src/auth/totp.ts, matchTotpStep). */
 export const TOTP_SKEW_STEPS = 1;
 
-/**
- * Which TOTP step to sign in with next: the first one after the last this operator used (identity refuses a step at or
- * before the last one it consumed), and never one before the current step. The step after the current one is inside
- * the skew window identity accepts, so a second sign-in in the same 30 seconds takes that one instead of waiting
- * (failure it prevents: every sign-in after the first waited for the clock, about 30 s each, 5.5 of the 12 minutes the
- * journeys run spent opening the TEST markets in run 541). Null while both are spent: the caller waits for the clock.
- */
 export function nextTotpStep(lastStep, current) {
   const last = Number(lastStep ?? 0);
-  // An unreadable last step (a hand-edited file) counts as none, as before: the current step, never an endless wait.
   const step = Number.isFinite(last) ? Math.max(last + 1, current) : current;
   return step <= current + TOTP_SKEW_STEPS ? step : null;
 }
 
-/**
- * The step to count as spent after identity refused a code as `auth.mfa_invalid`: the step sent, or the latest step
- * identity can have consumed by now (it accepts at most one step past its own clock), whichever is later. A sign-in from
- * there waits for the next window and cannot replay a step identity holds, whoever spent it (failure it prevents: main
- * run 833, shard 9, stopped in setup on founder a's refused code and 93 journeys never ran).
- */
 export function stepAfterRefusal(sentStep, current) {
   const sent = Number(sentStep ?? 0);
   return Math.max(Number.isFinite(sent) ? sent : 0, current + TOTP_SKEW_STEPS);
 }
 
-/** The step on this context's clock (`ctx.clock`, for tests) or the wall clock. */
 const stepOf = (ctx) => (ctx.clock ? Math.floor(ctx.clock() / STEP_MS) : stepNow());
 
-/** A TOTP code for a step strictly after the last one this operator used (identity refuses replays). */
 async function freshCode(ctx, op) {
   let step;
   while ((step = nextTotpStep(op.lastStep, stepOf(ctx))) === null) await (ctx.sleep ?? sleep)(1000);
@@ -787,11 +673,6 @@ async function freshCode(ctx, op) {
 
 const mfaRefused = (res) => res.status === 401 && JSON.stringify(res.json?.error ?? null).includes('auth.mfa_invalid');
 
-/**
- * Sign an operator or founder in, with a fresh TOTP step when they have a second factor. A code identity refuses as
- * `auth.mfa_invalid` is tried once more, at a step after any identity can hold (`stepAfterRefusal`), and both steps are
- * logged; a second refusal stops the run. MFA is not loosened: every code sent is a real, unused step.
- */
 export async function operatorLogin(ctx, op) {
   const input = { identifier: op.email ?? op.handle, password: op.password, deviceKey: LOCAL_TEST_DEVICE_KEY };
   if (op.totpSecret) input.totpCode = await freshCode(ctx, op);
@@ -816,10 +697,9 @@ export async function operatorLogin(ctx, op) {
   return d.accessToken;
 }
 
-/** Register (once) and enrol a second factor for both operators. Returns the operators with live sessions. */
 export async function ensureOperators(ctx) {
   const ops = loadOperators(ctx);
-  saveOperators(ctx, ops); // credentials on disk before the first register, so a crash cannot lose them
+  saveOperators(ctx, ops);
   for (const l of ['a', 'b']) {
     const op = ops[l];
     let token = null;
@@ -861,7 +741,6 @@ export async function ensureOperators(ctx) {
   return ops;
 }
 
-/** Short-lived access token for this operator's live session, carrying an `admin:compliance` operator scope. */
 async function mintOperatorToken(ctx, op, scopes = ['admin:compliance']) {
   return (await mintSessionToken(ctx, op, scopes, 300)).token;
 }
@@ -873,12 +752,6 @@ async function mintSessionToken(ctx, op, scopes, ttlSeconds) {
   );
 }
 
-/**
- * With `shareSessions` (the CLI's commands), one sign-in per pair serves every step of the command: `apply` signed the
- * founders in once per step, about a dozen times, and each sign-in needs its own TOTP step. Without it (journey files
- * hold their own pair), every call signs in afresh, as before. A sign-in that fails is not kept, so the next call tries
- * again.
- */
 function shared(ctx, key, signIn) {
   if (!ctx.sessionCache) return signIn();
   if (!ctx.sessionCache[key]) {
@@ -890,7 +763,6 @@ function shared(ctx, key, signIn) {
   return ctx.sessionCache[key];
 }
 
-/** Sign both operators in with their second factor. Returns { a, b } sessions with minted tokens. */
 export async function operatorSessions(ctx) {
   return shared(ctx, 'operators', async () => {
     const ops = await ensureOperators(ctx);
@@ -898,7 +770,6 @@ export async function operatorSessions(ctx) {
   });
 }
 
-/** The vault's two enrolled LOCAL TEST founders as sign-ins keyed `a`/`b` (the keys their TOTP steps use), or none. */
 export function founderSignIns(vault) {
   const pair = enrolledFounderPair(vault);
   return pair
@@ -906,12 +777,6 @@ export function founderSignIns(vault) {
     : [];
 }
 
-/**
- * The pair that approves founder-only actions (opening a book, approving a verification). Once the stack's founders
- * are enrolled, identity refuses those from anyone else (action_approval.founder_only), so the founders sign in; on a
- * stack without them the test operators do. Founder credentials are read from the vault and never copied; only each
- * founder's last TOTP step is kept, in its own file, so a code is never replayed.
- */
 export async function approverSessions(ctx) {
   const pair = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null));
   if (pair.length === 0) return operatorSessions(ctx);
@@ -921,11 +786,6 @@ export async function approverSessions(ctx) {
   });
 }
 
-/**
- * One founder's session (`a` or `b`), for a read that needs only that founder: one TOTP step, never the pair's two. On a
- * stack without enrolled founders, that key of the test operators' pair. A founder has at most two TOTP steps per 30 s
- * window, so a read that signs in a founder it does not use makes the next sign-in of that founder wait on the clock.
- */
 export async function founderSession(ctx, key) {
   const pair = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null));
   if (pair.length === 0) return (await operatorSessions(ctx))[key];
@@ -935,7 +795,6 @@ export async function founderSession(ctx, key) {
   });
 }
 
-/** The founder pair as operators, each at the last TOTP step any local tool used, and the writer that records them. */
 function founderOps(ctx, pair) {
   const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
   const steps = readJson(stepsFile, {});
@@ -945,13 +804,6 @@ function founderOps(ctx, pair) {
   return { ops, saveSteps };
 }
 
-/**
- * The founder console's LOCAL TEST treasury credential (ADMIN_TREASURY_TOKEN): founder a signs in with their second
- * factor, and that fresh session gets `admin:treasury`, which svc-edge's treasury doors check together with the second
- * factor and a live session. Founder sessions never carry that scope, so without this the stack's console shows the
- * treasury doors parked. The stack's own JWT secret signs it, so it is valid nowhere else. Null until the founder pair
- * is enrolled.
- */
 export async function consoleTreasuryToken(ctx, { ttlSeconds }) {
   const a = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)).find((f) => f.key === 'a');
   if (!a) return null;
@@ -960,17 +812,11 @@ export async function consoleTreasuryToken(ctx, { ttlSeconds }) {
   try {
     await operatorLogin(ctx, op);
   } finally {
-    // Identity may have spent the step even when the login then failed: never hand it to the next tool.
     writePrivate(stepsFile, { ...readJson(stepsFile, {}), a: op.lastStep });
   }
   return mintSessionToken(ctx, op, ['admin:treasury'], ttlSeconds);
 }
 
-/**
- * A TOTP code for founder `key` at a step after the last one any local tool used for that founder, recorded in
- * founder-totp-steps.json. Identity refuses a replayed step, and the world signs the founders in again right after the
- * gates do.
- */
 export async function founderTotp(ctx, key, secret) {
   const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
   const op = { totpSecret: secret, lastStep: Number(readJson(stepsFile, {})[key] ?? 0) };
@@ -979,11 +825,6 @@ export async function founderTotp(ctx, key, secret) {
   return code;
 }
 
-/**
- * After the founder console refused founder `key`'s sign-in (which then fails its test): counts as spent the step that sign-in sent (the last one
- * recorded in founder-totp-steps.json) or the latest step identity can hold by now, whichever is later
- * (`stepAfterRefusal`), and records it, so the next code is a step after any identity holds. Returns the steps, to log.
- */
 export function founderStepRefused(ctx, key) {
   const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
   const all = readJson(stepsFile, {});
@@ -1000,66 +841,44 @@ async function signInPair(ctx, ops, saveSteps) {
   return sessions;
 }
 
-/** Sign one operator (or founder) in with their second factor; returns the session with its minted tokens. */
 async function signInOne(ctx, op, saveSteps) {
   let loginToken;
   try {
     loginToken = await operatorLogin(ctx, op);
   } finally {
-    // Identity may have spent the step even when the login then failed: never hand it to the next tool.
     saveSteps();
   }
   return {
     op,
-    /** Second-factor session token (what a signed-in operator holds). */
     token: loginToken,
-    /**
-     * Same session with the compliance scopes, `admin:compliance` plus `admin:read` and `admin:write`: KYC binding,
-     * transfer terms, fraud listings, P2P methods, account appeals and the trade desk's VIP application review. Short-lived.
-     */
     async complianceToken() {
       return mintOperatorToken(ctx, op, ['admin:read', 'admin:write', 'admin:compliance']);
     },
-    /**
-     * Same session with an `admin:*` scope: what identity needs to see an OPERATOR principal. Four-eyes over
-     * operator action types (matching.open, kyc.approve, ...) refuses a plain session token (an ordinary user,
-     * #4724), so propose, approve and reject use this. Identity still checks the proposer and the approver are
-     * two distinct users, so the two operators keep two distinct tokens. Accepted before and after that rule.
-     */
     async approvalToken() {
       return mintOperatorToken(ctx, op);
     },
-    /** Same session with `admin:treasury`, the scope svc-bank's four-eyes treasury doors check (ops.adjustLoanInterest). */
     async treasuryToken() {
       return mintOperatorToken(ctx, op, ['admin:treasury']);
     },
-    /** Same session with the trade operator write scope svc-trade's admin doors check (admin.risk.set). */
     async tradeOpsToken() {
       return mintOperatorToken(ctx, op, ['admin:read', 'admin:write']);
     },
-    /** Same session with the CRM scopes svc-ops checks before it asks identity whether the caller is a founder. */
     async crmToken() {
       return mintOperatorToken(ctx, op, ['ops:read', 'ops:write']);
     },
-    /** Same session with the campaign operator scope svc-campaigns checks (seasons and drops: one creates, the other publishes). */
     async campaignsOpsToken() {
       return mintOperatorToken(ctx, op, ['campaigns:ops']);
     },
-    /** Same session with the support desk staff scope svc-support checks (help-centre settings, article publishing). */
     async supportOpsToken() {
       return mintOperatorToken(ctx, op, ['support:read', 'support:write', 'support:ops']);
     },
-    /** Same session with the marketplace operator scope svc-market's vendor vetting checks (vet). */
     async marketOpsToken() {
       return mintOperatorToken(ctx, op, ['market:ops']);
     },
   };
 }
 
-/** Operator A proposes, operator B approves, with two different signed-in sessions. Returns { approvalId, operationId }. */
 export async function twoPerson(ctx, sessions, proposal) {
-  // Two different people, or the approval proves nothing: refuse when the proposer and approver are the same operator
-  // or cannot be told apart.
   const who = (s) => s.op?.handle ?? s.op?.email ?? null;
   if (who(sessions.a) === null || who(sessions.b) === null || who(sessions.a) === who(sessions.b))
     throw new Error('two-person approval needs two different operators: the proposer and the approver must differ');
@@ -1077,9 +896,6 @@ export async function twoPerson(ctx, sessions, proposal) {
   return { approvalId: row.approvalId, operationId: row.operationId };
 }
 
-// ── KYC documents (journeys) ────────────────────────────────────────────────
-
-/** A four-eyes proposal for one of identity's KYC document doors (`kyc.doc.store`, `kyc.doc.bind`): the verb is the target. */
 function kycDocProposal(verb, fields) {
   return {
     actionType: verb,
@@ -1091,10 +907,6 @@ function kycDocProposal(verb, fields) {
   };
 }
 
-/**
- * Store one LABELLED TEST document in identity's KYC vault for `userId`, the way an operator does (`kyc.storeDocument`): the
- * two TEST operators approve it at identity. Needs the stack's vault key (IDENTITY_KYC_DOC_KEY). Returns identity's meta.
- */
 export async function storeTestKycDocument(ctx, { userId, contentType, bytes }) {
   const pair = await operatorSessions(ctx);
   const ids = await twoPerson(ctx, pair, kycDocProposal('kyc.doc.store', { userId }));
@@ -1109,7 +921,6 @@ export async function storeTestKycDocument(ctx, { userId, contentType, bytes }) 
   return meta;
 }
 
-/** Attach a stored document to its subject's pending KYC record (`kyc.bindDocument`), approved by the two TEST operators. */
 export async function bindTestKycDocument(ctx, { recordId, documentId }) {
   const pair = await operatorSessions(ctx);
   const ids = await twoPerson(ctx, pair, kycDocProposal('kyc.doc.bind', { recordId, documentId }));
@@ -1117,8 +928,6 @@ export async function bindTestKycDocument(ctx, { recordId, documentId }) {
   if (data(res)?.providerRef !== documentId) throw new Error(`kyc.bindDocument refused (${res.status}): ${refusalText(res)}`);
   return data(res);
 }
-
-// ── 1. Lifecycle (the owner stand-in) ───────────────────────────────────────
 
 async function signedTrade(ctx, method, route, bodyObj) {
   if (method !== 'GET') assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
@@ -1137,7 +946,6 @@ async function signedTrade(ctx, method, route, bodyObj) {
   try {
     json = JSON.parse(text);
   } catch {
-    /* non-JSON */
   }
   return { status: res.status, json, text };
 }
@@ -1167,7 +975,6 @@ export async function publishLifecycles(ctx) {
   return out;
 }
 
-/** Same hash services/svc-bank/src/action-approval-consume.ts computes for a bank ops action (fields sorted by key). */
 export function bankPayloadHash(actionType, fields) {
   const sorted = Object.fromEntries(
     Object.keys(fields)
@@ -1180,10 +987,6 @@ export function bankPayloadHash(actionType, fields) {
     .digest('hex')}`;
 }
 
-/**
- * LOCAL TEST personal transfer limits, per asset: not owner values. Without a published row svc-bank refuses every
- * personal send with bank.personal_transfer_terms_unset, so the stack publishes these through compliance's own door.
- */
 export const TEST_TRANSFER_TERMS = [
   { assetId: 'USDT', perTransferLimit: '1000', dailyLimit: '5000', fee: '0' },
   { assetId: 'USDC', perTransferLimit: '1000', dailyLimit: '5000', fee: '0' },
@@ -1200,8 +1003,6 @@ export function termsProposal(terms) {
     policyVersion: MARKERS.policyVersion,
   };
 }
-
-// ── 2. Open the books in matching (two-person approval) ─────────────────────
 
 export async function openBooks(ctx) {
   const matchingBase = ctx.url('matching');
@@ -1244,9 +1045,6 @@ export async function openBooks(ctx) {
   return out;
 }
 
-// ── 2b. Personal transfer limits (two-person approval) ──────────────────────
-
-/** One founder proposes, the other approves (identity keeps bank ops founder-only), the first publishes through svc-bank ops.publishTransferTerms. */
 export async function publishTransferTerms(ctx) {
   const sessions = await approverSessions(ctx);
   const out = [];
@@ -1265,11 +1063,6 @@ export async function publishTransferTerms(ctx) {
   return out;
 }
 
-/**
- * Halt (or resume) one book, through the door an operator uses: operator A proposes, operator B approves, and the
- * call is signed as svc-trade (the only caller matching accepts on this route). Resting orders stay; matching refuses
- * new submits on a halted book with `market_halted`, and cancels still work.
- */
 export async function setBookHalt(ctx, symbol, halted) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
@@ -1292,10 +1085,8 @@ export async function setBookHalt(ctx, symbol, halted) {
   return { symbol, marketId: market.id, halted: body.halted, approvalId: ids.approvalId };
 }
 
-/** svc-trade's durable consumer of matching's cancels (services/svc-trade/src/events.ts) and the stack's stream for them. */
 export const TRADE_CANCELS = Object.freeze({ stream: 'LOCAL_TEST_MATCHING', durable: 'trade-cancels' });
 
-/** True when these bus bytes are matching's `orderCancelled` envelope for `orderId`; anything unreadable is not. */
 export function isCancelOf(bytes, orderId) {
   try {
     const env = JSON.parse(new TextDecoder().decode(bytes));
@@ -1313,20 +1104,12 @@ function stackTool(...args) {
   if (r.status !== 0) throw new Error(`local-test-stack ${args.join(' ')} failed: ${(r.stderr || r.stdout).trim().slice(-300)}`);
 }
 
-/** Waits until no pull from a stopped trade is still open on its cancel consumer, so the next cancel waits for us. */
 export async function quietCancels(nc) {
   const jsm = await nc.jetstreamManager();
-  // A pull trade left open as it stopped could still take the cancel; wait for the server to drop it (a message it
-  // did take comes back after ack_wait, which the read below outlasts).
   for (let i = 0; i < 50 && (await jsm.consumers.info(TRADE_CANCELS.stream, TRADE_CANCELS.durable)).num_waiting > 0; i++)
     await new Promise((r) => setTimeout(r, 200));
 }
 
-/**
- * Takes `orderId`'s cancel off svc-trade's durable cancel consumer and terminates it, so it is never delivered; every
- * other message read on the way is handed back (nak) once, for trade to receive as usual. Throws when that cancel never
- * arrives within `waitMs`, for then nothing was made an orphan.
- */
 export async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
   const consumer = await nc.jetstream().consumers.get(TRADE_CANCELS.stream, TRADE_CANCELS.durable);
   const others = new Map();
@@ -1338,23 +1121,12 @@ export async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
       else others.set(msg.seq, msg);
     }
   }
-  // Every other message goes back to trade once, untouched; only the orphan's cancel is lost.
   for (const msg of others.values()) msg.nak();
   if (!lost)
     throw new Error(`the cancel of ${orderId} never reached trade's consumer ${TRADE_CANCELS.durable}; nothing was made an orphan`);
   lost.term();
 }
 
-/**
- * LOCAL TEST fault for J-cex-spot-18 #3: one resting order leaves the book and svc-trade never hears of it, so its row
- * stays open with its hold, the orphan an operator reconcile sweep exists to find. That is how a real orphan happens:
- * the cancel event is lost. Delivery to svc-trade is at-least-once (a durable JetStream consumer, explicit ack,
- * deliver-all; packages/events/src/jetstream-bus.ts), so stopping trade alone loses nothing: it would hear the cancel on
- * its next start. Only a message the consumer gives up on is lost (max_deliver spent, or terminated). So, with trade
- * stopped, this cancels the order in matching (its own door, signed as svc-trade, the only caller it accepts), takes
- * that one cancel off trade's durable consumer and terminates it, hands every other message it saw back for
- * redelivery, and starts trade again. No service code changes. Refuses on any stack that is not the active local one.
- */
 export async function dropEngineOrder(ctx, symbol, orderId) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
@@ -1363,7 +1135,6 @@ export async function dropEngineOrder(ctx, symbol, orderId) {
   const nc = await connect({ servers: `nats://${HOST}:${ctx.marker.ports.nats}`, name: 'local-test-gates engine-drop' });
   try {
     stackTool('stop', 'trade');
-    // Trade is down; everything else must still be this stack's own.
     assertActiveLocalStack({ stateDir: ctx.paths.stateDir, services: ['edge', 'identity', 'matching', 'ledger', 'customer'] });
     await quietCancels(nc);
     const route = `/markets/${encodeURIComponent(market.id)}/orders/${encodeURIComponent(orderId)}`;
@@ -1388,7 +1159,6 @@ export async function dropEngineOrder(ctx, symbol, orderId) {
   return { symbol, marketId: market.id, orderId };
 }
 
-/** svc-trade's operator audit rows (admin.audit.feed) of one kind on one account, oldest first, every page, as founder A alone. */
 export async function tradeAudit(ctx, { kind, account }) {
   const a = await founderSession(ctx, 'a');
   const rows = [];
@@ -1405,20 +1175,10 @@ export async function tradeAudit(ctx, { kind, account }) {
   throw new Error('trade admin.audit.feed: more than 50 pages; narrow the kind or the account');
 }
 
-/** The one line `trade-audit` prints its rows on; every other line it prints is the stack's own log. */
 export const TRADE_AUDIT_LINE = 'TRADE_AUDIT_JSON ';
 
-// ── The platform posting freeze (svc-ledger, two founders) ─────────────────
-
-/** The reason a LOCAL TEST freeze carries (svc-ledger wants 12 to 500 characters, trimmed). Also how `off` knows it is ours. */
 export const POSTING_FREEZE_REASON = `${MARKERS.label}: platform posting freeze for a journey step`;
 
-/**
- * The four-eyes proposal for the platform posting freeze or its thaw, as the founders' freeze desk proposes it
- * (apps/admin/src/lib/desk/approval-hash.ts): bound to the ledger's own version of the freeze row, so a freeze that
- * moved since the proposal refuses at consume instead of acting on stale intent. svc-ledger hashes
- * `{ actionType, ...fields }` exactly as matching does (`ledgerActionPayloadHash`), so the matching helper is reused.
- */
 export function postingFreezeProposal(frozen, version) {
   if (typeof version !== 'string' || version.length === 0) throw new Error('the ledger did not report the freeze version');
   const actionType = frozen ? 'ledger.freeze' : 'ledger.unfreeze';
@@ -1432,13 +1192,6 @@ export function postingFreezeProposal(frozen, version) {
   };
 }
 
-/**
- * What `posting-freeze on|off` does with the freeze record it read, before anyone else signs in:
- *   - `skip` when the ledger is already where it was asked to be, by this tool;
- *   - `refuse` for a freeze this tool did not set, either way: `off` must not lift it and `on` must not report it as
- *     its own (a reconciliation self-freeze on the stack is a finding), and for a record with no state or no version;
- *   - otherwise `run`.
- */
 export function postingFreezePlan(state, frozen) {
   if (!state || typeof state.frozen !== 'boolean') return { action: 'refuse', why: 'the ledger did not report its freeze state' };
   if (state.frozen && state.reason !== POSTING_FREEZE_REASON)
@@ -1452,15 +1205,6 @@ export function postingFreezePlan(state, frozen) {
   return { action: 'run' };
 }
 
-/**
- * Turn the platform posting freeze on or off on the local stack, through the door the founders use: Edge's
- * `/admin/ledger/freeze` and `/admin/ledger/unfreeze` (admin:treasury, second factor, live session), with an identity
- * approval founder A proposes and founder B approves. Both verbs are founder-level in svc-identity
- * (`FOUNDER_LEVEL_ACTION_TYPES`) and svc-ledger refuses a consume without the founder attestation, so the test
- * operators cannot stand in: with no enrolled founder pair this refuses before any call (`pnpm local:stack` enrols
- * it). Founder A reads the record first; founder B signs in only when there is something to approve. svc-ledger
- * consumes the approval once and writes who moved the switch. Reads keep answering.
- */
 export async function setPostingFreeze(ctx, frozen, plan = (state) => postingFreezePlan(state, frozen), verb = frozen ? 'on' : 'off') {
   const pair = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null));
   if (pair.length === 0)
@@ -1487,7 +1231,6 @@ export async function setPostingFreeze(ctx, frozen, plan = (state) => postingFre
   const res = await ctx.edge.call('POST', `/admin/ledger/${frozen ? 'freeze' : 'unfreeze'}`, body, await a.treasuryToken());
   if (res.status !== 200 || res.json?.frozen !== frozen)
     throw new Error(`ledger ${frozen ? 'freeze' : 'unfreeze'} refused (${res.status}): ${String(res.text ?? '').slice(0, 300)}`);
-  // Read back: only the ledger's own record says the switch moved.
   const after = await read();
   if (after.frozen !== frozen)
     throw new Error(`the ledger still reports frozen=${after.frozen} after the ${frozen ? 'freeze' : 'unfreeze'}`);
@@ -1497,12 +1240,6 @@ export async function setPostingFreeze(ctx, frozen, plan = (state) => postingFre
   return { frozen, changed: true, actor: after.actor, approvalId: ids.approvalId };
 }
 
-// ── 2c. Supported assets and networks (two-person approval) ─────────────────
-
-/**
- * Decimal places the local stack publishes for one asset. Read from the labelled TEST profile.
- * Blank is not a place count: publishing refuses rather than inventing one.
- */
 function labelledTestPrecision(assetId) {
   const dir = path.join(REPO, 'tooling', 'profiles', 'test-owner-values');
   const key = `LEDGER_ASSET_PRECISION_${assetId}`;
@@ -1529,22 +1266,13 @@ function labelledTestPrecision(assetId) {
   return places;
 }
 
-/**
- * LOCAL TEST registry rows: not owner values. The ledger's asset registry starts blank (W-balances-05), and with no
- * published row the address book offers no asset and refuses every save. Both networks are EVM chains, the only
- * address form the address book checks today. USDT's places are the labelled TEST value, not a count chosen here.
- */
-/** A TEST contract address and link for USDC on TEST Ethereum: no real contract, and a reserved example domain. */
 export const TEST_USDC_CONTRACT = '0x7e57000000000000000000000000000000000001';
 export const TEST_USDC_LINK = Object.freeze({ label: 'TEST explorer', url: 'https://example.com/test-explorer/usdc' });
 export const TEST_ASSET_ROWS = ['USDT', 'USDC'].map((id) => ({
   id,
   kind: 'crypto',
-  // USDT places are the labelled TEST value. USDC keeps the row this file already published.
   precision: id === 'USDT' ? labelledTestPrecision('USDT') : 6,
   networks: [
-    // USDC on TEST Ethereum carries a TEST contract and a TEST link (J-portfolio-10 #3: "contract and links where known");
-    // every other network knows neither, so the coin page shows none for it.
     id === 'USDC'
       ? { networkId: 'ethereum', label: 'TEST Ethereum', contract: TEST_USDC_CONTRACT, links: [TEST_USDC_LINK] }
       : { networkId: 'ethereum', label: 'TEST Ethereum' },
@@ -1554,11 +1282,6 @@ export const TEST_ASSET_ROWS = ['USDT', 'USDC'].map((id) => ({
   allowedActions: ['deposit', 'withdraw', 'trade', 'transfer'],
   state: 'active',
 }));
-/**
- * A LOCAL TEST asset published retired (J-wallet-01 #5): a retired asset stays in the customer's supported-asset list with
- * its history, and nothing new is allowed on it. Its id names it TEST; it is no real coin, so its places are part of this
- * TEST row, not an owner value. Journeys credit it TEST funds so the history has a line.
- */
 export const TEST_RETIRED_ASSET_ROW = {
   id: 'TESTRETIRED',
   kind: 'crypto',
@@ -1571,7 +1294,6 @@ export const TEST_RETIRED_ASSET_ROW = {
 const PUBLISHED_TEST_ASSET_ROWS = [...TEST_ASSET_ROWS, TEST_RETIRED_ASSET_ROW];
 export const ASSET_EDIT_ACTION = 'ledger.asset_edit';
 
-/** True when the published row already says what the TEST row says (revision and clock aside). */
 export function assetRowMatches(row, want) {
   if (!row) return false;
   const pick = (r) =>
@@ -1614,15 +1336,10 @@ async function treasuryCall(ctx, op, method, route, body) {
   try {
     json = JSON.parse(text);
   } catch {
-    /* non-JSON */
   }
   return { status: res.status, json, text };
 }
 
-/**
- * The ledger's own record of one business key, read by TEST founder a through svc-ledger's lookup door
- * (GET /operator/trace). A read: nothing posts. `{ found: false }` when the key booked nothing.
- */
 export async function ledgerTrace(ctx, businessKey) {
   const sessions = await approverSessions(ctx);
   const res = await treasuryCall(ctx, sessions.a.op, 'GET', `/operator/trace?businessKey=${encodeURIComponent(businessKey)}`);
@@ -1630,11 +1347,6 @@ export async function ledgerTrace(ctx, businessKey) {
   return res.json;
 }
 
-/**
- * Publish each TEST row through the founders' door: one founder proposes `ledger.asset_edit` for the row's current
- * revision, the other approves, and the first applies it at svc-ledger POST /operator/assets/apply-edit
- * (admin:treasury, second factor). A row that already says the same is left alone.
- */
 export async function publishAssetRegistry(ctx) {
   const sessions = await approverSessions(ctx);
   const listed = await treasuryCall(ctx, sessions.a.op, 'GET', '/operator/assets');
@@ -1660,32 +1372,18 @@ export async function publishAssetRegistry(ctx) {
   return out;
 }
 
-// ── 2c+. Crypto deposits: TEST networks and deposit terms (two-person approval) ──
-
-/**
- * LOCAL TEST deposit terms, not owner values. svc-pay publishes a deposit pair only when its network is in the payment
- * network registry (switched on, a confirmation count and a fee source set, the asset listed) AND the pair has an owner
- * setting switched on (`pay.custody_deposit_settings`). Both start empty, so the Deposit room offers nothing and every
- * address request refuses. The networks are the two TEST EVM chains the address book already offers.
- */
 export const TEST_DEPOSIT_NETWORKS = [
   { networkId: 'ethereum', displayName: 'TEST Ethereum' },
   { networkId: 'base', displayName: 'TEST Base' },
 ].map((n) => ({
   ...n,
   assetCodes: ['USDC', 'USDT'],
-  // TEST counts: as many confirmations as svc-pay's PAY_MIN_CONFIRMATIONS on the stack, and a TEST network fee estimate.
   confirmationsRequired: 6,
   enabled: true,
   feeEstimateSource: 'fixed',
   feeEstimateAmount: '1.5',
 }));
-/** The one TEST pair kept switched off, so the Deposit room's switched-off notice can be seen; every other pair is on. */
 export const TEST_HALTED_DEPOSIT = { assetId: 'USDC', networkId: 'base' };
-/**
- * The one TEST pair with an unsupported-case list (W-deposit-03), so J-wallet-02 #2 can see the list and its checkbox before
- * any address; every other pair publishes none and shows only the standard wrong-network line. Not owner values.
- */
 export const TEST_UNSUPPORTED_DEPOSIT = Object.freeze({
   assetId: 'USDC',
   networkId: 'ethereum',
@@ -1713,19 +1411,9 @@ export const TEST_DEPOSIT_TERMS = TEST_DEPOSIT_NETWORKS.flatMap((n) =>
   }),
 );
 
-/**
- * LOCAL TEST inbound travel rule for every TEST deposit coin (W-deposit-07), not an owner value: a deposit of 1000 or more is
- * held for the depositor's declaration of the sender's name and address. Every other journey deposits far less, so it credits
- * as before. svc-pay credits nothing for a coin with no rule, so the stack must publish one.
- */
 export const TEST_DEPOSIT_TRAVEL_RULE = Object.freeze({ threshold: '1000', fields: ['originator_name', 'originator_address'] });
-/**
- * LOCAL TEST travel-rule wait limits (svc-pay `founderAdmin.travelRule.waitLimits`), not owner values: a wait on the sending
- * platform runs out after 60 seconds, so J-wallet-03 #3 can see it run out and the deposit stay held.
- */
 export const TEST_TRAVEL_RULE_WAITS = Object.freeze({ pendingSeconds: 60, repairSeconds: 600 });
 
-/** The svc-pay approval a founder change needs: the target is the action type itself, at version 1 (consumePayApproval). */
 export function payProposal(actionType, payloadHash) {
   return {
     actionType,
@@ -1737,10 +1425,6 @@ export function payProposal(actionType, payloadHash) {
   };
 }
 
-/**
- * One svc-pay founder change: preview it, and when the preview says a second founder must approve, founder A proposes the
- * exact payload hash the preview names and founder B approves it; then founder A saves. Returns the saved row.
- */
 async function payFounderSave(ctx, sessions, { preview, previewInput, save, input, what }) {
   const token = sessions.a.token;
   const looked = await ctx.edge.query('pay', preview, previewInput, token);
@@ -1754,21 +1438,12 @@ async function payFounderSave(ctx, sessions, { preview, previewInput, save, inpu
   return { row, approvalId: ids.approvalId ?? null };
 }
 
-/**
- * True when the registry row already carries the TEST network (version and clock aside). Assets listed beyond the TEST ones are
- * someone else's and do not count as a difference.
- */
 export function networkRowMatches(row, want) {
   if (!row) return false;
   const pick = (r) => JSON.stringify([r.displayName, r.confirmationsRequired, r.enabled, r.feeEstimateSource, r.feeEstimateAmount]);
   return pick(row) === pick(want) && want.assetCodes.every((code) => row.assetCodes.includes(code));
 }
 
-/**
- * Publish the TEST deposit networks and deposit terms through the founders' doors in svc-pay
- * (`founderAdmin.registries.networks.save`, `founderAdmin.depositSettings.save`). A deposit pair is created switched off and
- * switched on as its own dual-controlled change, as the service requires. A row that already says the same is left alone.
- */
 export async function publishDepositTerms(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
@@ -1791,9 +1466,7 @@ export async function publishDepositTerms(ctx) {
         input: change,
         what,
       });
-    // A new entry must be created switched off; switching it on is its own dual-controlled edit.
     if (!row) row = (await save({ ...want, enabled: false, expectedVersion: null, reason })).row;
-    // Keep any asset already listed on the network beside the TEST ones.
     const assetCodes = [...new Set([...row.assetCodes, ...want.assetCodes])].sort();
     const r = await save({ ...want, assetCodes, expectedVersion: row.version, reason });
     out.push({ what, status: 'published', approvalId: r.approvalId });
@@ -1825,7 +1498,6 @@ export async function publishDepositTerms(ctx) {
         input: change,
         what,
       });
-    // A new pair must be created switched off; switching it on (with the TEST terms) is its own dual-controlled change.
     if (!row) row = (await save({ ...want, enabled: false, haltNote: null, expectedVersion: null, reason })).row;
     const r = same(row) ? { approvalId: null } : await save({ ...want, expectedVersion: row.version, reason });
     out.push({ what, status: 'published', approvalId: r.approvalId });
@@ -1833,7 +1505,6 @@ export async function publishDepositTerms(ctx) {
       `${what}: minimum ${want.minimumDeposit}, about ${want.estimatedArrivalMinutes} min, ${want.enabled ? 'switched on' : 'kept switched off'} (${MARKERS.label})`,
     );
   }
-  // The inbound travel rule per coin and the travel-rule wait limits: one founder each, kept on svc-pay's history.
   const rules = await ctx.edge.query('pay', 'founderAdmin.depositTravelRule.rules.list', {}, token);
   if (!Array.isArray(data(rules))) throw new Error(`pay depositTravelRule.rules.list refused (${rules.status}): ${refusalText(rules)}`);
   for (const assetId of [...new Set(TEST_DEPOSIT_TERMS.map((t) => t.assetId))].sort()) {
@@ -1867,23 +1538,10 @@ export async function publishDepositTerms(ctx) {
   return out;
 }
 
-/**
- * LOCAL TEST withdrawal limits (svc-pay `founderAdmin.limits`, W-withdraw-05), not owner values: TEST 1000 a withdrawal and
- * TEST 5000 a rolling day, for every verified tier and every TEST deposit coin. svc-pay refuses every withdrawal for a tier
- * and coin with no limit (`pay.guard_withdrawal_limit_unset`), so J-wallet-07 #3-#5 (a send to another account's platform
- * address, W-withdraw-14) needs them. The `none` tier stays unset: an unverified account withdraws nothing.
- */
 export const TEST_WITHDRAWAL_LIMITS = Object.freeze({ tiers: ['basic', 'full', 'institutional'], perTx: '1000', rolling24h: '5000' });
 
-/**
- * LOCAL TEST withdrawal fee quote policy (svc-pay `founderAdmin.withdrawalQuotes`, W-withdraw-04), not an owner value: the
- * fee on top of the amount and a 90-second quote, short so J-wallet-05 #3 can watch one expire. The fee itself is the TEST
- * network fee the deposit networks carry (1.5, `TEST_DEPOSIT_NETWORKS`). With no policy every quote refuses
- * `withdrawal_quote.policy_unset`.
- */
 export const TEST_WITHDRAW_QUOTE_POLICY = Object.freeze({ feeMode: 'on_top', ttlSeconds: 90 });
 
-/** Publish the TEST quote policy. A policy that already says the same is left alone. */
 export async function publishWithdrawQuotePolicy(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
@@ -1900,15 +1558,6 @@ export async function publishWithdrawQuotePolicy(ctx) {
   return [{ what, status: 'published' }];
 }
 
-/**
- * LOCAL TEST custody transaction policy (svc-pay `founderAdmin.custody.policy`, W-custody-ops-07), not an owner value: allow a
- * TEST send out to a wallet on the TEST withdrawal networks (`TEST_DEPOSIT_NETWORKS`; on this stack the crypto-native rail's
- * in-memory MemoryChain). A rule's `networks` names the withdrawal's chain network, never the rail id (#10148). svc-pay refuses every
- * send out of the platform while no policy is published (`pay.guard_custody_policy_unset`; PAY_CUSTODY_POLICY defaults to
- * required), so J-wallet-05 #6 and #4 need one. A send inside the platform (J-wallet-07) is not a custody transaction and never
- * reads it. Published the way the service requires: a draft, then a `policy` config task that founder a proposes and founder b,
- * registered as a TEST custody approver, approves. A TEST quorum of one approval for config tasks is set only when none is.
- */
 export const TEST_CUSTODY_POLICY_RULES = Object.freeze([
   Object.freeze({
     id: 'TEST-allow-wallet-sends',
@@ -1920,7 +1569,6 @@ export const TEST_CUSTODY_CONFIG_QUORUM = Object.freeze({ kind: 'config', requir
 
 const sameRules = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Publish the TEST custody policy. A published policy that already says the same is left alone. */
 export async function publishWithdrawCustodyPolicy(ctx) {
   const sessions = await approverSessions(ctx);
   const a = sessions.a.token;
@@ -1995,11 +1643,6 @@ export async function publishWithdrawCustodyPolicy(ctx) {
   return [{ what, status: 'published' }];
 }
 
-/**
- * LOCAL TEST destination fraud list (svc-bank `ops.setDestinationFraudListing`, W-withdraw-03), not an owner list: one TEST
- * address on every network, so J-wallet-05 #2 can watch the address book refuse it. The address is a made-up pattern
- * (`0x7e57…fa1d`), not anyone's wallet. Nothing else is listed on the stack.
- */
 export const TEST_FRAUD_LIST = Object.freeze([
   Object.freeze({
     network: '*',
@@ -2009,7 +1652,6 @@ export const TEST_FRAUD_LIST = Object.freeze([
 ]);
 export const SET_FRAUD_LISTING_ACTION = 'bank.ops.setDestinationFraudListing';
 
-/** The fields svc-bank binds a fraud listing's approval to (`fraudListingFields` in services/svc-bank/src/ramps/fraud-list.ts). */
 export function fraudListingFields({ network, address, listed, expectedRevision, reason }) {
   const key = /^0x[0-9a-fA-F]{40}$/.test(address) ? address.toLowerCase() : address;
   return {
@@ -2021,7 +1663,6 @@ export function fraudListingFields({ network, address, listed, expectedRevision,
   };
 }
 
-/** List the TEST fraud address through compliance's door, with the second founder's approval. A listed address is left alone. */
 export async function publishTestFraudList(ctx) {
   const sessions = await approverSessions(ctx);
   const out = [];
@@ -2065,15 +1706,8 @@ export async function publishTestFraudList(ctx) {
   return out;
 }
 
-/**
- * LOCAL TEST withdrawal rules per asset and network (svc-pay `founderAdmin.withdrawalNetworkRules`, W-withdraw-02), not owner
- * values: for every TEST deposit pair, a minimum of 1, a maximum of 1000 (the TEST per-withdrawal limit) and a step of 0.01, and
- * no tag (the TEST networks are EVM chains, which take none). With no rules a pair's quotes refuse `withdrawal_network_rules.unset`,
- * and J-wallet-05 #1 reads them on Withdraw.
- */
 export const TEST_WITHDRAW_NETWORK_RULES = Object.freeze({ minimum: '1', maximum: '1000', step: '0.01', tag: 'none' });
 
-/** Publish the TEST withdrawal rules (publishing a pair takes a second founder). Rules that already say the same are left alone. */
 export async function publishWithdrawNetworkRules(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
@@ -2108,7 +1742,6 @@ export async function publishWithdrawNetworkRules(ctx) {
   return out;
 }
 
-/** Publish the TEST withdrawal limits through the founders' door (a second founder approves when svc-pay asks). */
 export async function publishWithdrawalLimits(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
@@ -2145,10 +1778,6 @@ export async function publishWithdrawalLimits(ctx) {
   return out;
 }
 
-/**
- * One TEST withdrawal limit cleared to unset, or put back to the TEST figures, through the same founders' door: a journey step's
- * own change (J-wallet-05 #4, a blank limit refuses). Only the TEST tiers and coins; the published TEST figures are untouched.
- */
 export async function setWithdrawalLimit(ctx, tier, assetId, value) {
   const assets = new Set(TEST_DEPOSIT_TERMS.map((t) => t.assetId));
   if (!TEST_WITHDRAWAL_LIMITS.tiers.includes(tier) || !assets.has(assetId))
@@ -2178,11 +1807,6 @@ export async function setWithdrawalLimit(ctx, tier, assetId, value) {
   return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST figures', approvalId: r.approvalId };
 }
 
-/**
- * Blank one TEST network's withdrawal fee in svc-pay's network registry, or put the TEST fixed fee back, through the
- * founders' own door (`founderAdmin.registries.networks.save`, dual-controlled). J-wallet-05 #3 uses it inside a
- * try/finally to prove that a blank fee refuses `pay.fee_unset`; nothing else on the row changes. Only the TEST networks.
- */
 export async function setWithdrawFee(ctx, networkId, value) {
   const want = TEST_DEPOSIT_NETWORKS.find((n) => n.networkId === networkId);
   if (!want) throw new Error(`withdraw-fee refuses ${networkId}: only the TEST networks can be changed`);
@@ -2220,22 +1844,8 @@ export async function setWithdrawFee(ctx, networkId, value) {
   return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST fee', approvalId: r.approvalId };
 }
 
-// ── 2d. Pair price band and open-order cap (two-person approval) ────────────
-
-/**
- * LOCAL TEST operator limits for every openable market: not owner values. A price band of 10% around the middle of
- * the book, and 20 open orders per account per market (the TEST market maker's ladder re-places at most 12). Written
- * through svc-trade's own door (admin.risk.set) with a second operator's approval, as a new version on top of what is
- * there; the other limits on the row are kept as they are.
- */
 export const TEST_RISK_LIMITS = { collar: '0.1', throttle: '20', minNotional: '1' };
-/**
- * LOCAL TEST open-interest limits on the TEST perpetual (D-margin-05), not owner values: 1000 BTC of open interest and
- * half of it per account, far above what the journeys and the TEST market maker hold, so only a journey step that
- * lowers them meets them. Spot markets carry the fields and never read them.
- */
 export const TEST_FUTURES_OI_LIMITS = { oiLimit: '1000', oiShareBps: '5000' };
-/** Every field of a market's operator limits row, in the order `admin.risk.get` answers them. */
 export const RISK_LIMIT_FIELDS = [
   'collar',
   'fatFinger',
@@ -2251,7 +1861,6 @@ export const RISK_LIMIT_FIELDS = [
 ];
 export const RISK_SET_ACTION = 'trade.risk_set';
 
-/** Keys sorted, no spaces, null for an unset value: the form svc-trade hashes (services/svc-trade/src/admin/common.ts). */
 function canonicalJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -2261,7 +1870,6 @@ function canonicalJson(value) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
 }
 
-/** The hash svc-trade recomputes when it consumes a trade.risk_set approval. */
 export function riskSetPayloadHash({ market, limits, expectedVersion, reason }) {
   const body = { actionType: RISK_SET_ACTION, market, limits, expectedVersion, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
@@ -2278,10 +1886,6 @@ export function riskSetProposal(body) {
   };
 }
 
-/**
- * Write one new version of a market's operator limits: `changes` replaces only the fields it names (null clears one).
- * Returns the written row. Nothing is written when the row already says the same.
- */
 export async function setPairRisk(ctx, symbol, changes, sessions = null) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
@@ -2305,8 +1909,6 @@ export async function setPairRisk(ctx, symbol, changes, sessions = null) {
     return { ids, res };
   };
   let { ids, res } = await write();
-  // 503: identity did not answer svc-trade's consume in time, and svc-trade wrote nothing (#8686). One more try with a
-  // fresh approval; the first one is left unused or spent, never reused.
   if (res.status === 503) {
     ctx.log(`pair limits ${symbol}: identity did not answer the approval consume (${refusalText(res)}); one more try with a new approval`);
     ({ ids, res } = await write());
@@ -2319,7 +1921,6 @@ export async function setPairRisk(ctx, symbol, changes, sessions = null) {
   return { symbol, marketId: market.id, version: row.version, changed: true, limits };
 }
 
-/** Publish the TEST band, cap and minimum on every openable market that does not carry them yet. */
 export async function publishPairRisk(ctx) {
   const markets = openableMarkets(await listMarkets(ctx));
   if (markets.length === 0) return [];
@@ -2335,29 +1936,17 @@ export async function publishPairRisk(ctx) {
   return out;
 }
 
-// ── 2c'. TEST fee schedule versions (two-person approval) ──────────────────
-
 export const FEE_SCHEDULE_SET_ACTION = 'trade.fee_schedule_set';
 
-/** The hash svc-trade recomputes when it consumes a trade.fee_schedule_set approval (services/svc-trade/src/admin/service.ts). */
 export function feeScheduleSetPayloadHash({ schedule, effectiveAt, expectedVersion, reason }) {
   const body = { actionType: FEE_SCHEDULE_SET_ACTION, schedule, effectiveAt, expectedVersion, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-/**
- * Write one new version of the spot fee schedule through svc-trade's two-person door, as two operators would. `schedule`
- * is the rates only (svc-trade sets `version` and `published`); it takes effect at `effectiveAt` (ISO, not in the past;
- * default ten seconds from the write), and an order placed before then keeps the version it was placed under. Versions
- * are append-only and the latest effective one wins for every later order on the stack, futures included, so a
- * schedule written here carries every block the stack's own TRADE_FEE_SCHEDULE has. Returns the written version row.
- */
 export async function setFeeSchedule(ctx, schedule, { effectiveAt, reason, sessions = null } = {}) {
   const pair = sessions ?? (await approverSessions(ctx));
   const current = data(await ctx.edge.query('trade', 'admin.fees.get', undefined, await pair.a.tradeOpsToken()));
   if (typeof current?.version !== 'string') throw new Error('trade admin.fees.get gave no version');
-  // The time is bound into the approval, and svc-trade refuses one already past when the write lands, so the default
-  // leaves room for the propose, approve and write round trips after the sign-ins and the read above.
   const at = new Date(effectiveAt ?? Date.now() + 10_000).toISOString();
   const body = { schedule, effectiveAt: at, expectedVersion: current.version, reason: reason ?? `${MARKERS.label}: TEST fee schedule` };
   const ids = await twoPerson(ctx, pair, {
@@ -2381,20 +1970,13 @@ export async function setFeeSchedule(ctx, schedule, { effectiveAt, reason, sessi
   return row;
 }
 
-// ── 2c''. A market's trading mode (two-person approval) ──────────────────
-
 export const MARKET_MODE_SET_ACTION = 'trade.market_mode_set';
 
-/** The hash svc-trade recomputes when it consumes a mode approval (services/svc-trade/src/admin/market-mode.ts). */
 export function marketModePayloadHash({ symbol, mode, expectedMode, reason }) {
   const body = { actionType: MARKET_MODE_SET_ACTION, symbol, mode, expectedMode, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-/**
- * Set one market's trading mode (OPEN, POST_ONLY, LIMIT_ONLY or CANCEL_ONLY) through svc-trade's two-person door, as
- * two operators would: A proposes, B approves, A writes. Answers the mode svc-trade then reports.
- */
 export async function setMarketMode(ctx, symbol, mode, { reason, sessions = null } = {}) {
   const pair = sessions ?? (await approverSessions(ctx));
   const current = data(await ctx.edge.query('trade', 'admin.marketMode.get', { symbol }, await pair.a.tradeOpsToken()));
@@ -2422,28 +2004,19 @@ export async function setMarketMode(ctx, symbol, mode, { reason, sessions = null
   return row;
 }
 
-// ── 2c'''. VIP application review (two-person approval) ──────────────────
-
 export const VIP_REVIEW_ACTION = 'trade.vip_application_review';
 export const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant';
 
-/** The hash svc-trade recomputes when it consumes a review approval (services/svc-trade/src/admin/vip-review.ts). */
 export function vipReviewPayloadHash({ applicationId, decision, reason, trial }) {
   const body = { actionType: VIP_REVIEW_ACTION, applicationId, decision, reason, trial: decision === 'approve' ? (trial ?? null) : null };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-/** The hash svc-trade recomputes when it consumes a trial grant approval. */
 export function vipTrialGrantPayloadHash({ applicationId, reason, trial }) {
   const body = { actionType: VIP_TRIAL_GRANT_ACTION, applicationId, reason, trial };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-/**
- * Decide one VIP application as compliance does: one TEST operator proposes, the other approves at identity, the first
- * applies it. The approval binds the trial the owner publishes now (read from the review list), as the door does.
- * Returns svc-trade's answer as it came, refusal included.
- */
 export async function reviewVipApplication(ctx, { applicationId, decision, reason, sessions = null }) {
   const pair = sessions ?? (await approverSessions(ctx));
   const list = data(await ctx.edge.query('trade', 'admin.vipApplications.list', { status: 'pending' }, await pair.a.complianceToken()));
@@ -2466,11 +2039,6 @@ export async function reviewVipApplication(ctx, { applicationId, decision, reaso
   );
 }
 
-/**
- * Ask svc-trade to grant the trial the owner publishes to an application approved without one. With none published it
- * refuses `vip.trial_unset` before any approval is asked for, so no approval is spent: this reads the refusal first,
- * and only with a trial published runs the two-person approval. Returns svc-trade's answer as it came.
- */
 export async function grantVipTrial(ctx, { applicationId, reason, sessions = null }) {
   const pair = sessions ?? (await approverSessions(ctx));
   const body = { applicationId, reason: reason ?? `${MARKERS.label}: TEST VIP trial` };
@@ -2479,7 +2047,6 @@ export async function grantVipTrial(ctx, { applicationId, reason, sessions = nul
   );
   if (!list) throw new Error('trade admin.vipApplications.list gave no answer');
   if (!list.trialRules) {
-    // No trial published: the door refuses before it consumes anything, so an approval nobody can use is not proposed.
     return ctx.edge.mutate(
       'trade',
       'admin.vipApplications.grantTrial',
@@ -2504,21 +2071,13 @@ export async function grantVipTrial(ctx, { applicationId, reason, sessions = nul
   );
 }
 
-// ── 2c''. TEST fee-decay schedule for IFC holders (two-person approval) ───
-
 export const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
 
-/** The hash svc-token recomputes when it consumes a token.fee_discount.publish approval (services/svc-token/src/router.ts). */
 export function feeDiscountPublishPayloadHash({ schedule, expectedVersion }) {
   const body = JSON.stringify({ actionType: FEE_DISCOUNT_PUBLISH_ACTION, schedule: canonicalJson(schedule), expectedVersion });
   return `sha256:${crypto.createHash('sha256').update(body).digest('hex')}`;
 }
 
-/**
- * Publish svc-token's fee-decay schedule (stake thresholds to fee discount bps) through its two-person founder door, as
- * two founders would: read the stored version, approve exactly this ladder over it, write. Every value is the caller's
- * TEST ladder; the stack ships the column blank. Returns `{ schedule, version, previousVersion }`.
- */
 export async function setFeeDiscountSchedule(ctx, schedule, { sessions = null } = {}) {
   const pair = sessions ?? (await approverSessions(ctx));
   const current = data(await ctx.edge.query('token', 'feeDiscount.get', undefined, await pair.a.tradeOpsToken()));
@@ -2545,22 +2104,12 @@ export async function setFeeDiscountSchedule(ctx, schedule, { sessions = null } 
   return row;
 }
 
-// ── 2d'. TEST P2P payment method (two-person approval) ─────────────────────
-
-/**
- * LOCAL TEST payment method for P2P: what a payer needs to send a TEST bank transfer in Germany. Not researched rail
- * requirements: svc-p2p ships its method registry empty, and an operator registers what a market really needs.
- */
 export const TEST_P2P_METHODS = [
   {
     methodId: 'test-bank-transfer',
     country: 'DE',
     label: 'TEST bank transfer',
     fields: [
-      // In the order svc-p2p normalises a field to (key, label, required, pattern, minLength, maxLength, sensitive, help,
-      // holderName):
-      // the approval hash covers the normalised fields, so any other order is a different action.
-      // The holder is the person's own verified legal name (P-ads-merchant-18); the IBAN's hint shows on a format refusal.
       { key: 'account_holder', label: 'Account holder', required: true, minLength: 2, maxLength: 120, holderName: true },
       {
         key: 'iban',
@@ -2571,11 +2120,9 @@ export const TEST_P2P_METHODS = [
         help: 'Two capital letters, two digits, then 11 to 30 capital letters or digits, with no spaces',
       },
     ],
-    // P-ads-merchant-19: the payment-note rules the row carries (keys in svc-p2p's order: the approval hash covers them).
     noteRules: { guidance: 'TEST: write only the order number in the payment note.', forbidden: ['USDT', 'crypto', 'P2P'] },
   },
   {
-    // P-ads-merchant-19: a TEST cash-in-person method. Its rules make it cash: a locked price and its own release window.
     methodId: 'test-cash-in-person',
     country: 'DE',
     label: 'TEST cash in person',
@@ -2588,17 +2135,12 @@ export const TEST_P2P_METHODS = [
   },
 ];
 
-/**
- * The rules a register sends beyond the fields: the TEST method's own, or null to clear rules the stored row still has
- * (an omitted rule keeps the row's). The approval covers exactly what is sent.
- */
 const methodRules = (method, stored) => ({
   ...(method.noteRules || stored?.noteRules ? { noteRules: method.noteRules ?? null } : {}),
   ...(method.cashRules || stored?.cashRules ? { cashRules: method.cashRules ?? null } : {}),
 });
 export const P2P_METHOD_REGISTER_ACTION = 'p2p.method_register';
 
-/** The hash svc-p2p recomputes when it consumes a p2p.method_register approval (p2pActionPayloadHash, fixed key order). */
 export function p2pMethodRegisterHash(method, rules = {}) {
   const payload = JSON.stringify({
     actionType: P2P_METHOD_REGISTER_ACTION,
@@ -2612,12 +2154,10 @@ export function p2pMethodRegisterHash(method, rules = {}) {
   return `sha256:${crypto.createHash('sha256').update(payload).digest('hex')}`;
 }
 
-/** Register each TEST method once, through svc-p2p's own operator door with a second founder's approval. */
 export async function publishP2pMethods(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
   for (const method of TEST_P2P_METHODS) {
-    // A market with no registered method refuses the read (p2p.instrument_method_unknown) rather than answer empty.
     const read = await ctx.edge.query(
       'p2p',
       'instruments.methods.list',
@@ -2627,8 +2167,6 @@ export async function publishP2pMethods(ctx) {
     const listed = data(read);
     if (!Array.isArray(listed) && !read.text.includes('p2p.instrument_method_unknown'))
       throw new Error(`p2p instruments.methods.list for ${method.methodId} refused (${read.status}): ${refusalText(read)}`);
-    // Registered with these very fields and rules: nothing to do. Registered with older ones (a stack from before the TEST
-    // method gained its holder-name field, format hint or rules): register again, which replaces them and keeps the rest.
     const same = (row) =>
       JSON.stringify(row.fields) === JSON.stringify(method.fields) &&
       JSON.stringify(row.noteRules ?? null) === JSON.stringify(method.noteRules ?? null) &&
@@ -2657,11 +2195,7 @@ export async function publishP2pMethods(ctx) {
   return out;
 }
 
-// ── 2e. TEST perpetual and derivatives terms (two-person approval) ──────────
-
-/** The labelled TEST perpetual's fixture (seed-futures-test-listing.mjs reads and checks it). */
 export const TEST_FUTURES_FIXTURE = 'services/svc-trade/fixtures/btc-usdt-swap.TEST.json';
-/** Region the stack's Edge stamps on every request (svc-edge DEFAULT_REGION, unset on this stack). */
 export const TEST_AGREEMENT_REGION = 'XX';
 export const AGREEMENT_PUBLISH_ACTION = 'trade.agreement_publish';
 export const ELIGIBILITY_RULES_ACTION = 'trade.derivatives_eligibility_rules_set';
@@ -2680,12 +2214,10 @@ export function eligibilityRulesHash({ questions, passMark, minKycTier, expected
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-/** svc-trade's own role on the stack's database: loopback, the marker's postgres port, the stack's secret. */
 function localDbUrl(ctx) {
   return `postgres://svc_trade:${encodeURIComponent(ctx.secrets.pgService)}@${HOST}:${ctx.marker.ports.postgres ?? STACK_PORTS.postgres}/${DB_NAME}`;
 }
 
-/** Insert the TEST perpetual once, through the repo's own seed tool (it refuses any database that is not local). */
 export async function seedFuturesListing(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
@@ -2696,7 +2228,6 @@ export async function seedFuturesListing(ctx) {
   assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
   const sql = postgres(decision.databaseUrl, { max: 1, onnotice: () => {} });
   try {
-    // Upserts only a row that is itself a TEST listing; a real listing of the same symbol is refused, never overwritten.
     const row = await insertFuturesTestListing(sql, decision.listing);
     ctx.log(`TEST perpetual ${row.symbol} listed as ${row.id} (${MARKERS.label})`);
     return { symbol: row.symbol, marketId: row.id };
@@ -2705,7 +2236,6 @@ export async function seedFuturesListing(ctx) {
   }
 }
 
-/** List the TEST spot markets (`TEST_SPOT_LISTINGS`) once each, through the repo's own seed tool. */
 export async function seedSpotTestListings(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
@@ -2716,7 +2246,6 @@ export async function seedSpotTestListings(ctx) {
   const out = [];
   try {
     for (const listing of TEST_SPOT_LISTINGS) {
-      // Upserts only a row that is itself a TEST listing; a real listing of the same symbol is refused, never overwritten.
       const row = await insertSpotTestListing(sql, listing);
       ctx.log(`TEST spot ${row.symbol} listed as ${row.id} (${MARKERS.label})`);
       out.push({ symbol: row.symbol, marketId: row.id });
@@ -2727,7 +2256,6 @@ export async function seedSpotTestListings(ctx) {
   }
 }
 
-/** List the TEST paper option contracts (`TEST_OPTION_LISTINGS`) and the one TEST live contract once each, through the repo's own seed tool. */
 export async function seedOptionTestListings(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
@@ -2748,7 +2276,6 @@ export async function seedOptionTestListings(ctx) {
   }
 }
 
-/** Publish the TEST business verification requirements (`TEST_KYB_ENTITY_TYPES`) and upload rules once, as svc-pay's own role. */
 export async function seedPayKybRequirements(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-pay', 'package.json'))('postgres');
@@ -2758,7 +2285,6 @@ export async function seedPayKybRequirements(ctx) {
   assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   try {
-    // A row already there (an earlier run, or anything else) is kept, never overwritten.
     const out = await insertKybTestRequirements(sql);
     for (const t of out.types)
       ctx.log(`TEST business type ${t.entityType} ${t.changed ? 'published' : 'already published'} (${MARKERS.label})`);
@@ -2769,7 +2295,6 @@ export async function seedPayKybRequirements(ctx) {
   }
 }
 
-/** Publish the TEST agreements and quiz once each, through svc-trade's own doors with a second operator's approval. */
 export async function publishFuturesTerms(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
@@ -2834,8 +2359,6 @@ export async function publishFuturesTerms(ctx) {
   return out;
 }
 
-// ── 2f. Charts owner values (C-ops-04): LOCAL TEST values through svc-trade's own door ──
-
 /**
  * LOCAL TEST charts owner values. Not owner values, and not product defaults: they let the charts journeys run on the
  * local test stack. Counts go through `admin.chartOwnerValues.set` with the stack's operator A (admin:write, a reason, a
@@ -2848,29 +2371,20 @@ export const TEST_CHART_COUNTS = Object.freeze({
   drawingCap: 50,
   brushPointCap: 2000,
   delayedBoundarySeconds: 30,
-  // The owner's stale age (row d115): a stream older than this reads stale on the feed desk (J-charts-desk-18 #1). TEST.
   staleAgeSeconds: 35,
   renderBudgetMs: 500,
-  // 5% of the last price: a chart order dragged further than that asks first (J-charts-desk-15 #5). TEST stand-in.
   orderProtectionBps: 500,
-  // Five minutes of traded volume behind a resting order's fill estimate (J-charts-desk-14 #8). TEST stand-in.
   queueFillWindowSeconds: 300,
 });
 export const CHART_DATA_CLASSES_ALLOWED = Object.freeze(['real_time', 'delayed', 'end_of_day']);
 export const TEST_CHART_DATA_CLASSES = Object.freeze({ 'BTC/USDT': 'real_time', 'ETH/USDT': 'real_time' });
 export const CHART_DATA_CLASS_ACTION = 'trade.chart_data_class_set';
 
-/** The hash svc-trade recomputes for a data class approval (services/svc-trade/src/admin/chart-owner-values.ts). */
 export function chartDataClassPayloadHash({ symbol, dataClass, expectedVersion, reason }) {
   const body = { actionType: CHART_DATA_CLASS_ACTION, symbol, dataClass, expectedVersion, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-/**
- * The policy version the founder page's proposal carries (apps/admin/src/lib/trade-ops/charts-owner-values-model.ts,
- * CHART_DATA_CLASS_POLICY_VERSION). Identity stores policy_version and does not check it, and svc-trade's
- * consumeApproval does not check it either, so the stand-in uses the same value as the real flow.
- */
 export const CHART_DATA_CLASS_POLICY_VERSION = 'trade-chart-data-class-v1';
 
 export function chartDataClassProposal(body) {
@@ -2891,11 +2405,6 @@ async function readChartValues(ctx, token) {
   return view;
 }
 
-/**
- * Set each TEST count that differs from `counts` (the TEST map by default). One write per count, each under a business key,
- * each with a reason. A journey step that needs another count (J-charts-desk-02 #2 widens the stale age so a real-time
- * market can be read between the two ages) calls this through `chart-count`, and puts the TEST map back with `charts`.
- */
 export async function publishChartCounts(ctx, sessions = null, counts = TEST_CHART_COUNTS) {
   const pair = sessions ?? (await approverSessions(ctx));
   let view = await readChartValues(ctx, await pair.a.tradeOpsToken());
@@ -2925,11 +2434,6 @@ export async function publishChartCounts(ctx, sessions = null, counts = TEST_CHA
   return out;
 }
 
-/**
- * Set each data class that differs from `classes` (the TEST map by default). Two operators: A proposes the exact change,
- * B approves it, A writes it. A journey step that needs a class other than the default (J-charts-desk-02 #2 sets a
- * market to delayed) calls this through `chart-class`, and sets it back afterwards the same way.
- */
 export async function publishChartDataClasses(ctx, sessions = null, classes = TEST_CHART_DATA_CLASSES) {
   const pair = sessions ?? (await approverSessions(ctx));
   let view = await readChartValues(ctx, await pair.a.tradeOpsToken());
@@ -2971,7 +2475,6 @@ export async function publishCharts(ctx) {
   return { counts: await publishChartCounts(ctx, pair), dataClasses: await publishChartDataClasses(ctx, pair) };
 }
 
-/** One line per value. Every line says TEST, and the blank market is named, so nobody reads a TEST value as a real one. */
 function sayCharts(report) {
   for (const c of report.counts)
     say(`  charts    ${c.key.padEnd(24)} ${c.changed ? `set to ${c.value} (TEST), version ${c.version}` : `already ${c.value} (TEST)`}`);
@@ -2982,9 +2485,6 @@ function sayCharts(report) {
   say('  charts    IFC/USDT stays not set on purpose (no TEST value): a journey sees the blank refusal');
 }
 
-// ── 3. Verification tier ────────────────────────────────────────────────────
-
-/** Accounts whose credentials this stack holds (it created them), keyed by handle. */
 export function ownedAccounts(ctx) {
   const p = ctx.paths;
   const m = readJson(p.marketAccounts, {});
@@ -2992,11 +2492,6 @@ export function ownedAccounts(ctx) {
   return [m.maker, m.taker, w.friend].filter((a) => a?.email && a?.password);
 }
 
-/**
- * Owned accounts submit their own `full` request through identity (nobody else can submit for them). With `founders`,
- * the two enrolled LOCAL TEST founders do too: the founder console reads bank and P2P desks whose access gate checks
- * the caller's own verification tier. A founder signs in with its second factor, at a step `founderTotp` never replays.
- */
 export async function submitOwnedAccounts(ctx, { users, approved, pending }, { founders = false } = {}) {
   const out = [];
   const pendingUsers = new Set(pending.filter((r) => r.tier === 'full').map((r) => r.userId));
@@ -3006,7 +2501,6 @@ export async function submitOwnedAccounts(ctx, { users, approved, pending }, { f
     if (!u) continue;
     const has = approved.get(u.id) ?? new Set();
     if (has.has('full') || has.has('institutional') || pendingUsers.has(u.id)) continue;
-    // A founder already signed in for this command submits from that session (its own), so it spends no new step.
     const own =
       acct.key && ctx.sessionCache
         ? await approverSessions(ctx).then(
@@ -3035,15 +2529,10 @@ export async function submitOwnedAccounts(ctx, { users, approved, pending }, { f
   return out;
 }
 
-/** Pending `full`/`basic` records to approve; with `userIds`, only those users' records. */
 export function selectPendingForApproval(pending, userIds = null) {
   return pending.filter((r) => (r.tier === 'full' || r.tier === 'basic') && (!userIds || userIds.includes(r.userId)));
 }
 
-/**
- * Approve pending `full`/`basic` records through the two-person path. Returns one row per record.
- * `userIds` limits it to those users, so a request that arrives while this runs is never approved by accident.
- */
 export async function approvePending(ctx, sessions = null, { userIds = null } = {}) {
   const secrets = ctx.secrets;
   const { users, pending } = listAccountsAndTiers(secrets);
@@ -3055,8 +2544,6 @@ export async function approvePending(ctx, sessions = null, { userIds = null } = 
   for (const r of todo) {
     const who = users.find((u) => u.id === r.userId)?.handle ?? r.userId;
     try {
-      // Identity refuses a KYC decision by its own subject (auth.kyc_self_review), so a founder's own request is
-      // decided by the two TEST operators (kyc.* is an operator action), never by the founder pair it belongs to.
       const own = r.userId === s.a.op.userId || r.userId === s.b.op.userId;
       const pair = own ? (operators ??= await operatorSessions(ctx)) : s;
       const ids = await twoPerson(ctx, pair, kycApproveProposal(r.id));
@@ -3082,10 +2569,6 @@ export async function approvePending(ctx, sessions = null, { userIds = null } = 
   return out;
 }
 
-/**
- * Reject one journey account's pending requests through the two-person path, with a code from the stack's TEST reject
- * reasons (J-identity-08 #6). Only `@local-test.invalid` accounts.
- */
 export async function rejectPending(ctx, handle, reasonCode) {
   if (!/^[a-z0-9_]{3,32}$/i.test(handle ?? '') || !/^[a-z][a-z0-9_]{1,63}$/.test(reasonCode ?? ''))
     throw new Error('usage: local-test-gates.mjs kyc-reject <handle> <reasonCode>');
@@ -3111,10 +2594,6 @@ export async function rejectPending(ctx, handle, reasonCode) {
   return out;
 }
 
-/**
- * Switch one KYC capability off for a journey account through the two-person path, with a code from the stack's TEST
- * capability reasons (J-identity-08 #7). Only `@local-test.invalid` accounts.
- */
 export async function capabilityOff(ctx, handle, capability, reasonCode) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
@@ -3139,12 +2618,6 @@ export async function capabilityOff(ctx, handle, capability, reasonCode) {
   return { handle, capability, ok, why: ok ? `switched off (${reasonCode})` : refusalText(res) };
 }
 
-/**
- * Restrict or restore trading for a journey account at identity, through the two-person path a trade-ops operator uses
- * (`trading.restrict` four-eyes, then `accountControls.change`). Needs the stack's TEST flag
- * IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL. Only `@local-test.invalid` accounts. `reasonCode` (restrict only) is a code
- * from the stack's TEST trading restriction reason list; identity stores it and the approval binds it.
- */
 export async function tradingRestrict(ctx, handle, action, reasonCode) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
@@ -3157,7 +2630,6 @@ export async function tradingRestrict(ctx, handle, action, reasonCode) {
   if (!user || !user.email.endsWith('@local-test.invalid')) throw new Error(`trading-restrict: ${handle} is not a journey account`);
   const { founderChangeHash } = await load('packages/contracts/dist/founder-change-hash.js');
   const pair = await approverSessions(ctx);
-  // Two different people, or the approval proves nothing (as `twoPerson`, which uses the approval role's tokens).
   const who = (s) => s.op?.handle ?? s.op?.email ?? null;
   if (who(pair.a) === null || who(pair.a) === who(pair.b))
     throw new Error('trading-restrict needs two different operators: the proposer and the approver must differ');
@@ -3178,11 +2650,9 @@ export async function tradingRestrict(ctx, handle, action, reasonCode) {
       },
       token,
     );
-  // Without an approval identity answers with the current state (no four eyes, or a version conflict): its version.
   const probe = data(await change('0'));
   const expectedVersion = probe?.current?.version;
   if (expectedVersion === undefined) throw new Error(`trading-restrict: no current state (${JSON.stringify(probe)})`);
-  // A code identity will not take refuses before any approval: stop here rather than approve a pair it cannot use.
   if (probe.code === 'restriction.reason_unlisted' || probe.code === 'restriction.reason_in_force')
     throw new Error(`trading-restrict: identity refused the reason code ${reasonCode} (${probe.code})`);
   const payloadHash = founderChangeHash(
@@ -3217,14 +2687,6 @@ export async function tradingRestrict(ctx, handle, action, reasonCode) {
   return { handle, action, ok, why: ok ? `${res.outcome}, version ${res.after.version}` : JSON.stringify(res) };
 }
 
-/**
- * LOCAL TEST: a staff close of one journey account (J-identity-14 #3), through identity's own four-eyes closure control
- * as the founder console runs it (J-ops-console-04 #7): founder a reads the closure version, proposes the close over that
- * version, reason code and reason, founder b approves, and founder a runs it once. `final` is the close staff make today:
- * the account stays closed, and sign-in names it. `grace <days>` is a staff close with a grace date (J-identity-14 #1):
- * the approval also binds the days, and until the date the account may sign in and withdraw but not trade.
- * Only `@local-test.invalid` accounts.
- */
 export async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
   const graceDays = kind === 'grace' ? Number(daysArg) : undefined;
   if (
@@ -3271,21 +2733,11 @@ export async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
     founders.a.token,
   );
   const after = data(res)?.after;
-  // A grace close leaves the account open until the date, with the date on file; a final close closes it now.
   const ok =
     res.status === 200 && (graceDays !== undefined ? after?.status !== 'closed' && !!after?.graceUntil : after?.status === 'closed');
   return { handle, ok, why: ok ? 'closed' : `${res.status} ${refusalText(res)}` };
 }
 
-/**
- * LOCAL TEST: decide one journey account's open appeal (I-account-lifecycle-12, J-identity-14 #4). Identity refuses the
- * restriction's actor and its approver (`trading-restrict` runs as founder a with founder b's approval), so the stack's
- * test operator a decides, with a code from the TEST decision reason list. A lift also takes the trading restore's
- * four-eyes approval over the reason `appeal:<id>`: operator a proposes it, operator b approves it, and identity spends
- * it in the decision. A staff freeze's appeal (J-identity-11 #5; `freezeIdentity` runs as founder a) is decided by founder
- * b, and its lift spends an `identity.account_unfreeze` approval over the same reason that founder b proposes and operator
- * a approves. `--as-restrictor` asks as founder a instead, to show identity refuses that person.
- */
 export async function appealDecide(ctx, handle, decision, reasonCode, flag) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
@@ -3305,9 +2757,6 @@ export async function appealDecide(ctx, handle, decision, reasonCode, flag) {
   const queue = data(await ctx.edge.query('identity', 'accountAppeal.queue', { limit: 100 }, await ops.a.complianceToken()));
   const appeal = queue?.appeals?.find((a) => a.userId.toLowerCase() === user.id.toLowerCase());
   if (!appeal) throw new Error(`appeal-decide: ${handle} has no open appeal (${JSON.stringify(queue)})`);
-  // A staff freeze is set by founder a (stack.mjs `staffFreeze`) and only a live founder restores one, so founder b
-  // decides it; a trading restriction is set by founder a with founder b's approval, so test operator a decides it.
-  // The decider's session carries compliance (the decision) and the operator scope (the restore it runs).
   const staff = appeal.restriction === 'staff_freeze';
   const decider = flag === '--as-restrictor' ? founders.a : staff ? founders.b : ops.a;
   const deciderToken = await decider.complianceToken();
@@ -3321,8 +2770,6 @@ export async function appealDecide(ctx, handle, decision, reasonCode, flag) {
     const done = data(res);
     return { handle, decision, ok: done?.status === 'upheld', why: done ? `${done.status}, appeal ${done.id}` : refusalText(res) };
   }
-  // A lift spends the restore's four-eyes approval over the reason `appeal:<id>`, at the version the appeal names: the
-  // decider proposes it and someone else approves it (identity spends it only when its requester is the decider).
   const restrictionVersion = appeal.restrictionVersion;
   const reason = `appeal:${appeal.id.toLowerCase()}`;
   const { founderChangeHash } = await load('packages/contracts/dist/founder-change-hash.js');
@@ -3367,7 +2814,6 @@ export async function appealDecide(ctx, handle, decision, reasonCode, flag) {
   return { handle, decision, ok: done?.status === 'lifted', why: done ? `${done.status}, appeal ${done.id}` : refusalText(res) };
 }
 
-/** Submit what this stack can submit for itself, then approve everything pending. */
 export async function verifyAll(ctx) {
   const before = listAccountsAndTiers(ctx.secrets);
   const submitted = await submitOwnedAccounts(ctx, before, { founders: true });
@@ -3380,8 +2826,6 @@ export async function verifyAll(ctx) {
   ).map((u) => u.handle);
   return { submitted, approved: approvedRows, stillWithoutFull: waiting };
 }
-
-// ── Status ──────────────────────────────────────────────────────────────────
 
 export async function status(ctx) {
   const markets = openableMarkets(await listMarkets(ctx));
@@ -3406,25 +2850,15 @@ export async function status(ctx) {
   };
 }
 
-// ── CLI ─────────────────────────────────────────────────────────────────────
-
 function die(msg, code = 1) {
   process.stderr.write(`\nlocal-test-gates: ${msg}\n`);
   process.exit(code);
 }
 
-// ── Scoped founder session (journeys) ───────────────────────────────────────
-
-/** The founder console's session cookie (apps/admin/src/lib/founder-session.ts, ADMIN_COOKIE). */
 export const ADMIN_SESSION_COOKIE = '__Host-intafaced-admin';
 const SCOPED_SESSION_TTL_SECONDS = 15 * 60;
 
-/**
- * The scopes identity adds to a founder's signed-in session on this stack, read from the stack's own identity
- * definition (local-stack-services/identity.mjs, IDENTITY_FOUNDER_SESSION_SCOPES), never a copy of it.
- */
 export async function stackFounderScopes(stateDir) {
-  // Imported when asked: identity.mjs imports this file.
   const { default: identity } = await import('./local-stack-services/identity.mjs');
   const env = identity({
     c: () => ({}),
@@ -3444,16 +2878,11 @@ export async function stackFounderScopes(stateDir) {
   return scopes;
 }
 
-/** The founder scopes less one. Refuses a scope the list does not hold, so a misspelt name never passes as "left out". */
 export function scopesWithout(scopes, without) {
   if (!scopes.includes(without)) throw new Error(`${without} is not a founder session scope on this stack (${scopes.join(', ')})`);
   return scopes.filter((s) => s !== without);
 }
 
-/**
- * The console's sealed session cookie value, as apps/admin/src/lib/founder-session.ts seals it: AES-256-GCM under the
- * console's ADMIN_SESSION_SECRET, bound to the cookie name and the console origin.
- */
 export function sealConsoleSession(session, { secret, origin }) {
   const key = Buffer.from(secret, 'base64url');
   if (key.length !== 32) throw new Error('the stack has no 32-byte console session secret');
@@ -3464,12 +2893,6 @@ export function sealConsoleSession(session, { secret, origin }) {
   return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64url');
 }
 
-/**
- * LOCAL TEST: founder a signs in with their second factor, and that live session gets the stack's founder scopes less
- * `without`, sealed in the console's session cookie. For a journey that needs a console session lacking one scope (the
- * stack has no staff account without it). Returns Playwright cookies; the TOTP step used is recorded as every founder
- * sign-in records it.
- */
 export async function scopedConsoleSession(ctx, without) {
   const a = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)).find((f) => f.key === 'a');
   if (!a) throw new Error('the founder pair is not enrolled on this stack');
@@ -3478,8 +2901,6 @@ export async function scopedConsoleSession(ctx, without) {
   const op = { ...a, lastStep: Number(readJson(stepsFile, {}).a ?? 0) };
   let reply;
   try {
-    // As the console's server signs in: no Origin, so identity returns the refresh token in the body (a browser
-    // sign-in gets it only as a cookie), and the console session needs it.
     assertActiveLocalStack();
     const login = await fetch(`${ctx.url('edge')}/api/identity/trpc/auth.login`, {
       redirect: 'error',
@@ -3495,11 +2916,9 @@ export async function scopedConsoleSession(ctx, without) {
     });
     const res = { status: login.status, json: await login.json().catch(() => null) };
     reply = data(res);
-    // Never print the reply: a half-good one carries a live token.
     if (!reply?.accessToken || !reply?.refreshToken)
       throw new Error(`founder a login refused (${res.status}): ${res.json?.error ? refusalText(res) : 'no session in the reply'}`);
   } finally {
-    // Identity may have spent the step even when the login then failed: never hand it to the next tool.
     writePrivate(stepsFile, { ...readJson(stepsFile, {}), a: op.lastStep });
   }
   op.userId = reply.userId;
@@ -3517,20 +2936,18 @@ export async function scopedConsoleSession(ctx, without) {
   const value = sealConsoleSession(session, { secret: ctx.secrets.adminSession, origin });
   return {
     scopes,
-    // Host and path, not `url`: Playwright takes Secure from a url's scheme, and Chromium refuses a __Host- cookie
+    // External: Host and path, not `url`: Playwright takes Secure from a url's scheme, and Chromium refuses a __Host- cookie
     // without it. Chromium still sends a Secure cookie to the console's http://127.0.0.1 (a trustworthy origin).
     cookies: [{ name: ADMIN_SESSION_COOKIE, value, domain: HOST, path: '/', httpOnly: true, secure: true, sameSite: 'Strict' }],
   };
 }
 
-/** The CLI's help: every command and its arguments, printed for one this script does not know. */
 export function gatesUsage() {
   return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-terms | withdraw-limit <tier> <assetId> unset|test | withdraw-fee <networkId> unset|test | options | futures | limits | charts | chart-class <SYMBOL> <dataClass> | chart-count <key> <n> | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | kyc-capability-off <handle> <capability> <reasonCode> | trading-restrict <handle> restrict [<reasonCode>] | restore | account-close <handle> final <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
   const cmd = process.argv[2] ?? 'status';
-  // Usage first: a typo never signs anyone in or touches the stack.
   if (cmd === 'posting-freeze' && !['on', 'off', 'lift-leaked'].includes(process.argv[3]))
     die('usage: local-test-gates.mjs posting-freeze on|off|lift-leaked', 2);
   if (cmd === 'sandbox-funds' && process.argv[3] !== 'set' && process.argv[3] !== 'unset')
@@ -3552,7 +2969,6 @@ async function main() {
   } catch (err) {
     die(String(err.message ?? err));
   }
-  // scoped-session prints only its JSON, which a journey parses.
   if (cmd !== 'scoped-session' && cmd !== 'trade-audit') say(`LOCAL TEST GATES — ${MARKERS.label}`);
   try {
     if (cmd === 'scoped-session') {
@@ -3608,14 +3024,12 @@ async function main() {
       await seedOptionTestListings(ctx);
       await publishLifecycles(ctx);
     } else if (cmd === 'apply') {
-      // The TEST perpetual and TEST spot markets are listed first, so the lifecycle, book and limit steps below include it.
       await seedFuturesListing(ctx);
       await seedSpotTestListings(ctx);
       await seedOptionTestListings(ctx);
       await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
-      // A stack whose profile leaves a service off (LOCAL_STACK_PROFILE, the beta) skips that service's step and says so.
       if (profileOff('matching')) say('  open      skipped: svc-matching is off in this profile');
       else for (const r of await openBooks(ctx)) say(`  open      ${r.symbol.padEnd(10)} accepted`);
       for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published`);
@@ -3627,16 +3041,11 @@ async function main() {
       for (const a of v.approved) say(`  verify    ${a.handle} ${a.tier}: ${a.ok ? 'approved' : a.why}`);
       if (v.stillWithoutFull.length)
         say(`  still without a verified tier (they must submit the request themselves): ${v.stillWithoutFull.join(', ')}`);
-      // The founders' sessions are shared from before verify, and Edge may hold a session's tier for up to a second
-      // (EDGE_AUTHORITY_POSITIVE_CACHE_MS, at most 1000): let that pass, so svc-p2p reads the tier verify just approved.
       await sleep(EDGE_AUTHORITY_CACHE_MAX_MS + 100);
-      // After verify: svc-p2p refuses an operator without a verified tier, and a fresh stack's founders have none
-      // before it (every journeys shard stopped here in run 231).
       if (profileOff('p2p')) say('  p2p       skipped: svc-p2p is off in this profile');
       else
         for (const r of await publishP2pMethods(ctx))
           say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
-      // Last: a svc-pay refusal here stops nothing the trading and transfer journeys need.
       for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
       for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
       for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
@@ -3691,7 +3100,6 @@ async function main() {
       if (!kind || !account) die('usage: local-test-gates.mjs trade-audit --kind <kind> --account <userId>', 2);
       say(`${TRADE_AUDIT_LINE}${JSON.stringify(await tradeAudit(ctx, { kind, account }))}`);
     } else if (cmd === 'posting-freeze') {
-      // lift-leaked: the journey harness's guard lifts a LOCAL TEST freeze a journey left on (journey-freeze-guard.mjs).
       const r =
         process.argv[3] === 'lift-leaked'
           ? await setPostingFreeze(ctx, false, leakedFreezePlan, 'lift-leaked')
@@ -3706,11 +3114,9 @@ async function main() {
       const r = rewindCopyCursor(ctx.secrets, process.argv[3], process.argv[4]);
       say(`  copy      ${r.followId} (${r.handle}) cursor now ${r.cursorAt} ${r.cursorFill ?? '(no fill)'} (LOCAL TEST)`);
     } else if (cmd === 'chart-class') {
-      // chart-class <SYMBOL> <dataClass>: one market's data class on the local stack, through the same two-person approval.
       const [symbol, dataClass] = process.argv.slice(3);
       if (!symbol || !CHART_DATA_CLASSES_ALLOWED.includes(dataClass))
         die('usage: local-test-gates.mjs chart-class <SYMBOL> real_time|delayed|end_of_day', 2);
-      // Only the TEST markets the stack lists for the charts journeys (never IFC/USDT or any real market).
       if (!Object.hasOwn(TEST_CHART_DATA_CLASSES, symbol))
         die(`chart-class refuses ${symbol}: only the TEST markets (${Object.keys(TEST_CHART_DATA_CLASSES).join(', ')}) can be changed`, 2);
       const [d] = await publishChartDataClasses(ctx, null, { [symbol]: dataClass });
@@ -3718,13 +3124,11 @@ async function main() {
         `  charts    ${d.symbol.padEnd(24)} ${d.changed ? `data class ${d.dataClass} (TEST), approval ${d.approvalId}` : `already ${d.dataClass} (TEST)`}`,
       );
     } else if (cmd === 'chart-count') {
-      // chart-count <key> <n>: one TEST charts count on the local stack, through the same door as `charts`.
       const [key, raw] = process.argv.slice(3);
       const value = Number(raw);
       const [r] = await publishChartCounts(ctx, null, { [key]: value });
       say(`  charts    ${key.padEnd(24)} ${r.changed ? `${value} (TEST), version ${r.version}` : `already ${value} (TEST)`}`);
     } else if (cmd === 'risk') {
-      // risk <SYMBOL> <field>=<value|unset> ...: a journey step's own change to one market's limits.
       const symbol = process.argv[3];
       const pairs = process.argv.slice(4);
       if (!symbol || pairs.length === 0)
@@ -3753,6 +3157,4 @@ async function main() {
   }
 }
 
-// Not awaited at the top level: scoped-session imports identity.mjs, which imports this file, and that import would
-// wait on this module's evaluation for ever. main() catches its own errors (die).
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main();
