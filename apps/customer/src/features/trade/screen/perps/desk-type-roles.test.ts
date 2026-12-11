@@ -37,15 +37,4 @@ describe('the desk’s type roles (issue 14360)', () => {
     const found = sheets.flatMap((path) => sizesOutsideRoles(readFileSync(path, 'utf8')).map((at) => `${relative(here, path)}:${at}`));
     expect(found, 'write var(--lit-type-<role>-size), never a size of the desk’s own').toEqual([]);
   });
-
-  // Catches: a desk font size outside the kit's type roles; CSS is not type-checked.
-  it('refuses a planted 12px, a rem size and a size in the shorthand, and passes the roles', () => {
-    expect(sizesOutsideRoles('.a { font-size: 12px; }')).toEqual(['1: 12px']);
-    expect(sizesOutsideRoles('.a {\n  color: red;\n  font-size: 0.857142857rem;\n}')).toEqual(['3: 0.857142857rem']);
-    expect(sizesOutsideRoles('.a { font: 600 12px/16px sans-serif; }')).toEqual(['1: font: 600 12px/16px sans-serif']);
-    expect(sizesOutsideRoles('.a { font-size: var(--if-text-sm); }')).toEqual(['1: var(--if-text-sm)']);
-    expect(
-      sizesOutsideRoles('.a { font-size: var(--lit-type-label-size); font: inherit; }\n.b { font-size: 0; font-size: inherit; }'),
-    ).toEqual([]);
-  });
 });

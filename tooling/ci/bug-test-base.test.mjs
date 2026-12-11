@@ -1293,6 +1293,30 @@ test('a later check replayed on the found commit: shown when it fails there and 
     const both = replay(found);
     assert.equal(both.status, 1, both.stdout);
     assert.match(both.stdout, /::error::.*does not pass on main/);
+    // A found commit older than the job itself: the job reads its reporter before going back to it.
+    const job = [
+      'ci/bug-test-base.mjs',
+      'ci/bug-test-base-reporter.mjs',
+      'ci/github-fetch.mjs',
+      'ci/api-budget.mjs',
+      'ci/api-count.mjs',
+      'vitest/run-all.mjs',
+    ];
+    r.commit(
+      {
+        ...Object.fromEntries(job.map((p) => [`tooling/${p}`, readFileSync(join(SCRIPT, '..', '..', p), 'utf8')])),
+        [check]: `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'the job itself, after the found commit',
+    );
+    const own = spawnSync('node', [join(r.dir, 'tooling/ci/bug-test-base.mjs'), '--issue', '9', '--found-code', found, '--files', check], {
+      cwd: r.dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(own.status, 0, own.stdout + own.stderr);
+    assert.match(own.stdout, /::notice::`lib\/sum-later\.test\.mjs` fails on the code #9 was found on/);
+    assert.equal(r.git('status', '--porcelain'), '');
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();
