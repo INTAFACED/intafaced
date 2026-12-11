@@ -6,18 +6,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as app from '../index.js';
 
 type Cell = { on: boolean; locked?: boolean } | 'none';
-type Parts = {
-  Matrix: React.ComponentType<{
-    label: string;
-    channels: readonly { id: string; label: string }[];
-    rows: readonly { id: string; label: string; cells: Readonly<Record<string, Cell>> }[];
-    onChange: (row: string, channel: string, next: boolean) => void;
-  }>;
-  Field: React.ComponentType<{ name: React.ReactNode; defaultValue?: string }>;
-};
+type Parts = { Matrix: React.ElementType; Field: React.ElementType };
 const parts: Partial<Parts> = { ...app };
-const Matrix: Parts['Matrix'] = (p) => React.createElement(parts.Matrix!, p);
-const Field: Parts['Field'] = (p) => React.createElement(parts.Field!, p);
+type MatrixProps = {
+  label: string;
+  channels: readonly { id: string; label: string }[];
+  rows: readonly { id: string; label: string; cells: Readonly<Record<string, Cell>> }[];
+  onChange: (row: string, channel: string, next: boolean) => void;
+};
+const Matrix = (p: MatrixProps) => React.createElement(parts.Matrix!, p);
+const Field = (p: { name: string; defaultValue: string }) => React.createElement(parts.Field!, p);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
