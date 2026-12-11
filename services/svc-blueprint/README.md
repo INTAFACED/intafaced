@@ -5,7 +5,7 @@ User-facing copy references only Identity Blueprint, Sovereign Intelligence and 
 
 ## API
 
-Owner procedures act on `ctx.principal.userId`; `cardOf` is decided by `blueprints.visibility`, denied and missing both `not_found`. `/ready` is process-up and must not gate on engine or renderer state.
+Owner procedures act on `ctx.principal.userId`; `cardOf` is decided by `blueprints.visibility`, denied and missing both `not_found`. `/ready` is process-up and must not gate on engine or renderer state: the HTTP engine adapter is unusable until its first profile call, so gating on it would never admit the pod, and a missing rasterizer must not take onboarding down over a share image.
 
 ## Events
 

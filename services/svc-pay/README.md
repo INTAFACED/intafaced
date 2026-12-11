@@ -2,7 +2,7 @@
 
 The payments core (§6.1): merchants, the payment lifecycle, settlement into the ledger, and the `RailAdapter` interface every external rail sits behind.
 
-No balances, no processor named; a new adapter must pass `runRailAdapterConformance` (`src/rails/conformance.ts`) before merge.
+No balances (the ledger holds them), no choosing between rails, no processor named. Captured money sits in `pay:clearing:<merchantId>`: ours to hold, the merchant's to receive, not yet theirs to spend; a new adapter must pass `runRailAdapterConformance` (`src/rails/conformance.ts`) before merge.
 
 - `payment_events` is the append-only history (trigger); `payments.status` is a projection. There is deliberately no `captured_amount` column. Order events by `seq`, not `ts`.
 - Idempotency keys are business keys, never random: `payment.refund:<paymentId>:<refundId>` needs a caller-supplied `refundId`; `settlement:<merchantId>:<window>:<assetId>` includes the asset or a second asset strands its takings in clearing.
